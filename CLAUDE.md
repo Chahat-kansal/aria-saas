@@ -45,6 +45,9 @@ commits THREE times — every single time because code was committed/pushed WITH
 5. git log origin/main..HEAD   # MUST be empty. If not empty → push again.
 ```
 
+> ⚠️ **Inside a mega-sprint, steps 4–5 are superseded by RULE 21 (2026-12-17):** commit per phase,
+> push ONCE when the sprint's run ends. Outside a mega-sprint these steps are unchanged.
+
 ⚠️ **Step 3's `git add -A` is a known hazard in this repo** — it has swept ~94 junk files and 16 MB
 of binaries into a commit. **Stage explicit paths instead.** There are 22 pre-existing untracked
 files sitting in the tree right now; none of them belong in a commit.
@@ -113,6 +116,9 @@ git push origin main
 git log origin/main..HEAD   # MUST be empty — confirms push landed
 ```
 Never end a session with unpushed commits. (Lesson: 31 commits once sat unpushed locally.)
+
+> ⚠️ **Inside a mega-sprint, "after EVERY commit" is superseded by RULE 21 (2026-12-17):** one push
+> per sprint, at the end of the run. "Never end a session with unpushed commits" still holds.
 
 ---
 
@@ -731,6 +737,41 @@ around it."* **The standing table supersedes that for autonomous runs:** a phase
 verification three times is reverted and PARKED, its dependants are skipped, and the run continues
 to the next independent phase. RULE 15's halt survives only where the HALT list above applies —
 i.e. when the failure is systemic rather than confined to one phase.
+
+---
+
+## 🔒 RULE 21 — ONE PUSH PER MEGA-SPRINT  *(created 2026-12-17, founder instruction)*
+
+**Inside a mega-sprint: one commit per phase, ONE push per sprint.** Nothing reaches GitHub until
+the sprint's run has ended. The founder's reason, in his words: *one phase can ruin the entire
+thing if it is not finished properly.*
+
+- **Commits are unchanged.** One per phase (RULE 15), each behind its own gates — `tsc` 0, `build`
+  0, `vitest` green — before it is made. **This rule moves the push, not the gates.**
+- **The push happens once, when the run ends** — complete, all-parked, or halted — and carries only
+  commits whose gates passed. A parked or reverted phase leaves nothing in it. RULE 20's "on halt:
+  repo green and pushed at the last good commit" IS that one push.
+- **Before that push:** run the gates once more on the final tree, push, then
+  `git log origin/main..HEAD` must be empty. RULE 1's "never end a session with unpushed commits"
+  still holds — it is satisfied at the end of the run instead of after each commit.
+- **A second push is allowed only to fix a failure the first one surfaced** (pre-push hook, CI, or
+  the deploy build). Say so in the run log. It is never used to land more scope.
+- **The run log is still written and committed with each phase** (RULE 20). It reaches GitHub with
+  the sprint's push, not phase by phase.
+- **Outside a mega-sprint** (ad-hoc prompt): unchanged — one commit, one push.
+
+**SUPERSEDED 2026-12-17 inside mega-sprints — kept visible, do not reinstate from an old paste:**
+> - ~~MANDATORY COMMIT PROTOCOL steps 4–5 after every commit~~ → after the sprint's last commit.
+> - ~~RULE 1: "After EVERY commit: `git push origin main`"~~ → once per sprint.
+
+**The second effect — measured 2026-12-17, not assumed.** Every push to `main` triggers a Vercel
+build: the last 20 deployments were all `main` pushes, and the two most recent built in 6.3 and 6.6
+minutes — one of them a docs-only commit. Vercel's pricing page (read 17 Dec 2026) lists Pro build
+minutes at $0.007 (Basic) and $0.014 (Standard). One push per sprint is one build per sprint
+instead of one per phase.
+
+**The trade-off, recorded:** a remote failure (hook, CI, deploy build) is now discovered once per
+sprint instead of once per phase. That is why the gates before each commit are not relaxed.
 
 ---
 
