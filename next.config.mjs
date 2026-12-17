@@ -48,6 +48,10 @@ const nextConfig = {
   experimental: {
     workerThreads: false,
     cpus: 2,
+    // BUILD-MEM-1 — compile in a worker that exits, so its memory is freed before the
+    // lint + type-check stage starts. Next 14 only auto-enables this when there is no
+    // custom `webpack` config, and this file has one. See docs/aria/RUN-BUILD-MEM-1.md.
+    webpackBuildWorker: true,
     serverComponentsExternalPackages: [
       'mongoose',
       'remotion',

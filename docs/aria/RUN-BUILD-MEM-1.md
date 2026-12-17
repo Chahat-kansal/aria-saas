@@ -8,7 +8,37 @@ deploy. The deployment for `3729433d` (RULE 21, a docs-only commit) was OOM-kill
 24 minutes. Any other sprint pushed today would have met the same build. This sprint is not an
 index row; it is the thing standing between every index row and production.
 
-<!-- SUMMARY-PLACEHOLDER -->
+---
+
+## THE ONE-SCREEN SUMMARY
+
+**2 phases · 0 parked · 2 commits · 1 push (RULE 21).** One config flag and one guard test.
+
+**The cold build died because one process was holding memory it no longer needed.** The webpack
+compile ran in the main process, and the main process kept that memory while the lint and
+type-check workers ran next to it. A cold type check of this repo is ≈ 5.6 GB on its own. Add the
+two together on a 16 GB machine with no build cache and the kernel kills the build.
+
+**The three things worth knowing:**
+
+1. **The fix is `experimental.webpackBuildWorker: true` — nothing else.** No gate switched off
+   (`ignoreBuildErrors` and `ignoreDuringBuilds` both still `false`, and now pinned by a test), no
+   ceiling lowered, build script untouched. Same ceiling, one line apart: main process
+   **2,411–4,768 MB → 113 MB** during the lint + types stage.
+2. **⚠ IT HAD NOT BEEN SEEN GREEN ANYWHERE WHEN THIS FILE WAS PUSHED.** The whole build cannot run
+   in the workspace this sprint ran in, with or without the fix (§0.4). It was verified stage by
+   stage — compile, page data, 408/408 static pages, build traces (`BUILD_EXIT=0`), the cold type
+   check (`TSC_EXIT=0`), lint (`LINT_EXIT=0`) — but never as one process tree. **The Vercel build
+   of this push is the real test, and its result is NOT in this file** (the file was pushed before
+   that build ran). It is in the founder's chat. The next sprint's first commit should record it
+   here.
+3. **⚠ THE TYPE CHECK IS 9% UNDER ITS CEILING — 5,598 MB against 6,144.** 1,622 of its 9,285 files
+   are generated route types, so it grows with every route. When it crosses, **every cold build
+   fails with a JS heap error, flag or no flag.** This sprint did not touch it. It needs its own
+   sprint and a founder decision (Phase 1, "discovered" 1).
+
+**Also not verified:** the Sentry-wrapped config path, which only exists when
+`SENTRY_AUTH_TOKEN` is set. See Phase 1, "NOT done".
 
 ---
 
@@ -116,3 +146,88 @@ PHASE 0 — preflight
   NOT done, and why    nothing fixed in this phase by design
   discovered           the type check is 9% under the 6,144 ceiling — see Phase 1 "discovered"
 ```
+
+---
+
+## PHASE 1 — THE FIX AND ITS GUARD
+
+**SCOPE.** `next.config.mjs`: `experimental.webpackBuildWorker: true` (+4 lines, 3 of them the
+comment). `src/lib/ops/build-memory.test.ts`: three assertions against the **loaded config
+object** — the predicate Next itself applies, the reason the flag must be explicit, and the two
+static-analysis gates still on.
+
+**NOT-SCOPE.** The 6,144 ceiling. The build script. `tsconfig`. The Vercel machine type. ESLint's
+132 warnings. Splitting the type check out of the build. Anything in `src/` that is not the test.
+
+### 1.1 · Mutation checks
+
+**The real one — the build, not the test.** Flag removed, everything else identical, 3,072
+ceiling (run M): main process 2,411–4,768 MB through lint + types, a worker SIGKILLed,
+`BUILD_EXIT=1`. Flag back (run 5): main 113 MB in the same stage.
+
+**The guard.** `npx vitest run src/lib/ops/build-memory.test.ts`:
+
+| tree | result |
+|---|---|
+| fix in | 3 passed |
+| `webpackBuildWorker: true` line deleted | **2 failed**, 1 passed |
+| `ignoreBuildErrors: true` | **1 failed**, 2 passed |
+| restored | 3 passed |
+
+### 1.2 · Report
+
+```
+PHASE 1 — the fix and its guard
+  files changed        next.config.mjs (+4) · src/lib/ops/build-memory.test.ts (new, 60)
+                       · docs/aria/RUN-BUILD-MEM-1.md
+  sibling sweep        next.config.* files: 1 (this one). Places that run a build: 4
+                       (package.json, e2e.yml, smoke via its Playwright webServer,
+                       playwright.check-live.config.ts) — all read this config, 0 changed.
+                       Other mentions of the flag in the repo: 0.
+  mutation check       build: main 2,411–4,768 MB + SIGKILL without the flag, 113 MB with it.
+                       guard: 2 red / 1 red on the two mutations, green either side.
+  gates                tsc 0 (run with .next/types present) · vitest 1929/1929, 151 files
+                       · lint LINT_EXIT=0 (0 errors, 132 warnings)
+                       · build: run 9 BUILD_EXIT=0 with lint and the type check run as their
+                         own processes — `npm run build` AS SCRIPTED NOT RUN TO COMPLETION,
+                         it cannot be in this workspace (§0.4)
+                       · pre-push hook: runs at the push
+  NOT done, and why    below
+  discovered           below
+```
+
+### 1.3 · NOT done, and why
+
+- **A whole `npm run build`, green, in one process tree.** Not possible in this workspace. This is
+  the gap the Vercel build closes or exposes.
+- **The Sentry-wrapped path.** `next.config.mjs` exports `withSentryConfig(...)` only when
+  `SENTRY_AUTH_TOKEN` is set. The workspace has no token, and the Vercel connector returned 403 on
+  the project's env list, so it is **unknown whether production builds take that path at all**.
+  Next's own docs say of the build worker: "This feature may not be compatible with all custom
+  Webpack plugins." `@sentry/nextjs` 10.52.0 contains no reference to `webpackBuildWorker` either
+  way. If the deploy fails in the compile stage with a Sentry stack, this is why.
+- **`check:live`** — ⊘ could not check. Needs `.env.local`.
+- **Rendered output.** Nothing user-facing changed. Run 9 generated 408/408 static pages; no page
+  was opened in a browser.
+- **Node 24.** Every measurement here is on Node 22.23.5. Vercel builds on 24.24.0.
+- **The ceiling.** Left at 6,144 on purpose — raising it changes memory behaviour on the founder's
+  PC, which was not measured, and this run was asked for one fix.
+
+### 1.4 · Discovered — things that change a later sprint
+
+1. **⚠ The type check will outgrow its ceiling.** 5,598 MB used, 6,144 allowed. Options, none
+   chosen: raise the ceiling (cheap; needs the PC's RAM checked first) · run the type check as its
+   own step before `next build` (moves a gate — founder's call) · TypeScript project references ·
+   stop type-checking the generated `.next/types` files (weakens a check — founder's call).
+2. **Deploys depended on the build cache surviving.** Any cache loss reproduces a cold build. Until
+   this sprint that meant a dead deploy, and nothing would have said so until the next push.
+3. **This project builds on Vercel's Enhanced machine (8 cores, 16 GB).** The failed build ran
+   24 minutes on it.
+4. **The wrapper misreported 9 of 10 background builds today** as "completed (exit code 0)" while
+   their logs read `BUILD_EXIT=137` or `BUILD_EXIT=1`. RULE 3a holds: only the log line is evidence.
+5. **`react-zxing@2.1.0` declares `node ^18 || ^20 || ^22`**; the deploy installs it on 24.24.0
+   (`EBADENGINE` in the deploy log). Observation only.
+6. **`playwright.check-live.config.ts` builds with `npx next build` directly**, so without the
+   scripted ceiling. Unchanged, not assessed.
+7. **This cloud workspace kills workers at ≈ 5.9 GB sampled.** A future unattended run here cannot
+   use a local `npm run build` as its gate until discovered-1 is dealt with.
