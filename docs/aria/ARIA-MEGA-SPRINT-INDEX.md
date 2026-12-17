@@ -78,7 +78,7 @@ Sources folded in: ARIA-MASTER-ORDER (13 phases, 8 Aug) · ARIA-NCR-BUILD-ORDER 
 | M17 | **BRAIN-1** | the six-stage `runTurn()` spine — understand → ground → decide → act → verify → render — with every existing lane wrapped as a strategy that returns a result object; one exit; guard: no `return NextResponse` inside `lib/aria/ask/`. **Behaviour identical, structure changed** | ✅ done — was: after M16 |
 | M18 | **BRAIN-2** | grounding first and always (lean envelope, cached prefix, constitution unconditional); the verifier on every result, scoped to numbers and claims; delete the five-boolean guard. **The day the verifier starts running** | ✅ done |
 | M19 | **BRAIN-3** | one classifier with confidence replaces two OR'd classifiers + ~15 regexes; regexes become features; lane logged per turn; compared against 290 real conversations before switching; guard: no `new RegExp` on the raw message outside stage 1 | ○ |
-| M20 | **EXECUTOR-FIX** | the mass-write threshold (20) checked on resolved count **before** the limit; an unfiltered target query is a schema error (Zod at the boundary), not a first-ten default; every action names its targets or refuses | ○ |
+| M20 | **EXECUTOR-FIX** | the mass-write threshold (20) checked on resolved count **before** the limit; an unfiltered target query is a schema error (Zod at the boundary), not a first-ten default; every action names its targets or refuses. **✅ 18 Dec: also fixed the Approve route reporting failures as approvals — `RUN-M20.md`** | ✅ done |
 
 
 ### THE INSTALLED-BUT-UNUSED — the four swaps, as sprints
