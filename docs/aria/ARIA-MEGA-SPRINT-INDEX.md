@@ -753,3 +753,54 @@ assigned by me. A log that names no path says so rather than being given a guess
 
 ## THE DECISIONS THAT GATE SPRINTS
 1. Offline sync engine (M33) · 2. Forecasting runtime (M113) · 3. Award build vs integrate (M138) · 4. Aggregator direct vs middleware (M152) · 5. Brand colour extracted vs picked (M56) · 6. Branding per-business vs per-outlet (M56) · 7. Money wedge vs inventory first — **the 10 owner conversations decide, and they haven't happened** · 8. Canopy Lite funnel vs product (M158) · 9. Payment rail route (M183) · 10. Verifier placement (M25) · 11. Rate-limiter fail-open routes (M46) · 12. Approve/reject on the default Ask Aria surface.
+
+---
+
+## RECONCILIATION — 17 Dec 2026 · every past conversation re-checked against this index
+
+**Why:** founder instruction, 17 Dec — "check every single conversation." Additive block: nothing above is renumbered, removed or re-ordered. Provenance is kept per item — **a proposal the founder never answered is NOT a decision** and goes to the parking list under this file's own pace rule.
+
+**Coverage, stated plainly.** 182 chats listed from 10 Apr to 17 Dec 2026; about 130 concern Aria/Canopy. They were read from each chat's **summary**, with keyword look-ups inside 18 of them — **not full transcripts**. Not readable: 3 chats redacted in the listing (12 Jul, 20 Jul, and the 25 Oct update of the 26 Sep research chat) and 5 empty shells from April. Only partly recovered: the long working chat that ran 2 Sep → 25 Oct (the one that built this index) and 16 long sessions whose summaries cut off. **Anything that lives only in those gaps is not in this block.**
+
+### R-A · Status this index has wrong or does not carry (from run logs, git and Vercel — not from chats)
+| item | this index says | actual |
+|---|---|---|
+| "M19" | BRAIN-3 ○ | a sprint **labelled M19** ran 9 Oct with a different scope — index truth, the outage chain, lane determinism; 4 of 5 phases shipped, phase 3 parked (`RUN-M19.md`). **BRAIN-3 as written above (one classifier replacing two + ~15 regexes) is NOT confirmed done** — the two classifiers still exist; preflight decides |
+| M19B PULSE-SENTINEL-1 | no row | halted at Phase 0 on 26 Oct — 1,087 writer call sites against a ~300 limit (`runs/M19B-PULSE-SENTINEL-1.md`). A revised brief was written in chat and never run |
+| VENUE-VIEW-1 | no row | shipped 26 Oct (`3cd27b3d`), founder-decided. Never opened in a browser. Parked: two POS routes write seat statuses the CHECK rejects |
+| BUILD-MEM-1 | no row | shipped 17 Dec (`c65c819a`, `RUN-BUILD-MEM-1.md`). The cold Vercel build went from OOM-killed at 24 min to green in 12 min |
+| RULE 21 | — | one push per mega-sprint; in `CLAUDE.md` since `3729433d` |
+
+### R-B · Founder-asked or founder-accepted work with NO row in this index
+| id | what | state | waits on |
+|---|---|---|---|
+| **SHARE-1** | same-owner shared catalogue with per-field locks — first slice of M177 MENU-1 + M228 FRANCHISE-1; Stage 0 fixes "Add location" (13 Dec) | decided, not started | founder: does each added store carry its own subscription? |
+| **CONNECT-1 … CONNECT-5** (+ REELS LENS-1/2) | Aria Connect — the B2C engagement layer (founder's idea, 5 Jul; build spec + 7 screens exist). Sequenced then as "after ordering → payment → CX-APP" | no row anywhere above | slot in Phase L |
+| **M19C MONEY-HOLES-1** | `tax_amount` vs `tax_total` canon (they disagree on 1,777 of 1,808 completed sales) · tender-split coverage (59 of 1,808) · the scheduled report that has never sent · `pos_tables` readers | prompt written at the founder's request (Oct), never run | — |
+| M19D · M19E | decision expiry · inventory re-measure | named only, never written | — |
+| **EVENT-RAIL** *(no id was given in chat)* | closed event envelope, one append-only table with RLS, one batched emit helper (17 Aug — founder: "lets do this then?") | not started | founder: retention window |
+| **CARD-GATE-1/2/3** | five-axis gate between the hypothesis engine and owner surfaces — shadow, enforce, learn (8 Sep; founder said yes to the spec only) | spec only | founder: the spec's three questions |
+| **ARIA-ATTACH-CUSTOMER-1** | QR on the customer display, zero cashier taps (Aug — founder: "do it next sprint") | stopped at preflight §1.4 | founder: the §1.4 decision |
+| **JEV-EVAL-1** | side-by-side eval of Jev against Haiku; nothing in the brain changes unless it wins (22 Sep) | not written | founder: API key + setup |
+| HOUSE-RULES-1 *(row M86 exists)* | a six-phase paste was written 9 Oct on the founder's go-ahead. ⚠️ That paste predates RULES 10a/15/20/21 — one commit for the whole sprint, DDL applied inside the run, log under `docs/runs/` — rewrite before use | not run | founder: approve the two-table DDL |
+| GSI consent screen | Google sign-in consent should read `ariaos.site` (founder, 4 Aug) | mockup only | — |
+| **CO-0 … CO-12** | Canopy OS modes block (plan v0.3, 12 Oct): shift object · Rooms / Aria / Venue / Desk modes · money wall + spend ceilings · mods engine + store · office parties · owner tests · phone pass | ⚠️ **PROVISIONAL — the founder asked for the plan and has not locked it.** On 14 Oct he rejected the six-screen mockup as "a hard coded system, not an OS": Canopy must be composed at runtime from a few general parts | owner tests (CO-11) |
+
+**No row by that name — settle at preflight, do not assume missing:** Canopy Store Manager agent (orchestrator over six domain agents, 28 Jul) · INV-STOCK-BASELINE (2 Aug; compare P2 DECREMENT-REMEASURE) · staff-PWA shift reminders (20 Jun; compare M191 NN-PUSH) · industry-specific dashboard sidebar (20 May; may already be built).
+
+### R-C · PARKING LIST additions — proposed in chat by Claude, never answered by the founder
+*Not sprints. Nothing here enters a lane without the founder's yes.*
+- **1 Nov — Live Floor:** FLOOR-STATE-1 · FLOOR-PUSH-1 · FLOOR-SENSE-1 (in-browser camera, no faces stored) · FLOOR-ACCURACY-1. ⚠️ Reasoned against the superseded "≤22 functions / daily cron" limits; needs a legal look at CCTV and workplace-surveillance rules.
+- **12 Dec — ARIA-MCP-1:** Aria as an MCP connector (the answer to "can Aria run on Duet"). Overlaps M50/M51 ASK-MCP-SERVER — map it there, do not add a second row.
+- **12 Nov / 2 Dec — model trials:** Grok A/B inside the BE-1 gateway · Qwen for captions · MiniMax for video. All gated on BE-1 + the eval set (M245).
+- **8 Nov:** staff-training simulation (rush hour, difficult customer) under TEAM.
+- **25 Oct:** four Macro mechanics — nightly memory build feeding I3, @-mention live data in threads, tasks that close on real-world events, a unified inbox (compare V6, M257) · WhatsApp Web's chat screen as the study for Team Space · Meta Cloud API direct for the WhatsApp sprint, 360dialog as fallback (compare M150b).
+- **11 Oct:** the Canopy browser reading the owner's own logged-in supplier session (compare M301, G9).
+- **31 Oct:** two CLAUDE.md rules adapted from the Karpathy repo — state assumptions before coding; goal-driven execution with verifiable success criteria.
+- **Aug–Sep, unanswered and not already folded in above:** the white-space money set (Price-Creep Radar, wage-compliance evidence ledger, waste-cause triage, owner true-earnings score, risk-scored deposits, Peppol e-invoice rail) · the mechanic-harvest set (Menu Time Machine, Staff Proposals, Aria Night Shift, Ghost Mode, Cover Mode, The Book, Nonna Mode) · loyalty mechanics from the Pulse review (auto-convert to high-margin items, earning caps, shared points pool) · the stock-and-margin content calendar for R8/R9 · the autonomous build pipeline (Conductor → Learner).
+
+### R-D · ⚠️ LIVE BREAKAGE — measured 17 Dec, belongs ahead of every feature row
+- **`claude-sonnet-4-5-20250929` returns `not_found`.** Last 30 days in `aria_ai_calls`: 112 ok, **19 failed with "model … was not found"**, latest 16 Dec. **78 files under `src/` still name that id**, and `CLAUDE.md` RULE 8 still lists it as pinned.
+- **The Gemini fallback is out of prepaid credit.** `gemini-2.5-flash`: 30 ok, **18 failed with 402 "prepayment credits are depleted"**, latest 16 Dec. When both fail together an owner gets no answer.
+- Reported 12 Dec, **not re-measured today:** briefing decisions failing on a priority-vocabulary mismatch (urgent/important/routine vs high/medium/low) · the h20 cron returning 400 Header Too Large.
+- A repair sprint for these (called LIVE-REPAIR in the 12 Dec chat) was **proposed and never answered**. It needs two founder calls first: which Sonnet id replaces the dead one (RULE 8 is his), and the Gemini top-up.
