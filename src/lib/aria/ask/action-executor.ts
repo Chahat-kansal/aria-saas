@@ -6,6 +6,7 @@ import type { PlannedAction } from './action-planner'
 import { buildPromotionRow, normalisePromoKind } from './promotion-writer'
 import { adjustOutletStock, setOutletStock, resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
+import { checkTargets, massDecision, validateActionPayload, TARGET_ROW_LIMIT, STOCK_MATCH_LIMIT } from './action-targets'
 
 // ASK-ARIA-CONSOLIDATE-2 (RC2/RC6): executor-level safety thresholds. These are the BACKSTOP — a mass write or
 // an absurd quantity must be explicitly confirmed (payload.confirm_mass) before it executes, so prompt-injection
@@ -207,10 +208,25 @@ async function runAction(
   // prompt-injection can fool the planner into PLANNING "set all prices to 0", but it cannot make the executor
   // execute it without payload.confirm_mass set by a real second confirmation.
   const confirmMass = (action.payload as Record<string, unknown>)?.confirm_mass === true
-  const massBlock = (count: number): ExecutionResult | null =>
-    count > MASS_MUTATION_THRESHOLD && !confirmMass
-      ? { ok: false, affected_count: 0, requires_mass_confirm: true, affected_preview: count, error: `This will change ${count} products — reply "confirm" to proceed.`, rollback_available: false }
-      : null
+
+  // M20 EXECUTOR-FIX — every action names its targets or refuses (see ./action-targets.ts).
+  // Checked here, after the normalisation above and before any query, so nothing is read or written
+  // for a payload that cannot mean anything or that names no rows.
+  const payloadError = validateActionPayload(action.type, action.payload as Record<string, unknown>)
+  if (payloadError) return { ok: false, affected_count: 0, error: payloadError, rollback_available: false }
+  const targetCheck = checkTargets(action.type, action.payload as Record<string, unknown>)
+  if (!targetCheck.ok) return { ok: false, affected_count: 0, error: targetCheck.error, rollback_available: false }
+  const unfiltered = targetCheck.unfiltered
+
+  // `matched` is the database's exact count of rows the filter matches — NOT the number fetched.
+  // Before M20 this was called with targets.length, i.e. after `.limit(500)`: a filter matching 800
+  // asked to confirm "500" and then changed 500 of the 800.
+  const massBlock = (matched: number): ExecutionResult | null => {
+    const d = massDecision({ matched, limit: TARGET_ROW_LIMIT, threshold: MASS_MUTATION_THRESHOLD, unfiltered, confirmed: confirmMass })
+    if (d.action === 'proceed') return null
+    if (d.action === 'refuse') return { ok: false, affected_count: 0, error: d.error, rollback_available: false }
+    return { ok: false, affected_count: 0, requires_mass_confirm: true, affected_preview: d.count, error: d.error, rollback_available: false }
+  }
 
   try {
     switch (action.type) {
@@ -236,17 +252,17 @@ async function runAction(
         }
         const byLine = Array.isArray(lines) && lines.length > 0
         let q = supabase.from('pos_products')
-          .select('id,name,price,cost_price')
+          .select('id,name,price,cost_price', { count: 'exact' })
           .eq('business_id', businessId).eq('is_active', true)
         if (byLine) q = q.in('id', lines!.map(l => String(l.product_id)))
         else {
           if (category) q = q.eq('category', category)
           if (brand) q = q.eq('brand', brand)
         }
-        const { data: targets, error: targetsErr } = await q.limit(500)
+        const { data: targets, error: targetsErr, count: matchedCount } = await q.limit(TARGET_ROW_LIMIT)
         if (targetsErr) return { ok: false, affected_count: 0, error: 'Could not read the products to reprice: ' + targetsErr.message, rollback_available: false }
         if (!targets?.length) return { ok: false, affected_count: 0, error: 'No matching products found', rollback_available: false }
-        { const mb = massBlock(targets.length); if (mb) return mb }
+        { const mb = massBlock(matchedCount ?? targets.length); if (mb) return mb }
 
         beforeState = { products: targets.map((p: Record<string,unknown>) => ({ id: p.id, name: p.name, price: p.price })) }
         entityIds = targets.map((p: Record<string,unknown>) => String(p.id))
@@ -299,13 +315,14 @@ async function runAction(
           category?: string; brand?: string; product_ids?: string[]
           field: 'is_active' | 'age_restricted'; value: boolean
         }
-        let q = supabase.from('pos_products').select('id,name').eq('business_id', businessId)
+        let q = supabase.from('pos_products').select('id,name', { count: 'exact' }).eq('business_id', businessId)
         if (product_ids?.length) q = q.in('id', product_ids)
         else if (category) q = q.eq('category', category)
         else if (brand) q = q.eq('brand', brand)
-        const { data: targets } = await q.limit(500)
+        const { data: targets, error: targetsErr, count: matchedCount } = await q.limit(TARGET_ROW_LIMIT)
+        if (targetsErr) return { ok: false, affected_count: 0, error: 'Could not read the products: ' + targetsErr.message, rollback_available: false }
         if (!targets?.length) return { ok: false, affected_count: 0, error: 'No matching products', rollback_available: false }
-        { const mb = massBlock(targets.length); if (mb) return mb }
+        { const mb = massBlock(matchedCount ?? targets.length); if (mb) return mb }
 
         entityIds = targets.map((p: Record<string,unknown>) => String(p.id))
         beforeState = { field, previous_value: !value, products: targets.map((p: Record<string,unknown>) => p.name) }
@@ -325,11 +342,16 @@ async function runAction(
           adjust_type: 'add' | 'subtract' | 'set'; quantity: number
         }
         let productQ = supabase.from('pos_products')
-          .select('id,name,stock_quantity').eq('business_id', businessId)
+          .select('id,name,stock_quantity', { count: 'exact' }).eq('business_id', businessId)
         if (product_id) productQ = productQ.eq('id', product_id)
         else if (product_name) productQ = productQ.ilike('name', `%${product_name}%`)
-        const { data: targets } = await productQ.limit(10)
+        const { data: targets, error: targetsErr, count: matchedCount } = await productQ.limit(STOCK_MATCH_LIMIT)
+        if (targetsErr) return { ok: false, affected_count: 0, error: 'Could not read the product: ' + targetsErr.message, rollback_available: false }
         if (!targets?.length) return { ok: false, affected_count: 0, error: 'Product not found', rollback_available: false }
+        // M20 — a name matching more products than are fetched used to adjust the first ten of them.
+        if ((matchedCount ?? targets.length) > STOCK_MATCH_LIMIT) {
+          return { ok: false, affected_count: 0, error: `"${product_name}" matches ${matchedCount} products, so nothing was changed. Name the exact product.`, rollback_available: false }
+        }
 
         // RC6: an absurd single add (e.g. +999999) must be explicitly confirmed.
         if (adjust_type === 'add' && (Number(quantity) || 0) > ADD_STOCK_CLAMP && !confirmMass) {
@@ -382,12 +404,13 @@ async function runAction(
         const { category, brand, threshold } = action.payload as {
           category?: string; brand?: string; threshold: number
         }
-        let q = supabase.from('pos_products').select('id,name').eq('business_id', businessId).eq('is_active', true)
+        let q = supabase.from('pos_products').select('id,name', { count: 'exact' }).eq('business_id', businessId).eq('is_active', true)
         if (category) q = q.eq('category', category)
         if (brand) q = q.eq('brand', brand)
-        const { data: targets } = await q.limit(500)
+        const { data: targets, error: targetsErr, count: matchedCount } = await q.limit(TARGET_ROW_LIMIT)
+        if (targetsErr) return { ok: false, affected_count: 0, error: 'Could not read the products: ' + targetsErr.message, rollback_available: false }
         if (!targets?.length) return { ok: false, affected_count: 0, error: 'No matching products', rollback_available: false }
-        { const mb = massBlock(targets.length); if (mb) return mb }
+        { const mb = massBlock(matchedCount ?? targets.length); if (mb) return mb }
 
         entityIds = targets.map((p: Record<string,unknown>) => String(p.id))
         beforeState = { threshold_set: threshold, products: targets.map((p: Record<string,unknown>) => p.name) }
