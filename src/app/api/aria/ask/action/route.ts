@@ -7,6 +7,7 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { planAction, isConfirmation } from '@/lib/aria/ask/action-planner'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
+import { settleConfirmedAction } from '@/lib/aria/ask/settle-confirmed-action'
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
   const body = await req.json().catch(() => ({})) as { message?: string; conversation_id?: string; intent?: string }
@@ -50,12 +51,9 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
       : rawPending as PlannedAction
     const result = await executeAction(parsedPending, bid, userId, conversationId, message)
 
-    await supabase.from('aria_conversations').update({
-      pending_action: null,
-      pending_action_expires_at: null,
-    }).eq('id', conversationId)
-
-    return NextResponse.json({ execution_result: result, status: result.ok ? 'executed' : 'failed' })
+    // M20 phase 2 — clears or re-stages the pending action and, when the action did NOT run, puts the
+    // reason in a top-level `error` so the Approve card cannot show "approved". See the helper.
+    return NextResponse.json(await settleConfirmedAction(supabase, conversationId, parsedPending, result))
   }
 
   if (intent === 'cancel') {
