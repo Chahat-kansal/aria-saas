@@ -663,6 +663,16 @@ DDL · destructive SQL against production · key or secret rotation · `--no-ver
 tsc/build/vitest failing · sending real messages to real customers as a test · deleting rows ·
 touching the worktree path · starting the next mega-sprint.
 
+> ⚠️ **The last item is superseded by founder instruction, 17 and 18 Dec 2026 — kept visible, do
+> not reinstate from an old paste.** His words: *"I just want you to keep running all the mega
+> sprints yourself until the last one even if it's 200"* (17 Dec) and *"Run now try to get it done
+> asap keep working"* (18 Dec). **The next mega-sprint now starts without waiting for him**, under
+> these conditions, which are his existing rules and not new ones: the sprint before it ended with
+> its ONE push (RULE 21) and a READY deploy; every other item on this NEVER list still holds; the
+> PARK and HALT lists still decide what stops; each sprint leaves its run log. Everything else on
+> this line — DDL, destructive SQL, secrets, `--no-verify`, red gates, real messages, deleting
+> rows, the worktree path — is unchanged.
+
 ### HALT the run entirely only for
 
 tsc or build not green within two attempts after reverting your own change · a rejected push or an
