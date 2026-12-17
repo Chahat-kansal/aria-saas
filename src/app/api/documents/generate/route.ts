@@ -163,7 +163,7 @@ async function _POST(req: Request) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
   const msg = await client.messages.create({
-    model: 'claude-sonnet-4-5-20250929',
+    model: 'claude-sonnet-4-6',
     max_tokens: 4000,
     system: `You are an expert HTML/CSS document designer. Generate beautiful, print-ready HTML documents.
 Return ONLY the complete HTML document — no markdown, no explanation.

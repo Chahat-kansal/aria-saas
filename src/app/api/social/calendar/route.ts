@@ -113,7 +113,7 @@ Return ONLY a valid JSON array of posts. Each post:
 Generate ${Math.min(postDates.length, 16)} posts spread across the month. Mix topics. Use real photo IDs when they match the post concept.`
 
   const msg = await client.messages.create({
-    model: 'claude-sonnet-4-5-20250929',
+    model: 'claude-sonnet-4-6',
     max_tokens: 4000,
     messages: [{ role: 'user', content: prompt }]
   })

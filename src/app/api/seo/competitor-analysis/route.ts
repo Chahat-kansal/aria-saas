@@ -9,7 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import Anthropic from '@anthropic-ai/sdk'
 
-const MODEL = 'claude-sonnet-4-5-20250929'
+const MODEL = 'claude-sonnet-4-6'
 
 async function fetchPage(url: string): Promise<string> {
   const res = await fetch(url, {

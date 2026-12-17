@@ -304,7 +304,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
               '\n\nRespond with JSON matching this schema exactly:\n' +
               '{"negotiation_goal":"string","leverage_arguments":[{"argument":"string","data_point":"string","strength":"strong|medium|weak"}],"expected_outcome":"string","success_probability":0.0,"draft_email_subject":"string","draft_email_body":"string","draft_talking_points":["string"]}',
             maxTokens: 1200,
-            model: 'claude-sonnet-4-5-20250929',
+            model: 'claude-sonnet-4-6',
             agent_key: 'supplier_negotiation',
             role: 'analysis',
             business_id,

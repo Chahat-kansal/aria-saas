@@ -39,7 +39,7 @@ Business: ${biz.name}, ${biz.industry ?? 'retail'}, ${biz.city ?? 'AU'}`
 
   let summary = ''
   let inputTokens = 0, outputTokens = 0, success = false
-  const modelId = isHighValue ? 'council' : 'claude-sonnet-4-5-20250929'
+  const modelId = isHighValue ? 'council' : 'claude-sonnet-4-6'
 
   if (isHighValue) {
     try {
@@ -55,7 +55,7 @@ Business: ${biz.name}, ${biz.industry ?? 'retail'}, ${biz.city ?? 'AU'}`
     try {
       const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
       const res = await client.messages.create({
-        model: 'claude-sonnet-4-5-20250929',
+        model: 'claude-sonnet-4-6',
         max_tokens: 150,
         temperature: 0,
         system: 'Summarise this customer for their business owner in one concise sentence covering value, behaviour, and any risk. No preamble.',

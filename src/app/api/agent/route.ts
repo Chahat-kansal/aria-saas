@@ -59,7 +59,7 @@ async function _POST(req: Request) {
       const send = (d: object) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(d)}\n\n`));
       try {
         const claudeStream = anthropic.messages.stream({
-          model: 'claude-sonnet-4-5-20250929',
+          model: 'claude-sonnet-4-6',
           max_tokens: 16000,
           system: AGENT_SYSTEM,
           messages: [{ role: 'user', content: context ? `Goal: ${goal}\n\nContext: ${context}` : `Goal: ${goal}` }],

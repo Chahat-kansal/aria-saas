@@ -162,7 +162,7 @@ async function _POST(req: Request) {
 
   try {
     const msg = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 1500,
       system: systemPrompt,
       messages: [{ role: 'user', content: userMessage }],
@@ -180,7 +180,7 @@ async function _POST(req: Request) {
         business_id,
         agent_key: 'reel_ai_edit',
         provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929',
+        model_id: 'claude-sonnet-4-6',
         role: 'generate_image',
         input_tokens: msg.usage.input_tokens,
         output_tokens: msg.usage.output_tokens,
@@ -240,7 +240,7 @@ async function _POST(req: Request) {
         business_id,
         agent_key: 'reel_ai_edit',
         provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929',
+        model_id: 'claude-sonnet-4-6',
         role: 'generate_image',
         input_tokens: 0,
         output_tokens: 0,

@@ -139,6 +139,8 @@ describe('M13B phase 3 · the hero council is behind the wall', () => {
     // A silent fallback to haiku would have downgraded every escalated synthesis to the cheap model
     // without anything going red.
     expect(COUNCIL).toContain("if (modelId === 'claude-sonnet-4-5-20250929') return 'sonnet'")
+    // MODEL-1: the retired id above stays resolvable; the id actually called now is 4-6.
+    expect(COUNCIL).toContain("if (modelId === 'claude-sonnet-4-6') return 'sonnet'")
     expect(COUNCIL).toContain("throw new Error('[council] no gateway alias for model id ' + modelId)")
   })
 

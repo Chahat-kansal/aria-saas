@@ -42,7 +42,7 @@ Return ONLY valid JSON — no preamble, no code fences:
 
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 600,
       temperature: 0,
       system: 'You are an invoice line-item extractor. Return ONLY valid JSON. Never compute totals or GST — that is done in code. Only provide description, quantity, unit_price, gst_applicable per line.',
@@ -65,7 +65,7 @@ Return ONLY valid JSON — no preamble, no code fences:
     try {
       await supabaseAdmin.from('aria_ai_calls').insert({
         business_id: businessId, agent_key: 'invoice_draft', provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929', role: 'other',
+        model_id: 'claude-sonnet-4-6', role: 'other',
         input_tokens: inputTokens, output_tokens: outputTokens, success,
       })
     } catch (e) { console.error('[non-fatal]', e) }

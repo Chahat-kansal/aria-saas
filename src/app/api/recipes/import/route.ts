@@ -67,7 +67,7 @@ async function _POST(req: Request) {
 
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 800,
       temperature: 0,
       system: 'You are a recipe extraction assistant. Return ONLY valid JSON, no preamble, no code fences.',
@@ -90,7 +90,7 @@ async function _POST(req: Request) {
     try {
       await supabaseAdmin.from('aria_ai_calls').insert({
         business_id: businessId, agent_key: 'recipe_import', provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929', role: 'data',
+        model_id: 'claude-sonnet-4-6', role: 'data',
         input_tokens: inputTokens, output_tokens: outputTokens, success: aiSuccess,
       })
     } catch (e) { console.error('[non-fatal]', e) }

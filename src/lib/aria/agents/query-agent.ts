@@ -48,7 +48,7 @@ export async function queryAgent(question: string, businessId: string): Promise<
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
     const planRes = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 300,
       temperature: 0,
       system: QUERY_SYSTEM,

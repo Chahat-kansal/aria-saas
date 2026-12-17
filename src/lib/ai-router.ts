@@ -140,7 +140,7 @@ const TASK_PROVIDERS: Record<AiTask, 'claude' | 'gemini' | 'openai' | 'haiku'> =
 
 // ── Claude Sonnet ──────────────────────────────────────────────────────
 async function callClaude(task: AiTask, userPrompt: string, maxTokens: number, businessId?: string, agentKey?: string): Promise<string> {
-  const model = 'claude-sonnet-4-5-20250929'
+  const model = 'claude-sonnet-4-6'
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
   try {
     const msg = await anthropic.messages.create({

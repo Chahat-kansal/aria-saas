@@ -100,7 +100,7 @@ GROUNDING RULES — ABSOLUTE — NEVER BREAK:
 
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 1200,
       system: MERGE_SYSTEM,
       messages: [{ role: 'user', content: mergeInput || 'No data available for any domain.' }],
@@ -115,7 +115,7 @@ GROUNDING RULES — ABSOLUTE — NEVER BREAK:
       business_id: businessId,
       agent_key: 'parallel_merge',
       provider: 'anthropic',
-      model_id: 'claude-sonnet-4-5-20250929',
+      model_id: 'claude-sonnet-4-6',
       model_provider: 'anthropic',
       role: 'briefing',
       input_tokens: mergeTokensIn,

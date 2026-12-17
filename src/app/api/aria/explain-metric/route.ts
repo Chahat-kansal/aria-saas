@@ -120,8 +120,8 @@ async function _POST(req: Request): Promise<Response> {
   try { _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail' } catch { /* keep default */ }
   const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
   const msg = 
-await trackAICall({ route: 'aria/explain-metric', model: 'claude-sonnet-4-5-20250929', businessId: business_id, purpose: 'metric-explanation' }, () => anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+await trackAICall({ route: 'aria/explain-metric', model: 'claude-sonnet-4-6', businessId: business_id, purpose: 'metric-explanation' }, () => anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
       max_tokens: 150,
       system: [{ type: 'text' as const, text: systemPrompt, cache_control: { type: 'ephemeral' as const } }],
       messages: [

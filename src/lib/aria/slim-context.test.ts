@@ -19,7 +19,8 @@ import { slimTools, slimSystemPrompt, cachedPrefixText, READ_TOOL_NAMES } from '
 // to mind, and the one this sprint's brief correctly flagged as unverified — would have passed
 // haiku wrongly and closed the investigation with the wrong answer.
 export const MIN_CACHEABLE_TOKENS = {
-  'claude-sonnet-4-5-20250929': 1024,
+  'claude-sonnet-4-5-20250929': 1024, // retired 30 Nov 2026 — kept
+  'claude-sonnet-4-6': 1024, // MODEL-1: Anthropic's Sonnet 5.5 migration guide gives 1,024 for Sonnet 4.6 and 4.5
   'claude-haiku-4-5-20251001': 4096,
 } as const
 
@@ -61,7 +62,7 @@ describe('slim path — the cached prefix', () => {
 
   it('(a) clears the sonnet minimum — a drop below THIS would be a real regression', () => {
     const tokens = estimateTokens(prefix())
-    expect(tokens).toBeGreaterThan(MIN_CACHEABLE_TOKENS['claude-sonnet-4-5-20250929'] * 1.15)
+    expect(tokens).toBeGreaterThan(MIN_CACHEABLE_TOKENS['claude-sonnet-4-6'] * 1.15)
   })
 
   it('(a) the tools are 62% of the prefix — trimming the prompt CAN now move caching (it could not before)', () => {
@@ -251,7 +252,7 @@ describe('slim path — the cached prefix', () => {
     console.log('[PROMPT-CACHE-1] CACHED PREFIX (tools+system): %d chars, ~%d tokens',
       whole.length, estimateTokens(whole))
     console.log('[PROMPT-CACHE-1] minimums    : sonnet-4-5=%d  haiku-4-5=%d  -> slim routes to HAIKU',
-      MIN_CACHEABLE_TOKENS['claude-sonnet-4-5-20250929'], MIN_CACHEABLE_TOKENS['claude-haiku-4-5-20251001'])
+      MIN_CACHEABLE_TOKENS['claude-sonnet-4-6'], MIN_CACHEABLE_TOKENS['claude-haiku-4-5-20251001'])
     expect(whole.length).toBeGreaterThan(0)
   })
 })

@@ -121,7 +121,7 @@ export function Canvas({ onClose, isPro }: Props) {
         body: JSON.stringify({
           message: fullPrompt,
           system: CANVAS_SYSTEM,
-          model: 'claude-sonnet-4-20250514',
+          model: 'claude-sonnet-4-6',
         }),
       });
 

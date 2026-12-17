@@ -36,7 +36,7 @@ export async function runOrchestrator(
     const consensus = (council.consensus ?? []).join('; ')
     const recs = (council.raw_brain_outputs ?? []).flatMap(b => b.recommendations).slice(0, 10).join('; ')
     const planRes = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 400,
       temperature: 0,
       system: ORCHESTRATOR_SYSTEM,

@@ -50,8 +50,8 @@ async function _POST(req: Request) {
   const { prompt, model, existingProject } = await req.json();
   if (!prompt?.trim()) return new Response(JSON.stringify({ error: 'Prompt required' }), { status: 400 });
 
-  const safeModel = ['claude-sonnet-4-5-20250929', 'claude-opus-4-5-20251101'].includes(model)
-    ? model : 'claude-sonnet-4-5-20250929';
+  const safeModel = ['claude-sonnet-4-6', 'claude-opus-4-5-20251101'].includes(model)
+    ? model : 'claude-sonnet-4-6';
 
   const messages: any[] = [];
 

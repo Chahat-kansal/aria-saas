@@ -76,8 +76,8 @@ async function _POST(req: Request) {
     : 'Insufficient purchase history to estimate'
 
   try {
-    const msg = await trackAICall({ route: 'aria/customer-intel', model: 'claude-sonnet-4-5-20250929', businessId: undefined, purpose: 'customer-intel' }, () => anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+    const msg = await trackAICall({ route: 'aria/customer-intel', model: 'claude-sonnet-4-6', businessId: undefined, purpose: 'customer-intel' }, () => anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
       max_tokens: 400,
         tools: [{ type: 'web_search_20250305' as const, name: 'web_search' }],
       temperature: 0.6,

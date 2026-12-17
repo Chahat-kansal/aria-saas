@@ -69,7 +69,7 @@ async function _POST(req: Request) {
   const { message, conversationId, model } = await req.json();
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'Message required' }), { status: 400 });
 
-  const safeModel = model === 'claude-opus-4-5-20251101' ? model : 'claude-sonnet-4-5-20250929';
+  const safeModel = model === 'claude-opus-4-5-20251101' ? model : 'claude-sonnet-4-6';
 
   // Load or create conversation
   let convId = conversationId;

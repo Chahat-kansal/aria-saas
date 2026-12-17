@@ -38,7 +38,7 @@ export async function POST(req: Request) {
 
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 500,
       temperature: 0,
       system: 'You are a CSV column mapper. Return ONLY valid JSON, no preamble, no code fences.',
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
         business_id: businessId,
         agent_key: 'customer_import_map',
         provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929',
+        model_id: 'claude-sonnet-4-6',
         role: 'data',
         input_tokens: inputTokens,
         output_tokens: outputTokens,

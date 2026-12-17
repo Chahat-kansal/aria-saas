@@ -103,7 +103,7 @@ async function runDiagnosis({
     ].filter(s => s !== undefined);
 
     const resp = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 512,
       messages: [{ role: 'user', content: promptLines.join('\n') }],
     });
@@ -132,7 +132,7 @@ async function runDiagnosis({
       provider: 'anthropic',
       role: 'other',
       business_id: null,
-      model_id: 'claude-sonnet-4-5-20250929',
+      model_id: 'claude-sonnet-4-6',
       latency_ms: latencyMs,
       success,
       error_message: errorMessage ?? null,

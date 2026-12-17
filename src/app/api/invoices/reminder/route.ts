@@ -90,7 +90,7 @@ Return ONLY the reminder text, no subject line, no preamble.`
 
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 200,
       temperature: 0.3,
       system: 'You are a professional business assistant. Write concise payment reminders.',
@@ -110,7 +110,7 @@ Return ONLY the reminder text, no subject line, no preamble.`
     try {
       await supabaseAdmin.from('aria_ai_calls').insert({
         business_id: inv.business_id, agent_key: 'invoice_reminder', provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929', role: 'other',
+        model_id: 'claude-sonnet-4-6', role: 'other',
         input_tokens: inputTokens, output_tokens: outputTokens, success,
       })
     } catch (e) { console.error('[non-fatal]', e) }

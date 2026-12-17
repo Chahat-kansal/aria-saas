@@ -54,7 +54,7 @@ export async function suggestSplit(
 
   try {
     const msg = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 1500,
       system: `You are an AI bill-splitter for an Australian cafe/restaurant POS. Given sale items and a list of people, propose a fair split. Consider:
 - Items each person likely ordered (use dietary preferences and historical patterns)

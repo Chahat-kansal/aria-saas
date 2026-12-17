@@ -31,7 +31,7 @@ Response style:
 
 const ALLOWED_MODELS = new Set([
   'claude-haiku-4-5-20251001',
-  'claude-sonnet-4-5-20250929',
+  'claude-sonnet-4-6',
   'claude-opus-4-5-20251101',
 ]);
 
@@ -54,7 +54,7 @@ async function _POST(req: Request) {
 
   const plan = business?.plan ?? 'starter';
   const planModels = plan === 'pro'
-    ? ['claude-haiku-4-5-20251001', 'claude-sonnet-4-5-20250929', 'claude-opus-4-5-20251101']
+    ? ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-4-5-20251101']
     : ['claude-haiku-4-5-20251001'];
   const safeModel = ALLOWED_MODELS.has(model) && planModels.includes(model) ? model : 'claude-haiku-4-5-20251001';
   const canSearch = plan === 'pro' && enableWebSearch;

@@ -11,7 +11,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const MODEL = 'claude-sonnet-4-5-20250929';
+const MODEL = 'claude-sonnet-4-6';
 
 const SYSTEM = `You are an SEO expert assistant. Follow the instructions exactly.
 Rules:

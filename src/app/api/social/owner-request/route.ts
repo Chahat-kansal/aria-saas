@@ -103,7 +103,7 @@ Return a JSON array with this exact shape:
 Only output the JSON array. No preamble.`
 
   const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-5-20250929',
+    model: 'claude-sonnet-4-6',
     max_tokens: 2000,
     system: systemPrompt,
     messages: [{ role: 'user', content: userPrompt }],

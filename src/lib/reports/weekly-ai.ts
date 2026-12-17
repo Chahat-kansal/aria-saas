@@ -136,7 +136,7 @@ export async function generateWeeklyNarrative(
   let promoInputTokens = 0, promoOutputTokens = 0, promoSuccess = false
   try {
     const res = await client.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-4-6',
       max_tokens: 800,
       temperature: 0.5,
       system: 'You are a retail/cafe promotions expert for Australian small businesses. Return ONLY valid JSON, no preamble, no code fences.',
@@ -176,7 +176,7 @@ export async function generateWeeklyNarrative(
     try {
       await supabaseAdmin.from('aria_ai_calls').insert({
         business_id: business.id, agent_key: 'weekly_promos', provider: 'anthropic',
-        model_id: 'claude-sonnet-4-5-20250929', role: 'pricing',
+        model_id: 'claude-sonnet-4-6', role: 'pricing',
         input_tokens: promoInputTokens, output_tokens: promoOutputTokens, success: promoSuccess,
       })
     } catch (e) { console.error('[non-fatal]', e) }

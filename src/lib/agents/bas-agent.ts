@@ -251,7 +251,7 @@ export class BasAgent extends BaseAgent {
           (unclassifiedCount > 0 ? unclassifiedCount + ' products need GST classification.\n' : '') +
           'Tone: professional, factual, suitable for accountant review.',
         maxTokens: 400,
-        model: 'claude-sonnet-4-5-20250929',
+        model: 'claude-sonnet-4-6',
         agent_key: 'bas_compliance',
         role: 'compliance',
         business_id,

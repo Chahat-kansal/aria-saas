@@ -54,7 +54,7 @@ const AGENT_REGISTRY: Record<string, AgentCtor> = {
   inventory_financing: InventoryFinancingAgent as AgentCtor,
 }
 
-const MODEL = 'claude-sonnet-4-5-20250929'
+const MODEL = 'claude-sonnet-4-6'
 
 /**
  * M13C PHASE 1 — WHY AN AGENT DID NOT REPORT, AS A RECORD RATHER THAN A LOCAL VARIABLE.

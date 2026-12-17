@@ -121,7 +121,8 @@ export type CouncilOutput = CouncilResult & {
  */
 function modelAlias(modelId: string): 'haiku' | 'sonnet' | 'opus' {
   if (modelId === 'claude-haiku-4-5-20251001') return 'haiku'
-  if (modelId === 'claude-sonnet-4-5-20250929') return 'sonnet'
+  if (modelId === 'claude-sonnet-4-6') return 'sonnet'
+  if (modelId === 'claude-sonnet-4-5-20250929') return 'sonnet' // retired 30 Nov 2026 — alias kept so an old id still resolves instead of throwing
   if (modelId === 'claude-opus-4-5-20251101') return 'opus'
   throw new Error('[council] no gateway alias for model id ' + modelId)
 }
@@ -751,7 +752,7 @@ function classifyQuestionComplexity(question: string, mode: string): {
   escalationReason: string | null
 } {
   const HAIKU = 'claude-haiku-4-5-20251001'
-  const SONNET = 'claude-sonnet-4-5-20250929'
+  const SONNET = 'claude-sonnet-4-6'
 
   // Briefing and weekly report — always Sonnet for richer synthesis
   if (mode === 'briefing' || mode === 'weekly_report') {

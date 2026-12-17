@@ -112,7 +112,7 @@ export function ProjectBuilder({ onClose }: Props) {
       const res = await fetch('/api/project/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, model: 'claude-sonnet-4-20250514', existingProject: project }),
+        body: JSON.stringify({ prompt, model: 'claude-sonnet-4-6', existingProject: project }),
       });
 
       if (!res.ok) { const e = await res.json(); toast.error(e.error); setLoading(false); return; }

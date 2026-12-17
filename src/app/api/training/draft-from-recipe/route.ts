@@ -88,7 +88,7 @@ async function _POST(req: Request) {
     try {
       const ingText = ings.map(i => `${i.ingredient_name}${i.quantity ? ` ${i.quantity}${i.unit ?? ''}` : ''}`).join(', ') || '(none listed)'
       const msg = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5-20250929',
+        model: 'claude-sonnet-4-6',
         max_tokens: 1100,
         messages: [{
           role: 'user',

@@ -14,7 +14,7 @@ const client = new Anthropic({
 
 const MODEL_IDS = {
   haiku:  'claude-haiku-4-5-20251001',
-  sonnet: 'claude-sonnet-4-5-20250929',
+  sonnet: 'claude-sonnet-4-6',
   opus:   'claude-opus-4-5-20251101',
 } as const
 

@@ -48,11 +48,11 @@ async function _POST(req: Request) {
           model &&
           [
             'claude-haiku-4-5-20251001',
-            'claude-sonnet-4-5-20250929',
+            'claude-sonnet-4-6',
             'claude-opus-4-5-20251101',
           ].includes(model)
             ? model
-            : 'claude-sonnet-4-5-20250929';
+            : 'claude-sonnet-4-6';
 
         for (let step = 0; step < 8; step++) {
           const response = await anthropic.messages.create({

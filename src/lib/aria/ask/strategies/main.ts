@@ -667,7 +667,7 @@ ARIA OS ARCHITECTURE YOU KNOW:
 - Vercel: 22 function limit in vercel.json, crons max daily (0 9 * * *), maxDuration 60s
 - Column names: pos_sales.total_amount (not total), staff_members.first_name+last_name (not name),
   pos_sale_items.line_total (not total_price), pos_timesheets (not pos_timesheet_sessions)
-- Model IDs: claude-haiku-4-5-20251001, claude-sonnet-4-5-20250929, claude-opus-4-5-20251101
+- Model IDs: claude-haiku-4-5-20251001, claude-sonnet-4-6, claude-opus-4-5-20251101
 
 DASHBOARD PROBLEM DIAGNOSIS — HOW TO RESPOND:
 When intent is 'troubleshoot' and the addendum contains BROKEN ROUTES or SENTRY ERRORS:
