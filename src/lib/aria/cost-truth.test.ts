@@ -25,6 +25,8 @@ describe('(a) a model we cannot price records NULL, never 0', () => {
 
   it('a priced model still returns a number', () => {
     expect(computeCostCentsOrNull('claude-sonnet-4-5-20250929', 1_000_000, 1_000_000)).toBe(1800)
+    // MODEL-1: the id that replaced the retired one must price too — an unpriced model is invisible to the budget guard.
+    expect(computeCostCentsOrNull('claude-sonnet-4-6', 1_000_000, 1_000_000)).toBe(1800)
     expect(computeCostCentsOrNull('claude-haiku-4-5-20251001', 1_000_000, 0)).toBe(100)
   })
 

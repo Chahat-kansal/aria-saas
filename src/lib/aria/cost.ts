@@ -11,7 +11,9 @@ export interface ModelCost {
 export const PRICING: Record<string, ModelCost> = {
   // Anthropic — 4.5 / 4.6 / 4.7 generation share the same rates within tier
   'claude-haiku-4-5-20251001':  { input_per_m_usd: 1.00,  output_per_m_usd: 5.00 },
-  'claude-sonnet-4-5-20250929': { input_per_m_usd: 3.00,  output_per_m_usd: 15.00 },
+  'claude-sonnet-4-5-20250929': { input_per_m_usd: 3.00,  output_per_m_usd: 15.00 }, // RETIRED by Anthropic 30 Nov 2026 — kept so historical rows still price
+  // MODEL-1 (17 Dec 2026): rate read that day from platform.claude.com/docs/en/about-claude/pricing — Sonnet 4.6 $3 in / $15 out.
+  'claude-sonnet-4-6':          { input_per_m_usd: 3.00,  output_per_m_usd: 15.00 },
   'claude-opus-4-5-20251101':   { input_per_m_usd: 5.00,  output_per_m_usd: 25.00 },
 
   // OpenAI — workhorse + embeddings only (we don't use flagship GPT-5.5)

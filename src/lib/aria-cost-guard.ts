@@ -1,7 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 const PRICES: Record<string, { input: number; output: number; cacheRead?: number; cacheWrite?: number }> = {
-  'claude-sonnet-4-5-20250929': { input: 3,    output: 15,  cacheRead: 0.30, cacheWrite: 3.75 },
+  'claude-sonnet-4-5-20250929': { input: 3,    output: 15,  cacheRead: 0.30, cacheWrite: 3.75 }, // retired 30 Nov 2026 — kept for history
+  'claude-sonnet-4-6':          { input: 3,    output: 15,  cacheRead: 0.30, cacheWrite: 3.75 }, // MODEL-1: same rates, Anthropic pricing page 17 Dec 2026
   'claude-haiku-4-5-20251001':  { input: 1,    output: 5,   cacheRead: 0.10, cacheWrite: 1.25 },
   'gpt-4o-mini':                { input: 0.15, output: 0.60 },
   'gpt-4o':                     { input: 2.50, output: 10 },
