@@ -1,6 +1,42 @@
 # RUN-M21 — ZOD-BOUNDARY (run of 18 Dec 2026)
 
-> Summary block is filled in at the end of the run. Phases are logged below as they land.
+## Summary — for someone who has been away
+
+- **Phases done: 3. Parked: 0. Not started: the rest of the migration (685 routes).**
+- **Commits:** `d57da53` (the wall) · `1f9ffc6` (the helpers) · `3203ef8` (first 13 routes) · this log.
+- **One push**, at the end of the run (RULE 21).
+
+The three things to know:
+
+1. **New routes can no longer read a request body without a schema.** The check runs on every
+   push. 685 older routes are on a list that can only get shorter.
+2. **The Ask Aria turn, the Approve card, thread rename/pin/delete, and the Works plan routes now
+   refuse a wrong-typed body with a 400** instead of crashing or silently ignoring it. Every body
+   the app really sends still passes — each schema was checked against the callers.
+3. **The run stopped early because the plan's 5-hour usage limit ran out**, not because a phase
+   failed. Four parallel workers had been started on the next 109 `api/aria` routes; all four
+   stopped before changing a file. That batch is the next run.
+
+### Not done, and why
+
+- 685 body-reading routes not yet migrated (next batches: the rest of `api/aria`, then by directory).
+- Query strings (414 routes) and form data (25 routes) are outside the wall. Not started.
+- Routes called by the installed apps (inventory staff app, customer app, community, staff portal)
+  are deliberately left for a batch with a human present: a phone running last week's code is an
+  outside consumer (RULE 20 consumer test).
+- Not clicked through in the logged-in app. Verified by unit tests through the real route modules
+  and by type-check; `next build` cannot run in this workspace, so the Vercel deploy is the build check.
+- `npm run check:live` not run (no keys in this workspace).
+
+### Discovered
+
+- `src/lib/aria/notice-context.test.ts` asserted a TypeScript annotation in the turn route's source.
+  Tests that match source text break when the text moves, even when behaviour is unchanged. One
+  assertion was rewritten (reason is in the file).
+- 297 of the 698 routes read `req.json().catch(() => ({}))` — the body is optional. Any later batch
+  must use `validateOptionalBody` for those or it will turn an empty POST into a 400.
+- Every caller sends `conversation_id: null` on a new thread. "Optional" is the wrong default for
+  this codebase; "nullish" is the right one. Written into `validate.ts` as the house rule.
 
 ## Preflight (code wins over the index)
 
