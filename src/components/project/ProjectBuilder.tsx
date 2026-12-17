@@ -4,6 +4,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import toast from 'react-hot-toast';
 import { CodeExecutor } from './CodeExecutor';
+import { SEALED_FRAME_SANDBOX_INTERACTIVE, sealHtml } from '@/lib/security/sealed-frame';
 
 interface ProjectFile {
   name: string;
@@ -95,7 +96,8 @@ export function ProjectBuilder({ onClose }: Props) {
 
   useEffect(() => {
     if (tab === 'preview' && project && iframeRef.current) {
-      const html = buildPreview(project.files, project.framework);
+      // LIVE-REPAIR-1 — the preview runs generated code, so it never shares Aria's origin.
+      const html = sealHtml(buildPreview(project.files, project.framework));
       // Use blob URL — avoids CSP/doc.write restrictions on Vercel
       const blob = new Blob([html], { type: 'text/html' });
       const url = URL.createObjectURL(blob);
@@ -313,7 +315,7 @@ export function ProjectBuilder({ onClose }: Props) {
 
             {tab === 'preview' && (
               <iframe ref={iframeRef} className="flex-1 bg-white border-0 w-full"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-modals" title="preview" />
+                sandbox={SEALED_FRAME_SANDBOX_INTERACTIVE} title="preview" />
             )}
 
             {tab === 'code' && activeFile && (

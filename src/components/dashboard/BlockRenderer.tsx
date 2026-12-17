@@ -2,6 +2,7 @@
 import { isContentFreeBlock } from '@/lib/aria/block-content'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { sanitizeHtml } from '@/lib/security/sanitize-html'
+import { SEALED_FRAME_SANDBOX, sealHtml } from '@/lib/security/sealed-frame'
 
 interface Props {
   block: AskBlock
@@ -217,9 +218,9 @@ export function BlockRenderer({ block, onChoice }: Props) {
           </div>
         )}
         <iframe
-          srcDoc={srcDoc}
+          srcDoc={sealHtml(srcDoc)}
           style={{ width: '100%', height: block.height ?? 400, border: '1.5px solid #0a0a0a', borderRadius: 14, background: '#fafafa' }}
-          sandbox="allow-scripts allow-same-origin"
+          sandbox={SEALED_FRAME_SANDBOX}
           title={block.title ?? 'Aria output'}
         />
         {block.downloadable && (

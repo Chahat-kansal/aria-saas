@@ -4,6 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { useEffect, useRef, useState } from 'react'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { sanitizeHtml } from '@/lib/security/sanitize-html'
+import { SEALED_FRAME_SANDBOX, sealHtml } from '@/lib/security/sealed-frame'
 
 // Renders Aria's rich reply blocks below the text bubble. Matches the Financial
 // Trust palette (CSS vars) used across /pos/ask — no new look introduced.
@@ -265,9 +266,9 @@ function LiveRenderBlock({ block, onAction }: { block: Extract<AskBlock, { type:
       )}
       <iframe
         ref={iframeRef}
-        srcDoc={srcDoc}
+        srcDoc={sealHtml(srcDoc)}
         style={{ width: '100%', height: block.height ?? 400, border: '1px solid rgba(255,255,255,0.09)', borderRadius: 14, background: '#fafafa' }}
-        sandbox="allow-scripts allow-same-origin"
+        sandbox={SEALED_FRAME_SANDBOX}
         title={block.title ?? 'Aria output'}
       />
       <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
