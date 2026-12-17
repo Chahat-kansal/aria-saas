@@ -770,6 +770,7 @@ assigned by me. A log that names no path says so rather than being given a guess
 | VENUE-VIEW-1 | no row | shipped 26 Oct (`3cd27b3d`), founder-decided. Never opened in a browser. Parked: two POS routes write seat statuses the CHECK rejects |
 | BUILD-MEM-1 | no row | shipped 17 Dec (`c65c819a`, `RUN-BUILD-MEM-1.md`). The cold Vercel build went from OOM-killed at 24 min to green in 12 min |
 | RULE 21 | — | one push per mega-sprint; in `CLAUDE.md` since `3729433d` |
+| MODEL-1 | no row | shipped 17 Dec (`RUN-MODEL-1.md`): every Sonnet call site moved off the retired `claude-sonnet-4-5-20250929` to `claude-sonnet-4-6`. **A stop-gap** — MODEL-2 (Sonnet → `claude-sonnet-5-5`, Opus 4.5 → 5.5) is owed before 22 Jan / 17 Feb 2027 |
 
 ### R-B · Founder-asked or founder-accepted work with NO row in this index
 | id | what | state | waits on |
@@ -804,3 +805,10 @@ assigned by me. A log that names no path says so rather than being given a guess
 - **The Gemini fallback is out of prepaid credit.** `gemini-2.5-flash`: 30 ok, **18 failed with 402 "prepayment credits are depleted"**, latest 16 Dec. When both fail together an owner gets no answer.
 - Reported 12 Dec, **not re-measured today:** briefing decisions failing on a priority-vocabulary mismatch (urgent/important/routine vs high/medium/low) · the h20 cron returning 400 Header Too Large.
 - A repair sprint for these (called LIVE-REPAIR in the 12 Dec chat) was **proposed and never answered**. It needs two founder calls first: which Sonnet id replaces the dead one (RULE 8 is his), and the Gemini top-up.
+
+### R-E · Founder scope decisions made on 17 Dec 2026
+- **"I want you to finish the aria 100% and make it ready for launch."** Launch is the founder's own topic again.
+- **"I need canopy finished as well."** Canopy is inside the finish scope, not after it: Phase J, the Phase T design gates, the Canopy rows in the new fifteen (M27, M28, M31, M34, M36), and the CO-0…CO-12 block **once he locks it** (it is still provisional — R-B). His 8 Aug ordering still stands underneath: the Aria-OS rows Canopy renders run first, because Canopy inherits their weaknesses.
+- **"change the main model"** — done as MODEL-1 (R-A).
+- **One push per sprint** — RULE 21.
+
