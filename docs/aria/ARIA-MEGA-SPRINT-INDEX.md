@@ -812,3 +812,56 @@ assigned by me. A log that names no path says so rather than being given a guess
 - **"change the main model"** — done as MODEL-1 (R-A).
 - **One push per sprint** — RULE 21.
 
+---
+
+## COMPETITOR RE-CUT — 18 Dec 2026 · what moved, and what it changes in this order
+
+Source: `docs/aria/ARIA-COMPETITOR-AI-UPDATE-2026-12.md` (five research strands, live sources 16–17 Dec 2026). **A map, not a specification** — every row below still gets its own preflight. Nothing here is sequenced around a launch date. Rows marked **(founder yes 18 Dec)** were answered in chat; rows marked **(proposed)** are Claude's and wait for him.
+
+### C-A · What changed outside (evidence, see the source doc for links)
+- **"Drafts an action for one-tap approval" is now the industry default.** Toast (6 Oct), Shopify (28 Oct), Lightspeed (5 Nov), Square Squaremates (12 Nov), plus Google, Meta, OpenAI (dots), Anthropic (Duet), xAI (Grok Bot). It no longer differentiates Aria.
+- **Australia is still open.** Square's acting agent is US-only; Toast's AU agents unconfirmed; Lightspeed calls AU/APAC "non-core"; local players sell one lane each. No source shows POS + stock + loyalty + bookings + staff + money under one agent for AU small venues.
+- **Free horizontal agents arrived.** Google's Gemini agent live in AU 14 Dec (already phones shops about stock); Meta Muse for Small Business reported in AU 10 Dec with a Xero connector (one source; a second names only "Meta Business Agent").
+- **Nobody publishes measured profit.** The only independently checked lever found is food-waste tracking (23–51% less waste per meal at 4 of 5 sites, Sigala et al. 2025). Everything else is vendor-reported.
+- **No rival names an "earn autonomy" stage.** 76% of SMB/mid-market leaders keep a human in every agentic project; purchasing, pricing and invoices are the least-delegated actions (AWS/Techaisle, Dec 2026).
+
+### C-B · STANDING RULE — no third-party agent is a foundation  **(founder 18 Dec: "if muse changes something we are also in trouble")**
+Aria owns everything it needs to work. Muse, Grok Bot, dots, Duet and the like are **optional exits or founder tools, never dependencies**: remove any of them and no Aria feature breaks. Social posting stays on the official platform publishing APIs (R6/R7). A "send to Muse" hand-off, if built, is one button. Grok Bot is founder-side only (competitor checks, release-note watching) and never holds an Aria, Supabase, Stripe or GitHub credential. Same principle as the provider-independent gateway (BRAIN-ENGINE-1).
+
+### C-C · THE MOAT SPINE  **(founder yes 18 Dec: "I like them all")**
+Sits on top of the Aug moat (payments → capital, data flywheel, compliance packs), which stays as the long layer. His criterion stands: *felt on every use*.
+
+| # | Moat | Existing rows it pulls up | What the owner sees on every use |
+|---|---|---|---|
+| MOAT-1 | **EARNED TRUST** — every action kind starts ask-first; clean unchanged approvals build a per-venue track record; Aria then offers to do that one kind itself. Money actions never graduate. | V21 AGENT-PROBATION (move earlier, non-money actions only) | each card carries its trust level and record |
+| MOAT-2 | **MONEY FOUND** — dollars per approved action, measured against a holdout (untouched comparable days/customers). GROUNDING-TEETH applies: no holdout, no number. | P1 KILL-FAKE-COSTS → V20 CONSEQUENCE-LEDGER → M134 I4-OUTCOME-LOOP → M215 OUTCOME-TRACK-1, built as ONE ledger | "last 6 times here this earned $X"; one running total |
+| MOAT-3 | **THE FRONT DOOR** — the system outside AI agents come through to check stock, book and order, answered from live stock/bookings/loyalty, commission-free. | M50/M51 ASK-MCP-SERVER (ARIA-MCP-1 maps here) · UCP food profile (food checkout planned 7 Jan 2027; council has no AU member) · an "agent desk" answering AI calls (K1/K3 adjacent) | "AI customers today" counter |
+| MOAT-4 | **INDEPENDENTS' NETWORK** — nearby venues pool anonymous demand signals; optional shared loyalty. Needs a local cluster first. | M213 BENCH-1 (k-anonymity) · SHARE-1 adjacent | later |
+
+### C-D · Plan changes from the report (ranked by owner outcome; 1–3 and 6–7 are the spine above)
+1. **Reliable answer path first** — funded fallback, failure monitoring, MODEL-2 before 22 Jan 2027 (Opus 4.5 retires). R-D is the evidence.
+2. MOAT-2 as one product, not four rows.
+3. **Peer benchmark from day one** using published ATO small-business benchmark ranges, before M213's cohort exists.
+4. **CARD-GATE criterion: every proposal justifies itself from two or more lanes** (e.g. roster + bookings). Stop marketing "approval-first".
+5. **Lead with the cost lever that fits the vertical** — cafés/restaurants: waste and recipe costing (cost of sales 34–38%, labour 18–35%); bottle shops: buy price and supplier price creep (cost of sales 68–76%, labour 7–18%), not rostering. ATO FY2023–24.
+6. MOAT-3.
+7. MOAT-1, plus allow/ask/block rules and **approval cards that expire at the real deadline** (supplier cutoff), not a fixed timer.
+8. **Voice:** missed-call rescue first, then K1/K3. No open-ended voice ordering (McDonald's/IBM and Taco Bell are the evidence).
+9. **DROP as paid features:** generic FAQ/DM bot, generic social-post writer, standalone invoice OCR (free or bundled elsewhere). REELS keeps what needs till data: what to post and when, numbers in captions, post→sale attribution, TikTok/YouTube. M122 stays as an input to cost capture, not a product.
+10. **M165 AWARD-1: integrate, do not build** (decision recommended; founder's call).
+11. **Compliance adds:** automated-decision privacy paragraph (10 Dec 2026 commencement — scope vs small-business exemption NOT verified), SMS sender-ID registration (1 Jul 2026), card-fee audit after the surcharge ban (1 Oct 2026).
+12. **Pricing shape:** one flat per-venue price, AI included, argued against a ~A$590–635/month single-lane stack (indicative arithmetic). Numbers are the founder's.
+13. **Canopy:** overnight read-only "Night Shift" (drafts ready by morning); tools Aria proposes after seeing a routine repeated three times.
+
+### C-E · THE CREW — interface direction  **(proposed 18 Dec; founder likes Grok Bot's roster UI, has not yet seen Aria's version)**
+Mechanic taken from Grok Bot's design post (the product is organised around persistent named agents, not chats; avatar motion shows idle/thinking/working/waiting/blocked/done; status → side preview → full takeover; a coordinator fronts specialists). **Aria's recipe, not theirs:**
+- Crew members are **roles composed per venue at runtime** (a bottle shop gets no Kitchen role), fronted by the Store Manager agent (Canopy's shift model); the four inventory agents are its first members.
+- Each crew member **wears MOAT-1 and MOAT-2**: its trust level and its Money Found total are part of its face.
+- "Watching the work" is the **draft building live** (PO lines, roster grid), and take-over is the owner editing it — the edit is the training signal.
+- **Real staff and AI crew share Team Space** (TS-1 schema is live): counts, hand-offs and attributions in one thread. No horizontal agent has the staff.
+- Crew **wake on events and run plain code first** — the always-on look without Grok Bot's always-on cost (limits cut 1 Nov 2026 over serving cost).
+- Ties to: AVATAR batch (orb fallback), Phase T design gates, CO-0…CO-12 (still provisional). Do not mock as fixed screens — he rejected the six-screen mock as "a hard coded system, not an OS".
+
+### C-F · Not verified / watch
+Meta Muse naming and AU status (two sources disagree) · AU availability of Toast agents, Shopify Sidekick, dots, Duet, Grok Bot · Muse connector terms (apply at muse.ai/platform; fees, data rules unread) · me&u's flagship customer is Sydney's "Aria" restaurant (name clash in AU hospitality press) · this repo is public, so this block is readable by anyone.
+
