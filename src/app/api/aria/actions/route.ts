@@ -3,6 +3,23 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the body as MorningCommandCentre sends it. Every field stays optional here because the
+// handler below already answers for a missing one with its own message.
+const CreateActionBody = z.object({
+  business_id: z.string().nullish(),
+  title: z.string().nullish(),
+  category: z.string().nullish(),
+  priority: z.string().nullish(),
+  recommendation: z.string().nullish(),
+  reason: z.string().nullish(),
+  expected_impact: z.string().nullish(),
+  confidence: z.string().nullish(),
+  source: z.string().nullish(),
+  payload: z.unknown(),
+}).passthrough()
 
 const ALLOWED_PRIORITIES = new Set(['high', 'medium', 'low']);
 
@@ -52,7 +69,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CreateActionBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const businessId = body.business_id;
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   if (!businessId || !title) return NextResponse.json({ error: 'business_id and title required' }, { status: 400 });
@@ -62,7 +81,7 @@ async function _POST(req: Request) {
     business_id: businessId,
     title,
     category: typeof body.category === 'string' ? body.category : null,
-    priority: ALLOWED_PRIORITIES.has(body.priority) ? body.priority : 'medium',
+    priority: body.priority && ALLOWED_PRIORITIES.has(body.priority) ? body.priority : 'medium',
     recommendation: typeof body.recommendation === 'string' ? body.recommendation : null,
     reason: typeof body.reason === 'string' ? body.reason : null,
     expected_impact: typeof body.expected_impact === 'string' ? body.expected_impact : null,

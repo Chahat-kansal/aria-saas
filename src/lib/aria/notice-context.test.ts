@@ -131,7 +131,10 @@ describe('S8 phase 3 · every deep link carries the reference, and the lookup is
   it('the route never trusts client-sent notice CONTENT', () => {
     const route = strip(readTurnSource())
     // Only an id and a source are read off the body; the row is re-read server-side.
-    expect(route).toMatch(/notice_ref\?: \{ id\?: unknown; source\?: unknown \}/)
+    // M21 (18 Dec 2026) — this line used to match the body's TypeScript annotation
+    // (`notice_ref?: { id?: unknown; source?: unknown }`). The body is now parsed by a Zod schema,
+    // so the same fact — an id and a source, nothing else named — is asserted on the schema.
+    expect(route).toMatch(/notice_ref: z\.object\(\{ id: z\.unknown\(\), source: z\.unknown\(\) \}\)/)
     expect(route).toMatch(/isValidNoticeId\(body\.notice_ref\?\.id\)/)
     expect(route).not.toMatch(/body\.notice_ref\.(title|recommendation|subtitle|text)/)
   })

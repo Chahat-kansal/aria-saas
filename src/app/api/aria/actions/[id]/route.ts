@@ -4,6 +4,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { onActionApproved, onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 
 // I4-VERIFY: 'executed' is the terminal lifecycle state (pending→approved→executed). It was missing
 // here, so the action API could not mark an action executed or create its linked outcome.
@@ -11,12 +13,32 @@ const ALLOWED_STATUSES = new Set(['pending', 'approved', 'ignored', 'completed',
 const ALLOWED_PRIORITIES = new Set(['high', 'medium', 'low']);
 const EDITABLE_FIELDS = ['title', 'category', 'recommendation', 'reason', 'expected_impact', 'confidence', 'source', 'outcome_status', 'outcome_notes'] as const;
 
+// M21 — status and priority are checked against their allowed sets by the handler, which keeps
+// its own 'Invalid status' / 'Invalid priority' messages. The schema fixes the types.
+const PatchActionBody = z.object({
+  status: z.string().nullish(),
+  priority: z.string().nullish(),
+  payload: z.unknown(),
+  actual_impact: z.number().nullish(),
+  title: z.string().nullish(),
+  category: z.string().nullish(),
+  recommendation: z.string().nullish(),
+  reason: z.string().nullish(),
+  expected_impact: z.string().nullish(),
+  confidence: z.string().nullish(),
+  source: z.string().nullish(),
+  outcome_status: z.string().nullish(),
+  outcome_notes: z.string().nullish(),
+}).passthrough()
+
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, PatchActionBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { data: existing } = await supabase
     .from('aria_actions')
     .select('id, business_id, businesses!inner(user_id)')

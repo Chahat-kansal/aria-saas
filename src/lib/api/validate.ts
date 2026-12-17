@@ -84,3 +84,23 @@ export async function validateOptionalBody<T extends z.ZodTypeAny>(
   if (body === null || body === undefined) body = {}
   return validateInput(body, schema)
 }
+
+/**
+ * The same parse with NO response attached, for the one place that may not build a response
+ * itself: the Ask Aria turn route, where `render()` is the only exit (WALL 9, ask-one-exit-guard).
+ * The caller decides what an invalid body means. A body that is not JSON is `{ ok: false }` too.
+ */
+export async function parseBody<T extends z.ZodTypeAny>(
+  req: Request,
+  schema: T,
+): Promise<{ ok: true; data: z.infer<T> } | { ok: false; issues: z.ZodIssue[] }> {
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    return { ok: false, issues: [] }
+  }
+  const result = schema.safeParse(body)
+  if (!result.success) return { ok: false, issues: result.error.issues }
+  return { ok: true, data: result.data }
+}

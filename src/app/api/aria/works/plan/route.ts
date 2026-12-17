@@ -7,6 +7,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { buildWorkPlan, renderPlan } from '@/lib/aria/works/plan'
 import { savePlan, loadPlan } from '@/lib/aria/works/persist'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the handler reads each field through its own `typeof` guard and keeps its own messages.
+const PlanBody = z.object({
+  request: z.string().nullish(),
+  business_id: z.string().nullish(),
+  conversation_id: z.string().nullish(),
+}).passthrough()
 
 /**
  * M11 PHASE 3 — ASK FOR A PLAN.
@@ -37,7 +46,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, PlanBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const request = typeof body.request === 'string' ? body.request.trim() : ''
   const businessId = typeof body.business_id === 'string' ? body.business_id : ''
 

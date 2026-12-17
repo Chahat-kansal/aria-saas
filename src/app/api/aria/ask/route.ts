@@ -30,6 +30,26 @@ import { STRATEGIES } from '@/lib/aria/ask/strategies'
 import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pipeline/admission'
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+/**
+ * M21 — the JSON body of a turn, as every in-repo client sends it. `conversation_id` is `null` on
+ * the first message of a thread, so it is nullish, not optional. `messages` is only checked to be a
+ * list: its entries were never validated here and a strict shape would refuse a turn over a detail
+ * of history. `notice_ref` keeps its own validators (isValidNoticeId / isValidNoticeSource).
+ *
+ * A body that does not match is NOT answered from this file — nothing is (WALL 9). The parse returns
+ * an empty message, and the existing bad-request gate answers 400 through the one exit.
+ */
+const TurnBody = z.object({
+  message: z.string().nullish(),
+  conversation_id: z.string().nullish(),
+  messages: z.array(z.unknown()).nullish(),
+  regenerate: z.boolean().nullish(),
+  edit_live_index: z.number().nullish(),
+  notice_ref: z.object({ id: z.unknown(), source: z.unknown() }).passthrough().nullish(),
+}).passthrough()
 
 /**
  * route.ts:320–368, unchanged. Accepts both JSON and multipart/form-data (for file attachments).
@@ -68,19 +88,21 @@ async function parseTurnInput(req: Request): Promise<ParsedTurn> {
       }
     }
   } else {
-    const body = await req.json() as {
-      message?: string; conversation_id?: string
-      messages?: Array<{ role: 'user' | 'assistant'; content: string }>
-      // S1 phases 2 & 3 — how this turn joins the thread. Absent means a normal new question.
-      regenerate?: boolean
-      edit_live_index?: number
-      // S8 PHASE 3 — the record a click came from. An id and a source, never content: text from a
-      // client would be both an injection point and a second copy of something already in a table.
-      notice_ref?: { id?: unknown; source?: unknown }
+    // S1 phases 2 & 3 — `regenerate` / `edit_live_index` say how this turn joins the thread; absent
+    // means a normal new question.
+    // S8 PHASE 3 — `notice_ref` is the record a click came from. An id and a source, never content:
+    // text from a client would be both an injection point and a second copy of something already in
+    // a table.
+    const turn = await parseBody(req, TurnBody)
+    // M21 — an unreadable or mis-shaped body is an empty turn; admitBadRequest answers it.
+    if (!turn.ok) {
+      // Field names only, never content (RULE 7 — a refused body must not vanish without a trace).
+      console.warn('[aria/ask] body refused:', turn.issues.map(i => i.path.join('.')).join(', ') || 'not JSON')
     }
+    const body: z.infer<typeof TurnBody> = turn.ok ? turn.data : {}
     message = (body.message ?? '').trim()
     conversationId = body.conversation_id ?? null
-    clientMessages = Array.isArray(body.messages) ? body.messages.slice(-20) : []
+    clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
       noticeRef = { id: body.notice_ref.id, source: body.notice_ref.source }
     }

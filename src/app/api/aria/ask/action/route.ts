@@ -8,9 +8,21 @@ import { planAction, isConfirmation } from '@/lib/aria/ask/action-planner'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { settleConfirmedAction } from '@/lib/aria/ask/settle-confirmed-action'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the Approve card's body. `intent` is checked against plan / confirm / cancel by the
+// handler, which keeps its own 'Unknown intent'.
+const ActionBody = z.object({
+  message: z.string().nullish(),
+  conversation_id: z.string().nullish(),
+  intent: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { message?: string; conversation_id?: string; intent?: string }
+  const parsed = await validateOptionalBody(req, ActionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const message = String(body.message ?? '').trim()
   const conversationId = body.conversation_id ? String(body.conversation_id) : null
   const intent = String(body.intent ?? 'plan')

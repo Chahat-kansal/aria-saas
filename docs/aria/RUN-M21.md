@@ -42,3 +42,28 @@ No table is touched by this sprint. No LLM call is added or changed (RULE 11: $0
 - mutation: null check removed → 1 red; `validateInput` made to skip the parse → 4 red;
   restored → 9 green.
 - gates: as phase 1 (one run over both phases' files; the two phases share no file).
+
+## PHASE 3 — the first batch: the Ask Aria action surface (13 routes)
+
+- routes moved onto a schema: `aria/ask` (the turn itself), `aria/ask/action`, `aria/ask/rollback`,
+  `aria/ask/escalate`, `aria/ask/export`, `aria/ask/delete`, `aria/ask/thread`, `aria/actions`,
+  `aria/actions/[id]`, `aria/actions/[id]/outcome`, `aria/works/plan`, `…/approve`, `…/run`.
+- how each schema was written: read the handler, then read every in-repo caller's `fetch` body.
+  Fields are nullish, not optional — callers send `conversation_id: null` on the first message of
+  a thread, and a schema that said "optional string" would have refused every new conversation.
+  Unknown keys pass through. Each handler keeps its own missing-field messages.
+- the turn route builds no response of its own (WALL 9): a body that does not match becomes an
+  empty turn and the existing bad-request gate answers 400 through the one exit. The refused field
+  NAMES are logged; content never is. `parseBody` (response-free) was added to `validate.ts` for this.
+- consumer test (RULE 20): every caller of these 13 routes is inside this repo
+  (dashboard, /ax, POS Ask page, floating panel). None is called by the inventory staff app or the
+  customer app. Status codes change only for bodies no in-repo caller sends
+  (not JSON → 400 instead of 500; a wrong-typed field → 400 instead of being silently ignored).
+- files: 13 route files, `validate.ts` (+20), `route-input-grandfather.json` (698 → 685),
+  `route-input-rule.test.ts` (ceiling 685), `src/app/api/aria/ask/turn-body.test.ts` (new, 9 tests),
+  `src/lib/aria/notice-context.test.ts` (1 assertion rewritten, reason written in the file: it
+  matched the old TypeScript annotation; it now matches the schema that replaced it).
+- sweep: after the batch, `readsRawBody` finds 0 raw reads in the 13 files; 685 remain repo-wide.
+- mutation: `conversation_id` narrowed to `.optional()` → 2 red; the raw read put back in
+  `ask/thread` → 2 red (the behaviour test and the wall's stale-list check); restored → green.
+- gates: tsc 0 · vitest 2001/2001 (159 files) · eslint 0 · one-exit guard pass (38 files).

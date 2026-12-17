@@ -7,6 +7,11 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { approvePlan } from '@/lib/aria/works/approve'
 import { loadPlan } from '@/lib/aria/works/persist'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the handler reads each field through its own `typeof` guard and keeps its own messages.
+const PlanStepBody = z.object({ business_id: z.string().nullish() }).passthrough()
 
 /**
  * M11B PHASE 2 — THE OWNER APPROVES A PLAN.
@@ -28,7 +33,9 @@ async function _POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const planId = toNullableUuid(id)
   if (!planId) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, PlanStepBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const claimed = typeof body.business_id === 'string' ? body.business_id : ''
   if (!claimed) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

@@ -7,6 +7,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateExport } from '@/lib/aria/ask/files'
 import type { ExportFormat, ExportSubject } from '@/lib/aria/ask/files'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — three words. Which subjects and formats exist is generateExport's business, not this file's.
+const ExportBody = z.object({
+  subject: z.string().nullish(),
+  format: z.string().nullish(),
+  period: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -23,7 +32,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 404 })
 
-  const body = await req.json() as { subject?: string; format?: string; period?: string }
+  const parsed = await validateBody(req, ExportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const subject = (body.subject ?? 'sales') as ExportSubject
   const format = (body.format ?? 'csv') as ExportFormat
   const period = body.period ?? 'month'

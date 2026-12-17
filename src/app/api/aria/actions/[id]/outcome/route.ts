@@ -4,6 +4,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { adjustAdviceWeight } from '@/lib/aria/hypothesis/outcome-learning'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — `worked` must be a real boolean: the verdict is never inferred from anything else.
+const OutcomeBody = z.object({
+  worked: z.boolean().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 // PLAN-PERSISTENCE-1 (I5) Part 5 — Owner-provided outcome.
 // The owner's explicit answer to "how did X go?" is the highest-signal outcome we can get. This
@@ -15,7 +23,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { worked?: boolean; notes?: string }
+  const parsed = await validateOptionalBody(req, OutcomeBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const notes = typeof body.notes === 'string' ? body.notes.slice(0, 1000) : null
   // Verdict comes ONLY from the explicit boolean — never inferred from notes text (DO-NOT).
   const verdict = typeof body.worked === 'boolean' ? (body.worked ? 'worked' : 'backfired') : null

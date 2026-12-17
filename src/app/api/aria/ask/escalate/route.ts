@@ -5,6 +5,17 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { createSupportTicket } from '@/lib/aria/ask/escalate'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a support ticket is text. The handler keeps its own 'subject and message required'.
+const EscalateBody = z.object({
+  subject: z.string().nullish(),
+  message: z.string().nullish(),
+  category: z.string().nullish(),
+  conversation_id: z.string().nullish(),
+  aria_diagnosis: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -21,10 +32,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 404 })
 
-  const body = await req.json() as {
-    subject?: string; message?: string; category?: string
-    conversation_id?: string; aria_diagnosis?: string
-  }
+  const parsed = await validateBody(req, EscalateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.subject || !body.message) {
     return NextResponse.json({ error: 'subject and message required' }, { status: 400 })
   }
@@ -34,9 +44,9 @@ async function _POST(req: Request) {
     userEmail: user.email ?? 'unknown',
     subject: body.subject.slice(0, 200),
     message: body.message,
-    category: body.category,
-    conversationId: body.conversation_id,
-    ariaDiagnosis: body.aria_diagnosis,
+    category: body.category ?? undefined,
+    conversationId: body.conversation_id ?? undefined,
+    ariaDiagnosis: body.aria_diagnosis ?? undefined,
   })
 
   return NextResponse.json({ ticket_id: ticket.id })

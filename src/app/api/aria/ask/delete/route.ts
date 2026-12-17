@@ -2,6 +2,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — one id, a string. The handler keeps its own 'id required'.
+const DeleteBody = z.object({ id: z.string().nullish() }).passthrough()
 
 /**
  * S2B PHASE 2 — SOFT DELETE. THE URGENT FIX.
@@ -30,7 +35,9 @@ export async function DELETE(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { id } = await req.json() as { id: string }
+  const parsed = await validateBody(req, DeleteBody)
+  if ('error' in parsed) return parsed.error
+  const { id } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   // Verify ownership via business_id. Returns no message content — an ownership probe, not a read.

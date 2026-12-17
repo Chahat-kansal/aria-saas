@@ -5,6 +5,8 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { MAX_TITLE } from '@/lib/aria/thread-title'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 
 /**
  * S2B PHASE 3 — RENAME AND PIN.
@@ -41,10 +43,17 @@ import { MAX_TITLE } from '@/lib/aria/thread-title'
  * EXISTS, is OWNED by this user and is ACTIVE before trusting it. The inline version trusted
  * user_active_business.business_id directly — a stale or foreign row would have been believed.
  */
+// M21 — rename and pin. `pinned` must be a real boolean; the handler keeps its own messages.
+const ThreadBody = z.object({
+  id: z.string().nullish(),
+  title: z.string().nullish(),
+  pinned: z.boolean().nullish(),
+}).passthrough()
+
 async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as {
-    id?: string; title?: string; pinned?: boolean
-  }
+  const parsed = await validateOptionalBody(req, ThreadBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const id = body.id
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
