@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { notifyOwner } from '@/lib/push/notifyOwner'
 import type { Domain } from '@/lib/owner-app/decisions'
+import { normalizeDecisionPriority } from '@/lib/decisions/priority'
 
 // SPINE-1 — the ONE choke point through which a GENUINE decision is created.
 //
@@ -138,7 +139,11 @@ export async function createDecision(params: CreateDecisionParams): Promise<stri
   if (aria_reason !== null) row.reasoning = aria_reason
   if (outlet_id !== null) row.outlet_id = outlet_id
   if (expires_at !== null) row.expires_at = expires_at
-  if (priority !== null) row.priority = priority
+  // LIVE-REPAIR-1 — the priority CHECK accepts only urgent|important|routine. A caller passing
+  // 'medium' had its whole decision rejected (measured in production 17 Dec 2026). Mapped here,
+  // once, for every caller. See ./priority.ts.
+  const safePriority = normalizeDecisionPriority(priority)
+  if (safePriority !== null) row.priority = safePriority
   if (category !== null) row.category = category
   if (action_type !== null) row.action_type = action_type
   if (agent_type !== null) row.agent_type = agent_type
