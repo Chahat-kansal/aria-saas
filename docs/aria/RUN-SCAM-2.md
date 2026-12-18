@@ -1,5 +1,10 @@
 # RUN-SCAM-2 — owner account watch: sign-in alert, readable activity log, export alarm
 
+**SUMMARY** — 3 phases done, 0 parked (1 optional DDL parked inside Phase 1). 3 commits, local only.
+1. Owners now get ONE urgent "Was this you?" card + push when their account appears on a new device or region; confirming needs their password. Nothing is ever locked.
+2. Customer/staff exports are logged; big ones or after-hours ones raise a card. The Customers CSV is reported by the browser (bypassable — say so).
+3. The activity log page existed but was unreachable; it is now linked from Account security with a plain-English "who did what" feed. Nothing was tested live in a browser.
+
 Founder instruction (19 Dec 2026): "build them all" — protect owners' accounts and data.
 Slice: SCAM-3, SCAM-4, SCAM-5. **Watch-and-warn only**: no DDL, no auth-flow change, no lockout,
 no message to staff or customers. Commit per phase, local only (coordinator pushes).
@@ -68,6 +73,25 @@ no message to staff or customers. Commit per phase, local only (coordinator push
   `resolveOwnerBusinessId`). Whether that is exploitable depends on who can write `user_active_business` — not
   checked, out of domain, flagged for the security sprint. Also: `staff/payroll/[id]/export` ignores `linesQ.error`.
 - **NOT verified live**: no real export was run against production (would write real audit rows/cards for Sip).
+
+## PHASE 3 — SCAM-4 readable activity log
+
+- **files**: `src/lib/security/activity-feed.ts` (new), `src/lib/security/activity-feed.test.ts` (new),
+  `src/app/api/security/activity/route.ts` (new, owner-only, read-only), `src/app/dashboard/settings/audit-log/page.tsx`
+  (+ "Who did what" feed with filters Everything / Sign-ins / Exports / Alerts / Changes / Views / Day-to-day; raw table, filters and CSV kept as-is; labels for the 3 new actions),
+  `src/app/profile/page.tsx` (+ "Activity log → View" row in Security), card copy in sign-in-watch/export-watch aligned to the real button name "Sign out all devices".
+- **how**: one formatter over the two EXISTING stores — `audit_logs` (account events) + `activity_log` (operations) —
+  merged newest-first. Who: owner → "You", linked team member → pos_users display_name/name + role, anything else →
+  "Someone (account not on your team list)" (never a guessed name). Where: device · city/region/country · masked IP, or nothing.
+  Flagged rows (new-device/region sign-ins, flagged exports, alerts, deletions) get a red "Check this".
+- **discovered (pattern #1)**: `/dashboard/settings/audit-log` had **no link anywhere** in the app — it existed and nobody could reach it. Now linked from Account security.
+  Its page header still says "Required by MARA Code of Conduct" (visa-agent era copy) — left, wording is not mine to change.
+- **sibling sweep**: audit/activity stores = 3 (`audit_logs`, `activity_log`, `admin_audit_log`); the first two are merged,
+  `admin_audit_log` is platform-admin (no business_id) and excluded. Other activity viewers left untouched: `/pos/audit-log` (activity_log), `/api/aria/activity-narrative`.
+- **mutation**: unknown actor → "You" + unmasked IP → **3 red** (6 tests); restored → 6/6. `src/lib/security/` suite 69/69.
+- **gates**: scoped tsc 0 · vitest green · eslint 0 · canon rail pass · full build not run.
+- **NOT verified**: rendered page not opened in a browser (no session here); the API response was not hit live.
+  Founder check: open Account security → Activity log → View and confirm the feed renders.
 
 ## PARKED — DDL (RULE 10a), exact SQL for founder approval
 

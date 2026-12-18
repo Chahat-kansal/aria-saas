@@ -147,6 +147,17 @@ export default function ProfilePage() {
           <div className="px-5 py-4 border-b border-[rgba(0,0,0,.06)]" style={{ background: '#fafaf8' }}>
             <p className="text-xs font-semibold text-[rgba(26,26,22,.5)] uppercase tracking-wider">Security</p>
           </div>
+          {/* SCAM-4 — the readable activity log was unreachable (no link anywhere); it lives here now. */}
+          <div className="px-5 py-4 border-b border-[rgba(0,0,0,.06)] flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-[#1a1a16]">Activity log</p>
+              <p className="text-xs text-[rgba(26,26,22,.4)] mt-0.5">Who signed in, exported or changed things — and from where</p>
+            </div>
+            <Link href="/dashboard/settings/audit-log"
+              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[rgba(0,0,0,.1)] text-[rgba(26,26,22,.6)] hover:bg-[rgba(0,0,0,.04)] transition-colors">
+              View
+            </Link>
+          </div>
           <div className="px-5 py-4">
             <div className="flex items-center justify-between">
               <div>

@@ -100,7 +100,7 @@ export function buildExportAlertCopy(
   return {
     title: `${n} ${noun} records were exported${input.flags.includes('outside_trading_hours') ? ' outside trading hours' : ''} — was this you?`,
     subtitle: `${input.actor} · ${input.source} · ${when}. If you don't recognise this, open Account security `
-      + `(change your password, sign out everywhere) and check who has access. Nothing was blocked.`,
+      + `(change your password, Sign out all devices) and check who has access. Nothing was blocked.`,
     reason: `Flagged because ${why.join(' and ')}.`,
   }
 }

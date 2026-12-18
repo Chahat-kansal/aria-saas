@@ -179,7 +179,7 @@ export function buildAlertCopy(
     title: `New sign-in to your Aria account from ${what} — was this you?`,
     subtitle: `${describeDevice(device)} · ${describeLocation(geo)}${ipPart} · ${when}. `
       + `If this wasn't you, open Account security now: change your password (this signs out every other device), `
-      + `or use Sign out everywhere. Nothing has been locked or changed.`,
+      + `or use Sign out all devices. Nothing has been locked or changed.`,
     reason: `Your account has not been seen from this ${v === 'new_location' ? 'region' : 'device'} in the last ${SEEN_WINDOW_DAYS} days.`,
   }
 }

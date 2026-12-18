@@ -27,7 +27,33 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
   'auth.logout':              { label: 'Logout',            color: 'text-[rgba(255,255,255,0.5)] bg-[rgba(255,255,255,0.06)]' },
   'data.exported':            { label: 'Data export',       color: 'text-amber-400 bg-amber-400/10' },
   'data.deletion_requested':  { label: 'Deletion request',  color: 'text-red-400 bg-red-400/10' },
+  // SCAM-3/5 — sign-in sightings and the alerts they raise.
+  'auth.session_seen':          { label: 'Sign-in seen',      color: 'text-[rgba(255,255,255,0.5)] bg-[rgba(255,255,255,0.06)]' },
+  'security.new_sign_in_alert': { label: 'Sign-in alert',     color: 'text-red-400 bg-red-400/10' },
+  'security.export_alert':      { label: 'Export alert',      color: 'text-red-400 bg-red-400/10' },
 };
+
+// SCAM-4 — the readable feed (who did what, from where, when) over audit_logs + activity_log,
+// served owner-only by /api/security/activity. The raw table below is kept exactly as it was.
+interface FeedItem {
+  id: string;
+  at: string;
+  category: 'sign_in' | 'export' | 'view' | 'change' | 'security_alert' | 'operations';
+  who: string;
+  what: string;
+  where: string | null;
+  flagged: boolean;
+}
+
+const FEED_FILTERS: Array<{ key: string; label: string }> = [
+  { key: '', label: 'Everything' },
+  { key: 'sign_in', label: 'Sign-ins' },
+  { key: 'export', label: 'Exports' },
+  { key: 'security_alert', label: 'Alerts' },
+  { key: 'change', label: 'Changes' },
+  { key: 'view', label: 'Views' },
+  { key: 'operations', label: 'Day-to-day' },
+];
 
 const ACTION_TYPES = Object.keys(ACTION_LABELS);
 
@@ -58,6 +84,28 @@ export default function AuditLogPage() {
   }, [business?.id, filterAction, filterDate]);
 
   useEffect(() => { load(); }, [load]);
+
+  const [feed, setFeed] = useState<FeedItem[]>([]);
+  const [feedFilter, setFeedFilter] = useState('');
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!business?.id) return;
+    let cancelled = false;
+    setFeedLoading(true);
+    setFeedError(null);
+    fetch('/api/security/activity?limit=200' + (feedFilter ? '&category=' + feedFilter : ''))
+      .then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!r.ok) { setFeedError(r.status === 400 ? 'Only the business owner can see the activity log.' : (d.error ?? 'Could not load activity.')); setFeed([]); }
+        else setFeed((d.items ?? []) as FeedItem[]);
+      })
+      .catch(() => { if (!cancelled) setFeedError('Could not load activity.'); })
+      .finally(() => { if (!cancelled) setFeedLoading(false); });
+    return () => { cancelled = true; };
+  }, [business?.id, feedFilter]);
 
   function exportCsv() {
     if (logs.length === 0) return;
@@ -96,6 +144,59 @@ export default function AuditLogPage() {
             Export CSV
           </button>
         </div>
+
+        {/* SCAM-4 — readable activity */}
+        <div className="mb-10">
+          <h2 className="text-sm font-semibold text-white mb-1">Who did what</h2>
+          <p className="text-[12px] text-[rgba(255,255,255,0.4)] mb-4">
+            Sign-ins, exports, changes and alerts on your account — newest first. Anything unusual is marked. If you don&apos;t recognise something, go to{' '}
+            <a href="/profile" className="underline text-[rgba(255,255,255,0.7)] hover:text-white">Account security</a>.
+          </p>
+          <div className="flex flex-wrap gap-2 mb-4">
+            {FEED_FILTERS.map(f => (
+              <button
+                key={f.key || 'all'}
+                onClick={() => setFeedFilter(f.key)}
+                className={`text-[11px] font-semibold px-3 py-1.5 rounded-full border transition-colors ${
+                  feedFilter === f.key
+                    ? 'bg-[rgba(29,158,117,0.15)] border-[rgba(29,158,117,0.4)] text-[#1D9E75]'
+                    : 'bg-[rgba(255,255,255,0.04)] border-[rgba(255,255,255,0.08)] text-[rgba(255,255,255,0.55)] hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          {feedLoading ? (
+            <div className="flex justify-center py-8">
+              <div className="w-5 h-5 rounded-full border-2 border-[#1D9E75] border-t-transparent animate-spin" />
+            </div>
+          ) : feedError ? (
+            <div className="text-[12px] text-red-400 py-4">{feedError}</div>
+          ) : feed.length === 0 ? (
+            <div className="text-center py-8 text-[rgba(255,255,255,0.3)] text-sm">Nothing recorded yet for this filter.</div>
+          ) : (
+            <ul className="bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)] rounded-2xl divide-y divide-[rgba(255,255,255,0.04)]">
+              {feed.map(item => (
+                <li key={item.id} className="px-4 py-3 flex items-start gap-3">
+                  <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${item.flagged ? 'bg-red-400' : 'bg-[rgba(255,255,255,0.15)]'}`} aria-hidden />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] text-[rgba(255,255,255,0.85)]">
+                      <span className="font-semibold text-white">{item.who}</span> · {item.what}
+                      {item.flagged && <span className="ml-2 text-[10px] font-semibold px-2 py-0.5 rounded-full text-red-400 bg-red-400/10">Check this</span>}
+                    </p>
+                    {item.where && <p className="text-[11px] text-[rgba(255,255,255,0.35)] mt-0.5">{item.where}</p>}
+                  </div>
+                  <span className="text-[11px] text-[rgba(255,255,255,0.35)] whitespace-nowrap">
+                    {new Date(item.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <h2 className="text-sm font-semibold text-white mb-3">Raw audit records</h2>
 
         {/* Filters */}
         <div className="flex gap-3 mb-5">
