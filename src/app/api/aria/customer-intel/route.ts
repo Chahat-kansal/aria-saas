@@ -12,6 +12,8 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { buildCustomerPanelIntel, findCustomerSales, type IntelSale } from './intel'
 
 // M21 — which customer to analyse. No in-repo caller posts here, so the id is wide; the handler keeps 'customer_id required'.
 const CustomerIntelBody = z.object({
@@ -129,4 +131,43 @@ Return ONLY valid JSON:
   }
 }
 
+/**
+ * LIVE-REPAIR-3 C7 — the customers page (dashboard/customers) calls GET ?customer_id= with an id
+ * from the `customers` table; only POST existed (405) and POST resolves ids in pos_customers.
+ * This GET resolves the id against `customers`, checks the caller owns its business, and returns
+ * the panel's facts from that customer's own COMPLETED sales. No model call (0 per click), so no
+ * cost and nothing to cache.
+ *
+ * pos_sales links to pos_customers, not customers, so sales are matched by: customer_id equal to
+ * this id or to any pos_customers row in the same business with the same phone or email, or
+ * pos_sales.customer_phone equal to this customer's phone. Exact matches only, business-scoped.
+ */
+async function _GET(req: Request) {
+  const supabase = createServerSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+  const customer_id = new URL(req.url).searchParams.get('customer_id');
+  if (!customer_id || !zId.safeParse(customer_id).success) return NextResponse.json({ error: 'customer_id required' }, { status: 400 });
+
+  const { data: customer, error: custErr } = await supabaseAdmin
+    .from('customers').select('id, business_id, phone, email').eq('id', customer_id).maybeSingle();
+  if (custErr) return NextResponse.json({ error: custErr.message }, { status: 500 });
+  if (!customer?.business_id) return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+
+  const { data: biz, error: bizErr } = await supabase
+    .from('businesses').select('id').eq('id', customer.business_id).eq('user_id', user.id).maybeSingle();
+  if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 });
+  if (!biz) return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
+  const bid = biz.id as string;
+
+  const { data: recent, error: salesErr } = await findCustomerSales<IntelSale & { created_at: string }>(
+    supabaseAdmin, bid,
+    { id: customer.id as string, phone: customer.phone as string | null, email: customer.email as string | null },
+    'id, total_amount, created_at, pos_sale_items(product_name, quantity)', 20);
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
+  return NextResponse.json(buildCustomerPanelIntel(recent));
+}
+
 export const POST = withErrorCapture('aria/customer-intel', _POST)
+export const GET = withErrorCapture('aria/customer-intel', _GET)

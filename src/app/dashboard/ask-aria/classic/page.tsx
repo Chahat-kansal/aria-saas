@@ -382,6 +382,8 @@ function DeliverableToolbar({ deliverable, summaryText }: { deliverable: Deliver
           report_type: 'deliverable',
           frequency: schedFreq,
           recipients: [schedEmail.trim()],
+          // LIVE-REPAIR-3 C4 — the deliverable sender runs once a day, at 18:00 AEST.
+          send_at_hour: 18,
           deliverable_spec: { task_prompt: deliverable.title, output_kind: deliverable.kind },
         }),
       })
@@ -444,7 +446,7 @@ function DeliverableToolbar({ deliverable, summaryText }: { deliverable: Deliver
       </div>
       {scheduleOpen && (
         <div className="mt-2 p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid ' + T.border }}>
-          <p className="text-xs font-medium mb-2" style={{ color: T.textPri }}>Schedule recurring delivery</p>
+          <p className="text-xs font-medium mb-2" style={{ color: T.textPri }}>Schedule recurring delivery · sent at 6pm</p>
           <div className="flex gap-2 mb-2">
             {(['daily', 'weekly'] as const).map(f => (
               <button key={f} onClick={() => setSchedFreq(f)}

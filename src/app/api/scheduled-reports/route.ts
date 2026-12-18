@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+import { SCHEDULED_REPORT_SELECT, rowToApi, pagesToPagePath } from './columns'
 
 // M21 — a scheduled PDF report as both forms send it: the day and hour are real numbers, the
 // recipients and pages are lists the handler stores. The handler keeps its own messages.
@@ -62,13 +63,15 @@ async function _GET(req: Request) {
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: reports } = await supabaseAdmin
+  // LIVE-REPAIR-3 C3 — real columns are send_hour_aest/page_path; rowToApi keeps the response shape.
+  const { data: reports, error: listErr } = await supabaseAdmin
     .from('scheduled_pdf_reports')
-    .select('id, label, frequency, day_of_week, day_of_month, hour_aest, recipients, pages_allowed, include_share_link, is_active, next_send_at, last_sent_at, created_at')
+    .select(SCHEDULED_REPORT_SELECT)
     .eq('business_id', business_id)
     .order('created_at', { ascending: false })
+  if (listErr) return NextResponse.json({ error: listErr.message }, { status: 500 })
 
-  return NextResponse.json({ reports: reports ?? [] })
+  return NextResponse.json({ reports: (reports ?? []).map(r => rowToApi(r as Record<string, unknown>)) })
 }
 
 async function _POST(req: Request) {
@@ -98,10 +101,12 @@ async function _POST(req: Request) {
     .from('scheduled_pdf_reports')
     .insert({
       business_id, label, frequency,
+      created_by: user.id,
       day_of_week: dayOfWeek, day_of_month: dayOfMonth,
-      hour_aest: hourAest,
+      // LIVE-REPAIR-3 C3 — the table's columns are send_hour_aest + page_path (see ./columns).
+      send_hour_aest: hourAest,
       recipients: body.recipients,
-      pages_allowed: body.pages_allowed ?? [],
+      page_path: pagesToPagePath(body.pages_allowed),
       include_share_link: body.include_share_link ?? true,
       is_active: true,
       next_send_at: next_send_at.toISOString(),

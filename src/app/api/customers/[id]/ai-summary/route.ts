@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
+import { findCustomerSales } from '@/app/api/aria/customer-intel/intel'
 
 const MODEL = 'claude-haiku-4-5-20251001'
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -27,16 +28,13 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const { data: customer } = await supabaseAdmin.from('customers').select('*').eq('id', params.id).maybeSingle()
   if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  // Fetch last 20 sales
-  const orParts = ['customer_id.eq.' + params.id]
-  if (customer.email) orParts.push('customer_email.eq.' + customer.email)
-  const { data: sales } = await supabaseAdmin
-    .from('pos_sales')
-    .select('id, total_amount, created_at, items_count')
-    .neq('status', 'voided')
-    .or(orParts.join(','))
-    .order('created_at', { ascending: false })
-    .limit(20)
+  // LIVE-REPAIR-3 — last 20 COMPLETED sales in this business (RULE 6). The old query filtered on
+  // pos_sales.customer_email and selected items_count — neither exists — so it always errored and
+  // the summary was written as if the customer had no purchases.
+  const { data: sales, error: salesErr } = await findCustomerSales(supabaseAdmin, biz.id as string,
+    { id: customer.id as string, phone: customer.phone as string | null, email: customer.email as string | null },
+    'id, total_amount, created_at', 20)
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 })
 
   const totalSpent = Number(customer.total_spent ?? customer.total_spend ?? 0)
   const avgSale = sales && sales.length > 0

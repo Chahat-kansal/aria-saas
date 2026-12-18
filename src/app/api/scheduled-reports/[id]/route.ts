@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
+import { patchToColumns } from '../columns'
 
 // M21 — changes to a scheduled report. Only the fields named here are ever written; the handler
 // copies across the ones that are present.
@@ -43,11 +44,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const parsed = await validateOptionalBody(req, UpdateScheduledReportBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
-  const allowed = ['is_active', 'label', 'recipients', 'hour_aest', 'day_of_week', 'day_of_month', 'include_share_link']
-  const updates: Record<string, unknown> = {}
-  for (const k of allowed) if (k in body) updates[k] = body[k]
+  // LIVE-REPAIR-3 C3 — hour_aest is written to the real column, send_hour_aest.
+  const updates = patchToColumns(body as Record<string, unknown>)
 
-  await supabaseAdmin.from('scheduled_pdf_reports').update(updates).eq('id', params.id)
+  const { error: updErr } = await supabaseAdmin.from('scheduled_pdf_reports').update(updates).eq('id', params.id)
+  if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 
@@ -59,7 +60,9 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   const report = await verifyOwnership(params.id, user.id)
   if (!report) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabaseAdmin.from('scheduled_pdf_reports').delete().eq('id', params.id)
+  // LIVE-REPAIR-3 — the delete's error was discarded, so a failed delete still returned ok.
+  const { error: delErr } = await supabaseAdmin.from('scheduled_pdf_reports').delete().eq('id', params.id)
+  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

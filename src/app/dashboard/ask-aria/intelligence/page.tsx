@@ -161,7 +161,8 @@ function SchedulesSection() {
       body: JSON.stringify({
         name: form.name.trim(),
         report_type: 'daily_summary',
-        send_at_hour: Number(form.send_at_hour) || 18,
+        // LIVE-REPAIR-3 C4 — the report sender runs once a day at 18:00 AEST; no other hour fires.
+        send_at_hour: 18,
         send_on_days: days,
         recipients: form.recipients.split(',').map(s => s.trim()).filter(Boolean),
       }),
@@ -181,7 +182,7 @@ function SchedulesSection() {
   }
 
   return (
-    <Section title="Scheduled Reports" description="Aria sends your sales summary by email at your chosen time.">
+    <Section title="Scheduled Reports" description="Aria sends your sales summary by email at 6pm AEST.">
       {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>Loading…</p> : schedules.length === 0 ? (
         <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.3)' }}>No reports scheduled yet.</p>
       ) : schedules.map(s => (
@@ -209,11 +210,8 @@ function SchedulesSection() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="Report name" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Daily Sales Summary" />
           <div>
-            <label className="block text-xs mb-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Send at hour (AEST 0-23)</label>
-            <input type="number" min={0} max={23} value={form.send_at_hour}
-              onChange={e => setForm(p => ({ ...p, send_at_hour: e.target.value }))}
-              className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-              style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff' }} />
+            <label className="block text-xs mb-1" style={{ color: 'rgba(255,255,255,0.5)' }}>Send time</label>
+            <p className="px-3 py-2 text-sm" style={{ color: '#fff' }}>6pm AEST</p>
           </div>
         </div>
         <div>

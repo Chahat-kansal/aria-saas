@@ -28,7 +28,10 @@ async function _POST(req: Request) {
   // chokepoints below — no ad-hoc combined marketing_consent pre-gate here.
 
   const placeId = String(biz.google_place_id ?? '')
-  const reviewLink = placeId ? 'https://g.page/' + placeId + '/review' : ''
+  // LIVE-REPAIR-3 C8 — g.page/<place_id>/review is not a valid link (g.page takes a short name,
+  // not a Place ID). Google's write-review URL for a Place ID is the one below — the same one
+  // reviews/auto-request already sends.
+  const reviewLink = placeId ? 'https://search.google.com/local/writereview?placeid=' + encodeURIComponent(placeId) : ''
   const firstName = String(customer.name ?? 'there').split(' ')[0]
   const msg = 'Hi ' + firstName + '! Hope you enjoyed your visit to ' + String(biz.name) + '. Mind leaving us a quick Google review? It means a lot: ' + reviewLink
 

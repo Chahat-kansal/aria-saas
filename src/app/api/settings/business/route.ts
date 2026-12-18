@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
 
 // M21 — the business profile as the four settings screens send it. Each screen sends only its
-// own handful of keys; keys this route does not read (owner_phone, alert_sms_enabled, …) pass
+// own handful of keys; keys this route does not read pass
 // through and are ignored exactly as before. lat / lng / postcode / weekly_revenue_target arrive
 // as text or as numbers. The handler keeps its own weekly_revenue_target message.
 const BusinessSettingsBody = z.object({
@@ -31,6 +31,9 @@ const BusinessSettingsBody = z.object({
   google_review_link: z.string().nullish(),
   booking_link_slug: z.string().nullish(),
   weekly_revenue_target: zNumeric.nullish(),
+  // LIVE-REPAIR-3 C5 — the settings Notifications tab sends these; alerts.ts and xero-sync read them.
+  owner_phone: z.string().nullish(),
+  alert_sms_enabled: zFlag.nullish(),
 }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -50,7 +53,7 @@ async function _GET() {
 
   const { data: biz } = await supabase
     .from('businesses')
-    .select('id, name, industry, industry_subtype, abn, city, address, business_state, postcode, country, lat, lng, place_id, formatted_address, phone, google_place_id, google_average_rating, google_total_reviews, google_reviews_last_synced, facebook_page_id, yelp_url, review_auto_request_enabled, review_request_min_spend_cents, review_request_cooldown_days, google_review_link, booking_link_slug, slug, weekly_revenue_target')
+    .select('id, name, industry, industry_subtype, abn, city, address, business_state, postcode, country, lat, lng, place_id, formatted_address, phone, google_place_id, google_average_rating, google_total_reviews, google_reviews_last_synced, facebook_page_id, yelp_url, review_auto_request_enabled, review_request_min_spend_cents, review_request_cooldown_days, google_review_link, booking_link_slug, slug, weekly_revenue_target, owner_phone, alert_sms_enabled')
     .eq('id', bid)
     .maybeSingle()
 
@@ -93,6 +96,9 @@ async function _PATCH(req: Request) {
   // review_auto_request_enabled. The toggle had zero functional effect.
   if (body.review_auto_request_enabled !== undefined) payload.review_auto_request_enabled = !!body.review_auto_request_enabled
   if (body.google_review_link  !== undefined) payload.google_review_link  = body.google_review_link || null
+  // LIVE-REPAIR-3 C5 — previously ignored, so the SMS-alert toggle and mobile number never saved.
+  if (body.owner_phone         !== undefined) payload.owner_phone         = (body.owner_phone ?? '').trim() || null
+  if (body.alert_sms_enabled   !== undefined) payload.alert_sms_enabled   = !!body.alert_sms_enabled
   if (body.booking_link_slug   !== undefined) {
     const s = String(body.booking_link_slug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
     payload.booking_link_slug = s || null

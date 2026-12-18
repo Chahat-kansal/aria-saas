@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { scheduleCalendarPost, normaliseCalendarPost } from './schedule-post'
 
 interface ScheduledPost {
   id: string
@@ -57,7 +58,7 @@ export default function SocialCalendarPage() {
     try {
       const res = await fetch('/api/social/posts?business_id=' + business.id + '&limit=100')
       const d = await res.json()
-      setPosts(d.posts ?? d.data ?? [])
+      setPosts(((d.posts ?? d.data ?? []) as Record<string, unknown>[]).map(normaliseCalendarPost))
     } catch (e) { console.warn('[non-fatal]', e) }
     setLoading(false)
   }, [business?.id])
@@ -96,17 +97,13 @@ export default function SocialCalendarPage() {
   async function schedulePost() {
     if (!business?.id || !newPostContent.trim() || !newPostDate) return
     try {
-      await fetch('/api/social/posts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          business_id: business.id,
-          platform: newPostPlatform,
-          content: newPostContent,
-          scheduled_at: new Date(newPostDate).toISOString(),
-          status: 'scheduled',
-        }),
+      const r = await scheduleCalendarPost(fetch, {
+        business_id: business.id,
+        platform: newPostPlatform,
+        content: newPostContent,
+        scheduled_at: new Date(newPostDate).toISOString(),
       })
+      if (!r.ok) { console.warn('[schedulePost]', r.error); load(); return }
       setNewPostContent('')
       setNewPostDate('')
       setShowScheduler(false)

@@ -8,9 +8,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+import { todayAEST } from '@/lib/date-au'
 
 // M21 — one waste entry: the product, how many units, what each cost, and why.
 // The handler keeps its own 'product_id and units_wasted required'.
+// LIVE-REPAIR-3 C6 — waste_log has no `notes` column, so selecting or inserting it failed both
+// GET and POST (500). `notes` is still accepted in the body but is NOT stored: the only text
+// column, `reason`, is a category ('over_prepped', 'other', …) that the agent groups on, so
+// folding free text into it would not be lossless. Storing notes needs a column (PARKED).
 const WasteLogBody = z.object({
   product_id: zId.nullish(),
   units_wasted: zNumeric.nullish(),
@@ -32,7 +37,7 @@ async function _GET() {
 
   const { data: logs, error } = await supabaseAdmin
     .from('waste_log')
-    .select('id,product_id,waste_date,units_wasted,cost_per_unit,total_waste_value,reason,prevented_by_agent,notes,logged_by,created_at,pos_products(name)')
+    .select('id,product_id,waste_date,units_wasted,cost_per_unit,total_waste_value,reason,prevented_by_agent,logged_by,created_at,pos_products(name)')
     .eq('business_id', biz.id)
     .gte('waste_date', thirtyDaysAgo)
     .order('waste_date', { ascending: false })
@@ -83,7 +88,8 @@ async function _POST(req: Request) {
       cost_per_unit: body.cost_per_unit ?? 0,
       total_waste_value: totalWasteValue,
       reason: body.reason ?? 'other',
-      notes: body.notes ?? null,
+      // waste_date is NOT NULL with no default; the waste agent writes the AEST day the same way.
+      waste_date: todayAEST(),
       logged_by: 'owner',
     })
     .select()

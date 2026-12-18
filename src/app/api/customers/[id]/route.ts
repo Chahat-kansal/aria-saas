@@ -8,6 +8,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 import { z } from 'zod'
 import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+import { findCustomerSales } from '@/app/api/aria/customer-intel/intel'
 
 // M21 — an edit to one customer record. Only the listed keys are ever written; anything else
 // the page sends (marketing_consent, …) is ignored exactly as before.
@@ -44,30 +45,30 @@ async function _GET(req: Request, { params }: Params) {
 
   const { data: full } = await supabaseAdmin.from('customers').select('*').eq('id', params.id).maybeSingle()
 
-  // Fetch last 10 sales by customer_id or email
-  const salesQuery = supabaseAdmin
-    .from('pos_sales')
-    .select('id, total_amount, created_at, status, items_count')
-    .neq('status', 'voided')
-    .order('created_at', { ascending: false })
-    .limit(10)
-
-  const orParts = [`customer_id.eq.${params.id}`]
-  if (customer.email) orParts.push('customer_email.eq.' + customer.email)
-  const { data: sales } = await salesQuery.or(orParts.join(','))
+  // LIVE-REPAIR-3 — last 10 COMPLETED sales in this customer's business (RULE 6). This used to
+  // filter on pos_sales.customer_email and select items_count — neither column exists, so the
+  // query errored and `sales` was always []. Matching is shared with customer-intel.
+  const { data: sales, error: salesErr } = await findCustomerSales(supabaseAdmin, customer.business_id as string,
+    { id: customer.id as string, phone: customer.phone as string | null, email: customer.email as string | null },
+    'id, total_amount, created_at, status', 10)
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 })
 
   // Fetch pos_customers loyalty data
   let posCustomer: { loyalty_points: number | null; rfm_recency_score: number | null; rfm_frequency_score: number | null; rfm_monetary_score: number | null } | null = null
-  if (customer.email || customer.phone) {
-    const parts: string[] = []
-    if (customer.email) parts.push('email.eq.' + customer.email)
-    if (customer.phone) parts.push('phone.eq.' + customer.phone)
-    const { data: pos } = await supabaseAdmin
+  // LIVE-REPAIR-3 — was one string-built .or('email.eq.<email>,phone.eq.<phone>') (a comma or
+  // paren in a value breaks or rewrites the filter) ending in .maybeSingle() with no limit (errors
+  // on >1 match, RULE 7). Now two exact .eq lookups, email first then phone — the same order the
+  // old filter listed them — each .limit(1) before .maybeSingle(), errors checked.
+  for (const [col, val] of [['email', customer.email], ['phone', customer.phone]] as const) {
+    if (posCustomer || !val) continue
+    const { data: pos, error: posErr } = await supabaseAdmin
       .from('pos_customers')
       .select('loyalty_points, rfm_recency_score, rfm_frequency_score, rfm_monetary_score')
       .eq('business_id', full?.business_id ?? '')
-      .or(parts.join(','))
+      .eq(col, val)
+      .limit(1)
       .maybeSingle()
+    if (posErr) return NextResponse.json({ error: posErr.message }, { status: 500 })
     posCustomer = pos ?? null
   }
 

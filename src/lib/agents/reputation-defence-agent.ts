@@ -279,14 +279,18 @@ export class ReputationDefenceAgent extends BaseAgent {
       .from('pos_sales')
       .select('id, total_amount, customer_id, created_at')
       .eq('business_id', business_id)
-      .neq('status', 'voided')
+      // LIVE-REPAIR-3 — RULE 6: only completed sales are real visits (neq('voided') let held
+      // drafts and refunds trigger review requests).
+      .eq('status', 'completed')
       .gte('created_at', windowStart)
       .lte('created_at', windowEnd)
       .gte('total_amount', minAmount)
       .not('customer_id', 'is', null)
 
     const placeId = String(google_place_id ?? '')
-    const reviewLink = placeId ? 'https://g.page/' + placeId + '/review' : ''
+    // LIVE-REPAIR-3 — g.page/<place_id>/review is not a working link for a Place ID; this is
+    // Google's write-review URL (same as agents/reputation/request and reviews/auto-request).
+    const reviewLink = placeId ? 'https://search.google.com/local/writereview?placeid=' + encodeURIComponent(placeId) : ''
 
     for (const sale of sales ?? []) {
       try {

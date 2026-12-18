@@ -101,6 +101,9 @@ export default function DashboardSettingsPage() {
         setAddress(b.address ?? '')
         setPhone(b.phone ?? '')
         setGooglePlaceId(b.google_place_id ?? '')
+        // LIVE-REPAIR-3 C5 — load the saved SMS settings so a save never overwrites them with blanks.
+        setOwnerPhone(b.owner_phone ?? '')
+        setNotifSMS(!!b.alert_sms_enabled)
       }
     }).catch(() => {})
     loadOutlets()

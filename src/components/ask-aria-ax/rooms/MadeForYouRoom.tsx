@@ -98,13 +98,15 @@ export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
           report_type: 'deliverable',
           frequency: schedFreq[d.id] ?? 'weekly',
           recipients: [email],
+          // LIVE-REPAIR-3 C4 — the deliverable sender runs once a day, at 18:00 AEST.
+          send_at_hour: 18,
           deliverable_spec: { task_prompt: d.title, output_kind: d.output_kind },
         }),
       })
       // RULE 7 — the response is read, never assumed. A 200 that says "error" is still an error.
       const data = await res.json().catch(() => ({})) as { error?: string }
       if (!res.ok) { setNote(data.error ?? 'That schedule could not be saved.'); return }
-      setNote('Scheduled — ' + (schedFreq[d.id] ?? 'weekly') + ' to ' + email)
+      setNote('Scheduled — ' + (schedFreq[d.id] ?? 'weekly') + ' at 6pm to ' + email)
       setSchedOpen(null)
     } catch (e) {
       setNote((e as Error).message)
@@ -182,6 +184,7 @@ export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
                 <option value="weekly">Weekly</option>
                 <option value="daily">Daily</option>
               </select>
+              <span className="ax-sched-l">Sent at 6pm</span>
               <button className="go" onClick={() => void schedule(d)} disabled={busy === d.id}>
                 {busy === d.id ? 'Saving…' : 'Schedule it'}
               </button>

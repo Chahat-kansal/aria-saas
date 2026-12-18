@@ -14,7 +14,9 @@ interface ProjectFile {
 }
 
 interface Project {
-  _id?: string;
+  // LIVE-REPAIR-3 C2 — the API and the `projects` table key on `id`. This was `_id`, which the
+  // API never returns, so every save took the POST branch and created a new row.
+  id?: string;
   name: string;
   description: string;
   framework: string;
@@ -155,7 +157,7 @@ export function ProjectBuilder({ onClose }: Props) {
     if (!project) return;
     setSaving(true);
     try {
-      const method = project._id ? 'PUT' : 'POST';
+      const method = project.id ? 'PUT' : 'POST';
       const res = await fetch('/api/project', {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -163,9 +165,9 @@ export function ProjectBuilder({ onClose }: Props) {
       });
       const data = await res.json();
       if (!res.ok) { toast.error(data.error); return; }
-      setProject({ ...project, _id: data._id });
+      setProject({ ...project, id: data.id });
       setSavedProjects(prev => {
-        const idx = prev.findIndex(p => p._id === data._id);
+        const idx = prev.findIndex(p => p.id === data.id);
         if (idx >= 0) { const updated = [...prev]; updated[idx] = data; return updated; }
         return [data, ...prev];
       });
@@ -238,7 +240,7 @@ export function ProjectBuilder({ onClose }: Props) {
           {savedProjects.length === 0 ? (
             <p className="text-xs text-[#555566] text-center py-2">No saved projects yet</p>
           ) : savedProjects.map(p => (
-            <button key={p._id} onClick={() => { setProject(p); setActiveFile(p.files[0]); setShowProjects(false); setTab('preview'); }}
+            <button key={p.id} onClick={() => { setProject(p); setActiveFile(p.files[0]); setShowProjects(false); setTab('preview'); }}
               className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-white/5 transition-all group">
               <span className="text-sm">🏗️</span>
               <div className="flex-1 min-w-0">

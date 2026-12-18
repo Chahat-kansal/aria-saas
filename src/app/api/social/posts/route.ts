@@ -69,9 +69,11 @@ async function _PATCH(req: Request) {
     .from('social_posts')
     .select('id, business_id, businesses!inner(user_id)')
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
-  if (!post || (post as any).businesses?.user_id !== user.id) {
+  // LIVE-REPAIR-3 — .single() errored on 0 rows; a missing post is now a 404.
+  if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if ((post as any).businesses?.user_id !== user.id) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -86,8 +88,9 @@ async function _PATCH(req: Request) {
   if (approval_status !== undefined) updates.approval_status = approval_status;
 
   const { data: updated, error } = await supabase
-    .from('social_posts').update(updates).eq('id', id).select().single();
+    .from('social_posts').update(updates).eq('id', id).select().maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json({ post: updated });
 }
 
@@ -103,16 +106,19 @@ async function _DELETE(req: Request) {
     .from('social_posts')
     .select('id, status, businesses!inner(user_id)')
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
-  if (!post || (post as any).businesses?.user_id !== user.id) {
+  if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if ((post as any).businesses?.user_id !== user.id) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   if (post.status === 'published') {
     return NextResponse.json({ error: 'Cannot delete published posts' }, { status: 400 });
   }
 
-  await supabase.from('social_posts').delete().eq('id', id);
+  // LIVE-REPAIR-3 — the delete's error was discarded, so a failed delete still returned ok.
+  const { error: delErr } = await supabase.from('social_posts').delete().eq('id', id);
+  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
 
