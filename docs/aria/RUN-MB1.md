@@ -6,7 +6,25 @@ not run by this worker (memory) — stated per phase. The pre-push hook did not 
 
 ## SUMMARY (top)
 
-_Filled in at the end of the run._
+**5 of 5 phases committed (local, not pushed). 0 parked whole; 3 parts parked inside phases. No LLM, no DDL, no messages.**
+Commits: P1 `0080840` · P2–P5 see `git log --grep "MB1 phase"`. Full vitest at the end: 313 files / 2,672 tests green.
+`npm run build` was NOT run by this worker (shared tree, memory) and no push happened, so the pre-push hook did not run.
+
+The three things to know:
+1. **The roster now prices itself before Publish** (owner-only card under the wage summary): wage cost,
+   overtime hours, 3 costliest shifts, a "check" list for shifts paid under the lowest award level for
+   their day type, and ranked sick cover when leave lands on a shift. Every number has a receipt;
+   anything unknown says "unknown" and why. Publish is never blocked; nobody is contacted.
+2. **Labour % and "vs forecast-ideal" will read "unknown" for every venue today**: `labour_demand_forecast`
+   has 0 rows in production. Probable cause (from code + live schema): the forecast agent writes 1.5
+   into an integer column and never checks the error, and its staff query names columns that do not
+   exist. That is a LABOUR-1/2 (M163/M164) fix and may need DDL — parked.
+3. **Award tables drift and run out in 13 days:** Sunday is 2.00× in roster/payroll and 1.50×/1.75× in the
+   award table; both public-holiday lists stop at 26 Dec 2026, so no 2027 day is treated as a public
+   holiday. Left as found (money); the pay check says "check", never "compliant".
+
+Parked inside phases: D2 blocking publish · D3 cover offers to staff · sized prep/milk knock-on via
+`replenishment-agent` (it writes PO drafts and has no demand-scaling input) · per-person award level (DDL).
 
 ## PREFLIGHT (read live, 19 Dec 2026)
 
