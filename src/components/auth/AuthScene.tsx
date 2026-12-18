@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { posthog } from '@/lib/posthog'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
+import { passkeysSupported, signInWithPasskey } from '@/lib/auth/passkey-client'
+import { safeRedirectPath } from '@/lib/auth/strong-auth'
 import './auth-scene.css'
 
 // SECURITY-P1 — login/signup/reset go straight from the browser to Supabase Auth; this guard call
@@ -61,6 +63,8 @@ export default function AuthScene({ initialTab }: { initialTab: 'login' | 'signu
   const [error, setError] = useState('')
   const [fieldErr, setFieldErr] = useState<{ name?: string; email?: string; password?: string }>({})
   const [turnstileToken, setTurnstileToken] = useState('')
+  const [pkOk, setPkOk] = useState(false)
+  useEffect(() => { setPkOk(passkeysSupported()) }, [])
 
   const [scene, setScene] = useState<Scene>(initialTab === 'signup' ? 'welcome' : 'pos')
   const [speech, setSpeech] = useState(initialTab === 'signup' ? SAY.welcome : SAY.back)
@@ -130,6 +134,21 @@ export default function AuthScene({ initialTab }: { initialTab: 'login' | 'signu
     showScene('cheer', SAY.success)
     const redirectTo = searchParams.get('redirectTo') || '/dashboard'
     router.push(redirectTo)
+    router.refresh()
+  }
+
+  // AUTH-HARDEN-1 P2 — passkey sign-in. Same rate-limit guard as the password path (never weaker),
+  // then Supabase's discoverable-credential ceremony: no email typed, nothing a phishing page can reuse.
+  async function handlePasskey() {
+    if (!supabase) { setError('Configuration error — please contact support.'); return }
+    setLoading(true); setError('')
+    const guardErr = await checkAuthGuard('login')
+    if (guardErr) { setError(guardErr); setLoading(false); return }
+    const r = await signInWithPasskey()
+    if (!r.ok) { if (!r.cancelled) setError(r.message); setLoading(false); return }
+    if (posthog.__loaded) posthog.identify(r.data.userId)
+    showScene('cheer', SAY.success)
+    router.push(safeRedirectPath(searchParams.get('redirectTo')))
     router.refresh()
   }
 
@@ -212,6 +231,9 @@ export default function AuthScene({ initialTab }: { initialTab: 'login' | 'signu
           <div className="fsub">{signup ? '14 days free · No credit card required' : 'Sign in to your dashboard'}</div>
 
           <button type="button" className="gbtn" onClick={handleGoogle}><span className="gi" /> Continue with Google</button>
+          {!signup && pkOk && (
+            <button type="button" className="gbtn" style={{ marginTop: 8 }} onClick={handlePasskey} disabled={loading}>Sign in with a passkey</button>
+          )}
           <div className="dv">{signup ? 'or sign up with email' : 'or continue with email'}</div>
 
           <form onSubmit={onSubmit}>

@@ -53,7 +53,7 @@
     "@stripe/react-stripe-js": "^6.3.0",
     "@stripe/stripe-js": "^9.5.0",
     "@supabase/ssr": "^0.10.2",
-    "@supabase/supabase-js": "^2.104.0",
+    "@supabase/supabase-js": "^2.105.1",
     "@types/jsbarcode": "^3.11.4",
     "@types/papaparse": "^5.5.2",
     "@types/qrcode": "^1.5.6",

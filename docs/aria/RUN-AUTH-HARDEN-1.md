@@ -66,3 +66,80 @@ tests red. (b) `sessionSatisfiesMfa` made to always return true → 5 tests red.
   the shared route wrappers (`withBusinessContext` / `resolveOwnerBusinessId`) — a cross-domain change
   to every route, parked for a dedicated sprint.
 - The owner POS (`/pos`) is not gated — staff sign in there; out of scope.
+
+---
+
+## PHASE 2 — Passkeys (WebAuthn) via Supabase passkey auth
+
+**Live facts (supabase.com/docs/guides/auth/passkeys, read 19 Dec 2026):** passkeys are
+**EXPERIMENTAL** ("the API may change without notice"), need **`@supabase/supabase-js` ≥ v2.105.0**, and
+an explicit opt-in `auth: { experimental: { passkey: true } }`. `registerPasskey()` needs a signed-in,
+confirmed, non-anonymous user; `signInWithPasskey()` uses discoverable credentials (no email typed);
+`passkey.list/update/delete`; admin `auth.admin.passkey.listPasskeys/deletePasskey`. Default max 10
+passkeys per user (`GOTRUE_PASSKEY_MAX_PASSKEYS_PER_USER`, self-hosting page). SSO/anonymous users
+cannot register. The amr method string for a passkey sign-in is **`"passkey"`** — not in the docs or the
+auth-js `AMRMethods` list; read from Supabase Auth's server source
+(`internal/models/factor.go` `PasskeyLogin.String()`, `internal/api/passkey_authentication.go`
+issues with `models.PasskeyLogin`), raw.githubusercontent.com, 19 Dec 2026.
+
+### ⚠ RELYING PARTY ID — `ariaos.site` — PERMANENT
+
+The RP ID must be **`ariaos.site`** (the apex). WebAuthn lets an RP ID cover its own host **and every
+subdomain**, so `ariaos.site` serves `https://ariaos.site`, `https://www.ariaos.site` and any future
+`app.`/`owner.` subdomain. The docs: *"Changing the RP ID makes every existing passkey unusable for
+sign-in"* — it cannot be changed later without every owner re-enrolling. It is set in the Supabase
+dashboard, not in code; the code never sends an RP ID.
+
+**Dependency bump — minimal, measured.** `^2.104.0 → ^2.105.1` (minor). `2.120.1` (latest) was tried
+first and **rejected**: it broke `src/lib/community/cross-post.ts:134` (postgrest-js
+`RejectExcessProperties` on a union insert) — a repo-wide typing change this box cannot fully measure
+(full `tsc` is OOM-killed here). 2.105.1 has the exact documented API. Verification of the bump:
+scoped `tsc` over **all 104 files importing `@supabase/*`** (4 batches) = 0 errors; postgrest-js
+2.104→2.105.1 `.d.mts` diff = doc-comment changes + one added `.not(col,'is',null)` overload, so all
+**99 files using `.not(…,'is',null)`** were typechecked too (4 batches) = 0 errors from the bump (3
+errors seen are another worker's in-flight `scam_check` agent key, `src/lib/aria/agents.ts`/`router.ts`,
+not this sprint). Full vitest: 2895/2896 — the 1 red is WALL 11 (`route-input-rule.test.ts`) naming four
+other workers' routes, not this sprint's. `@supabase/ssr` 0.10.2 peer `^2.102.1` — satisfied.
+
+**files**
+- `package.json`, `package-lock.json` — supabase-js 2.105.1 (+ its own sub-packages).
+- `src/lib/supabase.ts` — browser client opts in (`experimental.passkey`); the flag only unlocks the
+  passkey methods (auth-js `assertPasskeyExperimentalEnabled`), nothing else changes.
+- `src/lib/auth/passkey-client.ts` (new) — the ONE browser adapter: support check, register, sign in,
+  list, plain-English errors, and `passkeyStepUpProof()` for P3 (throwaway, non-persisting client).
+- `src/lib/auth/passkey-admin.ts` (new) — the ONE server adapter (admin list/delete; separate client
+  so the shared `supabaseAdmin` is not put behind an experimental flag). `passkey_disabled` → 0
+  passkeys (none can sign in either); any other error is surfaced, never read as "none".
+- `src/lib/auth/step-up.ts` + `step-up-header.ts` (new) — server gate that VERIFIES the existing
+  step-up token from `x-aria-stepup`; 428 `step_up_required` (same body the decisions route uses).
+- `src/app/api/account/security/passkeys/route.ts` (new) — POST logs `security.passkey_changed` with
+  the server-read count; DELETE removes the caller's own passkey **only with a fresh step-up**.
+- `src/components/security/PasskeyPanel.tsx` (new), `src/app/profile/page.tsx` — Security → Passkeys.
+- `src/components/auth/AuthScene.tsx` — "Sign in with a passkey" on the Sign-in tab (same
+  `/api/auth/guard` rate limit first — not weakened); `src/app/login/mfa/page.tsx` — "Use a passkey
+  instead".
+- `src/components/owner-app/StepUpSheet.tsx` — optional `reason` prop (default text unchanged).
+
+**mutation checks:** (a) DELETE's step-up check disabled → 2 of 6 route tests red. (b) every error
+code treated as `passkey_disabled` → 1 of 3 adapter tests red. Restored; green.
+
+**gates:** scoped tsc (17 files) 0 · eslint 0 · vitest (auth + route) 36/36 · full vitest 2895/2896
+(1 pre-existing other-worker red) · canon rail clean.
+
+**NOT done, and why**
+- **Not exercised in a browser.** A WebAuthn ceremony needs a real authenticator and the dashboard
+  toggle below; neither exists in this box. Mechanism proven at unit level only.
+- **Direct passkey deletion is still possible with a stolen session.** Supabase exposes
+  `passkey.delete` to the user's own access token; the app routes removal through the step-up route,
+  but an attacker holding a live session could call Supabase directly. Supabase offers no setting to
+  require aal2/step-up for it (none documented). Recorded, not fixable in app code.
+- Passkey rename (`passkey.update`) — not built; the AAGUID-derived name is shown instead.
+
+**FOUNDER — Supabase dashboard (exact names from the live docs):**
+Authentication → **Passkeys** → turn on **Enable Passkey authentication**, then:
+- **Relying Party Display Name**: `Aria`
+- **Relying Party ID**: `ariaos.site`  ← permanent, see above
+- **Relying Party Origins**: `https://ariaos.site,https://www.ariaos.site` (max 5; HTTPS required;
+  add `http://localhost:3000` only on a dev project, never prod)
+Until this is on, the Passkeys row shows "Passkeys are not switched on for Aria yet." and the
+sign-in button reports the same; nothing else is affected.

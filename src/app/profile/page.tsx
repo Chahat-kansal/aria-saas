@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import MfaPanel from '@/components/security/MfaPanel';
+import PasskeyPanel from '@/components/security/PasskeyPanel';
 
 interface Business {
   id: string;
@@ -160,6 +161,8 @@ export default function ProfilePage() {
             </Link>
           </div>
           {/* AUTH-HARDEN-1 P1 — optional authenticator-app sign-in protection. */}
+          {/* AUTH-HARDEN-1 P2 — passkeys (phishing-resistant sign-in, bound to ariaos.site). */}
+          <PasskeyPanel />
           <MfaPanel />
           <div className="px-5 py-4">
             <div className="flex items-center justify-between">

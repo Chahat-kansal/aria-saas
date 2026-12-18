@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { safeRedirectPath } from '@/lib/auth/strong-auth'
+import { passkeysSupported, signInWithPasskey } from '@/lib/auth/passkey-client'
 
 interface TotpFactor { id: string; friendly_name?: string | null; status: string }
 
@@ -24,6 +25,8 @@ function MfaChallenge() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [pkOk, setPkOk] = useState(false)
+  useEffect(() => { setPkOk(passkeysSupported()) }, [])
 
   useEffect(() => {
     let alive = true
@@ -54,6 +57,16 @@ function MfaChallenge() {
       setBusy(false); setCode('')
       return
     }
+    router.replace(target)
+    router.refresh()
+  }
+
+  // AUTH-HARDEN-1 P2 — a passkey sign-in replaces this half-finished session with a passkey
+  // session, which the middleware accepts (stronger than password + code).
+  async function passkeyInstead() {
+    setBusy(true); setError(null)
+    const r = await signInWithPasskey()
+    if (!r.ok) { if (!r.cancelled) setError(r.message); setBusy(false); return }
     router.replace(target)
     router.refresh()
   }
@@ -99,8 +112,14 @@ function MfaChallenge() {
           </form>
         )}
 
+        {pkOk && !loading && (
+          <button onClick={passkeyInstead} disabled={busy}
+            style={{ width: '100%', marginTop: 10, padding: '12px 0', borderRadius: 999, border: '1px solid #e5e7eb', background: '#fff', color: GREEN, fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>
+            Use a passkey instead
+          </button>
+        )}
         <p style={{ fontSize: 12, color: '#6b7280', marginTop: 18, lineHeight: 1.5 }}>
-          Lost the phone with your authenticator? Use a backup authenticator if you added one. If you have
+          Lost the phone with your authenticator? Use a backup authenticator or a passkey if you added one. If you have
           no other way in, contact Aria support from the email address on this account — we verify it is
           you before removing the authenticator. We never ask for this code by phone, text or email.
         </p>

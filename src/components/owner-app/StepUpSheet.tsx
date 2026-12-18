@@ -5,7 +5,7 @@ import { INK, SUBTEXT, BORDER } from '@/app/owner/theme'
 // OWNER-APP PH-1 — money decisions require step-up auth before approve. Re-enters the owner's
 // real password, verified server-side via Supabase Auth's own signInWithPassword
 // (api/owner/decisions/stepup) — a genuine re-auth, not a rubber stamp.
-export function StepUpSheet({ onCancel, onVerified }: { onCancel: () => void; onVerified: (token: string) => void }) {
+export function StepUpSheet({ onCancel, onVerified, reason }: { onCancel: () => void; onVerified: (token: string) => void; reason?: string }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +34,7 @@ export function StepUpSheet({ onCancel, onVerified }: { onCancel: () => void; on
       <div style={{ position: 'relative', width: '100%', background: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24 }}>
         <div style={{ width: 36, height: 4, borderRadius: 999, background: BORDER, margin: '0 auto 16px' }} />
         <div style={{ fontWeight: 700, fontSize: 18, color: INK }}>Confirm it's you</div>
-        <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 4 }}>This decision moves money — re-enter your password to approve.</div>
+        <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 4 }}>{reason ?? 'This decision moves money — re-enter your password to approve.'}</div>
 
         <input
           type="password"
