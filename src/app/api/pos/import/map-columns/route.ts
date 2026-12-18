@@ -6,6 +6,14 @@ import { NextResponse } from "next/server";
 import { parseLLMJsonOr } from '@/lib/ai-json';
 import Anthropic from "@anthropic-ai/sdk";
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a CSV's header row plus a few sample rows, to map onto product fields. The handler keeps its own messages.
+const MapColumnsBody = z.object({
+  headers: z.array(z.unknown()).nullish(),
+  sample_rows: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -55,8 +63,10 @@ async function _POST(req: Request) {
   const bid = (_ab?.business_id as string) ?? null;
   if (!bid) return NextResponse.json({ error: "No business" }, { status: 400 });
 
-  const body = await req.json().catch(() => ({}));
-  const { headers, sample_rows } = body;
+  const parsed = await validateOptionalBody(req, MapColumnsBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
+  const { headers, sample_rows } = body as { headers?: string[] | null; sample_rows?: Array<Record<string, string>> | null };
   if (!headers || !Array.isArray(headers)) return NextResponse.json({ error: "headers required" }, { status: 400 });
 
   const sampleText = [

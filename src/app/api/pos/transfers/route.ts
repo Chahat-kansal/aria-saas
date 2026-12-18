@@ -4,6 +4,19 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — a new stock transfer between outlets. Item rows are not typed here (one odd row must not refuse the request).
+const TransferCreateBody = z.object({
+  from_outlet_id: zId.nullish(),
+  to_outlet_id: zId.nullish(),
+  items: z.array(z.unknown()).nullish(),
+  notes: z.string().nullish(),
+  expected_arrival_at: z.string().nullish(),
+  cost_method: z.string().nullish(),
+  submit_for_approval: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -57,7 +70,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const { from_outlet_id, to_outlet_id, items, notes, expected_arrival_at, cost_method, submit_for_approval } = await req.json();
+  const parsed = await validateBody(req, TransferCreateBody)
+  if ('error' in parsed) return parsed.error
+  const { from_outlet_id, to_outlet_id, items, notes, expected_arrival_at, cost_method, submit_for_approval } = parsed.data;
   if (!from_outlet_id || !to_outlet_id || from_outlet_id === to_outlet_id || !items?.length) {
     return NextResponse.json({ error: 'from_outlet_id, to_outlet_id (different), and items required' }, { status: 400 });
   }

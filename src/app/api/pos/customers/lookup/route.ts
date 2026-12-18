@@ -2,6 +2,13 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — checkout autocomplete text. Short or missing still answers an empty list.
+const LookupBody = z.object({
+  query: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -19,7 +26,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ customers: [] })
 
-  const { query } = await req.json() as { query: string }
+  const parsed = await validateBody(req, LookupBody)
+  if ('error' in parsed) return parsed.error
+  const { query } = parsed.data
   if (!query || query.trim().length < 2) return NextResponse.json({ customers: [] })
 
   const q = query.trim()

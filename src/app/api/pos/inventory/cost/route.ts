@@ -7,6 +7,16 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { listMissingCosts, summariseCostQuality } from '@/lib/inventory/resolve-cost'
 import { computeStockValue } from '@/lib/inventory/stock-value'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — an owner-entered real cost for one product. The handler keeps its own checks and messages.
+const CostBody = z.object({
+  product_id: z.string().nullish(),
+  cost_price: zNumeric.nullish(),
+  item_cost: zNumeric.nullish(),
+  outlet_id: z.string().nullish(),
+}).passthrough()
 
 // INV-COST-1 — owner cost surface. GET = stock-value-at-cost/retail + the "costs needed" list (products
 // with no resolvable cost). POST = owner sets a REAL cost (business-level cost_price and/or per-outlet
@@ -24,7 +34,9 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { product_id?: string; cost_price?: number; item_cost?: number; outlet_id?: string }
+  const parsed = await validateOptionalBody(req, CostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.product_id) return NextResponse.json({ error: 'product_id required' }, { status: 400 })
 
   // The product must belong to this business (no cross-business writes).

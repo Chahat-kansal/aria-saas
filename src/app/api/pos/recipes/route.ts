@@ -3,6 +3,30 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new recipe and its ingredient rows. Ingredient rows stay unknown (the handler's own
+// Array.isArray guard decides); the handler keeps its own 'name required'.
+const RecipeBody = z.object({
+  name: z.string().nullish(),
+  product_id: zId.nullish(),
+  description: z.string().nullish(),
+  category: z.string().nullish(),
+  serves: zNumeric.nullish(),
+  prep_time_minutes: zNumeric.nullish(),
+  cost_cents: zNumeric.nullish(),
+  sell_price_cents: zNumeric.nullish(),
+  notes: z.string().nullish(),
+  ingredients: z.unknown(),
+  yield_qty: zNumeric.nullish(),
+  yield_unit: z.string().nullish(),
+  total_cost: zNumeric.nullish(),
+  source: z.string().nullish(),
+  allergens: z.unknown(),
+  linked_product_id: zId.nullish(),
+  menu_price: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -89,11 +113,13 @@ async function _GET(req: Request) {
 export const GET = withErrorCapture('pos/recipes', _GET)
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
+  const parsed = await validateBody(req, RecipeBody)
+  if ('error' in parsed) return parsed.error
   const {
     name, product_id, description, category, serves, prep_time_minutes,
     cost_cents, sell_price_cents, notes, ingredients, yield_qty, yield_unit,
     total_cost, source, allergens, linked_product_id, menu_price,
-  } = await req.json()
+  } = parsed.data
   if (!name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
 
   const totalCostNum = total_cost != null ? Number(total_cost) : null

@@ -4,13 +4,22 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — submitting a mobile scan session; only optional notes are read.
+const MobileSubmitBody = z.object({
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { notes } = await req.json();
+  const parsed = await validateBody(req, MobileSubmitBody)
+  if ('error' in parsed) return parsed.error
+  const { notes } = parsed.data;
 
   const { data: session } = await supabase.from('mobile_inventory_sessions')
     .select('*').eq('id', params.id).maybeSingle();

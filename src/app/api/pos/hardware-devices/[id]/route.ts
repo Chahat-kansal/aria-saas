@@ -3,6 +3,27 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, validateOptionalBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — editing one hardware device; the handler copies only the fields it knows. It keeps its own messages.
+const HardwareDevicePatchBody = z.object({
+  device_type: z.string().nullish(),
+  connection_type: z.string().nullish(),
+  network_address: z.string().nullish(),
+  port: zNumeric.nullish(),
+  config: z.unknown(),
+  is_active: zFlag.nullish(),
+  outlet_id: zId.nullish(),
+  register_id: zId.nullish(),
+  last_error: z.string().nullish(),
+}).passthrough()
+
+// M21 — a test event for one device (test_print, test_drawer, ...). Optional body.
+const HardwareDeviceTestBody = z.object({
+  action: z.string().nullish(),
+  payload: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -17,12 +38,14 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json()
+  const parsed = await validateBody(req, HardwareDevicePatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = {}
   const DEVICE_TYPES = ['receipt_printer', 'kitchen_printer', 'label_printer', 'cash_drawer', 'barcode_scanner', 'card_reader', 'customer_display', 'scale']
   const CONNECTION_TYPES = ['usb', 'bluetooth', 'network_tcp', 'network_udp', 'serial', 'hid', 'cloud']
-  if (body.device_type      !== undefined && DEVICE_TYPES.includes(body.device_type))      update.device_type      = body.device_type
-  if (body.connection_type  !== undefined && CONNECTION_TYPES.includes(body.connection_type)) update.connection_type = body.connection_type
+  if (body.device_type      !== undefined && DEVICE_TYPES.includes(body.device_type as string))      update.device_type      = body.device_type
+  if (body.connection_type  !== undefined && CONNECTION_TYPES.includes(body.connection_type as string)) update.connection_type = body.connection_type
   if (body.network_address  !== undefined) update.network_address = body.network_address
   if (body.port             !== undefined) update.port = Math.min(65535, Math.max(1, Number(body.port)))
   if (body.config           !== undefined) update.config = body.config
@@ -55,7 +78,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, HardwareDeviceTestBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const action = body.action ?? 'test_print'
   // Log the hardware event
   const { error: evtErr } = await supabase.from('pos_hardware_events').insert({

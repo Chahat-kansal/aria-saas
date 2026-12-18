@@ -1,6 +1,21 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — a new menu modifier group. Every field is cast or checked by the handler itself; a bad
+// body still gets the handler's own 'Invalid JSON body'.
+const MenuModifierGroupBody = z.object({
+  name: z.unknown(),
+  selection_type: z.unknown(),
+  is_required: z.unknown(),
+  allow_quantity: z.unknown(),
+  min_selections: z.unknown(),
+  max_selections: z.unknown(),
+  color: z.unknown(),
+  archetype_slot: z.unknown(),
+}).passthrough()
 
 // Auth helper: verifies user owns business
 async function getBid() {
@@ -61,12 +76,11 @@ export async function POST(request: Request) {
   const bid = await getBid()
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  let body: Record<string, unknown>
-  try {
-    body = await request.json()
-  } catch {
+  const bodyParsed = await parseBody(request, MenuModifierGroupBody)
+  if (!bodyParsed.ok) {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   }
+  const body: Record<string, unknown> = bodyParsed.data
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
   if (!name) {

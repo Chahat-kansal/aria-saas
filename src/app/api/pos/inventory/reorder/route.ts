@@ -7,6 +7,21 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { computePar, computeParReadonly, getOrSeedReorderSettings, setProductPar } from '@/lib/inventory/par-levels'
 import { reorderSuggestions, createDraftPO } from '@/lib/inventory/buying'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — the owner reorder panel: { action } plus settings knobs or a per-product override.
+const ReorderBody = z.object({
+  action: z.string().nullish(),
+  lead_time_days: zNumeric.nullish(),
+  buffer_weeks: zNumeric.nullish(),
+  review_cycle_days: zNumeric.nullish(),
+  default_reorder_qty: zNumeric.nullish(),
+  product_id: z.string().nullish(),
+  reorder_point: z.number().nullish(),
+  target_stock: z.number().nullish(),
+  reorder_qty: z.number().nullish(),
+}).passthrough()
 
 // INV-PAR-1 — owner reorder surface. GET reads par + below-reorder (bootstraps a compute on first use);
 // POST { action } recomputes, saves settings, or applies a per-product override. getBid-scoped.
@@ -19,7 +34,9 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { action?: string; lead_time_days?: number; buffer_weeks?: number; review_cycle_days?: number; default_reorder_qty?: number; product_id?: string; reorder_point?: number; target_stock?: number; reorder_qty?: number }
+  const parsed = await validateOptionalBody(req, ReorderBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   if (body.action === 'settings') {
     await getOrSeedReorderSettings(supabaseAdmin, bid) // ensure the row exists
@@ -56,7 +73,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   }
 
   if (body.action === 'override' && body.product_id) {
-    await setProductPar(supabaseAdmin, bid, body.product_id, { reorder_point: body.reorder_point, target_stock: body.target_stock, reorder_qty: body.reorder_qty })
+    await setProductPar(supabaseAdmin, bid, body.product_id, { reorder_point: body.reorder_point ?? undefined, target_stock: body.target_stock ?? undefined, reorder_qty: body.reorder_qty ?? undefined })
     return NextResponse.json({ ok: true })
   }
 

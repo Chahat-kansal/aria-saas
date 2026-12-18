@@ -4,13 +4,29 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business to scan for duplicate products. The handler keeps its own 'required' message.
+const DedupeScanBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
+
+// M21 — the duplicate pair to merge. The handler keeps its own 'required' message.
+const DedupeMergeBody = z.object({
+  business_id: z.string().nullish(),
+  keep_id: z.string().nullish(),
+  delete_id: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id } = await req.json();
+  const parsed = await validateBody(req, DedupeScanBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id } = parsed.data;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id')
@@ -67,7 +83,9 @@ async function _DELETE(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, keep_id, delete_id } = await req.json();
+  const parsed = await validateBody(req, DedupeMergeBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, keep_id, delete_id } = parsed.data;
   if (!business_id || !keep_id || !delete_id) {
     return NextResponse.json({ error: 'business_id, keep_id, delete_id required' }, { status: 400 });
   }

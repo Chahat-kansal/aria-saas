@@ -3,6 +3,15 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a new split group and its starting members. The handler keeps its own messages.
+const SplitGroupPostBody = z.object({
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  members: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -29,7 +38,9 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { name, description, members } = await req.json()
+  const parsed = await validateBody(req, SplitGroupPostBody)
+  if ('error' in parsed) return parsed.error
+  const { name, description, members } = parsed.data
   if (!name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
 
   const { data: group, error: groupErr } = await supabase.from('split_groups').insert({

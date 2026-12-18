@@ -3,12 +3,22 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — an ad impression: which campaign, for which business. The handler keeps its own messages.
+const AdImpressionBody = z.object({
+  campaign_id: zId.nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
 
 // PUBLIC endpoint — called from customer display + kiosk, no auth required
 // Validates the campaign belongs to the claimed business before logging
 export async function POST(req: Request) {
   try {
-    const { campaign_id, business_id } = await req.json() as { campaign_id?: string; business_id?: string }
+    const parsed = await validateBody(req, AdImpressionBody)
+    if ('error' in parsed) return parsed.error
+    const { campaign_id, business_id } = parsed.data
     if (!campaign_id || !business_id) {
       return NextResponse.json({ error: 'campaign_id and business_id required' }, { status: 400 })
     }

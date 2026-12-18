@@ -6,6 +6,15 @@ import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { importPackFields } from '@/lib/inventory/uom'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — CSV import: the raw text, plus confirmed + mapping on the second pass. The handler keeps its own messages.
+const CsvImportBody = z.object({
+  csv_text: z.unknown(),
+  confirmed: zFlag.nullish(),
+  mapping: z.unknown(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -114,7 +123,9 @@ async function _POST(req: Request) {
   const bid = await getBusinessId(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CsvImportBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { csv_text, confirmed, mapping: providedMapping } = body;
 
   if (!csv_text || typeof csv_text !== 'string') {

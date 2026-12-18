@@ -1,6 +1,35 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a menu product edit. Only allow-listed fields are copied; the handler coerces them itself.
+const MenuProductPatchBody = z.object({
+  description: z.unknown(),
+  category_id: z.unknown(),
+  kds_station: z.unknown(),
+  notes: z.unknown(),
+  image_url: z.unknown(),
+  image_thumb_url: z.unknown(),
+  image_source: z.unknown(),
+  ordering_mode: z.unknown(),
+  ordering_archetype: z.unknown(),
+  builder_type: z.unknown(),
+  name: z.unknown(),
+  price: zNumeric.nullish(),
+  is_active: z.unknown(),
+  show_online: z.unknown(),
+  is_gluten_free: z.unknown(),
+  is_vegan: z.unknown(),
+  is_vegetarian: z.unknown(),
+  prep_time_seconds: zNumeric.nullish(),
+  sort_order: zNumeric.nullish(),
+  display_order: zNumeric.nullish(),
+  allergens: z.unknown(),
+  tags: z.unknown(),
+  online_images: z.unknown(),
+}).passthrough()
 
 // Auth helper: verifies user owns business
 async function getBid(): Promise<string | null> {
@@ -133,7 +162,9 @@ export async function PATCH(req: Request, { params }: Props) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
-  const body = await req.json()
+  const parsed = await validateBody(req, MenuProductPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as Record<string, unknown>
 
   const updateData: Record<string, unknown> = {}
 

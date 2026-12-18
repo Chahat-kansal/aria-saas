@@ -1,6 +1,26 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — the menu builder's category fields. The handler keeps its own type checks and messages.
+const MenuCategoryFields = {
+  name: z.string().nullish(),
+  color: z.string().nullish(),
+  ordering_archetype: z.string().nullish(),
+  sort_order: zNumeric.nullish(),
+}
+const MenuCategoryPostBody = z.object(MenuCategoryFields).passthrough()
+const MenuCategoryPatchBody = z.object({
+  ...MenuCategoryFields,
+  id: zId.nullish(),
+  is_active: zFlag.nullish(),
+}).passthrough()
+// M21 — which category to delete. The handler keeps its own 'id is required'.
+const MenuCategoryDeleteBody = z.object({
+  id: zId.nullish(),
+}).passthrough()
 
 // Auth helper: verifies user owns business
 async function getBid() {
@@ -65,7 +85,9 @@ export async function POST(req: Request) {
   const bid = await getBid()
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, MenuCategoryPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 60) : ''
   if (!name) return NextResponse.json({ error: 'name is required' }, { status: 400 })
 
@@ -96,7 +118,9 @@ export async function PATCH(req: Request) {
   const bid = await getBid()
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, MenuCategoryPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { id, ...fields } = body
   if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
 
@@ -133,7 +157,9 @@ export async function DELETE(req: Request) {
   const bid = await getBid()
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, MenuCategoryDeleteBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { id } = body
   if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 })
 

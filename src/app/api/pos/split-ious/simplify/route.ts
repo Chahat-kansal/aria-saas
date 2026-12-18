@@ -3,9 +3,18 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { simplifyDebts } from '@/lib/pos/iou-simplifier'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which split group to simplify. The handler keeps its own 'group_id required'.
+const SimplifyBody = z.object({
+  group_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { group_id } = await req.json()
+  const parsed = await validateBody(req, SimplifyBody)
+  if ('error' in parsed) return parsed.error
+  const { group_id } = parsed.data
   if (!group_id) return NextResponse.json({ error: 'group_id required' }, { status: 400 })
 
   // Fetch all pending IOUs for group

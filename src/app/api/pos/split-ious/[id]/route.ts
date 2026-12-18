@@ -3,6 +3,14 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — editing an open IOU's notes or (while pending) its amount. No in-repo caller, so widened.
+const IouPatchBody = z.object({
+  notes: z.unknown(),
+  amount: zNumeric.nullish(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ id: string }> | { id: string } }
 
@@ -36,7 +44,9 @@ async function _PATCH(req: Request, ctx: Ctx) {
   if (!iou) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (iou.status === 'settled') return NextResponse.json({ error: 'Cannot edit a settled IOU' }, { status: 400 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, IouPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = {}
   if (body.notes !== undefined) update.notes = body.notes
   if (body.amount && iou.status === 'pending') update.amount = body.amount

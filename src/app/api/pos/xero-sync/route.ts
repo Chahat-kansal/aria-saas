@@ -6,10 +6,19 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { refreshXeroToken, getXeroTenants } from '@/lib/integrations/oauth-clients/xero'
 import { encryptFieldSafe, decryptFieldSafe } from '@/lib/encryption'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which day to push to Xero (the handler defaults to yesterday).
+const XeroSyncBody = z.object({
+  date: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
   // Get sync date from body (default yesterday)
-  const body = await req.json().catch(() => ({})) as { date?: string }
+  const parsed = await validateOptionalBody(req, XeroSyncBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const syncDate = body.date ?? new Date(Date.now() - 86400000).toISOString().split('T')[0]
 
   // Get Xero integration

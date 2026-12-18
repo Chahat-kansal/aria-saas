@@ -5,6 +5,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a recipe edit from the recipes dashboard. Fields absent from the body are left alone.
+const RecipePatchBody = z.object({
+  name: z.string().nullish(),
+  yield_qty: z.number().nullish(),
+  yield_unit: z.string().nullish(),
+  notes: z.string().nullish(),
+  linked_product_id: z.string().nullish(),
+  total_cost: z.number().nullish(),
+  category: z.string().nullish(),
+  allergens: z.array(z.unknown()).nullish(),
+  menu_price: zNumeric.nullish(),
+  serves: zNumeric.nullish(),
+}).passthrough()
 
 async function ownerRecipe(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, id: string) {
   const { data: recipe } = await supabase.from('recipes').select('id, business_id').eq('id', id).maybeSingle()
@@ -54,22 +70,13 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const owned = await ownerRecipe(supabase, user.id, params.id)
   if (!owned) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, RecipePatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const {
     name, yield_qty, yield_unit, notes, linked_product_id, total_cost,
     category, allergens, menu_price, serves,
-  } = body as {
-    name?: string
-    yield_qty?: number | null
-    yield_unit?: string | null
-    notes?: string | null
-    linked_product_id?: string | null
-    total_cost?: number | null
-    category?: string | null
-    allergens?: string[] | null
-    menu_price?: number | null
-    serves?: number | null
-  }
+  } = body
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (name !== undefined) updates.name = name?.trim() || undefined

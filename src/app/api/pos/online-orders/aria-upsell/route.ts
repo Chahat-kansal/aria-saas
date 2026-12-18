@@ -6,6 +6,15 @@ import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — one online order and its items, for a one-line add-on suggestion. The handler keeps its own messages.
+const AriaUpsellBody = z.object({
+  order_id: zId.nullish(),
+  business_id: zId.nullish(),
+  items: z.unknown(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -14,7 +23,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, AriaUpsellBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { order_id, business_id, items } = body
   if (!order_id || !business_id) return NextResponse.json({ error: 'order_id and business_id required' }, { status: 400 })
 

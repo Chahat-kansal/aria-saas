@@ -4,10 +4,19 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the self-checkout cart token the cashier scanned. The handler keeps its own messages.
+const ScanGoRedeemBody = z.object({
+  token: z.string().nullish(),
+}).passthrough()
 
 // Cashier-side: resolve a cart token to its full contents (for the POS sale screen).
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { token?: string }
+  const parsed = await validateOptionalBody(req, ScanGoRedeemBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const token = (body.token ?? '').trim().toUpperCase()
   if (!token) return NextResponse.json({ error: 'token required' }, { status: 400 })
 

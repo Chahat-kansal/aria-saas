@@ -4,6 +4,16 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — an online-order status change. The handler keeps its own 'id and status required'.
+const OnlineOrderPatchBody = z.object({
+  id: zId.nullish(),
+  status: z.string().nullish(),
+  rejection_reason: z.string().nullish(),
+  estimated_ready_at: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -46,7 +56,9 @@ async function _PATCH(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, OnlineOrderPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { id, status, rejection_reason, estimated_ready_at } = body
   if (!id || !status) return NextResponse.json({ error: 'id and status required' }, { status: 400 })
   const update: Record<string, unknown> = { status, updated_at: new Date().toISOString() }

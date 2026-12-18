@@ -4,6 +4,21 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a new brand/family/tag label. The handler keeps its own messages.
+const ClassificationPostBody = z.object({
+  type: z.string().nullish(),
+  name: z.string().nullish(),
+}).passthrough()
+
+// M21 — renaming a brand/family/tag label. The handler keeps its own messages.
+const ClassificationPatchBody = z.object({
+  type: z.string().nullish(),
+  id: zId.nullish(),
+  name: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -58,7 +73,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, ClassificationPostBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { type, name } = body;
   if (!type || !name) return NextResponse.json({ error: 'type and name required' }, { status: 400 });
   const table = TABLE_MAP[type];
@@ -74,9 +91,11 @@ async function _PATCH(req: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, ClassificationPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { type, id, name } = body;
-  const table = TABLE_MAP[type];
+  const table = TABLE_MAP[type as string];
   if (!table || !id) return NextResponse.json({ error: 'type and id required' }, { status: 400 });
 
   const bid = await getBid(supabase, user.id);

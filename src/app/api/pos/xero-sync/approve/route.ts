@@ -5,6 +5,14 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { refreshXeroToken } from '@/lib/integrations/oauth-clients/xero'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — which Xero preview to push, and optionally which of its lines. The handler keeps its messages.
+const XeroApproveBody = z.object({
+  preview_id: zId.nullish(),
+  approved_items: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 interface JournalLine {
   description: string
@@ -62,10 +70,9 @@ async function pushManualJournal(
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as {
-    preview_id?: string
-    approved_items?: string[]
-  }
+  const parsed = await validateOptionalBody(req, XeroApproveBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { preview_id, approved_items } = body
   if (!preview_id) return NextResponse.json({ error: 'preview_id required' }, { status: 400 })
 

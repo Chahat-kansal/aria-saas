@@ -6,6 +6,21 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveHourlyRateCents } from '@/lib/staff/pay-rates'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — clock in: a staff id, or the staff member's name to resolve. The handler keeps its own messages.
+const TimesheetPostBody = z.object({
+  staff_id: z.string().nullish(),
+  staff_name: z.string().nullish(),
+}).passthrough()
+
+// M21 — clock out (with optional break minutes) or approve a session. The handler keeps its own messages.
+const TimesheetPatchBody = z.object({
+  session_id: zId.nullish(),
+  break_minutes: zNumeric.nullish(),
+  approve: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -58,9 +73,11 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json();
-  let { staff_id } = body as { staff_id?: string }
-  const { staff_name } = body as { staff_name?: string }
+  const parsed = await validateBody(req, TimesheetPostBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
+  let { staff_id } = body
+  const { staff_name } = body
 
   // INTEL-COMPUTE-1 — the real caller of this route (dashboard/staff/page.tsx's ClockWidget) only
   // ever sends staff_name, never staff_id — every clock-in attempt through it previously failed
@@ -127,7 +144,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, TimesheetPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { session_id, break_minutes } = body;
   if (!session_id) return NextResponse.json({ error: 'session_id required' }, { status: 400 });
 

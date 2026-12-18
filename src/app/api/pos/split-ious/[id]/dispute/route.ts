@@ -3,6 +3,13 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — why an IOU is disputed. The handler keeps its own 'reason required'.
+const DisputeBody = z.object({
+  reason: z.string().nullish(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ id: string }> | { id: string } }
 
@@ -24,7 +31,9 @@ async function _POST(req: Request, ctx: Ctx) {
   if (!iou) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (iou.status === 'settled') return NextResponse.json({ error: 'Cannot dispute a settled IOU' }, { status: 400 })
 
-  const { reason } = await req.json()
+  const parsed = await validateBody(req, DisputeBody)
+  if ('error' in parsed) return parsed.error
+  const { reason } = parsed.data
   if (!reason?.trim()) return NextResponse.json({ error: 'reason required' }, { status: 400 })
 
   await supabase.from('split_ious').update({ status: 'disputed', disputed_at: new Date().toISOString(), dispute_reason: reason, disputed_by: user.id }).eq('id', id)

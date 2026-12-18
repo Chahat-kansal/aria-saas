@@ -4,6 +4,15 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which sale to email, and to whom. The handler keeps its own 'required' message.
+const EmailReceiptBody = z.object({
+  sale_id: zId.nullish(),
+  email: z.string().nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   try {
@@ -11,7 +20,9 @@ async function _POST(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser()
     if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { sale_id, email, business_id } = await req.json() as { sale_id: string; email: string; business_id: string }
+    const parsed = await validateBody(req, EmailReceiptBody)
+    if ('error' in parsed) return parsed.error
+    const { sale_id, email, business_id } = parsed.data
     if (!sale_id || !email || !business_id) return NextResponse.json({ error: 'sale_id, email, business_id required' }, { status: 400 })
 
     const { data: biz } = await supabase.from('businesses')

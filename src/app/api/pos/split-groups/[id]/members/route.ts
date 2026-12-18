@@ -2,12 +2,25 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — adding a member to a split group. The handler keeps its own 'name required'.
+const AddMemberBody = z.object({
+  name: z.string().nullish(),
+  phone: z.string().nullish(),
+  email: z.string().nullish(),
+  customer_id: zId.nullish(),
+  avatar_color: z.string().nullish(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ id: string }> | { id: string } }
 
 async function _POST(req: Request, ctx: Ctx, { supabase, businessId: bid }: BusinessContext) {
   const { id } = 'then' in ctx.params ? await ctx.params : ctx.params
-  const body = await req.json()
+  const parsed = await validateBody(req, AddMemberBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { name, phone, email, customer_id, avatar_color } = body
   if (!name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
 

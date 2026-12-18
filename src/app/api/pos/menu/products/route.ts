@@ -1,6 +1,30 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — the menu builder's new-product form. The handler keeps its own type checks and messages.
+const MenuProductBody = z.object({
+  name: z.string().nullish(),
+  price: zNumeric.nullish(),
+  description: z.string().nullish(),
+  category_id: zId.nullish(),
+  is_active: zFlag.nullish(),
+  show_online: zFlag.nullish(),
+  ordering_mode: z.string().nullish(),
+  ordering_archetype: z.string().nullish(),
+  builder_type: z.string().nullish(),
+  kds_station: z.string().nullish(),
+  prep_time_seconds: zNumeric.nullish(),
+  allergens: z.unknown(),
+  is_gluten_free: zFlag.nullish(),
+  is_vegan: zFlag.nullish(),
+  is_vegetarian: zFlag.nullish(),
+  notes: z.string().nullish(),
+  tags: z.unknown(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
 
 // Auth helper: verifies user owns business
 async function getBid(): Promise<string | null> {
@@ -76,12 +100,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  let body: Record<string, unknown>
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
-  }
+  const parsed = await validateBody(request, MenuProductBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   const price = body.price !== undefined && body.price !== null ? Number(body.price) : undefined

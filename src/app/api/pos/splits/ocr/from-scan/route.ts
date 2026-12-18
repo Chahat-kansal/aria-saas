@@ -2,9 +2,18 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which receipt scan to turn into a draft sale. The handler keeps its own messages.
+const OcrFromScanBody = z.object({
+  scan_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { scan_id } = await req.json()
+  const parsed = await validateBody(req, OcrFromScanBody)
+  if ('error' in parsed) return parsed.error
+  const { scan_id } = parsed.data
   if (!scan_id) return NextResponse.json({ error: 'scan_id required' }, { status: 400 })
 
   const { data: scan } = await supabase.from('receipt_ocr_scans').select('*').eq('id', scan_id).eq('business_id', bid).maybeSingle()

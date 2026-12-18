@@ -7,6 +7,14 @@ import { getXeroAuthorizeUrl, exchangeXeroCode } from '@/lib/integrations/oauth-
 import { getMyobAuthorizeUrl, exchangeMyobCode } from '@/lib/integrations/oauth-clients/myob'
 import crypto from 'crypto'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — an integration action's body. The handler keeps its own 'Not an OAuth integration'.
+const IntegrationActionBody = z.object({
+  integration_key: z.string().nullish(),
+  config: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -94,7 +102,9 @@ async function _POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const action = req.nextUrl.searchParams.get('action')
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, IntegrationActionBody)
+  if ('error' in parsed) return parsed.error
+  const body: Record<string, unknown> = parsed.data
 
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'Business not found' }, { status: 404 })

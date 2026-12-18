@@ -5,6 +5,31 @@ import { revalidatePath } from 'next/cache'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — saving a menu config: menu_key plus the allow-listed fields, passed through as sent.
+const MenuConfigPutBody = z.object({
+  id: zId.nullish(),
+  menu_key: z.string().nullish(),
+  template_id: z.unknown(),
+  brand_kit: z.unknown(),
+  section_order: z.unknown(),
+  item_overrides: z.unknown(),
+  background_id: z.unknown(),
+  is_published: z.unknown(),
+  menu_label: z.unknown(),
+  active_from: z.unknown(),
+  active_to: z.unknown(),
+  days_of_week: z.unknown(),
+  is_default: z.unknown(),
+}).passthrough()
+
+// M21 — creating a menu: a label and an optional key.
+const MenuConfigPostBody = z.object({
+  menu_label: z.string().nullish(),
+  menu_key: z.string().nullish(),
+}).passthrough()
 
 async function getBid(userId: string): Promise<string | null> {
   const s = createServerSupabaseClient()
@@ -81,7 +106,9 @@ async function _PUT(req: NextRequest) {
   const bid = await getBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, MenuConfigPutBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id: _id, ...rest } = body
 
@@ -159,7 +186,9 @@ async function _POST(req: NextRequest) {
   const bid = await getBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json() as { menu_label?: string; menu_key?: string }
+  const bodyParsed = await validateBody(req, MenuConfigPostBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const label = (body.menu_label ?? 'New Menu').trim()
   const rawKey = (body.menu_key ?? label)
     .toLowerCase()

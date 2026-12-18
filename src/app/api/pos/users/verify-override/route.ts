@@ -5,13 +5,25 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { pinLookup, verifyStaffPin, upgradeStaffPin } from '@/lib/pos/staff-pin'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a manager PIN check. The handler keeps its own 'pin and business_id required' and 403.
+const VerifyOverrideBody = z.object({
+  pin: zNumeric.nullish(),
+  business_id: z.string().nullish(),
+  action: z.string().nullish(),
+  required_flag: z.unknown(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, VerifyOverrideBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { pin, business_id, action, required_flag } = body;
   if (!pin || !business_id) {
     return NextResponse.json({ error: 'pin and business_id required' }, { status: 400 });

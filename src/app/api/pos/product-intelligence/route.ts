@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod';
+import { validateBody, zId } from '@/lib/api/validate';
+
+// M21 — the product being looked at, the cart and the customer. The handler keeps its own messages.
+const ProductIntelBody = z.object({
+  business_id: zId.nullish(),
+  product_id: z.string().nullish(),
+  cart_items: z.array(z.unknown()).nullish(),
+  customer_id: zId.nullish(),
+}).passthrough();
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -27,7 +37,9 @@ async function _POST(req: NextRequest) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, ProductIntelBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, product_id, cart_items = [], customer_id } = body;
   if (!business_id || !product_id) {
     return NextResponse.json({ error: 'business_id and product_id required' }, { status: 400 });

@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — how many servings to scale a recipe to. The handler keeps its own 'servings must be > 0'.
+const RecipeScaleBody = z.object({
+  servings: z.number().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -17,8 +24,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', recipe.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({}))
-  const { servings } = body as { servings?: number }
+  const parsed = await validateOptionalBody(req, RecipeScaleBody)
+  if ('error' in parsed) return parsed.error
+  const { servings } = parsed.data
   if (!servings || servings <= 0) return NextResponse.json({ error: 'servings must be > 0' }, { status: 400 })
 
   const originalYield = recipe.yield_qty ? Number(recipe.yield_qty) : 1

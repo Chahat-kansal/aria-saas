@@ -6,6 +6,13 @@ import { signManagerToken } from '@/lib/pos/manager-token'
 import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 import { verifyStaffPin, upgradeStaffPin } from '@/lib/pos/staff-pin'
 import { pickMatchingManager, MAX_MANAGER_CANDIDATES, type ManagerRow } from '@/lib/pos/pick-manager'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a manager PIN (the handler String()s it). The handler keeps 'PIN required'.
+const ManagerVerifyBody = z.object({
+  pin: zNumeric.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -16,7 +23,9 @@ async function _POST(req: Request) {
   const rl = await rateLimit(`pin:mgr:${user.id}`, 10, 60, { failClosed: true })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
-  const { pin } = await req.json()
+  const parsed = await validateBody(req, ManagerVerifyBody)
+  if ('error' in parsed) return parsed.error
+  const { pin } = parsed.data
   if (!pin) return NextResponse.json({ error: 'PIN required' }, { status: 400 })
 
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()

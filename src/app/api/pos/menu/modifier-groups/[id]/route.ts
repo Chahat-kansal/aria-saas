@@ -1,6 +1,27 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — editing one modifier group; the handler copies only the fields it knows.
+const MenuModifierGroupPatchBody = z.object({
+  name: z.string().nullish(),
+  selection_type: z.string().nullish(),
+  is_required: zFlag.nullish(),
+  allow_quantity: zFlag.nullish(),
+  min_selections: zNumeric.nullish(),
+  max_selections: zNumeric.nullish(),
+  color: z.string().nullish(),
+  archetype_slot: z.string().nullish(),
+  display_order: zNumeric.nullish(),
+}).passthrough()
+
+// M21 — link or unlink a product to this modifier group. The handler keeps its own messages.
+const MenuModifierGroupLinkBody = z.object({
+  action: z.string().nullish(),
+  product_id: zId.nullish(),
+}).passthrough()
 
 // Auth helper: verifies user owns business
 async function getBid() {
@@ -33,7 +54,9 @@ export async function PATCH(
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = params
-  const body = await request.json()
+  const parsed = await validateBody(request, MenuModifierGroupPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const updateData: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
@@ -107,8 +130,10 @@ export async function POST(
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = params
-  const body = await request.json()
-  const { action, product_id } = body as { action: 'link' | 'unlink'; product_id: string }
+  const parsed = await validateBody(request, MenuModifierGroupLinkBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { action, product_id } = body
 
   if (!product_id) return NextResponse.json({ error: 'product_id required' }, { status: 400 })
 

@@ -2,6 +2,13 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — an optional rejection reason. A missing or bad body still means "no reason", as before.
+const RejectBody = z.object({
+  reason: z.string().nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -30,10 +37,11 @@ async function _POST(req: Request, { params }: Params) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   let reason: string | undefined
-  try {
-    const body = await req.json()
-    reason = body?.reason
-  } catch { /* reason is optional */ }
+  const bodyParsed = await parseBody(req, RejectBody)
+  if (bodyParsed.ok) {
+    const body = bodyParsed.data
+    reason = body?.reason ?? undefined
+  } /* reason is optional */
 
   await supabase.from('agent_decisions').update({
     status: 'rejected',

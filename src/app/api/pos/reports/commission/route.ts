@@ -7,6 +7,14 @@ import { generateInsight } from '@/lib/aria-insights';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
+import { z } from 'zod';
+import { validateOptionalBody, zId } from '@/lib/api/validate';
+
+// M21 — mark one staff member's pending commissions. No in-repo PATCH caller, so kept wide.
+const CommissionPayBody = z.object({
+  pos_user_name: zId.nullish(),
+  status: z.unknown(),
+}).passthrough();
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -91,7 +99,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CommissionPayBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { pos_user_name, status = 'paid' } = body;
   if (!pos_user_name) return NextResponse.json({ error: 'pos_user_name required' }, { status: 400 });
 

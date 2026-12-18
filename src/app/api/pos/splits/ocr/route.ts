@@ -6,13 +6,25 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { ocrReceipt } from '@/lib/pos/receipt-ocr'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a receipt photo for bill-splitting OCR. The handler keeps its own
+// 'image_base64 and image_mime_type required'.
+const OcrBody = z.object({
+  image_base64: z.string().nullish(),
+  image_mime_type: z.string().nullish(),
+  sale_id: zId.nullish(),
+}).passthrough()
 
 function adminClient() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, OcrBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { image_base64, image_mime_type, sale_id } = body
   if (!image_base64 || !image_mime_type) return NextResponse.json({ error: 'image_base64 and image_mime_type required' }, { status: 400 })
 

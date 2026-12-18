@@ -3,6 +3,24 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — editing one modifier group (allow-listed fields) and optionally replacing its options.
+const ModifierGroupPatchBody = z.object({
+  name: z.string().nullish(),
+  display_name: z.string().nullish(),
+  selection_type: z.string().nullish(),
+  is_required: zFlag.nullish(),
+  min_selections: zNumeric.nullish(),
+  max_selections: zNumeric.nullish(),
+  allow_quantity: zFlag.nullish(),
+  color: z.string().nullish(),
+  step_number: zNumeric.nullish(),
+  display_order: zNumeric.nullish(),
+  archetype_slot: z.string().nullish(),
+  modifiers: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -18,7 +36,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, ModifierGroupPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const allowed = ['name', 'display_name', 'selection_type', 'is_required', 'min_selections', 'max_selections', 'allow_quantity', 'color', 'step_number', 'display_order', 'archetype_slot']
   const update: Record<string, unknown> = {}
   for (const k of allowed) if (k in body) update[k] = body[k]

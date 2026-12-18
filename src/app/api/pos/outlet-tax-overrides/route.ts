@@ -3,6 +3,15 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — one outlet's tax-rate override. The handler keeps its own 'required' message.
+const OutletTaxOverrideBody = z.object({
+  outlet_id: zId.nullish(),
+  tax_code_id: zId.nullish(),
+  rate_override: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,7 +34,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { outlet_id, tax_code_id, rate_override } = await req.json()
+  const parsed = await validateBody(req, OutletTaxOverrideBody)
+  if ('error' in parsed) return parsed.error
+  const { outlet_id, tax_code_id, rate_override } = parsed.data
   if (!outlet_id || !tax_code_id) return NextResponse.json({ error: 'outlet_id + tax_code_id required' }, { status: 400 })
   // Ownership check: outlet belongs to this business
   const { data: outlet } = await supabase.from('pos_outlets').select('id').eq('id', outlet_id).eq('business_id', bid).maybeSingle()

@@ -3,6 +3,14 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a split group's name and description.
+const SplitGroupPatchBody = z.object({
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ id: string }> | { id: string } }
 
@@ -36,7 +44,9 @@ async function _PATCH(req: Request, ctx: Ctx) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
 
-  const body = await req.json()
+  const parsed = await validateBody(req, SplitGroupPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (body.name) update.name = body.name
   if (body.description !== undefined) update.description = body.description

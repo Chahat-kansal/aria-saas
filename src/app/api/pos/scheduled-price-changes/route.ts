@@ -3,6 +3,28 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — schedule one future price. The handler keeps its own 'required' message.
+const ScheduleCreateBody = z.object({
+  product_id: zId.nullish(),
+  new_price: zNumeric.nullish(),
+  reason: z.unknown(),
+  effective_date: z.unknown(),
+  effective_at: z.unknown(),
+}).passthrough()
+
+// M21 — cancel (or re-status) one scheduled change.
+const ScheduleUpdateBody = z.object({
+  id: zId.nullish(),
+  status: z.unknown(),
+}).passthrough()
+
+// M21 — delete one scheduled change by id.
+const ScheduleDeleteBody = z.object({
+  id: zId.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,7 +47,9 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, ScheduleCreateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { product_id, new_price, reason } = body
   const effectiveDate = body.effective_date ?? body.effective_at
   if (!product_id || new_price == null || !effectiveDate) return NextResponse.json({ error: 'product_id, new_price, effective_date required' }, { status: 400 })
@@ -39,7 +63,9 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 }
 
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { id, status } = await req.json()
+  const parsed = await validateBody(req, ScheduleUpdateBody)
+  if ('error' in parsed) return parsed.error
+  const { id, status } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   const { error: e } = await supabase.from('pos_scheduled_price_changes').update({ status: status ?? 'cancelled' }).eq('id', id).eq('business_id', bid)
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
@@ -51,7 +77,9 @@ async function _DELETE(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
-  const { id } = await req.json()
+  const parsed = await validateBody(req, ScheduleDeleteBody)
+  if ('error' in parsed) return parsed.error
+  const { id } = parsed.data
   await supabase.from('pos_scheduled_price_changes').delete().eq('id', id).eq('business_id', bid ?? '')
   return NextResponse.json({ ok: true })
 }

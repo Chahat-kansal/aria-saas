@@ -3,6 +3,17 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — one IOU between two split-group members. The handler keeps its own messages.
+const SplitIouPostBody = z.object({
+  group_id: zId.nullish(),
+  from_member_id: zId.nullish(),
+  to_member_id: zId.nullish(),
+  amount: zNumeric.nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -34,7 +45,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { group_id, from_member_id, to_member_id, amount, notes } = await req.json()
+  const parsed = await validateBody(req, SplitIouPostBody)
+  if ('error' in parsed) return parsed.error
+  const { group_id, from_member_id, to_member_id, amount, notes } = parsed.data
   if (!from_member_id || !to_member_id || !amount) {
     return NextResponse.json({ error: 'from_member_id, to_member_id, and amount required' }, { status: 400 })
   }

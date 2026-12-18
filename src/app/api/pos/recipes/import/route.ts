@@ -7,6 +7,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the paste path: recipe text plus the business it belongs to. The handler keeps its own messages.
+const RecipePasteBody = z.object({
+  text: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 const MODEL = 'claude-haiku-4-5-20251001'
 
@@ -298,7 +306,9 @@ async function _POST(req: Request) {
 
   // Paste path (spec: "owner pastes/uploads"): a JSON body { text, business_id } is AI-parsed directly.
   if ((req.headers.get('content-type') ?? '').includes('application/json')) {
-    const body = await req.json().catch(() => ({})) as { text?: string; business_id?: string }
+    const bodyParsed = await validateOptionalBody(req, RecipePasteBody)
+    if ('error' in bodyParsed) return bodyParsed.error
+    const body = bodyParsed.data
     const pastedText = (body.text ?? '').trim()
     const pasteBid = (body.business_id ?? '').trim()
     if (!pastedText || pastedText.length < 10) return NextResponse.json({ error: 'text required (paste a recipe)' }, { status: 400 })

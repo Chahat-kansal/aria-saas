@@ -4,6 +4,13 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — preparing a Xero sync preview for one day; an empty body means today.
+const XeroPrepareBody = z.object({
+  date: z.string().nullish(),
+}).passthrough()
 
 interface JournalLine {
   description: string
@@ -22,7 +29,9 @@ interface PreviewPayload {
 }
 
 async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { date?: string }
+  const parsed = await validateOptionalBody(req, XeroPrepareBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const syncDate = body.date ?? new Date().toISOString().split('T')[0]
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(syncDate)) {

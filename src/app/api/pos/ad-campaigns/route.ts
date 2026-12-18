@@ -4,6 +4,26 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — an ad campaign form. The handler keeps its own 'required' / 'Invalid status' messages.
+const AdCampaignFields = {
+  advertiser_name: z.string().nullish(),
+  advertiser_contact: z.string().nullish(),
+  ad_title: z.string().nullish(),
+  ad_body: z.string().nullish(),
+  ad_image_url: z.string().nullish(),
+  weekly_rate: zNumeric.nullish(),
+  start_date: z.string().nullish(),
+  end_date: z.string().nullish(),
+}
+const AdCampaignPostBody = z.object(AdCampaignFields).passthrough()
+const AdCampaignPatchBody = z.object({
+  ...AdCampaignFields,
+  id: zId.nullish(),
+  status: z.string().nullish(),
+}).passthrough()
 
 const VALID_STATUSES = new Set(['pending', 'active', 'paused', 'ended'])
 
@@ -45,7 +65,9 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, AdCampaignPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.advertiser_name || !body.ad_title) {
     return NextResponse.json({ error: 'advertiser_name and ad_title required' }, { status: 400 })
   }
@@ -68,7 +90,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, AdCampaignPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const SAFE = ['advertiser_name', 'advertiser_contact', 'ad_title', 'ad_body', 'ad_image_url', 'weekly_rate', 'start_date', 'end_date', 'status'] as const

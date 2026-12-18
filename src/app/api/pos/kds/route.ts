@@ -2,6 +2,17 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod';
+import { validateBody, zId } from '@/lib/api/validate';
+
+// M21 — one kitchen ticket. No in-repo POST caller, so values are kept wide and stored as sent.
+const KdsOrderBody = z.object({
+  sale_id: zId.nullish(),
+  table_number: z.unknown(),
+  items: z.unknown(),
+  notes: z.unknown(),
+  priority: z.unknown(),
+}).passthrough();
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -49,7 +60,9 @@ async function _GET(req: Request) {
 export const GET = withErrorCapture('pos/kds', _GET)
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json();
+  const parsed = await validateBody(req, KdsOrderBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { sale_id, table_number, items, notes, priority = 1 } = body;
 
   const { data, error } = await supabase.from('pos_kds_orders').insert({

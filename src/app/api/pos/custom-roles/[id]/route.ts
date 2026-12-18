@@ -2,6 +2,16 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a custom role edit. The handler coerces and keeps its own messages.
+const RoleEditBody = z.object({
+  display_name: z.unknown(),
+  description: z.unknown(),
+  permissions: z.unknown(),
+  is_active: z.unknown(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -10,7 +20,9 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
   const { data: existing } = await supabase.from('pos_custom_roles').select('id, business_id, is_system').eq('id', id).maybeSingle()
   if (!existing || existing.business_id !== bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.is_system) return NextResponse.json({ error: 'Cannot edit system role' }, { status: 400 })
-  const body = await req.json()
+  const parsed = await validateBody(req, RoleEditBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (body.display_name !== undefined) updates.display_name = String(body.display_name).slice(0, 100)
   if (body.description !== undefined) updates.description = body.description

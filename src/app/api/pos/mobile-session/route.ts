@@ -4,6 +4,22 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a new mobile inventory session. The handler keeps its own business checks.
+const MobileSessionPostBody = z.object({
+  business_id: z.string().nullish(),
+  session_type: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
+
+// M21 — progress on a mobile inventory session. scanned_items is stored whole, so it stays open.
+const MobileSessionPatchBody = z.object({
+  scanned_items: z.unknown(),
+  status: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -48,7 +64,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, session_type, notes } = await req.json();
+  const parsed = await validateBody(req, MobileSessionPostBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, session_type, notes } = parsed.data;
   let bid: string | null = null
   if (business_id) {
     // SECURITY: ownership verified
@@ -89,7 +107,9 @@ async function _PATCH(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', existing.business_id).eq('user_id', user.id).maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  const { scanned_items, status, notes } = await req.json();
+  const parsed = await validateBody(req, MobileSessionPatchBody)
+  if ('error' in parsed) return parsed.error
+  const { scanned_items, status, notes } = parsed.data;
   const updates: Record<string, any> = {};
   if (scanned_items !== undefined) updates.scanned_items = scanned_items;
   if (status !== undefined) updates.status = status;

@@ -2,6 +2,14 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a new register: its name and (optionally) its outlet. The handler keeps its own messages.
+const RegisterPostBody = z.object({
+  outlet_id: zId.nullish(),
+  name: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -30,7 +38,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { outlet_id, name } = await req.json()
+  const parsed = await validateBody(req, RegisterPostBody)
+  if ('error' in parsed) return parsed.error
+  const { outlet_id, name } = parsed.data
   if (!name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
 
   const { data, error } = await supabase

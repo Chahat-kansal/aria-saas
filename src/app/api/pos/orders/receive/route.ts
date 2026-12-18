@@ -6,13 +6,24 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { captureReceiptCost } from '@/lib/inventory/resolve-cost'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — received purchase-order lines. Rows stay unknown: the loop skips a row it cannot use,
+// and the handler keeps its own 'order_id and items required'.
+const ReceiveBody = z.object({
+  order_id: z.string().nullish(),
+  items: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { order_id, items } = await req.json();
+  const parsed = await validateBody(req, ReceiveBody);
+  if ('error' in parsed) return parsed.error;
+  const { order_id, items } = parsed.data;
   if (!order_id || !items?.length) return NextResponse.json({ error: 'order_id and items required' }, { status: 400 });
 
   // Verify business ownership

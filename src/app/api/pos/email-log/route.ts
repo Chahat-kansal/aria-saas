@@ -3,6 +3,16 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — one email-log row (a record only; nothing is sent). Text stored as given.
+const EmailLogBody = z.object({
+  recipient: z.string().nullish(),
+  subject: z.string().nullish(),
+  email_type: z.string().nullish(),
+  status: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -24,7 +34,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { recipient, subject, email_type, status } = await req.json()
+  const parsed = await validateBody(req, EmailLogBody)
+  if ('error' in parsed) return parsed.error
+  const { recipient, subject, email_type, status } = parsed.data
   const { data, error: e } = await supabase.from('email_log').insert({ business_id: bid, recipient, subject, email_type, status: status ?? 'sent' }).select().single()
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
   return NextResponse.json({ log: data }, { status: 201 })

@@ -4,8 +4,18 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
 
 const anthropic = new Anthropic();
+
+// M21 — the customer facts an SMS draft is written from. A bad ltv still falls back to the stock message.
+const SmsDraftBody = z.object({
+  customer_name: z.string().nullish(),
+  segment: z.string().nullish(),
+  days_since: zNumeric.nullish(),
+  ltv: zNumeric.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -15,12 +25,9 @@ async function _POST(req: Request) {
   const bid = (_ab?.business_id as string) ?? null
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const { customer_name, segment, days_since, ltv } = await req.json() as {
-    customer_name: string;
-    segment: string;
-    days_since: number | null;
-    ltv: number;
-  };
+  const parsed = await validateBody(req, SmsDraftBody)
+  if ('error' in parsed) return parsed.error
+  const { customer_name, segment, days_since, ltv } = parsed.data;
 
   try {
     const msg = await anthropic.messages.create({
@@ -29,7 +36,7 @@ async function _POST(req: Request) {
       messages: [{
         role: 'user',
         content: `Write a friendly SMS for an Australian retail customer. Max 140 chars. No emojis. Australian English.
-Customer: ${customer_name}, segment: ${segment}, days since last visit: ${days_since ?? 'unknown'}, LTV: A$${ltv.toFixed(0)}.
+Customer: ${customer_name}, segment: ${segment}, days since last visit: ${days_since ?? 'unknown'}, LTV: A$${(ltv as number).toFixed(0)}.
 ${segment === 'At Risk' ? 'They haven\'t visited in a while — win them back.' : 'Thank them and mention a current deal.'}
 Return ONLY the message text, nothing else.`,
       }],

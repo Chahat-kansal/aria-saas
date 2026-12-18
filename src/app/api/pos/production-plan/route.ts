@@ -5,6 +5,27 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — an AI production plan request, or one manual plan line.
+const ProductionPlanPostBody = z.object({
+  ai_generate: zFlag.nullish(),
+  date: z.string().nullish(),
+  plan_date: z.string().nullish(),
+  product_id: zId.nullish(),
+  product_name: z.string().nullish(),
+  planned_qty: zNumeric.nullish(),
+  actual_qty: zNumeric.nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
+
+// M21 — the actual quantity made for one plan line.
+const ProductionPlanPatchBody = z.object({
+  id: zId.nullish(),
+  actual_qty: zNumeric.nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 // CANON-RAIL-1 beachhead — GET keeps its own local getBid(): its no-business response is
 // `{ plans: [] }` (200), not the standard `{ error: 'No business' }` (400) withBusinessContext
@@ -31,7 +52,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, ProductionPlanPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   if (body.ai_generate) {
     const date = body.date ?? new Date().toISOString().split('T')[0]
@@ -162,7 +185,9 @@ If NO items are producible (e.g. a liquor store selling only packaged goods), re
 // client-supplied body.id. CANON-RAIL-1 subsumes that manual fix: withBusinessContext now
 // resolves+verifies business_id before this handler ever runs, on the canonical resolver.
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, ProductionPlanPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { data, error } = await supabaseAdmin.from('pos_production_plans')
     .update({ actual_qty: body.actual_qty, notes: body.notes, updated_at: new Date().toISOString() })
     .eq('id', body.id).eq('business_id', bid).select().maybeSingle()

@@ -2,6 +2,15 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a scheduled price change. No in-repo caller, so widened. The handler keeps its own messages.
+const FuturePriceBody = z.object({
+  product_id: zId.nullish(),
+  new_price: zNumeric.nullish(),
+  effective_date: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -37,7 +46,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { product_id, new_price, effective_date } = await req.json();
+  const parsed = await validateBody(req, FuturePriceBody)
+  if ('error' in parsed) return parsed.error
+  const { product_id, new_price, effective_date } = parsed.data;
   if (!product_id || !new_price || !effective_date) return NextResponse.json({ error: 'product_id, new_price, effective_date required' }, { status: 400 });
   // SECURITY-CRITICAL-1 — verify product_id belongs to bid before scheduling a price change for it,
   // not just at auto-apply time (defense in depth alongside the GET-side fix above).

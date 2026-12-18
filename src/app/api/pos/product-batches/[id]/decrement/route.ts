@@ -2,6 +2,13 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — how many units to take off one batch (default 1). Optional body.
+const BatchDecrementBody = z.object({
+  qty: zNumeric.nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -14,7 +21,9 @@ export async function POST(req: Request, { params }: Params) {
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
   const { id } = await params
-  const { qty = 1 } = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, BatchDecrementBody)
+  if ('error' in parsed) return parsed.error
+  const { qty = 1 } = parsed.data
 
   // SECURITY-CRITICAL-1 — bid was computed above but never applied to either query (BUG-HUNT-1
   // Tier 0.4): any authenticated user could decrement any other business's batch by guessing its id.

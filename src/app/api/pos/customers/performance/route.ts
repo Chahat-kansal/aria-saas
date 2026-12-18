@@ -4,6 +4,14 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody, zId } from '@/lib/api/validate'
+
+// M21 — a business id and the customer ids on screen. A bad body keeps its old quiet `{}`.
+const PerformanceBody = z.object({
+  business_id: zId.nullish(),
+  customer_ids: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   try {
@@ -11,7 +19,9 @@ async function _POST(req: Request) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({}, { status: 401 })
 
-    const { business_id, customer_ids } = await req.json() as { business_id: string; customer_ids: string[] }
+    const bodyParsed = await parseBody(req, PerformanceBody)
+    if (!bodyParsed.ok) return NextResponse.json({})
+    const { business_id, customer_ids } = bodyParsed.data
     if (!customer_ids?.length) return NextResponse.json({})
 
     const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()
@@ -20,7 +30,7 @@ async function _POST(req: Request) {
     const result: Record<string, number[]> = {}
     const since = new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString()
 
-    await Promise.all(customer_ids.slice(0, 50).map(async (id: string) => {
+    await Promise.all((customer_ids as string[]).slice(0, 50).map(async (id: string) => {
       const { data } = await supabase
         .from('pos_sales')
         .select('total_amount, created_at')

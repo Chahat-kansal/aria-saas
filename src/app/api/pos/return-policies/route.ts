@@ -3,6 +3,17 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a return-policy setting for one category. The handler coerces and defaults each field.
+const ReturnPolicyBody = z.object({
+  category_id: zId.nullish(),
+  return_window_days: zNumeric.nullish(),
+  requires_photo: zFlag.nullish(),
+  allowed_conditions: z.unknown(),
+  allowed_refund_methods: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -22,7 +33,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, ReturnPolicyBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { data, error } = await supabase.from('pos_return_policies').upsert({
     business_id: bid,
     category_id: body.category_id ?? null,

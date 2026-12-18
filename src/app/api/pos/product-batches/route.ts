@@ -1,6 +1,18 @@
 export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a tracked expiry batch, from the terminal's expiry prompt. Values stored as sent.
+const BatchBody = z.object({
+  business_id: z.string().nullish(),
+  product_id: zId.nullish(),
+  expiry_date: z.string().nullish(),
+  quantity_received: zNumeric.nullish(),
+  quantity_remaining: zNumeric.nullish(),
+  source: z.string().nullish(),
+}).passthrough()
 
 export async function GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -33,7 +45,9 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, BatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { business_id } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

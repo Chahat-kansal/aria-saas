@@ -3,6 +3,19 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — one tax code. The handler coerces, defaults and range-checks each field itself.
+const TaxCodeBody = z.object({
+  rate: z.unknown(),
+  category: z.unknown(),
+  code: z.unknown(),
+  name: z.unknown(),
+  is_inclusive: z.unknown(),
+  applies_on_top_of_tax_code_id: z.unknown(),
+  description: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,11 +38,13 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, TaxCodeBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const rate = Number(body.rate) || 0
   if (rate < 0 || rate > 100) return NextResponse.json({ error: 'Rate must be 0-100' }, { status: 400 })
   const allowedCategories = ['standard', 'reduced', 'zero', 'exempt', 'special', 'luxury']
-  const category = allowedCategories.includes(body.category) ? body.category : 'standard'
+  const category = allowedCategories.includes(body.category as string) ? body.category : 'standard'
   const { data, error } = await supabase.from('pos_tax_codes').insert({
     business_id: bid,
     code: String(body.code ?? '').toUpperCase().slice(0, 30),

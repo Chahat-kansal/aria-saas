@@ -1,6 +1,19 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — one modifier option for a group. The handler keeps its own 'required' messages.
+const ModifierOptionBody = z.object({
+  group_id: zId.nullish(),
+  name: z.string().nullish(),
+  price_adjustment: zNumeric.nullish(),
+  allow_quantity: zFlag.nullish(),
+  max_quantity: zNumeric.nullish(),
+  is_default: zFlag.nullish(),
+  is_active: zFlag.nullish(),
+}).passthrough()
 
 async function getBid() {
   const supabase = createServerSupabaseClient()
@@ -27,16 +40,10 @@ export async function POST(request: Request) {
   const bid = await getBid()
   if (!bid) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await request.json()
-  const { group_id, name, price_adjustment, allow_quantity, max_quantity, is_default, is_active } = body as {
-    group_id: string
-    name: string
-    price_adjustment?: number
-    allow_quantity?: boolean
-    max_quantity?: number
-    is_default?: boolean
-    is_active?: boolean
-  }
+  const parsed = await validateBody(request, ModifierOptionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { group_id, name, price_adjustment, allow_quantity, max_quantity, is_default, is_active } = body
 
   if (!group_id) return NextResponse.json({ error: 'group_id required' }, { status: 400 })
   if (!name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })

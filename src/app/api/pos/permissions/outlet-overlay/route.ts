@@ -3,6 +3,16 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — one outlet permission overlay. The overlay is stored whole, as sent; the handler keeps
+// its own 'outlet_id + pos_user_id required'.
+const OverlayBody = z.object({
+  outlet_id: zId.nullish(),
+  pos_user_id: zId.nullish(),
+  permission_overlay: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -28,7 +38,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { outlet_id, pos_user_id, permission_overlay } = await req.json()
+  const parsed = await validateBody(req, OverlayBody)
+  if ('error' in parsed) return parsed.error
+  const { outlet_id, pos_user_id, permission_overlay } = parsed.data
   if (!outlet_id || !pos_user_id) return NextResponse.json({ error: 'outlet_id + pos_user_id required' }, { status: 400 })
   const { data, error } = await supabase.from('pos_outlet_role_permissions').upsert({
     business_id: bid, outlet_id, pos_user_id, permission_overlay: permission_overlay ?? {},

@@ -3,6 +3,15 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a partial layout update; only the keys present are written. Values are stored as sent.
+const LayoutPatchBody = z.object({
+  nav_order: z.unknown(),
+  nav_groups: z.unknown(),
+  product_grid_order: z.unknown(),
+}).passthrough()
 
 async function getBid(
   supabase: ReturnType<typeof createServerSupabaseClient>,
@@ -36,7 +45,9 @@ async function _GET() {
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, LayoutPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const patch: Record<string, unknown> = {
     business_id: bid,
     updated_at: new Date().toISOString(),

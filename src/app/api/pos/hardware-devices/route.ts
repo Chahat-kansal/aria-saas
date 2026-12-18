@@ -4,6 +4,20 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a new hardware device. The handler keeps its own 'Invalid device_type/connection_type'.
+const DeviceBody = z.object({
+  device_type: z.string().nullish(),
+  connection_type: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  outlet_id: zId.nullish(),
+  register_id: zId.nullish(),
+  network_address: zNumeric.nullish(),
+  port: zNumeric.nullish(),
+  config: z.unknown(),
+}).passthrough()
 
 const DEVICE_TYPES = ['receipt_printer', 'kitchen_printer', 'label_printer', 'cash_drawer', 'barcode_scanner', 'card_reader', 'customer_display', 'scale'] as const
 const CONNECTION_TYPES = ['usb', 'bluetooth', 'network_tcp', 'network_udp', 'serial', 'hid', 'cloud'] as const
@@ -37,9 +51,11 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json()
-  if (!DEVICE_TYPES.includes(body.device_type)) return NextResponse.json({ error: 'Invalid device_type' }, { status: 400 })
-  if (!CONNECTION_TYPES.includes(body.connection_type)) return NextResponse.json({ error: 'Invalid connection_type' }, { status: 400 })
+  const parsed = await validateBody(req, DeviceBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  if (!DEVICE_TYPES.includes(body.device_type as typeof DEVICE_TYPES[number])) return NextResponse.json({ error: 'Invalid device_type' }, { status: 400 })
+  if (!CONNECTION_TYPES.includes(body.connection_type as typeof CONNECTION_TYPES[number])) return NextResponse.json({ error: 'Invalid connection_type' }, { status: 400 })
   const payload: Record<string, unknown> = {
     business_id: bid,
     device_type: body.device_type,

@@ -3,6 +3,16 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — move one sale item to another split. No in-repo caller, so every type is widened.
+const ReassignItemBody = z.object({
+  sale_item_id: zId.nullish(),
+  to_split_id: zId.nullish(),
+  quantity_assigned: zNumeric.nullish(),
+  amount_assigned: zNumeric.nullish(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ id: string }> | { id: string } }
 
@@ -18,7 +28,9 @@ async function _POST(req: Request, ctx: Ctx) {
   const { data: bizCheck } = await supabase.from('businesses').select('id').eq('id', split.business_id).eq('user_id', user.id).maybeSingle()
   if (!bizCheck) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const { sale_item_id, to_split_id, quantity_assigned, amount_assigned } = await req.json()
+  const parsed = await validateBody(req, ReassignItemBody)
+  if ('error' in parsed) return parsed.error
+  const { sale_item_id, to_split_id, quantity_assigned, amount_assigned } = parsed.data
   if (!sale_item_id || !to_split_id) return NextResponse.json({ error: 'sale_item_id and to_split_id required' }, { status: 400 })
 
   // Remove item from current split

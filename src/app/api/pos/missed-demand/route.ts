@@ -4,6 +4,32 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod';
+import { validateOptionalBody, zId } from '@/lib/api/validate';
+
+// M21 — log one missed-demand request. The handler keeps its own 'required' message.
+const MissedDemandCreateBody = z.object({
+  business_id: zId.nullish(),
+  product_name: z.string().nullish(),
+  product_barcode: zId.nullish(),
+  product_category: z.unknown(),
+  global_product_id: z.unknown(),
+  logged_by: z.unknown(),
+  customer_id: z.unknown(),
+  customer_note: z.unknown(),
+  estimated_quantity_wanted: z.number().nullish(),
+  approximate_price_point_cents: z.unknown(),
+}).passthrough();
+
+// M21 — update one missed-demand row. Values are stored as sent.
+const MissedDemandUpdateBody = z.object({
+  id: zId.nullish(),
+  business_id: zId.nullish(),
+  status: z.unknown(),
+  aria_analysis: z.unknown(),
+  aria_confidence: z.unknown(),
+  estimated_monthly_revenue_cents: z.unknown(),
+}).passthrough();
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -47,7 +73,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, MissedDemandCreateBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const {
     business_id,
     product_name,
@@ -134,7 +162,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, MissedDemandUpdateBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { id, business_id, status, aria_analysis, aria_confidence, estimated_monthly_revenue_cents } = body;
 
   if (!id || !business_id) return NextResponse.json({ error: 'id and business_id required' }, { status: 400 });

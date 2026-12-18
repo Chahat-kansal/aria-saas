@@ -9,9 +9,66 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { autoFetchProductImage } from '@/lib/pos/auto-fetch-image'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, parseBody } from '@/lib/api/validate'
 
 const ProductBodySchema = z.object({ name: z.string().min(1).max(500) }).passthrough()
+
+// M21 — editing one product: the handler copies only its allow-listed columns, raw, so every field is
+// z.unknown() (any value a caller sends today still reaches the same column). A body that is not an
+// object keeps the handler's own 'Invalid JSON body' 400.
+const ProductPatchBody = z.object({
+  name: z.unknown(),
+  sku: z.unknown(),
+  barcode: z.unknown(),
+  description: z.unknown(),
+  price: z.unknown(),
+  cost_price: z.unknown(),
+  cost: z.unknown(),
+  tax_rate: z.unknown(),
+  tax_code_id: z.unknown(),
+  additional_tax_code_ids: z.unknown(),
+  stock_quantity: z.unknown(),
+  low_stock_threshold: z.unknown(),
+  track_stock: z.unknown(),
+  track_inventory: z.unknown(),
+  is_active: z.unknown(),
+  status: z.unknown(),
+  show_online: z.unknown(),
+  case_quantity: z.unknown(),
+  age_restricted: z.unknown(),
+  is_age_restricted: z.unknown(),
+  gst_exempt: z.unknown(),
+  image_url: z.unknown(),
+  image_source: z.unknown(),
+  container_type: z.unknown(),
+  category_id: z.unknown(),
+  category: z.unknown(),
+  supplier_id: z.unknown(),
+  supplier_name: z.unknown(),
+  brand_id: z.unknown(),
+  brand: z.unknown(),
+  family_id: z.unknown(),
+  family: z.unknown(),
+  department: z.unknown(),
+  subdepartment: z.unknown(),
+  tags: z.unknown(),
+  notes: z.unknown(),
+  costing_method: z.unknown(),
+  purchase_uom: z.unknown(),
+  purchase_uom_qty: z.unknown(),
+  sell_uom: z.unknown(),
+  source: z.unknown(),
+  loyalty_earn_rate: z.unknown(),
+  loyalty_points_override: z.unknown(),
+  reorder_point: z.unknown(),
+  reorder_qty: z.unknown(),
+  featured: z.unknown(),
+  sort_order: z.unknown(),
+  serial_tracked: z.unknown(),
+  quality_hold: z.unknown(),
+  stocktake_frozen: z.unknown(),
+  active: z.unknown(),
+}).passthrough()
 
 function isAllowedImageUrl(url: string): boolean {
   try {
@@ -307,9 +364,9 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const rawBody = await req.json().catch(() => null)
-  if (!rawBody || typeof rawBody !== 'object') return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
-  const body = rawBody as Record<string, unknown>
+  const bodyParsed = await parseBody(req, ProductPatchBody)
+  if (!bodyParsed.ok) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+  const body = bodyParsed.data as Record<string, unknown>
 
   // Explicit allowlist — same set as POST. Raw body spread is rejected by Supabase
   // when any key doesn't map to a real column, so we pick only known columns.

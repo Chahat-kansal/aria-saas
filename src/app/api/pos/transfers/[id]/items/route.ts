@@ -3,6 +3,16 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zId, zNumeric } from '@/lib/api/validate';
+
+// M21 — one line added to a draft stock transfer. The handler keeps its own
+// 'product_id and quantity_requested required'.
+const TransferItemBody = z.object({
+  product_id: zId.nullish(),
+  product_name: z.string().nullish(),
+  quantity_requested: zNumeric.nullish(),
+}).passthrough();
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -19,7 +29,9 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
   if (!transfer) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (transfer.status !== 'draft') return NextResponse.json({ error: 'Items only editable in draft' }, { status: 400 });
 
-  const { product_id, product_name, quantity_requested } = await req.json();
+  const parsed = await validateBody(req, TransferItemBody);
+  if ('error' in parsed) return parsed.error;
+  const { product_id, product_name, quantity_requested } = parsed.data;
   if (!product_id || !quantity_requested) return NextResponse.json({ error: 'product_id and quantity_requested required' }, { status: 400 });
   const { data, error } = await supabase.from('pos_inventory_transfer_items').insert({
     transfer_id: id, business_id: bid, product_id, product_name: product_name ?? '',

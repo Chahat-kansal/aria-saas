@@ -3,6 +3,17 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — a category's editable fields (the same list pickCategoryFields keeps).
+const CategoryBody = z.object({
+  name: z.string().nullish(),
+  color: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  sort_order: zNumeric.nullish(),
+  ordering_archetype: z.string().nullish(),
+}).passthrough()
 
 // H-17 — POST/PATCH used to spread the whole request body directly into the DB write, so a
 // client could set any column verbatim. Explicit allowlist matching pos_categories' real columns
@@ -22,7 +33,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, CategoryBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { data: category, error } = await supabase
     .from('pos_categories')
     .insert({ ...pickCategoryFields(body), business_id: bid })
@@ -45,7 +58,9 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, CategoryBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { error } = await supabase
     .from('pos_categories')
     .update(pickCategoryFields(body))

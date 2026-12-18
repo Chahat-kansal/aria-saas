@@ -3,6 +3,14 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — binding modifier groups to one product. No in-repo caller, so widened.
+const BindGroupsBody = z.object({
+  product_id: zId.nullish(),
+  group_ids: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -54,8 +62,10 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
-  const productId: string = body.product_id
+  const parsed = await validateBody(req, BindGroupsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const productId: string = body.product_id as string
   const groupIds: string[] = Array.isArray(body.group_ids) ? body.group_ids : []
 
   // Verify product belongs to this business

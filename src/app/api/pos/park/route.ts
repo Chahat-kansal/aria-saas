@@ -2,6 +2,17 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a parked cart from the terminal. items is stored whole, so it stays open.
+const ParkBody = z.object({
+  label: z.string().nullish(),
+  items: z.unknown(),
+  customer_id: zId.nullish(),
+  subtotal: zNumeric.nullish(),
+  total: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -39,7 +50,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { label, items, customer_id, subtotal, total } = await req.json();
+  const parsed = await validateBody(req, ParkBody)
+  if ('error' in parsed) return parsed.error
+  const { label, items, customer_id, subtotal, total } = parsed.data;
 
   const { data, error } = await supabase
     .from('pos_parked_sales')

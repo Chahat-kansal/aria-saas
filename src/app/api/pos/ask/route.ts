@@ -6,15 +6,25 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a POS Ask Aria question, new { message } or old { messages: [...] } shape. The handler keeps its own messages.
+const PosAskBody = z.object({
+  message: z.unknown(),
+  query: z.unknown(),
+  messages: z.array(z.unknown()).nullish(),
+  conversation_id: z.unknown(),
+}).passthrough()
 
 
 
 async function _POST(request: NextRequest) {
-  const body = await request.json().catch(() => ({})) as {
-    message?: string; query?: string; messages?: { role: string; content: string }[]; conversation_id?: string
-  }
+  const parsed = await validateOptionalBody(request, PosAskBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   // Support both the new { message } shape and the old { messages: [...] } shape
-  const message = String(body.message ?? body.query ?? body.messages?.filter(m => m.role === 'user').slice(-1)[0]?.content ?? '').trim()
+  const message = String(body.message ?? body.query ?? (body.messages as { role: string; content: string }[] | null | undefined)?.filter(m => m.role === 'user').slice(-1)[0]?.content ?? '').trim()
   if (!message) return NextResponse.json({ message: 'No message provided' })
 
   // Forward to AA.1 architecture — forward cookies so auth session is preserved

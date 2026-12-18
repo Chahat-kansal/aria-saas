@@ -3,6 +3,19 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — connect or disconnect a supplier. The handler keeps its own 'missing_required' reply.
+const SupplierIntegrationBody = z.object({
+  supplier_key: z.string().nullish(),
+  account_number: z.string().nullish(),
+  contact_email: z.string().nullish(),
+  contact_name: z.string().nullish(),
+  contact_phone: z.string().nullish(),
+  notes: z.string().nullish(),
+  action: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -29,15 +42,9 @@ async function _GET() {
 }
 
 async function _POST(request: NextRequest) {
-  const body = await request.json() as {
-    supplier_key?: string
-    account_number?: string
-    contact_email?: string
-    contact_name?: string
-    contact_phone?: string
-    notes?: string
-    action?: string
-  }
+  const parsed = await validateBody(request, SupplierIntegrationBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { supplier_key, account_number, contact_email, contact_name, contact_phone, notes, action } = body
 
   const supabase = createServerSupabaseClient()

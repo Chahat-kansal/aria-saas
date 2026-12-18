@@ -4,6 +4,15 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — the sale, an optional group, and one row per person. The handler checks the rows itself.
+const SplitsCreateBody = z.object({
+  sale_id: zId.nullish(),
+  group_id: zId.nullish(),
+  splits: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -35,7 +44,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, SplitsCreateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { sale_id, group_id, splits: splitInputs } = body
 
   if (!sale_id || !Array.isArray(splitInputs) || splitInputs.length === 0) {
@@ -84,7 +95,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   // Insert split_items for by_item splits
   const itemRows: any[] = []
   for (let i = 0; i < splitInputs.length; i++) {
-    const sp = splitInputs[i]
+    const sp = splitInputs[i] as { items?: unknown }
     const splitId = (inserted ?? [])[i]?.id
     if (!splitId || !Array.isArray(sp.items)) continue
     for (const item of sp.items) {

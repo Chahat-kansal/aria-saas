@@ -4,6 +4,15 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — which products to print shelf tickets for. The handler keeps its own 'product_ids required'.
+const PriceTicketsBody = z.object({
+  product_ids: z.array(z.unknown()).nullish(),
+  template: z.string().nullish(),
+  promotional_price: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -20,7 +29,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const { product_ids, template = 'everyday', promotional_price } = await req.json();
+  const parsed = await validateBody(req, PriceTicketsBody)
+  if ('error' in parsed) return parsed.error
+  const { product_ids, template = 'everyday', promotional_price } = parsed.data;
   if (!product_ids?.length) return NextResponse.json({ error: 'product_ids required' }, { status: 400 });
 
   const { data: products } = await supabase
@@ -37,7 +48,7 @@ async function _POST(req: Request) {
     const catName = p.pos_categories?.name ?? '';
     const barcode = p.barcode ?? p.sku ?? '';
     const price = parseFloat(p.price ?? 0).toFixed(2);
-    const promoPrice = promotional_price ? parseFloat(promotional_price).toFixed(2) : null;
+    const promoPrice = promotional_price ? parseFloat(promotional_price as string).toFixed(2) : null;
 
     return `
     <div class="label ${isPromo ? 'promo' : 'everyday'}">

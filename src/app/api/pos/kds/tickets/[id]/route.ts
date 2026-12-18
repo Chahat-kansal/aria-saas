@@ -6,6 +6,13 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
 import { waitUntil } from '@vercel/functions'
 import { sendSMS } from '@/lib/clicksend'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — one KDS ticket action (bump, start, recall, expedite, void). The handler keeps its own messages.
+const KdsTicketActionBody = z.object({
+  action: z.string().nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }, { userId, businessId: bid }: BusinessContext) {
   const { data: ticket } = await supabaseAdmin.from('pos_kds_tickets')
@@ -13,7 +20,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { us
     .eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!ticket) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, KdsTicketActionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const action = String(body.action ?? '').toLowerCase()
   const now = new Date().toISOString()
   const update: Record<string, unknown> = { updated_at: now }

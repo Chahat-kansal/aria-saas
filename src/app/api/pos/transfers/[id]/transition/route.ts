@@ -4,18 +4,28 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { canTransition, requiredPermissionForTransition, snapshotUnitCost, computeVariance, type TransferStatus, type CostMethod } from '@/lib/pos/transfer-engine';
+import { z } from 'zod';
+import { validateBody, zId } from '@/lib/api/validate';
+
+// M21 — a transfer status move plus optional per-line quantities. The handler keeps its own
+// transition check and messages; line rows are read by the handler, never refused here.
+const TransitionBody = z.object({
+  to_status: z.string().nullish(),
+  item_updates: z.array(z.unknown()).nullish(),
+  cancellation_reason: z.string().nullish(),
+  pos_user_id: zId.nullish(),
+}).passthrough();
 
 type Params = { params: Promise<{ id: string }> }
 
 async function _POST(req: Request, { params }: Params, { supabase, userId, businessId: bid }: BusinessContext) {
   const { id } = await params;
 
-  const { to_status, item_updates, cancellation_reason, pos_user_id } = await req.json() as {
-    to_status: TransferStatus;
-    item_updates?: Array<{ id: string; quantity_approved?: number; quantity_sent?: number; quantity_received?: number; variance_reason?: string; variance_note?: string }>;
-    cancellation_reason?: string;
-    pos_user_id?: string;
-  };
+  const parsed = await validateBody(req, TransitionBody);
+  if ('error' in parsed) return parsed.error;
+  const { to_status: toStatusRaw, item_updates: itemUpdatesRaw, cancellation_reason, pos_user_id } = parsed.data;
+  const to_status = toStatusRaw as TransferStatus;
+  const item_updates = itemUpdatesRaw as Array<{ id: string; quantity_approved?: number; quantity_sent?: number; quantity_received?: number; variance_reason?: string; variance_note?: string }> | null | undefined;
 
   const { data: transfer } = await supabase.from('pos_inventory_transfers').select('*').eq('id', id).eq('business_id', bid).maybeSingle();
   if (!transfer) return NextResponse.json({ error: 'Not found' }, { status: 404 });

@@ -2,6 +2,17 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a stock adjustment at one outlet. adjustment is added straight to items_on_hand, so it
+// must be a real number (a string would concatenate). The handler keeps its own 'required' message.
+const InventoryAdjustBody = z.object({
+  product_id: zId.nullish(),
+  outlet_id: zId.nullish(),
+  adjustment: z.number().optional(),
+  reason: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -34,7 +45,9 @@ async function _GET(req: Request) {
 }
 
 async function _PATCH(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const { product_id, outlet_id, adjustment, reason } = await req.json()
+  const parsed = await validateBody(req, InventoryAdjustBody)
+  if ('error' in parsed) return parsed.error
+  const { product_id, outlet_id, adjustment, reason } = parsed.data
   if (!product_id || !outlet_id || adjustment === undefined) {
     return NextResponse.json({ error: 'product_id, outlet_id, adjustment required' }, { status: 400 })
   }

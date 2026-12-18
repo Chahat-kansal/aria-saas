@@ -4,6 +4,23 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate';
+
+// M21 — a happy-hour style timed price. days_of_week stays open so the handler's own
+// 'days_of_week, start_time, end_time required' is still what the owner sees.
+const TimedPriceFields = {
+  product_id: zId.nullish(),
+  category_id: zId.nullish(),
+  timed_price: zNumeric.nullish(),
+  discount_pct: zNumeric.nullish(),
+  days_of_week: z.unknown(),
+  start_time: z.string().nullish(),
+  end_time: z.string().nullish(),
+  label: z.string().nullish(),
+};
+const TimedPricePostBody = z.object(TimedPriceFields).passthrough();
+const TimedPricePatchBody = z.object({ ...TimedPriceFields, is_active: zFlag.nullish() }).passthrough();
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -41,7 +58,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json();
+  const parsed = await validateBody(req, TimedPricePostBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
 
   if (!Array.isArray(body.days_of_week) || !body.start_time || !body.end_time) {
     return NextResponse.json({ error: 'days_of_week, start_time, end_time required' }, { status: 400 });
@@ -85,7 +104,9 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
 async function _PATCH(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  const body = await req.json();
+  const parsed = await validateBody(req, TimedPricePatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const patch: Record<string, unknown> = {};
   for (const k of ['timed_price', 'discount_pct', 'days_of_week', 'start_time', 'end_time', 'label', 'is_active', 'category_id']) {
     if (body[k] !== undefined) patch[k] = body[k];

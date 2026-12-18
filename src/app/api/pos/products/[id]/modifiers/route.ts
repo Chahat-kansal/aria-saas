@@ -2,6 +2,20 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — attach a modifier group to a product, or (type='default') set a default modifier.
+const ProductModifierPostBody = z.object({
+  type: z.string().nullish(),
+  modifier_id: zId.nullish(),
+  quantity: zNumeric.nullish(),
+  group_id: zId.nullish(),
+  override_required: zFlag.nullish(),
+  override_min: zNumeric.nullish(),
+  override_max: zNumeric.nullish(),
+  display_order: zNumeric.nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -52,7 +66,9 @@ async function _POST(req: Request, { params }: Params) {
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, ProductModifierPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   // type='default': add/update a per-product default modifier
   if (body.type === 'default') {

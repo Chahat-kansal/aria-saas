@@ -4,9 +4,20 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { fireKdsTickets } from '@/lib/pos/kds-fire'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the terminal's redundant KDS trigger. The handler keeps its own 'sale_id required'.
+const AutoFireBody = z.object({
+  sale_id: z.string().nullish(),
+  outlet_id: z.string().nullish(),
+  table_label: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, AutoFireBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { sale_id, outlet_id, table_label } = body
 
   if (!sale_id) {

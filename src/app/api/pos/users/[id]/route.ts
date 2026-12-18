@@ -5,13 +5,29 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { staffPinColumns, isDuplicatePinError } from '@/lib/pos/staff-pin'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag, zId } from '@/lib/api/validate'
+
+// M21 — edits to one POS user. name is trimmed with no null guard, so null is refused here
+// (it used to 500). The handler keeps its own 'business_id required' and PIN-format messages.
+const PosUserPatchBody = z.object({
+  business_id: z.string().nullish(),
+  name: z.string().optional(),
+  pin: z.string().nullish(),
+  role: z.string().nullish(),
+  permissions: z.unknown(),
+  is_active: zFlag.nullish(),
+  manager_pin: zId.nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, PosUserPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, name, pin, role, permissions, is_active, manager_pin } = body;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 

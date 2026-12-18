@@ -5,6 +5,14 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { calculateApplicableDiscounts, type CartItem, type Customer } from '@/lib/pos/discount-engine'
 import { readWeatherSignal } from '@/lib/promotions/weather-signal'
 import { todayAEST } from '@/lib/date-au'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — the cart (engine rows, read by the discount engine) and an optional customer.
+const ApplicableBody = z.object({
+  cart: z.array(z.unknown()).nullish(),
+  customer_id: zId.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -20,7 +28,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ auto: [], manual: [], coupons: [] })
 
-  const { cart, customer_id } = await req.json() as { cart: CartItem[]; customer_id?: string | null }
+  const parsed = await validateBody(req, ApplicableBody)
+  if ('error' in parsed) return parsed.error
+  const { cart, customer_id } = parsed.data
   if (!cart?.length) return NextResponse.json({ auto: [], manual: [], coupons: [] })
 
   const { data: promotions } = await supabase
@@ -64,7 +74,7 @@ async function _POST(req: Request) {
     ? await readWeatherSignal(bid, todayAEST())
     : null
 
-  const result = calculateApplicableDiscounts(cart, (promotions ?? []) as Parameters<typeof calculateApplicableDiscounts>[1], { now: new Date(), customer, usage, weather })
+  const result = calculateApplicableDiscounts(cart as CartItem[], (promotions ?? []) as Parameters<typeof calculateApplicableDiscounts>[1], { now: new Date(), customer, usage, weather })
   return NextResponse.json(result)
 }
 

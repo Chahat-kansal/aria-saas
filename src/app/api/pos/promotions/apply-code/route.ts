@@ -4,9 +4,20 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { applyCode, type CartItem, type Customer, type Promotion } from '@/lib/pos/discount-engine'
 import { readWeatherSignal } from '@/lib/promotions/weather-signal'
 import { todayAEST } from '@/lib/date-au'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a promo code check against the current cart. Cart rows are not typed here (one odd row must not refuse the request).
+const ApplyCodeBody = z.object({
+  code: z.string().nullish(),
+  cart: z.array(z.unknown()).nullish(),
+  customer_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { code, cart, customer_id } = await req.json() as { code: string; cart: CartItem[]; customer_id?: string | null }
+  const parsed = await validateBody(req, ApplyCodeBody)
+  if ('error' in parsed) return parsed.error
+  const { code, cart, customer_id } = parsed.data
   if (!code?.trim()) return NextResponse.json({ error: 'code required' }, { status: 400 })
 
   const { data: promotions } = await supabase
@@ -50,7 +61,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     ? await readWeatherSignal(bid, todayAEST())
     : null
 
-  const result = applyCode(code.trim(), cart ?? [], (promotions ?? []) as Promotion[], { now: new Date(), customer, usage, weather })
+  const result = applyCode(code.trim(), (cart ?? []) as CartItem[], (promotions ?? []) as Promotion[], { now: new Date(), customer, usage, weather })
   if (!result.ok) return NextResponse.json({ error: result.error, valid: false }, { status: 400 })
   return NextResponse.json({ discount: result.discount, valid: true })
 }

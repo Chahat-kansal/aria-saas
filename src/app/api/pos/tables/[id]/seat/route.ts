@@ -2,6 +2,14 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — seat a table. No in-repo caller, so both fields are widened.
+const SeatTableBody = z.object({
+  cover_count: zNumeric.nullish(),
+  sale_id: zId.nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -16,7 +24,9 @@ async function _POST(req: Request, { params }: Params) {
   const { data: _tableCheck } = await supabase.from('pos_tables').select('id').eq('id', id).eq('business_id', bid).maybeSingle()
   if (!_tableCheck) return NextResponse.json({ error: 'Table not found' }, { status: 404 })
 
-  const { cover_count, sale_id } = await req.json()
+  const parsed = await validateBody(req, SeatTableBody)
+  if ('error' in parsed) return parsed.error
+  const { cover_count, sale_id } = parsed.data
 
   const { data: table, error } = await supabase
     .from('pos_tables')

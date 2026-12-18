@@ -5,6 +5,47 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
+import { z } from 'zod'
+import { validateBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — adding a parcel: text fields from the add form. The handler keeps its own messages.
+const ParcelAddBody = z.object({
+  tracking_number: z.string().nullish(),
+  carrier: z.string().nullish(),
+  label: z.string().nullish(),
+  direction: z.string().nullish(),
+  notes: z.string().nullish(),
+  reference_type: z.string().nullish(),
+  reference_id: zId.nullish(),
+  recipient_name: z.string().nullish(),
+  recipient_phone: z.string().nullish(),
+  recipient_address: z.string().nullish(),
+  recipient_city: z.string().nullish(),
+  recipient_state: z.string().nullish(),
+  recipient_postcode: z.string().nullish(),
+  order_reference: z.string().nullish(),
+}).passthrough()
+
+// M21 — refresh, manual status, or field edits on one parcel.
+const ParcelPatchBody = z.object({
+  id: zId.nullish(),
+  refresh: zFlag.nullish(),
+  label: z.string().nullish(),
+  notes: z.string().nullish(),
+  order_reference: z.string().nullish(),
+  manual_status: z.string().nullish(),
+  recipient_name: z.string().nullish(),
+  recipient_phone: z.string().nullish(),
+  recipient_address: z.string().nullish(),
+  recipient_city: z.string().nullish(),
+  recipient_state: z.string().nullish(),
+  recipient_postcode: z.string().nullish(),
+}).passthrough()
+
+// M21 — removing one parcel by id.
+const ParcelDeleteBody = z.object({
+  id: zId.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -266,13 +307,9 @@ async function _GET(req: Request) {
 
 // POST — add a parcel (full delivery record)
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as {
-    tracking_number: string; carrier?: string; label?: string
-    direction?: string; notes?: string; reference_type?: string; reference_id?: string
-    recipient_name?: string; recipient_phone?: string; recipient_address?: string
-    recipient_city?: string; recipient_state?: string; recipient_postcode?: string
-    order_reference?: string
-  }
+  const parsed = await validateBody(req, ParcelAddBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   if (!body.tracking_number?.trim()) return NextResponse.json({ error: 'tracking_number required' }, { status: 400 })
 
@@ -339,13 +376,10 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 
 // PATCH — refresh tracking, manual status override, or update fields
 async function _PATCH(req: Request, _context: unknown, { userId, businessId: bid }: BusinessContext) {
-  const body = await req.json() as {
-    id: string; refresh?: boolean
-    label?: string; notes?: string; order_reference?: string
-    manual_status?: string  // manual override: delivered, on_hold, awaiting_collection, cancelled, failed
-    recipient_name?: string; recipient_phone?: string; recipient_address?: string
-    recipient_city?: string; recipient_state?: string; recipient_postcode?: string
-  }
+  // manual_status — manual override: delivered, on_hold, awaiting_collection, cancelled, failed
+  const parsed = await validateBody(req, ParcelPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const { data: existing } = await supabaseAdmin.from('pos_parcel_tracking')
@@ -421,7 +455,9 @@ async function _PATCH(req: Request, _context: unknown, { userId, businessId: bid
 }
 
 async function _DELETE(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { id } = await req.json() as { id: string }
+  const parsed = await validateBody(req, ParcelDeleteBody)
+  if ('error' in parsed) return parsed.error
+  const { id } = parsed.data
   await supabaseAdmin.from('pos_parcel_tracking').delete().eq('id', id).eq('business_id', bid)
   return NextResponse.json({ ok: true })
 }

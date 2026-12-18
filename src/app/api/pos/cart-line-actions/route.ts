@@ -2,9 +2,22 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a cashier price override on one cart line. The handler keeps its own messages.
+const CartLineActionBody = z.object({
+  product_id: zId.nullish(),
+  product_name: z.string().nullish(),
+  original_unit_price: zNumeric.nullish(),
+  new_unit_price: zNumeric.nullish(),
+  reason: z.unknown(),
+}).passthrough()
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, CartLineActionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   // Resolve pos_user + check permission
   const { data: posUser } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('auth_user_id', userId).maybeSingle()

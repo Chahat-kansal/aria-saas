@@ -6,6 +6,20 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { parseLLMJsonOr } from '@/lib/ai-json';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — one customer's summary figures, for two insight bullets. The handler keeps its own messages.
+const CustomerInsightBody = z.object({
+  customer_name: z.string().nullish(),
+  total_orders: zNumeric.nullish(),
+  ltv: zNumeric.nullish(),
+  avg_order: zNumeric.nullish(),
+  days_since_last_visit: zNumeric.nullish(),
+  segment: z.string().nullish(),
+  churn_risk: zNumeric.nullish(),
+  predicted_next_visit_days: zNumeric.nullish(),
+}).passthrough()
 
 const client = new Anthropic();
 
@@ -19,7 +33,9 @@ async function _POST(req: Request) {
   const bid = (_ab?.business_id as string) ?? null
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const body = await req.json();
+  const bodyParsed = await validateBody(req, CustomerInsightBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const body = bodyParsed.data;
   const {
     customer_name, total_orders, ltv, avg_order,
     days_since_last_visit, segment, churn_risk,

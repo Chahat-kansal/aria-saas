@@ -3,6 +3,20 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new KDS station. The handler keeps its own 'station_key and display_name required'.
+const KdsStationBody = z.object({
+  station_key: z.string().nullish(),
+  display_name: z.string().nullish(),
+  description: z.string().nullish(),
+  sound_enabled: zFlag.nullish(),
+  auto_recall_threshold_seconds: zNumeric.nullish(),
+  show_modifiers: zFlag.nullish(),
+  show_allergens: zFlag.nullish(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
 import { ensureDefaultStations } from '@/lib/pos/kds-stations'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -35,7 +49,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, KdsStationBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const station_key = String(body.station_key ?? '').trim().toLowerCase().replace(/\s+/g, '_').slice(0, 50)
   const display_name = String(body.display_name ?? '').trim().slice(0, 100)
   if (!station_key || !display_name) {

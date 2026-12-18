@@ -4,6 +4,29 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
 import { todayAEST } from '@/lib/date-au'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a new floor-plan element (table, bar, wall...), with legacy field aliases. The handler keeps its own messages.
+const TablePostBody = z.object({
+  name: zId.nullish(),
+  section: z.string().nullish(),
+  seats: zNumeric.nullish(),
+  shape: z.string().nullish(),
+  pos_x: zNumeric.nullish(),
+  pos_y: zNumeric.nullish(),
+  table_number: zId.nullish(),
+  zone: z.string().nullish(),
+  x_position: zNumeric.nullish(),
+  y_position: zNumeric.nullish(),
+  width: zNumeric.nullish(),
+  height: zNumeric.nullish(),
+  rotation: zNumeric.nullish(),
+  element_type: z.string().nullish(),
+  seating_area: z.string().nullish(),
+  display_name: z.string().nullish(),
+  is_guest_selectable: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -109,7 +132,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, TablePostBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { name, section, seats, shape, pos_x, pos_y,
           // legacy field aliases
           table_number, zone, x_position, y_position,

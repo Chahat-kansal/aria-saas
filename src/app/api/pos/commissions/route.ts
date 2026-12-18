@@ -4,13 +4,28 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — one commission row from the terminal. The handler keeps its own 'required' message.
+const CommissionBody = z.object({
+  business_id: zId.nullish(),
+  sale_id: zId.nullish(),
+  pos_user_name: z.string().nullish(),
+  rule_id: zId.nullish(),
+  sale_total_cents: zNumeric.nullish(),
+  commission_rate: zNumeric.nullish(),
+  commission_cents: zNumeric.nullish(),
+}).passthrough();
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CommissionBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, sale_id, pos_user_name, rule_id, sale_total_cents, commission_rate, commission_cents } = body;
   if (!business_id || !pos_user_name || !commission_cents) {
     return NextResponse.json({ error: 'business_id, pos_user_name, commission_cents required' }, { status: 400 });

@@ -8,6 +8,18 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { createDecision } from '@/lib/decisions/createDecision'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — one completed shift audit: the checklist results plus who/which shift. The handler keeps its own messages.
+const ShiftAuditPostBody = z.object({
+  session_id: z.string().nullish(),
+  shift_report_id: z.string().nullish(),
+  cashier_name: z.string().nullish(),
+  completed_by: z.string().nullish(),
+  results: z.array(z.unknown()).nullish(),
+}).passthrough()
+type ShiftAuditResult = { template_id: string; name: string; category: string; required: boolean; passed: boolean; value?: string | number; note?: string }
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -40,12 +52,14 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { session_id?: string; shift_report_id?: string; cashier_name?: string; completed_by?: string; results: Array<{ template_id: string; name: string; category: string; required: boolean; passed: boolean; value?: string | number; note?: string }> }
+  const parsed = await validateBody(req, ShiftAuditPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.results?.length) return NextResponse.json({ error: 'results required' }, { status: 400 })
 
   const total = body.results.length
-  const passed = body.results.filter(r => r.passed).length
-  const failed = body.results.filter(r => !r.passed)
+  const passed = (body.results as ShiftAuditResult[]).filter(r => r.passed).length
+  const failed = (body.results as ShiftAuditResult[]).filter(r => !r.passed)
   const flaggedItems = failed.filter(r => r.required).map(r => ({ name: r.name, category: r.category, note: r.note ?? 'Not completed' }))
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })

@@ -4,6 +4,18 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — business settings. Every field is type-checked by the handler itself, so each is unknown
+// here; `'x' in body` still sees only the keys that were sent.
+const BusinessPatchBody = z.object({
+  terminal_layout: z.unknown(),
+  business_type: z.unknown(),
+  booking_link_slug: z.unknown(),
+  bookings_enabled: z.unknown(),
+  booking_table_mode: z.unknown(),
+}).passthrough()
 
 async function getActiveBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -61,8 +73,9 @@ async function _PATCH(request: NextRequest) {
   const bid = await getActiveBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'no_business' }, { status: 404 })
 
-  let body: Record<string, unknown> = {}
-  try { body = (await request.json()) ?? {} } catch (e) { console.warn('[non-fatal]', e) }
+  const parsed = await validateOptionalBody(request, BusinessPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body: Record<string, unknown> = parsed.data
 
   const VALID_LAYOUTS = ['grid', 'shelf', 'carousel', 'masonry', 'search-first', null]
   const updatePayload: Record<string, unknown> = {}

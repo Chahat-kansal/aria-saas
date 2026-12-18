@@ -5,9 +5,20 @@ export const maxDuration = 30
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { suggestSplit } from '@/lib/pos/ai-split'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — an AI split suggestion for one sale. members is checked by the handler itself.
+const AiSplitBody = z.object({
+  sale_id: zId.nullish(),
+  members: z.unknown(),
+  group_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, AiSplitBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { sale_id, members, group_id } = body
   if (!sale_id) return NextResponse.json({ error: 'sale_id required' }, { status: 400 })
 

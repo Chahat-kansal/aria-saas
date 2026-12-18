@@ -7,6 +7,22 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — ask for a customer-display offer: the customer, the session, the cart so far. The handler keeps its own replies.
+const DisplaySuggestionPostBody = z.object({
+  customer_id: zId.nullish(),
+  session_id: z.string().nullish(),
+  cart_items: z.array(z.unknown()).nullish(),
+}).passthrough()
+
+// M21 — the cashier's decision on a display offer. The handler keeps its own messages.
+const DisplaySuggestionPatchBody = z.object({
+  id: zId.nullish(),
+  decision: z.string().nullish(),
+  cashier_name: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -22,7 +38,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ suggestion: null })
 
-  const body = await req.json() as { customer_id: string; session_id?: string; cart_items?: Array<{ name: string; price: number }> }
+  const parsed = await validateBody(req, DisplaySuggestionPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.customer_id) return NextResponse.json({ suggestion: null })
 
   const ninetyDaysAgo = new Date(Date.now() - 90 * 86400_000).toISOString()
@@ -57,7 +75,7 @@ async function _POST(req: Request) {
     const msg = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001', max_tokens: 200,
       system: 'Generate a personalised customer offer. Return ONLY valid JSON, no markdown. Max discount: ' + maxPct + '%.',
-      messages: [{ role: 'user', content: 'Customer: ' + customer.name + ', ' + (customer.visit_count ?? 0) + ' visits. Top products: ' + topProducts.map(p => p.name + ' (x' + p.count + ')').join(', ') + '. Cart: ' + (body.cart_items ?? []).map(c => c.name).join(', ') + '. Return JSON: {"type":"repeat_purchase","offer_text":"<12 words max>","products":[{"name":"...","price":0}],"discount_pct":' + Math.min(maxPct, 5) + '}' }],
+      messages: [{ role: 'user', content: 'Customer: ' + customer.name + ', ' + (customer.visit_count ?? 0) + ' visits. Top products: ' + topProducts.map(p => p.name + ' (x' + p.count + ')').join(', ') + '. Cart: ' + ((body.cart_items ?? []) as Array<{ name: string; price: number }>).map(c => c.name).join(', ') + '. Return JSON: {"type":"repeat_purchase","offer_text":"<12 words max>","products":[{"name":"...","price":0}],"discount_pct":' + Math.min(maxPct, 5) + '}' }],
     })
     const raw = msg.content[0].type === 'text' ? msg.content[0].text.trim() : '{}'
     const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim()
@@ -80,7 +98,9 @@ async function _POST(req: Request) {
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { id: string; decision: 'approved' | 'rejected'; cashier_name?: string }
+  const parsed = await validateBody(req, DisplaySuggestionPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id || !body.decision) return NextResponse.json({ error: 'id and decision required' }, { status: 400 })
 
   const { data, error } = await supabaseAdmin.from('pos_display_suggestions').update({

@@ -2,6 +2,18 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new variant group (e.g. Size: S, M, L) on one product.
+const VariantGroupBody = z.object({
+  product_id: zId.nullish(),
+  name: z.string().nullish(),
+  values: z.unknown(),
+  affects_price: zFlag.nullish(),
+  price_map: z.unknown(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,7 +37,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, VariantGroupBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { data, error } = await supabase.from('pos_product_variant_groups').insert({
     business_id: bid,
     product_id: body.product_id,

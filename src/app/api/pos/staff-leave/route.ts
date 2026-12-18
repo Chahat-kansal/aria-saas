@@ -5,6 +5,24 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a new leave request. The handler keeps its own 'required' message.
+const LeaveCreateBody = z.object({
+  staff_id: zId.nullish(),
+  staff_name: z.string().nullish(),
+  leave_type: z.string().nullish(),
+  start_date: z.string().nullish(),
+  end_date: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
+
+// M21 — a leave status change or note edit.
+const LeaveUpdateBody = z.object({
+  status: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -37,7 +55,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, LeaveCreateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { staff_id, staff_name, leave_type, start_date, end_date, notes } = body
   if (!leave_type || !start_date || !end_date) {
     return NextResponse.json({ error: 'leave_type, start_date, end_date required' }, { status: 400 })
@@ -62,7 +82,9 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, LeaveUpdateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = {}
   if (body.status) {
     update.status = body.status

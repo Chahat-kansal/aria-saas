@@ -4,6 +4,17 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a commission rule. The handler keeps its own 'business_id, name, rate required'.
+const CommissionRuleBody = z.object({
+  business_id: z.string().nullish(),
+  name: z.string().nullish(),
+  rule_type: z.string().nullish(),
+  rate: zNumeric.nullish(),
+  min_sale_cents: zNumeric.nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -26,7 +37,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CommissionRuleBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, name, rule_type = 'percentage', rate, min_sale_cents = 0 } = body;
   if (!business_id || !name || !rate) return NextResponse.json({ error: 'business_id, name, rate required' }, { status: 400 });
 
@@ -34,7 +47,7 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const { data, error } = await supabase.from('pos_commission_rules').insert({
-    business_id, name, rule_type, rate: parseFloat(rate), min_sale_cents,
+    business_id, name, rule_type, rate: parseFloat(String(rate)), min_sale_cents,
   }).select().single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ rule: data }, { status: 201 });

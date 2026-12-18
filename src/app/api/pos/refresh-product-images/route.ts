@@ -4,6 +4,13 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — an optional business id; the handler falls back to the active business. No in-repo caller.
+const RefreshImagesBody = z.object({
+  business_id: zId.nullish(),
+}).passthrough()
 
 async function fetchUnsplashUrl(query: string, accessKey: string): Promise<string | null> {
   try {
@@ -31,7 +38,9 @@ async function _POST(req: Request) {
   }
 
   // Resolve business
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, RefreshImagesBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   let bid = body.business_id as string | undefined
   if (!bid) {
     const { data: active } = await supabase

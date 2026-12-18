@@ -6,6 +6,15 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 import { verifyStaffPin, upgradeStaffPin } from '@/lib/pos/staff-pin'
+import { z } from 'zod';
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate';
+
+// M21 — a cashier PIN check. The handler String()s the PIN and keeps its own 'required' message.
+const VerifyPinBody = z.object({
+  business_id: zId.nullish(),
+  user_id: zId.nullish(),
+  pin: zNumeric.nullish(),
+}).passthrough();
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -16,7 +25,9 @@ async function _POST(req: Request) {
   const rl = await rateLimit(`pin:verify:${user.id}`, 15, 60, { failClosed: true });
   if (!rl.allowed) return tooManyRequests(rl.retryAfter);
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, VerifyPinBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, user_id, pin } = body;
   if (!business_id || !user_id || !pin) {
     return NextResponse.json({ error: 'business_id, user_id, pin required' }, { status: 400 });

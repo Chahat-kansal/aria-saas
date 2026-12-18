@@ -3,6 +3,18 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — corrections to a scanned receipt. detected_items is stored whole, so it stays open.
+// No in-repo caller for PATCH, so the amounts are widened.
+const OcrScanPatchBody = z.object({
+  detected_items: z.unknown(),
+  detected_subtotal: zNumeric.nullish(),
+  detected_tax: zNumeric.nullish(),
+  detected_tip: zNumeric.nullish(),
+  detected_total: zNumeric.nullish(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ scan_id: string }> | { scan_id: string } }
 
@@ -32,7 +44,9 @@ async function _PATCH(req: Request, ctx: Ctx) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
 
-  const body = await req.json()
+  const parsed = await validateBody(req, OcrScanPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { detected_items, detected_subtotal, detected_tax, detected_tip, detected_total } = body
   const update: Record<string, unknown> = {}
   if (detected_items !== undefined) update.detected_items = detected_items

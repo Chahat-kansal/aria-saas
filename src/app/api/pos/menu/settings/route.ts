@@ -1,6 +1,14 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the two online-ordering switches. The handler copies only real booleans and keeps its own messages.
+const MenuSettingsPatchBody = z.object({
+  online_ordering_enabled: z.unknown(),
+  accept_orders: z.unknown(),
+}).passthrough()
 
 // Auth helper: verifies user owns business
 async function getBid() {
@@ -56,12 +64,9 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  let body: Record<string, unknown>
-  try {
-    body = await req.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
-  }
+  const parsed = await validateBody(req, MenuSettingsPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const update: Record<string, unknown> = {}
   if (typeof body.online_ordering_enabled === 'boolean') {

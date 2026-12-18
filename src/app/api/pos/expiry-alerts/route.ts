@@ -4,6 +4,24 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — acknowledging one expiry alert. The handler keeps its own messages.
+const ExpiryAlertPatchBody = z.object({
+  id: zId.nullish(),
+  acknowledged: z.unknown(),
+}).passthrough()
+
+// M21 — acting on an expiring product: mark down, write off, or log waste. The handler keeps its own messages.
+const ExpiryAlertPostBody = z.object({
+  action: z.string().nullish(),
+  product_id: zId.nullish(),
+  alert_id: zId.nullish(),
+  business_id: zId.nullish(),
+  markdown_pct: zNumeric.nullish(),
+  write_off_qty: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -44,7 +62,9 @@ async function _GET(req: Request) {
 // RLS-scoped client a foreign id already matched zero rows — defense-in-depth-only. Explicit
 // scoping added anyway; moving onto withBusinessContext is the fix and canonicalization in one act.
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { id, acknowledged } = await req.json()
+  const parsed = await validateBody(req, ExpiryAlertPatchBody)
+  if ('error' in parsed) return parsed.error
+  const { id, acknowledged } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const { error } = await supabase.from('pos_expiry_alerts')
@@ -62,14 +82,9 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
 // in every write below (product_id AND alert_id) is now explicitly scoped by the caller's own
 // resolved+verified business_id.
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json() as {
-    action: 'mark_down' | 'write_off' | 'log_waste'
-    product_id: string
-    alert_id?: string
-    business_id?: string
-    markdown_pct?: number
-    write_off_qty?: number
-  }
+  const parsed = await validateBody(req, ExpiryAlertPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { action, product_id, alert_id, markdown_pct, write_off_qty } = body
   if (!action || !product_id) return NextResponse.json({ error: 'action and product_id required' }, { status: 400 })
 

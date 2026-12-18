@@ -8,6 +8,21 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { AgentType } from '@/lib/agents/types';
 import { track } from '@/lib/analytics';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — an agent action (run_now / approve / reject / snooze / edit_decision / update_settings).
+// The handler keeps its own messages; settings and decision_data are stored as sent.
+const AgentActionBody = z.object({
+  action: z.string().nullish(),
+  decision_id: zId.nullish(),
+  snooze_days: zNumeric.nullish(),
+  reason: z.unknown(),
+  decision_data: z.unknown(),
+  enabled: z.unknown(),
+  auto_approve_below_cents: z.unknown(),
+  config: z.unknown(),
+}).passthrough()
 
 type Params = { params: Promise<{ type: string }> };
 type Supa = ReturnType<typeof createServerSupabaseClient>;
@@ -188,12 +203,9 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
   try {
     const { type } = await params;
 
-    let body: Record<string, unknown>;
-    try {
-      body = (await req.json()) as Record<string, unknown> ?? {};
-    } catch {
-      body = {};
-    }
+    const parsed = await validateOptionalBody(req, AgentActionBody);
+    if ('error' in parsed) return parsed.error;
+    const body = parsed.data;
     const { action, decision_id, snooze_days } = body;
 
     if (action === 'health') {

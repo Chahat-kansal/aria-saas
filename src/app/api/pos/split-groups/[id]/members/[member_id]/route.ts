@@ -3,6 +3,16 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a partial split-group member update. No in-repo PATCH caller, so every value is kept wide.
+const MemberPatchBody = z.object({
+  name: z.unknown(),
+  phone: z.unknown(),
+  email: z.unknown(),
+  avatar_color: z.unknown(),
+}).passthrough()
 
 type Ctx = { params: Promise<{ id: string; member_id: string }> | { id: string; member_id: string } }
 
@@ -20,7 +30,9 @@ async function _PATCH(req: Request, ctx: Ctx) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
 
-  const body = await req.json()
+  const parsed = await validateBody(req, MemberPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = {}
   if (body.name) update.name = body.name
   if (body.phone !== undefined) update.phone = body.phone

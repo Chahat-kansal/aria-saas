@@ -4,17 +4,29 @@ export const runtime = 'nodejs';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zId, zNumeric } from '@/lib/api/validate';
+
+// M21 — a product created from a scanned barcode on the mobile scanner.
+const QuickCreateBody = z.object({
+  business_id: z.string().nullish(),
+  barcode: zId.nullish(),
+  name: z.string().nullish(),
+  price: zNumeric.nullish(),
+  cost_price: zNumeric.nullish(),
+  stock_quantity: zNumeric.nullish(),
+  qty_backroom: zNumeric.nullish(),
+  shelf_capacity: zNumeric.nullish(),
+}).passthrough();
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json() as {
-    business_id: string; barcode: string; name: string;
-    price?: number; cost_price?: number; stock_quantity?: number;
-    qty_backroom?: number; shelf_capacity?: number;
-  };
+  const parsed = await validateBody(req, QuickCreateBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', body.business_id).eq('user_id', user.id).maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });

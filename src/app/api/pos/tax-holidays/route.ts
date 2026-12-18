@@ -3,6 +3,19 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a new tax holiday. The handler keeps its own date-range message.
+const TaxHolidayBody = z.object({
+  outlet_id: zId.nullish(),
+  name: z.unknown(),
+  starts_at: z.string().nullish(),
+  ends_at: z.string().nullish(),
+  affected_tax_code_ids: z.unknown(),
+  affected_category_ids: z.unknown(),
+  affected_product_ids: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -22,7 +35,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, TaxHolidayBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.starts_at || !body.ends_at || new Date(body.ends_at) <= new Date(body.starts_at)) {
     return NextResponse.json({ error: 'starts_at and ends_at required, ends_at must be after starts_at' }, { status: 400 })
   }

@@ -7,6 +7,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which closed register session to report on. The handler keeps its own 'session_id required'.
+const ShiftReportBody = z.object({
+  session_id: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -55,7 +62,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { session_id?: string }
+  const parsed = await validateBody(req, ShiftReportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.session_id) return NextResponse.json({ error: 'session_id required' }, { status: 400 })
 
   const { data: session } = await supabaseAdmin.from('pos_cash_sessions').select('*').eq('id', body.session_id).eq('business_id', bid).maybeSingle()

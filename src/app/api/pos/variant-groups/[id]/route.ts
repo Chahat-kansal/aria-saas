@@ -1,9 +1,21 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a variant group edit. The handler coerces name, values and affects_price itself.
+const VariantGroupPatchBody = z.object({
+  name: z.unknown(),
+  values: z.unknown(),
+  affects_price: z.unknown(),
+  price_map: zJsonObject.nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, VariantGroupPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = {}
   if (body.name !== undefined) update.name = String(body.name).trim()
   if (body.values !== undefined) update.values = Array.isArray(body.values) ? body.values : []

@@ -3,6 +3,24 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a new modifier group and its modifiers. Numbers are coerced by the handler; a non-list
+// `modifiers` is still ignored by its own Array.isArray check.
+const ModifierGroupBody = z.object({
+  name: zNumeric.nullish(),
+  display_name: z.string().nullish(),
+  selection_type: z.string().nullish(),
+  is_required: zFlag.nullish(),
+  min_selections: zNumeric.nullish(),
+  max_selections: zNumeric.nullish(),
+  allow_quantity: zFlag.nullish(),
+  color: z.string().nullish(),
+  step_number: zNumeric.nullish(),
+  display_order: zNumeric.nullish(),
+  modifiers: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -27,7 +45,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, ModifierGroupBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { data: group, error: groupErr } = await supabase.from('pos_modifier_groups').insert({
     business_id: bid,
@@ -44,7 +64,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   }).select().single()
   if (groupErr) return NextResponse.json({ error: groupErr.message }, { status: 500 })
 
-  const mods: Record<string, unknown>[] = Array.isArray(body.modifiers) ? body.modifiers : []
+  const mods: Record<string, unknown>[] = Array.isArray(body.modifiers) ? body.modifiers as Record<string, unknown>[] : []
   if (mods.length > 0) {
     await supabase.from('pos_modifiers').insert(mods.map((m, idx) => ({
       business_id: bid,

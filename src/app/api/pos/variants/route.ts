@@ -2,6 +2,30 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a new product variant. The handler keeps its own messages and coerces the numbers itself.
+const VariantPostBody = z.object({
+  product_id: zId.nullish(),
+  name: z.string().nullish(),
+  price: zNumeric.nullish(),
+  barcode: zId.nullish(),
+  sku: zId.nullish(),
+  stock_quantity: zNumeric.nullish(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
+
+// M21 — editing one variant; only fields present are changed, each coerced by the handler.
+const VariantPutBody = z.object({
+  name: zId.nullish(),
+  price: zNumeric.nullish(),
+  barcode: zId.nullish(),
+  sku: zId.nullish(),
+  stock_quantity: zNumeric.nullish(),
+  is_active: zFlag.nullish(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -73,7 +97,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const { product_id, name, price, barcode, sku, stock_quantity, sort_order } = await req.json();
+  const parsed = await validateBody(req, VariantPostBody);
+  if ('error' in parsed) return parsed.error;
+  const { product_id, name, price, barcode, sku, stock_quantity, sort_order } = parsed.data;
   if (!product_id || !name) return NextResponse.json({ error: 'product_id and name required' }, { status: 400 });
 
   const { data, error } = await supabase
@@ -107,7 +133,9 @@ async function _PUT(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, VariantPutBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (body.name !== undefined) updates.name = String(body.name).trim();
   if (body.price !== undefined) updates.price = body.price != null ? parseFloat(String(body.price)) || null : null;

@@ -3,6 +3,27 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a receipt template. The handler picks, defaults and checks each field itself.
+const ReceiptTemplateBody = z.object({
+  template_name: z.unknown(),
+  name: z.unknown(),
+  width_mm: z.unknown(),
+  header_text: z.unknown(),
+  footer_text: z.unknown(),
+  logo_url: z.unknown(),
+  show_tax_breakdown: z.unknown(),
+  show_qr_code: z.unknown(),
+  show_loyalty_balance: z.unknown(),
+  paper_cut_mode: z.unknown(),
+  type: z.unknown(),
+  for_type: z.unknown(),
+  is_default: z.unknown(),
+  elements: z.unknown(),
+  outlet_id: z.unknown(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -33,7 +54,9 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json()
+  const parsed = await validateBody(req, ReceiptTemplateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const tname = String(body.template_name ?? body.name ?? 'Default')
   const payload: Record<string, unknown> = {
     business_id: bid,
@@ -46,7 +69,7 @@ async function _POST(req: Request) {
     show_tax_breakdown: body.show_tax_breakdown ?? false,
     show_qr_code: body.show_qr_code ?? false,
     show_loyalty_balance: body.show_loyalty_balance ?? false,
-    paper_cut_mode: ['full', 'partial', 'none'].includes(body.paper_cut_mode) ? body.paper_cut_mode : 'partial',
+    paper_cut_mode: ['full', 'partial', 'none'].includes(body.paper_cut_mode as string) ? body.paper_cut_mode : 'partial',
     type: body.type ?? 'standard',
     for_type: body.for_type ?? 'sale',
     is_default: body.is_default ?? false,

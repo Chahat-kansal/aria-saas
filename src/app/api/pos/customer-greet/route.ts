@@ -4,6 +4,15 @@ import { supabaseAdmin } from '@/lib/supabase'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getWeatherContext } from '@/lib/aria/get-weather-context'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — the customer display's greeting request: a name and a business. A bad body keeps the
+// handler's own quiet { greeting: null, customer: null }.
+const CustomerGreetBody = z.object({
+  customerName: z.string().nullish(),
+  businessId: z.string().nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,7 +23,9 @@ export const POST = withErrorCapture('pos/customer-greet', async (req: Request) 
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const { customerName, businessId } = await req.json().catch(() => ({}))
+  const bodyParsed = await parseBody(req, CustomerGreetBody)
+  if (!bodyParsed.ok) return NextResponse.json({ greeting: null, customer: null })
+  const { customerName, businessId } = bodyParsed.data
 
   if (!user || !customerName || !businessId || !supabaseAdmin) {
     return NextResponse.json({ greeting: null, customer: null })

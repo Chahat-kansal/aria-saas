@@ -3,6 +3,18 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new draft purchase order header. Optional body; every field has a default.
+const PurchaseOrderPostBody = z.object({
+  supplier_id: zId.nullish(),
+  notes: z.string().nullish(),
+  expected_date: z.string().nullish(),
+  subtotal: zNumeric.nullish(),
+  tax_amount: zNumeric.nullish(),
+  total: zNumeric.nullish(),
+}).passthrough()
 
 async function getBizId(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data } = await supabase.from('businesses')
@@ -34,7 +46,9 @@ async function _POST(req: Request) {
   const bizId = await getBizId(supabase, user.id)
   if (!bizId) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, PurchaseOrderPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { supplier_id, notes, expected_date, subtotal, tax_amount, total } = body
 
   const { data: order, error: err } = await supabaseAdmin

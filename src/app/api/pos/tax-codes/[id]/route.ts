@@ -2,6 +2,17 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — tax code edits. The handler keeps its own 'Rate must be 0-100'.
+const TaxCodePatchBody = z.object({
+  name: zNumeric.nullish(),
+  rate: zNumeric.nullish(),
+  description: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  is_inclusive: zFlag.nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -9,7 +20,9 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
   const { id } = await params
   const { data: existing } = await supabase.from('pos_tax_codes').select('id, is_system, business_id').eq('id', id).maybeSingle()
   if (!existing || existing.business_id !== bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const body = await req.json()
+  const parsed = await validateBody(req, TaxCodePatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (body.name !== undefined) updates.name = String(body.name).slice(0, 100)
   if (body.rate !== undefined) {

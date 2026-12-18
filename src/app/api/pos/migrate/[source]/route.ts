@@ -4,6 +4,14 @@ export const maxDuration = 300;
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a migration action. The handler keeps its own 'Unknown action'.
+const MigrateActionBody = z.object({
+  action: z.string().nullish(),
+  config: zJsonObject.nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ source: string }> };
 
@@ -45,7 +53,9 @@ async function _POST(req: Request, { params }: Params) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const { action, config } = await req.json() as { action: string; config?: Record<string, unknown> };
+  const parsed = await validateBody(req, MigrateActionBody);
+  if ('error' in parsed) return parsed.error;
+  const { action, config } = parsed.data;
 
   if (action === 'connect') {
     if (source === 'square') return NextResponse.json({ url: '/pos/import' });

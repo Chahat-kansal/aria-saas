@@ -2,6 +2,22 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a saved BAS run: the period and its computed totals. The handler keeps its own messages.
+const BasExportBody = z.object({
+  period_starts_at: z.string().nullish(),
+  period_ends_at: z.string().nullish(),
+  total_sales: zNumeric.nullish(),
+  total_gst_collected: zNumeric.nullish(),
+  total_wet_collected: zNumeric.nullish(),
+  total_lct_collected: zNumeric.nullish(),
+  total_other_tax: zNumeric.nullish(),
+  gst_free_sales: zNumeric.nullish(),
+  export_format: z.string().nullish(),
+  breakdown_jsonb: zJsonObject.nullish(),
+}).passthrough()
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const { searchParams } = new URL(req.url)
@@ -75,7 +91,9 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, BasExportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.period_starts_at || !body.period_ends_at) return NextResponse.json({ error: 'period_starts_at + period_ends_at required' }, { status: 400 })
   const { data, error } = await supabase.from('pos_bas_exports').insert({
     business_id: bid,
