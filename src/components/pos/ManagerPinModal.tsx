@@ -5,9 +5,11 @@ interface Props {
   onSuccess: (token: string, staffName: string) => void
   onClose: () => void
   title?: string
+  /** SCAM-FIX-1 — optional plain-language reason shown above the keypad (why a PIN is needed). */
+  message?: string
 }
 
-export function ManagerPinModal({ onSuccess, onClose, title = 'Manager PIN Required' }: Props) {
+export function ManagerPinModal({ onSuccess, onClose, title = 'Manager PIN Required', message }: Props) {
   const [digits, setDigits] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -60,6 +62,10 @@ export function ManagerPinModal({ onSuccess, onClose, title = 'Manager PIN Requi
 
         <div style={{ fontSize: 13, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase',
           letterSpacing: '0.08em', marginBottom: 12 }}>🔒 {title}</div>
+
+        {message && (
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', lineHeight: 1.5, margin: '0 0 18px' }}>{message}</p>
+        )}
 
         {/* PIN dots */}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginBottom: 24 }}>

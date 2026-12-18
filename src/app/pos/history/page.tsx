@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Receipt from '@/components/pos/Receipt';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import ReturnModal from '@/components/pos/ReturnModal';
+import { ManagerPinModal } from '@/components/pos/ManagerPinModal';
 
 interface SaleItem { id: string; product_id?: string | null; product_name: string; quantity: number; returned_quantity?: number; unit_price: number; line_total: number; tax_rate: number; discount_percent: number; }
 interface Sale {
@@ -53,6 +54,8 @@ export default function HistoryPage() {
   const [returnMode, setReturnMode] = useState(false);
   const [returnItems, setReturnItems] = useState<Record<string, boolean>>({});
   const [processing, setProcessing] = useState(false);
+  // SCAM-FIX-1 P1 — refund over the owner's limit: plain-language reason + manager PIN, then resend.
+  const [refundLimitMsg, setRefundLimitMsg] = useState<string | null>(null);
   // ── Sprint C ReturnModal ──
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnSuccess, setReturnSuccess] = useState<{ return_number: string; total_refund: number; store_credit_code?: string | null } | null>(null);
@@ -142,17 +145,21 @@ export default function HistoryPage() {
     }
   }
 
-  async function processReturn() {
+  async function processReturn(managerToken?: string) {
     if (!selected || !detail) return;
     const items = (detail.pos_sale_items ?? []).filter(i => returnItems[i.id]).map(i => ({ sale_item_id: i.id, qty: i.quantity }));
     if (!items.length) return;
     setProcessing(true);
     const r = await fetch('/api/pos/sales/return', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sale_id: selected.id, items, reason: 'Customer return' }),
+      body: JSON.stringify({ sale_id: selected.id, items, reason: 'Customer return', ...(managerToken ? { manager_token: managerToken } : {}) }),
     });
     const d = await r.json();
     setProcessing(false);
+    if (r.status === 403 && d.requires_override && d.flag === 'refund_limit' && !managerToken) {
+      setRefundLimitMsg(d.error || 'This refund needs a manager or the owner to enter their PIN.');
+      return;
+    }
     if (d.refund_sale) { setReturnMode(false); load(); alert(`Refund of A$${Math.abs(d.total).toFixed(2)} processed.`); }
     else alert('Return failed: ' + (d.error ?? 'Unknown error'));
   }
@@ -349,7 +356,7 @@ export default function HistoryPage() {
               {/* Return confirm */}
               {returnMode && Object.values(returnItems).some(Boolean) && (
                 <div style={{ marginBottom: 12 }}>
-                  <button onClick={processReturn} disabled={processing} style={{ width: '100%', padding: '10px', borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: processing ? 0.5 : 1 }}>
+                  <button onClick={() => processReturn()} disabled={processing} style={{ width: '100%', padding: '10px', borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: processing ? 0.5 : 1 }}>
                     {processing ? 'Processing…' : `Return ${Object.values(returnItems).filter(Boolean).length} item(s)`}
                   </button>
                 </div>
@@ -416,6 +423,14 @@ export default function HistoryPage() {
           settings={posSettings}
           template={receiptTemplate}
           onClose={() => setShowReceipt(false)}
+        />
+      )}
+      {refundLimitMsg && (
+        <ManagerPinModal
+          title="Manager PIN — refund over limit"
+          message={refundLimitMsg}
+          onClose={() => { alert(refundLimitMsg + ' Refund not processed.'); setRefundLimitMsg(null); }}
+          onSuccess={(token) => { setRefundLimitMsg(null); processReturn(token); }}
         />
       )}
       {showReturnModal && selected && detail && (

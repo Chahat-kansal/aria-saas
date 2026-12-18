@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 
-interface Policies { max_discount_pct?: number; void_requires_manager?: boolean; max_refund_no_approval?: number; min_sale_amount?: number; require_customer_for_sale?: boolean }
+interface Policies { max_discount_pct?: number; void_requires_manager?: boolean; max_refund_no_approval?: number; max_refund_per_shift_no_approval?: number; min_sale_amount?: number; require_customer_for_sale?: boolean }
 
 export default function EnterprisePoliciesPage() {
   const [policies, setPolicies] = useState<Policies>({})
@@ -32,6 +32,7 @@ export default function EnterprisePoliciesPage() {
           {[
             { key: 'max_discount_pct', label: 'Maximum discount (%)', desc: 'Cashiers cannot apply discounts above this threshold without manager override', type: 'number', placeholder: 'e.g. 20' },
             { key: 'max_refund_no_approval', label: 'Max refund without approval (A$)', desc: 'Refunds above this amount require a manager PIN', type: 'number', placeholder: 'e.g. 50' },
+            { key: 'max_refund_per_shift_no_approval', label: 'Max refunds per shift without approval (A$)', desc: 'Once refunds this shift add up past this amount, each further refund needs a manager PIN', type: 'number', placeholder: 'e.g. 200' },
             { key: 'min_sale_amount', label: 'Minimum sale amount (A$)', desc: 'Sales below this amount cannot be processed', type: 'number', placeholder: 'e.g. 0' },
           ].map(field => (
             <div key={field.key} style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 12, padding: '16px 18px' }}>

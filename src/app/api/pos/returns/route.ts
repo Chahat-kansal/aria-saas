@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { processReturn, REASON_CODES, REFUND_METHODS, CONDITIONS, detectReturnAbuse } from '@/lib/pos/return-engine'
+import { enforceRefundLimit } from '@/lib/pos/refund-limits'
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const { searchParams } = new URL(req.url)
@@ -40,6 +41,17 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
       const mod = await import('@/lib/pos/manager-token')
       managerApprovedBy = mod.verifyManagerToken(manager_token)
     } catch (e) { console.error('[non-fatal]', e) }
+  }
+
+  // SCAM-FIX-1 P1 — owner-set refund limits (per refund, per shift). Over a limit → the till asks
+  // for a manager/owner PIN via the existing /api/pos/manager-verify flow and resends with
+  // manager_token. An exchange moves no money out, so it is not limited.
+  if (refund_method !== 'exchange') {
+    const requested = (lines as Array<{ unit_price?: unknown; quantity?: unknown }>)
+      .reduce((s, l) => s + (Number(l.unit_price) || 0) * (Number(l.quantity) || 0), 0)
+    const gate = await enforceRefundLimit(supabase, { businessId: bid, amount: requested, managerToken: manager_token ?? null })
+    if (!gate.ok) return gate.response
+    if (gate.approvedBy) managerApprovedBy = gate.approvedBy
   }
 
   const result = await processReturn(supabase, {

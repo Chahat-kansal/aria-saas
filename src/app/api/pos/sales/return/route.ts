@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { logSaleEdit } from '@/lib/pos/sale-audit';
+import { enforceRefundLimit } from '@/lib/pos/refund-limits';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { recordSaleMovements, RETURN_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
@@ -23,7 +24,7 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const { sale_id, items, reason } = await req.json();
+  const { sale_id, items, reason, manager_token } = await req.json();
   if (!sale_id || !items?.length) return NextResponse.json({ error: 'sale_id and items required' }, { status: 400 });
 
   const { data: orig } = await supabase.from('pos_sales').select('*').eq('id', sale_id).eq('business_id', bid).maybeSingle();
@@ -37,6 +38,21 @@ async function _POST(req: Request) {
   const itemIds = items.map((i: { sale_item_id: string }) => i.sale_item_id);
   const { data: origItems } = await supabase.from('pos_sale_items').select('*').eq('sale_id', sale_id).in('id', itemIds);
   if (!origItems?.length) return NextResponse.json({ error: 'Items not found' }, { status: 404 });
+
+  // SCAM-FIX-1 P1 — owner-set refund limits, checked BEFORE any quantity is claimed. Priced from the
+  // original sale's own lines (server-side), not from anything the client sent.
+  let limitApprovedBy: string | null = null;
+  {
+    let requested = 0;
+    for (const oi of origItems) {
+      const reqItem = items.find((i: { sale_item_id: string; qty?: number }) => i.sale_item_id === oi.id);
+      if (!reqItem) continue;
+      requested += (Number(oi.unit_price) || 0) * (Number(reqItem.qty ?? oi.quantity) || 0);
+    }
+    const gate = await enforceRefundLimit(supabase, { businessId: bid, amount: requested, managerToken: manager_token ?? null });
+    if (!gate.ok) return gate.response;
+    limitApprovedBy = gate.approvedBy;
+  }
 
   // BUGFIX-POS-RACES-5 FIX 3 — atomically claim the returnable quantity on each original line BEFORE refunding.
   // claim_return_qty only succeeds while returned_quantity + qty <= quantity (the guard is checked under the
@@ -130,6 +146,7 @@ async function _POST(req: Request) {
     action: 'return',
     new_value: {
       return_sale_id: refundSale.id,
+      ...(limitApprovedBy ? { manager_approved_by: limitApprovedBy } : {}),
       items: refundItems.map(i => ({ product_id: i.product_id, qty: i.quantity })),
     },
     reason,

@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
 
 const REASON_LABELS: Record<string, string> = {
   changed_mind: 'Changed mind',
@@ -66,11 +67,14 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
   const [refundMethod, setRefundMethod] = useState('original_payment')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // SCAM-FIX-1 P1 — the server says this refund is over the owner's limit: show its plain-language
+  // reason and ask for a manager/owner PIN (existing ManagerPinModal → /api/pos/manager-verify).
+  const [limitMessage, setLimitMessage] = useState<string | null>(null)
 
   const selectedLines = returnable.filter(i => lines[i.id]?.selected)
   const totalRefund = selectedLines.reduce((s, i) => s + (Number(i.unit_price) || 0) * (lines[i.id]?.qty || 0), 0)
 
-  async function submit() {
+  async function submit(managerToken?: string) {
     if (selectedLines.length === 0) { setError('Select at least one item to return'); return }
     setSaving(true); setError('')
     try {
@@ -83,6 +87,7 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
           reason_note: reasonNote || null,
           refund_method: refundMethod,
           customer_id: customerId,
+          ...(managerToken ? { manager_token: managerToken } : {}),
           lines: selectedLines.map(i => {
             const cond = CONDITION_OPTIONS.find(c => c.value === lines[i.id].condition)
             return {
@@ -98,6 +103,10 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
         }),
       })
       const d = await res.json()
+      if (res.status === 403 && d.requires_override && d.flag === 'refund_limit' && !managerToken) {
+        setLimitMessage(d.error || 'This refund needs a manager or the owner to enter their PIN.')
+        setSaving(false); return
+      }
       if (!res.ok) { setError(d.error || 'Return failed'); setSaving(false); return }
       onSuccess({ return_number: d.return_number, total_refund: Number(d.total_refund) || 0, store_credit_code: d.store_credit_code ?? null })
     } catch { setError('Connection error'); setSaving(false) }
@@ -193,8 +202,17 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
 
         {error && <p style={{ color:'#ef4444', fontSize:12, marginBottom:12 }}>{error}</p>}
 
+        {limitMessage && (
+          <ManagerPinModal
+            title="Manager PIN — refund over limit"
+            message={limitMessage}
+            onClose={() => { setError((limitMessage ?? '') + ' Refund not processed.'); setLimitMessage(null) }}
+            onSuccess={(token) => { setLimitMessage(null); submit(token) }}
+          />
+        )}
+
         <div style={{ display:'flex', gap:8 }}>
-          <button onClick={submit} disabled={saving || selectedLines.length === 0}
+          <button onClick={() => submit()} disabled={saving || selectedLines.length === 0}
             style={{ flex:1, padding:'12px 0', borderRadius:10, border:'none', background:'#7FB897', color:'#080e14', fontSize:14, fontWeight:800, cursor:'pointer', fontFamily:'inherit', opacity: saving||selectedLines.length===0 ? 0.5 : 1 }}>
             {saving ? 'Processing…' : `Process Return${totalRefund > 0 ? ` · A$${totalRefund.toFixed(2)}` : ''}`}
           </button>
