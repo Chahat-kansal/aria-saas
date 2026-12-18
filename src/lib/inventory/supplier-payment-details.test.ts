@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { buildPaymentChangeCard, detectPaymentDetailChange, mask } from './supplier-payment-details'
+import { assessBankChangeContext, buildPaymentChangeCard, detectPaymentDetailChange, mask } from './supplier-payment-details'
 
 const created: Array<Record<string, unknown>> = []
 vi.mock('@/lib/decisions/createDecision', () => ({
@@ -87,5 +87,68 @@ describe('reviewSupplierPaymentDetails — MB2 P4 runner', () => {
     const r = await reviewSupplierPaymentDetails(sb, 'b', bill, { bsb: '033999' }, null)
     expect(r.proposed).toBe(false)
     expect(created).toHaveLength(0)
+  })
+})
+
+// SCAM-QW5 — extra signals on the bank-change card.
+
+describe('assessBankChangeContext — SCAM-QW5', () => {
+  const state = (sigs: ReturnType<typeof assessBankChangeContext>, id: string) => sigs.find(s => s.id === id)?.state
+  // Fri 18 Dec 2026 15:30 Melbourne (UTC+11); Mon 14 Dec 2026 10:00 Melbourne.
+  const friPm = new Date('2026-12-18T15:30:00+11:00')
+  const monAm = new Date('2026-12-14T10:00:00+11:00')
+
+  it('nothing supplied → every signal unknown, never clear', () => {
+    const s = assessBankChangeContext({})
+    expect(s.map(x => x.state)).toEqual(['unknown', 'unknown', 'unknown', 'unknown'])
+  })
+
+  it('look-alike sender and reply-to mismatch are flagged; the real domain is clear', () => {
+    const bad = assessBankChangeContext({
+      senderEmail: 'Accounts <accounts@beansupply-co.net>', replyToEmail: 'pay@gmail.com',
+      knownSupplierEmails: ['orders@beansupplyco.com.au'],
+    })
+    expect(state(bad, 'lookalike_sender')).toBe('flag')
+    expect(state(bad, 'reply_to_mismatch')).toBe('flag')
+    const good = assessBankChangeContext({
+      senderEmail: 'accounts@beansupplyco.com.au', replyToEmail: 'ar@mail.beansupplyco.com.au',
+      knownSupplierEmails: ['orders@beansupplyco.com.au'],
+    })
+    expect(state(good, 'lookalike_sender')).toBe('clear')
+    expect(state(good, 'reply_to_mismatch')).toBe('clear')
+  })
+
+  it('a free-mail known address says nothing about the supplier → unknown', () => {
+    expect(state(assessBankChangeContext({ senderEmail: 'x@evil.com', knownSupplierEmails: ['bob@gmail.com'] }), 'lookalike_sender')).toBe('unknown')
+  })
+
+  it('first large bill and 3x-usual are flagged; history unavailable is unknown', () => {
+    expect(state(assessBankChangeContext({ amount: 4800, priorAmounts: [] }), 'off_pattern_amount')).toBe('flag')
+    expect(state(assessBankChangeContext({ amount: 300, priorAmounts: [] }), 'off_pattern_amount')).toBe('clear')
+    expect(state(assessBankChangeContext({ amount: 1500, priorAmounts: [400, 500, 450] }), 'off_pattern_amount')).toBe('flag')
+    expect(state(assessBankChangeContext({ amount: 520, priorAmounts: [400, 500, 450] }), 'off_pattern_amount')).toBe('clear')
+    expect(state(assessBankChangeContext({ amount: 1500, priorAmounts: null }), 'off_pattern_amount')).toBe('unknown')
+  })
+
+  it('timing: Friday afternoon and pre-holiday flag; ordinary day clear; past the holiday list unknown', () => {
+    const tz = 'Australia/Melbourne'
+    expect(state(assessBankChangeContext({ receivedAt: friPm, timezone: tz }), 'risky_timing')).toBe('flag')
+    expect(state(assessBankChangeContext({ receivedAt: monAm, timezone: tz }), 'risky_timing')).toBe('clear')
+    const eve = assessBankChangeContext({ receivedAt: new Date('2026-12-24T10:00:00+11:00'), timezone: tz })
+    expect(eve.find(s => s.id === 'risky_timing')?.text).toContain('the day before a public holiday')
+    expect(state(assessBankChangeContext({ receivedAt: new Date('2027-03-02T10:00:00+11:00'), timezone: tz }), 'risky_timing')).toBe('unknown')
+  })
+
+  it('the card carries flagged signals in its reason and every signal in its rows', () => {
+    const bill = { billKey: 'b1', supplierId: 's1', supplierName: 'Bean Co', invoiceNumber: 'INV-9' }
+    const change = detectPaymentDetailChange({ bsb: '062-000', accountNumber: '99999999' }, { bsb: '062-000', accountNumber: '12345678' })
+    const extra = assessBankChangeContext({ senderEmail: 'a@beansupply-co.net', knownSupplierEmails: ['o@beansupplyco.com.au'] })
+    const card = buildPaymentChangeCard(bill, change, extra)!
+    expect(card.aria_reason).toContain('imitates the supplier')
+    expect(card.payload.extra_signals).toHaveLength(4)
+    expect(card.payload.rows.some(r => r.field === 'Sender' && r.change.startsWith('⚠'))).toBe(true)
+    // Without context the card is byte-for-byte the old one.
+    expect(buildPaymentChangeCard(bill, change)).toEqual(buildPaymentChangeCard(bill, change, undefined))
+    expect(buildPaymentChangeCard(bill, change)!.payload.extra_signals).toBeUndefined()
   })
 })

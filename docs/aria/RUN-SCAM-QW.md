@@ -128,3 +128,26 @@ create index scam_incident_steps_incident_idx on public.scam_incident_steps (inc
 - Mutation: removed the flag push → 2 red; severity always `high` → 1 red. Restored → 15/15.
 - Gates: scoped tsc 0 · vitest security/ 124/124 · eslint 0 · canon rail pass.
 - NOT verified against the live DB through a real export (no dev server); proven at the pure layer.
+
+## QW5 — extra signals on the supplier bank-change card (MB2 P4)
+
+- Edited (additive): `src/lib/inventory/supplier-payment-details.ts` (+`assessBankChangeContext`,
+  optional 3rd arg to `buildPaymentChangeCard`), `invoice-dock-review.ts` (optional `context` arg
+  on `reviewSupplierPaymentDetails` + `loadBankChangeSignals`), test file (+6 tests).
+- Signals, each `flag | clear | unknown`: look-alike sender (shared `lookalike-domain.ts`, vs the
+  supplier's pos_suppliers email/order_email; free-mail known address → unknown), reply-to domain
+  mismatch, off-pattern amount (first bill ≥ $2,000, or ≥ 3× median prior bill from
+  supplier_invoices by supplier_name — that table has no supplier_id), risky timing (Friday ≥ 12:00,
+  weekend, public holiday or the day before, in the business timezone; holidays from
+  `award-rates.ts` PUBLIC_HOLIDAYS which ENDS 2026-12-26 → later dates report holiday check unknown).
+- Without `context` the card is byte-identical to before (test asserts). Flagged signals append to
+  `aria_reason`; all four go into `payload.rows` (⚠ flag / ? unknown) and `payload.extra_signals`.
+- Data reality: `reviewSupplierPaymentDetails` still has NO caller (supplier_invoices empty; waits on
+  V6 inbox/OCR), and no table stores a bill's sender/reply-to/received time — the caller must pass
+  them. Proven at the pure layer only.
+- Discovered: PUBLIC_HOLIDAYS stops at 2026-12-26 — payroll/roster pricing that uses it will also
+  miss 2027 holidays (`src/lib/staff/award-rates.ts`, outside this domain; not touched).
+- Mutation: look-alike branch disabled + unknown guard removed → 3 red; holiday-unknown forced
+  known → 1 red. Restored → 16/16.
+- Gates: scoped tsc 0 · vitest inventory+security 377/377 · eslint 0 · canon rail: my files clean
+  (2 violations reported in another worker's `src/app/login/mfa/page.tsx`, not touched).

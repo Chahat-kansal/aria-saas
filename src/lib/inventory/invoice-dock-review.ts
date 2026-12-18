@@ -4,7 +4,7 @@ import { matchInvoiceToDock, type CountEvidence, type DockLine } from './invoice
 import { assessPriceCreep, type CreepResult } from './invoice-price-creep'
 import { loadPriceHistory } from './invoice-dock-load'
 import { buildInvoiceDockCard, INVOICE_DOCK_KIND, type DockContext, type SupplierBill } from './invoice-dock-card'
-import { buildPaymentChangeCard, detectPaymentDetailChange, PAYMENT_CHANGE_KIND, type PaymentChange, type PaymentDetails } from './supplier-payment-details'
+import { assessBankChangeContext, buildPaymentChangeCard, detectPaymentDetailChange, PAYMENT_CHANGE_KIND, type BankChangeContext, type BankChangeSignal, type PaymentChange, type PaymentDetails } from './supplier-payment-details'
 
 // MB2 INVOICE-VS-DOCK — the runner. Reads the dock for one supplier bill, runs the three-way match
 // (P1) and price creep (P2), and PROPOSES one owner card (P3) through the canonical decision path.
@@ -133,9 +133,12 @@ export async function reviewSupplierPaymentDetails(
   bill: Pick<SupplierBill, 'billKey' | 'supplierId' | 'supplierName' | 'invoiceNumber'>,
   current: PaymentDetails | null,
   lastSeen: PaymentDetails | null,
+  /** SCAM-QW5 — optional: how the bill arrived. Omitted → the card is exactly as before. */
+  context?: BankChangeContext,
 ): Promise<ReviewResult & { status: PaymentChange['status'] }> {
   const change = detectPaymentDetailChange(current, lastSeen)
-  const card = buildPaymentChangeCard(bill, change)
+  const extra = change.status === 'changed' && context ? await loadBankChangeSignals(sb, businessId, bill, context) : undefined
+  const card = buildPaymentChangeCard(bill, change, extra)
   if (!card) return { proposed: false, decisionId: null, skipped: 'nothing_to_raise', status: change.status }
 
   const { data: existing, error: exErr } = await sb.from('aria_autopilot_actions').select('id')
@@ -157,4 +160,39 @@ export async function reviewSupplierPaymentDetails(
     agent_type: 'invoice_dock',
   })
   return { proposed: decisionId != null, decisionId, status: change.status }
+}
+
+/**
+ * SCAM-QW5 — fill what the caller did not supply from data Aria already holds, then assess. Every
+ * failed read leaves its signal UNKNOWN (never clear): supplier emails from pos_suppliers, prior
+ * bill totals from supplier_invoices (matched by supplier_name — that table has no supplier_id),
+ * timezone from businesses.
+ */
+async function loadBankChangeSignals(
+  sb: SupabaseClient,
+  businessId: string,
+  bill: Pick<SupplierBill, 'supplierId' | 'supplierName' | 'invoiceNumber'>,
+  context: BankChangeContext,
+): Promise<BankChangeSignal[]> {
+  const ctx: BankChangeContext = { ...context }
+  if (ctx.knownSupplierEmails === undefined && bill.supplierId) {
+    const { data, error } = await sb.from('pos_suppliers').select('email, order_email')
+      .eq('business_id', businessId).eq('id', bill.supplierId).limit(1)
+    if (error) console.error('[invoice-dock] supplier email read failed', error.message)
+    else ctx.knownSupplierEmails = (data ?? []).flatMap(r => [r.email as string | null, r.order_email as string | null])
+  }
+  if (ctx.priorAmounts === undefined && bill.supplierName) {
+    let q = sb.from('supplier_invoices').select('total, invoice_number')
+      .eq('business_id', businessId).ilike('supplier_name', bill.supplierName.replace(/[%_\\]/g, m => '\\' + m)).limit(200)
+    if (bill.invoiceNumber) q = q.neq('invoice_number', bill.invoiceNumber)
+    const { data, error } = await q
+    if (error) { console.error('[invoice-dock] prior bills read failed', error.message); ctx.priorAmounts = null }
+    else ctx.priorAmounts = (data ?? []).map(r => Number(r.total)).filter(n => Number.isFinite(n))
+  }
+  if (ctx.timezone === undefined) {
+    const { data, error } = await sb.from('businesses').select('timezone').eq('id', businessId).maybeSingle()
+    if (error) console.error('[invoice-dock] timezone read failed', error.message)
+    ctx.timezone = (data?.timezone as string | null) ?? null
+  }
+  return assessBankChangeContext(ctx)
 }
