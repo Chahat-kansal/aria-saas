@@ -16,7 +16,6 @@ import { processSighting, SIGN_IN_ALERT_KIND, type Sighting } from '@/lib/securi
 // business whose businesses.user_id is this user. A member (manager) gets 400 "No business" and is
 // never recorded — this watches the OWNER's own account.
 
-export { SIGN_IN_ALERT_KIND }
 
 async function _POST(req: Request, _ctx: unknown, { userId, businessId }: BusinessContext) {
   const { data: biz, error: bizErr } = await supabaseAdmin
