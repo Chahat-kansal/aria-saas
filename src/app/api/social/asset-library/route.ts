@@ -39,8 +39,9 @@ async function _DELETE(req: NextRequest) {
   const { data: biz } = await supabase.from('businesses').select('id')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  await supabaseAdmin.from('social_asset_library').delete()
+  const { error } = await supabaseAdmin.from('social_asset_library').delete()
     .eq('id', id).eq('business_id', business_id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

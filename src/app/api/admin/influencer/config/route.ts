@@ -31,22 +31,27 @@ export async function POST(req: NextRequest) {
   const parsed = await validateBody(req, InfluencerConfigBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
-  const { data: existing } = await supabaseAdmin.from('aria_influencer_config')
+  const { data: existing, error: readErr } = await supabaseAdmin.from('aria_influencer_config')
     .select('id').eq('is_active', true).limit(1).maybeSingle()
+  // LIVE-REPAIR-3 D2 — a failed read used to fall through to insert a second config row, and a
+  // failed write still answered ok:true.
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
   if (existing) {
-    await supabaseAdmin.from('aria_influencer_config').update({
+    const { error } = await supabaseAdmin.from('aria_influencer_config').update({
       master_image_url: body.master_image_url,
       ariaos_instagram_account_id: body.ariaos_instagram_account_id,
       ariaos_page_access_token: body.ariaos_page_access_token,
       updated_at: new Date().toISOString(),
     }).eq('id', existing.id)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   } else {
-    await supabaseAdmin.from('aria_influencer_config').insert({
+    const { error } = await supabaseAdmin.from('aria_influencer_config').insert({
       master_image_url: body.master_image_url,
       ariaos_instagram_account_id: body.ariaos_instagram_account_id,
       ariaos_page_access_token: body.ariaos_page_access_token,
       character_name: 'Aria',
     })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   }
   return NextResponse.json({ ok: true })
 }

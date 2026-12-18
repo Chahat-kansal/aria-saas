@@ -15,6 +15,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { withRetry } from '@/lib/api/retry'
 import { trackCron } from '@/app/api/cron/_lib/track-cron'
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy'
+import { runSquareFullSync } from '@/lib/integrations/square'
 
 // Lazy (see supabase-lazy.ts) — module-scope createClient() crashes Next's
 // build-time page-data collection if env vars aren't readable there.
@@ -142,14 +143,16 @@ async function _GET(req: Request) {
   for (const biz of (businesses ?? [])) {
     try {
       // Square sync (only for Square-connected businesses)
+      // LIVE-REPAIR-3 D4 — this was `fetch(url, { body })` with no method: Node refuses a GET
+      // with a body, the throw skipped the rest of this business's nightly work, and no Square
+      // sync has ever run from here. Call the same library function the sync route calls
+      // (the way cron/dispatch/* runs jobs in-process). A failure is recorded and the
+      // business's remaining nightly steps still run, as the old `!res.ok` branch intended.
       if ((biz as any).square_connected) {
-        const res = await fetch(`${appUrl}/api/integrations/square/sync`, {
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.CRON_SECRET}` },
-          body: JSON.stringify({ business_id: biz.id, _cron: true }),
-        });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          errors.push({ business_id: biz.id, error: err.error ?? 'Sync failed' });
+        try {
+          await runSquareFullSync(biz.id);
+        } catch (e) {
+          errors.push({ business_id: biz.id, error: (e as Error)?.message ?? 'Sync failed' });
         }
       }
 
@@ -178,7 +181,12 @@ async function _GET(req: Request) {
       try {
         const intelligenceEvents = await detectIntelligenceEvents(biz.id);
         if (intelligenceEvents.length > 0) {
-          await supabaseAdmin.from('intelligence_events').insert(intelligenceEvents);
+          // LIVE-REPAIR-3 — the insert's error was discarded; record it.
+          const { error: ieErr } = await supabaseAdmin.from('intelligence_events').insert(intelligenceEvents);
+          if (ieErr) {
+            console.error('[nightly-sync] intelligence_events insert failed:', ieErr.message);
+            errors.push({ business_id: biz.id, error: 'intelligence_events: ' + ieErr.message });
+          }
         }
       } catch { /* non-critical */ }
 

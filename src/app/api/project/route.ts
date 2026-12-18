@@ -104,7 +104,8 @@ async function _DELETE(req: Request) {
   const parsed = await validateBody(req, DeleteProjectBody);
   if ('error' in parsed) return parsed.error;
   const { id } = parsed.data;
-  await supabase.from('projects').delete().eq('id', id).eq('user_id', user.id);
+  const { error } = await supabase.from('projects').delete().eq('id', id).eq('user_id', user.id);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }
 

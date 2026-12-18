@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 // M21 — the character image and the background it is to sit on. The handler keeps its own message.
 const CompositeBody = z.object({
@@ -15,7 +16,7 @@ const CompositeBody = z.object({
 
 const FAL_KEY = process.env.FAL_API_KEY ?? ''
 
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -37,12 +38,19 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ image_url: influencer_url }),
       signal: AbortSignal.timeout(25000),
     })
-    const d = await res.json()
+    const d = await res.json().catch(() => ({}))
     // rembg removes background, returns image with transparent bg
-    const noBackground = d.image?.url ?? influencer_url
+    // LIVE-REPAIR-3 D3 — no image back is a failure. This used to answer with the ORIGINAL
+    // influencer image as `composited_url`, as if compositing had worked.
+    const noBackground = res.ok ? d?.image?.url : undefined
+    if (!noBackground) {
+      return NextResponse.json({ error: 'Compositing failed: no image returned' }, { status: 502 })
+    }
     return NextResponse.json({ composited_url: noBackground, background_url })
   } catch (e: any) {
-    // Fallback: just return original influencer image
-    return NextResponse.json({ composited_url: influencer_url, background_url })
+    // LIVE-REPAIR-3 D3 — was a silent fallback to the original image; now an honest error.
+    return NextResponse.json({ error: 'Compositing failed: ' + (e?.message ?? 'unknown error') }, { status: 502 })
   }
 }
+
+export const POST = withErrorCapture('reels/composite', _POST)

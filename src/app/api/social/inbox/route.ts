@@ -84,7 +84,8 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   const patch: Record<string, unknown> = {};
   if (body.is_read !== undefined) patch.is_read = body.is_read;
   if (body.reply_text !== undefined) { patch.reply_text = body.reply_text; patch.replied_at = new Date().toISOString(); }
-  await supabase.from('social_inbox').update(patch).eq('id', id).eq('business_id', bid);
+  const { error } = await supabase.from('social_inbox').update(patch).eq('id', id).eq('business_id', bid);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
 

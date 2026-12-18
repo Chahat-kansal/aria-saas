@@ -46,12 +46,14 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       const safeUpdates: Record<string, number | null> = {}
       if (likes !== undefined) safeUpdates.likes_count = likes
       if (comments !== undefined) safeUpdates.comments_count = comments
-      const { data: d2 } = await supabaseAdmin.from('social_posts').update(safeUpdates).eq('id', params.id).select('id').single()
+      // LIVE-REPAIR-3 D2 — the retry and the catch both used to answer ok:true on failure.
+      const { data: d2, error: err2 } = await supabaseAdmin.from('social_posts').update(safeUpdates).eq('id', params.id).select('id').maybeSingle()
+      if (err2) return NextResponse.json({ error: err2.message }, { status: 500 })
       return NextResponse.json({ ok: true, post: d2 })
     }
     return NextResponse.json({ ok: true, post: data })
-  } catch {
-    return NextResponse.json({ ok: true })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }
 }
 

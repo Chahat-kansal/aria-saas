@@ -2119,7 +2119,8 @@ export default function SocialPage() {
               <button disabled={savingMetrics} onClick={async () => {
                 setSavingMetrics(true)
                 try {
-                  await fetch('/api/social/posts/' + metricsModal.postId + '/metrics', {
+                  // LIVE-REPAIR-3 — a failed save keeps the modal open and says so (was shown as saved).
+                  const metricsRes = await fetch('/api/social/posts/' + metricsModal.postId + '/metrics', {
                     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                       impressions: metricsForm.impressions ? parseInt(metricsForm.impressions) : undefined,
@@ -2129,6 +2130,12 @@ export default function SocialPage() {
                       saves: metricsForm.saves ? parseInt(metricsForm.saves) : undefined,
                     }),
                   })
+                  if (!metricsRes.ok) {
+                    const md = await metricsRes.json().catch(() => ({}))
+                    alert(md.error || md.message || 'Could not save metrics. Try again.')
+                    setSavingMetrics(false)
+                    return
+                  }
                   setSavedMetrics(prev => ({ ...prev, [metricsModal.postId]: {
                     impressions: parseInt(metricsForm.impressions) || 0,
                     likes: parseInt(metricsForm.likes) || 0,
@@ -2136,7 +2143,7 @@ export default function SocialPage() {
                   }}))
                   setMetricsModal(null)
                   setMetricsForm({ impressions: '', likes: '', comments: '', shares: '', saves: '' })
-                } catch (e) { console.warn('[non-fatal]', e) }
+                } catch (e) { console.warn('[non-fatal]', e); alert('Network error: ' + (e as Error).message) }
                 setSavingMetrics(false)
               }} style={{ flex: 1, padding: '10px', borderRadius: 10, border: 'none', background: '#7FB897', color: '#0E1411', fontSize: 13, fontWeight: 700, cursor: savingMetrics ? 'default' : 'pointer', fontFamily: 'inherit', opacity: savingMetrics ? 0.6 : 1 }}>
                 {savingMetrics ? 'Saving…' : 'Save metrics'}

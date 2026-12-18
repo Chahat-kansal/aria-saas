@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { parseLLMJson } from '@/lib/ai-json'
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
+import { computeCostCentsOrNull } from '@/lib/aria/cost'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
@@ -51,7 +52,17 @@ Examples:
 "how am I doing" -> {"deliverable":"scorecard","subject":"none","metric":"none","direction":"top","timeframe_days":7,"title":"Business Performance Scorecard"}
 "what is my average ticket" -> {"deliverable":"single_answer","subject":"revenue","metric":"avg_ticket","direction":"top","timeframe_days":7,"title":"Average Transaction Value"}`
 
-export async function extractDeliverableIntent(message: string): Promise<DeliverableIntent | null> {
+// LIVE-REPAIR-3 D6 — optional accumulator for the real token usage of the calls this file makes,
+// so generateDeliverable() can log it to aria_ai_calls instead of a placeholder.
+export interface DeliverableUsage { input_tokens: number; output_tokens: number }
+
+function addUsage(acc: DeliverableUsage | undefined, usage: { input_tokens?: number | null; output_tokens?: number | null } | undefined) {
+  if (!acc || !usage) return
+  acc.input_tokens += Number(usage.input_tokens) || 0
+  acc.output_tokens += Number(usage.output_tokens) || 0
+}
+
+export async function extractDeliverableIntent(message: string, usage?: DeliverableUsage): Promise<DeliverableIntent | null> {
   try {
     const res = await client.messages.create({
       model: 'claude-haiku-4-5-20251001',
@@ -59,6 +70,7 @@ export async function extractDeliverableIntent(message: string): Promise<Deliver
       system: INTENT_SYSTEM,
       messages: [{ role: 'user', content: message }],
     })
+    addUsage(usage, res.usage)
     const raw = res.content[0].type === 'text' ? res.content[0].text : null
     if (!raw) return null
     const parsed = parseLLMJson<DeliverableIntent>(raw)
@@ -701,9 +713,10 @@ export async function generateDeliverable(
   _industry: string = 'retail',
 ): Promise<DeliverableResult> {
   const start = Date.now()
+  const usage: DeliverableUsage = { input_tokens: 0, output_tokens: 0 }
 
   // Step 1: LLM intent extraction (primary path)
-  const intent = await extractDeliverableIntent(taskPrompt)
+  const intent = await extractDeliverableIntent(taskPrompt, usage)
 
   // Step 2: Resolve kind, subject, metric, direction — LLM wins, regex fallback
   const resolvedKind: DeliverableKind = (intent?.deliverable && VALID_KINDS.includes(intent.deliverable as DeliverableKind))
@@ -737,6 +750,7 @@ export async function generateDeliverable(
       max_tokens: 60,
       messages: [{ role: 'user', content: 'Write a short 4-6 word title for this deliverable. Task: "' + taskPrompt + '". Kind: ' + resolvedKind + '. Return only the title, no quotes.' }],
     })
+    addUsage(usage, titleRes.usage)
     resolvedTitle = titleRes.content[0].type === 'text' ? titleRes.content[0].text.trim() : 'Business Overview'
   }
 
@@ -788,21 +802,25 @@ export async function generateDeliverable(
     throw new Error('Failed to persist deliverable: ' + (error?.message ?? 'no id returned'))
   }
 
-  await supabaseAdmin.from('aria_ai_calls').insert({
+  // LIVE-REPAIR-3 — the ledger row's error is checked (logged; the deliverable is already
+  // persisted, so a failed ledger write must not fail it). Cost is priced from the real tokens by
+  // the canonical logger helper instead of a fixed 1 cent.
+  const { error: ledgerErr } = await supabaseAdmin.from('aria_ai_calls').insert({
     business_id: businessId,
     agent_key: 'deliverable',
     provider: 'anthropic',
     model_id: 'claude-haiku-4-5-20251001',
     model_provider: 'anthropic',
     role: 'analysis',
-    input_tokens: 0,
-    output_tokens: 0,
-    cost_usd_cents: 1,
+    input_tokens: usage.input_tokens,
+    output_tokens: usage.output_tokens,
+    cost_usd_cents: computeCostCentsOrNull('claude-haiku-4-5-20251001', usage.input_tokens, usage.output_tokens),
     latency_ms: Date.now() - start,
     success: true,
     request_summary: 'deliverable/' + resolvedKind + (needsRanked ? '/' + resolvedSubject : ''),
     response_summary: resolvedTitle,
   })
+  if (ledgerErr) console.error('[deliverables] aria_ai_calls insert failed:', ledgerErr.message)
 
   return {
     outputId: (inserted as { id: string }).id,

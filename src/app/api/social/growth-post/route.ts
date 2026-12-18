@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 // M21 — which business, and which connected platform, to draft a growth post for.
 // The handler keeps its own messages.
@@ -27,7 +28,7 @@ const anthropic = new Anthropic()
  * The owner sees it instantly and can approve with one tap — which schedules it for next
  * optimal posting time via the existing publish-scheduled cron.
  */
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
@@ -182,3 +183,5 @@ Respond with JSON only, no markdown:
     message: `Growth post created for ${targetPlatform}. Tap Approve to schedule it for ${scheduled.toLocaleDateString('en-AU', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}.`,
   })
 }
+
+export const POST = withErrorCapture('social/growth-post', _POST)
