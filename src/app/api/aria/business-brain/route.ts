@@ -30,6 +30,7 @@ const BusinessBrainBody = z.object({
   business_id: z.string().nullish(),
   mode: z.string().nullish(),
   refresh: zFlag.nullish(),
+  force_refresh: zFlag.nullish(),
   context: z.unknown(),
 }).passthrough();
 
@@ -143,7 +144,10 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
   const mode = (typeof body.mode === 'string' ? body.mode : 'daily') as AriaBrainMode;
   // AI-COST-2 — explicit owner-initiated refresh bypasses the 60-min TTL cache (business-brain.ts).
   // Never blocks an owner-initiated ask, per the sprint's explicit requirement.
-  const bypassCache = body.refresh === true;
+  // LIVE-REPAIR-2 — the Morning Command Centre's Force refresh button has always sent
+  // `force_refresh`; this line read only `refresh`, so the button never bypassed the cache.
+  // Both names are honoured. Still a real boolean `true` only — never a truthy string.
+  const bypassCache = body.refresh === true || body.force_refresh === true;
 
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
   if (!MODES.has(mode)) return NextResponse.json({ error: 'Invalid mode' }, { status: 400 });
