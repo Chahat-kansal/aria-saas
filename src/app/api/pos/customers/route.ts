@@ -9,6 +9,37 @@ import { encryptCustomerPII } from '@/lib/aria/customer-pii'
 import { toE164AU } from '@/lib/phone'
 import { linkLoyaltyIdentity } from '@/lib/loyalty/link-identity'
 import { logger } from '@/lib/observability/logger'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A2 — PATCH used to spread the whole body into pos_customers, so a request could
+// rewrite id/business_id/created_at, the loyalty invite token, or a loyalty balance directly
+// (balances may only move through the loyalty engine). Writable columns are the live pos_customers
+// columns (information_schema, 18 Dec 2026) minus id, business_id, created_at,
+// loyalty_invite_token, points_balance, stamps_count, loyalty_points and loyalty_balance.
+const CUSTOMER_PATCH_WRITABLE = [
+  'customer_group_id', 'name', 'email', 'phone', 'total_spent', 'visit_count', 'balance', 'notes',
+  'group_id', 'account_balance', 'price_list_id', 'total_spend', 'last_visit', 'group_name',
+  'credit_limit_cents', 'current_balance_cents', 'account_number', 'birthday', 'tags',
+  'last_visit_at', 'marketing_consent', 'updated_at', 'abn', 'tax_exempt', 'tax_exempt_type',
+  'tax_exempt_certificate', 'tax_exempt_expires_at', 'square_customer_id', 'shopify_customer_id',
+  'source', 'lightspeed_customer_id', 'rfm_recency_score', 'rfm_frequency_score',
+  'rfm_monetary_score', 'rfm_score_total', 'segment', 'segment_updated_at', 'days_since_visit',
+  'lifetime_value_cents', 'custom_fields', 'review_request_sent_at', 'loyalty_tier',
+  'total_lifetime_spend', 'referral_code', 'deleted_at', 'rfm_segment', 'churn_risk_score',
+  'churn_risk_updated_at', 'email_enc', 'phone_enc', 'name_enc', 'notes_enc', 'sms_consent',
+  'email_consent', 'consent_captured_at', 'consent_source', 'loyalty_identity_id',
+  'loyalty_invite_sent_at', 'whatsapp_consent', 'whatsapp_opt_in_at', 'merged_into',
+  'leaderboard_opt_out', 'last_digest_at',
+] as const
+const CustomerPatchBody = z.object({
+  name: z.string().nullish(),
+  email: z.string().nullish(),
+  phone: z.string().nullish(),
+  notes: z.string().nullish(),
+  sms_consent: zFlag.nullish(),
+  email_consent: zFlag.nullish(),
+}).passthrough()
 
 async function getBusinessId(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -200,7 +231,12 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, CustomerPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const raw = parsed.data as Record<string, any>;
+  const body: Record<string, any> = {};
+  for (const k of CUSTOMER_PATCH_WRITABLE) if (k in raw) body[k] = raw[k];
+  if (Object.keys(body).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 });
 
   // CONSENT-COLLECTION-1: when an owner toggles a consent channel on the detail view, re-stamp
   // provenance (withdrawal as easy as giving) + keep the legacy marketing_consent flag in sync.

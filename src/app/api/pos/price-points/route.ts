@@ -1,9 +1,27 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
-import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A1 — PATCH used to `.update(body)`, so a request could rewrite id or created_at,
+// or move the price point onto ANOTHER business's product via product_id. Writable columns are the
+// live pos_price_points columns (information_schema, 18 Dec 2026) minus id and created_at; any
+// product_id written (PATCH or POST) must be one of the caller's own products.
+const PRICE_POINT_WRITABLE = [
+  'product_id', 'outlet_id', 'price_set_name', 'quantity', 'price', 'cost', 'margin_percent',
+  'price_set_id', 'price_cents', 'cost_cents', 'margin_pct',
+] as const
+const PricePointBody = z.object({
+  product_id: zId.nullish(),
+  outlet_id: zId.nullish(),
+  price_set_name: z.string().nullish(),
+  quantity: zNumeric.nullish(),
+  price: zNumeric.nullish(),
+  cost: zNumeric.nullish(),
+}).passthrough()
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const { searchParams } = new URL(req.url);
@@ -34,14 +52,17 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   return NextResponse.json({ price_points: data ?? [] });
 }
 
-async function _POST(req: Request) {
-  const supabase = createServerSupabaseClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const body = await req.json();
+async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
+  const parsed = await validateBody(req, PricePointBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data as Record<string, any>;
   const { product_id, outlet_id, price_set_name, quantity, price, cost } = body;
   if (!product_id || !quantity || !price) return NextResponse.json({ error: 'product_id, quantity, price required' }, { status: 400 });
+
+  // LIVE-REPAIR-5 A1 — the product must be the caller's own.
+  const { data: ownProd, error: ownErr } = await supabase.from('pos_products').select('id').eq('id', product_id).eq('business_id', bid).maybeSingle();
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 });
+  if (!ownProd) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const margin_percent = cost && price > 0 ? ((price - cost) / price) * 100 : null;
 
@@ -67,9 +88,21 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   const { data: prod } = await supabase.from('pos_products').select('id').eq('id', pp.product_id).eq('business_id', bid).maybeSingle();
   if (!prod) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, PricePointBody);
+  if ('error' in parsed) return parsed.error;
+  const raw = parsed.data as Record<string, any>;
+  const body: Record<string, any> = {};
+  for (const k of PRICE_POINT_WRITABLE) if (k in raw) body[k] = raw[k];
   if (body.price && body.cost) {
     body.margin_percent = ((body.price - body.cost) / body.price) * 100;
+  }
+  if (Object.keys(body).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 });
+
+  // LIVE-REPAIR-5 A1 — a new product_id must also be one of the caller's own products.
+  if ('product_id' in body && body.product_id !== pp.product_id) {
+    const { data: target, error: tErr } = await supabase.from('pos_products').select('id').eq('id', body.product_id).eq('business_id', bid).maybeSingle();
+    if (tErr) return NextResponse.json({ error: tErr.message }, { status: 500 });
+    if (!target) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   const { error } = await supabase.from('pos_price_points').update(body).eq('id', id);
@@ -94,6 +127,6 @@ async function _DELETE(req: Request, _context: unknown, { supabase, businessId: 
 }
 
 export const GET = withBusinessContext('pos/price-points', _GET)
-export const POST = withErrorCapture('pos/price-points', _POST)
+export const POST = withBusinessContext('pos/price-points', _POST)
 export const PATCH = withBusinessContext('pos/price-points', _PATCH)
 export const DELETE = withBusinessContext('pos/price-points', _DELETE)

@@ -28,6 +28,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', alert.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await supabase.from('pos_expiry_alerts').update({ acknowledged: body.acknowledged }).eq('id', id)
+  const { error } = await supabase.from('pos_expiry_alerts').update({ acknowledged: body.acknowledged }).eq('id', id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

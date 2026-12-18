@@ -2,6 +2,32 @@ import type { PurchaseOrder, PurchaseOrderLine, ReorderSchedule, MarketPriceResu
 
 type SB = ReturnType<typeof import('@/lib/supabase-server').createServerSupabaseClient>
 
+// LIVE-REPAIR-5 A3 — these helpers used to spread a whole request body into the write, so a
+// request could rewrite id, business_id, created_at or (for a line) move it onto another order.
+// Each list is the table's live columns (information_schema, 18 Dec 2026) minus id, business_id,
+// created_at, updated_at (set here) and, for lines, order_id (set by the route from the URL).
+export const PURCHASE_ORDER_WRITABLE = [
+  'supplier_id', 'order_number', 'status', 'subtotal', 'tax_amount', 'total', 'notes',
+  'expected_date', 'created_by', 'source', 'received_at', 'received_by', 'receive_notes',
+] as const
+export const PURCHASE_ORDER_LINE_WRITABLE = [
+  'product_id', 'product_name', 'product_sku', 'supplier_id', 'supplier_name', 'quantity_cases',
+  'quantity_items', 'unit', 'last_purchase_price', 'suggested_price', 'open_market_low',
+  'open_market_high', 'open_market_source', 'confirmed_price', 'line_total', 'notes', 'sort_order',
+  'quantity', 'unit_cost', 'total_cost', 'sku', 'barcode',
+] as const
+export const REORDER_SCHEDULE_WRITABLE = [
+  'enabled', 'day_of_week', 'hour_utc', 'lookback_days', 'min_stock_threshold_days',
+  'notify_email', 'last_run_at', 'last_order_id',
+] as const
+
+export function pickWritable(src: unknown, fields: readonly string[]): Record<string, unknown> {
+  const raw = (src && typeof src === 'object' ? src : {}) as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const k of fields) if (k in raw) out[k] = raw[k]
+  return out
+}
+
 export async function getPurchaseOrders(
   supabase: SB, businessId: string, status?: string
 ): Promise<PurchaseOrder[]> {
@@ -54,7 +80,9 @@ export async function updatePurchaseOrder(
 ): Promise<PurchaseOrder | null> {
   const { data, error } = await supabase
     .from('pos_purchase_orders')
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    // LIVE-REPAIR-5 A3 — pos_purchase_orders has NO updated_at column (live, 18 Dec 2026); writing
+    // it made every update fail with "column not found", so it is no longer sent.
+    .update(pickWritable(patch, PURCHASE_ORDER_WRITABLE))
     .eq('id', id).eq('business_id', businessId)
     .select().single()
   if (error) return null
@@ -74,7 +102,7 @@ export async function addOrderLine(
 ): Promise<PurchaseOrderLine | null> {
   const { data, error } = await supabase
     .from('pos_purchase_order_lines')
-    .insert({ unit: 'case', ...line, order_id: orderId, business_id: businessId })
+    .insert({ unit: 'case', ...pickWritable(line, PURCHASE_ORDER_LINE_WRITABLE), order_id: orderId, business_id: businessId })
     .select().single()
   if (error) {
     console.error('[addOrderLine] insert failed:', error.message)
@@ -88,7 +116,7 @@ export async function updateOrderLine(
 ): Promise<PurchaseOrderLine | null> {
   const { data, error } = await supabase
     .from('pos_purchase_order_lines')
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    .update({ ...pickWritable(patch, PURCHASE_ORDER_LINE_WRITABLE), updated_at: new Date().toISOString() })
     .eq('id', id).eq('business_id', businessId)
     .select().single()
   if (error) return null
@@ -113,7 +141,7 @@ export async function upsertReorderSchedule(
 ): Promise<ReorderSchedule | null> {
   const { data, error } = await supabase
     .from('pos_reorder_schedules')
-    .upsert({ ...schedule, business_id: businessId, updated_at: new Date().toISOString() }, { onConflict: 'business_id' })
+    .upsert({ ...pickWritable(schedule, REORDER_SCHEDULE_WRITABLE), business_id: businessId, updated_at: new Date().toISOString() }, { onConflict: 'business_id' })
     .select().single()
   if (error) return null
   return data as ReorderSchedule

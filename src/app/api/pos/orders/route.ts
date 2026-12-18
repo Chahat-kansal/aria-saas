@@ -2,6 +2,19 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+import { PURCHASE_ORDER_WRITABLE, pickWritable } from '@/lib/orders/queries'
+
+// LIVE-REPAIR-5 A3 — POST spread the whole body into the insert and PATCH used `.update(body)`;
+// both now write only PURCHASE_ORDER_WRITABLE (live columns minus id, business_id, created_at).
+const PurchaseOrderBody = z.object({
+  supplier_id: zId.nullish(),
+  status: z.string().nullish(),
+  source: z.string().nullish(),
+  created_by: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -56,8 +69,11 @@ async function _POST(req: Request) {
     orderNumber = `PO-${year}-${String((count ?? 0) + 1).padStart(4, '0')}`;
   }
 
-  const body = await req.json();
-  const createdBy = body.created_by ?? user.email ?? 'Unknown';
+  const parsed = await validateBody(req, PurchaseOrderBody);
+  if ('error' in parsed) return parsed.error;
+  const body = pickWritable(parsed.data, PURCHASE_ORDER_WRITABLE);
+  delete body.order_number; // set below from generate_po_number
+  const createdBy = (body.created_by as string | null | undefined) ?? user.email ?? 'Unknown';
   const { data: order, error } = await supabase
     .from('pos_purchase_orders')
     .insert({ status: 'draft', source: 'manual', ...body, business_id: bid, order_number: orderNumber, created_by: createdBy })
@@ -80,7 +96,10 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, PurchaseOrderBody);
+  if ('error' in parsed) return parsed.error;
+  const body = pickWritable(parsed.data, PURCHASE_ORDER_WRITABLE);
+  if (Object.keys(body).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 });
   const { error } = await supabase.from('pos_purchase_orders').update(body).eq('id', id).eq('business_id', bid);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });

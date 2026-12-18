@@ -458,7 +458,9 @@ async function _DELETE(req: Request, _context: unknown, { businessId: bid }: Bus
   const parsed = await validateBody(req, ParcelDeleteBody)
   if ('error' in parsed) return parsed.error
   const { id } = parsed.data
-  await supabaseAdmin.from('pos_parcel_tracking').delete().eq('id', id).eq('business_id', bid)
+  if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+  const { error } = await supabaseAdmin.from('pos_parcel_tracking').delete().eq('id', id).eq('business_id', bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

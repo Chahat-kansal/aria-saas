@@ -53,7 +53,7 @@ export default function SuppliersPage() {
   async function sendPO() {
     if (!poModal.sup?.email) { alert('Supplier has no email address'); return; }
     const lines = poProducts.filter(p => parseInt(poQtys[p.id] || '0') > 0).map(p => ({
-      name: p.name, sku: p.sku, qty: parseInt(poQtys[p.id]), cost: p.cost_price,
+      product_id: p.id, name: p.name, sku: p.sku, qty: parseInt(poQtys[p.id]), cost: p.cost_price,
     }));
     if (lines.length === 0) { alert('Enter quantities for at least one product'); return; }
     setPoSending(true);

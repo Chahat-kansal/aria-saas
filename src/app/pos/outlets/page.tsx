@@ -53,19 +53,21 @@ export default function OutletsPage() {
   }
 
   async function toggleOutlet(id: string, is_active: boolean) {
-    await fetch(`/api/pos/outlets/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({is_active:!is_active}) })
+    const res = await fetch(`/api/pos/outlets/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({is_active:!is_active}) })
+    if (!res.ok) { const d = await res.json().catch(() => ({})) as {error?:string}; alert(d.error ?? 'Failed'); return }
     setOutlets(o => o.map(x => x.id===id ? {...x,is_active:!is_active} : x))
   }
 
   async function setDefault(id: string) {
-    await fetch(`/api/pos/outlets/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({is_default:true}) })
+    const res = await fetch(`/api/pos/outlets/${id}`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({is_default:true}) })
+    if (!res.ok) { const d = await res.json().catch(() => ({})) as {error?:string}; alert(d.error ?? 'Failed'); return }
     setOutlets(o => o.map(x => ({...x,is_default:x.id===id})))
   }
 
-  async function deleteOutlet(id: string, name: string) {
-    if (!confirm(`Delete outlet "${name}"? This cannot be undone.`)) return
-    await fetch(`/api/pos/outlets/${id}`, {method:'DELETE'})
-    setOutlets(o => o.filter(x => x.id!==id))
+  // LIVE-REPAIR-5 B6 — /api/pos/outlets/[id] has no DELETE, so this used to remove the outlet from
+  // the list while nothing was deleted. Outlet deletion is parked for a human decision; say so.
+  async function deleteOutlet(_id: string, name: string) {
+    alert(`Deleting outlets is not available yet. To stop using "${name}", deactivate it instead.`)
   }
 
   async function addRegister(outletId: string) {

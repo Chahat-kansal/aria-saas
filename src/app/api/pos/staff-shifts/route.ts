@@ -5,6 +5,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A4 — PATCH (service role) used `.update(body)`, so a request could rewrite id,
+// business_id or created_at. Writable = live staff_shifts columns (18 Dec 2026) minus those three.
+const STAFF_SHIFT_WRITABLE = [
+  'outlet_id', 'staff_id', 'start_time', 'end_time', 'role', 'status', 'notes', 'staff_member_id',
+  'area_id', 'break_minutes', 'cost_cents', 'is_recurring', 'recurrence_rule', 'confirmed_by_staff',
+  'ai_generated', 'updated_at', 'shift_date', 'staff_name',
+] as const
+const StaffShiftPatchBody = z.object({}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -70,7 +81,12 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, StaffShiftPatchBody)
+  if ('error' in parsed) return parsed.error
+  const raw = parsed.data as Record<string, unknown>
+  const body: Record<string, unknown> = {}
+  for (const k of STAFF_SHIFT_WRITABLE) if (k in raw) body[k] = raw[k]
+  if (Object.keys(body).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 })
   const { error } = await supabaseAdmin.from('staff_shifts').update(body).eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

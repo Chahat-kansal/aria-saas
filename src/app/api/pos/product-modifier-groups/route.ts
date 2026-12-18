@@ -31,17 +31,20 @@ async function _GET(req: Request) {
   if (!productId) return NextResponse.json({ error: 'product_id required' }, { status: 400 })
 
   // Get bindings for this product
-  const { data: bindings } = await supabase
+  const { data: bindings, error: bindErr } = await supabase
     .from('pos_product_modifier_groups')
     .select('group_id, override_required, override_min, override_max, display_order')
     .eq('product_id', productId)
     .order('display_order')
+  if (bindErr) return NextResponse.json({ error: bindErr.message }, { status: 500 })
 
   if (!bindings || bindings.length === 0) return NextResponse.json({ groups: [] })
 
   const groupIds = bindings.map(b => b.group_id)
-  const { data: groups } = await supabase.from('pos_modifier_groups').select('*').in('id', groupIds).eq('business_id', bid)
-  const { data: mods } = await supabase.from('pos_modifiers').select('*').in('group_id', groupIds).eq('business_id', bid).eq('is_active', true).order('sort_order')
+  const { data: groups, error: groupsErr } = await supabase.from('pos_modifier_groups').select('*').in('id', groupIds).eq('business_id', bid)
+  if (groupsErr) return NextResponse.json({ error: groupsErr.message }, { status: 500 })
+  const { data: mods, error: modsErr } = await supabase.from('pos_modifiers').select('*').in('group_id', groupIds).eq('business_id', bid).eq('is_active', true).order('sort_order')
+  if (modsErr) return NextResponse.json({ error: modsErr.message }, { status: 500 })
 
   const enriched = (groups ?? []).map(g => {
     const binding = bindings.find(b => b.group_id === g.id)
@@ -73,15 +76,17 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
   // Idempotent replace
-  await supabase.from('pos_product_modifier_groups').delete().eq('product_id', productId)
+  const { error: delErr } = await supabase.from('pos_product_modifier_groups').delete().eq('product_id', productId)
+  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
   if (groupIds.length > 0) {
-    await supabase.from('pos_product_modifier_groups').insert(
+    const { error: insErr } = await supabase.from('pos_product_modifier_groups').insert(
       groupIds.map((gid, idx) => ({
         product_id: productId,
         group_id: gid,
         display_order: idx,
       }))
     )
+    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
   }
 
   return NextResponse.json({ ok: true, bound: groupIds.length })

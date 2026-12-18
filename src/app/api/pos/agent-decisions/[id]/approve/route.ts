@@ -13,11 +13,12 @@ async function _POST(_req: Request, { params }: Params) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   // Verify ownership
-  const { data: decision } = await supabase
+  const { data: decision, error: decisionErr } = await supabase
     .from('agent_decisions')
     .select('id, business_id, agent_type, status')
     .eq('id', id)
-    .single()
+    .maybeSingle()
+  if (decisionErr) return NextResponse.json({ error: decisionErr.message }, { status: 500 })
 
   if (!decision) return NextResponse.json({ error: 'Decision not found' }, { status: 404 })
 
@@ -31,10 +32,12 @@ async function _POST(_req: Request, { params }: Params) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   // Mark reviewed_by before executing
-  await supabase.from('agent_decisions').update({
+  const { error: reviewErr } = await supabase.from('agent_decisions').update({
     reviewed_by: user.id,
     reviewed_at: new Date().toISOString(),
   }).eq('id', id)
+  // LIVE-REPAIR-5 — don't execute a decision whose review could not be recorded.
+  if (reviewErr) return NextResponse.json({ error: reviewErr.message }, { status: 500 })
 
   const result = await executeApprovedDecision(id, supabase)
 

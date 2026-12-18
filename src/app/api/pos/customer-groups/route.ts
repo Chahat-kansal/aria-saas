@@ -4,6 +4,17 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A4 — PATCH used `.update(body)`, so a request could rewrite id, business_id or
+// created_at. Writable = live pos_customer_groups columns (18 Dec 2026) minus those three. The
+// /pos/customer-groups page also sends `description`, which is not a live column, so it is not written.
+const CUSTOMER_GROUP_WRITABLE = ['name', 'discount_percent'] as const
+const CustomerGroupPatchBody = z.object({
+  name: z.string().nullish(),
+  discount_percent: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -59,7 +70,12 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, CustomerGroupPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const raw = parsed.data as Record<string, unknown>;
+  const body: Record<string, unknown> = {};
+  for (const k of CUSTOMER_GROUP_WRITABLE) if (k in raw) body[k] = raw[k];
+  if (Object.keys(body).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 });
   const { error } = await supabase.from('pos_customer_groups').update(body).eq('id', id).eq('business_id', bid);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });

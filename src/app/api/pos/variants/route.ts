@@ -102,6 +102,12 @@ async function _POST(req: Request) {
   const { product_id, name, price, barcode, sku, stock_quantity, sort_order } = parsed.data;
   if (!product_id || !name) return NextResponse.json({ error: 'product_id and name required' }, { status: 400 });
 
+  // LIVE-REPAIR-5 A5 — the product was never checked, so a variant could be attached to another
+  // business's product. It must be the caller's own.
+  const { data: ownProd, error: ownErr } = await supabase.from('pos_products').select('id').eq('id', product_id).eq('business_id', bid).maybeSingle();
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 });
+  if (!ownProd) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+
   const { data, error } = await supabase
     .from('pos_product_variants')
     .insert({

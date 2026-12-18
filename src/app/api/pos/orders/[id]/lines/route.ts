@@ -2,7 +2,18 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { addOrderLine } from '@/lib/orders/queries'
+import { addOrderLine, pickWritable, PURCHASE_ORDER_LINE_WRITABLE } from '@/lib/orders/queries'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A3 — a line body: addOrderLine / the bulk PATCH write only PURCHASE_ORDER_LINE_WRITABLE.
+const LineBody = z.object({
+  product_id: zId.nullish(),
+  product_name: z.string().nullish(),
+}).passthrough()
+const LinesPatchBody = z.object({
+  lines: z.array(z.object({ id: zId.nullish() }).passthrough()).nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -40,7 +51,9 @@ async function _POST(req: NextRequest, { params }: Params) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'no_business' }, { status: 404 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, LineBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as Record<string, any> // the helper allow-lists the columns
   const line = await addOrderLine(supabase, id, bid, body)
   if (!line) return NextResponse.json({ error: 'insert_failed' }, { status: 500 })
   return NextResponse.json({ line })
@@ -66,11 +79,13 @@ async function _PATCH(req: NextRequest, { params }: Params) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'no_business' }, { status: 404 })
 
-  const { lines } = await req.json()
+  const parsed = await validateBody(req, LinesPatchBody)
+  if ('error' in parsed) return parsed.error
+  const { lines } = parsed.data
   const results = await Promise.all(
     (lines ?? []).map((line: any) =>
       supabase.from('pos_purchase_order_lines')
-        .update({ ...line, updated_at: new Date().toISOString() })
+        .update({ ...pickWritable(line, PURCHASE_ORDER_LINE_WRITABLE), updated_at: new Date().toISOString() })
         .eq('id', line.id).eq('business_id', bid).eq('order_id', id)
         .select().single()
     )

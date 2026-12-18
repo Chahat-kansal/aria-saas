@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — which sale to email, and to whom. The handler keeps its own 'required' message.
 const EmailReceiptBody = z.object({
@@ -22,7 +23,11 @@ async function _POST(req: Request) {
 
     const parsed = await validateBody(req, EmailReceiptBody)
     if ('error' in parsed) return parsed.error
-    const { sale_id, email, business_id } = parsed.data
+    const { sale_id, email } = parsed.data
+    // LIVE-REPAIR-5 B1 — the POS terminal posts {sale_id, email} only. When business_id is absent,
+    // resolve it from the signed-in session (canonical getBid); the ownership check and the
+    // sale.business_id match below still apply, so a sale from another business stays 404/403.
+    const business_id = parsed.data.business_id || (await getBid(supabase, user.id))
     if (!sale_id || !email || !business_id) return NextResponse.json({ error: 'sale_id, email, business_id required' }, { status: 400 })
 
     const { data: biz } = await supabase.from('businesses')

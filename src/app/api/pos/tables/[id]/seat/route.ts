@@ -28,6 +28,13 @@ async function _POST(req: Request, { params }: Params) {
   if ('error' in parsed) return parsed.error
   const { cover_count, sale_id } = parsed.data
 
+  // LIVE-REPAIR-5 — the sale linked to the table must belong to this business.
+  if (sale_id) {
+    const { data: sale, error: saleErr } = await supabase.from('pos_sales').select('id').eq('id', sale_id).eq('business_id', bid).maybeSingle()
+    if (saleErr) return NextResponse.json({ error: saleErr.message }, { status: 500 })
+    if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+  }
+
   const { data: table, error } = await supabase
     .from('pos_tables')
     .update({
@@ -37,6 +44,7 @@ async function _POST(req: Request, { params }: Params) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
+    .eq('business_id', bid)
     .select().single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

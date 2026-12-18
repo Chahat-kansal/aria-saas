@@ -28,14 +28,16 @@ const AdCampaignPatchBody = z.object({
 const VALID_STATUSES = new Set(['pending', 'active', 'paused', 'ended'])
 
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { data } = await supabaseAdmin.from('ad_campaigns')
+  const { data, error } = await supabaseAdmin.from('ad_campaigns')
     .select('*').eq('business_id', bid).order('created_at', { ascending: false })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   // impressions in last 30d per campaign
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString()
-  const { data: imps } = await supabaseAdmin.from('ad_impressions')
+  const { data: imps, error: impErr } = await supabaseAdmin.from('ad_impressions')
     .select('campaign_id, shown_at')
     .eq('business_id', bid).gte('shown_at', thirtyDaysAgo).limit(20000)
+  if (impErr) return NextResponse.json({ error: impErr.message }, { status: 500 })
   const impCounts: Record<string, number> = {}
   for (const i of (imps ?? []) as Array<{ campaign_id: string | null }>) {
     if (!i.campaign_id) continue
@@ -103,7 +105,8 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
     return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
   }
 
-  await supabaseAdmin.from('ad_campaigns').update(patch).eq('id', body.id).eq('business_id', bid)
+  const { error } = await supabaseAdmin.from('ad_campaigns').update(patch).eq('id', body.id).eq('business_id', bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 
@@ -111,7 +114,8 @@ async function _DELETE(req: Request, _context: unknown, { businessId: bid }: Bus
   const { searchParams } = new URL(req.url)
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  await supabaseAdmin.from('ad_campaigns').delete().eq('id', id).eq('business_id', bid)
+  const { error } = await supabaseAdmin.from('ad_campaigns').delete().eq('id', id).eq('business_id', bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

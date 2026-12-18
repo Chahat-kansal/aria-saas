@@ -792,7 +792,8 @@ export default function MenuBuilderClient({ businessId, slug: _slug, businessNam
     const res = await fetch('/api/pos/menu-config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, is_default: true }),
+      // LIVE-REPAIR-5 B2 — PUT matches on (business_id, menu_key); without it the route 400s.
+      body: JSON.stringify({ id, menu_key: configs.find(c => c.id === id)?.menu_key, is_default: true }),
     })
     const data = await res.json() as { configs?: MenuCfg[] }
     if (data.configs) {

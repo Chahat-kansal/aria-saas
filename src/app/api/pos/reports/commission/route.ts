@@ -105,11 +105,14 @@ async function _PATCH(req: Request) {
   const { pos_user_name, status = 'paid' } = body;
   if (!pos_user_name) return NextResponse.json({ error: 'pos_user_name required' }, { status: 400 });
 
-  await supabase.from('pos_commission_rules')
+  // LIVE-REPAIR-5 B9 — pos_user_name / status / paid_at live on pos_commissions (the per-sale
+  // commission rows), not pos_commission_rules, which has none of them — every call failed silently.
+  const { error: payErr } = await supabase.from('pos_commissions')
     .update({ status, paid_at: status === 'paid' ? new Date().toISOString() : null })
     .eq('business_id', bid)
     .eq('pos_user_name', pos_user_name)
     .eq('status', 'pending');
+  if (payErr) return NextResponse.json({ error: payErr.message }, { status: 500 });
 
   return NextResponse.json({ ok: true });
 }

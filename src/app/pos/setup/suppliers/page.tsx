@@ -5,6 +5,7 @@ import { GlassPanel } from '@/components/ui/GlassPanel'
 import { AriaMark } from '@/components/ui/AriaMark'
 import { supabase } from '@/lib/supabase'
 import { applyForPartnership } from './partnership-apply'
+import { toIntegration, type IntegrationRow } from './integration-row'
 
 interface Integration {
   id: string
@@ -42,7 +43,7 @@ export default function SuppliersPage() {
 
   useEffect(() => {
     fetch('/api/pos/suppliers/integrations').then(r => r.json()).then(d => {
-      setIntegrations(d.integrations ?? [])
+      setIntegrations(((d.integrations ?? []) as IntegrationRow[]).map(toIntegration))
       setLoading(false)
     }).catch(() => setLoading(false))
   }, [])
@@ -69,10 +70,10 @@ export default function SuppliersPage() {
         body: JSON.stringify({ supplier_key: modal.key, ...form }),
       })
       if (res.ok) {
-        const d = await res.json() as { integration?: Integration }
+        const d = await res.json() as { integration?: IntegrationRow }
         setIntegrations(prev => {
           const filtered = prev.filter(i => i.supplier_key !== modal.key)
-          return d.integration ? [...filtered, d.integration] : filtered
+          return d.integration ? [...filtered, toIntegration(d.integration)] : filtered
         })
         setModal(null)
         showToast('Supplier connected ✓')

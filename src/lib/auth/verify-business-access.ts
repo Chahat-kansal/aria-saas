@@ -5,7 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
  * Authorization gate for /api/pos/* routes that accept a client-supplied
  * business_id. Confirms the authenticated user is a member of that business via
  * the live membership tables:
- *   - user_active_business (user_id ↔ business_id)
+ *   - businesses          (owner: user_id ↔ id)
  *   - pos_users           (user_id | auth_user_id ↔ business_id)
  *
  * Mirrors the verifyCronAuth approach (SEC-1): returns a Response to short-circuit
@@ -27,15 +27,17 @@ export async function verifyBusinessAccess(
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
-  // Primary membership: user_active_business
-  const { data: uab, error: uabErr } = await supabaseAdmin
-    .from('user_active_business')
-    .select('business_id')
+  // Primary: the user OWNS the business. (LIVE-REPAIR-5 — this used to accept a user_active_business
+  // row as membership, but that row is written from the browser and its RLS only checks user_id, so
+  // anyone could point it at any business and pass this gate.)
+  const { data: owned, error: ownErr } = await supabaseAdmin
+    .from('businesses')
+    .select('id')
+    .eq('id', businessId)
     .eq('user_id', userId)
-    .eq('business_id', businessId)
     .maybeSingle()
-  if (uabErr) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  if (uab) return null
+  if (ownErr) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (owned) return null
 
   // Secondary membership: pos_users (auth linkage is user_id or auth_user_id)
   const { data: pu, error: puErr } = await supabaseAdmin

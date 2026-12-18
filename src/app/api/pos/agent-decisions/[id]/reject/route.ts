@@ -19,11 +19,12 @@ async function _POST(req: Request, { params }: Params) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   // Verify ownership
-  const { data: decision } = await supabase
+  const { data: decision, error: decisionErr } = await supabase
     .from('agent_decisions')
     .select('id, business_id')
     .eq('id', id)
-    .single()
+    .maybeSingle()
+  if (decisionErr) return NextResponse.json({ error: decisionErr.message }, { status: 500 })
 
   if (!decision) return NextResponse.json({ error: 'Decision not found' }, { status: 404 })
 
@@ -43,12 +44,13 @@ async function _POST(req: Request, { params }: Params) {
     reason = body?.reason ?? undefined
   } /* reason is optional */
 
-  await supabase.from('agent_decisions').update({
+  const { error: updateErr } = await supabase.from('agent_decisions').update({
     status: 'rejected',
     reviewed_by: user.id,
     reviewed_at: new Date().toISOString(),
     outcome: reason ? { reason } : null,
   }).eq('id', id)
+  if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
 
   return NextResponse.json({ ok: true })
 }

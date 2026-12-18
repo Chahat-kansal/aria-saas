@@ -23,7 +23,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { su
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }, { supabase, businessId: bid }: BusinessContext) {
-  await supabase.from('pos_registers').delete().eq('id', params.id).eq('business_id', bid)
+  const { error } = await supabase.from('pos_registers').delete().eq('id', params.id).eq('business_id', bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

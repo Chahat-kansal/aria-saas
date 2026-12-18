@@ -281,7 +281,14 @@ export default function TransfersPage() {
                           <button onClick={() => {
                             const reason = prompt('Variance reason (leave blank if none):\ndamaged_in_transit · miscounted · lost · theft · overshipped · other')
                             if (reason === null) return // cancelled
-                            transition(t.id, 'reconciled', reason ? { item_updates: [{ variance_reason: reason }] } : {})
+                            if (!reason) { transition(t.id, 'reconciled', {}); return }
+                            // LIVE-REPAIR-5 B12 — item_updates are matched by line id; without one the route ran
+                            // .eq('id', undefined) and the reason was never stored. Apply it to this transfer's lines.
+                            void fetch(`/api/pos/transfers?id=${encodeURIComponent(t.id)}`).then(r => r.json()).then((d: { items?: Array<{ id: string }>; error?: string }) => {
+                              const lines = d.items ?? []
+                              if (!lines.length) { alert(d.error ?? 'Could not load this transfer’s lines — reason not saved'); return }
+                              transition(t.id, 'reconciled', { item_updates: lines.map(l => ({ id: l.id, variance_reason: reason })) })
+                            }).catch(() => alert('Could not load this transfer’s lines — reason not saved'))
                           }}
                             className="text-[10px] px-2 py-1 rounded-lg bg-green-50 text-green-800 border border-green-200 hover:bg-green-100 transition-colors">
                             Reconcile

@@ -23,6 +23,11 @@ const ReceiptTemplatePatchBody = z.object({
   type: z.string().nullish(),
   for_type: z.string().nullish(),
   name: zNumeric.nullish(),
+  // LIVE-REPAIR-5 B11 — the receipt designer saves these (live columns on pos_receipt_templates).
+  canvas_width: zNumeric.nullish(),
+  canvas_height: zNumeric.nullish(),
+  background_color: z.string().nullish(),
+  components: z.unknown(),
 }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -70,6 +75,10 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (body.type             !== undefined) update.type             = body.type
   if (body.for_type         !== undefined) update.for_type         = body.for_type
   if (body.name             !== undefined) update.template_name    = String(body.name)
+  if (body.canvas_width  != null && Number.isFinite(Number(body.canvas_width)))  update.canvas_width  = Math.round(Number(body.canvas_width))
+  if (body.canvas_height != null && Number.isFinite(Number(body.canvas_height))) update.canvas_height = Math.round(Number(body.canvas_height))
+  if (body.background_color !== undefined) update.background_color = body.background_color
+  if (body.components       !== undefined) update.components       = body.components
   if (Object.keys(update).length === 0) return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 })
   const { data, error } = await supabase.from('pos_receipt_templates').update(update).eq('id', params.id).eq('business_id', bid).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

@@ -61,7 +61,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
   }).eq('id', id).eq('business_id', bid)
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
 
-  await supabase.from('pos_sale_edits').insert({
+  const { error: editLogErr } = await supabase.from('pos_sale_edits').insert({
     sale_id: id,
     business_id: bid,
     edited_by: userId,
@@ -71,6 +71,8 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
     new_value: String(new_value ?? ''),
     reason: String(reason).slice(0, 500),
   })
+  // LIVE-REPAIR-5 — the edit has happened; a failed audit row is logged, not a 500.
+  if (editLogErr) console.error('[pos/sales-history edit] pos_sale_edits insert failed:', editLogErr.message)
 
   return NextResponse.json({ ok: true })
 }
@@ -89,15 +91,18 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
   const reason = String(body.reason ?? '').slice(0, 500)
   if (!reason) return NextResponse.json({ error: 'Void reason required' }, { status: 400 })
 
-  const { data: sale } = await supabase.from('pos_sales').select('id, business_id, status, total_amount').eq('id', id).eq('business_id', bid).maybeSingle()
+  const { data: sale, error: saleErr } = await supabase.from('pos_sales').select('id, business_id, status, total_amount, outlet_id').eq('id', id).eq('business_id', bid).maybeSingle()
+  if (saleErr) return NextResponse.json({ error: saleErr.message }, { status: 500 })
   if (!sale) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (sale.status === 'voided') return NextResponse.json({ error: 'Already voided' }, { status: 400 })
 
-  await supabase.from('pos_sales').update({
+  const { error: voidErr } = await supabase.from('pos_sales').update({
     status: 'voided',
     last_edited_at: new Date().toISOString(),
     last_edited_by: userId,
   }).eq('id', id).eq('business_id', bid)
+  // LIVE-REPAIR-5 — fail closed: if the sale was not voided, reverse nothing (no loyalty, no stock).
+  if (voidErr) return NextResponse.json({ error: voidErr.message }, { status: 500 })
 
   // LOYALTY-FINISH — reverse any loyalty points earned on this sale. Never
   // blocks the void itself; a reversal failure is logged, not fatal.
@@ -130,7 +135,7 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
     }
   } catch (e) { console.error('[pos/sales-history void] stock reversal failed:', (e as Error).message) }
 
-  await supabase.from('pos_sale_edits').insert({
+  const { error: voidLogErr } = await supabase.from('pos_sale_edits').insert({
     sale_id: id,
     business_id: bid,
     edited_by: userId,
@@ -140,6 +145,8 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
     new_value: 'voided',
     reason,
   })
+  // The void has happened; a failed audit row is logged, not a 500.
+  if (voidLogErr) console.error('[pos/sales-history void] pos_sale_edits insert failed:', voidLogErr.message)
 
   try {
     const { ariaObserve } = await import('@/lib/aria/brain')

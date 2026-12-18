@@ -17,6 +17,12 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const { group_id } = parsed.data
   if (!group_id) return NextResponse.json({ error: 'group_id required' }, { status: 400 })
 
+  // LIVE-REPAIR-5 A5 — group_id was never checked against the caller's business, so any group's
+  // IOUs could be read, cancelled and rewritten. The group must now be the caller's own.
+  const { data: group, error: groupErr } = await supabase.from('split_groups').select('id').eq('id', group_id).eq('business_id', bid).maybeSingle()
+  if (groupErr) return NextResponse.json({ error: groupErr.message }, { status: 500 })
+  if (!group) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
   // Fetch all pending IOUs for group
   const { data: ious } = await supabase.from('split_ious').select('id, from_member_id, to_member_id, from_name, to_name, amount').eq('group_id', group_id).eq('status', 'pending')
   if (!ious?.length) return NextResponse.json({ before_count: 0, after_count: 0, simplified: [] })
@@ -38,11 +44,12 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   if (simplified.length < ious.length) {
     // Cancel all pending IOUs
-    await supabase.from('split_ious').update({ status: 'cancelled' }).eq('group_id', group_id).eq('status', 'pending')
+    const { error: cancelErr } = await supabase.from('split_ious').update({ status: 'cancelled' }).eq('group_id', group_id).eq('business_id', bid).eq('status', 'pending')
+    if (cancelErr) return NextResponse.json({ error: cancelErr.message }, { status: 500 })
 
     // Create simplified IOUs
     if (simplified.length > 0) {
-      await supabase.from('split_ious').insert(
+      const { error: insertErr } = await supabase.from('split_ious').insert(
         simplified.map(s => ({
           business_id: bid,
           group_id,
@@ -56,6 +63,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
           created_at: new Date().toISOString(),
         }))
       )
+      if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 500 })
     }
   }
 

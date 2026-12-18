@@ -141,8 +141,12 @@ export default function CommissionReportPage() {
             <div style={{ display: 'flex', gap: 8, marginTop: 20, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowAddRule(false)} style={{ ...pBtn(false), padding: '8px 18px' }}>Cancel</button>
               <button onClick={() => {
+                // LIVE-REPAIR-5 B8 — surface the route's error instead of closing as if it saved.
                 fetch('/api/pos/commission-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newRule) })
-                  .then(() => { setShowAddRule(false); load(); }).catch(() => setShowAddRule(false));
+                  .then(async r => {
+                    if (!r.ok) { const d = await r.json().catch(() => ({})) as { error?: string }; alert('Rule not saved: ' + (d.error ?? `HTTP ${r.status}`)); return; }
+                    setShowAddRule(false); load();
+                  }).catch(() => alert('Rule not saved: network error'));
               }} style={{ ...pBtn(true), padding: '8px 18px', background: 'var(--violet)', color: '#fff', borderColor: 'var(--violet)' }}>Save Rule</button>
             </div>
           </div>

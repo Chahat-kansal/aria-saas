@@ -52,13 +52,16 @@ async function _PATCH(req: Request, _context: unknown, { supabase, userId, busin
     return NextResponse.json({ error: 'product_id, outlet_id, adjustment required' }, { status: 400 })
   }
 
-  const { data: current } = await supabase
+  const { data: current, error: readErr } = await supabase
     .from('pos_outlet_inventory')
     .select('items_on_hand')
     .eq('business_id', bid)
     .eq('product_id', product_id)
     .eq('outlet_id', outlet_id)
     .maybeSingle()
+  // LIVE-REPAIR-5 C1 — a failed read must not be treated as "0 on hand": that would overwrite the
+  // real count with the bare adjustment.
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
 
   const newQty = (current?.items_on_hand ?? 0) + adjustment
 
@@ -74,15 +77,18 @@ async function _PATCH(req: Request, _context: unknown, { supabase, userId, busin
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // Log the adjustment (table may not exist yet — ignore errors)
+  // Log the adjustment. LIVE-REPAIR-5 C1 — the insert RETURNS its error (the try never saw it);
+  // check it. The stock has already moved, so a failed audit row is logged, not a 500 (a 500 here
+  // would invite a retry that applies the adjustment twice) — same as pos/stock/adjust.
   try {
-    await supabase.from('pos_stock_adjustments').insert({
+    const { error: adjErr } = await supabase.from('pos_stock_adjustments').insert({
       business_id: bid, product_id, outlet_id,
       adjustment_qty: adjustment,
       reason: reason ?? null,
       adjusted_by: userId,
       created_at: new Date().toISOString(),
     })
+    if (adjErr) console.error('[pos/inventory] adjustment audit insert failed:', adjErr.message)
   } catch (e) { console.error('[non-fatal]', e) }
 
   return NextResponse.json({ ok: true, data })

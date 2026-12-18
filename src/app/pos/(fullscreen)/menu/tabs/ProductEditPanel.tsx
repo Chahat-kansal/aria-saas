@@ -476,7 +476,9 @@ export default function ProductEditPanel({ product, categories, outlets, busines
       const res = await fetch('/api/pos/products/generate-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: businessId, product_name: form.name, prompt: aiPrompt }),
+        // LIVE-REPAIR-5 B3 — same shape ProductForm.tsx sends; the route reads name/businessId and
+        // 400'd on business_id/product_name. No confirmedPaid: a paid generation still 402s here.
+        body: JSON.stringify({ productId: product?.id || undefined, name: form.name || 'Product', description: aiPrompt || undefined, businessId: businessId || undefined }),
       })
       if (!res.ok) throw new Error('Generation failed')
       const data = await res.json()

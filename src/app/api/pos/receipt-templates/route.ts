@@ -23,6 +23,10 @@ const ReceiptTemplateBody = z.object({
   is_default: z.unknown(),
   elements: z.unknown(),
   outlet_id: z.unknown(),
+  canvas_width: z.unknown(),
+  canvas_height: z.unknown(),
+  background_color: z.unknown(),
+  components: z.unknown(),
 }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -76,6 +80,11 @@ async function _POST(req: Request) {
     elements: body.elements ?? [],
   }
   if (body.outlet_id) payload.outlet_id = body.outlet_id
+  // LIVE-REPAIR-5 B11 — designer fields, stored when sent (otherwise the column defaults apply).
+  if (body.canvas_width  != null && Number.isFinite(Number(body.canvas_width)))  payload.canvas_width  = Math.round(Number(body.canvas_width))
+  if (body.canvas_height != null && Number.isFinite(Number(body.canvas_height))) payload.canvas_height = Math.round(Number(body.canvas_height))
+  if (typeof body.background_color === 'string') payload.background_color = body.background_color
+  if (body.components !== undefined) payload.components = body.components
   const { data, error } = await supabase.from('pos_receipt_templates').insert(payload).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ template: data }, { status: 201 })

@@ -3,6 +3,23 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A6 — PATCH stored the whole request body as businesses.enterprise_policies and
+// never read the update error. Only the keys the in-repo caller (/pos/settings/enterprise) sends
+// are stored now.
+const ENTERPRISE_POLICY_KEYS = [
+  'max_discount_pct', 'void_requires_manager', 'max_refund_no_approval', 'min_sale_amount',
+  'require_customer_for_sale',
+] as const
+const EnterprisePoliciesBody = z.object({
+  max_discount_pct: zNumeric.nullish(),
+  void_requires_manager: zFlag.nullish(),
+  max_refund_no_approval: zNumeric.nullish(),
+  min_sale_amount: zNumeric.nullish(),
+  require_customer_for_sale: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -22,8 +39,13 @@ async function _GET(_req: Request) {
 }
 
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const policies = await req.json()
-  await supabase.from('businesses').update({ enterprise_policies: policies }).eq('id', bid)
+  const parsed = await validateBody(req, EnterprisePoliciesBody)
+  if ('error' in parsed) return parsed.error
+  const raw = parsed.data as Record<string, unknown>
+  const policies: Record<string, unknown> = {}
+  for (const k of ENTERPRISE_POLICY_KEYS) if (k in raw) policies[k] = raw[k]
+  const { error } = await supabase.from('businesses').update({ enterprise_policies: policies }).eq('id', bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

@@ -70,9 +70,15 @@ export default function InventoryPage() {
   async function submitAdjust() {
     if (!adjustForm.product_id || !adjustForm.qty) return
     setAdjustMsg('')
+    // LIVE-REPAIR-5 B4 — /api/pos/inventory has no POST (405); the adjustment handler is PATCH and
+    // needs an outlet. Use the business's default outlet (else the first active one).
+    const o = await fetch('/api/pos/outlets').then(r => r.json()).catch(() => null) as { outlets?: Array<{ id: string; is_default?: boolean | null; is_active?: boolean | null }> } | null
+    const outlets = o?.outlets ?? []
+    const outlet = outlets.find(x => x.is_default) ?? outlets.find(x => x.is_active !== false) ?? outlets[0]
+    if (!outlet) { setAdjustMsg('Error: no outlet found — add an outlet first'); return }
     const res = await fetch('/api/pos/inventory', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ product_id: adjustForm.product_id, quantity_change: Number(adjustForm.qty), reason: adjustForm.reason }),
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product_id: adjustForm.product_id, outlet_id: outlet.id, adjustment: Number(adjustForm.qty), reason: adjustForm.reason }),
     }).then(r => r.json()).catch(() => ({ error: 'Network error' }))
     if (res.error) setAdjustMsg('Error: ' + res.error)
     else { setAdjustMsg('✓ Adjusted'); load(); setAdjustForm({ product_id: '', qty: 0, reason: 'counted' }) }

@@ -2,6 +2,18 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A4 — PATCH deleted three keys from the body and wrote the rest. Writable is now an
+// allow-list: live pos_tables columns (18 Dec 2026) minus id, business_id, created_at and
+// updated_at (set below).
+const TABLE_WRITABLE = [
+  'table_number', 'name', 'zone', 'capacity', 'status', 'current_sale_id', 'occupied_since', 'notes',
+  'pos_x', 'pos_y', 'shape', 'section', 'seats', 'seated_at', 'is_guest_selectable', 'seating_area',
+  'display_name', 'rotation', 'width', 'height', 'archived_at', 'element_type',
+] as const
+const TablePatchBody = z.object({}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -21,10 +33,11 @@ async function _PATCH(req: Request, { params }: Params) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const body = await req.json();
-  delete (body as any).id;
-  delete (body as any).business_id;
-  delete (body as any).created_at;
+  const parsed = await validateBody(req, TablePatchBody);
+  if ('error' in parsed) return parsed.error;
+  const raw = parsed.data as Record<string, unknown>;
+  const body: Record<string, unknown> = {};
+  for (const k of TABLE_WRITABLE) if (k in raw) body[k] = raw[k];
   body.updated_at = new Date().toISOString()
 
   const { data, error } = await supabase

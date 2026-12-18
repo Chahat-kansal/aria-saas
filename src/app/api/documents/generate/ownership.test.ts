@@ -39,7 +39,12 @@ let owner = 'someone-else'
 beforeEach(() => {
   calls.length = 0
   resolve = (c) => {
-    if (c.table === 'businesses') return { data: { name: 'Other Co', abn: '1', industry: 'cafe', city: 'x', user_id: owner }, error: null }
+    if (c.table === 'businesses') {
+      // An ownership query (filtered by user_id) only matches the real owner — like the database.
+      const byUser = eqVal(c, 'user_id')
+      if (byUser !== undefined && byUser !== owner) return { data: null, error: null }
+      return { data: { name: 'Other Co', abn: '1', industry: 'cafe', city: 'x', user_id: owner }, error: null }
+    }
     if (c.table === 'document_templates') return { data: { html_template: '<html>T</html>' }, error: null }
     return { data: null, error: null } // user_active_business / pos_users: no membership
   }

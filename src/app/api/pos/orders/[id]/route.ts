@@ -3,6 +3,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getPurchaseOrder, updatePurchaseOrder, deletePurchaseOrder } from '@/lib/orders/queries'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// LIVE-REPAIR-5 A3 — updatePurchaseOrder now writes only its allow-listed columns.
+const OrderPatchBody = z.object({
+  status: z.string().nullish(),
+  received_at: z.string().nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -34,7 +42,9 @@ async function _PATCH(req: NextRequest, { params }: Params) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'no_business' }, { status: 404 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, OrderPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as Record<string, any> // the helper allow-lists the columns
   const order = await updatePurchaseOrder(supabase, id, bid, body)
   if (!order) return NextResponse.json({ error: 'update_failed' }, { status: 500 })
   return NextResponse.json({ order })

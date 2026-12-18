@@ -31,10 +31,11 @@ async function _GET(_req: Request) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ changes: [] })
-  const { data } = await supabase.from('pos_scheduled_cost_changes')
+  const { data, error: readErr } = await supabase.from('pos_scheduled_cost_changes')
     .select('*, pos_products(name, cost_price)')
     .eq('business_id', bid).eq('applied', false)
     .order('effective_date', { ascending: true })
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
   return NextResponse.json({ changes: data ?? [] })
 }
 
@@ -55,8 +56,11 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   const parsed = await validateBody(req, CostChangeDeleteBody)
   if ('error' in parsed) return parsed.error
+  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { id } = parsed.data
-  await supabase.from('pos_scheduled_cost_changes').delete().eq('id', id).eq('business_id', bid ?? '')
+  if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+  const { error: e } = await supabase.from('pos_scheduled_cost_changes').delete().eq('id', id).eq('business_id', bid)
+  if (e) return NextResponse.json({ error: e.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

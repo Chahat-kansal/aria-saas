@@ -12,6 +12,8 @@ const MobileSessionPostBody = z.object({
   business_id: z.string().nullish(),
   session_type: z.string().nullish(),
   notes: z.string().nullish(),
+  // LIVE-REPAIR-5 B5 — inventory-scan's order mode sends its scanned lines here; stored as PATCH does.
+  scanned_items: z.unknown(),
 }).passthrough()
 
 // M21 — progress on a mobile inventory session. scanned_items is stored whole, so it stays open.
@@ -66,7 +68,7 @@ async function _POST(req: Request) {
 
   const parsed = await validateBody(req, MobileSessionPostBody)
   if ('error' in parsed) return parsed.error
-  const { business_id, session_type, notes } = parsed.data;
+  const { business_id, session_type, notes, scanned_items } = parsed.data;
   let bid: string | null = null
   if (business_id) {
     // SECURITY: ownership verified
@@ -82,7 +84,7 @@ async function _POST(req: Request) {
     business_id: bid,
     session_type: session_type || 'count',
     status: 'active',
-    scanned_items: [],
+    scanned_items: Array.isArray(scanned_items) ? scanned_items : [],
     notes: notes || null,
   }).select().single();
 

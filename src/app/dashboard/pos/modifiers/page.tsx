@@ -33,7 +33,8 @@ export default function ModifierManagerPage() {
     setLoading(true)
     const res = await fetch(`/api/pos/modifier-groups?business_id=${businessId}`)
     const d = await res.json()
-    if (d.ok) setGroups(d.data ?? [])
+    // LIVE-REPAIR-5 B10 — GET /api/pos/modifier-groups returns { groups }, never { ok, data }.
+    if (Array.isArray(d.groups)) setGroups(d.groups)
     setLoading(false)
   }
 
