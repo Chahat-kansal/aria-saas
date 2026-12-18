@@ -4,6 +4,7 @@ import { matchInvoiceToDock, type CountEvidence, type DockLine } from './invoice
 import { assessPriceCreep, type CreepResult } from './invoice-price-creep'
 import { loadPriceHistory } from './invoice-dock-load'
 import { buildInvoiceDockCard, INVOICE_DOCK_KIND, type DockContext, type SupplierBill } from './invoice-dock-card'
+import { buildPaymentChangeCard, detectPaymentDetailChange, PAYMENT_CHANGE_KIND, type PaymentChange, type PaymentDetails } from './supplier-payment-details'
 
 // MB2 INVOICE-VS-DOCK — the runner. Reads the dock for one supplier bill, runs the three-way match
 // (P1) and price creep (P2), and PROPOSES one owner card (P3) through the canonical decision path.
@@ -119,4 +120,41 @@ export async function reviewSupplierBill(sb: SupabaseClient, businessId: string,
     agent_type: 'invoice_dock',
   })
   return { proposed: decisionId != null, decisionId }
+}
+
+/**
+ * MB2 P4 — flag a change of supplier bank details as an URGENT owner card. FLAG ONLY: no payment,
+ * export or bill is held or edited (holding is founder decision D4 — parked). `lastSeen` is supplied
+ * by the caller because no table stores a supplier's payment details yet (parked: DDL).
+ */
+export async function reviewSupplierPaymentDetails(
+  sb: SupabaseClient,
+  businessId: string,
+  bill: Pick<SupplierBill, 'billKey' | 'supplierId' | 'supplierName' | 'invoiceNumber'>,
+  current: PaymentDetails | null,
+  lastSeen: PaymentDetails | null,
+): Promise<ReviewResult & { status: PaymentChange['status'] }> {
+  const change = detectPaymentDetailChange(current, lastSeen)
+  const card = buildPaymentChangeCard(bill, change)
+  if (!card) return { proposed: false, decisionId: null, skipped: 'nothing_to_raise', status: change.status }
+
+  const { data: existing, error: exErr } = await sb.from('aria_autopilot_actions').select('id')
+    .eq('business_id', businessId).eq('kind', PAYMENT_CHANGE_KIND).eq('status', 'pending')
+    .eq('action_data->>bill_key', bill.billKey).limit(1)
+  if (exErr) throw new Error('[invoice-dock] dedupe read failed: ' + exErr.message)
+  if (existing && existing.length > 0) return { proposed: false, decisionId: null, skipped: 'already_pending', status: change.status }
+
+  const decisionId = await createDecision({
+    business_id: businessId,
+    domain: 'money',
+    kind: PAYMENT_CHANGE_KIND,
+    title: card.title,
+    subtitle: card.subtitle,
+    payload: card.payload as unknown as Record<string, unknown>,
+    aria_reason: card.aria_reason,
+    priority: card.priority,
+    category: 'supplier',
+    agent_type: 'invoice_dock',
+  })
+  return { proposed: decisionId != null, decisionId, status: change.status }
 }

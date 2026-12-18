@@ -4,7 +4,12 @@
 
 ## Summary (top screen)
 
-_Written incrementally; final summary at the end of the run._
+**4 of 4 phases done, 0 parked as phases** (2 items parked inside P2/P4). 4 local commits, not pushed (per instruction). No DDL, no LLM call, no payment/export change.
+
+Three things to know:
+1. **It is WAITING FOR INVOICES.** `supplier_invoices` has 0 rows and no line table, so nothing calls the engine yet. The dock side (PO → received → next count → 90-day price history) reads real data; the bill side arrives as a parsed `SupplierBill` from V6 ARIA-INBOX / M122 OCR. Entry points: `reviewSupplierBill()` and `reviewSupplierPaymentDetails()` in `src/lib/inventory/invoice-dock-review.ts`.
+2. **Found and fixed a dead short-delivery scan.** `exception-agent.ts` selected `pos_purchase_orders.supplier_name`, which does not exist — it has filed **zero** short deliveries into the owner review queue, ever. Fixed. Two siblings with the same bad select are listed, not fixed: `buying.ts deliveryAccuracyGroundTruth` and `reports.ts rReceivedVsOrdered`.
+3. **Two founder items:** the bank-detail detector needs somewhere to remember "last seen" details (DDL — see P4), and **D4** (hold a supplier out of payment exports on a change) stays parked. Price creep against *contract* needs `supplier_contracts.terms` to have a defined shape (0 rows today); history-based creep works now.
 
 ## Preflight (live, 19 Dec 2026, project `nxfzippunqvqsvkmwtjv`)
 
@@ -53,3 +58,12 @@ _Written incrementally; final summary at the end of the run._
 - **render check:** the draft view rendered with `renderToStaticMarkup` (no `undefined`/`NaN`/`[object Object]`); rows asserted in DecisionSheet's exact read shape. **DecisionSheet.tsx itself was NOT rendered** — the vitest config does not transform JSX — and nothing was checked in a browser.
 - **gates:** scoped tsc 0 · vitest src/lib/inventory 237/237 + decisions/works/council 189/189 · eslint clean · canon rail pass.
 - **RULE 11:** no LLM call (line matching is product id / exact normalised name; no embeddings).
+
+## PHASE 4 — BANK-DETAIL CHANGE DETECTOR (flag only)
+
+- **files:** `supplier-payment-details.ts` (new, pure detector + card), `supplier-payment-details.test.ts` (10 tests), `invoice-dock-review.ts` (+`reviewSupplierPaymentDetails`).
+- **behaviour:** BSB / account number compared as digits, name / PayID as normalised text; a field missing on either side is not a change. Statuses changed / unchanged / **no_baseline** (never treated as unchanged) / not_on_bill. A change → one **urgent**, `domain: 'money'` decision: "call the supplier on a number you already have". **Masked values only (last 3 digits)** — full numbers never reach the card or payload (asserted).
+- **PARKED (DDL, RULE 10a):** where "last seen" lives. No table holds supplier payment details (`supplier_invoices`, `pos_suppliers` have no bank/BSB/PayID columns). Needs e.g. `pos_suppliers.payment_details_last_seen jsonb` + `payment_details_seen_at timestamptz` (or a small history table) — Claude-in-chat writes and applies it after founder approval. Until then the caller supplies `lastSeen`.
+- **PARKED (D4):** holding the supplier out of any payment export. Nothing in the payment/export/Xero path was touched.
+- **mutation:** compare the bill against itself instead of last-seen → 3 red.
+- **gates:** scoped tsc 0 · vitest 18/18 (P3+P4 files) · eslint clean · canon rail pass.
