@@ -8,10 +8,15 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { trackUsage } from '@/lib/track-usage'
 import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+import { normalizeFrequency, isDeliverableSchedule, readDeliverableSpec } from '@/lib/reports/schedule-due'
 
 // M21 — a new scheduled report. The handler keeps its own messages.
 const CreateScheduleBody = z.object({
   name: z.string().nullish(),
+  // LIVE-REPAIR-2 — what the two deliverable surfaces have always sent (see _POST).
+  label: z.string().nullish(),
+  frequency: z.string().nullish(),
+  deliverable_spec: z.unknown(),
   report_type: z.string().nullish(),
   send_at_hour: zNumeric.nullish(),
   send_on_days: z.array(z.unknown()).nullish(),
@@ -46,17 +51,32 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   const parsed = await validateBody(req, CreateScheduleBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
-  if (!body.name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
+  // LIVE-REPAIR-2 — "Schedule this" on a deliverable (the Made-for-you room and the classic Ask
+  // page) sends `label`, `frequency` and `deliverable_spec`. This handler read `name` only, so it
+  // answered 'name required' to every one of them and no deliverable schedule was ever saved.
+  // `label` is now accepted as the name, and the two fields the senders need are stored.
+  const name = (body.name ?? body.label ?? '').trim()
+  if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 })
+  const frequency = normalizeFrequency(body.frequency)
+  const deliverableSpec = isDeliverableSchedule(body.report_type) ? readDeliverableSpec(body.deliverable_spec) : null
+  if (isDeliverableSchedule(body.report_type) && !deliverableSpec) {
+    // A deliverable with no task could never produce anything — refuse it rather than store a
+    // schedule that looks saved and silently never sends.
+    return NextResponse.json({ error: 'deliverable_spec.task_prompt required' }, { status: 400 })
+  }
   const recipients = (body.recipients ?? []).filter(Boolean)
   if (recipients.length === 0) return NextResponse.json({ error: 'At least one recipient required' }, { status: 400 })
 
   const { data, error } = await supabaseAdmin.from('aria_scheduled_reports').insert({
     business_id: bid,
-    name: body.name.trim(),
+    name,
     report_type: body.report_type ?? 'daily_summary',
     send_at_hour: Number(body.send_at_hour) || 18,
     send_on_days: Array.isArray(body.send_on_days) ? body.send_on_days : [1,2,3,4,5,6,7],
     recipients,
+    // Omitted when absent so the column defaults ('daily', null) apply exactly as before.
+    ...(frequency ? { frequency } : {}),
+    ...(deliverableSpec ? { deliverable_spec: deliverableSpec } : {}),
   }).select('*').single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

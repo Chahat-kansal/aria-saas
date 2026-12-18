@@ -12,6 +12,7 @@ import { sendWeeklyLabourReport } from '@/lib/staff/reports'
 import { generateDeliverable } from '@/lib/aria/deliverables'
 import { exportDeliverablePdf } from '@/lib/aria/deliverable-pdf'
 import type { DeliverableKind } from '@/lib/aria/deliverables'
+import { isDueByFrequency } from '@/lib/reports/schedule-due'
 
 export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
@@ -146,6 +147,9 @@ export async function GET(req: Request) {
 
       const lastSent = schedule.last_sent_at ? new Date(String(schedule.last_sent_at)) : null
       if (lastSent && lastSent.toDateString() === now.toDateString()) continue
+      // LIVE-REPAIR-2 — `frequency` was never read here, so a weekly or monthly schedule would have
+      // run every day it was allowed to. 'daily' is unaffected.
+      if (!isDueByFrequency(schedule.frequency, lastSent, now)) continue
 
       const recipients = Array.isArray(schedule.recipients)
         ? (schedule.recipients as unknown[]).map(String).filter(Boolean)
