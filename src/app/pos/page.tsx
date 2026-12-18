@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { POSUserLogin } from '@/components/pos/POSUserLogin';
@@ -153,9 +154,9 @@ export default function POSHomePage() {
   if (!session) {
     return (
       <div className="h-full flex items-center justify-center p-6" style={{ background: 'var(--bg-base)', position: 'relative', overflow: 'hidden' }}>
-        <Orb style={{ width: 400, height: 400, top: '-100px', left: '-100px', background: 'radial-gradient(circle,rgba(0,106,255,0.12),transparent 70%)', filter: 'blur(60px)', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
-        <Orb style={{ width: 300, height: 300, bottom: '-80px', right: '-80px', background: 'radial-gradient(circle,rgba(99,102,241,0.15),transparent 70%)', filter: 'blur(50px)', animation: 'orb-pulse-1 5s ease-in-out infinite 1s' }} />
-        <Orb style={{ width: 250, height: 250, top: '40%', left: '60%', background: 'radial-gradient(circle,rgba(139,92,246,0.1),transparent 70%)', filter: 'blur(40px)', animation: 'orb-pulse-2 6s ease-in-out infinite 2s' }} />
+        <Orb style={{ ...BAKED_GLOWS.registerBlue, top: '-100px', left: '-100px', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
+        <Orb style={{ ...BAKED_GLOWS.registerIndigo, bottom: '-80px', right: '-80px', animation: 'orb-pulse-1 5s ease-in-out infinite 1s' }} />
+        <Orb style={{ ...BAKED_GLOWS.registerViolet, top: '40%', left: '60%', animation: 'orb-pulse-2 6s ease-in-out infinite 2s' }} />
 
         <div className="w-full max-w-sm relative z-10 pos-scale-in" style={{ background: 'rgba(26,23,40,0.8)', backdropFilter: 'blur(24px)', border: '1px solid rgba(0,106,255,0.12)', borderRadius: 24, padding: 40, boxShadow: '0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,106,255,0.06)' }}>
           <div className="flex flex-col items-center mb-8">
@@ -212,7 +213,7 @@ export default function POSHomePage() {
   /* ── OPEN: Dashboard ───────────────────────────────────────────── */
   return (
     <div className="h-full overflow-y-auto" style={{ background: 'var(--bg-base)', position: 'relative' }}>
-      <Orb style={{ width: 300, height: 300, top: 0, left: '20%', background: 'radial-gradient(circle,rgba(0,106,255,0.08),transparent 70%)', filter: 'blur(60px)', animation: 'orb-pulse-0 4s ease-in-out infinite', pointerEvents: 'none', position: 'fixed', zIndex: 0 }} />
+      <Orb style={{ ...BAKED_GLOWS.registerOpenBlue, top: 0, left: '20%', animation: 'orb-pulse-0 4s ease-in-out infinite', pointerEvents: 'none', position: 'fixed', zIndex: 0 }} />
 
       {/* Session header */}
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: 'rgba(8,6,16,0.92)', backdropFilter: 'blur(16px)', borderBottom: '1px solid #1C1928', padding: '12px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

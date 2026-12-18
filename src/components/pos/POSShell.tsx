@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import POSSidebar from './POSSidebar';
 import POSErrorBoundary from './POSErrorBoundary';
 import { supabase } from '@/lib/supabase';
+import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 import { TourSpotlight } from '@/components/dashboard/TourSpotlight';
 
 const POS_USER_KEY  = 'aria_pos_user';
@@ -219,9 +220,9 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, fontFamily: 'var(--font-ui)', position: 'relative', overflow: 'hidden' }}>
-      <Orb style={{ width: 500, height: 500, top: '-150px', left: '-150px', background: 'radial-gradient(circle,rgba(139,92,246,0.12),transparent 70%)', filter: 'blur(120px)', animation: 'orb-breathe 4s ease-in-out infinite' }} />
-      <Orb style={{ width: 400, height: 400, top: '40%', left: '40%', background: 'radial-gradient(circle,rgba(8,145,178,0.1),transparent 70%)', filter: 'blur(100px)', animation: 'orb-breathe 5s ease-in-out infinite 1s' }} />
-      <Orb style={{ width: 450, height: 450, bottom: '-120px', right: '-120px', background: 'radial-gradient(circle,rgba(139,92,246,0.08),transparent 70%)', filter: 'blur(80px)', animation: 'orb-breathe 6s ease-in-out infinite 2s' }} />
+      <Orb style={{ ...BAKED_GLOWS.posShellViolet, top: '-150px', left: '-150px', animation: 'orb-breathe 4s ease-in-out infinite' }} />
+      <Orb style={{ ...BAKED_GLOWS.posShellCyan, top: '40%', left: '40%', animation: 'orb-breathe 5s ease-in-out infinite 1s' }} />
+      <Orb style={{ ...BAKED_GLOWS.posShellVioletSoft, bottom: '-120px', right: '-120px', animation: 'orb-breathe 6s ease-in-out infinite 2s' }} />
 
       <div style={{ width: '100%', maxWidth: 500, position: 'relative', zIndex: 1, background: 'var(--bg-elevated)', backdropFilter: 'blur(24px)', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 24, padding: '40px 32px', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'scale-in 0.35s cubic-bezier(0.16,1,0.3,1)' }}>
 

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 
 interface PosUser {
   id: string; name: string; role: string;
@@ -82,7 +83,7 @@ export function POSUserLogin({ businessId, businessName, onLogin, onSkip }: Prop
 
   if (users.length === 0) return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, textAlign: 'center', fontFamily: "'Manrope',system-ui,sans-serif", position: 'relative', overflow: 'hidden' }}>
-      <Orb style={{ width: 400, height: 400, top: '-100px', left: '-100px', background: 'radial-gradient(circle,rgba(139,92,246,0.15),transparent 70%)', filter: 'blur(80px)', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
+      <Orb style={{ ...BAKED_GLOWS.posLoginViolet, top: '-100px', left: '-100px', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
       <div style={{ position: 'relative', zIndex: 1 }}>
         <p style={{ fontFamily: "'Instrument Serif',serif", fontStyle: 'italic', fontSize: 36, color: '#8B5CF6', marginBottom: 4 }}>AriaPOS</p>
         <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 32 }}>{businessName}</p>
@@ -102,8 +103,8 @@ export function POSUserLogin({ businessId, businessName, onLogin, onSkip }: Prop
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, fontFamily: "'Manrope',system-ui,sans-serif", position: 'relative', overflow: 'hidden' }}>
-      <Orb style={{ width: 400, height: 400, top: '-100px', left: '-100px', background: 'radial-gradient(circle,rgba(139,92,246,0.15),transparent 70%)', filter: 'blur(80px)', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
-      <Orb style={{ width: 300, height: 300, bottom: '-80px', right: '-80px', background: 'radial-gradient(circle,rgba(99,102,241,0.12),transparent 70%)', filter: 'blur(60px)', animation: 'orb-pulse-1 5s ease-in-out infinite 1s' }} />
+      <Orb style={{ ...BAKED_GLOWS.posLoginViolet, top: '-100px', left: '-100px', animation: 'orb-pulse-0 4s ease-in-out infinite' }} />
+      <Orb style={{ ...BAKED_GLOWS.posLoginIndigo, bottom: '-80px', right: '-80px', animation: 'orb-pulse-1 5s ease-in-out infinite 1s' }} />
 
       <div style={{ position: 'relative', zIndex: 1, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <p style={{ fontFamily: "'Instrument Serif',serif", fontStyle: 'italic', fontSize: 32, color: '#8B5CF6', marginBottom: 4 }}>AriaPOS</p>

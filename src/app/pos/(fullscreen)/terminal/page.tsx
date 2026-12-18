@@ -2,6 +2,7 @@
 'use client'
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 import type { OrderType } from '@/components/pos/OrderTypeSelector';
 import type { CustomerDetails } from '@/components/pos/CustomerCaptureModal';
 import type { ConfiguredCartItem } from '@/types/pos-modifiers';
@@ -2013,7 +2014,7 @@ export default function TerminalPage() {
   if (!registerLoading && !registerIsOpen) {
     return (
       <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', width: 400, height: 400, top: '-100px', left: '-100px', borderRadius: '50%', background: 'radial-gradient(circle,rgba(20,184,166,0.12),transparent 70%)', filter: 'blur(80px)', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', ...BAKED_GLOWS.terminalTeal, top: '-100px', left: '-100px', borderRadius: '50%', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
         <div style={{ background: 'var(--pos-elevated,#162030)', backdropFilter: 'blur(20px)', border: '1px solid rgba(20,184,166,0.2)', borderRadius: 24, padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'pos-scale-in 0.4s var(--pos-ease,cubic-bezier(0.16,1,0.3,1))' }}>
           <svg width={36} height={36} viewBox="0 0 32 32" fill="none" style={{ margin: '0 auto 12px' }}>
             <path d="M16 2L28 9v14L16 30 4 23V9z" fill="rgba(0,106,255,0.10)" stroke="var(--violet)" strokeWidth="1.5"/>

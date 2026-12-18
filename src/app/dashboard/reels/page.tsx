@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import dynamic from 'next/dynamic'
+import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated'
 import { createBrowserClient } from '@supabase/ssr'
 import {
   Sparkles, Film, Clock, Edit3, RefreshCw, ChevronDown, ChevronUp,
@@ -1064,9 +1065,9 @@ export default function ReelStudioPage() {
         @keyframes blob-2{0%{transform:translate(0,0) scale(1)}100%{transform:translate(65px,-55px) scale(0.85)}}
         @keyframes hist-draw{to{stroke-dashoffset:0}}
         @keyframes hist-pulse{0%,100%{opacity:0.65;transform:scale(1)}50%{opacity:1;transform:scale(1.2)}}
-        .hist-blob{position:absolute;border-radius:50%;filter:blur(100px);pointer-events:none;opacity:0.1}
-        .hist-blob-1{width:460px;height:460px;background:#2D5240;top:0;right:0;animation:blob-1 22s ease-in-out infinite alternate}
-        .hist-blob-2{width:340px;height:340px;background:#7FB897;bottom:5%;left:0;animation:blob-2 28s ease-in-out infinite alternate}
+        .hist-blob{position:absolute;border-radius:50%;pointer-events:none;opacity:0.1}
+        .hist-blob-1{width:${BAKED_GLOWS.reelsForest.width}px;height:${BAKED_GLOWS.reelsForest.height}px;margin:${BAKED_GLOWS.reelsForest.margin}px;background:${BAKED_GLOWS.reelsForest.background};top:0;right:0;animation:blob-1 22s ease-in-out infinite alternate}
+        .hist-blob-2{width:${BAKED_GLOWS.reelsSage.width}px;height:${BAKED_GLOWS.reelsSage.height}px;margin:${BAKED_GLOWS.reelsSage.margin}px;background:${BAKED_GLOWS.reelsSage.background};bottom:5%;left:0;animation:blob-2 28s ease-in-out infinite alternate}
         .hist-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start}
         @media(max-width:1100px){.hist-grid{grid-template-columns:repeat(3,1fr)}}
         @media(max-width:800px){.hist-grid{grid-template-columns:repeat(2,1fr)}.hist-card-hero{grid-column:span 2!important}.hist-banner{grid-column:span 2!important}}
