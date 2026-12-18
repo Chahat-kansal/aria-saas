@@ -38,6 +38,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueSnapshot, getRevenueForRange } from '@/lib/aria/revenue-snapshot'
 import { todayAEST, startOfWeekAEST, addDaysYmd } from '@/lib/date-au'
 import type { AnchorQuery, LabelledFigure, LaneName, TurnAnchorSet } from './types'
+import { formatWindow, type FigureReceipt } from '@/lib/aria/figure-receipt'
 
 /**
  * WHICH LANES GET ANCHORS, AND WHY EACH OF THE REST DOES NOT — ONE DECISION PER LANE, ALL VISIBLE.
@@ -119,10 +120,32 @@ async function runQuery(
 }
 
 /** Only a finite number is an anchor. NaN and Infinity are how a fabricated figure gets validated. */
-function figure(value: number | null | undefined, label: string): LabelledFigure[] {
+function figure(value: number | null | undefined, label: string, receipt?: FigureReceipt): LabelledFigure[] {
   return typeof value === 'number' && Number.isFinite(value)
-    ? [{ value: +value.toFixed(2), label }]
+    ? [{ value: +value.toFixed(2), label, ...(receipt ? { receipt } : {}) }]
     : []
+}
+
+/**
+ * TRUST-1 — the receipt for a revenue figure, built from the snapshot's OWN window and timestamp.
+ * `window_end` from `toAESTEnd` is the inclusive 23:59:59 of the last day, so it formats as-is.
+ * The window is open-ended ("so far") when the range ends today — the day is not over.
+ */
+function revenueReceipt(
+  s: { window_start: string; window_end: string; computed_at: string },
+  endsToday: boolean,
+): FigureReceipt {
+  const window = formatWindow(s.window_start, s.window_end, { toNow: endsToday })
+  return {
+    source: 'pos_sales · status completed · sum of total_amount',
+    ...(window ? { window } : {}),
+    computedAt: s.computed_at,
+    kind: 'money',
+  }
+}
+
+function asAtReceipt(source: string, kind: FigureReceipt['kind']): FigureReceipt {
+  return { source, computedAt: new Date().toISOString(), kind }
 }
 
 /**
@@ -141,15 +164,15 @@ export async function loadAnchorSet(bid: string): Promise<TurnAnchorSet> {
   const queries = await Promise.all([
     runQuery('revenue_today', async () => {
       const s = await getRevenueSnapshot(bid, today)
-      return { rows: s.transaction_count, figures: figure(s.revenue, 'Completed sales, today.') }
+      return { rows: s.transaction_count, figures: figure(s.revenue, 'Completed sales, today.', revenueReceipt(s, true)) }
     }),
     runQuery('revenue_week_to_date', async () => {
       const s = await getRevenueForRange(bid, weekStart, today)
-      return { rows: s.transaction_count, figures: figure(s.revenue, 'Completed sales, this week to date.') }
+      return { rows: s.transaction_count, figures: figure(s.revenue, 'Completed sales, this week to date.', revenueReceipt(s, true)) }
     }),
     runQuery('revenue_last_week', async () => {
       const s = await getRevenueForRange(bid, lastWeekStart, lastWeekEnd)
-      return { rows: s.transaction_count, figures: figure(s.revenue, 'Completed sales, last week.') }
+      return { rows: s.transaction_count, figures: figure(s.revenue, 'Completed sales, last week.', revenueReceipt(s, false)) }
     }),
     runQuery('customers_on_record', async () => {
       const { count, error } = await supabaseAdmin
@@ -157,14 +180,14 @@ export async function loadAnchorSet(bid: string): Promise<TurnAnchorSet> {
       // WALL 6 — a failed COUNT resolves with `{ error }` and a null count, which reads as "this
       // business has no customers". That is a figure the verifier would then bless.
       if (error) throw new Error(error.message)
-      return { rows: count ?? 0, figures: figure(count ?? 0, 'Customers on record.') }
+      return { rows: count ?? 0, figures: figure(count ?? 0, 'Customers on record.', asAtReceipt('pos_customers · all records for this business', 'count')) }
     }),
     runQuery('customers_consented', async () => {
       const { count, error } = await supabaseAdmin
         .from('pos_customers').select('id', { count: 'exact', head: true })
         .eq('business_id', bid).eq('marketing_consent', true)
       if (error) throw new Error(error.message)
-      return { rows: count ?? 0, figures: figure(count ?? 0, 'Customers who have consented to marketing.') }
+      return { rows: count ?? 0, figures: figure(count ?? 0, 'Customers who have consented to marketing.', asAtReceipt('pos_customers · marketing_consent = true', 'count')) }
     }),
     runQuery('weekly_revenue_target', async () => {
       const { data, error } = await supabaseAdmin
@@ -175,7 +198,7 @@ export async function loadAnchorSet(bid: string): Promise<TurnAnchorSet> {
       // percentage against a fabricated $999,999 because a missing target was filled in.
       return target == null
         ? { rows: data ? 1 : 0, figures: [], note: 'no weekly revenue target set for this business' }
-        : { rows: 1, figures: figure(Number(target), 'Your weekly revenue target.') }
+        : { rows: 1, figures: figure(Number(target), 'Your weekly revenue target.', asAtReceipt('businesses · weekly_revenue_target (set by you)', 'money')) }
     }),
   ])
 

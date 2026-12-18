@@ -58,7 +58,9 @@ describe('phase 8 · provenance outranks rendering', () => {
     // number inside a table cell would silently lose its tier.
     for (const el of ['p', 'li', 'td', 'th', 'strong', 'em']) {
       expect(RENDERER, el + ' must wrap its children for provenance')
-        .toMatch(new RegExp(el + ': \\(\\{ children \\}\\) => <' + el + '>\\{wrap\\(children\\)\\}'))
+        // TRUST-1 — REWRITTEN, not deleted: the wrapper now also takes the element's AST `node` so
+        // each figure id is keyed by its source offset (ids used to collide across nested elements).
+        .toMatch(new RegExp(el + ': \\(\\{ children, node \\}\\) => <' + el + '>\\{wrap\\(children, node\\)\\}'))
     }
   })
 

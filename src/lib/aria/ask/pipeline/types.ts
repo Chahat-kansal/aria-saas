@@ -29,6 +29,7 @@
  * executor. Nothing here anticipates them beyond leaving the shape they need.
  */
 import type { AskBlock } from '@/lib/aria/ask-types'
+import type { FigureReceipt } from '@/lib/aria/figure-receipt'
 import type { ClassifiedIntent, OutputFormat } from '@/lib/aria/ask/intent'
 import type { AriaIntent } from '@/lib/aria/ask/aria-intent'
 import type { AskAriaContext } from '@/lib/aria/ask/business-context'
@@ -179,6 +180,9 @@ export type TurnGrounding =
 export interface LabelledFigure {
   readonly value: number
   readonly label: string
+  /** TRUST-1 — table, window and computed-at, recorded by the code that ran the query. Optional:
+   *  a figure without one still grounds the verifier exactly as before; it just shows no receipt. */
+  readonly receipt?: FigureReceipt
 }
 
 /**
@@ -221,6 +225,8 @@ export interface TurnAnchorSet {
 export interface TurnProvenance {
   readonly anchors: number[]
   readonly anchorLabels: Record<string, string>
+  /** TRUST-1 — additive. Keyed like `anchorLabels`; absent on every turn stored before it. */
+  readonly receipts?: Record<string, FigureReceipt>
 }
 
 /* ────────────────────────────────────────────────────────────────────────────────────────────────

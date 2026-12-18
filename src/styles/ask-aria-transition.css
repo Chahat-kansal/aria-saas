@@ -482,3 +482,24 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-sched-in{font-family:inherit;font-size:13px;color:var(--ink);background:#fff;
   border:1px solid rgba(16,24,40,.12);border-radius:10px;padding:7px 11px;outline:0;min-width:150px}
 .ax-sched-in:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.08)}
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════
+   TRUST-1 APPENDS — fact-stamped numbers. APPENDS, not edits: the lifted block and the S7 contrast
+   overrides above are untouched. Uses this sheet's own tokens (it is this surface's design system).
+   Motion is the sheet's --ease; the sheet-wide prefers-reduced-motion rule (above) switches it off.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════ */
+.n2{transition:border-color .2s var(--ease),background-color .2s var(--ease);border-radius:3px}
+.n2:hover,.n2[aria-expanded="true"]{background-color:var(--blue-l)}
+.n2:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.n2.est:hover,.n2.est[aria-expanded="true"]{background-color:var(--amber-l)}
+/* untraced — never presented as fact: dotted rule, muted ink (ink2 keeps S7's 5:1 contrast) */
+.n2.unk{font-weight:500;color:var(--ink2);border-bottom:2px dotted var(--ink3)}
+.n2.unk:hover,.n2.unk[aria-expanded="true"]{background-color:rgba(16,24,40,.05)}
+.src.unk{background:rgba(16,24,40,.045)}
+.ax-fig .src.on{animation:axRcptIn .28s var(--ease) both}
+@keyframes axRcptIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.ax-rcpt{display:block;margin-top:8px;padding-top:8px;border-top:1px solid rgba(16,24,40,.08)}
+.ax-rcpt-row{display:flex;gap:12px;align-items:baseline;font-size:12px;line-height:1.5;padding:1px 0}
+.ax-rcpt-row i{flex:0 0 66px;font-style:normal;font-size:10.5px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink2)}
+.ax-rcpt-row span{color:var(--ink);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}

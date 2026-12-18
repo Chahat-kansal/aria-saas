@@ -138,7 +138,7 @@ export function stripAction(text: string): string {
 export function provenanceOf(grounding: TurnGrounding): TurnProvenance | undefined {
   const figures = grounding.anchorSet.figures
   if (figures.length === 0) return undefined
-  const built = buildProvenance(figures.map(f => ({ value: f.value, label: f.label })))
+  const built = buildProvenance(figures.map(f => ({ value: f.value, label: f.label, receipt: f.receipt })))
   // `buildProvenance` drops ambiguous and non-finite values, so it can legitimately return nothing
   // from a non-empty input. Undefined then means "captured none", which is what the rule below wants.
   return built.anchors.length > 0 ? built : undefined

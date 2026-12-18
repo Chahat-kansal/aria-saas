@@ -44,6 +44,7 @@ import { buildFactsPacket } from '@/lib/aria/ask/facts-packet'
 import { runAriaCouncil } from '@/lib/aria/answer-council'
 import { validateAndHeal } from '@/lib/aria/response-validator'
 import { buildProvenance } from '@/lib/aria/figure-provenance'
+import { formatWindow, inclusiveEnd } from '@/lib/aria/figure-receipt'
 import { computeHealthSignals } from '@/lib/aria/health-signals'
 import { computeGoalContext } from '@/lib/aria/goal-context'
 import { getOpenLoops } from '@/lib/aria/open-loops'
@@ -259,16 +260,31 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
           // quiet day revenue-today, the weekly target and a promo count are all 0 and collapse to
           // one key with last-write-wins — the owner would click 0 and read whichever label landed
           // last. That is a coin-flip presented as a fact.
+          //
+          // TRUST-1 — each anchor now carries its RECEIPT: the table and filter, the window built
+          // from the exact bounds the query above used (`gte` start; `lt` ends are made inclusive
+          // with inclusiveEnd), and when it was computed. Values and labels are unchanged, except
+          // one: coveragePct was labelled "Share of sales with a customer attached." but it is
+          // computed from pos_sale_payments ÷ completed pos_sales over 7 days (gtPaid7/gtCompleted7).
+          // A receipt naming the payments table under a customer label would contradict itself in
+          // front of the owner, so the label now says what the number is.
+          const gtAt = new Date().toISOString()
+          const gtNow = gtAt
+          const sales = 'pos_sales · status completed · sum of total_amount'
+          const rcpt = (source: string, kind: 'money' | 'count' | 'percent', from?: string, to?: string, toNow?: boolean) => {
+            const window = from && to ? formatWindow(from, to, { toNow }) : null
+            return { source, ...(window ? { window } : {}), computedAt: gtAt, kind }
+          }
           turnProvenance = buildProvenance([
-            { value: revToday,               label: 'Completed sales, today.' },
-            { value: revWeekCal,             label: 'Completed sales, this week to date.' },
-            { value: revLastWeekCal,         label: 'Completed sales, last week.' },
-            { value: revSwlm,                label: 'Completed sales, the same week last month.' },
-            { value: gtConsent.count ?? 0,   label: 'Customers who have consented to marketing.' },
-            { value: gtTotalCust.count ?? 0, label: 'Customers on record.' },
-            { value: targetWeekly,           label: 'Your weekly revenue target.' },
-            { value: tuesdayAvg,             label: 'Average takings on a Tuesday.' },
-            { value: coveragePct,            label: 'Share of sales with a customer attached.' },
+            { value: revToday,               label: 'Completed sales, today.', receipt: rcpt(sales, 'money', gtTodayStart, gtNow, true) },
+            { value: revWeekCal,             label: 'Completed sales, this week to date.', receipt: rcpt(sales, 'money', gtWeekStart, gtNow, true) },
+            { value: revLastWeekCal,         label: 'Completed sales, last week.', receipt: rcpt(sales, 'money', gtLastWeekStart, inclusiveEnd(gtWeekStart)) },
+            { value: revSwlm,                label: 'Completed sales, the same week last month.', receipt: rcpt(sales, 'money', gtSwlmStart, inclusiveEnd(gtSwlmEnd)) },
+            { value: gtConsent.count ?? 0,   label: 'Customers who have consented to marketing.', receipt: rcpt('pos_customers · marketing_consent = true', 'count') },
+            { value: gtTotalCust.count ?? 0, label: 'Customers on record.', receipt: rcpt('pos_customers · all records for this business', 'count') },
+            { value: targetWeekly,           label: 'Your weekly revenue target.', receipt: rcpt('businesses · weekly_revenue_target (set by you)', 'money') },
+            { value: tuesdayAvg,             label: 'Average takings on a Tuesday.', receipt: rcpt('pos_sales · status completed · mean of Tuesday daily totals (days bucketed at UTC+10)', 'money', gt56dAgo, gtNow, true) },
+            { value: coveragePct,            label: 'Share of completed sales with a payment recorded, last 7 days.', receipt: rcpt('pos_sale_payments on completed pos_sales', 'percent', gtWeekAgo, gtNow, true) },
           ])
           // OUTCOME-LOOP-1 (I4) Part 4: shape advice weights for the council. `weight` is the stored
           // [0.3,2.0] multiplier (unchanged — 4 downstream consumers depend on that frame). `success_rate`

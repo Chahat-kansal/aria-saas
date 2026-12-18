@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { segmentFigures, type ProvenanceInput } from '@/lib/aria/figure-provenance'
+import { segmentFigures, answerSurfaceInput, type ProvenanceInput, type FigureSegment } from '@/lib/aria/figure-provenance'
+import { formatComputedAt } from '@/lib/aria/figure-receipt'
 import { stabiliseStreamingMarkdown } from '@/lib/aria/markdown-stream'
 import { toClipboardMarkdown } from '@/lib/aria/copy-markdown'
 import { AriaArtifact } from '@/components/aria/AriaArtifact'
@@ -48,7 +49,14 @@ function useFigureWrapper(
   openSrc: string | null,
   onToggleSrc: (id: string | null) => void,
 ) {
-  return useCallback((children: ReactNode): ReactNode => {
+  /**
+   * TRUST-1 — figure ids are keyed by the element's SOURCE OFFSET, not a counter that restarted at 0
+   * inside every element. Before this, the first figure in a <strong> and the first in its parent
+   * <p> were both `prefix:0`, so tapping one opened both panels (found by rendering the component,
+   * see RUN-TRUST-1.md). The offset comes from react-markdown's own AST and is stable across renders.
+   */
+  return useCallback((children: ReactNode, node?: { position?: { start?: { offset?: number } } }): ReactNode => {
+    const at = node?.position?.start?.offset ?? 'n'
     let counter = 0
     const walk = (node: ReactNode): ReactNode => {
       if (typeof node === 'string') {
@@ -57,23 +65,22 @@ function useFigureWrapper(
         if (!segs.some(s => s.kind === 'figure' && s.tier !== 'plain')) return node
         return segs.map((s, i) => {
           if (s.kind === 'text' || s.tier === 'plain') return <span key={i}>{s.text}</span>
-          const id = idPrefix + ':' + (counter++)
+          const id = idPrefix + ':' + at + ':' + (counter++)
+          const open = openSrc === id
           return (
             <span key={i} className="ax-fig">
               <span
-                className={s.tier === 'estimated' ? 'n2 est' : 'n2'}
+                className={FIG_CLASS[s.tier ?? 'verified']}
                 role="button"
                 tabIndex={0}
-                onClick={() => onToggleSrc(openSrc === id ? null : id)}
+                aria-expanded={open}
+                aria-label={s.tier === 'untraced' ? s.text + ', not traced to your records' : s.text + ', show where this came from'}
+                onClick={() => onToggleSrc(open ? null : id)}
                 onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleSrc(openSrc === id ? null : id) }
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleSrc(open ? null : id) }
                 }}
               >{s.text}</span>
-              {openSrc === id && s.source && (
-                <span className={s.tier === 'estimated' ? 'src on est' : 'src on'}>
-                  <b>Where this came from</b> · {s.source}
-                </span>
-              )}
+              {open && (s.source || s.reason) && <FigurePanel seg={s} />}
             </span>
           )
         })
@@ -83,6 +90,41 @@ function useFigureWrapper(
     }
     return walk(children)
   }, [provenance, idPrefix, openSrc, onToggleSrc])
+}
+
+/**
+ * TRUST-1 — FACT-STAMPED NUMBERS. Four treatments, each with its own look:
+ *   verified  — blue underline (unchanged)        estimated — amber underline (unchanged)
+ *   untraced  — dotted grey underline, muted ink. Tapping says WHY it could not be traced.
+ * `untraced` is only produced because this renderer opts in (`markUntraced`), and never while the
+ * answer is still streaming — the provenance arrives with the finished answer, so flagging early
+ * would flash every number grey and then blue.
+ */
+const FIG_CLASS: Record<string, string> = {
+  verified: 'n2', estimated: 'n2 est', untraced: 'n2 unk', plain: 'n2',
+}
+
+function FigurePanel({ seg }: { seg: FigureSegment }) {
+  if (seg.tier === 'untraced') {
+    return (
+      <span className="src on unk" role="note">
+        <b>Not traced</b> · {seg.reason}
+      </span>
+    )
+  }
+  const r = seg.receipt
+  return (
+    <span className={seg.tier === 'estimated' ? 'src on est' : 'src on'} role="note">
+      <b>Where this came from</b> · {seg.source}
+      {r && (
+        <span className="ax-rcpt">
+          <span className="ax-rcpt-row"><i>Source</i><span>{r.source}</span></span>
+          <span className="ax-rcpt-row"><i>Window</i><span>{r.window ?? 'as at the time below'}</span></span>
+          <span className="ax-rcpt-row"><i>Computed</i><span>{formatComputedAt(r.computedAt)}</span></span>
+        </span>
+      )}
+    </span>
+  )
 }
 
 function CodeBlock({ children }: { children: ReactNode }) {
@@ -115,7 +157,12 @@ function extractText(node: ReactNode): string {
 export default function AnswerMarkdown({
   text, streaming, provenance, idPrefix, openSrc, onToggleSrc,
 }: AnswerMarkdownProps) {
-  const wrap = useFigureWrapper(provenance ?? {}, idPrefix, openSrc, onToggleSrc)
+  // TRUST-1 — this surface opts into the honest flag and count matching; Works keeps the old contract.
+  const effective = useMemo<ProvenanceInput>(
+    () => answerSurfaceInput(provenance, Boolean(streaming)),
+    [provenance, streaming],
+  )
+  const wrap = useFigureWrapper(effective, idPrefix, openSrc, onToggleSrc)
 
   /**
    * S9 PHASE 3 — ARTIFACTS RENDER HERE NOW, NOT ONLY ON `/classic`.
@@ -170,15 +217,15 @@ export default function AnswerMarkdown({
         remarkPlugins={[remarkGfm]}
         // NO rehype-raw. Model output is never treated as HTML, so there is nothing to sanitise.
         components={{
-          p: ({ children }) => <p>{wrap(children)}</p>,
-          li: ({ children }) => <li>{wrap(children)}</li>,
-          td: ({ children }) => <td>{wrap(children)}</td>,
-          th: ({ children }) => <th>{wrap(children)}</th>,
-          strong: ({ children }) => <strong>{wrap(children)}</strong>,
-          em: ({ children }) => <em>{wrap(children)}</em>,
-          h1: ({ children }) => <h4>{wrap(children)}</h4>,
-          h2: ({ children }) => <h4>{wrap(children)}</h4>,
-          h3: ({ children }) => <h5>{wrap(children)}</h5>,
+          p: ({ children, node }) => <p>{wrap(children, node)}</p>,
+          li: ({ children, node }) => <li>{wrap(children, node)}</li>,
+          td: ({ children, node }) => <td>{wrap(children, node)}</td>,
+          th: ({ children, node }) => <th>{wrap(children, node)}</th>,
+          strong: ({ children, node }) => <strong>{wrap(children, node)}</strong>,
+          em: ({ children, node }) => <em>{wrap(children, node)}</em>,
+          h1: ({ children, node }) => <h4>{wrap(children, node)}</h4>,
+          h2: ({ children, node }) => <h4>{wrap(children, node)}</h4>,
+          h3: ({ children, node }) => <h5>{wrap(children, node)}</h5>,
           table: ({ children }) => <div className="ax-tablewrap"><table>{children}</table></div>,
           pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
           a: ({ children, href }) => (

@@ -134,8 +134,10 @@ describe('S3 phase 1 · the labels describe queries that actually ran', () => {
       ['revSwlm', 'Completed sales, the same week last month.'],
       ['targetWeekly', 'Your weekly revenue target.'],
     ] as const) {
+      // TRUST-1 — REWRITTEN, not deleted: each pair may now also carry `receipt:` after the label,
+      // so the closing brace is no longer asserted. The value→label pairing is still exact.
       expect(c.replace(/\s+/g, ' '), sym + ' must be labelled')
-        .toContain(`{ value: ${sym}, label: '${text}' }`)
+        .toContain(`{ value: ${sym}, label: '${text}'`)
     }
   })
 
