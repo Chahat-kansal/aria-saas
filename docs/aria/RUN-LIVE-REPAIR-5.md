@@ -43,3 +43,11 @@ Nothing run in a browser or over HTTP; page fixes are checked statically.
 - pos_customers PATCH still allows balance/credit-limit/merge columns — decide if they lock down.
 - Stock movements tab (needs a read route over stock_movements), quote emails, outlet deletion,
   table cover counts, enterprise_policies are stored but never enforced, "Send PO" emails nothing.
+
+## 19 Dec 2026 — RLS applied (founder approved: "Fix the security hole first")
+Applied via Supabase MCP as migration `uab_rls_require_ownership`; committed byte-identical as
+`supabase/migrations/20261219000001_uab_rls_require_ownership.sql`.
+Verified live: pg_policies now uab_read / uab_insert (check) / uab_update (check) / uab_delete.
+Proof, as a real `authenticated` user in a rolled-back block: switching to their OWN business
+succeeded; pointing the row at ANOTHER business was blocked (`own_switch_ok=t
+foreign_switch_blocked=t`). Nothing was written.
