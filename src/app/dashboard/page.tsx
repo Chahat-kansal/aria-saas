@@ -177,10 +177,12 @@ async function VisaDashboard({ business }: { business: any }) {
     { data: expiringVisas },
     { data: news },
   ] = await Promise.all([
-    supabase.from('visa_clients').select('*').eq('agent_id', business.id).eq('application_status', 'active').limit(6),
-    supabase.from('visa_applications').select('*').eq('agent_id', business.id).eq('status', 'pending').limit(6),
+    // LIVE-REPAIR-3 — visa rows carry agent_id = the owner's user id (as /visa/clients/new inserts
+    // them), not the business id. `business` was loaded with user_id = the signed-in user.
+    supabase.from('visa_clients').select('*').eq('agent_id', business.user_id).eq('application_status', 'active').limit(6),
+    supabase.from('visa_applications').select('*').eq('agent_id', business.user_id).eq('status', 'pending').limit(6),
     supabase.from('immigration_alerts').select('*').eq('is_read', false).order('detected_at', { ascending: false }).limit(6),
-    supabase.from('visa_clients').select('id, full_name, visa_type, visa_expiry').eq('agent_id', business.id).not('visa_expiry', 'is', null).lte('visa_expiry', in90Days).neq('application_status', 'expired').limit(5),
+    supabase.from('visa_clients').select('id, full_name, visa_type, visa_expiry').eq('agent_id', business.user_id).not('visa_expiry', 'is', null).lte('visa_expiry', in90Days).neq('application_status', 'expired').limit(5),
     supabase.from('immigration_news').select('*').order('published_at', { ascending: false }).limit(5),
   ]);
 

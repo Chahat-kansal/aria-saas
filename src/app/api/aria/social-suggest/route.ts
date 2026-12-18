@@ -298,7 +298,8 @@ Return ONLY a valid JSON array. Each post: platform, caption, hashtags (array, n
       const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.ariaos.site'
       const res = await fetch(`${baseUrl}/api/social/generate-image`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-internal-call': 'true' },
+        // LIVE-REPAIR-3 A3 — generate-image trusts internal calls only via verifyCronAuth.
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.CRON_SECRET ?? ''}` },
         body: JSON.stringify({ prompt, search_query: searchQuery, business_id, industry: biz?.industry }),
       })
       if (!res.ok) return { url: null, credit: null, provider: 'none' }

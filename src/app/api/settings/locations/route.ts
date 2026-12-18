@@ -7,6 +7,7 @@ import { generateBusinessIdAndSlug } from '@/lib/slug'
 import { ensureDefaultOutlet } from '@/lib/pos/ensure-default-outlet'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { toNullableUuid } from '@/lib/utils/uuid-helpers'
 
 // M21 — a new sibling location: its name, and optionally its city and address.
 // The handler keeps its own 'name required'.
@@ -32,6 +33,20 @@ async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const parentId = searchParams.get('parent_id')
   if (!parentId) return NextResponse.json({ locations: [] })
+  // LIVE-REPAIR-3 A5 — parent_id is spliced into a PostgREST `.or()` filter string below; a value
+  // with commas/parentheses could inject extra filter terms. Only a plain uuid is accepted.
+  if (toNullableUuid(parentId) !== parentId) return NextResponse.json({ error: 'parent_id must be a uuid' }, { status: 400 })
+  // LIVE-REPAIR-3 — parent_id must belong to the caller: it is one of their own businesses, or the
+  // parent their own business points at. Before this the route relied on RLS alone.
+  const { data: own, error: ownErr } = await supabase
+    .from('businesses')
+    .select('id')
+    .eq('user_id', user.id)
+    .or('id.eq.' + parentId + ',parent_account_id.eq.' + parentId)
+    .limit(1)
+    .maybeSingle()
+  if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 })
+  if (!own) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data, error } = await supabase
     .from('businesses')

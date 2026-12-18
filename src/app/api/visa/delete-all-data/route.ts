@@ -53,23 +53,32 @@ async function _DELETE(req: Request) {
     const scheduledAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
     // Soft-delete all visa data
-    await Promise.all([
+    // LIVE-REPAIR-3 D2 — each update's error is checked; before, a failed soft-delete still
+    // answered ok:true and logged the deletion as requested. Retrying is safe (`deleted_at is null`).
+    const softDeletes = await Promise.all([
       supabase
         .from('visa_clients')
         .update({ deleted_at: deletedAt, deletion_scheduled_at: scheduledAt })
-        .eq('business_id', businessId)
+        // LIVE-REPAIR-3 — visa_clients has no business_id column (live schema: agent_id). Only the
+        // filter column changed: same soft-delete, now aimed at the caller's own clients.
+        .eq('agent_id', user.id)
         .is('deleted_at', null),
       supabase
         .from('visa_applications')
         .update({ deleted_at: deletedAt, deletion_scheduled_at: scheduledAt })
-        .eq('business_id', businessId)
+        .eq('agent_id', user.id) // LIVE-REPAIR-3 — filter column only (live schema: agent_id, no business_id)
         .is('deleted_at', null),
       supabase
         .from('visa_documents')
         .update({ deleted_at: deletedAt, deletion_scheduled_at: scheduledAt })
-        .eq('business_id', businessId)
+        .eq('agent_id', user.id) // LIVE-REPAIR-3 — filter column only (live schema: agent_id, no business_id)
         .is('deleted_at', null),
     ]);
+    const softDeleteErr = softDeletes.find((r) => r.error)?.error;
+    if (softDeleteErr) {
+      console.error('Delete visa data error:', softDeleteErr.message);
+      return NextResponse.json({ error: 'Deletion failed' }, { status: 500 });
+    }
 
     await logAuditEvent(supabase, {
       businessId,

@@ -40,17 +40,19 @@ async function _POST(req: Request) {
       supabase
         .from('visa_clients')
         .select('*')
-        .eq('business_id', businessId)
+        // LIVE-REPAIR-3 — visa_clients has no business_id column (live schema: agent_id,
+        // deleted_at). Filtering on business_id matched nothing; scope to the caller's own clients.
+        .eq('agent_id', user.id)
         .is('deleted_at', null),
       supabase
         .from('visa_applications')
         .select('*')
-        .eq('business_id', businessId)
+        .eq('agent_id', user.id) // LIVE-REPAIR-3 — no business_id column (live schema: agent_id)
         .is('deleted_at', null),
       supabase
         .from('visa_documents')
-        .select('id, business_id, original_name, original_type, file_size, created_at, encryption_version')
-        .eq('business_id', businessId)
+        .select('id, agent_id, original_name, original_type, file_size, created_at, encryption_version')
+        .eq('agent_id', user.id) // LIVE-REPAIR-3 — no business_id column (live schema: agent_id)
         .is('deleted_at', null),
     ]);
 

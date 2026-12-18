@@ -56,11 +56,18 @@ export function encryptFieldSafe(value: string | null | undefined, businessId: s
   return encryptField(value, businessId);
 }
 
+// The exact shape encryptField writes: 12-byte iv, 16-byte GCM auth tag, ciphertext — each hex,
+// joined by ':'.
+const ENCRYPTED_FIELD_RE = /^[0-9a-f]{24}:[0-9a-f]{32}:(?:[0-9a-f]{2})+$/i;
+
 // Safely decrypt — returns null if stored value is null/undefined
 export function decryptFieldSafe(value: string | null | undefined, businessId: string): string | null {
   if (value == null || value === '') return null;
-  // If value doesn't look encrypted (no colons), return as-is (pre-encryption data)
-  if (!value.includes(':')) return value;
+  // If value doesn't look encrypted, return as-is (pre-encryption data).
+  // LIVE-REPAIR-3 — "looks encrypted" used to mean "contains a colon", so a plaintext value such as
+  // "Dr: Jane Roe" was handed to decryptField, failed, and came back null. Only encryptField's
+  // exact output shape is decrypted now; every other value passes through unchanged.
+  if (!ENCRYPTED_FIELD_RE.test(value)) return value;
   try {
     return decryptField(value, businessId);
   } catch {

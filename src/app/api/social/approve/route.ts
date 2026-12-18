@@ -41,6 +41,19 @@ async function _POST(req: Request) {
   if (image_url !== undefined) updates.image_url = image_url;
   if (scheduled_for !== undefined) updates.scheduled_for = scheduled_for;
 
+  // LIVE-REPAIR-3 D5 — founder decision: approved + due = post, and the one publisher
+  // (cron/publish-scheduled) selects status='scheduled' AND approval_status='approved'. An approved
+  // post WITH a time is therefore 'scheduled'; without one it stays 'approved'. The time may come
+  // from this request or already be on the row (growth posts and suggestions are drafted with one).
+  let effectiveScheduledFor: string | null | undefined = scheduled_for;
+  if (scheduled_for === undefined) {
+    const { data: current, error: readErr } = await supabase.from('social_posts')
+      .select('scheduled_for').eq('id', post_id).eq('business_id', business_id).maybeSingle();
+    if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+    effectiveScheduledFor = (current?.scheduled_for as string | null | undefined) ?? null;
+  }
+  if (effectiveScheduledFor) updates.status = 'scheduled';
+
   const { data: post, error } = await supabase.from('social_posts')
     .update(updates)
     .eq('id', post_id)
@@ -62,6 +75,12 @@ async function _DELETE(req: Request) {
   const post_id = searchParams.get('post_id');
   const business_id = searchParams.get('business_id');
   if (!post_id || !business_id) return NextResponse.json({ error: 'post_id and business_id required' }, { status: 400 });
+
+  // LIVE-REPAIR-3 A7 — same ownership check as POST above; this handler relied on RLS alone.
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id')
+    .eq('id', business_id).eq('user_id', user.id).maybeSingle();
+  if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 });
+  if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const { error } = await supabase.from('social_posts')
     .update({ status: 'skipped' })

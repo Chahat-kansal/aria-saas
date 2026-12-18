@@ -5,6 +5,7 @@ export const maxDuration = 30
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyCronAuth } from '@/lib/auth/cron'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -175,8 +176,11 @@ async function tryStabilityAI(prompt: string): Promise<string | null> {
 async function _POST(req: Request) {
   try {
     const supabase = createServerSupabaseClient()
-    // Allow internal server-to-server calls (from social-suggest async job)
-    const isInternal = (req as Request).headers.get('x-internal-call') === 'true'
+    // Allow internal server-to-server calls (from social-suggest async job).
+    // LIVE-REPAIR-3 A3 — this used to trust an `x-internal-call: true` header, which anyone could
+    // send to skip auth and reach the service-role write below. Internal callers now prove it with
+    // the shared cron/internal secret (`Authorization: Bearer <CRON_SECRET>`), via verifyCronAuth.
+    const isInternal = verifyCronAuth(req) === null
     const { data: { user }, error: authError } = await supabase.auth.getUser()
     if (!isInternal && (authError || !user)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
@@ -233,7 +237,7 @@ async function _POST(req: Request) {
       const { supabaseAdmin } = await import('@/lib/supabase-admin')
       // SECURITY-CRITICAL-4 (B.1.5) — post_id reached this supabaseAdmin update (no RLS backstop)
       // with business_id destructured above but never checked. Internal server-to-server calls
-      // (the existing x-internal-call trust boundary, used by the social-suggest async job) are
+      // (the cron/internal-secret trust boundary, used by the social-suggest async job) are
       // already-trusted and skip this; a normal authenticated caller must own the post's business.
       let allowed = isInternal
       if (!allowed && business_id) {
@@ -244,9 +248,14 @@ async function _POST(req: Request) {
         }
       }
       if (allowed) {
-        await supabaseAdmin.from('social_posts')
+        // LIVE-REPAIR-3 — the error was discarded, so the page showed an image the post never kept.
+        const { error: updErr } = await supabaseAdmin.from('social_posts')
           .update({ image_url: imageUrl, image_credit: credit })
           .eq('id', post_id)
+        if (updErr) {
+          console.error('[social/generate-image] social_posts update failed:', updErr.message)
+          return NextResponse.json({ error: 'Could not save the image to the post' }, { status: 500 })
+        }
       }
     }
 

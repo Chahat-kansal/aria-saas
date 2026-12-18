@@ -50,8 +50,9 @@ export async function POST(req: Request) {
 
   if (!res.ok) {
     const body = await res.text().catch(() => '')
-    console.error('[find-place] HTTP error:', res.status, body)
-    return NextResponse.json({ error: `Google API returned ${res.status}: ${body.slice(0, 200)}` }, { status: 500 })
+    console.error('[find-place] HTTP error:', res.status, body.slice(0, 500))
+    // LIVE-REPAIR-3 A1 — Google's raw body stays server-side; the browser gets the status only.
+    return NextResponse.json({ error: `Google API returned ${res.status}` }, { status: 500 })
   }
 
   const data = await res.json() as {
@@ -64,12 +65,12 @@ export async function POST(req: Request) {
 
   // Most useful errors
   if (data.status === 'REQUEST_DENIED') {
-    console.error('[find-place] REQUEST_DENIED full response:', JSON.stringify(data))
+    // LIVE-REPAIR-3 A1 — never send any part of the key, or Google's raw response, to the browser.
+    // The diagnostic stays in the server log (the response object never contains the key).
+    console.warn('[find-place] REQUEST_DENIED:', data.error_message ?? 'No detail provided')
     return NextResponse.json({
       error: `Google rejected: ${data.error_message ?? 'No detail provided'}`,
-      debug_keyTail: key.slice(-6),
       debug_status: data.status,
-      debug_full: data,
     }, { status: 500 })
   }
 

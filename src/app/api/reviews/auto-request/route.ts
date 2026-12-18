@@ -7,6 +7,7 @@ import { sendSMS } from '@/lib/clicksend'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { verifyCronAuth } from '@/lib/auth/cron'
 
 // M21 — the sale that just completed and its business, as pos/sales sends them. The handler
 // keeps its own quiet `{ skipped: true, reason: 'missing params' }`.
@@ -18,6 +19,12 @@ const AutoRequestBody = z.object({
 // Called by POS terminal after a sale completes
 // Auto-sends a review request SMS if conditions are met
 export async function POST(req: Request) {
+  // LIVE-REPAIR-3 A4 — internal-only. This route sends a real, paid SMS to a customer and had no
+  // caller authentication at all. Its only caller (pos/sales) now sends the shared cron/internal
+  // secret; anything else is refused before the body is even read.
+  const denied = verifyCronAuth(req)
+  if (denied) return denied
+
   const parsed = await validateBody(req, AutoRequestBody)
   if ('error' in parsed) return parsed.error
   const { sale_id, business_id } = parsed.data
@@ -109,13 +116,17 @@ export async function POST(req: Request) {
   }
 
   // Log it
-  await supabaseAdmin.from('review_request_log').insert({
+  // LIVE-REPAIR-3 — the SMS has already gone out, so a failed log insert is logged loudly but does
+  // not fail the request (a non-ok answer would misreport what happened to the customer). Note the
+  // cooldown above reads this table: if this insert fails, the cooldown will not see this send.
+  const { error: logErr } = await supabaseAdmin.from('review_request_log').insert({
     business_id,
     customer_id: customer.id,
     customer_phone: customer.phone,
     sale_id,
     status: 'sent',
   })
+  if (logErr) console.error('[reviews/auto-request] review_request_log insert failed after SMS sent:', logErr.message, { business_id, sale_id })
 
   // Owner-facing audit trail — never surfaced to the caller.
   void supabaseAdmin.from('activity_log').insert({

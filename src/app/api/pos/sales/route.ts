@@ -189,9 +189,10 @@ async function _POST(req: Request) {
   // shared service so migrating pos/sale to createSale() doesn't silently add a new customer SMS
   // trigger to the terminal checkout flow.
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.ariaos.site'
+  // LIVE-REPAIR-3 A4 — auto-request is internal-only (verifyCronAuth); still not awaited.
   fetch(`${baseUrl}/api/reviews/auto-request`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${process.env.CRON_SECRET ?? ''}` },
     body: JSON.stringify({ sale_id: sale.id, business_id: bid }),
   }).catch(() => {});
 

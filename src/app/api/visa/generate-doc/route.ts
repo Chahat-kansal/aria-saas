@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
+import { decryptVisaClient } from '@/lib/visa-encryption'
 
 // M21 — which document to draft and, optionally, for which client. No screen in this repo
 // sends it today. The handler keeps its own 'document_type is required' and 'Unknown document type'.
@@ -11,6 +13,11 @@ const GenerateDocBody = z.object({
   document_type: z.string().nullish(),
   client_id: zId.nullish(),
 }).passthrough()
+
+// The exact shape encryptField (src/lib/encryption.ts) writes: 12-byte iv, 16-byte GCM auth tag,
+// ciphertext — each hex, joined by ':'. Only values in this shape are decrypted, so a plaintext
+// value that merely contains ':' is never handed to the decryptor (which would null it).
+const ENCRYPTED_FIELD_RE = /^[0-9a-f]{24}:[0-9a-f]{32}:(?:[0-9a-f]{2})+$/i;
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
@@ -38,8 +45,24 @@ async function _POST(req: Request) {
 
   let client: any = { full_name: 'the applicant', visa_type: '', nationality: '' };
   if (client_id) {
-    const { data } = await supabase.from('visa_clients').select('*').eq('id', client_id).single();
-    if (data) client = data;
+    // LIVE-REPAIR-3 A6 — scoped to the caller's own clients (agent_id = user.id, as the sibling
+    // visa chat/monitor routes scope it). It used to read by id alone with `.single()`, so a
+    // foreign or unknown client_id either leaked (no RLS backstop) or silently fell back.
+    const { data, error } = await supabase.from('visa_clients').select('*')
+      .eq('id', client_id).eq('agent_id', user.id).is('deleted_at', null).maybeSingle();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data) return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    // Sensitive fields may be stored encrypted; decrypt them the way visa/export-data does before
+    // they go into the prompt (only values in encryptField's exact format are decrypted; plaintext is used as stored).
+    const bid = await getBid(supabase, user.id);
+    if (bid) {
+      const encryptedOnly = Object.fromEntries(
+        Object.entries(data).filter(([, v]) => typeof v === 'string' && ENCRYPTED_FIELD_RE.test(v)),
+      );
+      client = { ...data, ...decryptVisaClient(encryptedOnly, bid) };
+    } else {
+      client = data;
+    }
   }
 
   const promptFn = DOC_PROMPTS[document_type];

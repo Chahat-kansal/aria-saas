@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { isAdminEmail } from '@/lib/admin'
 import { put } from '@vercel/blob'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
@@ -82,7 +83,6 @@ async function _POST(req: NextRequest) {
     reel_custom_prompt,
     reel_source_image_url,
     duration_seconds = 10,
-    is_admin = false,
     influencer_id,
     influencer_job_id,     // higgsfield_job_id from aria_influencer_library — native HF asset
     owner_image_job_id,    // job_id from an owner-uploaded/generated image
@@ -96,6 +96,10 @@ async function _POST(req: NextRequest) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
+  // LIVE-REPAIR-3 A2 — admin status comes from the server-side admin check (ADMIN_EMAILS via
+  // isAdminEmail, as every /api/admin route uses), never from the request body. A body `is_admin`
+  // used to skip the reels_enabled check and spend Higgsfield credits; it is now ignored.
+  const is_admin = isAdminEmail(user.email)
   if (!is_admin) {
     const { data: prefs } = await supabase.from('social_preferences')
       .select('reels_enabled').eq('business_id', business_id).maybeSingle()

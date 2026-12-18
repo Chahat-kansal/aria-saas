@@ -67,8 +67,10 @@ async function _POST(req: Request) {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              // Pass along the session cookie so the publish endpoint can auth
-              'x-internal-service': process.env.CRON_SECRET ?? '',
+              // LIVE-REPAIR-3 A9 — the publish route reads no `x-internal-service` header (every call
+              // here was a 401). It accepts the cron/internal secret as `Authorization: Bearer`, the
+              // same way cron/publish-scheduled calls it.
+              'Authorization': `Bearer ${process.env.CRON_SECRET ?? ''}`,
             },
           }
         )

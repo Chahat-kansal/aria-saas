@@ -10,6 +10,7 @@ import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { guardUrl } from '@/lib/security/url-guard'
 
 // M21 — a recipe link to import for a business. The handler keeps its own 'source_url and businessId required'.
 const ImportRecipeBody = z.object({
@@ -30,10 +31,25 @@ const NO_RECIPE = {
 }
 
 async function extractPageText(url: string): Promise<string> {
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AriaBot/1.0)' },
-    signal: AbortSignal.timeout(10000),
-  })
+  // LIVE-REPAIR-3 A8 — SSRF: every hop, including each redirect target, must pass the shared
+  // url-guard (http/https only; no localhost/private/link-local/metadata hosts). Redirects are
+  // followed by hand (max 5) so a public URL cannot bounce the server into private space.
+  let current = url
+  let res: Response | null = null
+  for (let hop = 0; hop <= 5; hop++) {
+    const g = guardUrl(current)
+    if (!g.ok) throw new Error('blocked url: ' + g.reason)
+    res = await fetch(current, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; AriaBot/1.0)' },
+      signal: AbortSignal.timeout(10000),
+      redirect: 'manual',
+    })
+    const loc = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+    if (!loc) break
+    current = new URL(loc, current).toString()
+    res = null
+  }
+  if (!res) throw new Error('too many redirects')
   const html = await res.text()
   const og = html.match(/<meta[^>]+property="og:description"[^>]+content="([^"]+)"/i)?.[1] ?? ''
   const meta = html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i)?.[1] ?? ''
@@ -49,7 +65,9 @@ async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const businessId = searchParams.get('businessId')
   if (!businessId) return NextResponse.json({ error: 'businessId required' }, { status: 400 })
-  const { data: biz } = await supabase.from('businesses').select('id').eq('id', businessId).eq('user_id', user.id).single()
+  // LIVE-REPAIR-3 — maybeSingle (0 rows is a normal "not yours"), and a real DB error is a 500.
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id').eq('id', businessId).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const { data } = await supabaseAdmin.from('recipe_imports')
     .select('id, source_url, source_type, extracted_title, status, created_at')
@@ -66,8 +84,11 @@ async function _POST(req: Request) {
   const body = bodyParsed.data
   const { source_url, businessId } = body
   if (!source_url || !businessId) return NextResponse.json({ error: 'source_url and businessId required' }, { status: 400 })
-  const { data: biz } = await supabase.from('businesses').select('id').eq('id', businessId).eq('user_id', user.id).single()
+  // LIVE-REPAIR-3 — maybeSingle (0 rows is a normal "not yours"), and a real DB error is a 500.
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id').eq('id', businessId).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (!guardUrl(source_url as string).ok) return NextResponse.json({ error: 'source_url must be a public http(s) link' }, { status: 400 })
 
   let pageText = ''
   try { pageText = await extractPageText(source_url as string) }
@@ -145,7 +166,8 @@ async function _PATCH(req: Request) {
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (status) update.status = status
   if (linkedProductId) update.linked_product_id = linkedProductId
-  await supabaseAdmin.from('recipe_imports').update(update).eq('id', importId)
+  const { error: updErr } = await supabaseAdmin.from('recipe_imports').update(update).eq('id', importId)
+  if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

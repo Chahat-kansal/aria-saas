@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 type Params = { params: Promise<{ id: string }> }
@@ -16,13 +17,23 @@ async function _POST(req: Request, { params }: Params) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let post: any = null
 
+  // LIVE-REPAIR-3 A9-follow-up — a cron/internal call carries no user session, so the cookie
+  // (anon-key) client is blocked by RLS and could never find the post. The cron path reads and
+  // writes with supabaseAdmin, every write scoped by the post's own business_id. The cookie path
+  // below is unchanged and keeps using the session client.
+  const db = isCron ? supabaseAdmin : supabase
+  // Writes on the cron path are pinned to the post's own business; the cookie path is as before.
+  const scopeToPost = <Q extends { eq: (c: string, v: unknown) => Q }>(q: Q): Q =>
+    isCron ? q.eq('business_id', post.business_id) : q
+
   if (isCron) {
     // Cron path: fetch post directly (no user ownership check needed — cron is trusted)
-    const { data } = await supabase
+    const { data, error: postErr } = await supabaseAdmin
       .from('social_posts')
       .select('*, businesses!inner(user_id, name)')
       .eq('id', id)
-      .single()
+      .maybeSingle()
+    if (postErr) return NextResponse.json({ error: postErr.message }, { status: 500 })
     post = data as Record<string, unknown> | null
     if (!post) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
   } else {
@@ -43,7 +54,7 @@ async function _POST(req: Request, { params }: Params) {
   }
 
   // Get the active connection for this platform
-  const { data: connection } = await supabase
+  const { data: connection, error: connErr } = await db
     .from('social_connections')
     .select('*')
     .eq('business_id', post.business_id)
@@ -51,13 +62,17 @@ async function _POST(req: Request, { params }: Params) {
     .eq('is_active', true)
     .maybeSingle()
 
+  if (connErr) return NextResponse.json({ error: connErr.message }, { status: 500 })
   if (!connection) {
     return NextResponse.json({ error: 'No active connection for platform' }, { status: 400 })
   }
 
-  await supabase.from('social_posts')
-    .update({ status: 'publishing' })
-    .eq('id', id)
+  {
+    const { error: e } = await scopeToPost(db.from('social_posts')
+      .update({ status: 'publishing' })
+      .eq('id', id))
+    if (e) console.error('[social/publish] status=publishing update failed:', e.message)
+  }
 
   try {
     let platformPostId: string | null = null
@@ -156,7 +171,9 @@ async function _POST(req: Request, { params }: Params) {
       platformUrl = `https://www.facebook.com/${platformPostId}`
     }
 
-    await supabase.from('social_posts')
+    // Already published on the platform — a failed status write is logged, not turned into a
+    // 500 that would invite a retry (and a duplicate post).
+    const { error: pubErr } = await scopeToPost(db.from('social_posts')
       .update({
         status: 'published',
         published_at: new Date().toISOString(),
@@ -165,7 +182,8 @@ async function _POST(req: Request, { params }: Params) {
         publish_error: null,
         approval_status: 'approved',
       })
-      .eq('id', id)
+      .eq('id', id))
+    if (pubErr) console.error('[social/publish] status=published update failed:', pubErr.message)
 
     return NextResponse.json({ ok: true, platform_post_id: platformPostId, platform_url: platformUrl })
 
@@ -173,9 +191,10 @@ async function _POST(req: Request, { params }: Params) {
     const errorMsg = err instanceof Error ? err.message : String(err)
     console.error('[social/publish]', errorMsg)
 
-    await supabase.from('social_posts')
+    const { error: failErr } = await scopeToPost(db.from('social_posts')
       .update({ status: 'failed', publish_error: errorMsg.slice(0, 500) })
-      .eq('id', id)
+      .eq('id', id))
+    if (failErr) console.error('[social/publish] status=failed update failed:', failErr.message)
 
     return NextResponse.json({ error: errorMsg }, { status: 500 })
   }
