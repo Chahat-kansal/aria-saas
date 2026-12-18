@@ -1,5 +1,6 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { INCIDENT_STEPS, SCAM_TYPES, stepsForType, type ScamTypeId } from '@/lib/security/scam-incident'
 
 // SCAM-QW1 — "Pause before you pay". The owner pastes what they were sent; Aria answers with a
 // verdict, the reasons and what to do. Nothing pasted here is stored (the activity log keeps only
@@ -40,6 +41,166 @@ function LinkLine({ l }: { l: LinkResult }) {
     <li className="text-[12px] leading-relaxed" style={{ color: colour }}>
       <span className="font-mono">{l.host ?? l.url}</span> — {l.note}
     </li>
+  )
+}
+
+interface IncidentSummary {
+  incident_id: string
+  scam_type: ScamTypeId
+  started_at: string
+  steps: Array<{ step_id: string; done_at: string; reference: string | null }>
+}
+
+function fmtTime(iso: string): string {
+  try { return new Date(iso).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) } catch { return iso }
+}
+
+function newIncidentId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16))
+}
+
+// SCAM-QW3 — "I've been scammed": bank first, then the rest, each tick recorded with its time.
+function IncidentGuide() {
+  const [open, setOpen] = useState(false)
+  const [type, setType] = useState<ScamTypeId | null>(null)
+  const [incidentId, setIncidentId] = useState<string | null>(null)
+  const [done, setDone] = useState<Record<string, { at: string; reference: string | null }>>({})
+  const [refs, setRefs] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [past, setPast] = useState<IncidentSummary[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/security/scam-incident')
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => { if (!cancelled && j && Array.isArray(j.incidents)) setPast(j.incidents as IncidentSummary[]) })
+      .catch(() => { if (!cancelled) setPast(null) })
+    return () => { cancelled = true }
+  }, [incidentId])
+
+  function start(t: ScamTypeId) {
+    setType(t)
+    setIncidentId(newIncidentId())
+    setDone({})
+    setRefs({})
+    setError(null)
+  }
+
+  async function markDone(stepId: string) {
+    if (!incidentId || saving) return
+    setSaving(stepId)
+    setError(null)
+    try {
+      const res = await fetch('/api/security/scam-incident', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ incident_id: incidentId, step_id: stepId, scam_type: type, reference: refs[stepId] || null }),
+      })
+      const j = await res.json().catch(() => null)
+      if (!res.ok) setError((j && j.error) || 'Could not save — write the time down yourself.')
+      else setDone(d => ({ ...d, [stepId]: { at: (j && j.recorded_at) || new Date().toISOString(), reference: refs[stepId] || null } }))
+    } catch {
+      setError('Could not save — write the time down yourself.')
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  return (
+    <div className="mt-10 rounded-2xl p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(239,68,68,0.25)]">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-white">I&apos;ve been scammed</h2>
+          <p className="text-[12px] text-[rgba(255,255,255,0.45)]">Step-by-step help, in the right order. Aria records when you did each step — useful when you dispute it with your bank.</p>
+        </div>
+        {!open && (
+          <button onClick={() => setOpen(true)} className="text-[13px] font-semibold px-4 py-2 rounded-xl text-white bg-red-500/80 hover:bg-red-500">Get help now</button>
+        )}
+      </div>
+
+      {open && (
+        <div className="mt-4">
+          <p className="text-sm font-semibold text-red-300 mb-3">First: if money has left, call your bank&apos;s scam line now — the number on the back of your card. Every minute counts.</p>
+          <div className="flex flex-wrap gap-2 mb-4">
+            {SCAM_TYPES.map(t => (
+              <button
+                key={t.id}
+                onClick={() => start(t.id)}
+                className="text-[12px] px-3 py-1.5 rounded-full"
+                style={{ background: type === t.id ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)', color: type === t.id ? '#fca5a5' : 'rgba(255,255,255,0.65)' }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {type && (
+            <ol className="space-y-3">
+              {stepsForType(type).map((s, i) => {
+                const d = done[s.id]
+                return (
+                  <li key={s.id} className="rounded-xl p-3 bg-[rgba(255,255,255,0.03)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm text-white font-medium">{(i + 1) + '. ' + s.title}</div>
+                        <div className="text-[12px] text-[rgba(255,255,255,0.55)] mt-1">{s.detail}</div>
+                        {s.href && (
+                          <a href={s.href} target={s.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" className="text-[12px] underline text-[#7FB897]">Open</a>
+                        )}
+                        {s.phone && (
+                          <a href={'tel:' + s.phone.replace(/\s/g, '')} className="text-[12px] underline text-[#7FB897] ml-3">{'Call ' + s.phone}</a>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        {d ? (
+                          <span className="text-[11px] text-[#7FB897]">{'Done ' + fmtTime(d.at)}</span>
+                        ) : (
+                          <button
+                            onClick={() => markDone(s.id)}
+                            disabled={saving !== null}
+                            className="text-[12px] px-3 py-1.5 rounded-lg text-white disabled:opacity-40"
+                            style={{ background: '#2D5240' }}
+                          >
+                            {saving === s.id ? 'Saving…' : 'Done'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {s.takesReference && !d && (
+                      <input
+                        value={refs[s.id] ?? ''}
+                        onChange={e => setRefs(r => ({ ...r, [s.id]: e.target.value }))}
+                        maxLength={40}
+                        placeholder="Reference number (optional)"
+                        className="mt-2 w-full sm:w-64 rounded-lg px-3 py-1.5 text-[12px] text-white bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] placeholder:text-[rgba(255,255,255,0.3)]"
+                      />
+                    )}
+                    {d && d.reference && <div className="text-[11px] text-[rgba(255,255,255,0.45)] mt-1">{'Reference: ' + d.reference}</div>}
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+          {error && <div className="mt-3 text-[12px] text-amber-300">{error}</div>}
+        </div>
+      )}
+
+      {past && past.length > 0 && (
+        <div className="mt-6">
+          <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.4)] mb-2">Your record</h3>
+          <ul className="space-y-2">
+            {past.map(p => (
+              <li key={p.incident_id} className="text-[12px] text-[rgba(255,255,255,0.6)]">
+                <span className="text-white">{(SCAM_TYPES.find(t => t.id === p.scam_type)?.label ?? 'Incident') + ' — started ' + fmtTime(p.started_at)}</span>
+                <div>{p.steps.map(st => (INCIDENT_STEPS.find(x => x.id === st.step_id)?.title ?? st.step_id) + ' — ' + fmtTime(st.done_at) + (st.reference ? ' (ref ' + st.reference + ')' : '')).join(' · ')}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -165,6 +326,8 @@ export default function ScamCheckPage() {
             </ol>
           </div>
         )}
+
+        <IncidentGuide />
       </div>
     </div>
   )

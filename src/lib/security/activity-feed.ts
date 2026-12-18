@@ -123,6 +123,12 @@ export function describeAudit(row: AuditRow, ownerId: string, team: Map<string, 
         + (v === 'likely_scam' ? ' — looked like a scam' : v === 'suspicious' ? ' — had warning signs' : v === 'no_red_flags_found' ? ' — no common scam signs' : '')
       break
     }
+    case 'security.scam_incident_step':
+      // SCAM-QW3 — the owner's own "I've been scammed" record (step id + optional reference only).
+      what = 'Recorded a scam-response step: ' + (str(m.step_id) ?? 'step').replace(/_/g, ' ')
+        + (str(m.reference) ? ' (ref ' + str(m.reference) + ')' : '')
+      flagged = true
+      break
     case 'business.switched': what = 'Switched the active business'; break
     case 'auth.login': what = 'Signed in'; break
     case 'auth.logout': what = 'Signed out'; break
