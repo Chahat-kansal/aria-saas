@@ -7,6 +7,22 @@ pushed (coordinator instruction). Gates per item: scoped `tsc` (memory-tight box
 `--working-tree` (new files `git add -N`'d). No DDL written or applied. Nothing holds money, blocks
 anyone, or messages anyone but the owner.
 
+## SUMMARY (for someone away all day)
+
+5 items done, 0 halted, 1 DDL parked. Commits (local, not pushed): eb64975 QW2 · 2b824ce QW1 ·
+40c9d07 QW3 · f33897c QW4 · af8aecc QW5.
+
+1. **Add `GOOGLE_WEB_RISK_API_KEY`** (Vercel, Production + Preview). Until then every link says
+   "Link check not connected" — never "safe".
+2. **New page `/dashboard/scam-check`** (owner-only): "Pause before you pay" + "I've been scammed".
+   It is not in the sidebar yet (shared nav file left alone) — reachable by URL only.
+3. **Parked DDL:** a proper append-only `scam_incidents` table (SQL below, QW3). Today the incident
+   record lives in `audit_logs`, which the owner's RLS lets them edit.
+   Also: the privacy policy should disclose AI scoring of pasted content (OAIC rule from 10 Dec 2026).
+
+Full `npm run build` was NOT run (memory-tight box, per coordinator); gates were scoped tsc +
+vitest + eslint + canon rail per item.
+
 ## Founder must add (env)
 
 - `GOOGLE_WEB_RISK_API_KEY` — Google Cloud API key with the Web Risk API enabled. Without it every
