@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { processReturn, REASON_CODES, REFUND_METHODS, CONDITIONS, detectReturnAbuse } from '@/lib/pos/return-engine'
 import { enforceRefundLimit } from '@/lib/pos/refund-limits'
+import { tillStaffId } from '@/lib/pos/check-permission'
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const { searchParams } = new URL(req.url)
@@ -58,7 +59,8 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     business_id: bid,
     original_sale_id,
     performed_by_user_id: userId,
-    pos_user_id: pos_user_id ?? null,
+    // SCAM-FIX-1 P6 — was the raw client value; now only an active pos user of this business.
+    pos_user_id: await tillStaffId(supabase, bid, pos_user_id),
     manager_approved_by: managerApprovedBy,
     reason_code,
     reason_note: reason_note ?? null,

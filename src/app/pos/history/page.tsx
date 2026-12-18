@@ -4,6 +4,7 @@ import Receipt from '@/components/pos/Receipt';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import ReturnModal from '@/components/pos/ReturnModal';
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal';
+import { currentTillUserId } from '@/lib/pos/till-user';
 
 interface SaleItem { id: string; product_id?: string | null; product_name: string; quantity: number; returned_quantity?: number; unit_price: number; line_total: number; tax_rate: number; discount_percent: number; }
 interface Sale {
@@ -152,7 +153,7 @@ export default function HistoryPage() {
     setProcessing(true);
     const r = await fetch('/api/pos/sales/return', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sale_id: selected.id, items, reason: 'Customer return', ...(managerToken ? { manager_token: managerToken } : {}) }),
+      body: JSON.stringify({ sale_id: selected.id, items, reason: 'Customer return', ...(managerToken ? { manager_token: managerToken } : {}), pos_user_id: currentTillUserId() }),
     });
     const d = await r.json();
     setProcessing(false);

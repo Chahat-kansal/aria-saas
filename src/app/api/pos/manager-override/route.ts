@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { writeAuditLog } from '@/lib/pos/check-permission'
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -38,16 +39,18 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'Invalid manager PIN or insufficient permissions' }, { status: 403 })
   }
 
-  // Log to pos_audit_log
-  await supabaseAdmin.from('pos_audit_log').insert({
+  // SCAM-FIX-1 P6 — performed_by / manager_approved_by are UUID columns; this wrote the approver's
+  // NAME into both (invalid uuid → insert rejected) and never read the error. Ids now, name kept in
+  // metadata, through the shared writer (admin client, error read).
+  await writeAuditLog(supabaseAdmin, {
     business_id,
-    action,
+    action: String(action),
     reason_code: 'manager_override',
     reason_note: context ?? null,
-    performed_by: approver.name,
-    manager_approved_by: approver.name,
+    performed_by: user.id,
+    manager_approved_by: approver.id,
     pos_user_id: approver.id,
-    created_at: new Date().toISOString(),
+    metadata: { approver_name: approver.name },
   })
 
   return NextResponse.json({ approved: true, approver_name: approver.name, approver_id: approver.id })

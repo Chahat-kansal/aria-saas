@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
+import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 async function _POST(req: Request) {
@@ -9,7 +10,7 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { manager_token, amount, reason_code, reason_note, payment_method } = await req.json()
+  const { manager_token, amount, reason_code, reason_note, payment_method, pos_user_id } = await req.json()
   const managerId = manager_token ? verifyManagerToken(manager_token) : null
   if (!managerId) return NextResponse.json({ error: 'Valid manager PIN required' }, { status: 403 })
   if (!amount || amount <= 0) return NextResponse.json({ error: 'Amount required' }, { status: 400 })
@@ -32,12 +33,13 @@ async function _POST(req: Request) {
   }).select('id').single()
   if (refundErr || !refundSale) return NextResponse.json({ error: refundErr?.message ?? 'Refund could not be recorded' }, { status: 500 })
 
-  const { error: auditErr } = await supabase.from('pos_audit_log').insert({
+  // SCAM-FIX-1 P6 — shared admin-client writer (the session insert was RLS-rejected, 42501).
+  await writeAuditLog(supabase, {
     business_id: bid, action: 'refund', reason_code: reason_code ?? 'other',
     reason_note: `Unlinked refund${reason_note ? ': ' + reason_note : ''}`,
     amount, performed_by: user.id, manager_approved_by: managerId,
+    pos_user_id: await tillStaffId(supabase, bid, pos_user_id),
   })
-  if (auditErr) console.error('[pos/refund-unlinked] audit log insert failed:', auditErr.message) // BUGFIX-POS-4 FIX 5
 
   return NextResponse.json({ ok: true, refund_sale_id: refundSale?.id })
 }

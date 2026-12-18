@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { currentTillUserId } from '@/lib/pos/till-user';
 
 interface Sale {
   id: string;
@@ -40,7 +41,7 @@ export default function VoidPage() {
       const res = await fetch(`/api/pos/sales/${selected.id}?action=void`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: reason || 'Operator void' }),
+        body: JSON.stringify({ reason: reason || 'Operator void', pos_user_id: currentTillUserId() }), // SCAM-FIX-1 P6
       });
       const d = await res.json();
       if (res.ok) { setDone(true); }

@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 
 export type PermissionFlag =
   | 'can_apply_discount' | 'can_void' | 'can_refund' | 'can_close_register'
@@ -183,8 +184,18 @@ export function checkFlag(perms: PosPermissions, flag: PermissionFlag): boolean 
   return !!(perms as Record<string, unknown>)[flag]
 }
 
+// SCAM-FIX-1 P6 — WHY pos_audit_log HELD 0 ROWS IN PRODUCTION (verified 19 Dec 2026):
+//   pos_audit_log has RLS on with ONE policy, SELECT for the business owner. There is no INSERT
+//   policy, so every insert through a caller's session client is rejected — reproduced live as
+//   the authenticated owner of Sip: sqlstate 42501 "new row violates row-level security policy".
+//   This writer then discarded the { error } (Supabase resolves, it never throws, so the try/catch
+//   caught nothing), and every refund/return/void/discount/override audit row vanished.
+// The INSERT now goes through supabaseAdmin (RULE 7 — server writes to RLS tables), and the error is
+// read and logged. Every caller has already verified the business before calling. The first
+// parameter is kept so no call site changes; it is no longer used for the write.
+// Still non-fatal by design: an audit failure never fails the money operation it records.
 export async function writeAuditLog(
-  supabase: SupabaseClient,
+  _supabase: SupabaseClient,
   entry: {
     business_id: string
     action: string
@@ -198,9 +209,9 @@ export async function writeAuditLog(
     reason_note?: string | null
     metadata?: Record<string, unknown>
   }
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await supabase.from('pos_audit_log').insert({
+    const { error } = await supabaseAdmin.from('pos_audit_log').insert({
       business_id: entry.business_id,
       action: entry.action,
       pos_user_id: entry.pos_user_id ?? null,
@@ -213,5 +224,23 @@ export async function writeAuditLog(
       reason_note: entry.reason_note ?? null,
       metadata: entry.metadata ?? {},
     })
-  } catch (e) { console.error('[non-fatal]', e) }
+    if (error) {
+      console.error(`[pos_audit_log] ${entry.action} audit row NOT written (business ${entry.business_id}):`, error.message)
+      return false
+    }
+    return true
+  } catch (e) { console.error('[pos_audit_log] audit write threw (non-fatal):', e); return false }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * SCAM-FIX-1 P6 — staff attribution for till audit rows. The till sends the logged-in POS user's id
+ * (localStorage 'aria_pos_user'); it is recorded only if it is an active pos_users row of THIS
+ * business (via the existing getPosUser). Anything else → null, never a guessed person.
+ */
+export async function tillStaffId(supabase: SupabaseClient, businessId: string, raw: unknown): Promise<string | null> {
+  if (typeof raw !== 'string' || !UUID_RE.test(raw)) return null
+  const u = await getPosUser(supabase, raw, businessId)
+  return u?.id ?? null
 }

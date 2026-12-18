@@ -8,13 +8,27 @@ was not run per phase), `vitest` on the touched areas, `eslint` on touched files
 
 ## Summary (updated as phases land)
 
+**6 of 6 phases done, 0 parked, 0 DDL needed.** Three things the founder most needs to know:
+1. **The till's audit log has never recorded anything** (0 rows): its RLS allows owners to READ but
+   has no INSERT policy, and the writer threw the rejection away. Fixed (admin-client writer, error
+   read) — refunds, returns, voids, discounts and overrides now leave a row naming the staff member,
+   which is what SCAM-1's till fraud watch reads. Proven live with rolled-back probes.
+2. **Reconciliation was silently dropping every day that had a cash session** (status values the
+   CHECK rejects) **and inventing the bank figure.** Both fixed; the bank figure is now real or unknown.
+3. **Refund limits and the scam pause are live in code but inert until set** — except the gift-card
+   pause, which defaults to A$100. Owner sets all three on /pos/settings/enterprise.
+
+**Not run:** full-repo `tsc`, `npm run build`, smoke suite, check:live, pre-push hook (no push from
+this worker; memory-limited box). Each phase ran scoped tsc over its files and all their imports.
+
 | phase | status | commit |
 |---|---|---|
 | P1 staff refund limits | done | 6bb0d34 |
 | P2 coached-by-a-scammer pause | done | 657ac72 |
 | P3 honest bank figure | done | 5a72cb7 |
 | P4 export business resolution + error reads | done | 32ff72d |
-| P5 browser-built staff CSVs → export alarm | done | (see P5) |
+| P5 browser-built staff CSVs → export alarm | done | 19a9936 |
+| P6 pos_audit_log empty → refund/void staff attribution | done | (this commit) |
 
 ---
 
@@ -203,3 +217,55 @@ customers :140) · canon pass.
 
 **Limit (stated, not hidden):** row counts are client-reported, so this catches the normal path, not
 someone deliberately bypassing the page. The server-built payroll exports (P4 routes) record themselves.
+
+---
+
+## P6 — Why pos_audit_log is empty, and staff attribution on refunds/voids
+
+**Root cause, proven against production (rolled-back DO blocks, Supabase MCP, 19 Dec 2026):**
+1. `pos_audit_log` has RLS on and ONE policy — SELECT for the business owner. No INSERT policy.
+   An insert as the *authenticated owner of Sip* → **sqlstate 42501** "new row violates row-level
+   security policy". Every writer used the session client: `writeAuditLog` (check-permission.ts —
+   used by return-engine, sale discount audit, sessions, products, verify-override) and the direct
+   inserts in `sales/[id]/refund`, `sales/[id]/void`, `refund-unlinked`, …; `writeAuditLog` also
+   discarded the `{ error }` (Supabase resolves, never throws — the try/catch caught nothing).
+2. `/api/pos/manager-override` used the admin client but wrote the approver's NAME into the UUID
+   columns `performed_by` / `manager_approved_by` → **sqlstate 22P02**, error unread.
+3. The void the till actually uses (`/pos/void` → `PATCH /api/pos/sales/[id]?action=void`) and the
+   history-page return (`/api/pos/sales/return`) never wrote pos_audit_log at all (pos_sale_edits only).
+4. No refund/void call sent the till's POS user, so there was no staff attribution to write.
+Probe of the new payload shape as service role → inserted OK (rolled back).
+
+**Fix:** `writeAuditLog` inserts through supabaseAdmin and returns/logs the error (signature kept, so
+no call site changes; still non-fatal by design). New `tillStaffId()` (check-permission.ts, built on the
+existing `getPosUser`) records a POS user only if active in THIS business. Wired the existing writer
+on: `sales/[id]/refund`, `sales/[id]/void`, `refund-unlinked` (direct inserts replaced),
+`PATCH sales/[id]?action=void` (added), `sales/return` (added, action `return`), `manager-override`
+(ids not names; approver name in metadata). `/api/pos/returns` now validates `pos_user_id` before it
+reaches return-engine (it was passed raw into `pos_returns.processed_by` and the audit row).
+Clients send the logged-in POS user (`src/lib/pos/till-user.ts`, reads localStorage `aria_pos_user`,
+same source the terminal uses for served_by): ReturnModal, history inline return, /pos/void.
+
+**Sale path:** not touched. `pos/sale/route.ts` already awaited `writeAuditLog` for discounts; that
+call now succeeds instead of being RLS-rejected — same single awaited DB write, no new call.
+
+**Sweep:** pos_audit_log writers = 13 call sites. Through the fixed writer now: 11. Still direct
+session inserts (outside refund/void scope, listed not changed): `sales/[id]/reprint`,
+`sales/[id]/reopen`, `sale-items/[id]/move`, `sale-items/[id]/comp`, `cart-line-actions` — **these
+are still RLS-rejected today**; a one-line move to `writeAuditLog` each, recommended next.
+
+**Mutation checks:** writer back on the session client → 1 red; error ignored → 1 red; tillStaffId
+skips the business check → 1 red; PATCH void without the writer call → 2 red.
+
+**Gates:** scoped tsc 0 (incl. every writeAuditLog caller) · vitest pos+security+agents+staff
+(92 files / 608 tests) green · eslint clean · canon pass.
+
+**Discovered (not fixed — outside scope, recorded for a later sprint):**
+- `PATCH sales/[id]?action=void` restores stock BEFORE the status update and does not read the update
+  error — the ordering bug `sales/[id]/void` already fixed (BUGFIX-POS-4 FIX 5).
+- `/api/pos/manager-override` compares a plaintext `pos_users.manager_pin`; no in-repo UI caller found.
+- `PosPermissions.max_refund_amount` (per role) is enforced nowhere.
+- `pos_returns` / `pos/sales/return` price refunds from client-sent `unit_price` in return-engine
+  (`/api/pos/returns`); the P1 limit is checked on the same figure that is refunded, but the price
+  itself should come from the original sale line.
+- Age-verification modal double-tap (see P2).

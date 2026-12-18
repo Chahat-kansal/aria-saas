@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { logSaleEdit } from '@/lib/pos/sale-audit';
 import { enforceRefundLimit } from '@/lib/pos/refund-limits';
+import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { recordSaleMovements, RETURN_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
@@ -24,7 +25,7 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const { sale_id, items, reason, manager_token } = await req.json();
+  const { sale_id, items, reason, manager_token, pos_user_id } = await req.json();
   if (!sale_id || !items?.length) return NextResponse.json({ error: 'sale_id and items required' }, { status: 400 });
 
   const { data: orig } = await supabase.from('pos_sales').select('*').eq('id', sale_id).eq('business_id', bid).maybeSingle();
@@ -150,6 +151,17 @@ async function _POST(req: Request) {
       items: refundItems.map(i => ({ product_id: i.product_id, qty: i.quantity })),
     },
     reason,
+  });
+
+  // SCAM-FIX-1 P6 — this return path wrote only pos_sale_edits, so the till fraud watch (which reads
+  // pos_audit_log refund/return rows by staff) never saw it. Shared admin-client writer, staff validated.
+  await writeAuditLog(supabase, {
+    business_id: bid, action: 'return', reason_code: 'customer_request',
+    reason_note: typeof reason === 'string' ? reason : null,
+    amount: Math.abs(refundTotal), sale_id,
+    performed_by: user.id, manager_approved_by: limitApprovedBy,
+    pos_user_id: await tillStaffId(supabase, bid, pos_user_id),
+    metadata: { refund_sale_id: refundSale.id, lines: refundItems.length },
   });
 
   return NextResponse.json({ refund_sale: refundSale, total: refundTotal });

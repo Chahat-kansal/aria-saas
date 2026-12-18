@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
+import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { recordSaleMovements, VOID_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
@@ -16,7 +17,7 @@ async function _POST(req: Request, { params }: Params) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { manager_token, reason_code, reason_note } = await req.json()
+  const { manager_token, reason_code, reason_note, pos_user_id } = await req.json()
 
   const managerId = manager_token ? verifyManagerToken(manager_token) : null
   if (!managerId) return NextResponse.json({ error: 'Valid manager PIN required' }, { status: 403 })
@@ -62,12 +63,13 @@ async function _POST(req: Request, { params }: Params) {
     await reverseEarnOnSale({ businessId: bid, saleId: id, totalAmount: Number(sale.total_amount ?? 0) })
   } catch (e) { console.error('[pos/sales/void] loyalty reversal failed:', (e as Error).message) }
 
-  const { error: auditErr } = await supabase.from('pos_audit_log').insert({
+  // SCAM-FIX-1 P6 — shared admin-client writer (the session insert was RLS-rejected, 42501).
+  await writeAuditLog(supabase, {
     business_id: bid, action: 'void', reason_code: reason_code ?? 'other',
     reason_note, amount: sale.total_amount, sale_id: id,
     performed_by: user.id, manager_approved_by: managerId,
+    pos_user_id: await tillStaffId(supabase, bid, pos_user_id),
   })
-  if (auditErr) console.error('[pos/sales/void] audit log insert failed:', auditErr.message) // BUGFIX-POS-4 FIX 5
 
   return NextResponse.json({ ok: true })
 }

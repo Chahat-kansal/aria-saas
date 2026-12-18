@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
+import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { recordSaleMovements, REFUND_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
@@ -15,7 +16,7 @@ async function _POST(req: Request, { params }: Params) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { manager_token, reason_code, reason_note, amount, items: refundItems } = await req.json()
+  const { manager_token, reason_code, reason_note, amount, items: refundItems, pos_user_id } = await req.json()
   const managerId = manager_token ? verifyManagerToken(manager_token) : null
   if (!managerId) return NextResponse.json({ error: 'Valid manager PIN required' }, { status: 403 })
 
@@ -89,12 +90,15 @@ async function _POST(req: Request, { params }: Params) {
     })
   }
 
-  const { error: auditErr } = await supabase.from('pos_audit_log').insert({
+  // SCAM-FIX-1 P6 — was a session-client insert, rejected by pos_audit_log's SELECT-only RLS (42501),
+  // so no refund was ever audited. The shared writer inserts via the admin client and reads the error;
+  // the till's POS user is attributed only if it belongs to this business.
+  await writeAuditLog(supabase, {
     business_id: bid, action: 'refund', reason_code: reason_code ?? 'customer_request',
     reason_note, amount: refundAmount, sale_id: id,
     performed_by: user.id, manager_approved_by: managerId,
+    pos_user_id: await tillStaffId(supabase, bid, pos_user_id),
   })
-  if (auditErr) console.error('[pos/sales/refund] audit log insert failed:', auditErr.message) // BUGFIX-POS-4 FIX 5
 
   return NextResponse.json({ ok: true, refund_sale_id: refundSale?.id })
 }

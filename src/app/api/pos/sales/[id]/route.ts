@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { logSaleEdit } from '@/lib/pos/sale-audit';
+import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale';
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
@@ -138,6 +139,17 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       old_value: { status: existing.status },
       new_value: { status: 'voided' },
       reason: body.reason,
+    });
+
+    // SCAM-FIX-1 P6 — this is the void the till actually uses (/pos/void → PATCH ?action=void), and it
+    // wrote only pos_sale_edits: no pos_audit_log row, no staff. Now the shared writer records it with
+    // the till's POS user (validated against this business).
+    await writeAuditLog(supabase, {
+      business_id: bid, action: 'void', reason_code: 'other',
+      reason_note: typeof body.reason === 'string' ? body.reason : null,
+      amount: Number(existing.total_amount ?? 0), sale_id: saleId,
+      performed_by: user.id,
+      pos_user_id: await tillStaffId(supabase, bid, body.pos_user_id),
     });
 
     return NextResponse.json({ ok: true });

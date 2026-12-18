@@ -2,6 +2,7 @@
 import { useState, useRef } from 'react'
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
 import { shouldPauseRefund, logScamPause, SCAM_PAUSE_QUESTION } from '@/lib/pos/scam-pause'
+import { currentTillUserId } from '@/lib/pos/till-user'
 
 const REASON_LABELS: Record<string, string> = {
   changed_mind: 'Changed mind',
@@ -93,6 +94,7 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
           refund_method: refundMethod,
           customer_id: customerId,
           ...(managerToken ? { manager_token: managerToken } : {}),
+          pos_user_id: currentTillUserId(), // SCAM-FIX-1 P6 — staff attribution (validated server-side)
           lines: selectedLines.map(i => {
             const cond = CONDITION_OPTIONS.find(c => c.value === lines[i.id].condition)
             return {
