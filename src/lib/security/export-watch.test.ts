@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: {} }))
 vi.mock('@/lib/decisions/createDecision', () => ({ createDecision: vi.fn() }))
-import { isOutsideTradingHours, evaluateExport, buildExportAlertCopy, localClock, LARGE_EXPORT_ROWS, type HoursRow } from './export-watch'
+import { isOutsideTradingHours, evaluateExport, buildExportAlertCopy, localClock, LARGE_EXPORT_ROWS, exportSeverity, findRecentNewDeviceSignIn, type HoursRow } from './export-watch'
 
 const TZ = 'Australia/Melbourne'
 // 19 Dec 2026 is a Saturday. Melbourne is UTC+11 (AEDT).
@@ -56,5 +56,42 @@ describe('buildExportAlertCopy', () => {
     expect(c.subtitle).toContain('Nothing was blocked')
     expect(c.reason).toMatch(/large export/)
     expect(c.reason).toMatch(/outside your trading hours/)
+  })
+})
+
+// SCAM-QW4 — the export ⨝ new-device sign-in join.
+describe('export after a new-device sign-in', () => {
+  const at = satAt('10:00')
+  const hoursAgo = (h: number) => new Date(at.getTime() - h * 3_600_000).toISOString()
+  const seen = (h: number, verdict: string) => ({
+    created_at: hoursAgo(h),
+    metadata: { verdict, device: { kind: 'desktop', os: 'Windows', browser: 'Edge' }, geo: { city: 'Lagos', region: null, country: 'NG' } },
+  })
+
+  it('finds only new_* sightings inside the window, newest first', () => {
+    expect(findRecentNewDeviceSignIn([seen(2, 'known'), seen(30, 'new_device')], at)).toBeNull()
+    const r = findRecentNewDeviceSignIn([seen(5, 'new_device'), seen(1, 'new_location'), seen(-1, 'new_device')], at)
+    expect(r).toMatchObject({ verdict: 'new_location', device: 'Edge on Windows', location: 'Lagos, NG', at: hoursAgo(1) })
+  })
+
+  it('a small in-hours export after a new device is now flagged (high); without one it stays clean', () => {
+    const nd = findRecentNewDeviceSignIn([seen(3, 'new_device')], at)
+    const joined = evaluateExport({ kind: 'customers', rowCount: 12, at, timezone: TZ, hours: HOURS, recentNewDevice: nd }).flags
+    expect(joined).toEqual(['after_new_device_sign_in'])
+    expect(exportSeverity(joined)).toBe('high')
+    expect(evaluateExport({ kind: 'customers', rowCount: 12, at, timezone: TZ, hours: HOURS, recentNewDevice: null }).flags).toEqual([])
+  })
+
+  it('large + new device → critical, and the card says possible account takeover', () => {
+    const nd = findRecentNewDeviceSignIn([seen(3, 'new_device_and_location')], at)
+    const flags = evaluateExport({ kind: 'customers', rowCount: 1240, at, timezone: TZ, hours: HOURS, recentNewDevice: nd }).flags
+    expect(flags).toEqual(['large', 'after_new_device_sign_in'])
+    expect(exportSeverity(flags)).toBe('critical')
+    expect(exportSeverity(['large'])).toBe('high')
+    const c = buildExportAlertCopy({ kind: 'customers', rowCount: 1240, flags, actor: 'You', at, timezone: TZ, source: 'Full business export', recentNewDevice: nd })
+    expect(c.title).toMatch(/^Possible account takeover: /)
+    expect(c.title).toContain('soon after a new-device sign-in')
+    expect(c.reason).toContain('Edge on Windows, Lagos, NG')
+    expect(c.subtitle).toContain('Nothing was blocked')
   })
 })

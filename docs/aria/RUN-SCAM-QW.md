@@ -109,3 +109,22 @@ create policy scam_incident_steps_owner_select on public.scam_incident_steps for
 create index scam_incidents_business_idx on public.scam_incidents (business_id, created_at desc);
 create index scam_incident_steps_incident_idx on public.scam_incident_steps (incident_id, done_at);
 ```
+
+## QW4 — export alarm ⨝ recent new-device sign-in
+
+- Edited (additive): `src/lib/security/export-watch.ts` (SCAM-5), `export-watch.test.ts` (+3 tests),
+  `activity-feed.ts` (one suffix on the export line).
+- `recordDataExport` now also reads this account's SCAM-3 sightings (`audit_logs` action
+  `auth.session_seen`, same user_id, last `NEW_DEVICE_JOIN_HOURS`=24h) and, if one has a `new_*`
+  verdict, adds flag `after_new_device_sign_in`. Severity (payload + audit metadata): `high` for
+  one reason; `critical` when the export is also large or outside hours → title starts
+  "Possible account takeover:" and the reason names the device/region. Priority stays `urgent`
+  (already the CHECK's top value — nothing lowered). A failed sightings read → join unknown,
+  not claimed; the other two flags still run. Still watch-only, still nothing blocked.
+- Behaviour change (upgrade): a SMALL in-hours export now alerts if it follows a new-device
+  sign-in within 24h — before, it was silent.
+- Limit: SCAM-3 records only the OWNER's sign-ins (session-seen is owner-only), so the join only
+  fires for exports by the owner's account; a manager's export cannot be joined yet.
+- Mutation: removed the flag push → 2 red; severity always `high` → 1 red. Restored → 15/15.
+- Gates: scoped tsc 0 · vitest security/ 124/124 · eslint 0 · canon rail pass.
+- NOT verified against the live DB through a real export (no dev server); proven at the pure layer.

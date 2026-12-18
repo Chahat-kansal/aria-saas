@@ -30,7 +30,58 @@ export interface HoursRow {
   is_closed: boolean | null
 }
 
-export type ExportFlag = 'large' | 'outside_trading_hours'
+export type ExportFlag = 'large' | 'outside_trading_hours' | 'after_new_device_sign_in'
+
+// SCAM-QW4 (19 Dec 2026) — the export ⨝ new-device join. A stolen login's two moves are "sign in
+// from the attacker's device" then "take the customer list". SCAM-3 records the first (audit_logs
+// 'auth.session_seen' with a new_* verdict, same user); this window says how recent it must be for
+// an export to count as following it. A documented default, not a measured figure.
+export const NEW_DEVICE_JOIN_HOURS = 24
+
+export interface RecentNewDeviceSignIn {
+  at: string
+  verdict: 'new_device' | 'new_location' | 'new_device_and_location'
+  device: string | null
+  location: string | null
+}
+
+export type ExportSeverity = 'none' | 'high' | 'critical'
+
+/**
+ * high = one reason to look; critical = the export is itself unusual (large / outside hours) AND it
+ * follows a new-device sign-in by the same account — the takeover shape. Watch-only either way.
+ */
+export function exportSeverity(flags: ExportFlag[]): ExportSeverity {
+  if (flags.length === 0) return 'none'
+  const joined = flags.includes('after_new_device_sign_in')
+  const unusual = flags.includes('large') || flags.includes('outside_trading_hours')
+  return joined && unusual ? 'critical' : 'high'
+}
+
+/** The newest new-device/new-region sighting for this user inside the window ending at `at`, or null. */
+export function findRecentNewDeviceSignIn(
+  rows: Array<{ created_at: string; metadata: Record<string, unknown> | null }>, at: Date,
+): RecentNewDeviceSignIn | null {
+  const from = at.getTime() - NEW_DEVICE_JOIN_HOURS * 3_600_000
+  let best: RecentNewDeviceSignIn | null = null
+  for (const r of rows) {
+    const t = new Date(r.created_at).getTime()
+    if (!Number.isFinite(t) || t < from || t > at.getTime()) continue
+    const m = r.metadata ?? {}
+    const v = m.verdict
+    if (v !== 'new_device' && v !== 'new_location' && v !== 'new_device_and_location') continue
+    if (best && new Date(best.at).getTime() >= t) continue
+    const dev = (m.device ?? null) as { browser?: string; os?: string } | null
+    const geo = (m.geo ?? null) as { city?: string | null; region?: string | null; country?: string | null } | null
+    const place = geo ? [geo.city, geo.region, geo.country].filter(Boolean).join(', ') : ''
+    best = {
+      at: r.created_at, verdict: v,
+      device: dev && dev.browser && dev.os ? `${dev.browser} on ${dev.os}` : null,
+      location: place || null,
+    }
+  }
+  return best
+}
 
 function toMinutes(t: string | null): number | null {
   if (!t) return null
@@ -75,17 +126,19 @@ export function isOutsideTradingHours(at: Date, timezone: string | null, hours: 
 }
 
 export function evaluateExport(
-  input: { kind: ExportKind; rowCount: number; at: Date; timezone: string | null; hours: HoursRow[] },
+  input: { kind: ExportKind; rowCount: number; at: Date; timezone: string | null; hours: HoursRow[]; recentNewDevice?: RecentNewDeviceSignIn | null },
 ): { flags: ExportFlag[]; outside: boolean | null } {
   const flags: ExportFlag[] = []
   if (input.rowCount >= LARGE_EXPORT_ROWS[input.kind]) flags.push('large')
   const outside = isOutsideTradingHours(input.at, input.timezone, input.hours)
   if (outside === true) flags.push('outside_trading_hours')
+  // SCAM-QW4 — an export of any size soon after a new-device sign-in by the same account.
+  if (input.rowCount > 0 && input.recentNewDevice) flags.push('after_new_device_sign_in')
   return { flags, outside }
 }
 
 export function buildExportAlertCopy(
-  input: { kind: ExportKind; rowCount: number; flags: ExportFlag[]; actor: string; at: Date; timezone: string | null; source: string },
+  input: { kind: ExportKind; rowCount: number; flags: ExportFlag[]; actor: string; at: Date; timezone: string | null; source: string; recentNewDevice?: RecentNewDeviceSignIn | null },
 ): { title: string; subtitle: string; reason: string } {
   const noun = input.kind === 'customers' ? 'customer' : 'staff'
   const n = input.rowCount.toLocaleString('en-AU')
@@ -97,8 +150,15 @@ export function buildExportAlertCopy(
   const why: string[] = []
   if (input.flags.includes('large')) why.push(`${n} ${noun} records is a large export (alert from ${LARGE_EXPORT_ROWS[input.kind]})`)
   if (input.flags.includes('outside_trading_hours')) why.push('it happened outside your trading hours')
+  const nd = input.flags.includes('after_new_device_sign_in') ? (input.recentNewDevice ?? null) : null
+  if (input.flags.includes('after_new_device_sign_in')) {
+    const what = nd?.verdict === 'new_location' ? 'a new region' : 'a new device'
+    const detail = [nd?.device, nd?.location].filter(Boolean).join(', ')
+    why.push(`the same account signed in from ${what}${detail ? ` (${detail})` : ''} in the ${NEW_DEVICE_JOIN_HOURS} hours before it`)
+  }
+  const critical = exportSeverity(input.flags) === 'critical'
   return {
-    title: `${n} ${noun} records were exported${input.flags.includes('outside_trading_hours') ? ' outside trading hours' : ''} — was this you?`,
+    title: `${critical ? 'Possible account takeover: ' : ''}${n} ${noun} records were exported${input.flags.includes('outside_trading_hours') ? ' outside trading hours' : ''}${nd ? ' soon after a new-device sign-in' : ''} — was this you?`,
     subtitle: `${input.actor} · ${input.source} · ${when}. If you don't recognise this, open Account security `
       + `(change your password, Sign out all devices) and check who has access. Nothing was blocked.`,
     reason: `Flagged because ${why.join(' and ')}.`,
@@ -135,17 +195,28 @@ export interface RecordExportResult {
 export async function recordDataExport(p: RecordExportParams): Promise<RecordExportResult> {
   try {
     const at = p.now ?? new Date()
-    const [bizRes, hoursRes] = await Promise.all([
+    const [bizRes, hoursRes, signInRes] = await Promise.all([
       supabaseAdmin.from('businesses').select('timezone').eq('id', p.businessId).maybeSingle(),
       supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', p.businessId),
+      // SCAM-QW4 — this account's SCAM-3 sightings in the join window (new_* verdicts filtered in code).
+      supabaseAdmin.from('audit_logs').select('created_at, metadata')
+        .eq('user_id', p.userId).eq('action', 'auth.session_seen')
+        .gte('created_at', new Date(at.getTime() - NEW_DEVICE_JOIN_HOURS * 3_600_000).toISOString())
+        .order('created_at', { ascending: false }).limit(200),
     ])
+    // A failed sightings read → the join is UNKNOWN and simply not claimed; the export alarm's
+    // other two flags still run.
+    if (signInRes.error) console.error('[export-watch] sign-in sightings read failed', signInRes.error.message)
+    const recentNewDevice = signInRes.error ? null
+      : findRecentNewDeviceSignIn((signInRes.data ?? []) as Array<{ created_at: string; metadata: Record<string, unknown> | null }>, at)
     if (bizRes.error) console.error('[export-watch] business read failed', bizRes.error.message)
     if (hoursRes.error) console.error('[export-watch] business_hours read failed', hoursRes.error.message)
     const timezone = (bizRes.data?.timezone as string) ?? null
     // A failed hours read leaves hours empty → outside-hours is UNKNOWN, never claimed.
     const hours = (hoursRes.error ? [] : (hoursRes.data ?? [])) as HoursRow[]
 
-    const { flags, outside } = evaluateExport({ kind: p.kind, rowCount: p.rowCount, at, timezone, hours })
+    const { flags, outside } = evaluateExport({ kind: p.kind, rowCount: p.rowCount, at, timezone, hours, recentNewDevice })
+    const severity = exportSeverity(flags)
 
     const logged = await logAuditEvent(supabaseAdmin, {
       businessId: p.businessId, userId: p.userId, action: 'data.exported', resourceType: p.kind,
@@ -153,12 +224,13 @@ export async function recordDataExport(p: RecordExportParams): Promise<RecordExp
       metadata: {
         export_kind: p.kind, row_count: p.rowCount, source: p.source, actor: p.actor,
         flags, outside_trading_hours: outside, client_reported: !!p.clientReported,
+        severity, new_device_sign_in_at: recentNewDevice?.at ?? null,
       },
     })
 
     let alert_id: string | null = null
     if (flags.length > 0) {
-      const copy = buildExportAlertCopy({ kind: p.kind, rowCount: p.rowCount, flags, actor: p.actor, at, timezone, source: p.source })
+      const copy = buildExportAlertCopy({ kind: p.kind, rowCount: p.rowCount, flags, actor: p.actor, at, timezone, source: p.source, recentNewDevice })
       alert_id = await createDecision({
         business_id: p.businessId,
         domain: 'compliance',
@@ -171,7 +243,8 @@ export async function recordDataExport(p: RecordExportParams): Promise<RecordExp
         category: 'security',
         agent_type: 'export_watch',
         payload: {
-          export_kind: p.kind, row_count: p.rowCount, flags, actor: p.actor, source: p.source,
+          export_kind: p.kind, row_count: p.rowCount, flags, severity, actor: p.actor, source: p.source,
+          new_device_sign_in: recentNewDevice,
           exported_at: at.toISOString(), account_security_url: '/profile',
           activity_log_url: '/dashboard/settings/audit-log', watch_only: true,
         },
@@ -181,7 +254,7 @@ export async function recordDataExport(p: RecordExportParams): Promise<RecordExp
       if (alert_id) {
         await logAuditEvent(supabaseAdmin, {
           businessId: p.businessId, userId: p.userId, action: 'security.export_alert', resourceType: 'decision',
-          resourceId: alert_id, request: p.request, metadata: { export_kind: p.kind, row_count: p.rowCount, flags },
+          resourceId: alert_id, request: p.request, metadata: { export_kind: p.kind, row_count: p.rowCount, flags, severity },
         })
       }
     }

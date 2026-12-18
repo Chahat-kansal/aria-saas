@@ -104,6 +104,7 @@ export function describeAudit(row: AuditRow, ownerId: string, team: Map<string, 
       what = `Exported ${n !== null ? n.toLocaleString('en-AU') + ' ' : ''}${kind} record${n === 1 ? '' : 's'}${source ? ` — ${source}` : ''}`
       const flags = Array.isArray(m.flags) ? (m.flags as unknown[]).map(String) : []
       if (flags.includes('outside_trading_hours')) what += ' (outside trading hours)'
+      if (flags.includes('after_new_device_sign_in')) what += ' (soon after a new-device sign-in)'
       if (m.client_reported === true) what += ' · reported by the browser'
       flagged = flags.length > 0
       break
