@@ -19,6 +19,27 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
   const [error, setError] = useState<string | null>(null)
   const [showStepup, setShowStepup] = useState(false)
 
+  // AUTH-HARDEN-1 P5 — the "Was this you?" sign-in card gets a one-tap "Not me": every other
+  // device is signed out at once, the card closes, and the owner lands on "change password".
+  const isSignInAlert = decision.kind === 'security_new_sign_in'
+  async function notMe() {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/security/not-me', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision_id: decision.id }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) { setError('Could not sign the other devices out — open Account security and use Sign out all devices.'); setBusy(false); return }
+      window.location.href = typeof json.next === 'string' && json.next.startsWith('/') ? json.next : '/profile#password'
+    } catch {
+      setError('Network error — try again')
+      setBusy(false)
+    }
+  }
+
   async function act(action: 'approve' | 'decline', stepup_token?: string) {
     setBusy(true)
     setError(null)
@@ -90,7 +111,17 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
 
         {error && <div style={{ marginTop: 16, fontSize: 13, color: '#b91c1c' }}>{error}</div>}
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
+        {isSignInAlert && (
+          <button
+            disabled={busy}
+            onClick={notMe}
+            style={{ width: '100%', marginTop: 24, padding: '14px 0', borderRadius: 999, border: 'none', background: '#b91c1c', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}
+          >
+            Not me — sign out every other device
+          </button>
+        )}
+
+        <div style={{ display: 'flex', gap: 10, marginTop: isSignInAlert ? 12 : 24 }}>
           <button
             disabled={busy}
             onClick={() => act('decline')}
@@ -110,6 +141,7 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
 
       {showStepup && (
         <StepUpSheet
+          reason={isSignInAlert ? 'Confirm it was you who signed in.' : undefined}
           onCancel={() => setShowStepup(false)}
           onVerified={(token) => { setShowStepup(false); act('approve', token) }}
         />

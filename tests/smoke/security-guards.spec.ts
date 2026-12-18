@@ -74,3 +74,23 @@ test.describe('Rate limiting — new P1 limits', () => {
   // legitimate-flow test above starts failing with 429s, the fix is to raise the limit in
   // src/app/api/auth/guard/route.ts, never to loosen this test.
 })
+
+// AUTH-HARDEN-1 — the attack half for the new auth routes: no session → nothing happens.
+test.describe('AUTH-HARDEN-1 — new security routes refuse an anonymous caller', () => {
+  test('not-me, sessions, passkeys, mfa-changed and step-up all answer 401 without a session', async ({ baseURL }) => {
+    const api = await pwRequest.newContext({ baseURL })
+    const calls = [
+      api.post('/api/security/not-me', { data: {} }),
+      api.get('/api/account/security/sessions'),
+      api.post('/api/account/security/sessions'),
+      api.delete('/api/account/security/sessions?id=00000000-0000-0000-0000-000000000000'),
+      api.post('/api/account/security/passkeys'),
+      api.post('/api/account/security/mfa-changed'),
+      api.get('/api/owner/decisions/stepup'),
+      api.post('/api/owner/decisions/stepup', { data: { password: 'x' } }),
+    ]
+    for (const res of await Promise.all(calls)) {
+      expect([400, 401], `${res.url()} → ${res.status()}`).toContain(res.status())
+    }
+  })
+})

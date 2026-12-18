@@ -42,6 +42,13 @@ export default function ProfilePage() {
   // Danger zone
   const [deleteConfirm, setDeleteConfirm] = useState('');
 
+  // AUTH-HARDEN-1 P5 — arriving from "Not me": other devices are already signed out; the next step
+  // is a new password (the intruder may know the old one).
+  const [notMe, setNotMe] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('not_me') === '1') { setNotMe(true); setShowPwForm(true); }
+  }, []);
+
   useEffect(() => {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser();
@@ -128,6 +135,14 @@ export default function ProfilePage() {
             {signingOut ? 'Signing out…' : 'Sign out all devices'}
           </button>
         </div>
+
+        {notMe && (
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-2xl p-4 mb-4 text-sm text-red-800">
+            <p className="font-semibold">Every other device has been signed out.</p>
+            <p className="text-xs mt-1">Now set a new password below — whoever signed in may know your old one. Then turn on a passkey or an
+              authenticator app so a password alone can never get in again. Aria will never ask you for a code or password by phone, text or email.</p>
+          </div>
+        )}
 
         {/* Avatar + identity */}
         <div className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] p-6 shadow-sm mb-4">

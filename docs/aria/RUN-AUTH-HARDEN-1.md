@@ -6,7 +6,29 @@ Branch: `main`, local commits only (coordinator pushes). Every Supabase fact bel
 
 ## SUMMARY (top of log — written for someone who has been away all day)
 
-_(filled in at the end of the run)_
+**Phases done: 5 of 5** (each one commit, local only — not pushed). **Parked items:** session-list
+DDL (P4), API-wide MFA gate, big-refund / payment-hold / business-export step-up (P3).
+
+1. **Two dashboard switches before any of this does anything** (exact names from live Supabase docs):
+   - Authentication → **Passkeys** → **Enable Passkey authentication**; **Relying Party ID = `ariaos.site`**
+     (PERMANENT — changing it later kills every owner's passkey; the apex covers www and all
+     subdomains); Display Name `Aria`; Origins `https://ariaos.site,https://www.ariaos.site`.
+   - Authentication → **Multi-Factor** → App Authenticator (TOTP) must be enabled (Supabase's default is
+     enabled — verify; if "Verification Disabled" is set, enrol/verify both fail and the panel says so).
+   - Recommended (Pro): Authentication → **Sessions** → **Inactivity timeout** and **Time-box user
+     sessions** (e.g. 7 days / 30 days). Not changed by code; your call.
+2. **One DDL to approve** — `docs/aria/DDL-AUTH-HARDEN-1.sql` (two service-role-only functions over
+   auth.sessions). Until applied, the devices page shows "seen" devices and per-device sign-out is off;
+   "Sign out everywhere else" works today.
+3. **supabase-js went 2.104.0 → 2.105.1** (minimum for passkeys). Latest (2.120.1) was rejected — it broke
+   a typed insert. Full `tsc`/`build`/smoke could NOT run on this box (OOM): verified by scoped tsc over
+   all 104 supabase-importing files + all 99 `.not(…'is',null)` files, and full vitest. **Run the full
+   gates + `npm run test:smoke` before pushing.**
+
+What owners get: optional authenticator app (enforced once on, with backup authenticators), passkey
+sign-in, passkey/code step-up for money approvals + data export + staff bank-detail changes + access
+grants + passkey removal (password only for owners with neither), a devices page, and a one-tap
+"Not me" on the new-sign-in alert. Nothing was weakened: owners who turn nothing on see the same flows.
 
 ---
 
@@ -235,3 +257,45 @@ page switches to live sessions with no code change.
 **mutation checks:** (a) `scope:'others'` → `'global'` → 1 red; (b) `isRpcMissing` always true → 2 red.
 **gates:** scoped tsc 0 · eslint 0 · vitest 10/10 · canon clean.
 **NOT done:** per-session location (auth.sessions has an IP, no place; no third-party geo-IP by design).
+
+---
+
+## PHASE 5 — "Not me" on the new-device alert
+
+**files:** `src/app/api/security/not-me/route.ts` (+test, validateOptionalBody — WALL 11 clean),
+`src/components/owner-app/DecisionSheet.tsx` (red "Not me — sign out every other device" button on
+`security_new_sign_in` cards; the confirm sheet for "yes it was me" now says so instead of "moves
+money"), `src/app/profile/page.tsx` (`?not_me=1` banner, password form opened),
+`src/lib/security/sign-in-watch.ts` (`SIGN_IN_ALERT_KIND` moved here; session-seen route re-exports it
+— one constant, no drift).
+
+One tap: (1) `signOut({ scope: 'others' })` on the owner's own session — every other device is out;
+(2) the card is closed as `rejected` only if it is THIS business's PENDING sign-in card (`id` +
+`business_id` + `kind` + `status` filters); (3) `security.not_me` logged; (4) the owner lands on
+`/profile?not_me=1#password` with the password form open (a password change there already signs out
+`others` again, SEC-H3). Owner-only (withBusinessContext). Not step-up gated — it only removes access.
+
+**Honest limit:** signed-out devices keep a valid ACCESS token until it expires (Supabase docs:
+"Access Tokens of revoked sessions remain valid until their expiry time") — at most the project's JWT
+expiry (default 1 hour). They cannot refresh. The banner tells the owner to change the password and add
+a passkey/authenticator, because signing out does not stop someone who knows the password.
+
+**Card wording:** the existing SCAM-3 card text is unchanged (RULE 20: message wording is not this
+sprint's to change). It still says "open Account security … Sign out all devices" — both still work;
+the new button is the one-tap path. Suggest updating the copy to name "Not me" in a wording pass.
+
+**mutation checks:** (a) scope `others` → `local` → 1 red; (b) `business_id` filter removed → 1 red.
+**gates:** scoped tsc 0 · eslint 0 · vitest (security dirs) 140/140 · canon clean · full vitest
+2934/2935 (the 1 red = WALL 11 naming 4 OTHER workers' routes: pos/audit-log, security/export-seen,
+security/pause-check, security/scam-incident — not this sprint).
+
+## RULE 13 — smoke suite
+**Not run.** It needs `npm run build && npm run start` (a full build — this box OOM-kills a full `tsc`,
+exit 137, measured), `.env.local` (absent here) and `TEST_USER_EMAIL/PASSWORD`. Added assertions:
+- `tests/smoke/security-guards.spec.ts` — anonymous calls to not-me, sessions (GET/POST/DELETE),
+  passkeys, mfa-changed and step-up (GET/POST) → 401/400.
+- `tests/smoke/owner-flows.spec.ts` — an owner without MFA is NOT sent to /login/mfa; /profile shows the
+  Passkeys / Authenticator app / Devices rows; /profile/devices renders; `/api/account/export` → 428;
+  step-up GET returns a methods list.
+**Must be run before this ships:** `npm run test:smoke` with the seeded fixture. No rate limit or
+Turnstile gate was loosened or removed (passkey sign-in calls the same `/api/auth/guard` first).

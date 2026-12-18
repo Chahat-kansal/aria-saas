@@ -6,7 +6,7 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logAuditEvent } from '@/lib/audit'
 import { createDecision } from '@/lib/decisions/createDecision'
-import { processSighting, type Sighting } from '@/lib/security/sign-in-watch'
+import { processSighting, SIGN_IN_ALERT_KIND, type Sighting } from '@/lib/security/sign-in-watch'
 
 // SCAM-3 — the dashboard beacon lands here once per browser session. WATCH-AND-WARN ONLY: it
 // records the sighting and, for a new device/region, raises ONE "Was this you?" card to the owner.
@@ -16,7 +16,7 @@ import { processSighting, type Sighting } from '@/lib/security/sign-in-watch'
 // business whose businesses.user_id is this user. A member (manager) gets 400 "No business" and is
 // never recorded — this watches the OWNER's own account.
 
-export const SIGN_IN_ALERT_KIND = 'security_new_sign_in'
+export { SIGN_IN_ALERT_KIND }
 
 async function _POST(req: Request, _ctx: unknown, { userId, businessId }: BusinessContext) {
   const { data: biz, error: bizErr } = await supabaseAdmin

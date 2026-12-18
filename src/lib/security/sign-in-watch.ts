@@ -46,6 +46,10 @@ export type SightingVerdict =
   | 'new_location'
   | 'new_device_and_location'
 
+/** The decision `kind` of the "Was this you?" card (aria_autopilot_actions.kind). AUTH-HARDEN-1 moved
+ * it here from the session-seen route so the "Not me" route reads the same constant (no drift). */
+export const SIGN_IN_ALERT_KIND = 'security_new_sign_in'
+
 /** How far back a device/location still counts as "seen before". */
 export const SEEN_WINDOW_DAYS = 90
 /** One sighting row per device+location per this window — keeps the log readable, not a flood. */

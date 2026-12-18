@@ -26,6 +26,24 @@ test.describe('Owner flows (authenticated)', () => {
     await expect(page.getByText(/today|this week|revenue|\$|sales/i).first()).toBeVisible({ timeout: 15_000 })
   })
 
+  // AUTH-HARDEN-1 — legitimate half: an owner WITHOUT MFA still reaches the dashboard and account page
+  // (the middleware gate only fires for enrolled owners), the security panels render, and the full
+  // data export now asks for step-up instead of downloading.
+  test('account security: profile renders passkey/authenticator/devices rows; export needs step-up', async ({ page }) => {
+    await page.goto('/profile')
+    await expect(page).not.toHaveURL(/\/login\/mfa/)
+    await expect(page.getByText('Authenticator app')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/^Passkeys/)).toBeVisible()
+    await expect(page.getByText('Devices & sessions')).toBeVisible()
+    await page.goto('/profile/devices')
+    await expect(page.getByText('Sign out everywhere else')).toBeVisible({ timeout: 15_000 })
+    const exp = await page.request.get('/api/account/export')
+    expect(exp.status()).toBe(428)
+    const methods = await page.request.get('/api/owner/decisions/stepup')
+    expect(methods.ok()).toBe(true)
+    expect(Array.isArray((await methods.json()).methods)).toBe(true)
+  })
+
   test('Ask Aria: message gets a non-empty assistant reply', async ({ page }) => {
     await page.goto('/dashboard/ask-aria')
     const input = page.locator('textarea, input[type="text"]').first()
