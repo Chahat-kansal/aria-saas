@@ -69,3 +69,25 @@ as **unknown**.
 - **NOT done:** weekly >38h overtime (roster.ts charges per-shift daily overtime only; adding a second
   overtime notion would disagree with the saved cost). "Forecast down because 8 bookings cancelled"
   attribution — the forecast table carries no bookings input.
+
+## PHASE 2 — PUBLISH-MOMENT CARD
+- **files:** `src/lib/staff/roster-price-card.ts` (card model: every shown figure + TRUST-1 receipt),
+  `src/lib/staff/roster-price-load.ts` (server reads: forecast, 56-day history, per-shift rate via
+  `resolveHourlyRateCents`, 0 → unknown), `src/app/api/staff/roster/price/route.ts` (POST, read-only,
+  owner-only via `resolveMembership` + `requireOwner`), `src/components/staff/roster-price-card-view.ts`
+  (view, `createElement` so the unit runner can render it — vitest cannot parse JSX under
+  `jsx: preserve`), `src/components/staff/RosterPriceCard.tsx` (fetch wrapper, 700ms debounce,
+  403 → renders nothing), `src/app/dashboard/staff/roster/page.tsx` (+8 lines: card under WageSummary).
+- **shows:** wage cost, overtime hours, forecast sales, labour % (+ likely range when ≥7 days of
+  history), delta vs forecast-ideal, the 3 costliest shifts. Publish is untouched (D2).
+- **sweep:** owner-check helpers: found `resolveMembership`/`requireOwner` (access/membership.ts) and
+  used them — a local `isBusinessOwner` written first was deleted before commit. Receipt builders: 1
+  (`figure-receipt.ts`), reused.
+- **mutation:** built every figure with `receipt: null` → untraced-figure test + render test red (2 of 11);
+  restored → 11/11.
+- **render check:** `renderToStaticMarkup` of the view in vitest: advisory line, receipts
+  (`data-receipt-source`), "unknown", costliest list; no `undefined`/`NaN`/`null`. **NOT verified in a
+  browser** (no dev server in this worker). Live state for Sip: 4 active staff all have
+  `pay_rate_cents`, `labour_demand_forecast` has 0 rows → today the card will show wage cost and
+  overtime with receipts and **"unknown" for forecast sales, labour % and delta**, with the reason.
+- **gates:** scoped tsc 0 · vitest src/lib/staff 11/11 · canon rail pass · eslint clean · build NOT run · hook n/a.

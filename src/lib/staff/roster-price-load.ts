@@ -1,0 +1,72 @@
+/**
+ * MB1 PRICED-ROSTER — the reads behind priceRoster(). Server only. Reads; writes nothing.
+ *
+ * Forecast: labour_demand_forecast (canonical — see roster-price.ts header and RUN-MB1.md).
+ * Rates: resolveHourlyRateCents, the resolver hydrateShiftCosts already uses, so the card prices a
+ * shift exactly as saving it would. Its 0 means "nothing on file" and becomes null (unknown).
+ */
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { resolveHourlyRateCents } from './pay-rates'
+import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
+
+const HISTORY_DAYS = 56
+
+export interface RosterPriceInputs {
+  forecast: ForecastHourRow[]
+  history: ForecastHistoryRow[]
+  rates: ShiftRateMap
+}
+
+export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string): Promise<RosterPriceInputs> {
+  const dates = [...new Set(shifts.map(s => s.start_time.slice(0, 10)))].sort()
+  const since = new Date(new Date(today + 'T00:00:00Z').getTime() - HISTORY_DAYS * 86400_000).toISOString().slice(0, 10)
+
+  const [forecastQ, historyQ] = await Promise.all([
+    dates.length
+      ? supabaseAdmin.from('labour_demand_forecast')
+        .select('forecast_date,hour_of_day,adjusted_predicted_revenue,optimal_labour_cost')
+        .eq('business_id', businessId).in('forecast_date', dates).limit(24 * 14)
+      : Promise.resolve({ data: [], error: null }),
+    supabaseAdmin.from('labour_demand_forecast')
+      .select('forecast_date,adjusted_predicted_revenue,actual_revenue')
+      .eq('business_id', businessId).gte('forecast_date', since).lt('forecast_date', today)
+      .not('actual_revenue', 'is', null).limit(24 * HISTORY_DAYS),
+  ])
+  if (forecastQ.error) throw new Error('labour_demand_forecast read failed: ' + forecastQ.error.message)
+  if (historyQ.error) throw new Error('labour_demand_forecast history read failed: ' + historyQ.error.message)
+
+  const rates: ShiftRateMap = {}
+  for (const s of shifts) {
+    if (!s.staff_member_id) { rates[s.id] = null; continue }
+    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, new Date(s.start_time), s.start_time.slice(11, 16))
+    rates[s.id] = cents > 0 ? cents : null
+  }
+
+  return {
+    forecast: (forecastQ.data ?? []) as ForecastHourRow[],
+    history: (historyQ.data ?? []) as ForecastHistoryRow[],
+    rates,
+  }
+}
+
+/** Shapes an untrusted draft shift from the client; drops rows that cannot be priced. */
+export function toDraftShifts(raw: unknown[]): DraftShift[] {
+  const out: DraftShift[] = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const s = r as Record<string, unknown>
+    const start = String(s.start_time ?? ''), end = String(s.end_time ?? '')
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(end)) continue
+    out.push({
+      id: String(s.id ?? ''),
+      staff_member_id: String(s.staff_member_id ?? ''),
+      staff_name: String(s.staff_name ?? ''),
+      start_time: start,
+      end_time: end,
+      break_minutes: Number(s.break_minutes) || 0,
+      role: s.role == null ? null : String(s.role),
+      cost_cents: Number(s.cost_cents) || 0,
+    })
+  }
+  return out
+}

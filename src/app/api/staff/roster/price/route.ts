@@ -1,0 +1,44 @@
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 30
+
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { validateBody } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
+import { resolveMembership, requireOwner } from '@/lib/access/membership'
+import { todayAEST } from '@/lib/date-au'
+import { priceRoster } from '@/lib/staff/roster-price'
+import { buildPriceCard } from '@/lib/staff/roster-price-card'
+import { loadRosterPriceInputs, toDraftShifts } from '@/lib/staff/roster-price-load'
+
+// MB1 PRICED-ROSTER — prices the draft the owner is looking at, before Publish. READ-ONLY: writes
+// nothing, never blocks publishing (D2 parked), sends nothing (D3 parked). Owner-only: the card
+// shows wage cost, which is the owner's number, not a manager's.
+const PriceBody = z.object({
+  week_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  shifts: z.array(z.unknown()).max(500),
+}).passthrough()
+
+async function _POST(req: Request) {
+  const supabase = createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const bid = await getBid(supabase, user.id)
+  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const denied = requireOwner(await resolveMembership(user.id, bid))
+  if (denied) return denied
+
+  const parsed = await validateBody(req, PriceBody)
+  if ('error' in parsed) return parsed.error
+  const shifts = toDraftShifts(parsed.data.shifts)
+
+  const inputs = await loadRosterPriceInputs(bid, shifts, todayAEST())
+  const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history)
+  const card = buildPriceCard(priced, parsed.data.week_start, new Date().toISOString())
+  return NextResponse.json({ card, priced })
+}
+
+export const POST = withErrorCapture('staff/roster/price', _POST)

@@ -5,6 +5,7 @@ import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
 import ShiftModal from '@/components/staff/ShiftModal'
 import WageSummary from '@/components/staff/WageSummary'
+import RosterPriceCard from '@/components/staff/RosterPriceCard'
 
 interface StaffMember { id: string; first_name: string; last_name: string; position: string; color: string; employment_type: string }
 interface AreaOption { id: string; name: string }
@@ -314,6 +315,13 @@ export default function RosterPage() {
       <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <WageSummary summary={summary} weekDays={weekDays} />
       </div>
+
+      {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
+      {shifts.length > 0 && (
+        <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+          <RosterPriceCard weekStart={weekStart} shifts={shifts} />
+        </div>
+      )}
 
       {/* Extra toolbar buttons */}
       <div className="px-6 py-2 flex-shrink-0 flex gap-2 flex-wrap" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
