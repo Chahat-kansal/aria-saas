@@ -5,14 +5,24 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — which imported recipe to turn into a product, and for which business. The handler keeps its own messages.
+const AddToProductsBody = z.object({
+  recipe_import_id: zId.nullish(),
+  businessId: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { recipe_import_id, businessId } = body as { recipe_import_id?: string; businessId?: string }
+  const parsed = await validateOptionalBody(req, AddToProductsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { recipe_import_id, businessId } = body
   if (!recipe_import_id || !businessId) {
     return NextResponse.json({ error: 'recipe_import_id and businessId required' }, { status: 400 })
   }

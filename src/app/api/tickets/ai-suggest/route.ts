@@ -7,6 +7,14 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { guardOutput } from '@/lib/aria/ground-guard'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — what the owner wants from the ticket design tip, and the ticket size. Both are optional.
+const AiSuggestBody = z.object({
+  prompt: z.string().nullish(),
+  size: z.string().nullish(),
+}).passthrough()
 
 // TICKETS-REBUILD — real (small) design assistant for the ticket editor, replacing the old setTimeout fake.
 // Returns a short styling suggestion. Any $/% figure it invents is stripped by guardOutput (no fabricated
@@ -19,7 +27,9 @@ async function _POST(req: Request) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
   const bid = (active?.business_id as string | null) ?? null
 
-  const body = await req.json().catch(() => ({})) as { prompt?: string; size?: string }
+  const parsed = await validateOptionalBody(req, AiSuggestBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const want = (body.prompt ?? '').slice(0, 300)
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ suggestion: '' }, { status: 503 })
 

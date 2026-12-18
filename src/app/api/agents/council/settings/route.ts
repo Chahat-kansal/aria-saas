@@ -5,6 +5,16 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — council / agent settings: the owner's priority, the mode, or one agent's config patch.
+const CouncilSettingsBody = z.object({
+  owner_priority: z.string().nullish(),
+  mode: z.string().nullish(),
+  agent_type: z.string().nullish(),
+  config: zJsonObject.nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -14,12 +24,9 @@ async function _PATCH(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
-    owner_priority?: string
-    mode?: string
-    agent_type?: string
-    config?: Record<string, unknown>
-  }
+  const parsed = await validateOptionalBody(req, CouncilSettingsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { owner_priority, mode, agent_type, config } = body
   const targetAgentType = agent_type ?? 'council'

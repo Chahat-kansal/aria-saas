@@ -8,6 +8,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — our business and the competitor site to analyse. The handler keeps its own messages.
+const CompetitorAnalysisBody = z.object({
+  business_id: z.string().nullish(),
+  competitor_url: z.string().nullish(),
+}).passthrough()
 
 const MODEL = 'claude-sonnet-4-6'
 
@@ -66,8 +74,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id, competitor_url } = body as { business_id?: string; competitor_url?: string }
+  const parsed = await validateOptionalBody(req, CompetitorAnalysisBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id, competitor_url } = body
   if (!business_id || !competitor_url?.trim()) {
     return NextResponse.json({ error: 'business_id and competitor_url required' }, { status: 400 })
   }

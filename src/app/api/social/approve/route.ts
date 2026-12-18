@@ -4,13 +4,27 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — approve a drafted post, with any edits the owner made to it. The handler keeps its own messages.
+const ApproveBody = z.object({
+  post_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  edited_caption: z.string().nullish(),
+  edited_hashtags: z.array(z.unknown()).nullish(),
+  image_url: z.string().nullish(),
+  scheduled_for: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { post_id, business_id, edited_caption, edited_hashtags, image_url, scheduled_for } = await req.json();
+  const parsed = await validateBody(req, ApproveBody);
+  if ('error' in parsed) return parsed.error;
+  const { post_id, business_id, edited_caption, edited_hashtags, image_url, scheduled_for } = parsed.data;
   if (!post_id || !business_id) return NextResponse.json({ error: 'post_id and business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id')

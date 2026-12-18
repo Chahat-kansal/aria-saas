@@ -4,6 +4,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ALL_FEATURES } from '@/lib/industry-features'
 import { getFeatureChoicesForBusiness, applyFeatureChoices } from '@/lib/industry-features-server'
+import { z } from 'zod'
+import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — feature on/off choices keyed by feature key. The handler itself keeps only the known keys
+// that carry a real boolean, and keeps its own 'choices required'.
+const FeatureChoicesBody = z.object({
+  choices: zJsonObject.nullish(),
+}).passthrough()
 
 // SETTINGS-FEATURES-1 — lets an owner change the feature choices they made
 // (or accepted the defaults for) during onboarding's feature-set confirmation
@@ -43,7 +51,9 @@ async function _POST(req: NextRequest) {
   const businessId = await resolveBusinessId(supabase, user.id)
   if (!businessId) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as { choices?: Record<string, boolean> }
+  const parsed = await validateOptionalBody(req, FeatureChoicesBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const choices = body.choices
   if (!choices || typeof choices !== 'object') return NextResponse.json({ error: 'choices required' }, { status: 400 })
 
@@ -52,7 +62,7 @@ async function _POST(req: NextRequest) {
     Object.entries(choices).filter(([k, v]) => validKeys.has(k) && typeof v === 'boolean'),
   )
 
-  await applyFeatureChoices(businessId, sanitized)
+  await applyFeatureChoices(businessId, sanitized as Record<string, boolean>)
   return NextResponse.json({ ok: true })
 }
 

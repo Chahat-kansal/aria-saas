@@ -7,13 +7,23 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { encryptCustomerPII } from '@/lib/aria/customer-pii'
 import { normaliseCustomerPhone } from '@/lib/phone'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — which business to import its synced Square customers into. No in-repo caller, so the id
+// is kept wide. The handler keeps its own 'business_id required'.
+const SquareImportBody = z.object({
+  business_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, SquareImportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const business_id = String(body.business_id ?? '')
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

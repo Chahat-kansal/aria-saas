@@ -2,13 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { generateBusinessIdAndSlug } from '@/lib/slug';
+import { z } from 'zod';
+import { validateBody, zJsonObject } from '@/lib/api/validate';
+
+// M21 — one onboarding step: the step just finished, the next one, and the whole form so far.
+const OnboardingStepBody = z.object({
+  step: z.string().nullish(),
+  next_step: z.string().nullish(),
+  form: zJsonObject.nullish(),
+}).passthrough();
 
 export async function POST(request: NextRequest) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await request.json();
+  const parsed = await validateBody(request, OnboardingStepBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { step, next_step, form } = body as { step: string; next_step: string; form: Record<string, unknown> };
 
   // Get or create businesses row

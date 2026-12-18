@@ -5,6 +5,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — a scheduled PDF report as both forms send it: the day and hour are real numbers, the
+// recipients and pages are lists the handler stores. The handler keeps its own messages.
+const ScheduledReportBody = z.object({
+  business_id: z.string().nullish(),
+  label: z.string().nullish(),
+  frequency: z.string().nullish(),
+  day_of_week: z.number().nullish(),
+  day_of_month: z.number().nullish(),
+  hour_aest: z.number().nullish(),
+  recipients: z.array(z.unknown()).nullish(),
+  pages_allowed: z.array(z.unknown()).nullish(),
+  include_share_link: zFlag.nullish(),
+}).passthrough()
 
 function computeNextSend(freq: string, dayOfWeek: number | null, dayOfMonth: number | null, hourAest: number): Date {
   const now = new Date()
@@ -60,17 +76,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
-    business_id?: string
-    label?: string
-    frequency?: string
-    day_of_week?: number | null
-    day_of_month?: number | null
-    hour_aest?: number
-    recipients?: { name: string; email: string }[]
-    pages_allowed?: string[]
-    include_share_link?: boolean
-  }
+  const parsed = await validateOptionalBody(req, ScheduledReportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { business_id, label, frequency, recipients } = body
   if (!business_id || !label || !frequency || !recipients?.length) {

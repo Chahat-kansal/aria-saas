@@ -4,6 +4,17 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — rescheduling, re-captioning or approving one post. Only the fields sent are changed
+// (null clears a schedule); the handler keeps its own messages.
+const UpdatePostBody = z.object({
+  id: zId.nullish(),
+  scheduled_for: z.string().nullish(),
+  caption: z.string().nullish(),
+  approval_status: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -46,7 +57,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, UpdatePostBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { id, scheduled_for, caption, approval_status } = body;
 
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });

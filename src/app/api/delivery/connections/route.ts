@@ -4,6 +4,23 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — connecting a delivery platform. The handler keeps its own 'platform required'.
+const DeliveryConnectionBody = z.object({
+  platform: z.string().nullish(),
+  store_id: z.string().nullish(),
+  store_name: z.string().nullish(),
+  commission_rate: zNumeric.nullish(),
+  auto_accept: zFlag.nullish(),
+}).passthrough()
+
+// M21 — an edit to one connection. Only `id` is read here; every other key is passed through
+// to the update untouched, exactly as before.
+const DeliveryConnectionPatchBody = z.object({
+  id: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -28,7 +45,9 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json()
+  const parsed = await validateBody(req, DeliveryConnectionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { platform, store_id, store_name, commission_rate, auto_accept } = body
   if (!platform) return NextResponse.json({ error: 'platform required' }, { status: 400 })
   const { data, error } = await supabaseAdmin.from('third_party_delivery_connections').upsert({
@@ -47,7 +66,9 @@ async function _PATCH(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const { id, ...updates } = await req.json()
+  const parsed = await validateBody(req, DeliveryConnectionPatchBody)
+  if ('error' in parsed) return parsed.error
+  const { id, ...updates } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   updates.updated_at = new Date().toISOString()
   const { data, error } = await supabaseAdmin.from('third_party_delivery_connections').update(updates).eq('id', id).eq('business_id', bid).select().single()

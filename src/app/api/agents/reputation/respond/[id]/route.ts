@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — approve, edit or skip a drafted review reply. The handler keeps its own messages.
+const RespondBody = z.object({
+  action: z.string().nullish(),
+  edited_text: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -16,7 +24,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => null) as { action?: string; edited_text?: string } | null
+  const parsed = await validateOptionalBody(req, RespondBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body?.action) return NextResponse.json({ error: 'action required' }, { status: 400 })
 
   const { data: review } = await supabaseAdmin

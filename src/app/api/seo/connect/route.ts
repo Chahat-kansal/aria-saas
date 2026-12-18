@@ -4,13 +4,25 @@ export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — connecting a website for SEO. The handler keeps its own
+// 'businessId and websiteUrl required' and 'Invalid URL …'.
+const SeoConnectBody = z.object({
+  businessId: z.string().nullish(),
+  websiteUrl: z.string().nullish(),
+  triggerCrawl: zFlag.nullish(),
+}).passthrough()
 
 export async function POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const bodyParsed = await validateBody(req, SeoConnectBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const { businessId, websiteUrl, triggerCrawl = true } = body
 
   if (!businessId || !websiteUrl) {

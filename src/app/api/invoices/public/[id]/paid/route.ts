@@ -4,9 +4,20 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the customer saying how they paid, with the invoice's own token. The handler keeps its
+// own 'method must be cash or bank_transfer' and its 404 for a wrong token.
+const InvoicePaidBody = z.object({
+  method: z.string().nullish(),
+  signature_token: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request, { params }: { params: { id: string } }) {
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, InvoicePaidBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const method = String(body.method ?? '').trim()
   if (!['cash', 'bank_transfer'].includes(method)) {
     return NextResponse.json({ error: 'method must be cash or bank_transfer' }, { status: 400 })

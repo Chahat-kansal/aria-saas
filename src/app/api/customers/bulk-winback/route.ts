@@ -6,6 +6,15 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the customers to win back, and an optional message to send instead of the default.
+// The handler keeps its own messages and its own 100-customer limit.
+const BulkWinbackBody = z.object({
+  customer_ids: z.array(z.unknown()).nullish(),
+  message_override: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -15,7 +24,9 @@ async function _POST(req: Request) {
   const rl = await checkRateLimit('messaging', user.id)
   if (!rl.ok) return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 })
 
-  const body = await req.json() as { customer_ids: string[]; message_override?: string }
+  const parsed = await validateBody(req, BulkWinbackBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { customer_ids, message_override } = body
 
   if (!Array.isArray(customer_ids) || customer_ids.length === 0) {
@@ -31,7 +42,7 @@ async function _POST(req: Request) {
   const errors: Array<{ id: string; error: string }> = []
 
   for (let i = 0; i < customer_ids.length; i++) {
-    const id = customer_ids[i]
+    const id = customer_ids[i] as string
     try {
       const bodyPayload: Record<string, string> = {}
       if (message_override) bodyPayload.message_override = message_override

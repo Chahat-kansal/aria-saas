@@ -9,6 +9,19 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
+import { z } from 'zod';
+import { parseBody, zId } from '@/lib/api/validate';
+
+// M21 — which SEO issue to draft a fix for. The handler keeps its own messages.
+const GenerateFixBody = z.object({
+  issue_id: z.string().nullish(),
+}).passthrough();
+
+// M21 — mark one issue's suggested fix as applied. The handler keeps its own messages.
+const MarkAppliedBody = z.object({
+  issue_id: zId.nullish(),
+  action: z.string().nullish(),
+}).passthrough();
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const MODEL = 'claude-sonnet-4-6';
@@ -200,8 +213,11 @@ async function _POST(req: Request): Promise<Response> {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  let body: { issue_id?: string };
-  try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid body' }, { status: 400 }); }
+  // An unreadable body has always been answered with 'Invalid body'. parseBody keeps that;
+  // a mis-shaped body gets the same answer.
+  const parsed = await parseBody(req, GenerateFixBody);
+  if (!parsed.ok) return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  const body = parsed.data;
 
   const { issue_id } = body;
   if (!issue_id) return NextResponse.json({ error: 'issue_id required' }, { status: 400 });
@@ -278,8 +294,10 @@ async function _PATCH(req: Request): Promise<Response> {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  let body: { issue_id?: string; action?: string };
-  try { body = await req.json(); } catch { return NextResponse.json({ error: 'Invalid body' }, { status: 400 }); }
+  // Same reply for an unreadable or mis-shaped body as before: 'Invalid body'.
+  const parsed = await parseBody(req, MarkAppliedBody);
+  if (!parsed.ok) return NextResponse.json({ error: 'Invalid body' }, { status: 400 });
+  const body = parsed.data;
 
   const { issue_id, action } = body;
   if (!issue_id || action !== 'mark_applied') {

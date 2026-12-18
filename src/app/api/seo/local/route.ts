@@ -5,14 +5,23 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — which business to score for local SEO. The handler keeps its own 'business_id required'.
+const LocalSeoBody = z.object({
+  business_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id } = body as { business_id?: string }
+  const parsed = await validateOptionalBody(req, LocalSeoBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase

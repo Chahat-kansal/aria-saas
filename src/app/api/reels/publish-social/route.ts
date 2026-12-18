@@ -5,6 +5,17 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a finished reel queued for the chosen platforms. The handler keeps its own messages.
+const PublishSocialBody = z.object({
+  business_id: z.string().nullish(),
+  video_url: z.string().nullish(),
+  caption: z.string().nullish(),
+  platforms: z.array(z.unknown()).nullish(),
+  scheduled_at: z.string().nullish(),
+}).passthrough()
 
 // NOTE: Full platform posting (Instagram Graph API, TikTok Content API, Facebook Graph API,
 // YouTube Data API) requires OAuth tokens per platform — a separate sprint.
@@ -16,13 +27,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id?: string
-    video_url?: string
-    caption?: string
-    platforms?: string[]
-    scheduled_at?: string
-  }
+  const parsed = await validateBody(req, PublishSocialBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { business_id, video_url, caption, platforms, scheduled_at } = body
 

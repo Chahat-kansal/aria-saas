@@ -9,6 +9,13 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { sendEmail } from '@/lib/external-apis'
 import { sendSMS } from '@/lib/clicksend'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — an optional owner-written winback message. With none, the handler drafts one itself.
+const WinbackBody = z.object({
+  message: z.string().nullish(),
+}).passthrough()
 
 const MODEL = 'claude-haiku-4-5-20251001'
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -28,7 +35,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { data: biz } = await supabase.from('businesses').select('id, name, industry').eq('id', customer.business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, WinbackBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   let message = String(body.message ?? '').trim()
 
   // Generate AI message if not provided

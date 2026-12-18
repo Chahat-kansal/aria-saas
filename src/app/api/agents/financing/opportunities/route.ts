@@ -6,6 +6,13 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — actioning or dismissing one financing opportunity. The handler keeps its own 'status required'.
+const OpportunityStatusBody = z.object({
+  status: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -51,7 +58,9 @@ async function _PATCH(req: Request) {
   const id = url.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json().catch(() => null) as { status: 'actioned' | 'dismissed'; note?: string } | null
+  const parsed = await validateOptionalBody(req, OpportunityStatusBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body?.status) return NextResponse.json({ error: 'status required' }, { status: 400 })
 
   const { error } = await supabaseAdmin

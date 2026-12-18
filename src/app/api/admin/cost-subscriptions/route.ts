@@ -5,6 +5,33 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { getAdminClient, isAdminEmail, logAdminAction } from '@/lib/admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a fixed or recurring cost as the admin cost ledger sends it. The handler keeps its own messages.
+const CreateSubscriptionBody = z.object({
+  provider: z.string().nullish(),
+  plan_name: z.string().nullish(),
+  amount_usd_cents: zNumeric.nullish(),
+  billing_cadence: z.string().nullish(),
+  category: z.string().nullish(),
+  renewal_date: z.string().nullish(),
+  notes: z.string().nullish(),
+  active: zFlag.nullish(),
+}).passthrough()
+
+// M21 — an edit to one subscription, by id; only the fields sent are changed. The handler keeps its own messages.
+const UpdateSubscriptionBody = z.object({
+  id: zId.nullish(),
+  provider: z.string().nullish(),
+  plan_name: z.string().nullish(),
+  amount_usd_cents: zNumeric.nullish(),
+  billing_cadence: z.string().nullish(),
+  category: z.string().nullish(),
+  renewal_date: z.string().nullish(),
+  notes: z.string().nullish(),
+  active: zFlag.nullish(),
+}).passthrough()
 
 // COST-LEDGER-1 — CRUD for fixed/recurring costs (cost_subscriptions). Founder-maintained by design:
 // no provider-dashboard scraping, the admin enters/updates real figures here.
@@ -33,7 +60,9 @@ async function _POST(req: Request) {
   const user = await requireAdmin()
   if (!user) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, CreateSubscriptionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const provider = typeof body.provider === 'string' ? body.provider.trim() : ''
   const planName = typeof body.plan_name === 'string' ? body.plan_name.trim() : ''
   const amountUsdCents = Number(body.amount_usd_cents)
@@ -62,7 +91,9 @@ async function _PATCH(req: Request) {
   const user = await requireAdmin()
   if (!user) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, UpdateSubscriptionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const id = typeof body.id === 'string' ? body.id : ''
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

@@ -7,13 +7,24 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { executeProposal } from '@/lib/agents/council-executor'
 import type { AgentCouncilProposal } from '@/lib/agents/types'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the owner's answer to a council proposal ('approved' or 'rejected') and an optional note.
+// The handler keeps its own 'decision must be approved or rejected'.
+const ProposalDecisionBody = z.object({
+  decision: z.string().nullish(),
+  note: z.string().nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { decision?: string; note?: string }
+  const parsed = await validateOptionalBody(req, ProposalDecisionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { decision, note } = body
 
   if (!decision || !['approved', 'rejected'].includes(decision)) {

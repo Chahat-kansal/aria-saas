@@ -5,6 +5,18 @@ export const maxDuration = 30
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — what picture to find for a post, as the Social page and the social-suggest job send it.
+// The handler keeps its own 'prompt or search_query required'.
+const GenerateImageBody = z.object({
+  prompt: z.string().nullish(),
+  search_query: z.string().nullish(),
+  post_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  industry: z.string().nullish(),
+}).passthrough()
 
 // Industry-aware search term enhancement for beautiful, relevant images
 const INDUSTRY_IMAGE_STYLE: Record<string, string> = {
@@ -168,9 +180,9 @@ async function _POST(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser()
     if (!isInternal && (authError || !user)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { prompt, search_query, post_id, business_id, industry } = await req.json() as {
-      prompt?: string; search_query?: string; post_id?: string; business_id?: string; industry?: string
-    }
+    const parsed = await validateBody(req, GenerateImageBody)
+    if ('error' in parsed) return parsed.error
+    const { prompt, search_query, post_id, business_id, industry } = parsed.data
     if (!prompt && !search_query) return NextResponse.json({ error: 'prompt or search_query required' }, { status: 400 })
 
     const query = search_query || prompt?.split(' ').slice(0, 5).join(' ') || 'cafe coffee'
@@ -180,7 +192,7 @@ async function _POST(req: Request) {
 
     // 1. Pexels — free, beautiful, professional photography (primary source)
     if (!imageUrl) {
-      const result = await tryPexels(query, industry)
+      const result = await tryPexels(query, industry ?? undefined)
       if (result) { imageUrl = result.url; credit = result.credit; provider = 'pexels' }
     }
 
@@ -192,26 +204,26 @@ async function _POST(req: Request) {
 
     // 3. Unsplash API with curated collections
     if (!imageUrl) {
-      const result = await tryUnsplashAPI(query, industry)
+      const result = await tryUnsplashAPI(query, industry ?? undefined)
       if (result) { imageUrl = result.url; credit = result.credit; provider = 'unsplash' }
     }
 
     // 3. Pixabay editors choice — curated high quality only
     if (!imageUrl) {
-      const result = await tryPixabay(query, industry)
+      const result = await tryPixabay(query, industry ?? undefined)
       if (result) { imageUrl = result.url; credit = result.credit; provider = 'pixabay' }
     }
 
     // 4. Pixabay without editors_choice restriction
     if (!imageUrl) {
-      const result = await tryPixabayFallback(query, industry)
+      const result = await tryPixabayFallback(query, industry ?? undefined)
       if (result) { imageUrl = result.url; credit = result.credit; provider = 'pixabay_fallback' }
     }
 
     // 5. Unsplash free source with collection hint — always works
     if (!imageUrl) {
       const collectionId = getCollectionId(query)
-      const q = encodeURIComponent(enhanceQuery(query, industry))
+      const q = encodeURIComponent(enhanceQuery(query, industry ?? undefined))
       imageUrl = `https://source.unsplash.com/collection/${collectionId}/800x800/?${q}`
       credit = 'Unsplash'; provider = 'unsplash_collection'
     }

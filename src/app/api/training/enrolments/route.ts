@@ -3,6 +3,17 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — assigning a published course, by role or to hand-picked staff, with an optional due date.
+// The handler keeps its own messages.
+const AssignCourseBody = z.object({
+  course_id: zId.nullish(),
+  mode: z.string().nullish(),
+  due_at: z.string().nullish(),
+  staff_member_ids: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -39,7 +50,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, AssignCourseBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const courseId = String(body.course_id ?? '')
   const mode = body.mode === 'manual' ? 'manual' : 'role'
   if (!courseId) return NextResponse.json({ error: 'course_id required' }, { status: 400 })

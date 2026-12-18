@@ -3,13 +3,24 @@ export const dynamic = 'force-dynamic'
 
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a Google Places text search for one business. No in-repo caller, so the types are kept
+// wide: the handler turns `query` into text itself. The handler keeps its own message.
+const FindPlaceBody = z.object({
+  business_id: zId.nullish(),
+  query: z.unknown(),
+}).passthrough()
 
 export async function POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, query } = await req.json()
+  const parsed = await validateBody(req, FindPlaceBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, query } = parsed.data
   if (!business_id || !query) return NextResponse.json({ error: 'business_id and query required' }, { status: 400 })
 
   const key = process.env.GOOGLE_PLACES_API_KEY

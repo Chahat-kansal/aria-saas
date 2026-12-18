@@ -8,6 +8,16 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { type EditSpec } from '@/remotion/types'
+import { z } from 'zod'
+import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a reel to render: the studio session, the business and the edit spec the timeline editor built.
+// The handler keeps its own 'session_id, business_id and spec required'.
+const RenderBody = z.object({
+  session_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  spec: zJsonObject.nullish(),
+}).passthrough()
 
 // Lazy-loaded to avoid bundling issues at build time
 async function getRemotionModules() {
@@ -40,11 +50,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
-    session_id?: string
-    business_id?: string
-    spec?: EditSpec
-  }
+  const parsed = await validateOptionalBody(req, RenderBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { session_id, business_id, spec } = body
 
   if (!session_id || !business_id || !spec) {

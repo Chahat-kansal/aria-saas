@@ -6,13 +6,26 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { waitUntil } from '@vercel/functions'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a customer CSV to map: the business, the file name, its column headers and a few sample rows.
+// The handler keeps its own 'businessId and headers required'.
+const ImportMapBody = z.object({
+  businessId: z.string().nullish(),
+  fileName: z.string().nullish(),
+  headers: z.array(z.unknown()).nullish(),
+  sampleRows: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 export async function POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, ImportMapBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { businessId, fileName, headers, sampleRows } = body
   if (!businessId || !headers?.length) return NextResponse.json({ error: 'businessId and headers required' }, { status: 400 })
 

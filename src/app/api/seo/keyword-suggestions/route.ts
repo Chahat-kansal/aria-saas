@@ -8,6 +8,15 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which business to suggest keywords for, and an optional seed keyword.
+// The handler keeps its own 'business_id required'.
+const KeywordSuggestionsBody = z.object({
+  business_id: z.string().nullish(),
+  seed_keyword: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -24,8 +33,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id, seed_keyword } = body as { business_id?: string; seed_keyword?: string }
+  const bodyParsed = await validateOptionalBody(req, KeywordSuggestionsBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
+  const { business_id, seed_keyword } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase

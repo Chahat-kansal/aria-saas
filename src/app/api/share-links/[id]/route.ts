@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — switching one share link on or off.
+const ShareLinkPatchBody = z.object({
+  is_active: zFlag.nullish(),
+}).passthrough()
 
 async function verifyOwnership(linkId: string, userId: string) {
   const { data: link } = await supabaseAdmin
@@ -38,7 +45,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const link = await verifyOwnership(params.id, user.id)
   if (!link) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as { is_active?: boolean }
+  const parsed = await validateOptionalBody(req, ShareLinkPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   await supabaseAdmin.from('dashboard_share_links').update({ is_active: body.is_active }).eq('id', params.id)
   return NextResponse.json({ ok: true })
 }

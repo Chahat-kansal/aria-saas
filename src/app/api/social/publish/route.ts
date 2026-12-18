@@ -7,6 +7,16 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 import { decryptFieldSafe } from '@/lib/encryption'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which post to publish for which business, and an optional post type to publish it as.
+// The handler keeps its own 'post_id and business_id required'.
+const PublishBody = z.object({
+  post_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  post_type_override: z.string().nullish(),
+}).passthrough()
 
 // Instagram requires a clean publicly accessible URL — proxy Pexels/external images to Supabase storage
 async function ensurePublicImageUrl(imageUrl: string, postId: string): Promise<string> {
@@ -35,7 +45,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { post_id, business_id, post_type_override } = await req.json();
+  const parsed = await validateBody(req, PublishBody);
+  if ('error' in parsed) return parsed.error;
+  const { post_id, business_id, post_type_override } = parsed.data;
   if (!post_id || !business_id) return NextResponse.json({ error: 'post_id and business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id')

@@ -2,14 +2,25 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — which posts to approve in one go, and whether to publish them straight away.
+// The handler keeps its own 'post_ids array required'.
+const BulkApproveBody = z.object({
+  post_ids: z.array(z.unknown()).nullish(),
+  publish_now: zFlag.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
-  const { post_ids, publish_now = false }: { post_ids: string[]; publish_now?: boolean } = body
+  const parsed = await validateBody(req, BulkApproveBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { post_ids, publish_now = false } = body
 
   if (!Array.isArray(post_ids) || post_ids.length === 0) {
     return NextResponse.json({ error: 'post_ids array required' }, { status: 400 })

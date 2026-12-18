@@ -3,6 +3,13 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the ABN typed during onboarding, to check against businesses already registered.
+const CheckAbnBody = z.object({
+  abn: z.string().nullish(),
+}).passthrough()
 
 // ABN-UNIQUE — recognize an existing business on this ABN before onboarding
 // ever creates/finalizes a duplicate. Independent of /api/abn-lookup (which
@@ -14,7 +21,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { abn?: string }
+  const parsed = await validateOptionalBody(req, CheckAbnBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const cleanAbn = (body.abn ?? '').replace(/\D/g, '')
   if (cleanAbn.length !== 11) return NextResponse.json({ duplicate: false })
 

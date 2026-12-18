@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — moving a BAS draft to a new status, optionally with the lodged time. The handler keeps its own messages.
+const BasDraftPatchBody = z.object({
+  status: z.string().nullish(),
+  lodged_at: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -44,8 +52,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => null) as { status?: string; lodged_at?: string } | null
-  if (!body) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  // An unreadable body has always been answered 'Body required'. parseBody keeps that; a
+  // mis-shaped body gets the same answer.
+  const parsed = await parseBody(req, BasDraftPatchBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  const body = parsed.data
 
   const updates: Record<string, unknown> = {}
   if (body.status) {

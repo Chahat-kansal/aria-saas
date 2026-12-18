@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — one staff member's training status on one recipe. The handler keeps its own messages.
+const TrainingBody = z.object({
+  business_id: z.string().nullish(),
+  staff_member_id: z.string().nullish(),
+  recipe_id: z.string().nullish(),
+  status: z.string().nullish(),
+  notes: z.string().nullish(),
+  signed_off_by: zId.nullish(),
+}).passthrough()
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +49,9 @@ async function _POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-  const { business_id, staff_member_id, recipe_id, status, notes, signed_off_by } = await req.json();
+  const parsed = await validateBody(req, TrainingBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, staff_member_id, recipe_id, status, notes, signed_off_by } = parsed.data;
   if (!business_id || !recipe_id) return NextResponse.json({ error: 'business_id and recipe_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle();

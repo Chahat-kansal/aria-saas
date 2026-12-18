@@ -1,6 +1,13 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which of the user's own chat conversations to remove.
+const DeleteConversationBody = z.object({
+  id: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient();
@@ -22,7 +29,9 @@ async function _DELETE(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { id } = await req.json();
+  const parsed = await validateBody(req, DeleteConversationBody);
+  if ('error' in parsed) return parsed.error;
+  const { id } = parsed.data;
   await supabase.from('conversations').delete().eq('id', id).eq('user_id', user.id);
   return NextResponse.json({ success: true });
 }

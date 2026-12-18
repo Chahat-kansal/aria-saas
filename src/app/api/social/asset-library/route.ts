@@ -5,6 +5,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which library asset to remove, and the business it belongs to.
+const DeleteAssetBody = z.object({
+  id: zId.nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
 
 async function _GET(req: NextRequest) {
   const supabase = createServerSupabaseClient()
@@ -25,7 +33,9 @@ async function _DELETE(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { id, business_id } = await req.json()
+  const parsed = await validateBody(req, DeleteAssetBody)
+  if ('error' in parsed) return parsed.error
+  const { id, business_id } = parsed.data
   const { data: biz } = await supabase.from('businesses').select('id')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

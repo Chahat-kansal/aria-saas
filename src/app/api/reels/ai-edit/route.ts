@@ -9,6 +9,17 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sanitizeEditSpec } from '@/lib/reels/sanitize-edit-spec'
 import type { EditSpec } from '@/remotion/types'
+import { z } from 'zod'
+import { validateBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a plain-English edit instruction plus the editor's current spec and video length.
+// The spec and the meta are objects the handler passes on. The handler keeps its own messages.
+const AiEditBody = z.object({
+  business_id: z.string().nullish(),
+  instruction: z.string().nullish(),
+  current_spec: zJsonObject.nullish(),
+  video_meta: zJsonObject.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic()
 
@@ -122,14 +133,13 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id?: string
-    instruction?: string
-    current_spec?: EditSpec
-    video_meta?: { durationFrames: number; fps: number }
-  }
+  const bodyParsed = await validateBody(req, AiEditBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
 
-  const { business_id, instruction, current_spec, video_meta } = body
+  const { business_id, instruction } = body
+  const current_spec = body.current_spec as EditSpec | null | undefined
+  const video_meta = body.video_meta as { durationFrames: number; fps: number } | null | undefined
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
   if (!instruction || typeof instruction !== 'string') return NextResponse.json({ error: 'instruction required' }, { status: 400 })

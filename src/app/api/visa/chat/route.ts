@@ -1,6 +1,13 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the conversation so far. `messages` is required: the handler maps over it with no guard.
+const VisaChatBody = z.object({
+  messages: z.array(z.unknown()),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
@@ -9,7 +16,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return new Response('Unauthorized', { status: 401 });
 
-  const { messages } = await req.json();
+  const parsed = await validateBody(req, VisaChatBody);
+  if ('error' in parsed) return parsed.error;
+  const { messages } = parsed.data;
   const agentId = user.id;
   const today = new Date().toISOString().split('T')[0];
 

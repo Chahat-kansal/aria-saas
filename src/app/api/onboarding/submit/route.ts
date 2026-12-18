@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { applyFeatureChoices } from '@/lib/industry-features-server';
+import { z } from 'zod';
+import { validateBody, zFlag, zJsonObject } from '@/lib/api/validate';
+
+// M21 — the whole onboarding form plus the wizard's own ABN checksum verdict. `form` is required:
+// every line of the handler reads from it, and without it the route crashed.
+const SubmitOnboardingBody = z.object({
+  form: zJsonObject,
+  abn_valid: zFlag.nullish(),
+}).passthrough();
 
 // ONBOARD-FIX-1 (feature-set confirmation) — apply the owner's confirmed
 // feature choices. applyFeatureChoices lives in src/lib/industry-features-server.ts
@@ -24,8 +33,10 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await request.json();
-  const { form, abn_valid } = body as { form: Record<string, unknown>; abn_valid: boolean };
+  const parsed = await validateBody(request, SubmitOnboardingBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
+  const { form, abn_valid } = body;
 
   const abnRaw = ((form.abn as string) || '').replace(/\s/g, '');
   const abnEmpty = abnRaw.length === 0;

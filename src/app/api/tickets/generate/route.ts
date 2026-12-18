@@ -8,6 +8,17 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { renderBatchHtml, type BatchTemplate, type BatchRenderItem } from '@/lib/tickets/render-batch'
 import { resolveTicketPrice } from '@/lib/tickets/ticket-price'
+import { z } from 'zod'
+import { validateBody, zNumeric, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a batch of shelf tickets to print: the products, the template, how many copies of each and
+// any one-off price overrides. The handler keeps its own 'productIds and templateId required'.
+const GenerateTicketsBody = z.object({
+  productIds: z.array(z.unknown()).nullish(),
+  templateId: z.string().nullish(),
+  copies: zNumeric.nullish(),
+  priceOverrides: zJsonObject.nullish(),
+}).passthrough()
 
 interface ProdRow { id: string; name: string; sku: string | null; barcode: string | null; price: number | null }
 
@@ -23,7 +34,9 @@ async function _POST(req: Request) {
   const bid = (active?.business_id as string | null) ?? (await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()).data?.id as string | null
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json() as { productIds: string[]; templateId: string; copies?: number; priceOverrides?: Record<string, number> }
+  const parsed = await validateBody(req, GenerateTicketsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { productIds, templateId, copies = 1, priceOverrides = {} } = body
   if (!productIds?.length || !templateId) return NextResponse.json({ error: 'productIds and templateId required' }, { status: 400 })
 
@@ -34,10 +47,10 @@ async function _POST(req: Request) {
   if (!tpl) return NextResponse.json({ error: 'Template not found' }, { status: 404 })
 
   const template = tpl as unknown as BatchTemplate
-  const n = Math.max(1, Math.min(copies, 100))
+  const n = Math.max(1, Math.min(copies as number, 100))
   const items: BatchRenderItem[] = []
   for (const p of (products ?? []) as ProdRow[]) {
-    const override = priceOverrides[p.id]
+    const override = (priceOverrides as Record<string, number>)[p.id]
     const tp = override != null ? { price_snapshot: Number(override), was_price_snapshot: null, promo_label: null } : await resolveTicketPrice(supabaseAdmin, bid, p)
     items.push({ name: p.name, sku: p.sku, barcode: p.barcode, qty: n, ...tp })
   }

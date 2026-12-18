@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the staff member's answer to a labour suggestion. The handler keeps its own
+// 'staff_response required' and 'Invalid staff_response'.
+const LabourActionPatchBody = z.object({
+  staff_response: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -51,7 +59,9 @@ async function _PATCH(req: Request) {
   const id = url.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json().catch(() => null) as { staff_response?: string } | null
+  const parsed = await validateOptionalBody(req, LabourActionPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body?.staff_response) return NextResponse.json({ error: 'staff_response required' }, { status: 400 })
   if (!['accepted', 'declined', 'no_response'].includes(body.staff_response)) {
     return NextResponse.json({ error: 'Invalid staff_response' }, { status: 400 })

@@ -6,6 +6,13 @@ import Anthropic from '@anthropic-ai/sdk'
 import { parseLLMJsonOr } from '@/lib/ai-json'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — which recipe to draft a course from. The handler keeps its own 'recipe_id required'.
+const DraftFromRecipeBody = z.object({
+  recipe_id: zId.nullish(),
+}).passthrough()
 
 // TP-6 Part 2 — Aria auto-drafts a DRAFT course from a recipe: method lesson + ingredient/method/
 // allergen quiz + (if allergens) an acknowledge lesson. Owner reviews + publishes in the TP-1 builder.
@@ -63,7 +70,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const bodyParsed = await validateOptionalBody(req, DraftFromRecipeBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const recipeId = String(body.recipe_id ?? '')
   if (!recipeId) return NextResponse.json({ error: 'recipe_id required' }, { status: 400 })
 

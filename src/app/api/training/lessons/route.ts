@@ -3,6 +3,36 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new lesson for a course. The handler coerces the id and the numbers itself and keeps its own messages.
+const AddLessonBody = z.object({
+  course_id: zId.nullish(),
+  type: z.string().nullish(),
+  sort_order: zNumeric.nullish(),
+  title: z.string().nullish(),
+  content: z.string().nullish(),
+  url: z.string().nullish(),
+  recipe_id: z.string().nullish(),
+  game_round: z.string().nullish(),
+  duration_seconds: zNumeric.nullish(),
+}).passthrough()
+
+// M21 — an edit to one lesson, or `reorder`: a list of { id, sort_order } rows the handler reads one by one.
+// The handler keeps its own messages.
+const UpdateLessonBody = z.object({
+  reorder: z.array(z.unknown()).nullish(),
+  id: zId.nullish(),
+  title: z.string().nullish(),
+  content: z.string().nullish(),
+  url: z.string().nullish(),
+  type: z.string().nullish(),
+  recipe_id: z.string().nullish(),
+  game_round: z.string().nullish(),
+  duration_seconds: zNumeric.nullish(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -27,7 +57,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, AddLessonBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const courseId = String(body.course_id ?? '')
   const type = String(body.type ?? '')
   if (!courseId) return NextResponse.json({ error: 'course_id required' }, { status: 400 })
@@ -64,7 +96,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, UpdateLessonBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   if (Array.isArray(body.reorder)) {
     for (const row of body.reorder as Array<{ id: string; sort_order: number }>) {
@@ -82,7 +116,7 @@ async function _PATCH(req: Request) {
   if (body.title !== undefined) patch.title = body.title ?? null
   if (body.content !== undefined) patch.content = body.content ?? null
   if (body.url !== undefined) patch.url = body.url ?? null
-  if (body.type !== undefined && TYPES.includes(body.type)) patch.type = body.type
+  if (body.type !== undefined && TYPES.includes(body.type as string)) patch.type = body.type
   if (body.recipe_id !== undefined) patch.recipe_id = body.recipe_id || null
   if (body.game_round !== undefined) patch.game_round = body.game_round ?? null
   if (body.duration_seconds !== undefined) patch.duration_seconds = Number.isFinite(Number(body.duration_seconds)) ? Number(body.duration_seconds) : null

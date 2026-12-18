@@ -4,6 +4,14 @@ export const maxDuration = 30
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the character image and the background it is to sit on. The handler keeps its own message.
+const CompositeBody = z.object({
+  influencer_url: z.string().nullish(),
+  background_url: z.string().nullish(),
+}).passthrough()
 
 const FAL_KEY = process.env.FAL_API_KEY ?? ''
 
@@ -12,7 +20,9 @@ export async function POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { influencer_url, background_url } = await req.json()
+  const parsed = await validateBody(req, CompositeBody)
+  if ('error' in parsed) return parsed.error
+  const { influencer_url, background_url } = parsed.data
   if (!influencer_url || !background_url) 
     return NextResponse.json({ error: 'influencer_url and background_url required' }, { status: 400 })
 

@@ -4,6 +4,14 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — the rows of a pasted schedule CSV. Rows are not typed one by one — the handler already
+// drops incomplete rows itself, and one odd row must never refuse the whole upload.
+const BulkScheduleBody = z.object({
+  rows: z.array(z.unknown()).nullish(),
+}).passthrough();
 
 interface BulkRow { date: string; time: string; platform: string; caption: string; image_url?: string }
 
@@ -21,7 +29,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const { rows } = await req.json() as { rows: BulkRow[] };
+  const parsed = await validateBody(req, BulkScheduleBody);
+  if ('error' in parsed) return parsed.error;
+  const rows = parsed.data.rows as BulkRow[] | null | undefined;
   if (!Array.isArray(rows) || rows.length === 0) return NextResponse.json({ error: 'rows required' }, { status: 400 });
 
   const inserts = rows.filter(r => r.date && r.caption && r.platform).map(r => {

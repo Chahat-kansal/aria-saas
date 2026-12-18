@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — the owner's explanation for a business under review.
+const ReviewBody = z.object({
+  owner_explanation: z.string().nullish(),
+}).passthrough();
 
 export async function POST(request: NextRequest) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { owner_explanation } = await request.json() as { owner_explanation: string };
+  const parsed = await validateBody(request, ReviewBody);
+  if ('error' in parsed) return parsed.error;
+  const { owner_explanation } = parsed.data;
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')

@@ -10,6 +10,13 @@ import { crawlSite, PAGE_CAP, type CrawledPageData } from '@/lib/seo/crawler'
 import { analyzePage, crossPageIssues, siteIssues, localChecks, computeHealthScore, type DetectedIssue } from '@/lib/seo/audit'
 import { extractKeywords } from '@/lib/seo/keywords'
 import { generateFixes, type FixableIssue } from '@/lib/seo/ai-fix'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which business's website to crawl. The handler keeps its own 'business_id required'.
+const CrawlBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
@@ -151,7 +158,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string }
+  const parsed = await validateOptionalBody(req, CrawlBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const businessId = body.business_id
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

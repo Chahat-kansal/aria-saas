@@ -6,6 +6,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { createDecision } from '@/lib/decisions/createDecision'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a rendered reel handed to Aria Marketer for approval. The handler keeps its own messages.
+const PublishMarketerBody = z.object({
+  business_id: z.string().nullish(),
+  session_id: z.string().nullish(),
+  video_url: z.string().nullish(),
+  caption: z.string().nullish(),
+  best_time_suggestion: z.string().nullish(),
+}).passthrough()
 
 // Queues a reel for Aria Marketer by writing to aria_autopilot_actions.
 // aria_autopilot_actions columns (verified from migration 20260508000000_complete_features.sql):
@@ -18,13 +29,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id?: string
-    session_id?: string
-    video_url?: string
-    caption?: string
-    best_time_suggestion?: string
-  }
+  const parsed = await validateBody(req, PublishMarketerBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { business_id, session_id, video_url, caption, best_time_suggestion } = body
 

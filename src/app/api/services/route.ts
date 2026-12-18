@@ -5,6 +5,19 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a new billable service as the invoices page sends it. The handler keeps its own
+// 'business_id and name required'.
+const CreateServiceBody = z.object({
+  business_id: z.string().nullish(),
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  unit_price: zNumeric.nullish(),
+  gst_applicable: zFlag.nullish(),
+  recurring: zFlag.nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -32,7 +45,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CreateServiceBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { business_id, name, description, unit_price, gst_applicable, recurring } = body
   if (!business_id || !name?.trim()) return NextResponse.json({ error: 'business_id and name required' }, { status: 400 })
 

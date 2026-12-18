@@ -1,6 +1,19 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — what to build, and the project so far when the ask is a change to it. The handler keeps its
+// own 'Prompt required'. Inside `existingProject`, `files` is required: the handler maps over it with no guard.
+const GenerateProjectBody = z.object({
+  prompt: z.string().nullish(),
+  model: z.string().nullish(),
+  existingProject: z.object({
+    name: z.unknown(),
+    files: z.array(z.unknown()),
+  }).passthrough().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -47,11 +60,13 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
 
-  const { prompt, model, existingProject } = await req.json();
+  const parsed = await validateBody(req, GenerateProjectBody);
+  if ('error' in parsed) return parsed.error;
+  const { prompt, model, existingProject } = parsed.data;
   if (!prompt?.trim()) return new Response(JSON.stringify({ error: 'Prompt required' }), { status: 400 });
 
-  const safeModel = ['claude-sonnet-4-6', 'claude-opus-4-5-20251101'].includes(model)
-    ? model : 'claude-sonnet-4-6';
+  const safeModel = ['claude-sonnet-4-6', 'claude-opus-4-5-20251101'].includes(model as string)
+    ? (model as string) : 'claude-sonnet-4-6';
 
   const messages: any[] = [];
 

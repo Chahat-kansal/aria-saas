@@ -5,6 +5,16 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateBusinessIdAndSlug } from '@/lib/slug'
 import { ensureDefaultOutlet } from '@/lib/pos/ensure-default-outlet'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a new sibling location: its name, and optionally its city and address.
+// The handler keeps its own 'name required'.
+const AddLocationBody = z.object({
+  name: z.string().nullish(),
+  city: z.string().nullish(),
+  address: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -43,7 +53,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, AddLocationBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const name = String(body.name ?? '').trim()
   if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 })
 

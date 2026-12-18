@@ -6,6 +6,16 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { mergeErrorResponse } from '@/lib/customers/merge-errors'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — the record to keep, the duplicate to fold into it, and the business both belong to.
+// The handler keeps its own messages.
+const MergeBody = z.object({
+  primary_id: zId.nullish(),
+  secondary_id: zId.nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
 
 // ARIA-MERGE-FIX-1 — this route used to destroy the record it was asked to consolidate.
 //
@@ -37,7 +47,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, MergeBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { primary_id, secondary_id, business_id } = body
   if (!primary_id || !secondary_id || !business_id) {
     return NextResponse.json({ error: 'primary_id, secondary_id, business_id required' }, { status: 400 })

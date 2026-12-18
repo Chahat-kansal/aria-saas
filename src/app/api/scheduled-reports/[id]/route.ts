@@ -5,6 +5,20 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — changes to a scheduled report. Only the fields named here are ever written; the handler
+// copies across the ones that are present.
+const UpdateScheduledReportBody = z.object({
+  is_active: zFlag.nullish(),
+  label: z.string().nullish(),
+  recipients: z.unknown(),
+  hour_aest: zNumeric.nullish(),
+  day_of_week: zNumeric.nullish(),
+  day_of_month: zNumeric.nullish(),
+  include_share_link: zFlag.nullish(),
+}).passthrough()
 
 async function verifyOwnership(reportId: string, userId: string) {
   const { data: report } = await supabaseAdmin
@@ -26,7 +40,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const report = await verifyOwnership(params.id, user.id)
   if (!report) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, UpdateScheduledReportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const allowed = ['is_active', 'label', 'recipients', 'hour_aest', 'day_of_week', 'day_of_month', 'include_share_link']
   const updates: Record<string, unknown> = {}
   for (const k of allowed) if (k in body) updates[k] = body[k]

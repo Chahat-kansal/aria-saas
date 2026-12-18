@@ -3,6 +3,13 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which KPIs the weekly report shows. The handler keeps its own 'kpis array required'.
+const ReportsKpiBody = z.object({
+  kpis: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 const DEFAULT_KPIS = ['revenue', 'transactions', 'avg_order_value', 'new_customers', 'top_product']
 
@@ -43,13 +50,15 @@ export async function PATCH(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', bid).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({})) as { kpis?: string[] }
+  const parsed = await validateOptionalBody(req, ReportsKpiBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!Array.isArray(body.kpis) || body.kpis.length === 0) {
     return NextResponse.json({ error: 'kpis array required' }, { status: 400 })
   }
 
   const allowed = ['revenue', 'transactions', 'avg_order_value', 'labour_cost_pct', 'customer_count', 'new_customers', 'top_product', 'low_stock_count']
-  const kpis = body.kpis.filter(k => allowed.includes(k))
+  const kpis = (body.kpis as string[]).filter(k => allowed.includes(k))
 
   const { error } = await supabaseAdmin.from('businesses')
     .update({ weekly_report_kpis: kpis })

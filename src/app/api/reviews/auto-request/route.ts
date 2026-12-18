@@ -5,11 +5,22 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the sale that just completed and its business, as pos/sales sends them. The handler
+// keeps its own quiet `{ skipped: true, reason: 'missing params' }`.
+const AutoRequestBody = z.object({
+  sale_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 // Called by POS terminal after a sale completes
 // Auto-sends a review request SMS if conditions are met
 export async function POST(req: Request) {
-  const { sale_id, business_id } = await req.json()
+  const parsed = await validateBody(req, AutoRequestBody)
+  if ('error' in parsed) return parsed.error
+  const { sale_id, business_id } = parsed.data
   if (!sale_id || !business_id) {
     return NextResponse.json({ skipped: true, reason: 'missing params' })
   }

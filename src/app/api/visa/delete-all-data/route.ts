@@ -2,6 +2,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { logAuditEvent } from '@/lib/audit';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the typed confirmation for removing a business's visa data. The handler keeps its own
+// 'Confirmation required' and still compares the exact phrase itself.
+const DeleteAllVisaDataBody = z.object({
+  confirm: z.string().nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs';
 
@@ -19,7 +27,9 @@ async function _DELETE(req: Request) {
       return NextResponse.json({ error: 'business_id required' }, { status: 400 });
     }
 
-    const body = await req.json();
+    const parsed = await validateBody(req, DeleteAllVisaDataBody);
+    if ('error' in parsed) return parsed.error;
+    const body = parsed.data;
     if (body?.confirm !== 'DELETE ALL VISA DATA') {
       return NextResponse.json(
         { error: 'Confirmation required. Send { confirm: "DELETE ALL VISA DATA" }' },

@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
 
 export const dynamic = 'force-dynamic';
+
+// M21 — an edit to one recipe. Only `ingredients` is read here; every other key is passed
+// through to the update untouched, exactly as before. Ingredient rows are not typed one by one.
+const RecipePatchBody = z.object({
+  ingredients: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function _PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
@@ -15,7 +23,9 @@ async function _PATCH(req: NextRequest, { params }: { params: { id: string } }) 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', existing.business_id).eq('user_id', user.id).maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, RecipePatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { ingredients, ...fields } = body;
 
   const { data: recipe, error } = await supabase

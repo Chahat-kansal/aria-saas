@@ -4,6 +4,18 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — a saved caption, hashtag set or image for the content library. The handler keeps its
+// own 'invalid asset_type'.
+const LibraryAssetBody = z.object({
+  asset_type: z.string().nullish(),
+  name: z.string().nullish(),
+  content: z.string().nullish(),
+  image_url: z.string().nullish(),
+  tags: z.array(z.unknown()).nullish(),
+}).passthrough();
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -32,8 +44,10 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
-  const body = await req.json();
-  if (!['image','caption','hashtag_set'].includes(body.asset_type)) {
+  const parsed = await validateBody(req, LibraryAssetBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
+  if (!['image','caption','hashtag_set'].includes(body.asset_type as string)) {
     return NextResponse.json({ error: 'invalid asset_type' }, { status: 400 });
   }
   const { data, error } = await supabase.from('social_content_library').insert({

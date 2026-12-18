@@ -3,6 +3,35 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — the business profile as the four settings screens send it. Each screen sends only its
+// own handful of keys; keys this route does not read (owner_phone, alert_sms_enabled, …) pass
+// through and are ignored exactly as before. lat / lng / postcode / weekly_revenue_target arrive
+// as text or as numbers. The handler keeps its own weekly_revenue_target message.
+const BusinessSettingsBody = z.object({
+  name: z.string().nullish(),
+  abn: z.string().nullish(),
+  city: z.string().nullish(),
+  address: z.string().nullish(),
+  business_state: z.string().nullish(),
+  postcode: zNumeric.nullish(),
+  lat: zNumeric.nullish(),
+  lng: zNumeric.nullish(),
+  place_id: z.string().nullish(),
+  formatted_address: z.string().nullish(),
+  phone: z.string().nullish(),
+  industry: z.string().nullish(),
+  industry_subtype: z.string().nullish(),
+  google_place_id: z.string().nullish(),
+  facebook_page_id: z.string().nullish(),
+  yelp_url: z.string().nullish(),
+  review_auto_request_enabled: zFlag.nullish(),
+  google_review_link: z.string().nullish(),
+  booking_link_slug: z.string().nullish(),
+  weekly_revenue_target: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -38,7 +67,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, BusinessSettingsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const payload: Record<string, unknown> = {}
   if (body.name       !== undefined) payload.name        = body.name
   if (body.abn        !== undefined) payload.abn         = body.abn

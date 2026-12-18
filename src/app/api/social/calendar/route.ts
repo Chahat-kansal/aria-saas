@@ -7,15 +7,25 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getUpcomingHolidays } from '@/lib/external-apis'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a month of calendar posts to generate, as the social dashboard sends it. The handler keeps its own messages.
+const CalendarBody = z.object({
+  business_id: z.string().nullish(),
+  month: z.string().nullish(),
+  platforms: z.array(z.unknown()).nullish(),
+  posts_per_week: z.number().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, month, platforms, posts_per_week = 3 } = await req.json() as {
-    business_id: string; month: string; platforms: string[]; posts_per_week: number
-  }
+  const parsed = await validateBody(req, CalendarBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, month, platforms, posts_per_week = 3 } = parsed.data
   if (!business_id || !month) return NextResponse.json({ error: 'business_id and month required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id,name,industry,city').eq('id', business_id).eq('user_id', user.id).maybeSingle()
@@ -30,7 +40,7 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'no_connections', message: 'Connect at least one social account before generating a calendar.', posts: [] }, { status: 400 })
   }
   const requestedPlatforms: string[] = (Array.isArray(platforms) && platforms.length > 0)
-    ? platforms.filter((p: string) => connectedPlatforms.includes(p))
+    ? (platforms as string[]).filter((p: string) => connectedPlatforms.includes(p))
     : connectedPlatforms
   if (requestedPlatforms.length === 0) {
     return NextResponse.json({ error: 'no_matching_connections', message: 'None of the requested platforms are connected.', posts: [] }, { status: 400 })
@@ -65,10 +75,10 @@ async function _POST(req: Request) {
   const [year, monthNum] = month.split('-').map(Number)
   const daysInMonth = new Date(year, monthNum, 0).getDate()
   const postDates: string[] = []
-  const daysPerWeek = Math.floor(7 / posts_per_week)
+  const daysPerWeek = Math.floor(7 / Number(posts_per_week))
   for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(year, monthNum - 1, day)
-    if (day % daysPerWeek === 0 || (posts_per_week >= 5 && [1,3,5].includes(date.getDay()))) {
+    if (day % daysPerWeek === 0 || (Number(posts_per_week) >= 5 && [1,3,5].includes(date.getDay()))) {
       postDates.push(`${month}-${String(day).padStart(2, '0')}`)
     }
   }

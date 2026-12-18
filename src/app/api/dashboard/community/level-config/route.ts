@@ -5,6 +5,14 @@ import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { getLevelThresholds, validateLevelThresholds, pointsToLevel } from '@/lib/community/levels'
 import { getLifetimePointsBatch } from '@/lib/community/points'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the full replacement set of level thresholds. The handler keeps its own 'thresholds required'
+// and checks the rows itself (validateLevelThresholds).
+const LevelConfigBody = z.object({
+  thresholds: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function _GET(_req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
   const [thresholds, { data: rules }, { data: rows }] = await Promise.all([
@@ -24,8 +32,10 @@ async function _GET(_req: Request, _ctx: unknown, { supabase, businessId }: Busi
 // anything (all-or-nothing). Returns a non-blocking `warning` if lowering a threshold would
 // instantly level up more than 5 currently-linked members (still saves — informational only).
 async function _PUT(req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { thresholds?: Array<{ level: number; min_points: number; name: string; perk_reward_rule_id: string | null }> }
-  const thresholds = body.thresholds ?? []
+  const parsed = await validateOptionalBody(req, LevelConfigBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const thresholds = (body.thresholds ?? []) as Array<{ level: number; min_points: number; name: string; perk_reward_rule_id: string | null }>
   if (!thresholds.length) return NextResponse.json({ error: 'thresholds required' }, { status: 400 })
 
   const check = validateLevelThresholds(thresholds.map(t => ({ level: t.level, min_points: t.min_points })))

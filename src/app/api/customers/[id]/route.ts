@@ -6,6 +6,24 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — an edit to one customer record. Only the listed keys are ever written; anything else
+// the page sends (marketing_consent, …) is ignored exactly as before.
+const CustomerPatchBody = z.object({
+  name: z.string().nullish(),
+  email: z.string().nullish(),
+  phone: z.string().nullish(),
+  company: z.string().nullish(),
+  address: z.string().nullish(),
+  city: z.string().nullish(),
+  postcode: z.string().nullish(),
+  tags: z.array(z.unknown()).nullish(),
+  notes: z.string().nullish(),
+  archived: zFlag.nullish(),
+  customer_segment: z.string().nullish(),
+}).passthrough()
 
 type Params = { params: { id: string } }
 
@@ -70,7 +88,9 @@ async function _PATCH(req: Request, { params }: Params) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', customer.business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CustomerPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const allowed = ['name', 'email', 'phone', 'company', 'address', 'city', 'postcode', 'tags', 'notes', 'archived', 'customer_segment']
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
   for (const k of allowed) if (k in body) update[k] = body[k]

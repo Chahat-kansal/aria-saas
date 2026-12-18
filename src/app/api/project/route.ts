@@ -1,6 +1,30 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a new project as the project builder sends it. The handler keeps its own 'Project name required'.
+const CreateProjectBody = z.object({
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  files: z.array(z.unknown()).nullish(),
+  framework: z.string().nullish(),
+}).passthrough()
+
+// M21 — changes to a saved project. The handler keeps its own 'Project ID required'.
+const UpdateProjectBody = z.object({
+  id: zId.nullish(),
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  files: z.array(z.unknown()).nullish(),
+  framework: z.string().nullish(),
+}).passthrough()
+
+// M21 — which of the user's own projects to remove.
+const DeleteProjectBody = z.object({
+  id: zId.nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -35,7 +59,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { name, description, files, framework } = await req.json();
+  const parsed = await validateBody(req, CreateProjectBody);
+  if ('error' in parsed) return parsed.error;
+  const { name, description, files, framework } = parsed.data;
   if (!name?.trim()) return NextResponse.json({ error: 'Project name required' }, { status: 400 });
 
   const { data, error } = await supabase
@@ -53,7 +79,9 @@ async function _PUT(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { id, name, description, files, framework } = await req.json();
+  const parsed = await validateBody(req, UpdateProjectBody);
+  if ('error' in parsed) return parsed.error;
+  const { id, name, description, files, framework } = parsed.data;
   if (!id) return NextResponse.json({ error: 'Project ID required' }, { status: 400 });
 
   const { data, error } = await supabase
@@ -73,7 +101,9 @@ async function _DELETE(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { id } = await req.json();
+  const parsed = await validateBody(req, DeleteProjectBody);
+  if ('error' in parsed) return parsed.error;
+  const { id } = parsed.data;
   await supabase.from('projects').delete().eq('id', id).eq('user_id', user.id);
   return NextResponse.json({ success: true });
 }

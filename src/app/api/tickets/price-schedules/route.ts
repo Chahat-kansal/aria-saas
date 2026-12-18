@@ -6,6 +6,19 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — a timed promo price for one product. No mounted screen sends these keys today, so the
+// types are kept wide. The handler keeps its own messages.
+const PriceScheduleBody = z.object({
+  productId: z.string().nullish(),
+  promoPrice: zNumeric.nullish(),
+  startsAt: z.string().nullish(),
+  endsAt: z.string().nullish(),
+  label: z.string().nullish(),
+  printTicket: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -60,9 +73,11 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json() as { productId: string; promoPrice: number; startsAt: string; endsAt?: string; label?: string; printTicket?: boolean }
+  const parsed = await validateBody(req, PriceScheduleBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { productId, promoPrice, startsAt, endsAt, label, printTicket } = body
-  if (!productId || !promoPrice || promoPrice <= 0 || !startsAt) return NextResponse.json({ error: 'productId, promoPrice (>0), startsAt required' }, { status: 400 })
+  if (!productId || !promoPrice || (promoPrice as number) <= 0 || !startsAt) return NextResponse.json({ error: 'productId, promoPrice (>0), startsAt required' }, { status: 400 })
   if (endsAt && endsAt <= startsAt) return NextResponse.json({ error: 'endsAt must be after startsAt' }, { status: 400 })
 
   const { data: prod } = await supabaseAdmin.from('pos_products').select('id,price').eq('id', productId).eq('business_id', bid).maybeSingle()

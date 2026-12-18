@@ -10,8 +10,17 @@ import { generateWeeklyNarrative, type BusinessRow } from '@/lib/reports/weekly-
 import { generateWeeklyPDF } from '@/lib/reports/weekly-pdf'
 import { sendWeeklyReportEmail, saveWeeklyReportRecord } from '@/lib/reports/weekly-email'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 
-const log = (step: string, extra?: Record<string, unknown>) =>
+// M21 — which business, and optionally which week (a date string or epoch milliseconds — the
+// handler hands it to `new Date()`). The handler keeps its own 'business_id required'.
+const WeeklyGenerateBody = z.object({
+  business_id: z.string().nullish(),
+  week_start: zNumeric.nullish(),
+}).passthrough()
+
+const log =(step: string, extra?: Record<string, unknown>) =>
   console.log('[weekly-generate]', step, extra ? JSON.stringify(extra) : '')
 
 async function _POST(req: Request) {
@@ -19,8 +28,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id, week_start } = body as { business_id?: string; week_start?: string }
+  const parsed = await validateOptionalBody(req, WeeklyGenerateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id, week_start } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase

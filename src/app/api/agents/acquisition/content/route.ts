@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — where a content piece was published, and when. Both are optional; the handler fills the defaults.
+const ContentPublishedBody = z.object({
+  published_to: z.array(z.unknown()).nullish(),
+  published_at: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -56,8 +64,11 @@ async function _PATCH(req: Request) {
   const id = url.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json().catch(() => null) as { published_to?: string[]; published_at?: string } | null
-  if (!body) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  // An unreadable body has always been answered with 'Body required'. parseBody keeps that reply;
+  // a mis-shaped body gets the same one.
+  const parsed = await parseBody(req, ContentPublishedBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  const body = parsed.data
 
   const { error } = await supabaseAdmin
     .from('aeo_content_pieces')

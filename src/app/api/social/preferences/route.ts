@@ -4,6 +4,14 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the business whose social preferences are being saved. Every other key is a preference
+// and is kept exactly as sent. The handler keeps its own 'business_id required'.
+const SavePreferencesBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -28,7 +36,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, SavePreferencesBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, ...updates } = body;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 

@@ -6,13 +6,25 @@ import { getAdminClient, logAdminAction, isAdminEmail } from '@/lib/admin';
 import { sendEmail } from '@/lib/external-apis';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — an admin email blast: which plan to send to ('all' or a plan name), the subject and the HTML.
+// The handler keeps its own 'subject and html required'.
+const SendEmailBody = z.object({
+  to: z.string().nullish(),
+  subject: z.string().nullish(),
+  html: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || !isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  const { to, subject, html } = await req.json();
+  const parsed = await validateBody(req, SendEmailBody);
+  if ('error' in parsed) return parsed.error;
+  const { to, subject, html } = parsed.data;
   if (!subject || !html) return NextResponse.json({ error: 'subject and html required' }, { status: 400 });
 
   const db = getAdminClient();

@@ -8,13 +8,25 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — draft a payment reminder for an invoice, or send the text the owner confirmed by email or SMS.
+// The handler keeps its own messages.
+const ReminderBody = z.object({
+  invoiceId: z.string().nullish(),
+  confirmedMessage: z.string().nullish(),
+  sendMethod: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, ReminderBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { invoiceId, confirmedMessage, sendMethod } = body
   if (!invoiceId) return NextResponse.json({ error: 'invoiceId required' }, { status: 400 })
 

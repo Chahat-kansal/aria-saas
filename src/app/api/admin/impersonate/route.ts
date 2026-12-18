@@ -5,6 +5,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getAdminClient, logAdminAction, isAdminEmail } from '@/lib/admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which user an admin opens a sign-in link for. The handler keeps its own 'user_id and user_email required'.
+const ImpersonateBody = z.object({
+  user_id: z.string().nullish(),
+  user_email: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -19,7 +27,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'Impersonation requires owner or admin role' }, { status: 403 });
   }
 
-  const { user_id, user_email } = await req.json();
+  const parsed = await validateBody(req, ImpersonateBody);
+  if ('error' in parsed) return parsed.error;
+  const { user_id, user_email } = parsed.data;
   if (!user_id || !user_email) return NextResponse.json({ error: 'user_id and user_email required' }, { status: 400 });
 
   const { data, error } = await db.auth.admin.generateLink({

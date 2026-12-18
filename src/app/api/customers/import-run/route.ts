@@ -5,6 +5,17 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { normaliseCustomerPhone } from '@/lib/phone'
+import { z } from 'zod'
+import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a CSV import run: the job, the business, the column mapping and the parsed rows.
+// Rows are not typed one by one — one odd row must never refuse the whole import.
+const ImportRunBody = z.object({
+  jobId: z.string().nullish(),
+  businessId: z.string().nullish(),
+  mapping: zJsonObject.nullish(),
+  rows: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 type CsvRow = Record<string, string>
 
@@ -70,7 +81,9 @@ export async function POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, ImportRunBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { jobId, businessId, mapping, rows } = body
   if (!businessId || !mapping || !Array.isArray(rows)) {
     return NextResponse.json({ error: 'businessId, mapping, and rows required' }, { status: 400 })
@@ -93,7 +106,7 @@ export async function POST(req: Request) {
   const toInsert: Record<string, unknown>[] = []
 
   for (const row of rows as CsvRow[]) {
-    const mapped = mapRow(row, mapping)
+    const mapped = mapRow(row, mapping as Record<string, string>)
     if (!mapped) { skipped++; continue }
     const em = mapped.email as string | undefined
     const ph = mapped.phone ? normaliseCustomerPhone(mapped.phone as string) : undefined

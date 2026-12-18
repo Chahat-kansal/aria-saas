@@ -7,6 +7,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { renderBatchHtml, type BatchTemplate, type BatchRenderItem } from '@/lib/tickets/render-batch'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which template to print the batch from. The handler keeps its own 'template_id required'.
+const PrintBatchBody = z.object({
+  template_id: z.string().nullish(),
+}).passthrough()
 
 // TICKETS-REBUILD+BATCH-1 — print a batch FROM the chosen template's canvas (WYSIWYG) using the SNAPSHOTTED
 // price/promo (immutable since scan). Marks the batch printed. Returns the self-printing HTML sheet.
@@ -28,7 +35,9 @@ async function _POST(req: Request, { params }: Params) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { template_id?: string }
+  const parsed = await validateOptionalBody(req, PrintBatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.template_id) return NextResponse.json({ error: 'template_id required' }, { status: 400 })
 
   const [{ data: batch }, { data: tpl }] = await Promise.all([

@@ -7,6 +7,17 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business and reel session to write captions for, with an optional style and prompt.
+// The handler keeps its own 'business_id required'.
+const CaptionsBody = z.object({
+  business_id: z.string().nullish(),
+  session_id: z.string().nullish(),
+  style: z.string().nullish(),
+  prompt: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic()
 
@@ -15,13 +26,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
-  const { business_id, session_id, style, prompt: userPrompt } = body as {
-    business_id?: string
-    session_id?: string
-    style?: string
-    prompt?: string
-  }
+  const parsed = await validateBody(req, CaptionsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id, session_id, style, prompt: userPrompt } = body
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

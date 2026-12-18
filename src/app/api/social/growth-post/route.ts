@@ -2,6 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business, and which connected platform, to draft a growth post for.
+// The handler keeps its own messages.
+const GrowthPostBody = z.object({
+  business_id: z.string().nullish(),
+  platform: z.string().nullish(),
+}).passthrough()
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
@@ -23,7 +32,9 @@ export async function POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 })
 
-  const { business_id, platform } = await req.json()
+  const bodyParsed = await validateBody(req, GrowthPostBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const { business_id, platform } = bodyParsed.data
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses')

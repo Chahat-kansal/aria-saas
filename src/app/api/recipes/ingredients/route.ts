@@ -4,6 +4,33 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zId, zNumeric } from '@/lib/api/validate';
+
+// M21 — one ingredient line on a recipe. No screen in this repo sends it today, so the types are
+// kept wide. The handler keeps its own 'recipe_id and ingredient_name required'.
+const IngredientCreateBody = z.object({
+  recipe_id: zId.nullish(),
+  business_id: z.string().nullish(),
+  ingredient_name: z.string().nullish(),
+  quantity: zNumeric.nullish(),
+  unit: z.string().nullish(),
+  cost_per_unit: zNumeric.nullish(),
+  cost_cents: zNumeric.nullish(),
+  supplier_id: zId.nullish(),
+  allergens: z.array(z.unknown()).nullish(),
+}).passthrough();
+
+// M21 — an edit to one ingredient line. Only the seven listed keys are ever written.
+const IngredientPatchBody = z.object({
+  ingredient_name: z.string().nullish(),
+  quantity: zNumeric.nullish(),
+  unit: z.string().nullish(),
+  cost_per_unit: zNumeric.nullish(),
+  cost_cents: zNumeric.nullish(),
+  supplier_id: zId.nullish(),
+  allergens: z.array(z.unknown()).nullish(),
+}).passthrough();
 
 async function verifyRecipeOwner(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, recipeId: string) {
   const { data: recipe } = await supabase.from('recipes').select('id, business_id').eq('id', recipeId).maybeSingle();
@@ -28,10 +55,12 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const body = await req.json();
+  const parsed = await validateBody(req, IngredientCreateBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { recipe_id, business_id, ingredient_name, quantity, unit, cost_per_unit, cost_cents, supplier_id, allergens } = body;
   if (!recipe_id || !ingredient_name) return NextResponse.json({ error: 'recipe_id and ingredient_name required' }, { status: 400 });
-  const recipe = await verifyRecipeOwner(supabase, user.id, recipe_id);
+  const recipe = await verifyRecipeOwner(supabase, user.id, recipe_id as string);
   if (!recipe) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { data, error } = await supabase.from('recipe_ingredients').insert({
     recipe_id, business_id: business_id ?? recipe.business_id, ingredient_name,
@@ -56,7 +85,9 @@ async function _PATCH(req: Request) {
   if (!ing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const recipe = await verifyRecipeOwner(supabase, user.id, ing.recipe_id);
   if (!recipe) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const body = await req.json();
+  const parsed = await validateBody(req, IngredientPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const patch: Record<string, unknown> = {};
   for (const k of ['ingredient_name','quantity','unit','cost_per_unit','cost_cents','supplier_id','allergens']) {
     if (body[k] !== undefined) patch[k] = body[k];

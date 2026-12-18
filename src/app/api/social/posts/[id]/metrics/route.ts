@@ -5,16 +5,27 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the engagement numbers an owner logs for one post. Each is optional; only those sent are written.
+const MetricsBody = z.object({
+  impressions: z.number().nullish(),
+  likes: z.number().nullish(),
+  comments: z.number().nullish(),
+  shares: z.number().nullish(),
+  saves: z.number().nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { impressions, likes, comments, shares, saves } = body as {
-    impressions?: number; likes?: number; comments?: number; shares?: number; saves?: number
-  }
+  const parsed = await validateOptionalBody(req, MetricsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { impressions, likes, comments, shares, saves } = body
 
   const { data: post } = await supabaseAdmin.from('social_posts').select('id, business_id').eq('id', params.id).maybeSingle()
   if (!post) return NextResponse.json({ error: 'Not found' }, { status: 404 })

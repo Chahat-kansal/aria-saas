@@ -6,6 +6,27 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isAdminEmail } from '@/lib/admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zId } from '@/lib/api/validate'
+
+// M21 — a new library character as the admin form sends it. The handler keeps its own 'name and image_url required'.
+const AddInfluencerBody = z.object({
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  image_url: z.string().nullish(),
+  higgsfield_job_id: zId.nullish(),
+  higgsfield_model: z.string().nullish(),
+  industry_tags: z.array(z.unknown()).nullish(),
+  style_tags: z.array(z.unknown()).nullish(),
+  is_featured: zFlag.nullish(),
+}).passthrough()
+
+// M21 — the feature / hide toggle for one character. The handler keeps its own 'id required'.
+const ToggleInfluencerBody = z.object({
+  id: zId.nullish(),
+  is_active: zFlag.nullish(),
+  is_featured: zFlag.nullish(),
+}).passthrough()
 
 async function _GET(req: NextRequest) {
   const supabase = createServerSupabaseClient()
@@ -24,16 +45,9 @@ async function _POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json() as {
-    name: string
-    description?: string
-    image_url: string
-    higgsfield_job_id?: string
-    higgsfield_model?: string
-    industry_tags?: string[]
-    style_tags?: string[]
-    is_featured?: boolean
-  }
+  const parsed = await validateBody(req, AddInfluencerBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   if (!body.name || !body.image_url) {
     return NextResponse.json({ error: 'name and image_url required' }, { status: 400 })
@@ -63,7 +77,9 @@ async function _PATCH(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  const { id, is_active, is_featured } = await req.json()
+  const parsed = await validateBody(req, ToggleInfluencerBody)
+  if ('error' in parsed) return parsed.error
+  const { id, is_active, is_featured } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   const updates: Record<string, unknown> = {}
   if (is_active !== undefined) updates.is_active = is_active

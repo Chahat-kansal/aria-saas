@@ -3,6 +3,15 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — the starter courses the owner ticked, and whether the venue serves alcohol.
+// The handler keeps its own 'Select at least one course'.
+const StarterLibraryBody = z.object({
+  keys: z.array(z.unknown()).nullish(),
+  alcohol: zFlag.nullish(),
+}).passthrough()
 
 // TP-6 Part 1 — DETERMINISTIC starter-library mapping. These are LEGAL/compliance facts, so the
 // set is hard-coded (no AI invention). Compliance courses are SHELLS framed as "track your team's
@@ -105,7 +114,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, StarterLibraryBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const keys: string[] = Array.isArray(body.keys) ? body.keys.map(String) : []
   const alcohol = !!body.alcohol
   if (keys.length === 0) return NextResponse.json({ error: 'Select at least one course' }, { status: 400 })

@@ -6,13 +6,22 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateOptionalBody } from '@/lib/api/validate';
+
+// M21 — which business's menu-engineering agent to reset. The handler keeps its own 'business_id required'.
+const ResetMenuAgentBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough();
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => null);
+  const parsed = await validateOptionalBody(req, ResetMenuAgentBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   if (!body?.business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   const { data: biz } = await supabaseAdmin

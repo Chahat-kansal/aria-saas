@@ -6,6 +6,15 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — how the owner resolved an expense anomaly. The handler keeps its own 'Body required'
+// and 'Invalid status'.
+const AnomalyPatchBody = z.object({
+  status: z.string().nullish(),
+  explanation: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -41,8 +50,11 @@ async function _PATCH(req: Request) {
   const id = url.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json().catch(() => null) as { status?: string; explanation?: string } | null
-  if (!body) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  // An unreadable body has always been answered with 'Body required'. parseBody keeps that;
+  // a mis-shaped body gets the same answer.
+  const parsed = await parseBody(req, AnomalyPatchBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  const body = parsed.data
 
   const validStatuses = ['explained', 'error', 'accepted']
   if (body.status && !validStatuses.includes(body.status)) return NextResponse.json({ error: 'Invalid status' }, { status: 400 })

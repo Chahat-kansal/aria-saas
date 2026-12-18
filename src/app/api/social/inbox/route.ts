@@ -4,6 +4,24 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zFlag } from '@/lib/api/validate';
+
+// M21 — one inbox message: where it came from, who wrote it and what it says.
+const CreateInboxMessageBody = z.object({
+  platform: z.string().nullish(),
+  message_type: z.string().nullish(),
+  author_name: z.string().nullish(),
+  author_handle: z.string().nullish(),
+  content: z.string().nullish(),
+  post_url: z.string().nullish(),
+}).passthrough();
+
+// M21 — marking a message read, or recording the reply to it.
+const UpdateInboxMessageBody = z.object({
+  is_read: zFlag.nullish(),
+  reply_text: z.string().nullish(),
+}).passthrough();
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -37,7 +55,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, CreateInboxMessageBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { data, error } = await supabase.from('social_inbox').insert({
     business_id: bid,
     platform: body.platform ?? 'unknown',
@@ -58,7 +78,9 @@ async function _POST(req: Request) {
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
-  const body = await req.json();
+  const parsed = await validateBody(req, UpdateInboxMessageBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const patch: Record<string, unknown> = {};
   if (body.is_read !== undefined) patch.is_read = body.is_read;
   if (body.reply_text !== undefined) { patch.reply_text = body.reply_text; patch.replied_at = new Date().toISOString(); }

@@ -1,6 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a recipe with its ingredient rows. No in-repo caller, so the types are kept wide.
+// The handler keeps its own message and its own defaults; ingredient rows are read as they come.
+const CreateRecipeBody = z.object({
+  business_id: zId.nullish(),
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  category: z.string().nullish(),
+  serves: zNumeric.nullish(),
+  prep_time_minutes: zNumeric.nullish(),
+  sell_price_cents: zNumeric.nullish(),
+  menu_price: zNumeric.nullish(),
+  cost_per_serve: zNumeric.nullish(),
+  margin_percent: zNumeric.nullish(),
+  allergens: z.unknown(),
+  linked_product_id: zId.nullish(),
+  notes: z.string().nullish(),
+  ingredients: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +52,9 @@ async function _POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CreateRecipeBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, name, description, category, serves, prep_time_minutes, sell_price_cents, menu_price, cost_per_serve, margin_percent, allergens, linked_product_id, notes, ingredients } = body;
   if (!business_id || !name) return NextResponse.json({ error: 'business_id and name required' }, { status: 400 });
 

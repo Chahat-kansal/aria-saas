@@ -7,6 +7,29 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { put } from '@vercel/blob'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a reel to generate for a post, as the social page sends it. The handler keeps its own messages.
+const GenerateVideoBody = z.object({
+  post_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  reel_mode: z.string().nullish(),
+  reel_style: z.string().nullish(),
+  reel_custom_prompt: z.string().nullish(),
+  reel_source_image_url: z.unknown(),
+  duration_seconds: zNumeric.nullish(),
+  is_admin: zFlag.nullish(),
+  influencer_id: z.string().nullish(),
+  influencer_job_id: z.string().nullish(),
+  owner_image_job_id: z.string().nullish(),
+}).passthrough()
+
+// M21 — attaching a generation job id to a post. The handler keeps its own 'job_id required'.
+const AttachJobBody = z.object({
+  post_id: zId.nullish(),
+  job_id: zId.nullish(),
+}).passthrough()
 
 // Pricing: 4000 credits = $190 AUD → $0.0475/credit
 // kling3_0: 20 credits/10s = $0.95, 30 credits/15s = $1.43
@@ -50,6 +73,8 @@ async function _POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  const parsed = await validateBody(req, GenerateVideoBody)
+  if ('error' in parsed) return parsed.error
   const {
     post_id, business_id,
     reel_mode = 'auto',
@@ -61,7 +86,7 @@ async function _POST(req: NextRequest) {
     influencer_id,
     influencer_job_id,     // higgsfield_job_id from aria_influencer_library — native HF asset
     owner_image_job_id,    // job_id from an owner-uploaded/generated image
-  } = await req.json()
+  } = parsed.data
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
@@ -84,7 +109,7 @@ async function _POST(req: NextRequest) {
   }
 
   // Clamp duration to 10s per clip (Kling 3.0 max that stays under $2 for 2 clips)
-  const clampedDuration = Math.min(Math.max(duration_seconds, 5), 10)
+  const clampedDuration = Math.min(Math.max(duration_seconds as number, 5), 10)
   const estimatedCost = calcCostAUD(clampedDuration)
 
   let post: any = null
@@ -105,7 +130,7 @@ async function _POST(req: NextRequest) {
     testimonial: 'Warm authentic customer moment,',
     day_in_life: 'Documentary day-in-the-life,',
   }
-  const prefix = STYLES[reel_style] ?? STYLES.lifestyle
+  const prefix = STYLES[reel_style as string] ?? STYLES.lifestyle
   const basePrompt = reel_custom_prompt || post?.reel_concept || post?.caption || 'Australian small business showcase'
   const prompt = (prefix + ' ' + basePrompt + ', authentic UGC style, 9:16 vertical, cinematic, no text overlays').slice(0, 500)
 
@@ -201,7 +226,9 @@ async function _PATCH(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { post_id, job_id } = await req.json()
+  const parsed = await validateBody(req, AttachJobBody)
+  if ('error' in parsed) return parsed.error
+  const { post_id, job_id } = parsed.data
   if (!job_id) return NextResponse.json({ error: 'job_id required' }, { status: 400 })
 
   if (post_id) {

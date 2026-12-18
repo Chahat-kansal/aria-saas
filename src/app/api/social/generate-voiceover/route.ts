@@ -6,6 +6,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the text to speak, an optional voice, and the business. The handler keeps its own messages.
+const VoiceoverBody = z.object({
+  text: z.string().nullish(),
+  voice_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 const DEFAULT_VOICE = 'EXAVITQu4vr4xnSDxMaL' // ElevenLabs Rachel — multilingual
 
@@ -23,9 +32,9 @@ async function _POST(req: Request) {
       )
     }
 
-    const { text, voice_id, business_id } = await req.json() as {
-      text?: string; voice_id?: string; business_id?: string
-    }
+    const parsed = await validateBody(req, VoiceoverBody)
+    if ('error' in parsed) return parsed.error
+    const { text, voice_id, business_id } = parsed.data
     if (!text?.trim()) return NextResponse.json({ error: 'text required' }, { status: 400 })
     if (text.length > 2500) return NextResponse.json({ error: 'Text too long (max 2500 chars)' }, { status: 400 })
 

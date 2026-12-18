@@ -6,6 +6,20 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a video restyle / background-removal request. `confirm` must be a real boolean: the
+// handler only spends money on `confirm === true`. The handler keeps its own messages.
+const V2VBody = z.object({
+  business_id: z.string().nullish(),
+  session_id: z.string().nullish(),
+  video_url: z.string().nullish(),
+  op: z.string().nullish(),
+  confirm: z.boolean().nullish(),
+  style_prompt: z.string().nullish(),
+  background_color: z.string().nullish(),
+}).passthrough()
 
 const FAL_KEY = process.env.FAL_API_KEY ?? ''
 
@@ -38,15 +52,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id?: string
-    session_id?: string
-    video_url?: string
-    op?: string
-    confirm?: boolean
-    style_prompt?: string
-    background_color?: string
-  }
+  const parsed = await validateBody(req, V2VBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { business_id, session_id, video_url, op, confirm, style_prompt, background_color } = body
 

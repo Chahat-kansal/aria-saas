@@ -6,6 +6,16 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — updating a supplier negotiation brief: its status, the outcome notes and the saving achieved.
+// The handler keeps its own messages.
+const NegotiationBriefPatchBody = z.object({
+  status: z.string().nullish(),
+  outcome_notes: z.string().nullish(),
+  actual_saving_achieved: zNumeric.nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -16,10 +26,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => null) as {
-    status?: string; outcome_notes?: string; actual_saving_achieved?: number
-  } | null
-  if (!body) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  // An unreadable body has always been answered 'Body required'. parseBody keeps that; a
+  // mis-shaped body gets the same answer.
+  const parsed = await parseBody(req, NegotiationBriefPatchBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  const body = parsed.data
 
   const validStatuses = ['pending', 'in_progress', 'won', 'lost', 'deferred']
   if (body.status && !validStatuses.includes(body.status)) {

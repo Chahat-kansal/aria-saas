@@ -7,13 +7,30 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { applyTemplate } from '@/lib/winback-templates'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — a win-back campaign as the wizard sends it. The handler keeps its own 'Missing required fields'.
+const WinbackLaunchBody = z.object({
+  name: z.string().nullish(),
+  target_segment: z.string().nullish(),
+  channel: z.string().nullish(),
+  message_template: z.string().nullish(),
+  offer_type: z.string().nullish(),
+  offer_value_cents: zNumeric.nullish(),
+  send_now: zFlag.nullish(),
+  scheduled_at: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, WinbackLaunchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { name, target_segment, channel, message_template, offer_type, offer_value_cents, send_now, scheduled_at, business_id } = body
   if (!business_id || !target_segment || !channel || !message_template) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })

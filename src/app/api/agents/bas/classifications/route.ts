@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — the owner's confirmed GST treatment for one product, with an optional note. The handler keeps its own messages.
+const ConfirmClassificationBody = z.object({
+  gst_treatment: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -39,8 +47,11 @@ async function _PATCH(req: Request) {
   const id = url.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json().catch(() => null) as { gst_treatment?: string; notes?: string } | null
-  if (!body) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  // A missing or unreadable body has always been answered with 'Body required' and NO write.
+  // parseBody keeps that; a mis-shaped body gets the same answer.
+  const parsed = await parseBody(req, ConfirmClassificationBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  const body = parsed.data
 
   const validTreatments = ['taxable', 'gst_free', 'input_taxed', 'out_of_scope']
   if (body.gst_treatment && !validTreatments.includes(body.gst_treatment)) {

@@ -4,6 +4,21 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — switching rank tracking on or off for one keyword. No in-repo caller, so the types are
+// kept wide; the handler keeps its own real-boolean check and its own message.
+const TrackKeywordBody = z.object({
+  keyword_id: zId.nullish(),
+  tracked: zFlag.nullish(),
+}).passthrough()
+
+// M21 — a keyword to start tracking for a business. The handler keeps its own messages.
+const AddKeywordBody = z.object({
+  business_id: z.string().nullish(),
+  keyword: z.string().nullish(),
+}).passthrough()
 
 async function checkGoogleRank(keyword: string, domain: string): Promise<number | null> {
   try {
@@ -63,8 +78,10 @@ async function _PATCH(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { keyword_id, tracked } = body as { keyword_id?: string; tracked?: boolean }
+  const parsed = await validateOptionalBody(req, TrackKeywordBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { keyword_id, tracked } = body
   if (!keyword_id || typeof tracked !== 'boolean') return NextResponse.json({ error: 'keyword_id and tracked required' }, { status: 400 })
 
   const { data: kw } = await supabase.from('seo_keywords').select('id, business_id').eq('id', keyword_id).maybeSingle()
@@ -81,8 +98,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id, keyword } = body as { business_id?: string; keyword?: string }
+  const parsed = await validateOptionalBody(req, AddKeywordBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id, keyword } = body
   if (!business_id || !keyword?.trim()) return NextResponse.json({ error: 'business_id and keyword required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id, website').eq('id', business_id).eq('user_id', user.id).maybeSingle()

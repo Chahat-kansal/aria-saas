@@ -4,6 +4,26 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — a new campaign as the marketing page sends it. The handler keeps its own
+// 'name, type, channel, message required'.
+const CreateCampaignBody = z.object({
+  name: z.string().nullish(),
+  type: z.string().nullish(),
+  channel: z.string().nullish(),
+  target_type: z.string().nullish(),
+  target_segment: z.string().nullish(),
+  target_tag: z.string().nullish(),
+  message: z.string().nullish(),
+  subject: z.string().nullish(),
+  email_body: z.string().nullish(),
+  template_id: zId.nullish(),
+  scheduled_at: z.string().nullish(),
+  aria_generated: zFlag.nullish(),
+  aria_rationale: z.string().nullish(),
+}).passthrough()
 
 async function getActiveBid(userId: string): Promise<string | null> {
   const { data } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -43,7 +63,9 @@ async function _POST(req: Request) {
   const bid = await getActiveBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, CreateCampaignBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { name, type, channel, target_type, target_segment, target_tag, message, subject, email_body, template_id, scheduled_at, aria_generated, aria_rationale } = body
 
   if (!name || !type || !channel || !message) {

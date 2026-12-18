@@ -7,13 +7,26 @@ import { buildSocialSystemPrompt, getSocialIndustryConfig } from '@/lib/social/i
 import { getBestSlotForPlatform } from '@/lib/social/smart-scheduler'
 import { getRelevantImage } from '@/lib/images/pixabay'
 import { guardOutput, numbersIn } from '@/lib/aria/ground-guard'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — an owner's plain-language post request and when to schedule it. The handler keeps its own messages.
+const OwnerRequestBody = z.object({
+  business_id: z.string().nullish(),
+  request_text: z.string().nullish(),
+  schedule_kind: z.string().nullish(),
+  specific_date: z.string().nullish(),
+  recurrence_rule: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, OwnerRequestBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { business_id, request_text, schedule_kind, specific_date, recurrence_rule } = body
 
   if (!business_id || !request_text?.trim()) {

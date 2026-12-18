@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — marking one super obligation paid, with the amount paid. Both are optional; the handler fills the default status.
+const SuperPaidBody = z.object({
+  status: z.string().nullish(),
+  payment_amount: zNumeric.nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -39,8 +47,11 @@ async function _PATCH(req: Request) {
   const id = url.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const body = await req.json().catch(() => null) as { status?: string; payment_amount?: number } | null
-  if (!body) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  // An unreadable body has always been answered with 'Body required'. parseBody keeps that reply;
+  // a mis-shaped body gets the same one.
+  const parsed = await parseBody(req, SuperPaidBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Body required' }, { status: 400 })
+  const body = parsed.data
 
   const { error } = await supabaseAdmin
     .from('super_obligations')

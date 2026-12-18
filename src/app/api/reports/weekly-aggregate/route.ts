@@ -8,6 +8,15 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeWeekStart } from '@/lib/reports/weekly-data'
 import { aggregateWeeklyReport } from '@/lib/reports/weekly-aggregate'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which business, and optionally which week (YYYY-MM-DD), to aggregate. The handler keeps
+// its own 'business_id required'.
+const WeeklyAggregateBody = z.object({
+  business_id: z.string().nullish(),
+  week_start: z.string().nullish(),
+}).passthrough()
 
 // WBI-1 — aggregate a week's grounded figures and persist ONE pos_weekly_reports row per business per
 // week (idempotent via the business_id+week_start unique key). Aggregation only — rendering (WBI-2)
@@ -17,7 +26,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; week_start?: string }
+  const parsed = await validateOptionalBody(req, WeeklyAggregateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses')

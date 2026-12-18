@@ -7,20 +7,33 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the owner's plain-language description of an invoice, the services catalogue to match
+// against and the customer's name. The handler keeps its own 'businessId and text required'.
+const DraftAiBody = z.object({
+  businessId: z.string().nullish(),
+  text: z.string().nullish(),
+  services: z.array(z.unknown()).nullish(),
+  customerName: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, DraftAiBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { businessId, text, services, customerName } = body
   if (!businessId || !text?.trim()) return NextResponse.json({ error: 'businessId and text required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id, name').eq('id', businessId).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const servicesCatalogue = (services ?? [])
+  const servicesCatalogue = ((services ?? []) as Array<{ active: boolean; name: string; unit_price: number; gst_applicable: boolean }>)
     .filter((s: { active: boolean }) => s.active)
     .map((s: { name: string; unit_price: number; gst_applicable: boolean }) =>
       `"${s.name}" — $${(Number(s.unit_price) || 0).toFixed(2)} ex-GST${s.gst_applicable ? ' (GST)' : ''}`

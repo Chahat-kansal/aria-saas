@@ -7,6 +7,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { MenuEngineeringAgent } from '@/lib/agents/menu-engineering-agent';
+import { z } from 'zod';
+import { validateOptionalBody } from '@/lib/api/validate';
+
+// M21 — which business to run the menu-engineering agent for. The handler keeps its own 'business_id required'.
+const RunMenuAgentBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough();
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -44,7 +51,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => null);
+  const parsed = await validateOptionalBody(req, RunMenuAgentBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   if (!body?.business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   const { data: biz } = await supabaseAdmin

@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { isAdminEmail } from '@/lib/admin'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the Aria influencer settings as the admin page sends them: the master image, and the
+// Instagram account and its token (either may be null to clear it).
+const InfluencerConfigBody = z.object({
+  master_image_url: z.string().nullish(),
+  ariaos_instagram_account_id: z.string().nullish(),
+  ariaos_page_access_token: z.string().nullish(),
+}).passthrough()
+
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
@@ -17,7 +28,9 @@ export async function POST(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  const body = await req.json()
+  const parsed = await validateBody(req, InfluencerConfigBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { data: existing } = await supabaseAdmin.from('aria_influencer_config')
     .select('id').eq('is_active', true).limit(1).maybeSingle()
   if (existing) {

@@ -4,6 +4,20 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a custom feature added by hand. No in-repo caller, so the types are kept wide.
+// The handler keeps its own messages and its own defaults.
+const CreateFeatureBody = z.object({
+  business_id: zId.nullish(),
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  feature_type: z.string().nullish(),
+  location: z.string().nullish(),
+  display_order: zNumeric.nullish(),
+  config: z.unknown(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -30,7 +44,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CreateFeatureBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, name, description, feature_type, location = 'dashboard', display_order = 0, config = {} } = body;
 
   if (!business_id || !name || !feature_type) {

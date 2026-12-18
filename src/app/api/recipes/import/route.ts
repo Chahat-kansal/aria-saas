@@ -8,6 +8,21 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — a recipe link to import for a business. The handler keeps its own 'source_url and businessId required'.
+const ImportRecipeBody = z.object({
+  source_url: z.string().nullish(),
+  businessId: z.string().nullish(),
+}).passthrough()
+
+// M21 — updating an import: its status and the product it was linked to. The handler keeps its own 'importId required'.
+const UpdateImportBody = z.object({
+  importId: zId.nullish(),
+  status: z.string().nullish(),
+  linkedProductId: zId.nullish(),
+}).passthrough()
 
 const NO_RECIPE = {
   error: 'no_recipe_found' as const,
@@ -46,7 +61,9 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const body = await req.json().catch(() => ({}))
+  const bodyParsed = await validateOptionalBody(req, ImportRecipeBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const { source_url, businessId } = body
   if (!source_url || !businessId) return NextResponse.json({ error: 'source_url and businessId required' }, { status: 400 })
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', businessId).eq('user_id', user.id).single()
@@ -116,7 +133,9 @@ async function _PATCH(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const body = await req.json().catch(() => ({}))
+  const bodyParsed = await validateOptionalBody(req, UpdateImportBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const { importId, status, linkedProductId } = body
   if (!importId) return NextResponse.json({ error: 'importId required' }, { status: 400 })
   const { data: row } = await supabaseAdmin.from('recipe_imports').select('id, business_id').eq('id', importId).single()

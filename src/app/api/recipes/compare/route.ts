@@ -7,13 +7,24 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which imported recipe to compare with which existing one. The handler keeps its own messages.
+const CompareBody = z.object({
+  importId: z.string().nullish(),
+  existingRecipeId: z.string().nullish(),
+  businessId: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CompareBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { importId, existingRecipeId, businessId } = body
   if (!importId || !existingRecipeId || !businessId) {
     return NextResponse.json({ error: 'importId, existingRecipeId, and businessId required' }, { status: 400 })

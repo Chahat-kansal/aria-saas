@@ -6,6 +6,18 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — one waste entry: the product, how many units, what each cost, and why.
+// The handler keeps its own 'product_id and units_wasted required'.
+const WasteLogBody = z.object({
+  product_id: zId.nullish(),
+  units_wasted: zNumeric.nullish(),
+  cost_per_unit: zNumeric.nullish(),
+  reason: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -53,9 +65,9 @@ async function _POST(req: Request) {
     .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => null) as {
-    product_id?: string; units_wasted?: number; cost_per_unit?: number; reason?: string; notes?: string
-  } | null
+  const parsed = await validateOptionalBody(req, WasteLogBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body?.product_id || !body?.units_wasted) {
     return NextResponse.json({ error: 'product_id and units_wasted required' }, { status: 400 })
   }

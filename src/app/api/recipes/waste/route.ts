@@ -4,6 +4,19 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zNumeric } from '@/lib/api/validate';
+
+// M21 — one waste entry against a recipe: how much, in what unit, why and what it cost.
+// The handler keeps its own 'business_id and recipe_id required'.
+const RecipeWasteBody = z.object({
+  business_id: z.string().nullish(),
+  recipe_id: z.string().nullish(),
+  wasted_quantity: zNumeric.nullish(),
+  unit: z.string().nullish(),
+  reason: z.string().nullish(),
+  waste_cost: zNumeric.nullish(),
+}).passthrough();
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -26,7 +39,9 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const body = await req.json();
+  const parsed = await validateBody(req, RecipeWasteBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, recipe_id, wasted_quantity, unit, reason, waste_cost } = body;
   if (!business_id || !recipe_id) return NextResponse.json({ error: 'business_id and recipe_id required' }, { status: 400 });
   // Ownership check

@@ -2,6 +2,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which document to draft and, optionally, for which client. No screen in this repo
+// sends it today. The handler keeps its own 'document_type is required' and 'Unknown document type'.
+const GenerateDocBody = z.object({
+  document_type: z.string().nullish(),
+  client_id: zId.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
@@ -22,7 +31,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { document_type, client_id } = await req.json();
+  const parsed = await validateBody(req, GenerateDocBody);
+  if ('error' in parsed) return parsed.error;
+  const { document_type, client_id } = parsed.data;
   if (!document_type) return NextResponse.json({ error: 'document_type is required' }, { status: 400 });
 
   let client: any = { full_name: 'the applicant', visa_type: '', nationality: '' };

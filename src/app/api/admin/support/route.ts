@@ -5,6 +5,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getAdminClient, logAdminAction, isAdminEmail } from '@/lib/admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — an admin edit of one support ticket. Only `status` and `admin_reply` are read here; every
+// other key (priority, …) is passed through to the update untouched, exactly as before.
+const SupportTicketPatchBody = z.object({
+  status: z.string().nullish(),
+  admin_reply: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -47,7 +56,9 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, SupportTicketPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   if (body.status === 'resolved') body.resolved_at = new Date().toISOString();
 
   const db = getAdminClient();

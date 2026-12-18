@@ -7,6 +7,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { BasAgent } from '@/lib/agents/bas-agent'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — an optional BAS period. With no body (how the dashboard calls it) the current quarter is used.
+const BasDraftBody = z.object({
+  period_start: z.string().nullish(),
+  period_end: z.string().nullish(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -36,7 +44,9 @@ async function _POST(req: Request) {
     .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => null) as { period_start?: string; period_end?: string } | null
+  const parsed = await validateOptionalBody(req, BasDraftBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   let periodStart: Date
   let periodEnd: Date

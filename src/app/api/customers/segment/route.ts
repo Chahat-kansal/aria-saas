@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which business to re-score customer segments for. The handler keeps its own 'business_id required'.
+const SegmentBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
 
 function scoreR(daysSince: number): number {
   if (daysSince <= 7) return 5
@@ -47,7 +54,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, SegmentBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const business_id = body.business_id as string | undefined
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

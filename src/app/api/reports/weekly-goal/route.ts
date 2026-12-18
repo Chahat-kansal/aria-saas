@@ -4,6 +4,14 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zNumeric } from '@/lib/api/validate';
+
+// M21 — the weekly revenue target for a business. The handler keeps its own 'business_id required'.
+const WeeklyGoalBody = z.object({
+  business_id: z.string().nullish(),
+  target: zNumeric.nullish(),
+}).passthrough();
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -21,7 +29,9 @@ async function _PATCH(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { business_id, target } = await req.json();
+  const parsed = await validateBody(req, WeeklyGoalBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, target } = parsed.data;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
   const { error } = await supabase.from('businesses')
     .update({ weekly_revenue_target: Number(target ?? 0) })

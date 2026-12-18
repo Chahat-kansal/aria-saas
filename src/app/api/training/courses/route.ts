@@ -3,6 +3,37 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — a new training course as the builder sends it. The handler keeps its own 'title required'
+// and does its own coercion of every field.
+const CreateCourseBody = z.object({
+  title: z.string().nullish(),
+  description: z.string().nullish(),
+  tier: z.string().nullish(),
+  role_tags: z.array(z.unknown()).nullish(),
+  is_mandatory: zFlag.nullish(),
+  pass_mark: zNumeric.nullish(),
+  cert_skill_id: zId.nullish(),
+  est_minutes: zNumeric.nullish(),
+  expires_months: zNumeric.nullish(),
+}).passthrough()
+
+// M21 — changes to a course, including publish and archive. The handler keeps its own 'id required'.
+const UpdateCourseBody = z.object({
+  id: zId.nullish(),
+  title: z.string().nullish(),
+  description: z.string().nullish(),
+  tier: z.string().nullish(),
+  role_tags: z.array(z.unknown()).nullish(),
+  is_mandatory: zFlag.nullish(),
+  pass_mark: zNumeric.nullish(),
+  cert_skill_id: zId.nullish(),
+  est_minutes: zNumeric.nullish(),
+  expires_months: zNumeric.nullish(),
+  status: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -54,10 +85,12 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CreateCourseBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const title = String(body.title ?? '').trim()
   if (!title) return NextResponse.json({ error: 'title required' }, { status: 400 })
-  const tier = TIERS.includes(body.tier) ? body.tier : null
+  const tier = TIERS.includes(body.tier as string) ? body.tier : null
 
   const { data, error } = await supabase.from('training_courses').insert({
     business_id: bid,
@@ -86,21 +119,23 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, UpdateCourseBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const id = String(body.id ?? '')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (body.title !== undefined) patch.title = String(body.title).trim()
   if (body.description !== undefined) patch.description = body.description ?? null
-  if (body.tier !== undefined) patch.tier = TIERS.includes(body.tier) ? body.tier : null
+  if (body.tier !== undefined) patch.tier = TIERS.includes(body.tier as string) ? body.tier : null
   if (body.role_tags !== undefined) patch.role_tags = Array.isArray(body.role_tags) ? body.role_tags.map(String) : []
   if (body.is_mandatory !== undefined) patch.is_mandatory = !!body.is_mandatory
   if (body.pass_mark !== undefined) patch.pass_mark = Number(body.pass_mark) || 80
   if (body.cert_skill_id !== undefined) patch.cert_skill_id = body.cert_skill_id || null
   if (body.est_minutes !== undefined) patch.est_minutes = Number.isFinite(Number(body.est_minutes)) ? Number(body.est_minutes) : null
   if (body.expires_months !== undefined) patch.expires_months = Number.isFinite(Number(body.expires_months)) ? Number(body.expires_months) : null
-  if (body.status !== undefined && STATUSES.includes(body.status)) patch.status = body.status
+  if (body.status !== undefined && STATUSES.includes(body.status as string)) patch.status = body.status
 
   const { data, error } = await supabase.from('training_courses')
     .update(patch).eq('id', id).eq('business_id', bid).select('*').single()

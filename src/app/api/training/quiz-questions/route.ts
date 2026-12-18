@@ -3,6 +3,28 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new question for a quiz lesson. The handler keeps its own messages and its own coercion.
+const CreateQuestionBody = z.object({
+  lesson_id: zId.nullish(),
+  question: z.string().nullish(),
+  sort_order: zNumeric.nullish(),
+  options: z.array(z.unknown()).nullish(),
+  correct: z.unknown(),
+  points: zNumeric.nullish(),
+}).passthrough()
+
+// M21 — changes to a question. The handler keeps its own 'id required' and 'nothing to update'.
+const UpdateQuestionBody = z.object({
+  id: zId.nullish(),
+  question: z.string().nullish(),
+  options: z.array(z.unknown()).nullish(),
+  correct: z.unknown(),
+  points: zNumeric.nullish(),
+  sort_order: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,7 +47,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CreateQuestionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const lessonId = String(body.lesson_id ?? '')
   const question = String(body.question ?? '').trim()
   if (!lessonId) return NextResponse.json({ error: 'lesson_id required' }, { status: 400 })
@@ -60,7 +84,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, UpdateQuestionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const id = String(body.id ?? '')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

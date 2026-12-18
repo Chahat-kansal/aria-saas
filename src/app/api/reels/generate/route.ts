@@ -5,6 +5,21 @@ export const maxDuration = 30
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a reel generation request as the Reels page sends it (it also sends soul_id, resolution,
+// genre and more, which this route does not read). The handler keeps its own messages.
+const ReelGenerateBody = z.object({
+  business_id: z.string().nullish(),
+  influencer_id: z.string().nullish(),
+  image_url: z.string().nullish(),
+  background_url: z.string().nullish(),
+  scene_image_url: z.string().nullish(),
+  prompt: z.string().nullish(),
+  style: z.string().nullish(),
+  duration_seconds: zNumeric.nullish(),
+}).passthrough()
 
 const FAL_KEY = process.env.FAL_API_KEY ?? ''
 const FAL_T2V = 'fal-ai/kling-video/v2.1/master/text-to-video'
@@ -38,13 +53,15 @@ export async function POST(req: NextRequest) {
 
   if (!FAL_KEY) return NextResponse.json({ error: 'FAL_API_KEY not configured' }, { status: 503 })
 
+  const parsed = await validateBody(req, ReelGenerateBody)
+  if ('error' in parsed) return parsed.error
   const {
     business_id, influencer_id,
     image_url,        // influencer image_url hint from client (overridden by DB below)
     background_url,   // user-uploaded background (cafe/shop photo)
     scene_image_url,  // user-uploaded scene photo
     prompt, style = 'lifestyle', duration_seconds = 10,
-  } = await req.json()
+  } = parsed.data
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
@@ -88,11 +105,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Daily reel limit reached (25/day).' }, { status: 429 })
 
   // fal.ai duration must be string "5" or "10"
-  const dur = duration_seconds >= 10 ? '10' : '5'
+  const dur = (duration_seconds as number) >= 10 ? '10' : '5'
   const durNum = parseInt(dur)
   const costAud = Math.round(durNum * 0.07 * 1.55 * 100) / 100
 
-  const stylePrefix = STYLE_PROMPTS[style] ?? STYLE_PROMPTS.lifestyle
+  const stylePrefix = STYLE_PROMPTS[style as string] ?? STYLE_PROMPTS.lifestyle
   const videoPrompt = (stylePrefix + ' ' + (prompt ?? 'Australian small business owner, authentic and warm') + ', 9:16 vertical').slice(0, 500)
 
   const { data: session } = await supabaseAdmin.from('reel_studio_sessions').insert({

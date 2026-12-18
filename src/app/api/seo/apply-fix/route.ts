@@ -5,6 +5,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody, zId } from '@/lib/api/validate'
+
+// M21 — which SEO issue to mark fixed, and the fix text that was applied. The handler keeps its own messages.
+const ApplyFixBody = z.object({
+  issue_id: zId.nullish(),
+  fix_value: z.string().nullish(),
+}).passthrough()
 
 const MANUAL_TYPES = new Set(['slow_page', 'broken_link', 'broken_page'])
 
@@ -26,8 +34,11 @@ async function _POST(req: Request): Promise<Response> {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  let body: { issue_id?: string; fix_type?: string; fix_value?: string }
-  try { body = await req.json() } catch { return NextResponse.json({ error: 'Invalid body' }, { status: 400 }) }
+  // An unreadable body has always been answered with 'Invalid body'. parseBody keeps that reply;
+  // a mis-shaped body gets the same one.
+  const parsed = await parseBody(req, ApplyFixBody)
+  if (!parsed.ok) return NextResponse.json({ error: 'Invalid body' }, { status: 400 })
+  const body = parsed.data
 
   const { issue_id, fix_value } = body
   if (!issue_id) return NextResponse.json({ error: 'issue_id required' }, { status: 400 })

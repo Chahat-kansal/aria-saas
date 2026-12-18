@@ -6,6 +6,44 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — a shelf-ticket template as the designer saves it. Everything but the name has a default
+// in the handler, which keeps its own 'name required'.
+const CreateTemplateBody = z.object({
+  name: z.string().nullish(),
+  width_mm: zNumeric.nullish(),
+  height_mm: zNumeric.nullish(),
+  background_color: z.string().nullish(),
+  text_color: z.string().nullish(),
+  accent_color: z.string().nullish(),
+  band_color: z.string().nullish(),
+  band_text_color: z.string().nullish(),
+  band_label: z.string().nullish(),
+  price_color: z.string().nullish(),
+  layout: z.string().nullish(),
+  ticket_type: z.string().nullish(),
+  paper_type: z.string().nullish(),
+  corner_radius: zNumeric.nullish(),
+  canvas_elements: z.array(z.unknown()).nullish(),
+  show_name: zFlag.nullish(),
+  show_price: zFlag.nullish(),
+  show_sku: zFlag.nullish(),
+  show_barcode: zFlag.nullish(),
+  show_description: zFlag.nullish(),
+  show_logo: zFlag.nullish(),
+  show_promo_band: zFlag.nullish(),
+  show_was_price: zFlag.nullish(),
+  show_save_badge: zFlag.nullish(),
+  show_member_price: zFlag.nullish(),
+  show_per_unit: zFlag.nullish(),
+  show_multibuy: zFlag.nullish(),
+  show_valid_date: zFlag.nullish(),
+  font_size_name: zNumeric.nullish(),
+  font_size_price: zNumeric.nullish(),
+  is_default: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -30,7 +68,9 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, CreateTemplateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.name) return NextResponse.json({ error: 'name required' }, { status: 400 })
   const { data, error } = await supabaseAdmin.from('pos_shelf_ticket_templates').insert({
     business_id: bid,

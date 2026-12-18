@@ -4,6 +4,19 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — an edit to one custom feature. No screen in this repo sends it today, so the types are
+// kept wide; only the six listed keys are ever written.
+const BusinessFeaturePatchBody = z.object({
+  name: z.string().nullish(),
+  description: z.string().nullish(),
+  config: z.unknown(),
+  is_active: zFlag.nullish(),
+  display_order: zNumeric.nullish(),
+  location: z.string().nullish(),
+}).passthrough()
 
 async function verifyOwner(supabase: ReturnType<typeof import('@/lib/supabase-server').createServerSupabaseClient>, featureId: string, userId: string) {
   const { data } = await supabase
@@ -23,7 +36,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const feature = await verifyOwner(supabase, params.id, user.id);
   if (!feature) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, BusinessFeaturePatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const allowed = ['name', 'description', 'config', 'is_active', 'display_order', 'location'];
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   for (const k of allowed) {

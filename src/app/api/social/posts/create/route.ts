@@ -5,12 +5,28 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a draft social post. Only business_id is needed; the rest have the handler's own
+// defaults. The handler keeps its own 'business_id required'.
+const CreatePostBody = z.object({
+  business_id: z.string().nullish(),
+  platform: z.string().nullish(),
+  caption: z.string().nullish(),
+  hashtags: z.array(z.unknown()).nullish(),
+  post_type: z.string().nullish(),
+  video_url: z.string().nullish(),
+  image_url: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  const parsed = await validateBody(req, CreatePostBody)
+  if ('error' in parsed) return parsed.error
   const {
     business_id,
     platform = 'instagram',
@@ -19,7 +35,7 @@ async function _POST(req: NextRequest) {
     post_type = 'reel',
     video_url = null,
     image_url = null,
-  } = await req.json()
+  } = parsed.data
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

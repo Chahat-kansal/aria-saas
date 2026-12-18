@@ -5,6 +5,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getAdminClient, logAdminAction, isAdminEmail } from '@/lib/admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — the admin edit of one business: plan, active flag, notes, trial end, Stripe customer.
+const AdminBusinessPatchBody = z.object({
+  plan: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  internal_notes: z.string().nullish(),
+  trial_ends_at: z.string().nullish(),
+  stripe_customer_id: z.string().nullish(),
+}).passthrough()
 
 async function verifyAdmin() {
   const supabase = createServerSupabaseClient();
@@ -56,7 +67,9 @@ async function _PATCH(req: Request) {
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, AdminBusinessPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const allowed = ['plan', 'is_active', 'internal_notes', 'trial_ends_at', 'stripe_customer_id'];
   const updates: Record<string, unknown> = {};
   for (const k of allowed) { if (body[k] !== undefined) updates[k] = body[k]; }

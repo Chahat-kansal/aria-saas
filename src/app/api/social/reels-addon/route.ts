@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
 export const dynamic = 'force-dynamic'
+
+// M21 — the owner opting in to (or out of) the paid reels add-on. `enable` must be a real
+// boolean: the handler treats anything that is not exactly `false` as an opt-in.
+const ReelsAddonBody = z.object({
+  business_id: z.string().nullish(),
+  enable: z.boolean().nullish(),
+}).passthrough()
 
 /**
  * GET  /api/social/reels-addon?business_id= — check if reels enabled for this business
@@ -29,7 +38,9 @@ export async function POST(req: NextRequest) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { business_id, enable } = await req.json()
+  const parsed = await validateBody(req, ReelsAddonBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, enable } = parsed.data
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   // Verify ownership

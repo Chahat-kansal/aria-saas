@@ -7,6 +7,14 @@ import { getAdminClient, isAdminEmail, logAdminAction } from '@/lib/admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { normalizePlan } from '@/lib/plans/resolve-plan'
 import { summariseProviderFailures } from '@/lib/aria/provider-failure'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a business and its new monthly Sonnet budget, in cents. The handler keeps its own message.
+const AdjustBudgetBody = z.object({
+  business_id: z.string().nullish(),
+  budget_cents: z.number().nullish(),
+}).passthrough()
 
 const PLAN_DEFAULTS: Record<string, number> = { starter: 1000, growth: 3000, pro: 8000 }
 // MS12 PHASE 3 — tier strings resolve through normalizePlan before keying budgets, so the live
@@ -211,7 +219,9 @@ async function _PATCH(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; budget_cents?: number }
+  const parsed = await validateOptionalBody(req, AdjustBudgetBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.business_id || typeof body.budget_cents !== 'number' || body.budget_cents < 0) {
     return NextResponse.json({ error: 'business_id and budget_cents required' }, { status: 400 })
   }

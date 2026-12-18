@@ -6,6 +6,18 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { randomBytes } from 'crypto'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a new read-only dashboard share link, as the sharing settings page sends it. The handler keeps its own messages.
+const CreateShareLinkBody = z.object({
+  business_id: z.string().nullish(),
+  label: z.string().nullish(),
+  recipient_name: z.string().nullish(),
+  recipient_email: z.string().nullish(),
+  pages_allowed: z.array(z.unknown()).nullish(),
+  expires_in_days: z.number().nullish(),
+}).passthrough()
 
 const SHAREABLE_PAGES = [
   { key: 'Overview', label: 'Overview / Dashboard' },
@@ -23,14 +35,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
-    business_id?: string
-    label?: string
-    recipient_name?: string
-    recipient_email?: string
-    pages_allowed?: string[]
-    expires_in_days?: number | null
-  }
+  const parsed = await validateOptionalBody(req, CreateShareLinkBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { business_id, label, recipient_name, recipient_email, pages_allowed, expires_in_days } = body
 
   if (!business_id || !label || !pages_allowed?.length) {

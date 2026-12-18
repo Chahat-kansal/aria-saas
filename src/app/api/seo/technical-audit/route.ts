@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which business, and which website URL, to run the technical checks on. The handler keeps its own messages.
+const TechnicalAuditBody = z.object({
+  business_id: z.string().nullish(),
+  website_url: z.string().nullish(),
+}).passthrough()
 
 interface AuditCheck {
   id: string
@@ -163,8 +171,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id, website_url } = body as { business_id?: string; website_url?: string }
+  const parsed = await validateOptionalBody(req, TechnicalAuditBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id, website_url } = body
   if (!business_id || !website_url?.trim()) {
     return NextResponse.json({ error: 'business_id and website_url required' }, { status: 400 })
   }
