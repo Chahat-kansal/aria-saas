@@ -120,3 +120,25 @@ as **unknown**.
   the hard-coded 2025–2026 one: **2027 dates are absent from both copies**, so from 1 Jan 2027 no shift
   is typed public-holiday by roster.ts or this check. Recorded; adding dates is a money-adjacent table
   edit outside MB1.
+
+## PHASE 4 — SICK-COVER RANKER (draft only)
+- **files:** `src/lib/staff/roster-cover.ts` (new, pure `rankCover`), `src/lib/staff/roster-cover.test.ts` (6 tests),
+  `roster-price-load.ts` (+ `loadCoverInputs`: `staff_leave` approved|pending overlapping the week; staff,
+  skills, `staff_availability` and per-candidate rates read ONLY when leave lands on a draft shift),
+  `roster-price-card.ts` (+ `cover`), `roster-price-card-view.ts` (+ cover section),
+  `api/staff/roster/price/route.ts` (+4 lines).
+- **rule:** hard filters — not the absent person, not on leave, not unavailable (whole day, or a
+  partial window overlapping the shift; `day_of_week` JS convention or `specific_date`), no clash with
+  their own draft shifts. Rank: skill for the shift's role (no role → neutral) → shift cost at their
+  rate via `priceShift` (unknown last, never $0) → fewest hours this week. Top 3. The day's forecast
+  sales ride along (unknown today — table empty).
+- **knock-on:** nobody fits → an owner line saying prep and ordering for that date may need to come
+  down, **unsized**. Card ends "Suggestions only. Aria has not contacted anyone."
+- **PARKED — sized knock-on via `replenishment-agent.ts`:** `generateReplenishmentDrafts()` WRITES
+  purchase-order drafts and takes no demand-scaling input; a "smaller milk order" needs a new parameter
+  on a money-adjacent ordering path. Not built unattended. No prep-list engine was found to shrink.
+- **PARKED — D3:** no cover offer, SMS, email or roster change is sent or made.
+- **render check found a real bug:** "sick leave leave" (`leave_type = sick_leave`) — fixed before commit.
+- **mutation:** (1) removed the availability filter → 2 of 6 red; (2) removed the skill-first comparator →
+  2 of 6 red; both restored → green.
+- **gates:** scoped tsc 0 · vitest src/lib/staff 25/25 · canon rail pass · eslint clean · build NOT run.

@@ -52,6 +52,30 @@ function PayChecksView({ pc }: { pc: NonNullable<PriceCard['pay_checks']> }): Re
   )
 }
 
+function money(cents: number | null): string {
+  return cents == null ? 'unknown' : '$' + (cents / 100).toFixed(2)
+}
+
+function CoverView({ needs }: { needs: NonNullable<PriceCard['cover']> }): ReactElement {
+  return h('div', { 'data-testid': 'roster-cover' },
+    h('div', { className: 'text-[11px] mb-1', style: { color: '#f59e0b' } },
+      'Cover needed: ' + needs.length + ' shift' + (needs.length === 1 ? '' : 's') + ' land on leave'),
+    ...needs.map(n => h('div', { key: n.shift_id, className: 'text-xs mb-1.5', style: { color: 'rgba(255,255,255,0.75)' } },
+      h('div', null, n.absent_name + ' · ' + n.date + ' ' + n.start_hhmm + '–' + n.end_hhmm
+        + (n.role ? ' · ' + n.role : '') + ' · ' + n.leave_type.replace(/_/g, ' ').replace(/\s*leave$/i, '') + ' leave'
+        + (n.leave_status === 'pending' ? ' (pending)' : '')
+        + ' · forecast sales ' + (n.forecast_sales == null ? 'unknown' : '$' + n.forecast_sales.toFixed(2))),
+      n.candidates.length > 0
+        ? h('div', { style: { color: muted } }, 'Could cover: ' + n.candidates.map((c, i) =>
+          (i + 1) + '. ' + c.name + ' (' + money(c.cost_cents) + (c.skill_match === false ? ', not listed for this role' : '')
+          + ', ' + c.hours_this_week.toFixed(1) + 'h this week)').join('  '))
+        : null,
+      n.knock_on ? h('div', { style: { color: '#f59e0b' } }, n.knock_on) : null,
+    )),
+    h('div', { className: 'text-[11px]', style: { color: 'rgba(255,255,255,0.35)' } }, 'Suggestions only. Aria has not contacted anyone.'),
+  )
+}
+
 export function RosterPriceCardView({ card }: { card: PriceCard }): ReactElement {
   const costliest = card.costliest.length === 0 ? null : h('div', null,
     h('div', { className: 'text-[11px] mb-1', style: { color: muted } }, 'Costliest shifts'),
@@ -77,5 +101,6 @@ export function RosterPriceCardView({ card }: { card: PriceCard }): ReactElement
     ...card.headline.map(f => h(FigureView, { key: f.key, f }))),
   costliest,
   card.pay_checks ? h(PayChecksView, { pc: card.pay_checks }) : null,
+  card.cover && card.cover.length > 0 ? h(CoverView, { needs: card.cover }) : null,
   )
 }

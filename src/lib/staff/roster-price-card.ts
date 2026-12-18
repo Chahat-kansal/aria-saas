@@ -14,6 +14,7 @@ import { formatWindow, type FigureKind, type FigureReceipt } from '@/lib/aria/fi
 import type { PricedRoster, PricedShift } from './roster-price'
 import { AU_AWARD_RATES } from './award-rates'
 import type { AwardKind, UnderpayCheck } from './roster-underpay'
+import type { CoverNeed } from './roster-cover'
 
 export interface CardFigure {
   key: string
@@ -35,6 +36,8 @@ export interface PriceCard {
   computed_at: string
   /** P3 — advisory pay check. Absent when the caller did not run it. */
   pay_checks?: PayChecks
+  /** P4 — leave landing on rostered shifts, with ranked cover. Draft only: nobody is messaged (D3). */
+  cover?: CoverNeed[]
 }
 
 export interface PayChecks {

@@ -9,6 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
 import { awardKindFor, type AwardKind, type RateOnFile } from './roster-underpay'
+import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
 const HISTORY_DAYS = 56
 
@@ -97,4 +98,60 @@ export function toDraftShifts(raw: unknown[]): DraftShift[] {
     })
   }
   return out
+}
+
+/**
+ * MB1 P4 — reads for the sick-cover ranker. Only runs the staff/availability/rate reads when an
+ * approved or pending leave row actually lands on a draft shift (most weeks: one cheap query).
+ */
+export async function loadCoverInputs(businessId: string, shifts: DraftShift[]): Promise<{
+  leave: LeaveRow[]
+  staff: CoverStaff[]
+  unavailable: Unavailability[]
+  candidateRates: Record<string, number | null>
+}> {
+  const empty = { leave: [], staff: [], unavailable: [], candidateRates: {} }
+  const dates = [...new Set(shifts.map(s => s.start_time.slice(0, 10)))].sort()
+  if (dates.length === 0) return empty
+
+  const leaveQ = await supabaseAdmin.from('staff_leave')
+    .select('staff_id,start_date,end_date,leave_type,status')
+    .eq('business_id', businessId).in('status', ['approved', 'pending'])
+    .lte('start_date', dates[dates.length - 1]).gte('end_date', dates[0])
+  if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
+  const leave = ((leaveQ.data ?? []) as Array<Record<string, unknown>>).map(l => ({
+    staff_id: String(l.staff_id), start_date: String(l.start_date), end_date: String(l.end_date),
+    leave_type: String(l.leave_type ?? 'leave'), status: String(l.status),
+  }))
+  const affected = shifts.filter(s => leave.some(l => l.staff_id === s.staff_member_id
+    && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date))
+  if (affected.length === 0) return { ...empty, leave }
+
+  const [staffQ, availQ] = await Promise.all([
+    supabaseAdmin.from('staff_members')
+      .select('id,first_name,last_name,staff_member_skills(staff_skills(name))')
+      .eq('business_id', businessId).eq('status', 'active').limit(100),
+    supabaseAdmin.from('staff_availability')
+      .select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until')
+      .eq('business_id', businessId),
+  ])
+  if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
+  if (availQ.error) throw new Error('staff_availability read failed: ' + availQ.error.message)
+
+  const staff: CoverStaff[] = ((staffQ.data ?? []) as Array<Record<string, unknown>>).map(m => ({
+    id: String(m.id),
+    name: [m.first_name, m.last_name].filter(Boolean).join(' '),
+    skills: ((m.staff_member_skills as Array<{ staff_skills: { name: string } | null }> | null) ?? [])
+      .map(k => k.staff_skills?.name).filter((n): n is string => Boolean(n)),
+  }))
+
+  const candidateRates: Record<string, number | null> = {}
+  for (const s of affected) {
+    for (const c of staff) {
+      if (c.id === s.staff_member_id) continue
+      const cents = await resolveHourlyRateCents(businessId, c.id, new Date(s.start_time), s.start_time.slice(11, 16))
+      candidateRates[c.id + '|' + s.id] = cents > 0 ? cents : null
+    }
+  }
+  return { leave, staff, unavailable: (availQ.data ?? []) as Unavailability[], candidateRates }
 }
