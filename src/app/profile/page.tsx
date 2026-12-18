@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import MfaPanel from '@/components/security/MfaPanel';
 
 interface Business {
   id: string;
@@ -158,6 +159,8 @@ export default function ProfilePage() {
               View
             </Link>
           </div>
+          {/* AUTH-HARDEN-1 P1 — optional authenticator-app sign-in protection. */}
+          <MfaPanel />
           <div className="px-5 py-4">
             <div className="flex items-center justify-between">
               <div>

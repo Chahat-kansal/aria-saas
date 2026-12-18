@@ -21,7 +21,13 @@ export type AuditAction =
   // SCAM-QW1 — a "pause before you pay" check ran. METADATA ONLY: never the pasted content.
   | 'security.scam_check'
   // SCAM-QW3 — the owner ticked a step of the "I've been scammed" guide (timestamped record).
-  | 'security.scam_incident_step';
+  | 'security.scam_incident_step'
+  // AUTH-HARDEN-1 — sign-in hardening. Each records server-verified state, never a client claim.
+  | 'security.mfa_changed'
+  | 'security.passkey_changed'
+  | 'security.step_up'
+  | 'security.signed_out_others'
+  | 'security.not_me';
 
 interface AuditEventParams {
   businessId: string;

@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { countVerifiedFactors, decodeJwtPayload, sessionSatisfiesMfa } from '@/lib/auth/strong-auth'
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
@@ -101,6 +102,27 @@ export async function middleware(request: NextRequest) {
     )
   }
 
+  // AUTH-HARDEN-1 P1 — opt-in MFA, enforced. An owner who has enrolled an authenticator must finish
+  // the second step before any signed-in page renders; a password alone (what phishing kits steal)
+  // no longer reaches the dashboard for them. Owners with no verified factor are untouched.
+  // `user` is the server-verified result of getUser() on the SAME client, so user.factors is fresh
+  // from Supabase Auth and the access token read below is the one getUser() just accepted.
+  async function mfaRedirect(
+    sb: ReturnType<typeof makeSupabase>,
+    user: { factors?: Array<{ status?: string | null }> | null },
+  ): Promise<NextResponse | null> {
+    const verified = countVerifiedFactors(user.factors)
+    if (verified === 0) return null
+    const { data: { session } } = await sb.auth.getSession()
+    if (sessionSatisfiesMfa(decodeJwtPayload(session?.access_token ?? ''), verified)) return null
+    const mfaUrl = new URL('/login/mfa', request.url)
+    mfaUrl.searchParams.set('redirectTo', pathname)
+    const res = NextResponse.redirect(mfaUrl)
+    // carry any refreshed session cookies onto the redirect, or the browser keeps a stale token
+    response.cookies.getAll().forEach(c => res.cookies.set(c))
+    return applySecurityHeaders(res)
+  }
+
   // Every branch below calls makeSupabase() (or checkRateLimit above, already
   // guarded). Middleware runs on nearly every route (see matcher) with no
   // Next.js error boundary of its own — an uncaught throw here previously
@@ -112,8 +134,11 @@ export async function middleware(request: NextRequest) {
   try {
   // ── ADMIN ROUTES ──────────────────────────────────────────────────────────
   if (pathname.startsWith('/admin')) {
-    const { data: { user } } = await makeSupabase().auth.getUser()
+    const adminSb = makeSupabase()
+    const { data: { user } } = await adminSb.auth.getUser()
     if (!user) return applySecurityHeaders(NextResponse.redirect(new URL('/login', request.url)))
+    const adminMfa = await mfaRedirect(adminSb, user)
+    if (adminMfa) return adminMfa
     const adminEmails = (process.env.ADMIN_EMAILS || '')
       .split(',').map(e => e.trim()).filter(Boolean)
     if (adminEmails.length > 0 && !adminEmails.includes(user.email || '')) {
@@ -141,12 +166,15 @@ export async function middleware(request: NextRequest) {
       }
     }
 
-    const { data: { user } } = await makeSupabase().auth.getUser()
+    const protectedSb = makeSupabase()
+    const { data: { user } } = await protectedSb.auth.getUser()
     if (!user) {
       const loginUrl = new URL('/login', request.url)
       loginUrl.searchParams.set('redirectTo', pathname)
       return applySecurityHeaders(NextResponse.redirect(loginUrl))
     }
+    const protectedMfa = await mfaRedirect(protectedSb, user)
+    if (protectedMfa) return protectedMfa
 
     // ── TRIAL / SUBSCRIPTION CHECK ─────────────────────────────────────────
     // Always allow: billing, settings, data export (owner must access their data)
@@ -205,6 +233,19 @@ export async function middleware(request: NextRequest) {
       }
     }
 
+    return applySecurityHeaders(response)
+  }
+
+  // ── OWNER PHONE APP + ACCOUNT PAGE — MFA gate only (AUTH-HARDEN-1 P1) ────
+  // These pages do their own sign-in handling; middleware adds ONLY the second-step check for
+  // owners who enrolled MFA. No user → unchanged pass-through (no new login redirect here).
+  if (pathname === '/owner' || pathname.startsWith('/owner/') || pathname === '/profile' || pathname.startsWith('/profile/')) {
+    const gateSb = makeSupabase()
+    const { data: { user } } = await gateSb.auth.getUser()
+    if (user) {
+      const gate = await mfaRedirect(gateSb, user)
+      if (gate) return gate
+    }
     return applySecurityHeaders(response)
   }
 
@@ -328,6 +369,9 @@ export const config = {
     '/visa/:path*',
     '/chat/:path*',
     '/settings/:path*',
+    '/owner/:path*',
+    '/profile',
+    '/profile/:path*',
     '/api/public/:path*',
     '/pos/terminal',
     '/api/pos/sale',
