@@ -24,3 +24,40 @@ export async function supplierNamesFor(
   for (const r of data ?? []) out.set(r.id as string, String(r.name))
   return out
 }
+
+/**
+ * MB2 P2 — trailing-window unit prices this supplier was paid, per product, from RECEIVED purchase
+ * orders (pos_purchase_order_items.unit_cost, dollars). A blank or zero cost is NOT a price and is
+ * dropped (GROUNDING-TEETH). Throws on a read error rather than returning an empty history.
+ */
+export async function loadPriceHistory(
+  sb: SupabaseClient,
+  businessId: string,
+  supplierId: string,
+  productIds: string[],
+  days = 90,
+): Promise<Map<string, number[]>> {
+  const out = new Map<string, number[]>()
+  const ids = Array.from(new Set(productIds.filter(Boolean)))
+  if (ids.length === 0) return out
+  const since = new Date(Date.now() - days * 86400_000).toISOString()
+  const { data: pos, error: poErr } = await sb.from('pos_purchase_orders')
+    .select('id')
+    .eq('business_id', businessId).eq('supplier_id', supplierId).eq('status', 'received')
+    .gte('received_at', since).limit(500)
+  if (poErr) throw new Error('[invoice-dock] PO history read failed: ' + poErr.message)
+  const poIds = (pos ?? []).map(p => p.id as string)
+  if (poIds.length === 0) return out
+  const { data: lines, error: lErr } = await sb.from('pos_purchase_order_items')
+    .select('product_id, unit_cost')
+    .in('order_id', poIds).in('product_id', ids).limit(5000)
+  if (lErr) throw new Error('[invoice-dock] PO line history read failed: ' + lErr.message)
+  for (const l of lines ?? []) {
+    const c = Number(l.unit_cost)
+    if (!(Number.isFinite(c) && c > 0) || !l.product_id) continue
+    const arr = out.get(l.product_id as string) ?? []
+    arr.push(c)
+    out.set(l.product_id as string, arr)
+  }
+  return out
+}

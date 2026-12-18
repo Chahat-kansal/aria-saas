@@ -33,3 +33,12 @@ _Written incrementally; final summary at the end of the run._
 - **mutation:** (a) diff against ORDERED instead of RECEIVED → 6 tests red. (b) restore `supplier_name` in the exception-agent select → the short-delivery test red (0 filed).
 - **gates:** scoped tsc 0 · vitest 14/14 · eslint clean · canon rail pass (working tree, `git add -N`). Hook did not run (no push, per instruction).
 - **NOT done:** no write anywhere new; no change to buying.ts/reports.ts.
+
+## PHASE 2 — PRICE CREEP AGAINST CONTRACT AND HISTORY
+
+- **files:** `invoice-price-creep.ts` (+~70, new, pure), `invoice-price-creep.test.ts` (+~50), `invoice-dock-load.ts` (+`loadPriceHistory`), `invoice-dock-load.test.ts` (+~40).
+- **rule:** flag when the billed unit price is more than **3%** above the contract price or above the trailing 90-day median of received-PO unit cost (≥3 prices needed). Missing contract → "no contract price on file", thin history → unknown; zero/blank costs dropped, never counted as $0.
+- **decisions under the standing table:** `supplier_price_variances` has **no writer** (plan: "reuse if it exists, do not write a second") → no first writer added; the P3 card is the output. `supplier_contracts` has 0 rows and an undefined `terms` shape → no contract-price reader invented; the caller passes `contractPrice` or null. **Parked:** a contract-price reader, once `terms` has a defined shape (that is a schema decision).
+- **sweep:** writers of `supplier_price_variances` in `src/`: **0**. Readers: 1 (`supplier-negotiation-agent.ts`, reads non-existent `total_variance`; and `supplier_contracts.end_date/start_date`, which are actually `contract_end/contract_start`) — listed, not fixed.
+- **mutation:** band dropped to 0% → 2 red (the 1% cases). Zero-cost filter removed from median → 1 red.
+- **gates:** scoped tsc 0 · vitest 23/23 (MB2 files) · eslint clean · canon rail pass.
