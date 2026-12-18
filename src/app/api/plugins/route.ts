@@ -4,6 +4,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { SYSTEM_APPEND_SEP } from '@/lib/security/url-guard';
 import { z } from 'zod';
 import { parseBody, zFlag } from '@/lib/api/validate';
+import { resolveRequestedModelId } from '@/lib/ai/model-rules';
 
 export const maxDuration = 120;
 
@@ -43,7 +44,7 @@ Response style:
 const ALLOWED_MODELS = new Set([
   'claude-haiku-4-5-20251001',
   'claude-sonnet-4-6',
-  'claude-opus-4-5-20251101',
+  'claude-opus-5-5', // MODEL-2 — was Opus 4.5 (retires 22 Jan 2027); the old id is mapped below
 ]);
 
 async function _POST(req: Request) {
@@ -66,9 +67,10 @@ async function _POST(req: Request) {
 
   const plan = business?.plan ?? 'starter';
   const planModels = plan === 'pro'
-    ? ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-4-5-20251101']
+    ? ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-5-5']
     : ['claude-haiku-4-5-20251001'];
-  const safeModel = ALLOWED_MODELS.has(model as string) && planModels.includes(model as string) ? model : 'claude-haiku-4-5-20251001';
+  const requestedModel = resolveRequestedModelId(model);
+  const safeModel = ALLOWED_MODELS.has(requestedModel) && planModels.includes(requestedModel) ? requestedModel : 'claude-haiku-4-5-20251001';
   const canSearch = plan === 'pro' && enableWebSearch;
 
   const encoder = new TextEncoder();

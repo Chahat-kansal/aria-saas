@@ -281,6 +281,7 @@ Use exactly:
 - claude-haiku-4-5-20251001
 - claude-sonnet-4-6  ← the Sonnet for EVERY call site since MODEL-1 (2026-12-17)
 - claude-opus-4-5-20251101  ← ⚠️ DEPRECATED by Anthropic 2026-11-23, **RETIRES 2027-01-22** (replacement `claude-opus-5-5`). 12 files name it.
+- *(2026-12-19, MODEL-2 / SUBSTRATE)* Opus call sites now send **`claude-opus-5-5`**; Opus 4.5 is on the retired-models rail (allowed only as a price key, a council alias and the legacy-id map in `src/lib/ai/model-rules.ts`). Bodies for 5.5 models go through `shapeRequestForModel` (no temperature/top_p/top_k, no `enabled` thinking, forced tool_choice → auto on Opus/Sonnet 5.5) and text is read by block type. **`claude-haiku-5-5`** is allowed behind `ARIA_CHEAP_MODEL=claude-haiku-5-5` — default stays `claude-haiku-4-5-20251001`; provider/gateway path only.
 
 **RETIRED — never a call target again. `src/lib/ai/retired-models.test.ts` goes red if one comes back:**
 > - ~~claude-sonnet-4-5-20250929  ← still pinned by the core tool-loop provider (providers/anthropic.ts); migrate later~~

@@ -12,6 +12,9 @@
     "claude-sonnet-4-5-20250929": { "input_per_m_usd": 3.00, "output_per_m_usd": 15.00, "source": "src/lib/aria/cost.ts (canonical)" },
     "claude-sonnet-4-6": { "input_per_m_usd": 3.00, "output_per_m_usd": 15.00, "source": "src/lib/aria/cost.ts (canonical) — MODEL-1, rate read 17 Dec 2026 from Anthropic's pricing page" },
     "claude-opus-4-5-20251101":   { "input_per_m_usd": 5.00, "output_per_m_usd": 25.00, "source": "src/lib/aria/cost.ts (canonical) -- NOTE base-agent.ts uses $15/$75 for the same model, disagreement flagged in report section 1, not used here" },
+    "claude-opus-5-5":   { "input_per_m_usd": 4.00, "output_per_m_usd": 20.00, "source": "src/lib/aria/cost.ts (canonical) — MODEL-2, read 19 Dec 2026 from platform.claude.com/docs/en/about-claude/pricing; cache hit $0.20 (0.05x, not this file's 0.10x readMultiplier). Replaces claude-opus-4-5-20251101 at every call site; no job below uses Opus (0 Opus calls in the last 30 days of aria_ai_calls)." },
+    "claude-sonnet-5-5": { "input_per_m_usd": 2.00, "output_per_m_usd": 10.00, "source": "src/lib/aria/cost.ts (canonical) — MODEL-2, read 19 Dec 2026; cache hit $0.10 (0.05x). Priced, not yet called by anything." },
+    "claude-haiku-5-5":  { "input_per_m_usd": 0.10, "output_per_m_usd": 0.50, "source": "src/lib/aria/cost.ts (canonical) — MODEL-2, read 19 Dec 2026; cache hit $0.01; prompts over 100,000 tokens bill the whole request at $0.50 / $2.50. Reachable only with ARIA_CHEAP_MODEL=claude-haiku-5-5 (default off), so no job below names it." },
     "gemini-2.5-flash":           { "input_per_m_usd": 0.10, "output_per_m_usd": 0.40, "source": "src/lib/aria/providers/gemini.ts" },
     "gpt-4o-mini":                { "input_per_m_usd": 0.15, "output_per_m_usd": 0.60, "source": "ASSUMED -- not present in src/lib/aria/cost.ts PRICING table at all; this is OpenAI's published gpt-4o-mini rate, not a codebase constant" }
   },
@@ -114,6 +117,16 @@
       "includeInProjection": false,
       "usdTotalOverWindow": 0.15,
       "basis": "240 requests (16 businesses x 15 days), ~300 input + ~200 output tokens/request, haiku batch rate. Report section 2.4/4. Historical-window-only."
+    },
+    {
+      "key": "reliability_eval_nightly",
+      "label": "SUBSTRATE move 5 - nightly pass^k reliability run (8 lookup questions x k=5 = 40 haiku tool-loop runs, agent_key reliability_eval, dispatch h17)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.4,
+      "usdPerBusinessPerDayMid": 0.56,
+      "usdPerBusinessPerDayHigh": 1.5,
+      "basis": "Mid = 40 runs x ~1.4c, the measured ask_aria_haiku per-call shape (1,599 in / 166 out / 7,948 cache-write / 11,492 cache-read) at Haiku 4.5 rates read 19 Dec 2026 from https://platform.claude.com/docs/en/about-claude/pricing ($1/$5 per MTok, $1.25 cache write, $0.10 cache read). High = the hard ceiling in src/lib/aria/evals/reliability.ts NIGHTLY_OPTS (150c/night, enforced by worst-case reservation). It runs for ONE business (Sip) regardless of venue count, so it is a fixed platform cost: per-business/day is exact at 1 venue and overstated by a factor of N at N venues. Not yet measured - replace with aria_ai_calls where agent_key='reliability_eval' after a week of runs."
     }
   ],
   "nonAiCosts": [

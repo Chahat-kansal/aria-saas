@@ -6,6 +6,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { SYSTEM_APPEND_SEP } from '@/lib/security/url-guard';
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
+import { resolveRequestedModelId } from '@/lib/ai/model-rules'
 
 // M21 — one chat turn: the message, optional conversation, model and extra system text. The handler keeps its own messages.
 const ChatBody = z.object({
@@ -22,7 +23,7 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const ALLOWED_MODELS = new Set([
   'claude-haiku-4-5-20251001',
   'claude-sonnet-4-6',
-  'claude-opus-4-5-20251101',
+  'claude-opus-5-5', // MODEL-2 — was Opus 4.5 (retires 22 Jan 2027); the old id still arrives from stored conversations and is mapped below
 ]);
 
 async function _POST(req: Request) {
@@ -38,7 +39,8 @@ async function _POST(req: Request) {
   const { message, conversationId, model, system } = body;
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'Message required' }), { status: 400 });
 
-  const safeModel = ALLOWED_MODELS.has(model || '') ? model! : 'claude-haiku-4-5-20251001';
+  const requestedModel = resolveRequestedModelId(model);
+  const safeModel = ALLOWED_MODELS.has(requestedModel) ? requestedModel : 'claude-haiku-4-5-20251001';
 
   // LIVE-REPAIR-4 C2 — a named conversation that cannot be read, or is not this user's, is answered
   // before streaming starts: 500 for a failed read, 404 for no such conversation (it used to be

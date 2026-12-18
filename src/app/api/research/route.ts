@@ -5,6 +5,7 @@ import { browserClose } from '@/lib/browser';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod';
 import { parseBody } from '@/lib/api/validate';
+import { resolveRequestedModelId } from '@/lib/ai/model-rules';
 
 export const maxDuration = 120;
 
@@ -51,14 +52,16 @@ async function _POST(req: Request) {
           },
         ];
 
+        // MODEL-2 — Opus is claude-opus-5-5 now; an old Opus 4.5 id is mapped to it, not demoted.
+        const requestedModel = resolveRequestedModelId(model);
         const safeModel =
-          model &&
+          requestedModel &&
           [
             'claude-haiku-4-5-20251001',
             'claude-sonnet-4-6',
-            'claude-opus-4-5-20251101',
-          ].includes(model)
-            ? model
+            'claude-opus-5-5',
+          ].includes(requestedModel)
+            ? requestedModel
             : 'claude-sonnet-4-6';
 
         for (let step = 0; step < 8; step++) {

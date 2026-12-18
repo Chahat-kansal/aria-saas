@@ -43,7 +43,7 @@ export const JOB_MODEL: Record<AriaJob, string | null> = {
  * these is a one-line change to JOB_MODEL once there is a score to move.
  */
 export const MODEL_CANDIDATES: ReadonlyArray<{ job: AriaJob; candidate: string; rationale: string }> = [
-  { job: 'judgement', candidate: 'claude-opus-4-5-20251101', rationale: 'The sprint brief describes J1 as Opus-class. Judgement output is what an owner acts on, and it is the lowest-volume job — the tier upgrade costs least here and is worth most. Blocked on: an eval score to prove it moves quality.' },
+  { job: 'judgement', candidate: 'claude-opus-5-5', rationale: 'The sprint brief describes J1 as Opus-class. Judgement output is what an owner acts on, and it is the lowest-volume job — the tier upgrade costs least here and is worth most. Blocked on: an eval score to prove it moves quality.' },
   { job: 'extraction', candidate: 'a cheaper schema-holding model', rationale: 'J3 only needs to hold a schema, not reason. It currently shares precompute’s model because that is what it used before this phase — not because it was chosen. Blocked on: schema-adherence measurement per model.' },
 ]
 

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { resolveRequestedModelId } from '@/lib/ai/model-rules'
 
 // M21 — one builder turn: the message, optional conversation id and model. The handler keeps its own messages.
 const BuilderBody = z.object({
@@ -80,7 +81,8 @@ async function _POST(req: Request) {
   const { message, conversationId, model } = parsed.data;
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'Message required' }), { status: 400 });
 
-  const safeModel = model === 'claude-opus-4-5-20251101' ? model : 'claude-sonnet-4-6';
+  // MODEL-2 — Opus is claude-opus-5-5 now; an old Opus 4.5 id is mapped to it, not demoted to Sonnet.
+  const safeModel = resolveRequestedModelId(model) === 'claude-opus-5-5' ? 'claude-opus-5-5' : 'claude-sonnet-4-6';
 
   // Load or create conversation
   let convId = conversationId;

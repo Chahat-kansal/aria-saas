@@ -3,8 +3,11 @@ import { parseLLMJsonOr } from '@/lib/ai-json'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { computeCostCentsWithCache } from '../cost'
 import type { AgentKey, AgentRole } from '../types'
-import { isAnthropicCircuitOpen, isAnthropicUnreachable, recordAnthropicFailure, recordAnthropicFallbackProvider, recordAnthropicSuccess } from '../circuit-breaker'
+import { isAnthropicCircuitOpen, isAnthropicUnreachable, recordAnthropicFailure, recordAnthropicFallbackProvider, recordAnthropicSuccess, recordTotalOutage } from '../circuit-breaker'
 import { callGemini } from './gemini'
+import { OPUS_MODEL_ID, resolveCheapModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
+import { sendAlert } from '@/lib/monitoring/alert'
+import { rateLimit } from '@/lib/security/rate-limit'
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -12,10 +15,14 @@ const client = new Anthropic({
   maxRetries: 0,
 })
 
+// MODEL-2 (19 Dec 2026) — `opus` moved off Opus 4.5 (retires 22 Jan 2027) to claude-opus-5-5, whose
+// request rules differ; every body below goes through `shapeRequestForModel` before it is sent.
+// `haiku` is the cheap tier and reads ONE switch, `ARIA_CHEAP_MODEL` (default: Haiku 4.5, unchanged).
+// See src/lib/ai/model-rules.ts for the rules and the pages they were read from.
 const MODEL_IDS = {
-  haiku:  'claude-haiku-4-5-20251001',
+  haiku:  resolveCheapModelId(),
   sonnet: 'claude-sonnet-4-6',
-  opus:   'claude-opus-4-5-20251101',
+  opus:   OPUS_MODEL_ID,
 } as const
 
 interface CallParams {
@@ -134,6 +141,65 @@ async function withBackoff<T>(
 // — 14+ call sites) sees the same open/closed state and, on failure, fails
 // over to Gemini (already-proven provider, see ./gemini.ts) instead of just
 // returning the caller's static fallback.
+/**
+ * MODEL-2 / SUBSTRATE move 2 — NEVER SILENT WHEN THE WHOLE ANSWER PATH FAILS.
+ *
+ * Measured 19 Dec 2026 in `aria_ai_calls`, last 30 days: 19 failed Claude calls (the retired Sonnet's
+ * 404s) and 18 failed Gemini fallbacks (402, credits depleted) — and **zero** `aria_provider_incidents`
+ * rows since 25 Oct. A 404 is not "unreachable", so the breaker never heard of it; each provider wrote
+ * its own failure row and nothing anywhere said "this call got no answer at all".
+ *
+ * This writes that, three ways, reusing what exists (no new table):
+ *   1. ONE `aria_ai_calls` row, agent_key `model_supply_down`, learning_signal `model_supply_down`,
+ *      provider/role `other` (both in the live CHECK lists), model_id NULL so per-model call counts
+ *      are not inflated. Queryable:  select * from aria_ai_calls where agent_key = 'model_supply_down'.
+ *      Written even without a businessId (the column is nullable) — an unattributed outage row beats
+ *      none.
+ *   2. `recordTotalOutage` (aria_provider_incidents, `none_all_down`) — ONLY when the Anthropic error
+ *      is provider-level. A single bad request (a 400 or 404 on one model) must not open the account-
+ *      wide circuit and take every other lane off Claude.
+ *   3. `sendAlert` at severity `high` (webhook + founder email/SMS, MONITOR-1), throttled to ONE an
+ *      hour through the existing rate_limit_hit RPC. failClosed: if the limiter store itself is down
+ *      no alert is sent rather than one per failing call; rows 1–2 still record it.
+ */
+export const ANSWER_PATH_DOWN_KEY = 'model_supply_down'
+
+async function recordAnswerPathDown(
+  params: CallParams,
+  modelId: string,
+  anthropicError: string,
+  providerDown: boolean,
+): Promise<void> {
+  const summary = `anthropic(${modelId}): ${anthropicError} | google fallback: failed`.slice(0, 500)
+  console.error('[aria/anthropic] ANSWER PATH DOWN — primary and fallback both failed', { agentKey: params.agentKey, summary })
+  try {
+    const { error } = await supabaseAdmin.from('aria_ai_calls').insert({
+      business_id: params.businessId ?? null,
+      agent_key: ANSWER_PATH_DOWN_KEY,
+      provider: 'other',
+      role: 'other',
+      model_id: null,
+      input_tokens: 0, output_tokens: 0, success: false,
+      error_message: summary,
+      request_summary: params.agentKey,
+      learning_signal: ANSWER_PATH_DOWN_KEY,
+    })
+    if (error) console.error('[aria/anthropic] model_supply_down row rejected', { reason: error.message })
+  } catch (e) { console.error('[aria/anthropic] model_supply_down row failed', (e as Error).message) }
+  if (providerDown) await recordTotalOutage(summary)
+  try {
+    const gate = await rateLimit(`alert:${ANSWER_PATH_DOWN_KEY}`, 1, 3600, { failClosed: true })
+    if (gate.allowed) {
+      await sendAlert({
+        title: 'Aria answer path down: Claude and the Gemini fallback both failed',
+        summary: `A model call returned no answer from either provider (lane: ${params.agentKey}). Further alerts are held for an hour; every occurrence is in aria_ai_calls where agent_key = '${ANSWER_PATH_DOWN_KEY}'.`,
+        severity: 'high',
+        details: { agent_key: params.agentKey, model_id: modelId, error: summary },
+      })
+    }
+  } catch (e) { console.error('[aria/anthropic] model_supply_down alert failed', (e as Error).message) }
+}
+
 async function tryGeminiFallback<T>(
   params: CallParams,
   fallback: T,
@@ -197,6 +263,8 @@ export async function callAnthropic<T = Record<string, unknown>>(
   const circuit = await isAnthropicCircuitOpen()
   if (circuit.open) {
     const g = await tryGeminiFallback(params, fallback, circuit.incidentId)
+    // MODEL-2 / never silent — the circuit says Anthropic is down AND the fallback failed.
+    if (!g.success) await recordAnswerPathDown(params, modelId, 'anthropic circuit open', true)
     return { ...g, latency_ms: Date.now() - t0, provider: (g.success ? 'google' : 'none') as 'google' | 'none' }
   }
 
@@ -220,7 +288,7 @@ export async function callAnthropic<T = Record<string, unknown>>(
         ] as any)
       : params.userPrompt
     const response = await Promise.race([
-      withBackoff(() => client.messages.create({
+      withBackoff(() => client.messages.create(shapeRequestForModel<Anthropic.MessageCreateParamsNonStreaming>(modelId, {
         model: modelId,
         max_tokens: params.maxTokens ?? 800,
         // M13B phase 1 — forwarded ONLY when the caller set one, so every existing caller keeps the
@@ -234,11 +302,13 @@ export async function callAnthropic<T = Record<string, unknown>>(
           cache_control: { type: 'ephemeral' } as any,
         }],
         messages: [{ role: 'user', content: userContent }],
-      }, { signal: ac.signal })),
+      }), { signal: ac.signal })),
       hardTimeout,
     ])
     clearTimeout(hardTimerId)
-    raw = (response.content[0] as { type: string; text?: string }).text ?? ''
+    // MODEL-2 — read text blocks BY TYPE. On a 5.5 model content[0] can be a thinking block, and
+    // `content[0].text` would be undefined: an empty answer recorded as a success.
+    raw = textOfContent(response.content)
     stopReason = (response as { stop_reason?: string | null }).stop_reason ?? null
     inputTokens = response.usage.input_tokens
     outputTokens = response.usage.output_tokens
@@ -312,6 +382,9 @@ export async function callAnthropic<T = Record<string, unknown>>(
     if (g.success) {
       return { data: g.data, raw: g.raw, cost_cents: cost + g.cost_cents, latency_ms: Date.now() - t0, success: true, provider: 'google', stop_reason: null, input_tokens: inputTokens, output_tokens: outputTokens }
     }
+    // MODEL-2 / never silent — the primary AND the fallback both failed. Each wrote its own failure
+    // row already; this writes the one row that says "the answer path returned nothing".
+    await recordAnswerPathDown(params, modelId, errorMessage ?? 'unknown error', isAnthropicUnreachable(errorMessage))
     return { data, raw, cost_cents: cost, latency_ms: Date.now() - t0, success: false, provider: 'none', stop_reason: stopReason, input_tokens: inputTokens, output_tokens: outputTokens }
   }
 
@@ -420,7 +493,7 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
         ? params.tools.map((t, i) => i === params.tools.length - 1 ? { ...t, cache_control: { type: 'ephemeral' } } : t)
         : params.tools
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const requestBody: any = {
+      let requestBody: any = {
         model: modelId,
         max_tokens: params.maxTokens ?? 2048,
         system: [{
@@ -437,6 +510,10 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
         requestBody.thinking = { type: 'enabled', budget_tokens: budget }
         if (requestBody.max_tokens < budget + 1024) requestBody.max_tokens = budget + 1024
       }
+
+      // MODEL-2 — strip what this model rejects (sampling params, `enabled` thinking, forced
+      // tool_choice on Opus/Sonnet 5.5). Unchanged object for every 4.x model.
+      requestBody = shapeRequestForModel(modelId, requestBody)
 
       // S1 PHASE 1 — if the caller already gave up, do not start another model turn at all.
       if (params.signal?.aborted) throw new AbortedByCaller()

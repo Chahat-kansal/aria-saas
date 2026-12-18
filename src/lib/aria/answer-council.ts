@@ -123,7 +123,9 @@ function modelAlias(modelId: string): 'haiku' | 'sonnet' | 'opus' {
   if (modelId === 'claude-haiku-4-5-20251001') return 'haiku'
   if (modelId === 'claude-sonnet-4-6') return 'sonnet'
   if (modelId === 'claude-sonnet-4-5-20250929') return 'sonnet' // retired 30 Nov 2026 — alias kept so an old id still resolves instead of throwing
-  if (modelId === 'claude-opus-4-5-20251101') return 'opus'
+  if (modelId === 'claude-haiku-5-5') return 'haiku' // MODEL-2 — the cheap tier's candidate (ARIA_CHEAP_MODEL)
+  if (modelId === 'claude-opus-5-5') return 'opus' // MODEL-2 (19 Dec 2026)
+  if (modelId === 'claude-opus-4-5-20251101') return 'opus' // deprecated 23 Nov 2026, retires 22 Jan 2027 — alias kept so an old id resolves (to Opus 5.5) instead of throwing
   throw new Error('[council] no gateway alias for model id ' + modelId)
 }
 

@@ -18,6 +18,10 @@ import { join, relative, sep } from 'node:path'
 const RETIRED = [
   'claude-sonnet-4-5-20250929', // retired 2026-11-30
   'claude-sonnet-4-20250514',   // retired 2026-06-15
+  // MODEL-2 (19 Dec 2026) — deprecated 2026-11-23, retires 2027-01-22. Listed BEFORE its retirement
+  // on purpose: every call site moved to claude-opus-5-5, and this keeps it from coming back as a
+  // call target in the five weeks it still answers (a new call to it would 404 on 22 Jan).
+  'claude-opus-4-5-20251101',
 ] as const
 
 /** The only files allowed to mention a retired id, and why. */
@@ -29,6 +33,8 @@ const HISTORY_ONLY: Record<string, string> = {
   'src/lib/aria/slim-context.test.ts': 'min-cacheable-tokens table, kept beside its replacement',
   'src/lib/aria/cost-truth.test.ts': 'asserts the historical id still prices',
   'src/lib/ai/retired-models.test.ts': 'this file',
+  'src/lib/ai/model-rules.ts': 'MODEL-2 legacy-id map — a stored Opus 4.5 id is RESOLVED to claude-opus-5-5, never sent',
+  'src/lib/ai/model-rules.test.ts': 'asserts that legacy id resolves to its replacement',
 }
 
 function walk(dir: string, out: string[] = []): string[] {

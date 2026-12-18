@@ -24,7 +24,7 @@ interface Props { conversationId?: string; }
 const MODELS = [
   { id: 'claude-haiku-4-5-20251001',  label: 'Quick',         plan: 'free' },
   { id: 'claude-sonnet-4-6', label: 'Deep analysis', plan: 'pro' },
-  { id: 'claude-opus-4-5-20251101',   label: 'Expert',        plan: 'pro' },
+  { id: 'claude-opus-5-5',            label: 'Expert',        plan: 'pro' },
 ];
 
 const CHAT_STARTERS = [

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { resolveRequestedModelId } from '@/lib/ai/model-rules'
 
 // M21 — what to build, and the project so far when the ask is a change to it. The handler keeps its
 // own 'Prompt required'. Inside `existingProject`, `files` is required: the handler maps over it with no guard.
@@ -65,8 +66,10 @@ async function _POST(req: Request) {
   const { prompt, model, existingProject } = parsed.data;
   if (!prompt?.trim()) return new Response(JSON.stringify({ error: 'Prompt required' }), { status: 400 });
 
-  const safeModel = ['claude-sonnet-4-6', 'claude-opus-4-5-20251101'].includes(model as string)
-    ? (model as string) : 'claude-sonnet-4-6';
+  // MODEL-2 — Opus is claude-opus-5-5 now; an old Opus 4.5 id is mapped to it, not demoted.
+  const requestedModel = resolveRequestedModelId(model);
+  const safeModel = ['claude-sonnet-4-6', 'claude-opus-5-5'].includes(requestedModel)
+    ? requestedModel : 'claude-sonnet-4-6';
 
   const messages: any[] = [];
 

@@ -2,6 +2,16 @@ export interface ModelCost {
   input_per_m_usd: number
   output_per_m_usd: number
   search_per_1k_usd?: number
+  /**
+   * MODEL-2 — the cache-hit rate when it is NOT 0.10 × input. Opus 5.5 and Sonnet 5.5 charge 0.05 ×
+   * input for a cache hit ($0.20 on $4; $0.10 on $2), so the old flat multiplier would overcharge them.
+   */
+  cache_read_per_m_usd?: number
+  /**
+   * MODEL-2 — a per-REQUEST price step. Haiku 5.5 bills a request whose prompt (all input, cache reads
+   * and writes included) is over 100,000 tokens at these rates for the WHOLE request.
+   */
+  long_context?: { above_input_tokens: number; input_per_m_usd: number; output_per_m_usd: number; cache_read_per_m_usd: number }
 }
 
 // Prices verified live from vendor docs 2026-05-18
@@ -14,7 +24,13 @@ export const PRICING: Record<string, ModelCost> = {
   'claude-sonnet-4-5-20250929': { input_per_m_usd: 3.00,  output_per_m_usd: 15.00 }, // RETIRED by Anthropic 30 Nov 2026 — kept so historical rows still price
   // MODEL-1 (17 Dec 2026): rate read that day from platform.claude.com/docs/en/about-claude/pricing — Sonnet 4.6 $3 in / $15 out.
   'claude-sonnet-4-6':          { input_per_m_usd: 3.00,  output_per_m_usd: 15.00 },
-  'claude-opus-4-5-20251101':   { input_per_m_usd: 5.00,  output_per_m_usd: 25.00 },
+  'claude-opus-4-5-20251101':   { input_per_m_usd: 5.00,  output_per_m_usd: 25.00 }, // deprecated 23 Nov 2026, retires 22 Jan 2027 — kept so historical rows still price
+  // MODEL-2 (19 Dec 2026): rates read that day from platform.claude.com/docs/en/about-claude/pricing.
+  // 5-minute cache write is 1.25 × input on all three (the existing multiplier holds); cache HITS differ.
+  'claude-opus-5-5':            { input_per_m_usd: 4.00,  output_per_m_usd: 20.00, cache_read_per_m_usd: 0.20 },
+  'claude-sonnet-5-5':          { input_per_m_usd: 2.00,  output_per_m_usd: 10.00, cache_read_per_m_usd: 0.10 },
+  'claude-haiku-5-5':           { input_per_m_usd: 0.10,  output_per_m_usd: 0.50,  cache_read_per_m_usd: 0.01,
+                                  long_context: { above_input_tokens: 100_000, input_per_m_usd: 0.50, output_per_m_usd: 2.50, cache_read_per_m_usd: 0.05 } },
 
   // OpenAI — workhorse + embeddings only (we don't use flagship GPT-5.5)
   'gpt-5.4':                    { input_per_m_usd: 2.50,  output_per_m_usd: 15.00 },
@@ -36,11 +52,16 @@ export function computeCostCentsWithCache(
   cachedWriteTokens = 0,
   searches = 0,
 ): number {
-  const p = PRICING[modelId]
-  if (!p) return 0
+  const base = PRICING[modelId]
+  if (!base) return 0
+  // MODEL-2 — a long prompt moves the whole request to the long-context rates (Haiku 5.5 only today).
+  const promptTokens = (Number(inputTokens) || 0) + (Number(cachedReadTokens) || 0) + (Number(cachedWriteTokens) || 0)
+  const p: ModelCost = base.long_context && promptTokens > base.long_context.above_input_tokens
+    ? { ...base, ...base.long_context }
+    : base
   const baseInputCost  = (Number(inputTokens)       || 0) / 1_000_000 * p.input_per_m_usd
   const cacheWriteCost = (Number(cachedWriteTokens)  || 0) / 1_000_000 * p.input_per_m_usd * 1.25
-  const cacheReadCost  = (Number(cachedReadTokens)   || 0) / 1_000_000 * p.input_per_m_usd * 0.10
+  const cacheReadCost  = (Number(cachedReadTokens)   || 0) / 1_000_000 * (p.cache_read_per_m_usd ?? p.input_per_m_usd * 0.10)
   const outputCost     = (Number(outputTokens)       || 0) / 1_000_000 * p.output_per_m_usd
   const searchCost     = p.search_per_1k_usd ? (Number(searches) || 0) / 1000 * p.search_per_1k_usd : 0
   return Math.round((baseInputCost + cacheWriteCost + cacheReadCost + outputCost + searchCost) * 100)
