@@ -31,6 +31,9 @@ export type AgentKey =
   // (verified in M13), so this is a code-side convention, not DDL.
   | 'council_growth' | 'council_risk' | 'council_strategy' | 'council_context'
   | 'council_synthesis'
+  // SUBSTRATE move 5 — the nightly pass^k reliability run (src/lib/aria/evals/reliability*.ts).
+  // Its own key so eval spend is never mistaken for owner chat. No CHECK on agent_key (see above).
+  | 'reliability_eval'
 
 export type AgentRole = 'agent' | 'judge' | 'data' | 'narrative' | 'classify' | 'chat' | 'export' | 'analysis' | 'other' | 'document' | 'forecast'
 

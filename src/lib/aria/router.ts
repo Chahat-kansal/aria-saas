@@ -11,7 +11,7 @@ function agentToCategory(key: AgentKey): string {
     promo: 'promotions', pricing: 'pricing', inventory: 'inventory',
     compliance: 'compliance', product_lookup: 'inventory', hardware: 'sales',
     ops_narrative: 'sales', generic: 'sales',
-    intent_classifier: 'sales', ask_aria: 'sales', ask_suggestions: 'sales',
+    intent_classifier: 'sales', ask_aria: 'sales', ask_suggestions: 'sales', reliability_eval: 'sales',
     ask_files: 'sales', ask_troubleshoot: 'sales',
     rostering: 'staff', hypothesis_engine: 'sales',
     signal_engine_synth: 'sales', memory_extractor: 'sales',
