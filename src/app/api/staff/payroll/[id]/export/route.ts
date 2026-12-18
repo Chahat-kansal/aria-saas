@@ -7,8 +7,9 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateXeroCsv } from '@/lib/staff/payroll-csv'
 import type { PayrollLineItem } from '@/lib/staff/payroll'
 import { getBid } from '@/lib/auth/get-bid'
+import { recordDataExport } from '@/lib/security/export-watch'
 
-async function _GET(_req: Request, { params }: { params: { id: string } }) {
+async function _GET(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -47,6 +48,13 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
     String(runQ.data.period_end),
     String(bizQ.data?.name ?? 'Business'),
   )
+
+  // SCAM-5 — staff pay data leaving the system: logged for the owner; large/out-of-hours → owner card.
+  await recordDataExport({
+    businessId: bid, userId: user.id, actor: user.email ?? 'Your account',
+    kind: 'staff', rowCount: lines.length,
+    source: `Payroll run CSV ${String(runQ.data.period_start)} to ${String(runQ.data.period_end)}`, request: req,
+  })
 
   return new Response(csv, {
     headers: {

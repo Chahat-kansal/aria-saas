@@ -5,6 +5,7 @@ export const maxDuration = 120
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { recordDataExport } from '@/lib/security/export-watch'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 
@@ -181,6 +182,13 @@ async function _GET(req: Request) {
   )
 
   const rows = buildPayrollRows(timesheetsQ.data ?? [], memberMap)
+
+  // SCAM-5 — staff pay data leaving the system: logged for the owner; large/out-of-hours → owner card.
+  await recordDataExport({
+    businessId: bid, userId: user.id, actor: user.email ?? 'Your account',
+    kind: 'staff', rowCount: rows.length,
+    source: `Payroll export (${format.toUpperCase()}) ${startDate} to ${endDate}`, request: req,
+  })
 
   if (format === 'csv') {
     const csv = buildCsv(rows, startDate, endDate)

@@ -42,6 +42,33 @@ no message to staff or customers. Commit per phase, local only (coordinator push
 - **needs a human**: the card + push were not exercised against production (would create a real decision
   row for Sip). Proven at unit level only.
 
+## PHASE 2 — SCAM-5 export alarm  (done before the log UI so the log has export rows to show)
+
+- **files**: `src/lib/security/export-watch.ts` (new), `src/lib/security/export-watch.test.ts` (new),
+  `src/app/api/security/export-seen/route.ts` (new), hooks in `src/app/api/business/export/route.ts`,
+  `src/app/api/account/export/route.ts` (one entry per business), `src/app/api/pos/timesheets/export/route.ts`,
+  `src/app/api/staff/payroll/[id]/export/route.ts`, `src/app/dashboard/customers/page.tsx` (+2, fire-and-forget beacon).
+- **how**: every customer/staff export → `audit_logs` `data.exported` (kind, row count, source, actor, flags).
+  Flags: **large** (customers ≥ 200, staff ≥ 20 — documented defaults, no per-business baseline exists yet) and
+  **outside trading hours** (`business_hours` in the business timezone, 60-min grace, overnight trading handled;
+  no hours row → UNKNOWN, never claimed). Any flag → one urgent `security_data_export` decision
+  (step-up to confirm, emit:false, existing owner push) + `security.export_alert` row. Exports are never blocked or delayed beyond the log write.
+- **client-reported**: browser-built CSVs report via `/api/security/export-seen` (owner or active owner/manager member
+  of that business via `resolveMembership`, else 403); stored with `client_reported: true` — covers the normal path, not a deliberate bypass.
+- **sibling sweep**: server export routes = 9 (`find src/app/api -path "*export*"`); personal-data ones hooked = 4.
+  Not hooked: `community/me/export` (a customer exporting their OWN data — not an owner-data leak), `visa/export-data`
+  (already writes `data.exported` via logAuditEvent), `aria/ask/export`, `pos/bas-export`, `pos/shift-reports/payroll-export` (aggregate; left).
+  Client-built CSVs with staff personal data NOT yet beaconed (listed for a follow-up): `dashboard/staff/page.tsx:431`
+  (timesheets), `dashboard/staff/training/page.tsx:575`, `pos/timesheets/page.tsx:87`. Product/stock CSVs (7) are not personal data.
+- **mutation**: unknown hours → "outside" → **2 red** (12 tests); restored → 12/12.
+- **gates**: scoped tsc 0 (incl. `payroll/[id]` verified via --listFilesOnly) · vitest 12/12 · eslint 0 errors
+  (1 pre-existing warning customers/page.tsx:139) · canon rail pass · full build not run.
+- **discovered**: `pos/timesheets/export` resolves its business with a local `getBid` that returns
+  `user_active_business.business_id` **without re-checking ownership** (unlike the canonical
+  `resolveOwnerBusinessId`). Whether that is exploitable depends on who can write `user_active_business` — not
+  checked, out of domain, flagged for the security sprint. Also: `staff/payroll/[id]/export` ignores `linesQ.error`.
+- **NOT verified live**: no real export was run against production (would write real audit rows/cards for Sip).
+
 ## PARKED — DDL (RULE 10a), exact SQL for founder approval
 
 P-1 (optional, stronger SCAM-3 source — server-side session list, catches sign-ins that never open the dashboard):

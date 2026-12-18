@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { recordDataExport } from '@/lib/security/export-watch'
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -113,6 +114,14 @@ async function _GET(req: Request) {
       expenses: (expensesRes.data ?? []).length,
     },
   }
+
+  // SCAM-5 — record the export in the owner's activity log; a large or out-of-hours export also
+  // raises one owner card. Watch-only: the export below is returned regardless.
+  await recordDataExport({
+    businessId: biz.id as string, userId: user.id, actor: user.email ?? 'Your account',
+    kind: 'customers', rowCount: (customersRes.data ?? []).length,
+    source: 'Full business export (JSON)', request: req,
+  })
 
   const filename = 'aria-export-' + biz.name.replace(/[^a-z0-9]/gi, '-').toLowerCase() + '-' + new Date().toISOString().slice(0, 10) + '.json'
 

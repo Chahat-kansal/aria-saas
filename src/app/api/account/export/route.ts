@@ -6,8 +6,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { decryptCustomerPII } from '@/lib/aria/customer-pii'
+import { recordDataExport } from '@/lib/security/export-watch'
 
-async function _GET() {
+async function _GET(req?: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -73,6 +74,16 @@ async function _GET() {
     details: { business_ids: businessIds, customer_count: exportedCustomers.length },
     created_at: new Date().toISOString(),
   })
+
+  // SCAM-5 — one activity-log entry (and, if large/out-of-hours, one owner card) PER business whose
+  // customers left in this export. Watch-only; the export is returned regardless.
+  for (const bizId of businessIds) {
+    const n = exportedCustomers.filter(c => String((c as Record<string, unknown>).business_id ?? '') === bizId).length
+    await recordDataExport({
+      businessId: bizId, userId: user.id, actor: user.email ?? 'Your account',
+      kind: 'customers', rowCount: n, source: 'Account data export (JSON)', request: req,
+    })
+  }
 
   return new NextResponse(JSON.stringify(exportData, null, 2), {
     headers: {
