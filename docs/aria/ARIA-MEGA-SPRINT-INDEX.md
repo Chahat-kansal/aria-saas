@@ -953,3 +953,46 @@ Meta Muse naming and AU status (two sources disagree) · AU availability of Toas
 | M11P2 | WORKS-PAR-2 | write claims per resource (no two lanes change the same thing); one combined approvals card | ○ |
 | M11P3 | WORKS-PAR-3 | the owner's view: one Aria, live lanes, per-lane result, stop-all | ○ |
 | M11P4 | WORKS-PAR-4 | checker pass + one merged report; cost per run logged (RULE 11) | ○ |
+
+---
+
+### MB — MATCH-AND-BEAT: every rival's strongest point, rebuilt on the ledger (19 Dec 2026)
+
+> *"All the research you did and found their strongest points — add all that in Aria on an advanced level, not basic, to match them."* (founder, 19 Dec 2026)
+
+Full plan, strength map, phases and preflight: **`docs/aria/MATCH-AND-BEAT-PLAN.md`**. Sources: the reports "Standout tools in serious demand" and "Aria beyond the frontier" (19 Dec). Rule: take the mechanic, never the feature; every row must justify itself from two or more of POS/stock/roster/guests/money. Additive block: nothing above is renumbered. **Merged, not new:** parallel agents → C-I · citations → TRUST-1 · MCP → M50/M51 · keep-your-POS → V15 · marketplace → Phase R · Money Found → MOAT-2 · owner voice → K4/M41. **MB5 is V12 + report move 13**, **MB7 is V9's read-only slice**, **MB12 runs M15**, **MB15 is V14**, **MB20 is V7+K1+K3+V8**. Do not run those rows twice.
+
+**Tier A: buildable now** (read/propose only, no DDL; each parks its own gated phase)
+| # | Sprint | Steals from → Aria's recipe | Deps | Parked phase |
+|---|---|---|---|---|
+| MB1 | **PRICED-ROSTER** | Deputy/Toast/Employment Hero → roster priced against forecast sales, overtime and rate-on-file **before publish**; sick cover ranked by cost × skill × forecast, with prep/order knock-on | merge into M163/M164; one canonical forecast | D2 block · D3 send · M165 |
+| MB2 | **INVOICE-VS-DOCK** | Xero Bill Protection → invoice ↔ PO ↔ received ↔ counted; short delivery, price creep vs contract, bank-detail change flag | feeds P1, M112; V6 feeds it | D4 hold · dispute send |
+| MB3 | **WALK-IN-BRIEF** | SevenRooms pre-shift → regulars expected today from the till, usual order, gap vs usual, stock cover of their usual, who served them | → M218 | D1 staff view |
+| MB4 | **ASKED-TWICE** | Toast watchers / Cursor Automations → the owner's repeated question becomes a gated standing check | signal-runner; later V13 | D5 (only if stores refuse) |
+| MB5 | **SHIFT-OPENER** | Muse speaks first / Sidekick Pulse / ChatGPT widening → ≤1 two-lane item per shift moment, expires at the real cutoff, D30 measured | = V12 + move 13 | — |
+| MB6 | **MARGIN-HONEST-PROMOTE** | Toast IQ Grow / Muse campaigns → `canPromote` (cover, known margin, not 86'd) on every draft path, plus a rail | extends SUBSTRATE-1 FIX B; R8/R9 | wording |
+| MB7 | **VENUE-TRUTH-FEED** | Clover AEO / OpenTable 17× / Bites → schema.org feed from the till, in/out only, 86'd within a request, "AI customers" counter | = V9 read-only; V18/V19 keep their scope | D7 |
+| MB8 | **ONE-ANSWER-ENGINE** | AI receptionists → structured answers for availability/hours/menu/price; allergen → staff. ⚠ public widget chat finding | before MB20 | **D8 URGENT** |
+| MB9 | **DAY-IN-60** | microdramas → 60-second vertical daily episode, receipted numbers, ending on tomorrow's risk; staff micro-lessons | M34, M281 | D21 |
+| MB10 | **PROPOSED-MINI-APPS** | Squaremates Apps / Lovable / Muse Spaces → Aria proposes the tool from an anomaly; built by existing custom-features; tool shows what it earned | C-G; M142 keeps the routine half | sharing (C-G) |
+| MB11 | **FEE-XRAY** | Tyro/Zeller/Ramp → effective fee per tender and per item after the surcharge ban; settlement float; "unknown" without settlement data | M14 ✅, M93, M101 | D18 |
+| MB12 | **AU-RULES-GUARD** | Employment Hero → runs M15 Payday Super liability; casual-pattern flag; `auRulesCheck` on every proposal | **satisfies M15** | blocking |
+| MB13 | **SCOPE-WALL** | Squaremates payroll leak → attack tests: staff role vs payroll/bank/revenue on every chat surface | RULE 13 suite | D9 |
+| MB14 | **STAFF-CALL** | Kalshi → daily yes/no forecast on Team Space polls, settled by the POS; crowd forecast + calibration; no money | TS polls | D10 |
+| MB15 | **POS-GOAL** | Muse "give it a goal" → goal = a till number, matched baseline, one change per week | = V14 + M132 | D6 (only if needed) |
+
+**Tier B: decision-gated** (do not start before the answer)
+| # | Sprint | Steals from | Gate |
+|---|---|---|---|
+| MB16 | **RECOVERY-POSTURE** | Thanx generosity posture → weekly allowance per lane, decision firewall, family sub-postures | **D11** · after G4/V21 |
+| MB17 | **NAMED-ROLES** | Perplexity Teammates / Genspark / Sierra → Closer, Buyer, Roster Keeper with real deadlines | **D12** (28 Jul one-face ruling) |
+| MB18 | **HOLDOUT-PROOF** | Thanx outcome pricing / Toast 41% → MOAT-2's last phases: holdout, labels, renewal statement | **D13** · after P1→V20→M134→M215 |
+| MB19 | **LEDGER-FLOWS** | Klaviyo flows → customer flows triggered by stock/visit events, margin-guarded | **D14** |
+| MB20 | **ANSWER-LINE** | Beside/ElevenLabs/SevenRooms voice → V7+K1+K3+V8 on MB8's answers | **D15** |
+| MB21 | **DELIVERY-TO-DOOR** | SevenRooms delivery recognition → delivery customers matched to loyalty | **D16** |
+| MB22 | **CLEAR-THE-SHELF** | Vinted / Too-Good-To-Go → near-expiry offered first to its regulars above a margin floor | **D17** |
+| MB23 | **ACCOUNT-NEXT** | Ramp/Airwallex/Zeller/Tyro land-and-expand → existing Phase F rows in the decided order | **D18** (= decision #9) |
+| MB24 | PARTNER-RESALE *(decision only)* | GoHighLevel agency resale → accountant/bookkeeper tier | **D19** |
+| MB25 | HARDWARE-MEMBERSHIP *(decision only)* | Oura/Plaud → device + membership feeding the ledger | **D20** |
+
+⚠️ **Found in this preflight:** (1) `api/public/widget/chat/route.ts` puts `pos_products.price`/`stock_quantity` into the model prompt for public visitors, a probable **RULE 6** breach (read, not exercised; the fix is customer-facing, so D8). (2) SUBSTRATE-1, TRUST-1 and FEEL-1 (19 Dec) have no rows in this index yet. (3) The "cron budget FULL at 23/23" line near the top is stale against CLAUDE.md RULE 4 (100 per project).
