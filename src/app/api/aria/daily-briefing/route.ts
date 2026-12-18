@@ -14,6 +14,20 @@ import { detectLosses, LOSS_SIGNAL_GROUNDING, type LossSignal } from '@/lib/aria
 import { computeSlowDay } from '@/lib/aria/slow-day'
 import { makeProvenance } from '@/lib/aria/compute/provenance'
 import type { ContractFigure, RecommendedAction, AriaIntelligenceContract } from '@/lib/aria/contract'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — which business to brief, and whether to skip the cache. The handler keeps 'business_id required'.
+const DailyBriefingBody = z.object({
+  business_id: z.string().nullish(),
+  force_refresh: zFlag.nullish(),
+}).passthrough()
+
+// M21 — dismiss today's briefing, or snooze it. `remind_in_hours` is a real number: the handler multiplies it.
+const DailyBriefingPatchBody = z.object({
+  business_id: z.string().nullish(),
+  remind_in_hours: z.number().nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -145,7 +159,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, force_refresh } = await req.json();
+  const parsed = await validateBody(req, DailyBriefingBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, force_refresh } = parsed.data;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   // Verify ownership + get business details
@@ -782,7 +798,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, remind_in_hours } = await req.json();
+  const parsed = await validateBody(req, DailyBriefingPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, remind_in_hours } = parsed.data;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single();

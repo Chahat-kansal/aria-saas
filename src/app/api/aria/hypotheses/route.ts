@@ -6,6 +6,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { markHypothesesSurfaced } from '@/lib/aria/hypothesis/surface-to-decisions'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a status change for one hypothesis (the id is in the query string). The handler keeps its own messages.
+const HypothesisStatusBody = z.object({
+  status: z.string().nullish(),
+  rejection_reason: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -47,7 +55,9 @@ async function _PATCH(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', hyp.business_id).eq('user_id', user.id).maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, HypothesisStatusBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
 
   // BRAIN-LOOP-1 — DELEGATE accept/decline to the ONE real acceptance path.
   //

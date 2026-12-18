@@ -9,6 +9,16 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { put } from '@vercel/blob'
 import { isAdminEmail } from '@/lib/admin'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — which business to feature (optional), whether to skip the video, and reel or story.
+// The handler keeps its own messages.
+const InfluencerGenerateBody = z.object({
+  business_id: z.string().nullish(),
+  skip_video: zFlag.nullish(),
+  post_type: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic()
 const VEO_MODEL = 'veo-2.0-generate-001'
@@ -93,7 +103,9 @@ async function _POST(req: NextRequest) {
   // (matching admin/influencer/approve's existing pattern), not a business_id ownership check.
   if (!isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; skip_video?: boolean; post_type?: string }
+  const bodyParsed = await validateOptionalBody(req, InfluencerGenerateBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
 
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) return NextResponse.json({ error: 'GEMINI_API_KEY not set' }, { status: 500 })

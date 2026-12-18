@@ -3,6 +3,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { parseLLMJsonOr } from '@/lib/ai-json'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business to sync, and optionally a Google Place ID to save first.
+// The handler keeps its own 'business_id required'.
+const SyncReviewsBody = z.object({
+  business_id: z.string().nullish(),
+  place_id: z.string().nullish(),
+}).passthrough()
 
 const PLACES_KEY = process.env.GOOGLE_PLACES_API_KEY
 const SERPER_KEY = process.env.SERPER_API_KEY
@@ -53,7 +62,9 @@ async function _POST(req: Request) {
     userId = user.id
   }
 
-  const { business_id, place_id } = await req.json()
+  const bodyParsed = await validateBody(req, SyncReviewsBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const { business_id, place_id } = bodyParsed.data
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   // Verify user owns this business (skip for cron)

@@ -6,6 +6,13 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { sendSMS } from '@/lib/clicksend';
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which roster to text the team about. The handler keeps its own messages.
+const RosterNotifyBody = z.object({
+  id: z.string().nullish(),
+}).passthrough()
 
 interface Shift { staff_id: string; staff_name: string; date: string; start_time: string; end_time: string; role?: string; hours?: number }
 interface StaffRow { id: string; name?: string | null; first_name?: string | null; last_name?: string | null; phone?: string | null; mobile?: string | null; personal_email?: string | null; work_email?: string | null }
@@ -15,7 +22,9 @@ interface StaffRow { id: string; name?: string | null; first_name?: string | nul
 // (the rail), replacing this file's own local getBid() — demonstrating the rail subsumes the
 // manual per-route fix, not just future new routes.
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { id } = await req.json();
+  const parsed = await validateBody(req, RosterNotifyBody);
+  if ('error' in parsed) return parsed.error;
+  const { id } = parsed.data;
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
   const { data: roster } = await supabase.from('pos_roster_templates')

@@ -6,11 +6,23 @@ import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — draft a follow-up for one quote, or send the draft the owner approved. The handler keeps its own messages.
+const QuoteFollowupBody = z.object({
+  quote_id: z.string().nullish(),
+  send: zFlag.nullish(),
+  draft: z.string().nullish(),
+  subject: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { quote_id: string; send?: boolean; draft?: string; subject?: string }
+  const bodyParsed = await validateBody(req, QuoteFollowupBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const { quote_id, send, draft: sendDraft, subject: sendSubject } = body
   if (!quote_id) return NextResponse.json({ error: 'quote_id required' }, { status: 400 })
 

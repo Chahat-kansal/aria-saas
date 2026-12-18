@@ -10,6 +10,15 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
+const PageInsightBody = z.object({
+  business_id: z.string().nullish(),
+  page: z.string().nullish(),
+  page_data: zJsonObject.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -88,12 +97,9 @@ async function _POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: { business_id?: string; page?: string; page_data?: object };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ insight: null });
-  }
+  const parsed = await validateOptionalBody(req, PageInsightBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
 
   const business_id = body.business_id ?? (await getBid(supabase, user.id));
   if (!business_id) return NextResponse.json({ insight: null });

@@ -5,6 +5,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { callAnthropic } from '@/lib/aria/providers/anthropic'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the errored devices the hardware settings page wants diagnosed. The handler keeps its own messages.
+const HardwareTroubleshootBody = z.object({
+  devices: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -19,8 +26,10 @@ async function _POST(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
 
-  const body = await req.json().catch(() => ({}))
-  const devices: Array<{ device_type: string; connection_type: string; last_error: string | null; network_address?: string | null }> = body.devices ?? []
+  const parsed = await validateOptionalBody(req, HardwareTroubleshootBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const devices = (body.devices ?? []) as Array<{ device_type: string; connection_type: string; last_error: string | null; network_address?: string | null }>
   if (!devices.length) return NextResponse.json({ diagnosis: 'No errored devices to diagnose.' })
 
   const deviceSummary = devices.map(d =>

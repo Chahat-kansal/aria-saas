@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { runAriaModel } from '@/lib/aria/model-router';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business to suggest recipes for. The handler keeps its own messages.
+const RecipeSuggestionsBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,7 +16,9 @@ export const maxDuration = 30;
 
 async function _POST(req: Request) {
   try {
-    const { business_id } = await req.json();
+    const parsed = await validateBody(req, RecipeSuggestionsBody);
+    if ('error' in parsed) return parsed.error;
+    const { business_id } = parsed.data;
     if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
     const supabase = createServerSupabaseClient();

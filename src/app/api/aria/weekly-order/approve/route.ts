@@ -4,13 +4,25 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — approve a draft order with its lines as the owner edited them. The handler keeps its
+// own 'draft_id and business_id required'.
+const ApproveDraftBody = z.object({
+  draft_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  items: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { draft_id, business_id, items } = await req.json();
+  const parsed = await validateBody(req, ApproveDraftBody);
+  if ('error' in parsed) return parsed.error;
+  const { draft_id, business_id, items } = parsed.data;
   if (!draft_id || !business_id) return NextResponse.json({ error: 'draft_id and business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id')

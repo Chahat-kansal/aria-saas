@@ -6,6 +6,16 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { exportDeliverablePdf } from '@/lib/aria/deliverable-pdf'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which deliverable to email, and optionally to whom and under what subject.
+// The handler keeps its own 'outputId required' and 'recipients required'.
+const DeliverableEmailBody = z.object({
+  outputId: z.string().nullish(),
+  recipients: z.array(z.unknown()).nullish(),
+  subject: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -22,7 +32,9 @@ export async function POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 404 })
 
-  const body = await req.json() as { outputId?: string; recipients?: string[]; subject?: string }
+  const parsed = await validateBody(req, DeliverableEmailBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.outputId) return NextResponse.json({ error: 'outputId required' }, { status: 400 })
   const recipients = body.recipients ?? [user.email ?? '']
   if (!recipients.length || !recipients[0]) return NextResponse.json({ error: 'recipients required' }, { status: 400 })

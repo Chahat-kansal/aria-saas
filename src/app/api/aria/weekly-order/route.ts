@@ -9,13 +9,24 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveUnitCost } from '@/lib/orders/resolve-unit-cost'
 import { requireSection } from '@/lib/billing/enforce'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — generate this week's draft order. week_starting (YYYY-MM-DD) is optional; the handler
+// keeps its own 'business_id required'.
+const WeeklyOrderBody = z.object({
+  business_id: z.string().nullish(),
+  week_starting: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, week_starting } = await req.json();
+  const parsed = await validateBody(req, WeeklyOrderBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, week_starting } = parsed.data;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id,name,city,industry')

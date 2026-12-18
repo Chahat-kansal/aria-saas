@@ -3,6 +3,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — update one Google review: its status, the reply text, and whether it has been replied to.
+// A null reply_text is a real value the reviews page sends. The handler keeps its own messages.
+const ReviewPatchBody = z.object({
+  id: z.string().nullish(),
+  status: z.string().nullish(),
+  reply_text: z.string().nullish(),
+  has_reply: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, hint?: string | null): Promise<string | null> {
   if (hint) {
@@ -75,7 +86,9 @@ async function _PATCH(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { id, status, reply_text, has_reply } = await req.json()
+  const parsed = await validateBody(req, ReviewPatchBody)
+  if ('error' in parsed) return parsed.error
+  const { id, status, reply_text, has_reply } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   // Verify ownership via business_id join

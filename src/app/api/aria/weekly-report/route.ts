@@ -9,6 +9,13 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import Anthropic from '@anthropic-ai/sdk'
 import { toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { guardOutput, numbersIn } from '@/lib/aria/ground-guard'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which week to report on (its Monday, YYYY-MM-DD). Left out = last week.
+const WeeklyReportBody = z.object({
+  week_start: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -28,7 +35,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { week_start?: string }
+  const parsed = await validateBody(req, WeeklyReportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const now = new Date()
   const dow = now.getDay(); const daysToMon = dow === 0 ? 6 : dow - 1
   const thisMon = new Date(now); thisMon.setDate(now.getDate() - daysToMon)

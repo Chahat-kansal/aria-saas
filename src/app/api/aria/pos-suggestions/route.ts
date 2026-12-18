@@ -5,6 +5,15 @@ export const maxDuration = 15;
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — the product ids in the terminal's cart, plus an optional business. Ids are accepted as
+// string or number: this is the till, and a suggestion box must never fail over an id's type.
+const PosSuggestionsBody = z.object({
+  cart_item_ids: z.array(zId).nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -18,8 +27,10 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
-  const cart_item_ids: string[] = body.cart_item_ids ?? [];
+  const parsed = await validateOptionalBody(req, PosSuggestionsBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
+  const cart_item_ids = (body.cart_item_ids ?? []) as string[];
   const business_id = body.business_id ?? await getBid(supabase, user.id);
 
   if (!business_id || cart_item_ids.length === 0) return NextResponse.json({ suggestions: [] });

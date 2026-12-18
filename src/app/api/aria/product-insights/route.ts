@@ -11,6 +11,14 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { guardOutput } from '@/lib/aria/ground-guard'
 import { resolveCostFor, COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the product page asks for insights on one product of one business. The handler keeps its own messages.
+const ProductInsightsBody = z.object({
+  product_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   try {
@@ -18,7 +26,9 @@ async function _POST(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser()
     if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { product_id, business_id } = await req.json() as { product_id: string; business_id: string }
+    const parsed = await validateBody(req, ProductInsightsBody)
+    if ('error' in parsed) return parsed.error
+    const { product_id, business_id } = parsed.data
     if (!product_id || !business_id) return NextResponse.json({ error: 'product_id and business_id required' }, { status: 400 })
 
     const { data: biz } = await supabase.from('businesses').select('id')

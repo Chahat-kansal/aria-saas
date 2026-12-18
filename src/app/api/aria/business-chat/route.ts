@@ -4,6 +4,15 @@ import { collectBusinessData } from '@/lib/aria/business-data';
 import { chatWithBusinessBrain } from '@/lib/aria/business-brain';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { writeAriaOutcome } from '@/lib/aria/write-outcome';
+import { z } from 'zod';
+import { validateOptionalBody } from '@/lib/api/validate';
+
+// M21 — one chat turn: the message, the earlier turns, and the business. The handler keeps its own messages.
+const BusinessChatBody = z.object({
+  message: z.string().nullish(),
+  conversation_history: z.array(z.unknown()).nullish(),
+  business_id: z.string().nullish(),
+}).passthrough();
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,7 +51,9 @@ export const POST = withErrorCapture('aria/business-chat', async (req: Request) 
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
   }
 
-  const { message, conversation_history = [], business_id } = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, BusinessChatBody);
+  if ('error' in parsed) return parsed.error;
+  const { message, conversation_history = [], business_id } = parsed.data;
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'message required' }), { status: 400 });
   if (!business_id) return new Response(JSON.stringify({ error: 'business_id required' }), { status: 400 });
 

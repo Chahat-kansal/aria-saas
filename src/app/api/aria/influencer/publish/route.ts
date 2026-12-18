@@ -7,6 +7,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { isAdminEmail } from '@/lib/admin'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which approved post to publish. The handler keeps its own 'post_id required'.
+const InfluencerPublishBody = z.object({
+  post_id: z.string().nullish(),
+}).passthrough()
 
 /**
  * POST /api/aria/influencer/publish
@@ -26,7 +33,9 @@ async function _POST(req: NextRequest) {
   // platform's own @ariaos.au Instagram, not scoped to any one business.
   if (!isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const { post_id } = await req.json()
+  const parsed = await validateBody(req, InfluencerPublishBody)
+  if ('error' in parsed) return parsed.error
+  const { post_id } = parsed.data
   if (!post_id) return NextResponse.json({ error: 'post_id required' }, { status: 400 })
 
   const { data: post } = await supabaseAdmin.from('aria_influencer_posts')

@@ -11,6 +11,17 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { parseLLMJsonOr } from '@/lib/ai-json'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { guardOutput } from '@/lib/aria/ground-guard'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — approve / reject / archive a bundle, or edit its name, pitch or price. The handler keeps 'id required'.
+const BundlePatchBody = z.object({
+  id: z.string().nullish(),
+  action: z.string().nullish(),
+  bundle_name: z.string().nullish(),
+  bundle_pitch: z.string().nullish(),
+  bundle_price: zNumeric.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -217,13 +228,9 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
 // ── PATCH — approve / reject / archive
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { id, action, bundle_name, bundle_pitch, bundle_price } = await req.json() as {
-    id?: string
-    action?: 'approve' | 'reject' | 'archive'
-    bundle_name?: string
-    bundle_pitch?: string
-    bundle_price?: number
-  }
+  const parsed = await validateBody(req, BundlePatchBody)
+  if ('error' in parsed) return parsed.error
+  const { id, action, bundle_name, bundle_pitch, bundle_price } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const patch: Record<string, unknown> = {}

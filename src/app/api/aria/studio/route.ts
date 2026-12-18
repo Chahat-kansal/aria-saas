@@ -7,6 +7,30 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — POST is either a prompt to refine (action: 'refine_prompt') or an image to generate.
+// The handler keeps its own 'prompt required'.
+const StudioPostBody = z.object({
+  action: z.string().nullish(),
+  prompt: z.string().nullish(),
+  style: z.string().nullish(),
+  format: z.string().nullish(),
+  folder: z.string().nullish(),
+  tags: z.array(z.unknown()).nullish(),
+  prefer_pro: z.boolean().nullish(),
+}).passthrough()
+
+// M21 — PATCH changes an asset's folder, tags, name or favourite flag, each stored as sent.
+// A field left out is left alone. The handler keeps its own 'id required'.
+const StudioPatchBody = z.object({
+  id: z.string().nullish(),
+  folder: z.string().nullish(),
+  tags: z.array(z.unknown()).nullish(),
+  name: z.string().nullish(),
+  favourite: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -237,11 +261,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as {
-    action?: string
-    prompt?: string; style?: string; format?: string; folder?: string; tags?: string[]
-    prefer_pro?: boolean
-  }
+  const parsed = await validateBody(req, StudioPostBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   // ── Refine prompt with Aria ──────────────────────────────
   if (body.action === 'refine_prompt') {
@@ -307,7 +329,9 @@ Rules:
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { id: string; folder?: string; tags?: string[]; name?: string; favourite?: boolean }
+  const parsed = await validateBody(req, StudioPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const updates: Record<string, unknown> = {}

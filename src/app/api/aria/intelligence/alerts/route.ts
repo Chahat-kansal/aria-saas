@@ -5,6 +5,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a new condition alert as the intelligence page sends it. The handler keeps its own messages.
+const CreateAlertBody = z.object({
+  name: z.string().nullish(),
+  condition_type: z.string().nullish(),
+  condition_config: zJsonObject.nullish(),
+  recipients: z.array(z.unknown()).nullish(),
+}).passthrough()
+
+// M21 — switch one alert on or off. The handler keeps its own 'id required'.
+const ToggleAlertBody = z.object({
+  id: z.string().nullish(),
+  is_active: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,9 +41,9 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as {
-    name?: string; condition_type?: string; condition_config?: Record<string,unknown>; recipients?: string[]
-  }
+  const parsed = await validateBody(req, CreateAlertBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.name?.trim() || !body.condition_type) {
     return NextResponse.json({ error: 'name and condition_type required' }, { status: 400 })
   }
@@ -45,7 +61,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { id?: string; is_active?: boolean }
+  const parsed = await validateBody(req, ToggleAlertBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   await supabaseAdmin.from('aria_condition_alerts').update({ is_active: body.is_active }).eq('id', body.id).eq('business_id', bid)
   return NextResponse.json({ ok: true })

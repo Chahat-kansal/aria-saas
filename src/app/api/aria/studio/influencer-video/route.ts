@@ -7,6 +7,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { put } from '@vercel/blob'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a Reel request. No in-repo caller, so the id and the duration are typed wide.
+const InfluencerVideoBody = z.object({
+  business_id: zId.nullish(),
+  industry: z.string().nullish(),
+  custom_prompt: z.string().nullish(),
+  start_image_url: z.string().nullish(), // her master image URL from Higgsfield
+  duration: zNumeric.nullish(),
+}).passthrough()
 
 /**
  * POST /api/aria/studio/influencer-video
@@ -74,19 +85,15 @@ async function _POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id?: string
-    industry?: string
-    custom_prompt?: string
-    start_image_url?: string // her master image URL from Higgsfield
-    duration?: number
-  }
+  const parsed = await validateBody(req, InfluencerVideoBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) return NextResponse.json({ error: 'GEMINI_API_KEY not configured' }, { status: 500 })
 
   const industry = body.industry ?? 'other'
-  const scenePrompt = getScenePrompt(industry, body.custom_prompt)
+  const scenePrompt = getScenePrompt(industry, body.custom_prompt ?? undefined)
   const duration = body.duration ?? 5 // seconds, 5-8 for Reels
 
   // Build request — image-to-video if start_image_url provided

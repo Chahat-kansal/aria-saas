@@ -11,6 +11,14 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which finished item to suggest components for. The handler keeps its own 'required' message.
+const BomSuggestBody = z.object({
+  business_id: z.string().nullish(),
+  finished_item_name: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -19,7 +27,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const bodyParsed = await validateOptionalBody(req, BomSuggestBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const body = bodyParsed.data;
   const { business_id, finished_item_name } = body;
   if (!business_id || !finished_item_name) {
     return NextResponse.json({ error: 'business_id and finished_item_name required' }, { status: 400 });

@@ -10,13 +10,27 @@ import { rollbackAction } from '@/lib/aria/ask/action-rollback'
 import { onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
 import type { LossSignal } from '@/lib/aria/radar/loss-detector'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a Loss Radar step: preview, save, execute or undo. `signal` stays unknown because the handler
+// hands it to buildPlan() as a LossSignal itself. The handler keeps its own messages.
+const PlanBody = z.object({
+  action: z.string().nullish(),
+  business_id: z.string().nullish(),
+  signal: z.unknown(),
+  aria_action_id: zId.nullish(),
+  log_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, PlanBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { action, business_id, signal, aria_action_id, log_id } = body
 
   if (!business_id || !action) return NextResponse.json({ error: 'business_id and action required' }, { status: 400 })

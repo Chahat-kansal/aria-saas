@@ -7,6 +7,14 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { parseLLMJsonOr } from '@/lib/ai-json'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business, and the name of the slow day to write promo ideas for. The handler keeps its own messages.
+const SlowDayBody = z.object({
+  business_id: z.string().nullish(),
+  slow_day: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -15,7 +23,9 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, slow_day } = await req.json()
+  const parsed = await validateBody(req, SlowDayBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, slow_day } = parsed.data
   if (!business_id || !slow_day) return NextResponse.json({ error: 'business_id and slow_day required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('name,industry,city').eq('id', business_id).eq('user_id', user.id).single()

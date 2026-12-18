@@ -7,6 +7,13 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sendSMS } from '@/lib/clicksend'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business to run the NPS survey for. The handler keeps its own 'business_id required'.
+const SendNpsBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -83,7 +90,9 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id } = await req.json()
+  const parsed = await validateBody(req, SendNpsBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id } = parsed.data
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id, name').eq('id', business_id).eq('user_id', user.id).single()

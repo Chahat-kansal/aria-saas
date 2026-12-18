@@ -8,13 +8,28 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a recipe and the number of serves to scale it to. The serve counts are real numbers from the
+// scale modal; `ingredients` stays unknown because the handler checks it is a list itself. The
+// handler keeps its own messages.
+const RecipeScaleBody = z.object({
+  business_id: z.string().nullish(),
+  recipe_name: z.string().nullish(),
+  current_serves: z.number().nullish(),
+  target_serves: z.number().nullish(),
+  ingredients: z.unknown(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, recipe_name, current_serves, target_serves, ingredients } = await req.json();
+  const bodyParsed = await validateBody(req, RecipeScaleBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const { business_id, recipe_name, current_serves, target_serves, ingredients } = bodyParsed.data;
   if (!business_id || !target_serves || !Array.isArray(ingredients)) {
     return NextResponse.json({ error: 'business_id, target_serves, ingredients required' }, { status: 400 });
   }

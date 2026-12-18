@@ -5,6 +5,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — a new competitor to watch. The handler keeps its own 'competitor_name required'.
+const CreateWatchBody = z.object({
+  competitor_name: z.string().nullish(),
+  competitor_url: z.string().nullish(),
+  products_to_watch: z.array(z.unknown()).nullish(),
+}).passthrough()
+
+// M21 — switch one watch on or off, or replace its product list. The handler keeps its own 'id required'.
+const UpdateWatchBody = z.object({
+  id: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  products_to_watch: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,7 +41,9 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { competitor_name?: string; competitor_url?: string; products_to_watch?: string[] }
+  const parsed = await validateBody(req, CreateWatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.competitor_name?.trim()) return NextResponse.json({ error: 'competitor_name required' }, { status: 400 })
 
   const { data, error } = await supabaseAdmin.from('aria_competitor_watches').insert({
@@ -40,7 +58,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { id?: string; is_active?: boolean; products_to_watch?: string[] }
+  const parsed = await validateBody(req, UpdateWatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }

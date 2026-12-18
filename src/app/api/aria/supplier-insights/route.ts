@@ -7,6 +7,14 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the supplier rows the page already holds, sent for one insight each.
+const SupplierInsightsBody = z.object({
+  business_id: z.string().nullish(),
+  suppliers: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +27,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, suppliers } = await req.json();
+  const parsed = await validateBody(req, SupplierInsightsBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, suppliers } = parsed.data;
   if (!business_id || !suppliers?.length) return NextResponse.json({ insights: [] });
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single();

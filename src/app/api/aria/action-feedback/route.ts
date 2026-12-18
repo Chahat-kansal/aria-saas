@@ -4,6 +4,18 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — feedback or a click on an autopilot action. The handler keeps its own messages.
+const ActionFeedbackBody = z.object({
+  id: z.string().nullish(),
+  business_id: z.string().nullish(),
+  feedback: z.string().nullish(),
+  founder_note: z.string().nullish(),
+  event: z.string().nullish(),
+  prompt: z.string().nullish(),
+}).passthrough()
 
 // POST — record founder feedback or a click-through event on an autopilot action.
 // Body (explicit feedback):  { id: string, feedback: 'positive'|'negative', founder_note?: string }
@@ -14,14 +26,9 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
-    id?: string
-    business_id?: string
-    feedback?: 'positive' | 'negative'
-    founder_note?: string
-    event?: string
-    prompt?: string
-  }
+  const parsed = await validateOptionalBody(req, ActionFeedbackBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   // ── Click event from briefing card (business_id, no action id) ──────────
   if (body.event === 'clicked' && body.business_id && !body.id) {

@@ -5,6 +5,26 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { skillEnabledForIndustry } from '@/lib/aria/industry-skills'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — a new custom skill, as the skill picker's form sends it. The handler keeps its own messages.
+const CreateSkillBody = z.object({
+  name: z.string().nullish(),
+  icon: z.string().nullish(),
+  description: z.string().nullish(),
+  system_prompt_addition: z.string().nullish(),
+}).passthrough()
+
+// M21 — switch a skill on or off, or edit a custom one. The handler keeps its own messages.
+const UpdateSkillBody = z.object({
+  id: z.string().nullish(),
+  enabled: zFlag.nullish(),
+  name: z.string().nullish(),
+  icon: z.string().nullish(),
+  description: z.string().nullish(),
+  system_prompt_addition: z.string().nullish(),
+}).passthrough()
 
 // ── Built-in seed skills — auto-created the first time GET is called per business
 const BUILT_IN_SKILLS: Array<{ name: string; icon: string; description: string; system_prompt_addition: string }> = [
@@ -79,7 +99,9 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
 
 // POST — create a custom skill
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { name?: string; icon?: string; description?: string; system_prompt_addition?: string }
+  const parsed = await validateOptionalBody(req, CreateSkillBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const name = (body.name ?? '').trim().slice(0, 80)
   const sysAdd = (body.system_prompt_addition ?? '').trim().slice(0, 1000)
   if (!name || !sysAdd) return NextResponse.json({ error: 'name and system_prompt_addition required' }, { status: 400 })
@@ -107,14 +129,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 
 // PUT — toggle enabled or edit a custom skill
 async function _PUT(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as {
-    id?: string
-    enabled?: boolean
-    name?: string
-    icon?: string
-    description?: string
-    system_prompt_addition?: string
-  }
+  const parsed = await validateOptionalBody(req, UpdateSkillBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   // Only the enabled flag is editable on built-ins; everything else only on custom skills

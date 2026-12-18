@@ -7,13 +7,24 @@ import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody, zNumeric } from '@/lib/api/validate';
+
+// M21 — a draft reorder for one supplier. lead_days is coerced by the handler (default 7);
+// the handler keeps its own 'supplier_id required'.
+const SupplierReorderBody = z.object({
+  supplier_id: z.string().nullish(),
+  lead_days: zNumeric.nullish(),
+}).passthrough();
 
 interface Product { id: string; name: string; stock_quantity: number | null; low_stock_threshold: number | null; cost_price: number | null; supplier_id: string | null }
 interface SaleItem { product_id: string; quantity: number | null }
 interface DraftLine { product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; reason: string }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { supplier_id, lead_days } = await req.json();
+  const parsed = await validateBody(req, SupplierReorderBody);
+  if ('error' in parsed) return parsed.error;
+  const { supplier_id, lead_days } = parsed.data;
   if (!supplier_id) return NextResponse.json({ error: 'supplier_id required' }, { status: 400 });
 
   const { data: supplier } = await supabase.from('pos_suppliers').select('id, name').eq('id', supplier_id).maybeSingle();

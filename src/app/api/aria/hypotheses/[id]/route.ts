@@ -6,13 +6,23 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — accept or reject a hypothesis, with an optional reason. The handler keeps its own messages.
+const HypothesisDecisionBody = z.object({
+  status: z.string().nullish(),
+  rejection_reason: z.string().nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { status?: string; rejection_reason?: string }
+  const parsed = await validateOptionalBody(req, HypothesisDecisionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const status = body.status
   if (!status || !['accepted', 'rejected'].includes(status)) {
     return NextResponse.json({ error: 'status must be accepted or rejected' }, { status: 400 })

@@ -10,6 +10,17 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a warehouse question: the business, which kind of analysis, and the data to analyse.
+// `data` is only ever serialised into the prompt, so it stays untyped. The handler keeps its
+// own 'business_id required', and an unknown `context` still falls back to the general prompt.
+const WarehouseIntelligenceBody = z.object({
+  business_id: z.string().nullish(),
+  context: z.string().nullish(),
+  data: z.unknown(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -86,7 +97,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body: RequestBody = await req.json().catch(() => ({ business_id: '', context: 'general' as WarehouseContext }));
+  const parsed = await validateOptionalBody(req, WarehouseIntelligenceBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, context, data } = body;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
@@ -97,7 +110,7 @@ async function _POST(req: Request) {
     return NextResponse.json({ insight: 'AI analysis unavailable — add ANTHROPIC_API_KEY to enable warehouse intelligence.', context });
   }
 
-  const contextPrompt = CONTEXT_PROMPTS[context] ?? CONTEXT_PROMPTS.general;
+  const contextPrompt = CONTEXT_PROMPTS[context as WarehouseContext] ?? CONTEXT_PROMPTS.general;
   const businessCtx = `Business: ${(biz as any).name} (${(biz as any).industry ?? 'warehouse'}, ${(biz as any).city ?? 'Australia'})`;
 
   try {

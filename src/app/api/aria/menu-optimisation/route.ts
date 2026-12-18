@@ -7,12 +7,23 @@ import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateOptionalBody } from '@/lib/api/validate';
+
+// M21 — this route takes no fields. The two below are listed as `unknown` only so the handler can
+// keep refusing them, whatever their type, with its own message.
+const MenuOptimisationBody = z.object({
+  business_id: z.unknown(),
+  businessId: z.unknown(),
+}).passthrough();
 
 interface RecipeRow { id: string; name: string; cost_per_serve: number | null; menu_price: number | null; margin_percent: number | null; linked_product_id: string | null; }
 
 // MS13 PHASE 2 — TENANT RESOLVED SERVER-SIDE (pre-authorised fix). body.business_id rejected.
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const parsed = await validateOptionalBody(req, MenuOptimisationBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   if (body.business_id !== undefined || body.businessId !== undefined) {
     return NextResponse.json({ error: 'business_id is resolved server-side — do not send it' }, { status: 400 });
   }

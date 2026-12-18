@@ -4,6 +4,18 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — one recorded outcome of a recommendation. The handler keeps its own messages.
+const CreateOutcomeBody = z.object({
+  business_id: z.string().nullish(),
+  recommendation_type: z.string().nullish(),
+  recommendation_detail: z.unknown(),
+  acted_on: zFlag.nullish(),
+  outcome_value_cents: zNumeric.nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -40,7 +52,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, CreateOutcomeBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, recommendation_type, recommendation_detail, acted_on, outcome_value_cents, notes } = body;
 
   // business_id is optional for this endpoint — infer from user's active business if not provided

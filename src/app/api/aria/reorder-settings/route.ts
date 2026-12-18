@@ -2,6 +2,16 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — the reorder settings form plus the per-product overrides. `settings` is an object whose
+// numbers the handler coerces itself; `product_overrides` stays unknown because the handler checks
+// it is a list itself. The handler keeps its own messages.
+const ReorderSettingsBody = z.object({
+  settings: zJsonObject.nullish(),
+  product_overrides: z.unknown(),
+}).passthrough()
 
 // GET — load settings + per-product overrides
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
@@ -17,7 +27,9 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
 
 // POST — upsert settings + bulk product overrides
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json()
+  const parsed = await validateBody(req, ReorderSettingsBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { settings, product_overrides } = body
 
   // Upsert business settings

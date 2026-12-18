@@ -5,6 +5,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — record whether one past promotion worked. The handler keeps its own messages.
+const PromotionOutcomeBody = z.object({
+  id: z.string().nullish(),
+  was_successful: zFlag.nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -33,7 +41,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, PromotionOutcomeBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { id, was_successful } = body
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

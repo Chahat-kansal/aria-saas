@@ -11,6 +11,13 @@ import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-conte
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { todayAEST, addDaysYmd, toAESTStart } from '@/lib/date-au'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — an optional business to report on; both callers send an empty body. The handler keeps its own messages.
+const PosInsightBody = z.object({
+  business_id: zId.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -26,7 +33,9 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, PosInsightBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const business_id = body.business_id ?? await getBid(supabase, user.id);
   if (!business_id) return NextResponse.json({ insight: null });
 

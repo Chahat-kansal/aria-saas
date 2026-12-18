@@ -11,6 +11,14 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
 import { guardOutput, numbersIn } from '@/lib/aria/ground-guard'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which business and which cash session to debrief. The handler keeps its own messages.
+const PosEndOfDayBody = z.object({
+  business_id: zId.nullish(),
+  session_id: zId.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -26,7 +34,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, session_id } = await req.json();
+  const parsed = await validateBody(req, PosEndOfDayBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, session_id } = parsed.data;
   if (!business_id || !session_id) {
     return NextResponse.json({ error: 'business_id and session_id required' }, { status: 400 });
   }

@@ -5,6 +5,15 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — accept or dismiss one suggestion. `accepted` is stored as sent; the handler keeps its
+// own 'id required'.
+const SuggestionPatchBody = z.object({
+  id: z.string().nullish(),
+  accepted: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -41,7 +50,9 @@ async function _PATCH(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { id, accepted } = await req.json() as { id: string; accepted: boolean }
+  const parsed = await validateBody(req, SuggestionPatchBody)
+  if ('error' in parsed) return parsed.error
+  const { id, accepted } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   // SECURITY-CRITICAL-4 (Tier 2) — was a raw id update via supabaseAdmin (no RLS backstop), zero

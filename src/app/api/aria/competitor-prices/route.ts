@@ -13,6 +13,17 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which product to price-check, and optionally which competitors to look at.
+// The handler keeps its own 'business_id and product_name required'.
+const CompetitorPricesBody = z.object({
+  business_id: z.string().nullish(),
+  product_name: z.string().nullish(),
+  product_category: z.string().nullish(),
+  competitors: z.array(z.string()).nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   try {
@@ -20,9 +31,9 @@ async function _POST(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser()
     if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const { business_id, product_name, product_category, competitors: competitorNames } = await req.json() as {
-      business_id: string; product_name: string; product_category?: string; competitors?: string[]
-    }
+    const parsed = await validateBody(req, CompetitorPricesBody)
+    if ('error' in parsed) return parsed.error
+    const { business_id, product_name, product_category, competitors: competitorNames } = parsed.data
     if (!business_id || !product_name) return NextResponse.json({ error: 'business_id and product_name required' }, { status: 400 })
 
     const { data: biz } = await supabase.from('businesses')

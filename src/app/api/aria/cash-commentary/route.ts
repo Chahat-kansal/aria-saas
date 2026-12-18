@@ -8,6 +8,16 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { guardOutput } from '@/lib/aria/ground-guard'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — the three cash figures the cash-flow page has already computed. The handler keeps 'business_id required'.
+const CashCommentaryBody = z.object({
+  business_id: z.string().nullish(),
+  burn_rate: z.number().nullish(),
+  runway_days: zNumeric.nullish(),
+  lowest_point: z.number().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -16,10 +26,10 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  const { business_id, burn_rate, runway_days, lowest_point } = body as {
-    business_id?: string; burn_rate?: number; runway_days?: number | null; lowest_point?: number
-  }
+  const parsed = await validateOptionalBody(req, CashCommentaryBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
+  const { business_id, burn_rate, runway_days, lowest_point } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const runwayText = runway_days !== null && runway_days !== undefined ? runway_days + ' days' : 'positive (no burndown)'

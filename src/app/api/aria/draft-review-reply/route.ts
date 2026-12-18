@@ -5,13 +5,31 @@ export const maxDuration = 20;
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which review to draft a reply for. No in-repo caller, so the ids are wide.
+// The handler keeps its own 'review_id and business_id required'.
+const DraftReviewReplyBody = z.object({
+  review_id: zId.nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
+
+// M21 — save the reply text against a review. Same ids, same message.
+const SaveReviewReplyBody = z.object({
+  review_id: zId.nullish(),
+  business_id: zId.nullish(),
+  response: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { review_id, business_id } = await req.json();
+  const parsed = await validateBody(req, DraftReviewReplyBody);
+  if ('error' in parsed) return parsed.error;
+  const { review_id, business_id } = parsed.data;
   if (!review_id || !business_id) return NextResponse.json({ error: 'review_id and business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id, name, industry').eq('id', business_id).eq('user_id', user.id).single();
@@ -43,7 +61,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { review_id, business_id, response } = await req.json();
+  const parsed = await validateBody(req, SaveReviewReplyBody);
+  if ('error' in parsed) return parsed.error;
+  const { review_id, business_id, response } = parsed.data;
   if (!review_id || !business_id) return NextResponse.json({ error: 'review_id and business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single();

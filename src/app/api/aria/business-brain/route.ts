@@ -21,6 +21,17 @@ import {
 } from '@/lib/aria/business-brain';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { ariaInvoke } from '@/lib/aria/invoke';
+import { z } from 'zod';
+import { validateOptionalBody, zFlag } from '@/lib/api/validate';
+
+// M21 — which business and which brain mode. The handler guards each field itself and keeps its
+// own messages; `context` is whatever object the caller hands on to explain / chat.
+const BusinessBrainBody = z.object({
+  business_id: z.string().nullish(),
+  mode: z.string().nullish(),
+  refresh: zFlag.nullish(),
+  context: z.unknown(),
+}).passthrough();
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -125,7 +136,9 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
   const rl = await checkRateLimit('ai', user.id);
   if (!rl.ok) return NextResponse.json({ error: 'Rate limit exceeded. Try again later.' }, { status: 429 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, BusinessBrainBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const businessId = typeof body.business_id === 'string' ? body.business_id : '';
   const mode = (typeof body.mode === 'string' ? body.mode : 'daily') as AriaBrainMode;
   // AI-COST-2 — explicit owner-initiated refresh bypasses the 60-min TTL cache (business-brain.ts).

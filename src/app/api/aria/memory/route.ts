@@ -5,6 +5,16 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a memory the owner adds by hand. The handler keeps its own 'content too short' and its own defaults.
+const AddMemoryBody = z.object({
+  content: z.string().nullish(),
+  kind: z.string().nullish(),
+  topic: z.string().nullish(),
+  importance: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -66,8 +76,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
-  let body: Record<string, unknown>
-  try { body = await req.json() } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
+  const parsed = await validateBody(req, AddMemoryBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const content = typeof body.content === 'string' ? body.content.trim() : ''
   if (content.length < 5) return NextResponse.json({ error: 'content too short' }, { status: 422 })

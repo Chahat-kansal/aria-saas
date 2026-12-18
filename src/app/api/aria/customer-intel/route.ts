@@ -10,6 +10,13 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which customer to analyse. No in-repo caller posts here, so the id is wide; the handler keeps 'customer_id required'.
+const CustomerIntelBody = z.object({
+  customer_id: zId.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -28,7 +35,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const { customer_id } = await req.json();
+  const parsed = await validateBody(req, CustomerIntelBody);
+  if ('error' in parsed) return parsed.error;
+  const { customer_id } = parsed.data;
   if (!customer_id) return NextResponse.json({ error: 'customer_id required' }, { status: 400 });
 
   // Fetch customer + recent sales

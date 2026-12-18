@@ -7,6 +7,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — approve or reject one pricing suggestion. The handler keeps its own messages.
+const PricingDecisionBody = z.object({
+  id: z.string().nullish(),
+  action: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -222,7 +230,9 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
 // ── PATCH: approve or reject a suggestion
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { id, action } = await req.json() as { id?: string; action?: 'approve' | 'reject' }
+  const parsed = await validateBody(req, PricingDecisionBody)
+  if ('error' in parsed) return parsed.error
+  const { id, action } = parsed.data
   if (!id || !action) return NextResponse.json({ error: 'id and action required' }, { status: 400 })
 
   const { data: sug } = await supabaseAdmin.from('pricing_suggestions')

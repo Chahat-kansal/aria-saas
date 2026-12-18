@@ -6,6 +6,23 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { trackUsage } from '@/lib/track-usage'
+import { z } from 'zod'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new scheduled report. The handler keeps its own messages.
+const CreateScheduleBody = z.object({
+  name: z.string().nullish(),
+  report_type: z.string().nullish(),
+  send_at_hour: zNumeric.nullish(),
+  send_on_days: z.array(z.unknown()).nullish(),
+  recipients: z.array(z.unknown()).nullish(),
+}).passthrough()
+
+// M21 — switch one schedule on or off. The handler keeps its own 'id required'.
+const ToggleScheduleBody = z.object({
+  id: z.string().nullish(),
+  is_active: zFlag.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -26,10 +43,9 @@ async function _GET(_req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as {
-    name?: string; report_type?: string; send_at_hour?: number
-    send_on_days?: number[]; recipients?: string[]
-  }
+  const parsed = await validateBody(req, CreateScheduleBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
   const recipients = (body.recipients ?? []).filter(Boolean)
   if (recipients.length === 0) return NextResponse.json({ error: 'At least one recipient required' }, { status: 400 })
@@ -54,7 +70,9 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _PATCH(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as { id?: string; is_active?: boolean }
+  const parsed = await validateBody(req, ToggleScheduleBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   await supabaseAdmin.from('aria_scheduled_reports').update({ is_active: body.is_active }).eq('id', body.id).eq('business_id', bid)
   return NextResponse.json({ ok: true })

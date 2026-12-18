@@ -4,6 +4,18 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — edit a draft order: new lines, a note or a status, each stored as sent. A field left
+// out is left alone. `items` is totalled with .reduce() the moment it is present, so it may be
+// absent but not null — a null used to crash the handler.
+const DraftPatchBody = z.object({
+  business_id: z.string().nullish(),
+  items: z.array(z.unknown()).optional(),
+  notes: z.string().nullish(),
+  status: z.string().nullish(),
+}).passthrough()
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
@@ -28,7 +40,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, DraftPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, items, notes, status } = body;
 
   const { data: biz } = await supabase.from('businesses').select('id')

@@ -6,6 +6,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { seedOnboardingMemories } from '@/lib/aria/memory/onboarding-seed'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — optionally names the business to seed; without it the active business is used.
+const SeedOnboardingBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabaseAdmin
@@ -32,7 +39,9 @@ async function _POST(req: Request) {
   // Accept explicit businessId from body, fall back to active business
   let businessId: string | null = null
   try {
-    const body = await req.json().catch(() => ({}))
+    const parsed = await validateOptionalBody(req, SeedOnboardingBody)
+    if ('error' in parsed) return parsed.error
+    const body = parsed.data
     businessId = (body as Record<string, unknown>).business_id as string ?? null
   } catch {
     // ignore

@@ -4,13 +4,24 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the stock lines the owner ticked on a scanned receipt. `updates` stays unknown here because
+// the handler checks it is a list itself and reads each line loosely. The handler keeps its own messages.
+const ReceiptConfirmBody = z.object({
+  business_id: z.string().nullish(),
+  updates: z.unknown(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, updates } = await req.json();
+  const parsed = await validateBody(req, ReceiptConfirmBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, updates } = parsed.data;
   if (!business_id || !Array.isArray(updates) || updates.length === 0) {
     return NextResponse.json({ error: 'business_id and updates required' }, { status: 400 });
   }

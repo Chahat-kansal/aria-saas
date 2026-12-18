@@ -7,11 +7,20 @@ import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which shift report to analyse. The handler keeps its own messages.
+const ShiftAnalysisBody = z.object({
+  report_id: z.string().nullish(),
+}).passthrough()
 
 interface Sale { total_amount: number | null; created_at: string; status: string | null }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { report_id } = await req.json();
+  const parsed = await validateBody(req, ShiftAnalysisBody);
+  if ('error' in parsed) return parsed.error;
+  const { report_id } = parsed.data;
   if (!report_id) return NextResponse.json({ error: 'report_id required' }, { status: 400 });
 
   const { data: report } = await supabase.from('pos_shift_reports')

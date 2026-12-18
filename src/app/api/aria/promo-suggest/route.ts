@@ -5,6 +5,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ariaInvoke } from '@/lib/aria/invoke'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — an optional product to build the promotion around; the one caller sends no body at all. The handler keeps its own messages.
+const PromoSuggestBody = z.object({
+  product_id: z.string().nullish(),
+  productId: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -20,7 +28,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, PromoSuggestBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   let resolvedProductId: string | undefined = body.product_id || body.productId || undefined
   let taskHint: string | undefined
 

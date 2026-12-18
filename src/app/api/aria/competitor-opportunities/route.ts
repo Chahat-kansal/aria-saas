@@ -7,6 +7,15 @@ import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateOptionalBody } from '@/lib/api/validate';
+
+// M21 — this route takes no fields. The two names below are listed only because the handler
+// refuses a body that carries either one, whatever its value, with its own message.
+const CompetitorOpportunitiesBody = z.object({
+  business_id: z.unknown(),
+  businessId: z.unknown(),
+}).passthrough();
 
 interface Review { text: string; rating: number }
 interface Opportunity { competitor: string; complaint_theme: string; advantage: string; message: string }
@@ -27,7 +36,9 @@ async function fetchReviews(competitorName: string, city: string, key: string): 
 // MS13 PHASE 2 — TENANT RESOLVED SERVER-SIDE (pre-authorised fix). body.business_id used to be
 // trusted into the businesses/watches reads; it is now rejected outright.
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const bodyParsed = await validateOptionalBody(req, CompetitorOpportunitiesBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const body = bodyParsed.data;
   if (body.business_id !== undefined || body.businessId !== undefined) {
     return NextResponse.json({ error: 'business_id is resolved server-side — do not send it' }, { status: 400 });
   }

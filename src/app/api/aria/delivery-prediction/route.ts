@@ -7,11 +7,20 @@ import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — which parcel to predict. The handler keeps its own 'parcel_id required'.
+const DeliveryPredictionBody = z.object({
+  parcel_id: z.string().nullish(),
+}).passthrough();
 
 interface ParcelRow { carrier: string | null; created_at: string; delivered_at: string | null }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { parcel_id } = await req.json();
+  const parsed = await validateBody(req, DeliveryPredictionBody);
+  if ('error' in parsed) return parsed.error;
+  const { parcel_id } = parsed.data;
   if (!parcel_id) return NextResponse.json({ error: 'parcel_id required' }, { status: 400 });
 
   const { data: parcel } = await supabase.from('pos_parcel_tracking')

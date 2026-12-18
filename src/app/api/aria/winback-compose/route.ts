@@ -8,6 +8,15 @@ import Anthropic from '@anthropic-ai/sdk'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the owner's brief for a winback campaign, in their own words. The handler keeps its
+// own 'business_id and prompt required'.
+const WinbackComposeBody = z.object({
+  business_id: z.string().nullish(),
+  prompt: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -16,7 +25,9 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, prompt } = await req.json()
+  const parsed = await validateBody(req, WinbackComposeBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, prompt } = parsed.data
   if (!business_id || !prompt) return NextResponse.json({ error: 'business_id and prompt required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id, name, industry, city').eq('id', business_id).eq('user_id', user.id).single()

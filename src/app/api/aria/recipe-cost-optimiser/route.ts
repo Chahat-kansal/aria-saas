@@ -7,6 +7,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action';
 import { guardOutput } from '@/lib/aria/ground-guard';
 import Anthropic from '@anthropic-ai/sdk';
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which recipe of which business to find cheaper ingredients for. The handler keeps its own messages.
+const RecipeCostOptimiserBody = z.object({
+  recipe_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
 
@@ -32,7 +40,9 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({})) as { recipe_id?: string; business_id?: string };
+  const bodyParsed = await validateOptionalBody(req, RecipeCostOptimiserBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const body = bodyParsed.data;
   const { recipe_id, business_id } = body;
   if (!recipe_id || !business_id) return NextResponse.json({ error: 'recipe_id and business_id required' }, { status: 400 });
 

@@ -19,8 +19,8 @@ import grandfather from './route-input-grandfather.json'
 // MUTATION CHECK: add `const body = await req.json()` to any route that is not on the list
 // (for example src/app/api/customers/route.ts) and "no new route reads a raw body" goes red.
 
-// Lowered with each migrated batch: 698 (the day the wall went up) -> 685 (M21 phase 3).
-const GRANDFATHER_CEILING = 685
+// Lowered with each migrated batch: 698 (the day the wall went up) -> 685 (M21 phase 3) -> 591 (M21 batch 2).
+const GRANDFATHER_CEILING = 591
 
 const ROOT = path.resolve(__dirname, '../../..')
 const API = path.join(ROOT, 'src/app/api')

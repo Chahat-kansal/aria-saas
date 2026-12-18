@@ -4,13 +4,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — how an accepted hypothesis turned out. The handler keeps its own 'Invalid verdict'.
+const OutcomeBody = z.object({
+  verdict: z.string().nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { verdict } = await req.json().catch(() => ({}))
-  if (!['worked', 'failed', 'inconclusive'].includes(verdict)) return NextResponse.json({ error: 'Invalid verdict' }, { status: 400 })
+  const parsed = await validateOptionalBody(req, OutcomeBody)
+  if ('error' in parsed) return parsed.error
+  const { verdict } = parsed.data
+  if (!['worked', 'failed', 'inconclusive'].includes(verdict ?? '')) return NextResponse.json({ error: 'Invalid verdict' }, { status: 400 })
 
   // Verify ownership
   const { data: hyp } = await supabaseAdmin.from('aria_hypotheses').select('id, business_id').eq('id', params.id).maybeSingle()

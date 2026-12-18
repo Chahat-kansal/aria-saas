@@ -9,6 +9,15 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the delivery being received: supplier and the item lines. The handler keeps its own empty answers.
+const GrnAssistBody = z.object({
+  business_id: z.string().nullish(),
+  supplier_name: z.string().nullish(),
+  items: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -54,20 +63,9 @@ async function _POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: {
-    business_id?: string;
-    supplier_name?: string;
-    items?: GrnItem[];
-  };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({
-      observations: [],
-      warnings: [],
-      suggestions: [],
-    } satisfies GrnAssistResponse);
-  }
+  const bodyParsed = await validateOptionalBody(req, GrnAssistBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const body = bodyParsed.data;
 
   const business_id = body.business_id ?? (await getBid(supabase, user.id));
   if (!business_id) {
@@ -94,7 +92,7 @@ async function _POST(req: Request): Promise<Response> {
   }
 
   const supplierName = body.supplier_name ?? '';
-  const items: GrnItem[] = Array.isArray(body.items) ? body.items : [];
+  const items: GrnItem[] = Array.isArray(body.items) ? (body.items as GrnItem[]) : [];
 
   if (items.length === 0) {
     return NextResponse.json({

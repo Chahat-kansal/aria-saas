@@ -13,6 +13,18 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { FEATURE_SCHEMA_PROMPT, validateFeatureConfig } from '@/lib/aria/feature-schema'
 import type { FeatureConfig } from '@/lib/aria/feature-schema'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — one body, two phases: 'generate' sends feature_request, 'confirm' sends feature_config back.
+// feature_config stays unknown here because validateFeatureConfig() below is its real check.
+// The handler keeps its own messages.
+const FeatureBuilderBody = z.object({
+  business_id: z.string().nullish(),
+  feature_request: z.string().nullish(),
+  phase: z.string().nullish(),
+  feature_config: z.unknown(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -82,7 +94,9 @@ export const POST = withErrorCapture('aria/feature-builder', async (req: Request
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, FeatureBuilderBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { business_id, feature_request, phase = 'generate', feature_config } = body;
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
@@ -142,7 +156,7 @@ await trackAICall(
       return NextResponse.json({ error: `Aria couldn't build that feature — try rephrasing it. (${validation.error})` }, { status: 422 })
     }
 
-    const { feature_name, feature_type, description, location, display_order, config } = feature_config;
+    const { feature_name, feature_type, description, location, display_order, config } = feature_config as FeatureConfig;
 
     // Count existing features for display_order
     const { count } = await supabase.from('business_features').select('id', { count: 'exact', head: true }).eq('business_id', business_id);

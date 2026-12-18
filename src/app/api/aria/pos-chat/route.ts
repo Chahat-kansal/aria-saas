@@ -15,6 +15,15 @@ import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-conte
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — one chat message from the POS terminal. `message` is required because the handler reads it
+// with no guard (message.toLowerCase()) and would crash without it.
+const PosChatBody = z.object({
+  message: z.string(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -25,12 +34,14 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { message, business_id } = await req.json()
+  const parsed = await validateBody(req, PosChatBody)
+  if ('error' in parsed) return parsed.error
+  const { message, business_id } = parsed.data
 
   const { data: biz } = await supabase
     .from('businesses')
     .select('id,name,industry,city')
-    .eq('id', business_id)
+    .eq('id', business_id as string)
     .eq('user_id', user.id)
     .maybeSingle()
   if (!biz) return NextResponse.json({
@@ -418,7 +429,7 @@ TONE: Direct, specific, Australian English, A$ always.`
   }
 
   const client = new Anthropic()
-  const response = await trackAICall({ route: 'aria/pos-chat', model: 'claude-sonnet-4-6', businessId: business_id, purpose: 'pos-chat' }, () => client.messages.create({
+  const response = await trackAICall({ route: 'aria/pos-chat', model: 'claude-sonnet-4-6', businessId: business_id ?? undefined, purpose: 'pos-chat' }, () => client.messages.create({
     model: 'claude-sonnet-4-6',
     max_tokens: 1000,
         tools: [{ type: 'web_search_20250305' as const, name: 'web_search' }],

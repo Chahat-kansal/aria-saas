@@ -5,6 +5,15 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { geminiFlash } from '@/lib/gemini'
 import { checkGeminiRateLimit } from '@/lib/gemini-rate-limiter'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a competitor to start watching. The handler keeps its own 'Missing fields'.
+const CompetitorWatchBody = z.object({
+  business_id: z.string().nullish(),
+  competitor_name: z.string().nullish(),
+  competitor_url: z.string().nullish(),
+}).passthrough()
 
 const INDUSTRY_DEFAULTS: Record<string, string[]> = {
   liquor:      ['Dan Murphy\'s', 'BWS', 'Liquorland', 'First Choice Liquor', 'Vintage Cellars'],
@@ -153,7 +162,9 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { business_id, competitor_name, competitor_url } = await req.json()
+  const parsed = await validateBody(req, CompetitorWatchBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, competitor_name, competitor_url } = parsed.data
   if (!business_id || !competitor_name) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
   // SECURITY-CRITICAL-4 (1.7) — same ownership check as GET/DELETE, closing the insert gap.
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()

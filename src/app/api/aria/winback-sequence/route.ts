@@ -7,6 +7,22 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — launch a multi-step winback sequence. Each step's delay goes straight into date
+// arithmetic, so it is a real number (the page builds its steps from fixed 0 / 3 / 7 day delays);
+// the rest of each step is kept as sent. The handler keeps its own
+// 'business_id, customer_ids, and steps required'.
+const WinbackSequenceBody = z.object({
+  business_id: z.string().nullish(),
+  name: z.string().nullish(),
+  customer_ids: z.array(z.unknown()).nullish(),
+  steps: z.array(z.object({
+    delay_days: z.number().nullish(),
+    message: z.string().nullish(),
+  }).passthrough()).nullish(),
+}).passthrough()
 
 interface SequenceStep {
   delay_days: number
@@ -54,12 +70,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id: string
-    name?: string
-    customer_ids: string[]
-    steps: SequenceStep[]
-  }
+  const parsed = await validateBody(req, WinbackSequenceBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { business_id, name, customer_ids, steps } = body
 
   if (

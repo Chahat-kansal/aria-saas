@@ -2,6 +2,16 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { collectBusinessData } from '@/lib/aria/business-data';
 import { chatWithBusinessBrain } from '@/lib/aria/business-brain';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — one chat turn. `query` is the older name for `message`; the handler keeps its own messages.
+const ChatBody = z.object({
+  message: z.string().nullish(),
+  query: z.string().nullish(),
+  business_id: z.string().nullish(),
+  conversation_history: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,7 +24,9 @@ async function _POST(req: Request) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
   }
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, ChatBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const message = typeof body.message === 'string' ? body.message : body.query;
   const businessId = typeof body.business_id === 'string' ? body.business_id : '';
 

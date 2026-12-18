@@ -8,12 +8,22 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { guardOutput } from '@/lib/aria/ground-guard'
 import { createDecision } from '@/lib/decisions/createDecision'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the price-list rows that matched a product. Only the list itself is checked: the rows
+// were never validated here, and refusing a whole import over one odd row would be a new failure.
+const SupplierMarginBody = z.object({
+  products: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json()
-  const products: Array<{ name: string; new_cost: number; sell_price: number; current_cost: number | null }> = body.products ?? []
+  const bodyParsed = await validateBody(req, SupplierMarginBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
+  const products = (body.products ?? []) as Array<{ name: string; new_cost: number; sell_price: number; current_cost: number | null }>
 
   if (products.length === 0) return NextResponse.json({ recommendations: [] })
 

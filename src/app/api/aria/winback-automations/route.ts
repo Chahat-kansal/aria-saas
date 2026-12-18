@@ -5,6 +5,19 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — save one automation: its on/off flag and its three message texts, each stored as sent.
+// The handler keeps its own 'business_id and trigger_type required'.
+const WinbackAutomationBody = z.object({
+  business_id: z.string().nullish(),
+  trigger_type: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  sms_message: z.string().nullish(),
+  email_subject: z.string().nullish(),
+  email_body: z.string().nullish(),
+}).passthrough()
 
 const DEFAULTS = [
   { trigger_type: 'lapsed_30', label: 'Lapsed 30 days', desc: 'Auto-send day 30 re-engagement', is_active: false, sms_message: "Hi {name}! We miss you — it's been 30 days since your last visit. Come back and we'll look after you.", email_subject: "We miss you — 30 days already!", email_body: "<p>Hi {name},</p><p>It's been 30 days since we last saw you and we miss you! We'd love to see you back soon.</p><p>See you soon,<br>The team</p>" },
@@ -40,7 +53,9 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, trigger_type, is_active, sms_message, email_subject, email_body } = await req.json()
+  const parsed = await validateBody(req, WinbackAutomationBody)
+  if ('error' in parsed) return parsed.error
+  const { business_id, trigger_type, is_active, sms_message, email_subject, email_body } = parsed.data
   if (!business_id || !trigger_type) return NextResponse.json({ error: 'business_id and trigger_type required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()

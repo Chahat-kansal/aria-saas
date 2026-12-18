@@ -9,6 +9,16 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { parseBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — which metric to explain, its current value and any page context. The handler keeps its own messages.
+const ExplainMetricBody = z.object({
+  business_id: z.string().nullish(),
+  metric: z.string().nullish(),
+  value: zNumeric.nullish(),
+  context: z.unknown(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -43,17 +53,11 @@ async function _POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: {
-    business_id?: string;
-    metric?: string;
-    value?: number;
-    context?: object;
-  };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ explanation: null });
-  }
+  // An unreadable body has always been answered with an empty explanation and NO model call.
+  // parseBody keeps that; a mis-shaped body gets the same quiet answer.
+  const parsed = await parseBody(req, ExplainMetricBody);
+  if (!parsed.ok) return NextResponse.json({ explanation: null });
+  const body = parsed.data;
 
   const business_id = body.business_id ?? (await getBid(supabase, user.id));
   if (!business_id) return NextResponse.json({ explanation: null });

@@ -6,6 +6,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a parse-failure report: the raw artifact tag and its type, both text.
+const ArtifactParseFailureBody = z.object({
+  raw: z.string().nullish(),
+  type: z.string().nullish(),
+}).passthrough()
 
 export async function POST(req: Request) {
   try {
@@ -22,7 +30,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
     }
 
-    const { raw, type } = await req.json().catch(() => ({ raw: '', type: 'unknown' })) as { raw?: string; type?: string }
+    const parsed = await validateOptionalBody(req, ArtifactParseFailureBody)
+    if ('error' in parsed) return parsed.error
+    const { raw, type } = parsed.data
     await supabaseAdmin.from('aria_ai_calls').insert({
       business_id: bid,
       agent_key: 'artifact_parse_failure',

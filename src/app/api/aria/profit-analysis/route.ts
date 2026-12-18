@@ -7,6 +7,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ariaInvoke } from '@/lib/aria/invoke'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — mark one profit leak as fixed for one business. The handler keeps its own messages.
+const MarkLeakFixedBody = z.object({
+  id: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -92,7 +100,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, MarkLeakFixedBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { id, business_id } = body
   if (!id || !business_id) return NextResponse.json({ error: 'id and business_id required' }, { status: 400 })
 

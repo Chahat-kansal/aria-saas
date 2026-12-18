@@ -6,6 +6,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { parseLLMJsonOr } from '@/lib/ai-json'
+import { z } from 'zod'
+import { validateBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a product name, the industry it is for, and the half-filled form. The handler keeps its own messages.
+const ProductSuggestBody = z.object({
+  name: z.string().nullish(),
+  industry: z.string().nullish(),
+  partial: zJsonObject.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -34,7 +43,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { name, industry, partial } = await req.json() as { name?: string; industry?: string; partial?: Record<string, unknown> }
+  const parsed = await validateBody(req, ProductSuggestBody)
+  if ('error' in parsed) return parsed.error
+  const { name, industry, partial } = parsed.data
   if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 })
   const industryPrompt = INDUSTRY_PROMPTS[industry ?? 'retail'] ?? INDUSTRY_PROMPTS.retail
 

@@ -9,6 +9,13 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { guardOutput } from '@/lib/aria/ground-guard';
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which sale to write an insight about. The handler keeps its own messages.
+const SaleInsightBody = z.object({
+  sale_id: z.string().nullish(),
+}).passthrough()
 
 interface SaleItem { product_name: string | null; quantity: number | null; unit_price: number | null; line_total?: number | null }
 interface PastSale { id: string; created_at: string; total_amount: number | null }
@@ -27,7 +34,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const { sale_id } = await req.json();
+  const parsed = await validateBody(req, SaleInsightBody);
+  if ('error' in parsed) return parsed.error;
+  const { sale_id } = parsed.data;
   if (!sale_id) return NextResponse.json({ error: 'sale_id required' }, { status: 400 });
 
   const { data: sale } = await supabase.from('pos_sales')

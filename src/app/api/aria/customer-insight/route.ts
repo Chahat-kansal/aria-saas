@@ -6,13 +6,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — which customer to write about. No in-repo caller, so the id is wide; the handler keeps 'Missing customer_id'.
+const CustomerInsightBody = z.object({
+  customer_id: zId.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CustomerInsightBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const customer_id = String(body.customer_id ?? '')
   if (!customer_id) return NextResponse.json({ error: 'Missing customer_id' }, { status: 400 })
 

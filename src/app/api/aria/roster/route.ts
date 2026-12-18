@@ -12,6 +12,20 @@ import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-conte
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — generate a roster for one week (a YYYY-MM-DD string; defaults to this week). The handler keeps its own messages.
+const RosterGenerateBody = z.object({
+  week_starting: z.string().nullish(),
+}).passthrough()
+
+// M21 — edit a roster: its status, its list of shifts, or its name. The handler keeps its own messages.
+const RosterPatchBody = z.object({
+  status: z.string().nullish(),
+  shifts: z.array(z.unknown()).nullish(),
+  name: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -40,7 +54,9 @@ async function _GET(req: Request) {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({}));
+  const bodyParsed = await validateOptionalBody(req, RosterGenerateBody);
+  if ('error' in bodyParsed) return bodyParsed.error;
+  const body = bodyParsed.data;
   // WEEK-1: default week_starting = this week's Monday in AEST (was server-TZ Monday)
   const weekStarting: string = body.week_starting ?? startOfWeekAEST().toISOString().slice(0, 10);
 
@@ -251,7 +267,9 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, RosterPatchBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const allowed: Record<string, unknown> = {};
   if (body.status !== undefined) {
     allowed.status = body.status;

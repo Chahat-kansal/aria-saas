@@ -8,13 +8,23 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { messageAgent } from '@/lib/aria/agents/message-agent'
 import { automationAgent } from '@/lib/aria/agents/automation-agent'
 import { writeAutomationMemory } from '@/lib/aria/agents/automation-agent'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — approve or dismiss one agent action. The handler keeps its own 'action_id and decision required'.
+const ApproveActionBody = z.object({
+  action_id: z.string().nullish(),
+  decision: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as { action_id: string; decision: 'approve' | 'dismiss' }
+  const parsed = await validateBody(req, ApproveActionBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { action_id, decision } = body
   if (!action_id || !decision) return NextResponse.json({ error: 'action_id and decision required' }, { status: 400 })
 

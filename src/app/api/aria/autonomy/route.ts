@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { resolveAutonomy, isPersistable, MODE_EXPLANATION, PERSISTABLE_MODES } from '@/lib/aria/autonomy'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the autonomy mode to save. The handler keeps its own 'unknown_mode' answer.
+const AutonomyBody = z.object({
+  mode: z.string().nullish(),
+}).passthrough()
 
 /**
  * Read and write the REAL autonomy setting (agent_settings.mode).
@@ -32,7 +39,9 @@ async function _GET(_req: Request, _ctx: unknown, { businessId }: BusinessContex
 }
 
 async function _POST(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { mode?: string }
+  const parsed = await validateOptionalBody(req, AutonomyBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const mode = String(body.mode ?? '')
 
   if (!isPersistable(mode)) {

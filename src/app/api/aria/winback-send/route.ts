@@ -8,13 +8,30 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { requireSection } from '@/lib/billing/enforce'
 import { runCustomerFacingCopy } from '@/lib/aria/grounded'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — schedule a winback campaign to the chosen customers. The message texts are stored
+// exactly as sent; the handler keeps its own 'business_id and customer_ids required'.
+const WinbackSendBody = z.object({
+  business_id: z.string().nullish(),
+  customer_ids: z.array(z.unknown()).nullish(),
+  sms_message: z.string().nullish(),
+  email_subject: z.string().nullish(),
+  email_body: z.string().nullish(),
+  channel: z.string().nullish(),
+  campaign_name: z.string().nullish(),
+  enable_ab_test: zFlag.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, WinbackSendBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const {
     business_id, customer_ids, sms_message, email_subject, email_body,
     channel, campaign_name, enable_ab_test,

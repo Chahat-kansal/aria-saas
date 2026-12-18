@@ -14,6 +14,16 @@ import { getRelevantImage } from '@/lib/images/pixabay'
 // Registry: canonical data sources — do NOT bypass with raw column reads
 // pos_sales.total_amount = revenue (neq voided); pos_sale_items.line_total = item revenue
 import { computeSlowDay } from '@/lib/aria/slow-day'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — which business to draft social posts for, which connected platforms, and how many.
+// Every caller sends platform names as strings and the count as a number. The handler keeps its own messages.
+const SocialSuggestBody = z.object({
+  business_id: z.string().nullish(),
+  platforms: z.array(z.string()).nullish(),
+  count: z.number().nullish(),
+}).passthrough()
 
 function getNextPostTime(timeStr: string, _platform: string, _prefs: any): string {
   const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -73,7 +83,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, platforms, count: req_count } = await req.json();
+  const parsed = await validateBody(req, SocialSuggestBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, platforms, count: req_count } = parsed.data;
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   // Server-side guard: only connected platforms may generate posts (token-spend protection).

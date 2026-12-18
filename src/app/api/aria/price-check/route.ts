@@ -10,6 +10,14 @@ import { resolveCostFor, COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — which business and which product to price-check. The handler keeps its own messages.
+const PriceCheckBody = z.object({
+  business_id: zId.nullish(),
+  product_id: zId.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -25,7 +33,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, product_id } = await req.json();
+  const parsed = await validateBody(req, PriceCheckBody);
+  if ('error' in parsed) return parsed.error;
+  const { business_id, product_id } = parsed.data;
   if (!business_id || !product_id) {
     return NextResponse.json({ error: 'business_id and product_id required' }, { status: 400 });
   }
@@ -51,7 +61,7 @@ async function _POST(req: Request) {
   // price*0.4 back-calculation on most rows, so the old `?? 0` fed the model either a lie or a
   // zero. resolvedCost.cost is null when genuinely unknown, and the tier rides into the prompt so
   // the model can hedge an estimate instead of asserting it.
-  const resolvedCost = await resolveCostFor(supabase, business_id, product_id, null);
+  const resolvedCost = await resolveCostFor(supabase, business_id, product_id as string, null);
   const costPrice = resolvedCost.cost;
   const productName = product.name as string;
   const category = product.category as string ?? 'General';

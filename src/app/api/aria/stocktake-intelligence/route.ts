@@ -9,11 +9,20 @@ import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { guardOutput } from '@/lib/aria/ground-guard'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — optional: which stocktake to analyse. Left out = the most recent committed one.
+const StocktakeIntelligenceBody = z.object({
+  stock_take_id: z.string().nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({}))
+  const bodyParsed = await validateOptionalBody(req, StocktakeIntelligenceBody)
+  if ('error' in bodyParsed) return bodyParsed.error
+  const body = bodyParsed.data
   const stockTakeId: string | null = body.stock_take_id ?? null
 
   // Get stocktake header
