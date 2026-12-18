@@ -10,10 +10,11 @@ import { RosterPriceCardView } from './roster-price-card-view'
 interface DraftLike { id: string; staff_member_id: string; staff_name: string; start_time: string; end_time: string; break_minutes: number; role: string | null; cost_cents: number }
 
 /** Fetches the priced card for the draft on screen; re-prices 700ms after the draft stops changing. */
-export default function RosterPriceCard({ weekStart, shifts, onPriced }: {
+export default function RosterPriceCard<T extends DraftLike>({ weekStart, shifts, onPriced }: {
   weekStart: string
-  shifts: DraftLike[]
-  onPriced?: (card: PriceCard, shifts: DraftLike[]) => void
+  shifts: T[]
+  /** Called with the card and the exact draft it priced (MB1 P5 keeps that draft as its baseline). */
+  onPriced?: (card: PriceCard, shifts: T[]) => void
 }) {
   const [card, setCard] = useState<PriceCard | null>(null)
   const [hidden, setHidden] = useState(false)

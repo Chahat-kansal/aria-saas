@@ -142,3 +142,27 @@ as **unknown**.
 - **mutation:** (1) removed the availability filter → 2 of 6 red; (2) removed the skill-first comparator →
   2 of 6 red; both restored → green.
 - **gates:** scoped tsc 0 · vitest src/lib/staff 25/25 · canon rail pass · eslint clean · build NOT run.
+
+## PHASE 5 — OVERTIME-AVOIDED LEDGER HOOK
+- **files:** `src/lib/staff/roster-price-ledger.ts` (new, pure row builder), `roster-price-ledger.test.ts` (4 tests),
+  `src/app/api/staff/roster/price/ledger/route.ts` (new, owner-only POST), `RosterPriceCard.tsx`
+  (`onPriced` now generic over the draft type and passes the exact draft it priced),
+  `src/app/dashboard/staff/roster/page.tsx` (+20: baseline ref set when the card first prices a week;
+  after a successful Save or Publish of a CHANGED draft, fire-and-forget POST; AI re-draft resets the
+  baseline — it is not an owner edit).
+- **row:** `aria_autopilot_actions`, inserted directly (audit row, status `executed`, `domain people`,
+  `priority routine`, `kind/action_type roster_edit_after_price`, `created_by owner`,
+  `triggered_by mb1_priced_roster`). `action_data.v20 = { before, after }` — cost (null when unknown),
+  known cost, unknown-rate count, overtime hours, hours, shift count, labour %. **Both sides are
+  re-priced on the server** from the shifts sent; client numbers are not trusted. NOT via
+  `createDecision` (would push the owner and emit a false 'proposed' event — its own SCOPE note).
+- **no savings figure:** no delta field, no `amount_cents`, no `estimated_impact`, no `$` in title or
+  description (test-enforced). MB18 owns any "saved" number.
+- **mutation:** (1) swapped before/after in the builder → 1 of 4 red; (2) removed the unchanged-draft
+  early return → 1 of 4 red; restored → green.
+- **live proof (rolled back):** the exact row the builder emits, inserted into production
+  `aria_autopilot_actions` inside a DO block that then raised → insert accepted by every CHECK
+  (`id 9e9b6444…`, status executed, before 33000, after 24000); `count(*) where kind =
+  'roster_edit_after_price'` = 0 afterwards. No triggers exist on the table (checked).
+- **NOT verified:** the page → route → insert path in a browser (no session in this worker).
+- **gates:** scoped tsc 0 · vitest src/lib/staff 29/29 · canon rail pass · eslint clean · build NOT run.

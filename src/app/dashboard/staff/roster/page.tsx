@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
@@ -47,6 +47,22 @@ export default function RosterPage() {
   const [showTemplates, setShowTemplates] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
+  // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
+  // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
+  const priceBaseline = useRef<{ week: string; shifts: ShiftEntry[]; shown_at: string } | null>(null)
+  const onPriced = useCallback((_card: unknown, priced: ShiftEntry[]) => {
+    if (priceBaseline.current && priceBaseline.current.week === weekStart) return
+    priceBaseline.current = { week: weekStart, shifts: priced, shown_at: new Date().toISOString() }
+  }, [weekStart])
+  const recordPriceEdit = (trigger: 'save' | 'publish', after: ShiftEntry[]) => {
+    const base = priceBaseline.current
+    if (!base || base.week !== weekStart) return
+    priceBaseline.current = { week: weekStart, shifts: after, shown_at: new Date().toISOString() }
+    fetch('/api/staff/roster/price/ledger', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ week_start: weekStart, shown_at: base.shown_at, trigger, before_shifts: base.shifts, after_shifts: after }),
+    }).catch(() => { /* audit record only — never blocks the save */ })
+  }
 
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart + 'T12:00:00Z'); d.setDate(d.getDate() + i)
@@ -175,6 +191,7 @@ export default function RosterPage() {
       })
       const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary }
       if (data.shifts) { setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
+      if (res.ok) recordPriceEdit('save', shifts)
       setIsDirty(false)
       showToast('Roster saved as draft')
     } catch { showToast('Save failed — try again') }
@@ -213,6 +230,7 @@ export default function RosterPage() {
         body: JSON.stringify({ week_start: weekStart, shifts }),
       })
       const data = await res.json() as { notified?: number }
+      if (res.ok) recordPriceEdit('publish', shifts)
       showToast(`Published! ${data.notified ?? 0} staff notified.`)
       setIsDirty(false)
     } catch { showToast('Publish failed') }
@@ -231,6 +249,7 @@ export default function RosterPage() {
       const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[] }
       if (data.shifts && data.shifts.length > 0) {
         setShifts(data.shifts)
+        priceBaseline.current = null // a fresh AI draft is not an owner edit of the priced one
         setAiReasoning(data.reasoning ?? null)
         if (data.conflicts?.length) setConflicts(data.conflicts)
         setIsDirty(false)
@@ -319,7 +338,7 @@ export default function RosterPage() {
       {/* MB1 PRICED-ROSTER — advisory cost card before Publish (owner-only; never blocks publishing) */}
       {shifts.length > 0 && (
         <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <RosterPriceCard weekStart={weekStart} shifts={shifts} />
+          <RosterPriceCard weekStart={weekStart} shifts={shifts} onPriced={onPriced} />
         </div>
       )}
 
