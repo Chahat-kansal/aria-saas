@@ -10,7 +10,8 @@ was not run per phase), `vitest` on the touched areas, `eslint` on touched files
 
 | phase | status | commit |
 |---|---|---|
-| P1 staff refund limits | done | (see P1) |
+| P1 staff refund limits | done | 6bb0d34 |
+| P2 coached-by-a-scammer pause | done | (see P2) |
 
 ---
 
@@ -59,3 +60,46 @@ with the reason in a comment; recorded here rather than bypassed.
 
 **NOT done:** per-role `max_refund_amount`; refund-to-original-card enforcement (P2 covers the
 warning); `/api/pos/sales/[id]/refund` + `refund-unlinked` untouched (already stricter).
+
+---
+
+## P2 — "Coached by a scammer" pause
+
+**What it does:** before the till continues, staff must answer *"Is someone on the phone telling you
+to do this? The owner never asks for this."* — two buttons: "Yes, someone asked — stop" / "No — the
+customer is buying them". Shown when:
+- **Terminal sale** — gift-card lines (store or third-party: Apple, Google Play, Steam, prepaid
+  Visa… matched on product name OR category name) total more than the owner's amount.
+- **Gift-card issue page** (`/pos/gift-cards`) — issuing a card above the owner's amount.
+- **Refund** (ReturnModal) — refund method `card` instead of `original_payment`. The till stores no
+  card numbers, so "a different card" is exactly "not the original payment".
+
+**Sale path:** the check is pure and synchronous (`src/lib/pos/scam-pause.ts`) on the cart already in
+the browser; the owner's amount is loaded ONCE at mount (`/api/pos/enterprise-policies`), never at
+pay time. The answer is logged fire-and-forget (`fetch(..., {keepalive:true})`, not awaited) — no
+network wait was added to completing a sale. The gate sits after the existing age gate in
+`processSale()` and returns before `setProcessing(true)`; nothing after it changed.
+
+**Audit path:** new `POST /api/pos/audit-log` (same route that already served the GET) writes
+`pos_audit_log` action `scam_warning_acknowledged` / `scam_warning_cancelled`, reason_code = kind,
+amount, staff (`pos_user_id` only if that pos user belongs to the business), performed_by. Written
+via supabaseAdmin — pos_audit_log has a SELECT-only RLS policy (see P6) — and the insert error is read.
+
+**Owner setting:** `gift_card_scam_warn_amount` in enterprise_policies (+ field on
+/pos/settings/enterprise). **Decision:** unset → default A$100 (a warning, never a block); the brief
+says "owner-set amount", the alternative (off until set) would protect no one on day one. Logged so
+the founder can reverse it — one constant, `DEFAULT_GIFT_CARD_WARN_AMOUNT`.
+
+**Regex trap avoided:** "vanilla" alone would flag every Vanilla Latte — only "vanilla visa/mastercard/
+gift/prepaid" match. Tested against Vanilla Latte, Flat White, Giftwrap ribbon, Card table.
+
+**Mutation checks:** threshold comparison removed → 1 red; acknowledged-amount comparison removed →
+1 red; refund pause always false → 1 red; audit-log error check removed → 1 red. Restored → green.
+
+**Gates:** scoped tsc 0 (incl. terminal page) · vitest pos (56 files / 358 tests) green · eslint 0
+errors (1 pre-existing warning, terminal :1134) · canon: my files clean (2 violations reported are in
+`src/app/login/mfa/page.tsx`, another worker's uncommitted file — not touched).
+
+**Discovered (not fixed — sale path):** the existing age-verification modal calls `processSale()` in
+the same tick as `setAgeVerified(true)`, so the stale closure re-opens the age modal once; staff must
+tap twice. Pre-existing; sale path; left for a human-present fix.

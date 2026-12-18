@@ -61,6 +61,7 @@ import CartLineMenu from '@/components/pos/CartLineMenu';
 import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
+import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface Product {
@@ -373,6 +374,18 @@ export default function TerminalPage() {
   /* ── Age verification ──────────────────────────────────────────── */
   const [ageVerified,    setAgeVerified]    = useState(false);
   const [showAgeModal,   setShowAgeModal]   = useState(false);
+
+  /* ── SCAM-FIX-1 P2 — "coached by a scammer" pause (local check, no network wait) ── */
+  const [showScamPause,      setShowScamPause]      = useState(false);
+  const [giftCardWarnAmount, setGiftCardWarnAmount] = useState<number>(DEFAULT_GIFT_CARD_WARN_AMOUNT);
+  const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
+  useEffect(() => {
+    // Loaded once at mount, never on the sale path. On failure the default amount stands.
+    fetch('/api/pos/enterprise-policies')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); })
+      .catch(e => console.warn('[non-fatal] scam pause policy load', e));
+  }, []);
 
   /* ── Product suggestions (/api/aria/pos-suggestions) ───────────── */
   const [suggestions,        setSuggestions]        = useState<Array<{ id: string; name: string; price: number }>>([]);
@@ -1322,6 +1335,7 @@ export default function TerminalPage() {
     setCashTendered(''); setSplitCash(''); setCustomerSearch('');
     setDiscountMode(null); setDiscountVal('');
     setAgeVerified(false); setSuggestions([]);
+    scamAckRef.current = 0; // SCAM-FIX-1 P2 — the answer belongs to this cart only
     setAppliedDiscounts([]); setManualDiscountAmt(0);
     setPendingRedemption(null);
     try { sessionStorage.removeItem(CART_SESSION_KEY); } catch (e) { console.warn('[non-fatal]', e) }
@@ -1738,6 +1752,12 @@ export default function TerminalPage() {
     const hasAgeRestricted = cart.some(i => i.product.is_age_restricted);
     if (hasAgeRestricted && !ageVerified) {
       setShowAgeModal(true);
+      return;
+    }
+    // SCAM-FIX-1 P2 — gift cards over the owner's amount: pause and ask before continuing. Pure,
+    // synchronous, on data already in the browser — nothing is awaited here.
+    if (shouldPauseGiftCardSale(cart.map(i => ({ name: i.product.name, categoryName: i.product.pos_categories?.name ?? null, lineTotal: i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100) })), giftCardWarnAmount, scamAckRef.current)) {
+      setShowScamPause(true);
       return;
     }
     setProcessing(true);
@@ -4523,6 +4543,44 @@ export default function TerminalPage() {
           </div>
         </div>
       )}
+
+      {/* SCAM-FIX-1 P2 — "coached by a scammer" pause */}
+      {showScamPause && (() => {
+        const gcTotal = giftCardTotal(cart.map(i => ({ name: i.product.name, categoryName: i.product.pos_categories?.name ?? null, lineTotal: i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100) })));
+        return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(8,6,16,0.92)' }} role="alertdialog" aria-labelledby="scam-pause-title">
+          <div className="rounded-2xl w-full max-w-sm overflow-hidden" style={{ background: 'var(--bg-ghost)', border: '1px solid var(--border-default)', boxShadow: '0 24px 48px rgba(0,0,0,0.6)' }}>
+            <div className="px-6 py-5" style={{ background: 'var(--destructive-bg)', borderBottom: '1px solid rgba(255,22,0,0.10)' }}>
+              <div className="flex items-center gap-3">
+                <span className="text-3xl">📞</span>
+                <div>
+                  <h2 id="scam-pause-title" className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>Stop — scam check</h2>
+                  <p className="text-xs text-red-600 mt-0.5">A${gcTotal.toFixed(2)} of gift cards in this sale</p>
+                </div>
+              </div>
+            </div>
+            <div className="px-6 py-5">
+              <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{SCAM_PAUSE_QUESTION}</p>
+              <p className="text-xs mt-2" style={{ color: 'var(--text-secondary)' }}>
+                Scammers phone shops pretending to be the owner, head office, the bank or the ATO and ask staff to buy gift cards. If anyone asked you to do this by phone or message, cancel and call the owner on their usual number.
+              </p>
+            </div>
+            <div className="px-6 pb-5 flex gap-2">
+              <button
+                onClick={() => { setShowScamPause(false); logScamPause({ kind: 'gift_card_sale', decision: 'cancelled', amount: gcTotal, pos_user_id: posUserId }); }}
+                className="flex-1 py-2.5 rounded-xl text-white text-sm font-semibold" style={{ background: 'var(--violet)' }}>
+                Yes, someone asked — stop
+              </button>
+              <button
+                onClick={() => { scamAckRef.current = gcTotal; setShowScamPause(false); logScamPause({ kind: 'gift_card_sale', decision: 'continued', amount: gcTotal, pos_user_id: posUserId }); processSale(); }}
+                className="flex-1 py-2.5 rounded-xl text-sm" style={{ border: '1px solid var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-input)' }}>
+                No — the customer is buying them
+              </button>
+            </div>
+          </div>
+        </div>
+        );
+      })()}
 
       {/* Age verification modal */}
       {showAgeModal && (

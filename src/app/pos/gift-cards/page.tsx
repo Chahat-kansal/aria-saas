@@ -1,6 +1,7 @@
 'use client';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useState, useEffect } from 'react';
+import { readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
 const iStyle: React.CSSProperties = { background: 'var(--bg-base)', border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 12px', fontSize: 13, color: C.text, outline: 'none', width: '100%', fontFamily: 'inherit' };
@@ -63,8 +64,20 @@ export default function GiftCardsPage() {
 
   useEffect(() => { load(); }, []);
 
+  // SCAM-FIX-1 P2 — issuing a gift card above the owner's amount pauses for the scam question first.
+  const [giftCardWarnAmount, setGiftCardWarnAmount] = useState<number>(DEFAULT_GIFT_CARD_WARN_AMOUNT);
+  const [scamPause, setScamPause] = useState(false);
+  const [scamAckFor, setScamAckFor] = useState<number | null>(null);
+  useEffect(() => {
+    fetch('/api/pos/enterprise-policies').then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); })
+      .catch(e => console.warn('[non-fatal] scam pause policy load', e));
+  }, []);
+
   async function issueCard() {
     if (!amount || parseFloat(amount) <= 0) return;
+    const amt = parseFloat(amount);
+    if (amt > giftCardWarnAmount + 0.005 && scamAckFor !== amt) { setScamPause(true); return; }
     setIssuing(true);
     setIssueError(null);
     try {
@@ -285,6 +298,19 @@ export default function GiftCardsPage() {
               </div>
               {issueError && (
                 <p style={{ marginTop: 12, fontSize: 12, color: C.red, background: 'rgba(239,68,68,0.08)', borderRadius: 8, padding: '8px 12px' }}>{issueError}</p>
+              )}
+              {scamPause && (
+                <div role="alertdialog" style={{ marginTop: 12, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 10, padding: '12px 14px' }}>
+                  <p style={{ fontSize: 13, fontWeight: 800, color: C.red, margin: '0 0 6px' }}>📞 Stop — scam check</p>
+                  <p style={{ fontSize: 13, fontWeight: 700, color: C.text, margin: '0 0 6px' }}>{SCAM_PAUSE_QUESTION}</p>
+                  <p style={{ fontSize: 12, color: C.muted, margin: '0 0 10px', lineHeight: 1.5 }}>Scammers phone shops pretending to be the owner, head office, the bank or the ATO and ask staff for gift cards. If anyone asked you to do this, stop and call the owner on their usual number.</p>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button onClick={() => { setScamPause(false); logScamPause({ kind: 'gift_card_sale', decision: 'cancelled', amount: parseFloat(amount) || 0 }); setIssueError('Stopped. Check with the owner before issuing this gift card.'); }}
+                      style={{ flex: 1, padding: '9px', borderRadius: 9, border: 'none', background: C.red, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Yes, someone asked — stop</button>
+                    <button onClick={() => { const a = parseFloat(amount) || 0; setScamAckFor(a); setScamPause(false); logScamPause({ kind: 'gift_card_sale', decision: 'continued', amount: a }); }}
+                      style={{ flex: 1, padding: '9px', borderRadius: 9, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>No — the customer is buying it</button>
+                  </div>
+                </div>
               )}
               <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
                 <button onClick={() => { setShowIssue(false); setIssueError(null); }}

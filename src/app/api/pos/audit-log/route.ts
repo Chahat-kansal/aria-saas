@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const url = new URL(req.url)
@@ -20,4 +21,46 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   return NextResponse.json({ entries: entries ?? [] })
 }
 
+// SCAM-FIX-1 P2 — the till's "coached by a scammer" pause logs the staff member's answer here, into
+// pos_audit_log (the existing till audit table). Called fire-and-forget by the till; it never sits on
+// the sale path. Written with supabaseAdmin because pos_audit_log has a SELECT-only RLS policy for
+// owners (verified live 19 Dec 2026) — a session-client insert is rejected, which is why the table
+// held 0 rows (see P6). Business membership is verified by withBusinessContext first.
+const SCAM_KINDS = new Set(['gift_card_sale', 'refund_to_other_card'])
+const SCAM_DECISIONS = new Set(['continued', 'cancelled'])
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const kind = String(body.kind ?? '')
+  const decision = String(body.decision ?? '')
+  if (!SCAM_KINDS.has(kind) || !SCAM_DECISIONS.has(decision)) {
+    return NextResponse.json({ error: 'kind and decision required' }, { status: 400 })
+  }
+  const amount = Number(body.amount)
+  // Staff attribution only if the pos user really belongs to this business — never trust the id.
+  let posUserId: string | null = null
+  if (typeof body.pos_user_id === 'string' && UUID_RE.test(body.pos_user_id)) {
+    const { data: pu, error: puErr } = await supabase.from('pos_users').select('id').eq('id', body.pos_user_id).eq('business_id', bid).maybeSingle()
+    if (puErr) console.error('[pos/audit-log] pos user lookup failed:', puErr.message)
+    posUserId = (pu as { id?: string } | null)?.id ?? null
+  }
+  const { error } = await supabaseAdmin.from('pos_audit_log').insert({
+    business_id: bid,
+    action: decision === 'continued' ? 'scam_warning_acknowledged' : 'scam_warning_cancelled',
+    reason_code: kind,
+    reason_note: 'Staff were asked: is someone on the phone telling you to do this?',
+    amount: Number.isFinite(amount) ? amount : null,
+    pos_user_id: posUserId,
+    performed_by: userId,
+    metadata: { source: 'till_scam_pause', kind, decision, sale_ref: typeof body.sale_ref === 'string' ? body.sale_ref.slice(0, 64) : null },
+  })
+  if (error) {
+    console.error('[pos/audit-log] scam pause log failed:', error.message)
+    return NextResponse.json({ error: 'Could not log' }, { status: 500 })
+  }
+  return NextResponse.json({ ok: true }, { status: 201 })
+}
+
 export const GET = withBusinessContext('pos/audit-log', _GET)
+export const POST = withBusinessContext('pos/audit-log', _POST)

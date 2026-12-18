@@ -14,6 +14,8 @@ const ENTERPRISE_POLICY_KEYS = [
   'require_customer_for_sale',
   // SCAM-FIX-1 P1 — per-shift refund limit (max_refund_no_approval above is the per-refund one).
   'max_refund_per_shift_no_approval',
+  // SCAM-FIX-1 P2 — gift-card sales above this show the till's scam pause (default A$100 when unset).
+  'gift_card_scam_warn_amount',
 ] as const
 const EnterprisePoliciesBody = z.object({
   max_discount_pct: zNumeric.nullish(),
@@ -22,6 +24,7 @@ const EnterprisePoliciesBody = z.object({
   min_sale_amount: zNumeric.nullish(),
   require_customer_for_sale: zFlag.nullish(),
   max_refund_per_shift_no_approval: zNumeric.nullish(),
+  gift_card_scam_warn_amount: zNumeric.nullish(),
 }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {

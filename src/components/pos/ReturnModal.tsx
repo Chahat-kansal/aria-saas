@@ -1,6 +1,7 @@
 'use client'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
+import { shouldPauseRefund, logScamPause, SCAM_PAUSE_QUESTION } from '@/lib/pos/scam-pause'
 
 const REASON_LABELS: Record<string, string> = {
   changed_mind: 'Changed mind',
@@ -70,12 +71,16 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
   // SCAM-FIX-1 P1 — the server says this refund is over the owner's limit: show its plain-language
   // reason and ask for a manager/owner PIN (existing ManagerPinModal → /api/pos/manager-verify).
   const [limitMessage, setLimitMessage] = useState<string | null>(null)
+  // SCAM-FIX-1 P2 — refund to a card that isn't the original payment: pause and ask first (local).
+  const [scamPauseOpen, setScamPauseOpen] = useState(false)
+  const scamAckRef = useRef(false)
 
   const selectedLines = returnable.filter(i => lines[i.id]?.selected)
   const totalRefund = selectedLines.reduce((s, i) => s + (Number(i.unit_price) || 0) * (lines[i.id]?.qty || 0), 0)
 
   async function submit(managerToken?: string) {
     if (selectedLines.length === 0) { setError('Select at least one item to return'); return }
+    if (shouldPauseRefund(refundMethod) && !scamAckRef.current) { setScamPauseOpen(true); return }
     setSaving(true); setError('')
     try {
       const res = await fetch('/api/pos/returns', {
@@ -201,6 +206,26 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
         )}
 
         {error && <p style={{ color:'#ef4444', fontSize:12, marginBottom:12 }}>{error}</p>}
+
+        {scamPauseOpen && (
+          <div role="alertdialog" aria-labelledby="refund-scam-title" style={{ background:'rgba(239,68,68,0.08)', border:'1px solid rgba(239,68,68,0.35)', borderRadius:12, padding:'14px 16px', marginBottom:14 }}>
+            <p id="refund-scam-title" style={{ fontSize:13, fontWeight:800, color:'#fca5a5', margin:'0 0 6px' }}>📞 Stop — scam check</p>
+            <p style={{ fontSize:13, fontWeight:700, color:'#fff', margin:'0 0 6px' }}>{SCAM_PAUSE_QUESTION}</p>
+            <p style={{ fontSize:12, color:'rgba(255,255,255,0.6)', margin:'0 0 12px', lineHeight:1.5 }}>
+              This refund of A${totalRefund.toFixed(2)} is going to a card, not the way the customer paid. Scammers phone shops pretending to be the owner or head office and ask for refunds to &quot;a different card&quot;. If anyone asked you to do this, stop and call the owner on their usual number.
+            </p>
+            <div style={{ display:'flex', gap:8 }}>
+              <button onClick={() => { setScamPauseOpen(false); logScamPause({ kind: 'refund_to_other_card', decision: 'cancelled', amount: totalRefund }); setError('Refund stopped. Check with the owner before refunding to a different card.') }}
+                style={{ flex:1, padding:'10px 0', borderRadius:10, border:'none', background:'#ef4444', color:'#fff', fontSize:13, fontWeight:800, cursor:'pointer', fontFamily:'inherit' }}>
+                Yes, someone asked — stop
+              </button>
+              <button onClick={() => { scamAckRef.current = true; setScamPauseOpen(false); logScamPause({ kind: 'refund_to_other_card', decision: 'continued', amount: totalRefund }); submit() }}
+                style={{ flex:1, padding:'10px 0', borderRadius:10, border:'1px solid rgba(255,255,255,0.15)', background:'transparent', color:'rgba(255,255,255,0.7)', fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>
+                No — the customer is here
+              </button>
+            </div>
+          </div>
+        )}
 
         {limitMessage && (
           <ManagerPinModal
