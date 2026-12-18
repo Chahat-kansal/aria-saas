@@ -12,6 +12,7 @@ import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
+import { readOutcomeFields } from '@/lib/aria/autopilot-outcome'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -163,8 +164,14 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  const { status } = await req.json().catch(() => ({ status: "approved" }));
+  const patchBody = await req.json().catch(() => ({ status: "approved" }));
+  const { status } = patchBody;
   const update: Record<string, unknown> = { status };
+  // LIVE-REPAIR-2 — the "Save outcome" form sends outcome_note / outcome_revenue_cents. They were
+  // never read here, so nothing was saved. Absent fields are left untouched; see the helper.
+  const outcome = readOutcomeFields(patchBody);
+  if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: 400 });
+  Object.assign(update, outcome.fields);
   if (status === "approved") update.approved_at = new Date().toISOString();
   if (status === "executed") update.executed_at = new Date().toISOString();
 

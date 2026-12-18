@@ -81,7 +81,7 @@ export default function AutopilotPage() {
   async function saveOutcome(id: string) {
     setSavingOutcome(true)
     try {
-      await fetch('/api/aria/autopilot?id=' + id, {
+      const res = await fetch('/api/aria/autopilot?id=' + id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -89,6 +89,9 @@ export default function AutopilotPage() {
           outcome_revenue_cents: outcomeRevenue ? Math.round(parseFloat(outcomeRevenue) * 100) : null,
         }),
       })
+      // LIVE-REPAIR-2 (RULE 7) — the list below used to be updated whatever the server said, so a
+      // save that failed looked saved until the next reload. The form now stays open on a failure.
+      if (!res.ok) throw new Error('Outcome was not saved (' + res.status + ')')
       setHistory(prev => prev.map(a => a.id === id
         ? { ...a, outcome_note: outcomeNote || null, outcome_revenue_cents: outcomeRevenue ? Math.round(parseFloat(outcomeRevenue) * 100) : null }
         : a))
