@@ -34,6 +34,9 @@ export type AgentKey =
   // SUBSTRATE move 5 — the nightly pass^k reliability run (src/lib/aria/evals/reliability*.ts).
   // Its own key so eval spend is never mistaken for owner chat. No CHECK on agent_key (see above).
   | 'reliability_eval'
+  // SCAM-QW1 — the "pause before you pay" checker's one cheap-model pass (owner-submitted content
+  // only; never stored). Own key so its spend is attributable. No CHECK on agent_key (see above).
+  | 'scam_check'
 
 export type AgentRole = 'agent' | 'judge' | 'data' | 'narrative' | 'classify' | 'chat' | 'export' | 'analysis' | 'other' | 'document' | 'forecast'
 

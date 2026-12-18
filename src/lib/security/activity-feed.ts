@@ -116,6 +116,13 @@ export function describeAudit(row: AuditRow, ownerId: string, team: Map<string, 
       what = 'Aria raised an export alert'
       flagged = true
       break
+    case 'security.scam_check': {
+      // SCAM-QW1 — metadata only; the checked content was never stored.
+      const v = str(m.verdict)
+      what = 'Ran a "Pause before you pay" check'
+        + (v === 'likely_scam' ? ' — looked like a scam' : v === 'suspicious' ? ' — had warning signs' : v === 'no_red_flags_found' ? ' — no common scam signs' : '')
+      break
+    }
     case 'business.switched': what = 'Switched the active business'; break
     case 'auth.login': what = 'Signed in'; break
     case 'auth.logout': what = 'Signed out'; break

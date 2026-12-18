@@ -127,6 +127,16 @@
       "usdPerBusinessPerDayMid": 0.56,
       "usdPerBusinessPerDayHigh": 1.5,
       "basis": "Mid = 40 runs x ~1.4c, the measured ask_aria_haiku per-call shape (1,599 in / 166 out / 7,948 cache-write / 11,492 cache-read) at Haiku 4.5 rates read 19 Dec 2026 from https://platform.claude.com/docs/en/about-claude/pricing ($1/$5 per MTok, $1.25 cache write, $0.10 cache read). High = the hard ceiling in src/lib/aria/evals/reliability.ts NIGHTLY_OPTS (150c/night, enforced by worst-case reservation). It runs for ONE business (Sip) regardless of venue count, so it is a fixed platform cost: per-business/day is exact at 1 venue and overstated by a factor of N at N venues. Not yet measured - replace with aria_ai_calls where agent_key='reliability_eval' after a week of runs."
+    },
+    {
+      "key": "scam_check_pause_before_pay",
+      "label": "SCAM-QW1 - 'Pause before you pay' checker: one Haiku pass per owner-submitted check, only when the deterministic rules have not already said likely_scam (agent_key scam_check)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0013,
+      "usdPerBusinessPerDayHigh": 0.13,
+      "basis": "Owner-triggered only. Per call ~450 system + ~500 content input tokens, <=400 output (mid ~120) at Haiku 4.5 $1/$5 per MTok (the rate recorded for reliability_eval, read 19 Dec 2026) = ~0.0016 USD mid, 0.0029 max. Mid assumes ~0.8 checks/business/day reach the model after the rules short-circuit; High = the route rate limit 30/hour for ~1.5 hours at max per-call cost. Replace with aria_ai_calls where agent_key='scam_check' once used."
     }
   ],
   "nonAiCosts": [
