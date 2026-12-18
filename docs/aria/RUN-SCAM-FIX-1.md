@@ -11,7 +11,8 @@ was not run per phase), `vitest` on the touched areas, `eslint` on touched files
 | phase | status | commit |
 |---|---|---|
 | P1 staff refund limits | done | 6bb0d34 |
-| P2 coached-by-a-scammer pause | done | (see P2) |
+| P2 coached-by-a-scammer pause | done | 657ac72 |
+| P3 honest bank figure | done | (see P3) |
 
 ---
 
@@ -103,3 +104,49 @@ errors (1 pre-existing warning, terminal :1134) · canon: my files clean (2 viol
 **Discovered (not fixed — sale path):** the existing age-verification modal calls `processSale()` in
 the same tick as `setAgeVerified(true)`, so the stale closure re-opens the age modal once; staff must
 tap twice. Pre-existing; sale path; left for a human-present fix.
+
+---
+
+## P3 — Fix the fabricated bank figure
+
+**Live preflight (read-only, Supabase MCP, 19 Dec 2026):** `daily_reconciliations.bank_deposits_total`
+is `numeric NULL default 0` → nullable, no DDL needed, nothing parked. 815 rows, ALL
+`status='pending'`, `bank_data_source='not_available'`, 0 with a non-zero bank figure.
+`daily_reconciliations_status_check` = `pending | reconciled | flagged | reviewed`.
+
+**Fix:** the agent now writes REAL bank credits dated that day (`bank_transactions`, credit
+direction) when an active Basiq connection's feed covers the day, else **NULL**. It used to write
+`pos_card_total` ("approximation") when a connection existed and 0 when not.
+The bank read is ONE helper, `src/lib/pos/bank-credits.ts` (`readBankCredits`), extracted from
+SCAM-2's money check; `daily-money-check-run.ts` now calls it too (identical logic, so the two cannot
+drift). A read error is logged and recorded as unknown (NULL), never 0.
+
+**Variance:** stays the cash-drawer variance. Same-day bank credits vs same-day POS is not a valid
+comparison (card settlement lands D+1..D+3); the honest bank-vs-till comparison is SCAM-2's money
+check over the settlement window. Previously the variance was computed against the fabricated figure.
+
+**Discovered and fixed in the same function (silent failure, RULE 7):** the agent wrote status
+`'balanced'` / `'variance'`, which the CHECK rejects, and never read the upsert error — so **every day
+that had a closed cash session failed to save** (explains why all 815 rows are 'pending'; it also
+means SCAM-2's money check had no tender split for those days). Now writes `'reconciled'` /
+`'flagged'` and logs the upsert error. With no cash session the day stays `'pending'` (a bank figure
+alone reconciles nothing). Readers updated to accept both spellings: `dashboard/agents` (dots, badge,
+"Days Reconciled"), `dashboard/finance` (reconColor), `api/agents/reconciliation/daily`
+(unresolved_count), the agent's quarterly handover count.
+
+**Readers show "unknown":** `dashboard/agents` reconciliation detail → "Bank total: unknown — no bank
+feed for this day" when NULL. `finance/overview` does not select the column. The variance-explanation
+LLM prompt now says "Bank credits that day: unknown (no bank feed covering this day)" instead of
+"$0.00"/card total. RULE 11: same call, same model, same frequency, ~+12 input tokens; that call is not
+itemised in `scripts/ai-cost-model.json` (pre-existing gap); model total unchanged at $1.20/biz/day.
+`decision_data` gains `bank_total_known`.
+
+**No backfill** (standing table): the 815 historical rows keep their 0s; they are all
+`not_available`, so a reader can already tell they carry no bank data.
+
+**Mutation checks** (`reconciliation-bank-figure.test.ts`, drives the real agent method over a fake
+admin client): bank = pos_card_total → 1 red; default bank 0 → 2 red; write 'balanced' → 1 red.
+
+**Gates:** scoped tsc 0 · vitest agents+pos (28 files / 314 tests) green · eslint 0 errors · canon pass.
+(One transient tsc error — `@types/ws` missing from node_modules mid-run, another worker's npm
+install — cleared on re-run with no change from me.)

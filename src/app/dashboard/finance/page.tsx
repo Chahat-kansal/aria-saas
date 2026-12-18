@@ -14,7 +14,8 @@ interface Anomaly { expense_category: string; expense_description: string; amoun
 interface Overview { empty: boolean; pnl?: Pnl; cash_forecast?: Forecast | null; reconciliations?: Recon[]; anomalies?: Anomaly[] }
 
 const riskColor = (r: string) => r === 'high' ? RED : r === 'medium' ? AMBER : G
-const reconColor = (s: string) => s === 'variance' ? RED : s === 'balanced' ? G : 'rgba(255,255,255,0.4)'
+// SCAM-FIX-1 P3 — 'flagged'/'reconciled' are the CHECK-valid spellings the agent now writes.
+const reconColor = (s: string) => (s === 'variance' || s === 'flagged') ? RED : (s === 'balanced' || s === 'reconciled') ? G : 'rgba(255,255,255,0.4)'
 
 export default function FinancePage() {
   const today = new Date().toISOString().slice(0, 10)

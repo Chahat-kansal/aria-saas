@@ -307,7 +307,7 @@ export default function AgentsPage() {
   const [runningAcq, setRunningAcq] = useState(false)
 
   // Reconciliation state
-  const [reconDays, setReconDays] = useState<Array<{ id: string; recon_date: string; pos_sales_total: number; bank_deposits_total: number; variance_amount: number; status: string; bank_data_source: string; explanation: string | null }>>([])
+  const [reconDays, setReconDays] = useState<Array<{ id: string; recon_date: string; pos_sales_total: number; bank_deposits_total: number | null; variance_amount: number; status: string; bank_data_source: string; explanation: string | null }>>([])
   const [reconAnomalies, setReconAnomalies] = useState<Array<{ id: string; expense_category: string | null; expense_description: string | null; amount: number; deviation_pct: number | null; possible_causes: string[] | null; status: string }>>([])
   const [reconPL, setReconPL] = useState<Array<{ id: string; period_month: number; period_year: number; net_revenue: number; gross_margin_pct: number; ebitda: number; summary_narrative: string | null; revenue_vs_last_month_pct: number }>>([])
   const [reconTotalVariance7d, setReconTotalVariance7d] = useState(0)
@@ -1872,7 +1872,7 @@ export default function AgentsPage() {
                 {[
                   { label: '7-Day Variance', value: '$' + reconTotalVariance7d.toFixed(0), color: reconTotalVariance7d > 100 ? '#EF4444' : '#7FB897' },
                   { label: 'Open Anomalies', value: String(reconAnomalies.length), color: reconAnomalies.length > 0 ? '#F59E0B' : '#7FB897' },
-                  { label: 'Days Reconciled', value: String(reconDays.filter(d => d.status === 'balanced').length), color: '#7FB897' },
+                  { label: 'Days Reconciled', value: String(reconDays.filter(d => d.status === 'balanced' || d.status === 'reconciled').length), color: '#7FB897' },
                 ].map(s => (
                   <div key={s.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '10px 14px', textAlign: 'center' }}>
                     <div style={{ color: s.color, fontSize: 22, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{s.value}</div>
@@ -1892,17 +1892,18 @@ export default function AgentsPage() {
                           onClick={() => setReconExpandedDay(reconExpandedDay === day.id ? null : day.id)}
                           style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8, cursor: 'pointer' }}
                         >
-                          <span style={{ fontSize: 10, color: day.status === 'balanced' ? '#7FB897' : day.status === 'variance' ? '#EF4444' : '#F59E0B' }}>●</span>
+                          {/* SCAM-FIX-1 P3 — 'reconciled'/'flagged' are the CHECK-valid spellings of balanced/variance */}
+                          <span style={{ fontSize: 10, color: (day.status === 'balanced' || day.status === 'reconciled') ? '#7FB897' : (day.status === 'variance' || day.status === 'flagged') ? '#EF4444' : '#F59E0B' }}>●</span>
                           <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, flex: 1 }}>{day.recon_date}</span>
                           <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>POS ${Number(day.pos_sales_total).toFixed(0)}</span>
                           {Math.abs(Number(day.variance_amount)) > 0.01 && (
                             <span style={{ color: '#EF4444', fontSize: 11, fontWeight: 600 }}>Δ${Math.abs(Number(day.variance_amount)).toFixed(0)}</span>
                           )}
-                          <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: day.status === 'balanced' ? 'rgba(127,184,151,0.15)' : day.status === 'variance' ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)', color: day.status === 'balanced' ? '#7FB897' : day.status === 'variance' ? '#EF4444' : '#F59E0B' }}>{day.status}</span>
+                          <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: (day.status === 'balanced' || day.status === 'reconciled') ? 'rgba(127,184,151,0.15)' : (day.status === 'variance' || day.status === 'flagged') ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)', color: (day.status === 'balanced' || day.status === 'reconciled') ? '#7FB897' : (day.status === 'variance' || day.status === 'flagged') ? '#EF4444' : '#F59E0B' }}>{day.status}</span>
                         </div>
                         {reconExpandedDay === day.id && (
                           <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.02)', borderRadius: '0 0 8px 8px', marginTop: 2 }}>
-                            <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 4px' }}>Bank source: {day.bank_data_source} · Bank total: ${Number(day.bank_deposits_total).toFixed(2)}</p>
+                            <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 4px' }}>Bank source: {day.bank_data_source} · Bank total: {day.bank_deposits_total == null ? 'unknown — no bank feed for this day' : `$${Number(day.bank_deposits_total).toFixed(2)}`}</p>
                             {day.explanation && <p style={{ color: '#7FB897', fontSize: 12, margin: 0 }}>Note: {day.explanation}</p>}
                           </div>
                         )}

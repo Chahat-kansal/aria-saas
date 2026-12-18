@@ -7,15 +7,17 @@ import {
   BANK_SETTLE_DAYS, buildMoneyCheckCard, MONEY_CHECK_KIND, runMoneyCheck,
   type MoneyCheckResult, type SourceState, type TillFigures,
 } from './daily-money-check'
+import { readBankCredits } from './bank-credits'
 
 // SCAM-2 — the runner. READ ONLY except ONE pending aria_autopilot_actions row via createDecision
 // when two connected sources disagree. Rides the existing daily reconciliation cron (dispatch h20),
 // AFTER the ReconciliationAgent has written yesterday's daily_reconciliations row (whose tender split
 // is reused here rather than recomputed). No LLM call (RULE 11).
 //
-// ⚠ daily_reconciliations.bank_deposits_total is NOT read: the agent sets it to the POS card total
-// when a Basiq connection exists ("approximation") and to 0 when none does — neither is a bank
-// figure. The bank side here reads bank_transactions directly.
+// ⚠ daily_reconciliations.bank_deposits_total is NOT read here. Until SCAM-FIX-1 P3 the agent wrote
+// the POS card total ("approximation") or 0 into it — neither a bank figure. It now writes real
+// same-day credits or NULL, but this check needs the D+1..D+3 settlement window, so it reads
+// bank_transactions directly through bank-credits.ts.
 
 export interface MoneyCheckRun {
   day: string
@@ -72,34 +74,13 @@ export async function runDailyMoneyCheck(sb: SupabaseClient, businessId: string,
     : { state: 'known', value: bankCard, receipt: { source: 'daily_reconciliations · pos_card_total', window: dayWindow(bankDay), computedAt: bankRecon?.created_at ?? computedAt, kind: 'money' } }
 
   // ── Bank ─────────────────────────────────────────────────────────────────────────────────────
-  let bank: SourceState<number>
-  const { data: conns, error: cErr } = await sb.from('basiq_connections').select('id')
-    .eq('business_id', businessId).eq('status', 'active').limit(1)
-  if (cErr) throw new Error('[money-check] bank connection read failed: ' + cErr.message)
+  // SCAM-FIX-1 P3 — the bank read now lives in bank-credits.ts (shared with the reconciliation agent).
   const from = addDaysYmd(bankDay, 1)
   const to = addDaysYmd(bankDay, BANK_SETTLE_DAYS)
-  if (!conns || conns.length === 0) {
-    bank = { state: 'unknown', reason: 'not connected (no bank feed).' }
-  } else {
-    const { data: latest, error: lErr } = await sb.from('bank_transactions').select('transaction_date')
-      .eq('business_id', businessId).order('transaction_date', { ascending: false }).limit(1)
-    if (lErr) throw new Error('[money-check] bank freshness read failed: ' + lErr.message)
-    const newest = (latest ?? [])[0]?.transaction_date as string | undefined
-    if (!newest || newest < to) {
-      bank = { state: 'unknown', reason: `the bank feed has nothing after ${newest ?? 'no date'}, so ${from}–${to} cannot be checked yet.` }
-    } else {
-      const { data: tx, error: tErr } = await sb.from('bank_transactions').select('amount, direction')
-        .eq('business_id', businessId).gte('transaction_date', from).lte('transaction_date', to).limit(10000)
-      if (tErr) throw new Error('[money-check] bank read failed: ' + tErr.message)
-      let credits = 0
-      for (const t of tx ?? []) {
-        const amt = Number(t.amount) || 0
-        const dir = t.direction as string | null
-        if (dir === 'credit' || (dir == null && amt > 0)) credits += Math.abs(amt)
-      }
-      bank = { state: 'known', value: Math.round(credits * 100) / 100, receipt: { source: 'bank_transactions · credits', window: `${from} – ${to}`, computedAt, kind: 'money' } }
-    }
-  }
+  const credits = await readBankCredits(sb, businessId, from, to)
+  const bank: SourceState<number> = credits.state === 'unknown'
+    ? { state: 'unknown', reason: credits.reason }
+    : { state: 'known', value: credits.value, receipt: { source: 'bank_transactions · credits', window: `${from} – ${to}`, computedAt, kind: 'money' } }
 
   // ── Xero ─────────────────────────────────────────────────────────────────────────────────────
   let xero: SourceState<number>

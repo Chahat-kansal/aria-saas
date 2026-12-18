@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { BaseAgent } from './base-agent'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { readBankCredits } from '@/lib/pos/bank-credits'
 
 // IQR outlier fence: flag values above Q3 + 1.5×IQR or z-score > 2.5
 function iqrFence(values: number[]): { lo: number; hi: number; mean: number; stdDev: number } {
@@ -151,53 +152,47 @@ export class ReconciliationAgent extends BaseAgent {
     const drawerVarianceDollars = (cashSessions ?? []).reduce((s, c) => s + Number(c.variance_cents ?? 0) / 100, 0)
     const hadCashSession = (cashSessions ?? []).length > 0
 
-    // Bank data — only if Basiq is connected
-    let bank_deposits_total = 0
+    // SCAM-FIX-1 P3 — bank_deposits_total is now REAL bank credits dated this day (bank_transactions,
+    // via the shared readBankCredits) when a bank feed covers it, else NULL = unknown. It used to be
+    // set to pos_card_total when a Basiq connection existed ("approximation") and 0 when not — a
+    // fabricated bank figure either way, and the variance below was computed against it, so a till
+    // short could never show up as a bank short.
+    //
+    // The variance stays the cash-drawer variance (POS-side). Same-day bank credits vs same-day POS is
+    // not a valid comparison — card settlement lands D+1..D+3 — and the honest bank-vs-till check is
+    // SCAM-2's daily money check, which reads the settlement window.
+    let bank_deposits_total: number | null = null
     let bank_data_source: 'basiq' | 'manual' | 'not_available' = 'not_available'
-
-    if (process.env.BASIQ_API_KEY) {
-      try {
-        const { data: bizData } = await supabaseAdmin.from('businesses').select('id').eq('id', business_id).maybeSingle()
-        if (bizData) {
-          // Check if basiq connection exists
-          const { data: basiqConn } = await supabaseAdmin
-            .from('basiq_connections')
-            .select('user_id')
-            .eq('business_id', business_id)
-            .eq('status', 'active')
-            .maybeSingle()
-            .then(r => r, () => ({ data: null }))
-
-          if (basiqConn) {
-            bank_data_source = 'basiq'
-            // Basiq transactions would be fetched here — set to card total as approximation
-            bank_deposits_total = pos_card_total
-          }
-        }
-      } catch { bank_data_source = 'not_available' }
+    try {
+      const credits = await readBankCredits(supabaseAdmin, business_id, dateStr, dateStr)
+      if (credits.state === 'known') { bank_deposits_total = credits.value; bank_data_source = 'basiq' }
+    } catch (e) {
+      console.error('[reconciliation] bank credits read failed — recorded as unknown:', (e as Error).message)
     }
 
-    // Variance: prefer the bank-feed delta when available; otherwise use the cash-drawer variance
-    // (POS-side reconciliation) so the row is meaningful without a bank feed.
-    const variance_amount = bank_data_source !== 'not_available'
-      ? pos_sales_total - bank_deposits_total
-      : drawerVarianceDollars
+    const variance_amount = drawerVarianceDollars
     const variance_pct = pos_sales_total > 0 ? Math.abs(variance_amount) / pos_sales_total * 100 : 0
 
-    let status: 'balanced' | 'variance' | 'pending' | 'explained' = 'pending'
-    if (bank_data_source === 'not_available' && !hadCashSession) status = 'pending'
-    else if (Math.abs(variance_amount) < 5) status = 'balanced'
-    else status = 'variance'
+    // SCAM-FIX-1 P3 — status values now match daily_reconciliations_status_check
+    // (pending | reconciled | flagged | reviewed, read live 19 Dec 2026). The agent used to write
+    // 'balanced' / 'variance', which the CHECK rejects — and the upsert error was never read — so
+    // every day WITH a closed cash session silently failed to save: all 815 live rows are 'pending'.
+    // 'reconciled' = was 'balanced', 'flagged' = was 'variance'. Readers accept both spellings.
+    // With no cash session there is nothing reconciled (a same-day bank figure alone proves nothing).
+    let status: 'reconciled' | 'flagged' | 'pending' = 'pending'
+    if (!hadCashSession) status = 'pending'
+    else if (Math.abs(variance_amount) < 5) status = 'reconciled'
+    else status = 'flagged'
 
     // Upsert reconciliation row (no pos_sales_count column on this table).
-    await supabaseAdmin.from('daily_reconciliations').upsert({
+    const { error: reconUpsertErr } = await supabaseAdmin.from('daily_reconciliations').upsert({
       business_id,
       recon_date: dateStr,
       pos_sales_total: Math.round(pos_sales_total * 100) / 100,
       pos_cash_total: Math.round(pos_cash_total * 100) / 100,
       pos_card_total: Math.round(pos_card_total * 100) / 100,
       pos_other_total: Math.round(pos_other_total * 100) / 100,
-      bank_deposits_total: Math.round(bank_deposits_total * 100) / 100,
+      bank_deposits_total: bank_deposits_total == null ? null : Math.round(bank_deposits_total * 100) / 100,
       bank_data_source,
       variance_amount: Math.round(variance_amount * 100) / 100,
       variance_pct: Math.round(variance_pct * 100) / 100,
@@ -206,13 +201,14 @@ export class ReconciliationAgent extends BaseAgent {
       expected_settlement_date: bank_data_source !== 'not_available' ?
         new Date(date.getTime() + 2 * 86400000).toISOString().slice(0, 10) : null,
     }, { onConflict: 'business_id,recon_date' })
+    if (reconUpsertErr) console.error('[reconciliation] daily_reconciliations upsert failed for ' + dateStr + ':', reconUpsertErr.message)
 
     // Create decision for significant variances
-    if (status === 'variance' && Math.abs(variance_amount) > 5) {
+    if (status === 'flagged' && Math.abs(variance_amount) > 5) {
       const urgency = Math.abs(variance_amount) > 50 ? 'high' : 'normal'
       const explanation = await this.claudeReason({
         system: 'You analyse financial reconciliation variances and suggest explanations. Be concise.',
-        user: 'POS total for ' + dateStr + ': $' + pos_sales_total.toFixed(2) + '. Bank deposits: $' + bank_deposits_total.toFixed(2) + '. Variance: $' + variance_amount.toFixed(2) + '. Suggest 2-3 likely explanations.',
+        user: 'POS total for ' + dateStr + ': $' + pos_sales_total.toFixed(2) + '. Bank credits that day: ' + (bank_deposits_total == null ? 'unknown (no bank feed covering this day)' : '$' + bank_deposits_total.toFixed(2)) + '. Cash-drawer variance: $' + variance_amount.toFixed(2) + '. Suggest 2-3 likely explanations.',
         maxTokens: 150,
         agent_key: 'reconciliation',
         role: 'analysis',
@@ -221,7 +217,7 @@ export class ReconciliationAgent extends BaseAgent {
       decisions.push({
         agent_type: 'reconciliation',
         business_id,
-        decision_data: { date: dateStr, pos_total: pos_sales_total, bank_total: bank_deposits_total, variance: variance_amount },
+        decision_data: { date: dateStr, pos_total: pos_sales_total, bank_total: bank_deposits_total, bank_total_known: bank_deposits_total != null, variance: variance_amount },
         reasoning: 'Daily reconciliation variance detected: $' + Math.abs(variance_amount).toFixed(2) + '. ' + explanation,
         confidence_score: 0.9,
         projected_impact_cents: Math.round(Math.abs(variance_amount) * 100),
@@ -588,7 +584,7 @@ export class ReconciliationAgent extends BaseAgent {
     const { data: biz } = await supabaseAdmin.from('businesses').select('name').eq('id', business_id).maybeSingle()
 
     const totalRevenue = (plRows ?? []).reduce((s, r) => s + Number(r.net_revenue ?? 0), 0)
-    const variances = (reconRows ?? []).filter(r => r.status === 'variance').length
+    const variances = (reconRows ?? []).filter(r => r.status === 'flagged' || r.status === 'variance').length // SCAM-FIX-1 P3: 'flagged' is the CHECK-valid spelling
 
     const handoverLetter = await this.claudeReason({
       system: 'Write a professional accountant handover letter for an Australian business. Formal tone.',

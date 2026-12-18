@@ -31,7 +31,7 @@ async function _GET() {
   const d7 = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
   const last7 = rows.filter(r => String(r.recon_date) >= d7)
   const total_variance_7d = last7.reduce((s, r) => s + Math.abs(Number(r.variance_amount ?? 0)), 0)
-  const unresolved_count = rows.filter(r => r.status === 'variance').length
+  const unresolved_count = rows.filter(r => r.status === 'flagged' || r.status === 'variance').length // SCAM-FIX-1 P3
 
   return NextResponse.json({ reconciliations: rows, total_variance_7d, unresolved_count })
 }
