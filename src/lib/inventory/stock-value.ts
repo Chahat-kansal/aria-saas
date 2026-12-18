@@ -111,7 +111,9 @@ export async function computeStockValue(supabase: SupabaseClient, businessId: st
       unknownProducts.push({ id: r.product_id, name, units: onHand })
       products.push({
         id: r.product_id, name, units: onHand, unit_cost: null, cost_source: 'unknown', cost_grounding: null,
-        cost_price_suspect: false,
+        // SUBSTRATE move 1 — a back-calculated catalogue cost now resolves to unknown, so the
+        // MS9 "cost looks derived from price" flag (and the panel's suspect-only filter) lives here.
+        cost_price_suspect: looksBackCalculatedCost(r.pos_products?.price, r.pos_products?.cost_price),
         value_at_cost: null, price, value_at_retail: retailVal, margin_pct: null, margin_grounding: null,
       })
     }

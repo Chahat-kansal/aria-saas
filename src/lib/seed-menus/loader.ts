@@ -21,7 +21,7 @@ export async function seedBusinessMenu(business_id: string, business_type: strin
       category: p.category,
       sku: `CAFE-${p.subcategory.toUpperCase()}-${p.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)}`,
       price: p.price,
-      cost_price: p.cost ?? p.price * 0.4,
+      cost_price: p.cost ?? null, // SUBSTRATE move 1 — no recorded cost → unknown, never price × 0.4
       description: p.description ?? null,
       container_type: p.container_type ?? 'unknown',
       image_url: p.image_url ?? null,

@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 import { computeSlowDay } from '@/lib/aria/slow-day'
 import type { Grounding } from '@/lib/aria/compute/provenance'
+import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 
 // INTEL-CONTRACT-1 — every signal here (`estimated_monthly_loss_aud` — the field name says it
 // itself) is a projection extrapolated from real sales/customer/review data, never a settled fact.
@@ -106,6 +107,9 @@ async function detectMarginLeaks(businessId: string, since: string): Promise<Los
 
   const byProduct: Record<string, { rev: number; cost: number; units: number; name: string }> = {}
   for (const item of items as SaleItem[]) {
+    // SUBSTRATE move 1 — a price × 0.4 snapshot is not a recorded cost: leave the line out of the
+    // margin comparison entirely (it would otherwise read a uniform 60% and hide or invent leakers).
+    if (looksBackCalculatedCost(item.unit_price, item.cost_price)) continue
     const pid = item.product_id ?? 'unknown'
     const qty = Number(item.quantity ?? 0)
     if (!byProduct[pid]) byProduct[pid] = { rev: 0, cost: 0, units: 0, name: item.product_name ?? pid }

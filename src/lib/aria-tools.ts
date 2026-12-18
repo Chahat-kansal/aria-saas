@@ -1,6 +1,15 @@
 import type { Tool } from '@anthropic-ai/sdk/resources/messages';
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
+
+// SUBSTRATE move 1 — a pos_products row whose cost_price is exactly price × 0.4 (73 of Sip's 95
+// products, live 19 Dec 2026) carries a back-calculated figure, not a recorded cost. Ask Aria's tools
+// return it as null (unknown) so the model cannot present a fabricated 60% margin as real.
+function withholdFabricatedCost<T>(row: T): T {
+  const r = row as unknown as { price?: unknown; cost_price?: unknown };
+  return r && looksBackCalculatedCost(r.price, r.cost_price) ? ({ ...(row as object), cost_price: null } as T) : row;
+}
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au';
 import * as XLSX from 'xlsx';
 import { randomUUID } from 'crypto';
@@ -150,7 +159,7 @@ export const ARIA_POS_TOOLS: Tool[] = [
 
 Available entities and their REAL column names:
 - products: id, name, sku, barcode, price (selling price in AUD), cost_price, stock_quantity, current_stock, category, brand, is_active, description
-- sales: id, total_amount, payment_method, created_at, status, customer_id, customer_name, sale_number, subtotal, tax_total, discount_total
+- sales: id, total_amount, payment_method, created_at, status, customer_id, customer_name, sale_number, subtotal, tax_amount (GST recorded on the sale — use this), tax_total (legacy, never populated — always 0), discount_total
 - customers: id, name, phone, email, total_spent (canonical spend column — ORDER BY total_spent DESC for best customers), visit_count, last_visit, loyalty_points, segment
 - staff: id, first_name, last_name, position, department, employment_type, pay_rate_cents (cents), status
 - suppliers: id, name, contact_name, email, phone, address, notes
@@ -581,7 +590,7 @@ async function queryInventory(
     }
   }
 
-  const limited = input.limit ? filtered.slice(0, input.limit) : filtered;
+  const limited = (input.limit ? filtered.slice(0, input.limit) : filtered).map(withholdFabricatedCost);
   return { products: limited, count: limited.length };
 }
 
@@ -685,7 +694,9 @@ function suggestPromotion(input: { goal: string; constraints?: string }): unknow
 const ENTITY_TABLES: Record<string, { table: string; defaultColumns: string[]; defaultOrder: string; columnAliases?: Record<string, string> }> = {
   sales:     {
     table: 'pos_sales',
-    defaultColumns: ['id','total_amount','payment_method','created_at','status','customer_id','customer_name','sale_number','subtotal','tax_total','discount_total'],
+    // SUBSTRATE move 1 — tax_amount added: it is the column every sale writer fills (1,777 of 1,808
+    // completed sales, = total/11); tax_total is never written (0 of 1,808 > 0). Kept for compatibility.
+    defaultColumns: ['id','total_amount','payment_method','created_at','status','customer_id','customer_name','sale_number','subtotal','tax_amount','tax_total','discount_total'],
     defaultOrder: 'created_at',
   },
   products:  {
@@ -839,7 +850,7 @@ async function queryBusinessData(input: Record<string, unknown>, businessId: str
           rows: [],
         };
       }
-      return { entity, count: (fallback ?? []).length, rows: fallback ?? [], note: 'Filter was ignored due to schema mismatch — returning default sort' + (hint ? '. ' + hint : '') };
+      return { entity, count: (fallback ?? []).length, rows: entity === 'products' ? (fallback ?? []).map(withholdFabricatedCost) : fallback ?? [], note: 'Filter was ignored due to schema mismatch — returning default sort' + (hint ? '. ' + hint : '') };
     }
     return { error: error.message, rows: [] };
   }
@@ -863,7 +874,7 @@ async function queryBusinessData(input: Record<string, unknown>, businessId: str
     }
   }
 
-  return { entity, count: (data ?? []).length, rows: data ?? [] };
+  return { entity, count: (data ?? []).length, rows: entity === 'products' ? (data ?? []).map(withholdFabricatedCost) : data ?? [] };
 }
 
 async function generateReport(input: Record<string, unknown>, businessId: string): Promise<unknown> {

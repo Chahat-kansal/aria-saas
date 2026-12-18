@@ -5,7 +5,9 @@ export interface CafeSeedProduct {
   name: string
   category: string
   price: number
-  cost_price: number
+  // SUBSTRATE move 1 — null when the seed menu has no recorded cost (it has none today): a
+  // back-calculated price × 0.4 is not a cost, and every margin over it read 60% by construction.
+  cost_price: number | null
   unit: string
   description?: string
   is_featured: boolean
@@ -38,7 +40,7 @@ export const CAFE_SEED_PRODUCTS: CafeSeedProduct[] = CAFE_SEED_MENU.map(p => ({
   name:        p.name,
   category:    SUBCAT_TO_CATEGORY[p.subcategory] ?? 'Coffee',
   price:       p.price,
-  cost_price:  p.cost ?? Math.round(p.price * 0.4 * 100) / 100,
+  cost_price:  p.cost ?? null,
   unit:        'item',
   description: p.description,
   is_featured: FEATURED_NAMES.has(p.name),

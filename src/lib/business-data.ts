@@ -4,7 +4,7 @@
  * Returns normalized types regardless of whether the business uses Square or AriaPOS.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
+import { resolveCostBatch, looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
 
 export type DataSource = 'square' | 'aria_pos' | 'shopfront' | 'csv_import';
 
@@ -125,7 +125,12 @@ export async function getBusinessItems(
 
   return (data ?? []).map((r) => {
     const resolved = costMap.get(r.id);
-    const costCents = resolved?.cost != null ? Math.round(resolved.cost * 100) : Math.round((r.cost_price ?? 0) * 100);
+    // SUBSTRATE move 1 — when the resolver answered `unknown` (which now includes a price × 0.4
+    // back-calculated catalogue cost), the raw cost_price must not sneak back in underneath it.
+    // 0 is this type's existing "no cost" value (costCents is non-null; daily-briefing skips 0).
+    const costCents = resolved?.cost != null ? Math.round(resolved.cost * 100)
+      : (resolved || looksBackCalculatedCost(r.price, r.cost_price)) ? 0
+      : Math.round((r.cost_price ?? 0) * 100);
     return {
       id: r.id,
       externalId: r.id,

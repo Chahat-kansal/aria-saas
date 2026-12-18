@@ -102,7 +102,9 @@ describe('slim path — the cached prefix', () => {
     expect(share).toBeGreaterThan(0.55)
     expect(share).toBeLessThan(0.70)
     // Both pinned, so either term moving is surfaced deliberately.
-    expect(toolTokens).toBe(2268)
+    // SUBSTRATE move 1 (19 Dec 2026): 2268 → 2290. +22 tokens from query_business_data's sales column
+    // list now naming tax_amount (the GST column writers fill) and marking tax_total as never populated.
+    expect(toolTokens).toBe(2290)
     expect(sysTokens).toBe(1413)
     expect(estimateTokens(prefix())).toBeLessThan(MIN_CACHEABLE_TOKENS['claude-haiku-4-5-20251001'])
   })

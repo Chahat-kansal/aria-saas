@@ -4,6 +4,7 @@ import { trackAICall } from '@/lib/aria/ai-telemetry';
 import { getBusinessContext } from '@/lib/aria/get-business-context';
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt';
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy';
+import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
 
 export type AriaBrainMode =
   | 'daily'
@@ -172,7 +173,9 @@ function compactData(data: AriaBusinessData) {
     data_status: data.data_status,
     raw_counts: data.raw_counts,
     sales: compactRows(data.sales, ['id', 'total_amount', 'total_cents', 'subtotal', 'discount_amount', 'created_at', 'sold_at', 'status'], 120),
-    products: compactRows(data.products, ['id', 'name', 'sku', 'price', 'price_cents', 'cost_price', 'cost_cents', 'stock_quantity', 'current_stock', 'low_stock_threshold', 'reorder_point', 'is_active'], 120),
+    // SUBSTRATE move 1 — a price × 0.4 back-calculated cost_price is not a cost; it is withheld from
+    // the model (compactRows already omits null fields) so Aria cannot quote a fabricated 60% margin.
+    products: compactRows(data.products.map((p: any) => looksBackCalculatedCost(p?.price, p?.cost_price) ? { ...p, cost_price: null } : p), ['id', 'name', 'sku', 'price', 'price_cents', 'cost_price', 'cost_cents', 'stock_quantity', 'current_stock', 'low_stock_threshold', 'reorder_point', 'is_active'], 120),
     sale_items: compactRows(data.sale_items, ['product_id', 'product_name', 'quantity', 'unit_price', 'line_total', 'created_at'], 200),
     inventory: compactRows(data.inventory, ['item_id', 'product_id', 'item_name', 'quantity_added', 'quantity_remaining', 'movement_type', 'expiry_date', 'created_at'], 120),
     suppliers: compactRows(data.suppliers, ['id', 'name', 'email', 'phone', 'lead_time_days', 'created_at'], 80),

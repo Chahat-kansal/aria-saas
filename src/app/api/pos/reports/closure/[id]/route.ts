@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
+import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
@@ -33,7 +34,7 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   // Use session.business_id (not the user's first business) — this was the root cause
   const { data: sales } = await supabase
     .from('pos_sales')
-    .select('id,total_amount,payment_method,served_by,customer_id,created_at,discount_amount,tax_total')
+    .select('id,total_amount,payment_method,served_by,customer_id,created_at,discount_amount,tax_total,tax_amount')
     .eq('business_id', sessionBid)
     .gte('created_at', session.opened_at as string)
     .lte('created_at', endTime)
@@ -48,7 +49,10 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   for (const item of (items || [])) {
     const sid = (item as any).sale_id as string;
     if (!itemsBySale.has(sid)) itemsBySale.set(sid, []);
-    itemsBySale.get(sid)!.push(item);
+    // SUBSTRATE move 1 — a snapshot equal to unit_price × 0.4 is the copied fabricated catalogue
+    // figure (3,401 of 3,515 live sale lines), so it is uncosted below, never summed as COGS.
+    const it = item as any;
+    itemsBySale.get(sid)!.push(looksBackCalculatedCost(it.unit_price, it.cost_price) ? { ...it, cost_price: null } : item);
   }
 
   // MS11 PHASE 2 — the sale-line cost_price snapshot is the correct HISTORICAL source (what the
@@ -67,7 +71,9 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
     revenue += r;
     cogs += saleCogs;
     discounts += (sale as any).discount_amount || 0;
-    tax += (sale as any).tax_total || (r * 10 / 110);
+    // SUBSTRATE move 1 — tax_amount is the GST the sale writer records (1,777 of 1,808 completed sales);
+    // tax_total is never written (0 rows > 0), so this always fell to the 1/11 estimate. Recorded first.
+    tax += (sale as any).tax_amount || (sale as any).tax_total || (r * 10 / 110);
     const pm = (sale as any).payment_method || 'cash';
     paymentTotals[pm] = (paymentTotals[pm] || 0) + r;
     const cashier = (sale as any).served_by || 'Unknown';

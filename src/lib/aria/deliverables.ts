@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { parseLLMJson } from '@/lib/ai-json'
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 import { computeCostCentsOrNull } from '@/lib/aria/cost'
+import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
@@ -156,7 +157,10 @@ export async function fetchRankedData(
         const name = String(item.product_name ?? 'Unknown')
         const qty = Number(item.quantity ?? 1)
         const rev = qty * Number(item.unit_price ?? 0)
-        const cost = qty * Number((item as Record<string, unknown>)['cost_price'] ?? 0)
+        // SUBSTRATE move 1 — a price × 0.4 snapshot is not a recorded cost; it contributes no cost, and
+        // the existing `v.cost > 0` filter below then excludes a product with no real cost at all.
+        const rawCost = (item as Record<string, unknown>)['cost_price']
+        const cost = looksBackCalculatedCost(item.unit_price, rawCost) ? 0 : qty * Number(rawCost ?? 0)
         if (!prodData[name]) prodData[name] = { revenue: 0, cost: 0 }
         prodData[name].revenue += rev
         prodData[name].cost += cost

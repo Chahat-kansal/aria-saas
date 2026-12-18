@@ -3,6 +3,7 @@ import { computeStockValue } from '@/lib/inventory/stock-value'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
 import { getVisibleTiles, type InvCapability, type InvCapabilities } from '@/lib/inventory/tile-manifest'
 import { computeAvT } from '@/lib/inventory/avt'
+import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 
 // INV-REPORTS — the inventory reporting spine. Deterministic, GROUNDED generators (NO LLM for any number —
 // pure computed data from the live tables). Each report returns structured sections for a period/outlet, and
@@ -109,7 +110,9 @@ async function soldDetailByProduct(sb: SupabaseClient, bid: string, start: strin
     const cur = m.get(r.product_id) ?? { name: r.product_name ?? 'Item', units: 0, revenue: 0, cost: 0, costed_revenue: 0 }
     cur.units += net
     cur.revenue += lineRev
-    if (r.cost_price != null && Number(r.cost_price) > 0) { cur.cost += Number(r.cost_price) * net; cur.costed_revenue += lineRev } // known cost only (0/null = not recorded, not free)
+    // SUBSTRATE move 1 — a snapshot that is exactly 40% of the line's unit price is the copied
+    // price × 0.4 catalogue figure (3,401 of 3,515 live sale lines), not a recorded cost: unknown.
+    if (r.cost_price != null && Number(r.cost_price) > 0 && !looksBackCalculatedCost(r.unit_price, r.cost_price)) { cur.cost += Number(r.cost_price) * net; cur.costed_revenue += lineRev } // known cost only (0/null = not recorded, not free)
     m.set(r.product_id, cur)
   }
   return m

@@ -88,8 +88,22 @@ function pos(n: unknown): number | null {
   return Number.isFinite(v) && v > 0 ? v : null
 }
 
-/** Pure resolver over already-fetched values. */
-export function resolveCost(input: { item_cost?: unknown; last_item_cost?: unknown; po_confirmed_price?: unknown; po_last_purchase_price?: unknown; cost_price?: unknown }): ResolvedCost {
+/**
+ * Pure resolver over already-fetched values.
+ *
+ * SUBSTRATE move 1 (19 Dec 2026) — A BACK-CALCULATED CATALOGUE COST IS UNKNOWN, NOT AN ESTIMATE.
+ * Live count at fix time (read-only MCP): Sip has 73 of 95 products with cost_price = round(price × 0.4, 2)
+ * to the cent; the other three businesses have 0. Nothing in the repo ever recorded those as costs — the
+ * cafe seeders wrote `price * 0.4` whenever the seed menu had no cost (it has none), and the removed
+ * price*0.6 fallback wrote the rest. MS9 phase 3 only DISCLOSED the signature; every margin, gross profit
+ * and cost-based card computed through this resolver still used it and read ~60% by construction.
+ * When the caller passes `price` and the catalogue figure carries the signature, the tier is skipped and
+ * the result is `unknown` (GROUNDING-TEETH: render unknown, never a substitute). Recorded transaction
+ * tiers (outlet / delivery / PO) are never second-guessed. The stored row is not touched.
+ * Known limit: a REAL cost that happens to be exactly 40% of price to the half-cent is also treated as
+ * unknown — the clean fix is a provenance column (cost_source), which is DDL and parked.
+ */
+export function resolveCost(input: { item_cost?: unknown; last_item_cost?: unknown; po_confirmed_price?: unknown; po_last_purchase_price?: unknown; cost_price?: unknown; price?: unknown }): ResolvedCost {
   const ic = pos(input.item_cost)
   if (ic != null) return { cost: ic, source: 'outlet', grounding: SOURCE_GROUNDING.outlet }
   const lic = pos(input.last_item_cost)
@@ -99,7 +113,7 @@ export function resolveCost(input: { item_cost?: unknown; last_item_cost?: unkno
   const plp = pos(input.po_last_purchase_price)
   if (plp != null) return { cost: plp, source: 'purchase_order', grounding: SOURCE_GROUNDING.purchase_order }
   const cp = pos(input.cost_price)
-  if (cp != null) return { cost: cp, source: 'catalogue', grounding: SOURCE_GROUNDING.catalogue }
+  if (cp != null && !looksBackCalculatedCost(input.price, cp)) return { cost: cp, source: 'catalogue', grounding: SOURCE_GROUNDING.catalogue }
   return { cost: null, source: 'unknown', grounding: null }
 }
 
@@ -163,7 +177,7 @@ async function latestPoLinePrice(supabase: SupabaseClient, businessId: string, p
  * surfaces its fabricated-looking shape rather than silently editing it.
  */
 export async function resolveCostFor(supabase: SupabaseClient, businessId: string, productId: string, outletId: string | null): Promise<ResolvedCost> {
-  const { data: prod } = await supabase.from('pos_products').select('cost_price').eq('id', productId).eq('business_id', businessId).maybeSingle()
+  const { data: prod } = await supabase.from('pos_products').select('cost_price, price').eq('id', productId).eq('business_id', businessId).maybeSingle()
   let oi: { item_cost?: unknown; last_item_cost?: unknown } = {}
   if (outletId) {
     const { data } = await supabase.from('pos_outlet_inventory').select('item_cost, last_item_cost')
@@ -175,7 +189,7 @@ export async function resolveCostFor(supabase: SupabaseClient, businessId: strin
   const outletOnly = resolveCost({ item_cost: oi.item_cost, last_item_cost: oi.last_item_cost })
   if (outletOnly.source !== 'unknown') return outletOnly
   const po = await latestPoLinePrice(supabase, businessId, productId)
-  return resolveCost({ ...po, cost_price: prod?.cost_price })
+  return resolveCost({ ...po, cost_price: prod?.cost_price, price: prod?.price })
 }
 
 /**
@@ -192,7 +206,7 @@ export async function resolveCostFor(supabase: SupabaseClient, businessId: strin
  * data that is 73 ids instead of ~10 — one query either way.
  */
 export async function resolveCostBatch(supabase: SupabaseClient, businessId: string, outletId: string | null): Promise<Map<string, ResolvedCost>> {
-  const { data: products } = await supabase.from('pos_products').select('id, cost_price').eq('business_id', businessId).limit(10000)
+  const { data: products } = await supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).limit(10000)
   const oiMap = new Map<string, { item_cost?: unknown; last_item_cost?: unknown }>()
   if (outletId) {
     const { data: inv } = await supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost')
@@ -202,12 +216,14 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
 
   const out = new Map<string, ResolvedCost>()
   const catalogueByProduct = new Map<string, unknown>()
+  const priceByProduct = new Map<string, unknown>()
   // Pass 1 — outlet tiers ONLY. cost_price is deliberately withheld here so an estimate cannot
   // answer before the recorded transaction has been looked for.
   const needPo: string[] = []
   for (const p of products ?? []) {
     const pid = p.id as string
     catalogueByProduct.set(pid, p.cost_price)
+    priceByProduct.set(pid, p.price)
     const oi = oiMap.get(pid) ?? {}
     const outletOnly = resolveCost({ item_cost: oi.item_cost, last_item_cost: oi.last_item_cost })
     if (outletOnly.source !== 'unknown') {
@@ -253,6 +269,7 @@ export async function resolveCostBatch(supabase: SupabaseClient, businessId: str
       po_confirmed_price: po.confirmed_price,
       po_last_purchase_price: po.last_purchase_price,
       cost_price: catalogueByProduct.get(pid),
+      price: priceByProduct.get(pid),
     }))
   }
 
