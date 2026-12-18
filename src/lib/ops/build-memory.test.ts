@@ -32,9 +32,17 @@ beforeAll(async () => {
   // Sentry-wrapped one when it is present. Pin the plain path so this reads the same anywhere.
   delete process.env.SENTRY_AUTH_TOKEN
   const mod = (await import(pathToFileURL(join(process.cwd(), 'next.config.mjs')).href)) as {
-    default: NextConfigShape
+    default: NextConfigShape | ((phase: string, ctx: unknown) => Promise<NextConfigShape>)
   }
-  cfg = mod.default
+  // WF-PHASE0 (19 Dec 2026) — CHANGED, not removed: next.config.mjs is now wrapped by
+  // withWorkflow(), which exports an async config FUNCTION, as Next allows. Next calls it with the
+  // build phase and uses what it returns, so that returned object is what these tests must read.
+  // Reading the function itself would see no `webpack`/`typescript` keys and go red falsely.
+  // 'phase-production-server' resolves the config without starting the workflow route builder.
+  cfg =
+    typeof mod.default === 'function'
+      ? await mod.default('phase-production-server', { defaultConfig: {} })
+      : mod.default
 })
 
 describe('BUILD-MEM-1 — the build fits in memory without a gate being switched off', () => {

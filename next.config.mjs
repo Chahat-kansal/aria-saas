@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 // cache-bust: 2026-05-21T03:09:13.930953
 import { withSentryConfig } from '@sentry/nextjs'
+// WF-PHASE0 — Vercel Workflows (Workflow SDK). See docs/aria/DURABLE-ENGINE-DECISION.md.
+import { withWorkflow } from 'workflow/next'
 
 // MONITOR-1 — same value generateBuildId() below already computes per build,
 // captured once here so it can ALSO be inlined into the client bundle as
@@ -62,6 +64,12 @@ const nextConfig = {
       '@sparticuz/chromium',
       'puppeteer-core',
       'sharp',
+      // WF-PHASE0 — withWorkflow() externalises these via `serverExternalPackages`, a Next 15
+      // key that Next 14 ignores. Its own comment: bundled, the CLI-shaped @vercel/oidc tree
+      // "throws ... once bundled, which fails page-data collection". This is the Next 14 key.
+      '@vercel/oidc',
+      '@vercel/cli-auth',
+      '@napi-rs/keyring',
     ],
     serverSourceMaps: false,
     outputFileTracingExcludes: {
@@ -181,7 +189,12 @@ const sentryOptions = {
 
 // Only wrap with Sentry when the auth token is present (i.e. on Vercel).
 // Local builds skip withSentryConfig to avoid source-map upload failures.
+// WF-PHASE0 — withWorkflow wraps INSIDE Sentry (both branches), so Sentry still sees the final
+// config. withWorkflow chains the existing webpack() above (aliases, .mjs rule) after adding its
+// loader, and spreads `experimental` untouched apart from merging outputFileTracingIncludes.
+const workflowConfig = withWorkflow(nextConfig)
+
 export default process.env.SENTRY_AUTH_TOKEN
-  ? withSentryConfig(nextConfig, sentryOptions)
-  : nextConfig
+  ? withSentryConfig(workflowConfig, sentryOptions)
+  : workflowConfig
 // build-cache-bust-css-fix
