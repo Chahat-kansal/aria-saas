@@ -78,7 +78,7 @@ export function summariseRoster(shifts: ShiftEntry[]): RosterSummary {
 }
 
 // AU Fair Work penalty multipliers — General Retail + Hospitality Award 2020
-const AU_PUBLIC_HOLIDAYS = new Set([
+export const AU_PUBLIC_HOLIDAYS = new Set([
   '2025-12-25','2025-12-26','2026-01-01','2026-01-26','2026-03-09',
   '2026-04-03','2026-04-04','2026-04-05','2026-04-06','2026-04-25',
   '2026-06-01','2026-11-03','2026-12-25','2026-12-26',
@@ -88,7 +88,7 @@ const AU_PUBLIC_HOLIDAYS = new Set([
 // what the real payroll run will actually charge by 25% for every Sunday hour. Aligned to
 // payroll.ts's rate (Source: Fair Work Commission General Retail Industry Award 2020) so this
 // preview matches what payroll will actually pay.
-const PENALTY_MULTIPLIERS: Record<string, number> = {
+export const PENALTY_MULTIPLIERS: Record<string, number> = {
   weekday: 1.0,
   saturday: 1.25,
   sunday: 2.00,
@@ -96,7 +96,7 @@ const PENALTY_MULTIPLIERS: Record<string, number> = {
   overtime_1: 1.50, // first 2h overtime
   overtime_2: 2.00, // beyond 10h
 }
-function getPenaltyMultiplier(startIso: string): number {
+export function getPenaltyMultiplier(startIso: string): number {
   const date = startIso.slice(0, 10)
   if (AU_PUBLIC_HOLIDAYS.has(date)) return PENALTY_MULTIPLIERS.public_holiday
   const dow = new Date(startIso).getDay()
@@ -104,7 +104,7 @@ function getPenaltyMultiplier(startIso: string): number {
   if (dow === 6) return PENALTY_MULTIPLIERS.saturday
   return PENALTY_MULTIPLIERS.weekday
 }
-function applyOvertimePenalty(hours: number, baseRateCents: number, multiplier: number): number {
+export function applyOvertimePenalty(hours: number, baseRateCents: number, multiplier: number): number {
   // Overtime only applies on weekdays (AU Fair Work)
   if (multiplier !== 1.0 || hours <= 8) return Math.round(hours * baseRateCents * multiplier)
   const regularPay = 8 * baseRateCents
