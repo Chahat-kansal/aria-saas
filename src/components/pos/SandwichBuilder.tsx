@@ -1,6 +1,7 @@
 'use client'
 import { useReducer, useEffect, useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { duration } from '@/lib/motion'
 import type { ModifierGroup, ConfiguredCartItem, SelectedModifier } from '@/types/pos-modifiers'
 import { formatSandwichForKitchen } from '@/lib/pos/kitchen-summary'
 
@@ -266,7 +267,7 @@ export function SandwichBuilder({ product, onClose, onConfirm }: SandwichBuilder
             <AnimatePresence mode="wait">
               <motion.div key={state.currentStep}
                 initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }}
-                transition={{ duration: 0.15 }}>
+                transition={{ duration: duration.fast }}>
 
                 <div style={{ marginBottom: 16 }}>
                   <h2 style={{ color: currentGroup?.color ?? '#7FB897', fontSize: 17, fontWeight: 700, margin: '0 0 4px', fontFamily: "'Fraunces',serif" }}>

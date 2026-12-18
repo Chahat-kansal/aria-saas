@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { motion } from 'framer-motion'
+import { moreSprings, cssEase } from '@/lib/motion'
 import { Home, Film, User, PlusSquare, Bell } from 'lucide-react'
 import { PALETTE, BORDER, NAV_SHADOW, RADIUS, FONT, MAX_W } from './theme'
 
@@ -66,13 +67,13 @@ export function BottomNav() {
                 borderRadius: 17,
                 textDecoration: 'none',
                 color: PALETTE.ink,
-                transition: 'flex 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                transition: `flex 240ms ${cssEase.standard}`,
               }}
             >
               {active && (
                 <motion.div
                   layoutId="community-nav-indicator"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  transition={moreSprings.tab}
                   style={{ position: 'absolute', inset: 0, background: PALETTE.accent, borderRadius: 17 }}
                 />
               )}
@@ -115,13 +116,13 @@ export function BottomNav() {
                 borderRadius: 17,
                 textDecoration: 'none',
                 color: PALETTE.ink,
-                transition: 'flex 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                transition: `flex 240ms ${cssEase.standard}`,
               }}
             >
               {active && (
                 <motion.div
                   layoutId="community-nav-indicator"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  transition={moreSprings.tab}
                   style={{ position: 'absolute', inset: 0, background: PALETTE.accent, borderRadius: 17 }}
                 />
               )}

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { moreSprings } from '@/lib/motion';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -334,7 +335,7 @@ export function DailyBriefingModal() {
           initial={{ y: 60, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 60, opacity: 0 }}
-          transition={{ delay: 1, type: 'spring', damping: 28, stiffness: 300 }}
+          transition={{ ...moreSprings.sheet, delay: 1 }}
         >
           <div className="px-5 pt-5 pb-4 border-b border-[rgba(255,255,255,0.06)]">
             <div className="h-3 bg-[rgba(255,255,255,0.06)] rounded w-32 mb-2 animate-pulse" />
@@ -355,7 +356,7 @@ export function DailyBriefingModal() {
           initial={{ y: 60, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 60, opacity: 0 }}
-          transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+          transition={moreSprings.sheet}
         >
           {/* Mobile backdrop */}
           <motion.div

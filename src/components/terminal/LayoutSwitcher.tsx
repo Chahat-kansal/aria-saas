@@ -1,6 +1,7 @@
 'use client'
 import { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { duration } from '@/lib/motion'
 import { LAYOUTS, TerminalLayout, setCurrentLayout } from '@/lib/terminal/layouts'
 import { ChevronDown } from 'lucide-react'
 
@@ -55,7 +56,7 @@ export function LayoutSwitcher({ current, onChange }: Props) {
             initial={{ opacity: 0, y: -4, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.96 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: duration.fast }}
             style={{
               position: 'absolute', top: 'calc(100% + 6px)', right: 0,
               width: 280,

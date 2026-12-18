@@ -1,5 +1,6 @@
 'use client'
 import { useScroll, useTransform, motion } from 'framer-motion'
+import { moreSprings } from '@/lib/motion'
 
 const rimLight: React.CSSProperties = {
   position: 'absolute',
@@ -47,7 +48,7 @@ export function HeroCards() {
           transform: 'perspective(1400px) rotateY(-12deg) rotateX(6deg) translateZ(80px)',
           y: card1Y,
         }}
-        whileHover={{ scale: 1.03, transition: { type: 'spring', stiffness: 300, damping: 20 } }}
+        whileHover={{ scale: 1.03, transition: moreSprings.lift }}
       >
         <div style={rimLight} />
         <div style={{ fontSize: 10, color: 'var(--text-tertiary)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: 10 }}>Today&apos;s revenue</div>
@@ -79,7 +80,7 @@ export function HeroCards() {
           transform: 'perspective(1400px) rotateY(-8deg) rotateX(-2deg) translateZ(40px)',
           y: card2Y,
         }}
-        whileHover={{ scale: 1.03, transition: { type: 'spring', stiffness: 300, damping: 20 } }}
+        whileHover={{ scale: 1.03, transition: moreSprings.lift }}
       >
         <div style={rimLight} />
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
@@ -111,7 +112,7 @@ export function HeroCards() {
           transform: 'perspective(1400px) rotateY(-15deg) rotateX(8deg) translateZ(0px)',
           y: card3Y,
         }}
-        whileHover={{ scale: 1.02, transition: { type: 'spring', stiffness: 300, damping: 20 } }}
+        whileHover={{ scale: 1.02, transition: moreSprings.lift }}
       >
         <div style={rimLight} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
