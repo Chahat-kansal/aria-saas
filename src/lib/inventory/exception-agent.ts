@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { supplierNamesFor } from './invoice-dock-load'
 
 // INV-AGENT-EXCEPTION — detect-only exception scanner.
 // Files open inventory_review_queue rows for owner review.
@@ -57,15 +58,23 @@ export async function scanExceptions(
 
   const shortLookbackIso = new Date(Date.now() - LOOK_BACK_DAYS_SHORT * 86400_000).toISOString()
 
-  const { data: recentPos } = await sb.from('pos_purchase_orders')
-    .select('id, supplier_name')
+  // MB2 P1 — pos_purchase_orders has no supplier_name column; selecting it returned an error as
+  // data:null, so this scan had silently filed ZERO short deliveries. Read supplier_id and resolve
+  // the name from pos_suppliers instead, and surface a read error rather than swallowing it.
+  const { data: recentPos, error: posErr } = await sb.from('pos_purchase_orders')
+    .select('id, supplier_id')
     .eq('business_id', businessId)
     .eq('status', 'received')
     .gte('received_at', shortLookbackIso)
     .limit(200)
+  if (posErr) console.error('[exception-agent] received-PO read failed:', posErr.message)
 
   const poIds = (recentPos ?? []).map(p => p.id as string)
-  const supplierOf = new Map((recentPos ?? []).map(p => [p.id as string, (p.supplier_name as string | null) ?? 'Unknown']))
+  let supplierNames = new Map<string, string>()
+  try {
+    supplierNames = await supplierNamesFor(sb, businessId, (recentPos ?? []).map(p => p.supplier_id as string | null))
+  } catch (e) { console.error('[exception-agent] supplier name read failed (flags still filed as Unknown):', e) }
+  const supplierOf = new Map((recentPos ?? []).map(p => [p.id as string, supplierNames.get(p.supplier_id as string) ?? 'Unknown']))
 
   if (poIds.length > 0) {
     const [{ data: poLines }, { data: allShortFlags }] = await Promise.all([
@@ -102,7 +111,7 @@ export async function scanExceptions(
         ? Math.round(shortUnits * unitCostDollars * 100) / 100
         : null
 
-      await sb.from('inventory_review_queue').insert({
+      const { error: insErr } = await sb.from('inventory_review_queue').insert({
         business_id: businessId,
         outlet_id: null,
         flag_type: 'short_delivery',
@@ -124,6 +133,7 @@ export async function scanExceptions(
         raised_by_staff_id: null,
         status: 'open',
       })
+      if (insErr) { console.error('[exception-agent] short_delivery insert rejected:', insErr.message); continue }
       shortFiled++
     }
   }
