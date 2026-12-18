@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReconciliationAgent } from '@/lib/agents/reconciliation-agent'
 import { getPaymentDrift, describeDrift, type DriftRow } from '@/lib/pos/payment-drift'
 import { runTillFraudWatch } from '@/lib/pos/till-fraud-watch-run'
+import { runDailyMoneyCheck } from '@/lib/pos/daily-money-check-run'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
 export async function GET(req: Request) {
@@ -30,6 +31,8 @@ export async function GET(req: Request) {
   const driftSummaries: Array<{ business_id: string; summary: string; incidents: DriftRow[] }> = []
   let driftIncidents = 0
   // SCAM-1 — till fraud watch: watch-and-warn only, one owner card per business per day.
+  // SCAM-2 — daily money check: till vs bank vs Xero; unknown sources said as unknown, never $0.
+  const moneyCheck: Array<{ business_id: string; gaps: number; lines: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
   const tillWatch: Array<{ business_id: string; flags: number; cannot_check: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
 
   for (const biz of businesses ?? []) {
@@ -63,6 +66,15 @@ export async function GET(req: Request) {
     } catch (e) {
       tillWatch.push({ business_id: biz.id, flags: 0, cannot_check: ['all'], decision_id: null, error: (e as Error).message })
     }
+
+    // SCAM-2 — after the agent above, so yesterday's daily_reconciliations row (tender split) exists.
+    try {
+      const tz = await resolveBusinessTimezone(biz.id)
+      const run = await runDailyMoneyCheck(supabaseAdmin, biz.id, tz)
+      moneyCheck.push({ business_id: biz.id, gaps: run.result.gaps.length, lines: run.result.lines, decision_id: run.decisionId, skipped: run.skipped })
+    } catch (e) {
+      moneyCheck.push({ business_id: biz.id, gaps: 0, lines: ['Money check could not run: ' + (e as Error).message], decision_id: null, error: (e as Error).message })
+    }
   }
 
   return NextResponse.json({
@@ -71,5 +83,6 @@ export async function GET(req: Request) {
     date: yesterday.toISOString().slice(0, 10),
     payment_drift: { incidents: driftIncidents, businesses: driftSummaries },
     till_watch: tillWatch,
+    money_check: moneyCheck,
   })
 }

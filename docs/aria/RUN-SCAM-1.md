@@ -6,7 +6,21 @@ customers, or changes schema.** Local commits only, no push (coordinator instruc
 
 ## Summary
 
-_(filled at the end of the run)_
+**2 phases done, 0 parked as phases, 2 local commits (not pushed — coordinator instruction).**
+Both checks ride the existing daily reconciliation cron (h20), each in its own try. No new cron,
+no DDL, no LLM call, nothing blocked, no money moved, nobody messaged. Owner hears via ONE card per
+business per day per check, through createDecision, `domain: money`.
+
+Three things to know:
+1. **Card testing cannot be watched yet** — nothing records a declined card attempt. Said as
+   "cannot check" on every run; building it needs a table + a writer on the payment path (PARKED).
+2. **Live data already has two things the watch will flag:** 2 Sip sales voided after a tender was
+   recorded ($15.00, $14.00) and 1 refund with no sale behind it. Staff attribution for refunds is
+   unknown today: pos_audit_log has 0 rows.
+3. **URGENT finding, not fixed (money figure, outside slice):** `ReconciliationAgent` writes
+   `daily_reconciliations.bank_deposits_total = pos_card_total` when a Basiq connection exists
+   ("approximation") and 0 when none — a fabricated bank figure in a money table (GROUNDING-TEETH).
+   The new money check does not read that column.
 
 ## Preflight (live, 19 Dec 2026)
 
@@ -68,3 +82,35 @@ _(filled at the end of the run)_
   that the manager-PIN refund/void routes have not been used and the 102 voids came through other
   writers that do not audit — unverified. Either way refunds/voids have no staff attribution in
   production today, so the concentration rule will report "unknown" until they do.
+
+## PHASE 2 — SCAM-2 daily money check
+
+- **files:** `src/lib/pos/daily-money-check.ts` (pure compare + card), `src/lib/pos/daily-money-check-run.ts`
+  (reads + one createDecision), `src/lib/pos/daily-money-check.test.ts`, cron route (+13, own try, after the agent).
+- **Sources:** till = `getRevenueSnapshot` (canonical) + tender split reused from the agent's
+  `daily_reconciliations` row for the same day · bank = `bank_transactions` credits, only when a
+  `basiq_connections` row is active AND the feed has data past the window · Xero = `xero_sync_history.total_sales`
+  for the day, only when `pos_oauth_integrations` xero is active. Missing → "unknown — not connected" /
+  "not sent to Xero yet" / "feed has nothing after …", never $0.
+- **Bank timing:** card takings for D are compared with credits dated D+1..D+3, checked only once those
+  days have passed (D = today − 4). Only a SHORTFALL is a finding (credits include other deposits).
+  Tolerance max($5, 3%) so merchant fees netted from payouts are not flagged; stated in the card.
+- **Xero:** flagged beyond $1 either way.
+- **Live state today (Sip):** no bank feed (basiq_connections 0, bank_transactions 0), no Xero
+  (pos_oauth_integrations has no xero row, xero_sync_history 0). So the check will report unknown for
+  both and raise no card — mechanism proven on fixtures only.
+- **sibling sweep:** bank readers of bank_transactions: 7 files (api/integrations/basiq/*, daily-briefing,
+  cash-flow analysis, aria-tools) — none compares to takings; no existing till-vs-bank-vs-Xero check.
+  Reconciliation agent's bank figure deliberately not read (see summary).
+- **mutation checks:** bank shortfall → abs() → 1 red; tolerance without the 3% → 1 red; missing bank as
+  known $0 → 1 red; stale-feed freshness check removed → 1 red.
+- **gates:** scoped tsc 0 · vitest 28/28 (both phases) · eslint 0 · canon rail pass. Full build not run;
+  hook not run (no push).
+- **NOT done:** no live run of either runner (no `.env.local` in this sandbox); not seen in the owner UI.
+  Card wording is new owner-facing copy — review it.
+- **discovered (for later sprints):**
+  - `api/pos/xero-sync` cuts the day at **UTC** midnight (`${syncDate}T00:00:00.000Z`), so once Xero is
+    connected the Xero total will differ from the till's local day and this check WILL flag it. The flag
+    is true (books and till disagree); the fix is in the sync, not here.
+  - `getRevenueSnapshot` uses Melbourne boundaries regardless of business timezone; tender split from the
+    agent uses the same. Consistent with each other; wrong for a non-Melbourne venue.
