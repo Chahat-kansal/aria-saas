@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,42 @@ export const dynamic = 'force-dynamic';
 // through to the update untouched, exactly as before. Ingredient rows are not typed one by one.
 const RecipePatchBody = z.object({
   ingredients: z.array(z.unknown()).nullish(),
+  allergens: z.array(z.string()).nullish(),
+  category: z.string().nullish(),
+  cost_cents: zNumeric.nullish(),
+  cost_per_serve: zNumeric.nullish(),
+  deleted_at: z.string().nullish(),
+  description: z.string().nullish(),
+  is_active: zFlag.nullish(),
+  last_cost_updated_at: z.string().nullish(),
+  linked_product_id: z.string().nullish(),
+  margin: zNumeric.nullish(),
+  margin_percent: zNumeric.nullish(),
+  menu_price: zNumeric.nullish(),
+  name: z.string().nullish(),
+  notes: z.string().nullish(),
+  prep_time_minutes: zNumeric.nullish(),
+  product_id: z.string().nullish(),
+  sell_price_cents: zNumeric.nullish(),
+  serves: zNumeric.nullish(),
+  source: z.string().nullish(),
+  suggested_price: zNumeric.nullish(),
+  total_cost: zNumeric.nullish(),
+  yield_qty: zNumeric.nullish(),
+  yield_unit: z.string().nullish(),
 }).passthrough()
+
+// LIVE-REPAIR-3 B2 — the update used to spread every other key, so a request could rewrite
+// business_id / id / created_at and move a recipe into another business. No in-repo caller sends
+// a PATCH here (the dashboard edits through /api/pos/recipes/[id]), so this list is the recipes
+// columns from src/types/database.types.ts minus id, business_id, created_at and updated_at
+// (the handler sets updated_at itself).
+const RECIPE_FIELDS = [
+  'allergens', 'category', 'cost_cents', 'cost_per_serve', 'deleted_at', 'description', 'is_active',
+  'last_cost_updated_at', 'linked_product_id', 'margin', 'margin_percent', 'menu_price', 'name',
+  'notes', 'prep_time_minutes', 'product_id', 'sell_price_cents', 'serves', 'source',
+  'suggested_price', 'total_cost', 'yield_qty', 'yield_unit',
+] as const
 
 async function _PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient();
@@ -26,7 +61,9 @@ async function _PATCH(req: NextRequest, { params }: { params: { id: string } }) 
   const parsed = await validateBody(req, RecipePatchBody);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
-  const { ingredients, ...fields } = body;
+  const { ingredients, ...rest } = body;
+  const fields: Record<string, unknown> = {};
+  for (const k of RECIPE_FIELDS) if (k in rest) fields[k] = (rest as Record<string, unknown>)[k];
 
   const { data: recipe, error } = await supabase
     .from('recipes')
@@ -38,7 +75,9 @@ async function _PATCH(req: NextRequest, { params }: { params: { id: string } }) 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   if (Array.isArray(ingredients)) {
-    await supabase.from('recipe_ingredients').delete().eq('recipe_id', params.id);
+    // LIVE-REPAIR-3 — these errors used to be discarded, so a failed ingredient write returned 200.
+    const { error: delErr } = await supabase.from('recipe_ingredients').delete().eq('recipe_id', params.id);
+    if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
     if (ingredients.length > 0) {
       const rows = ingredients.map((ing: any) => ({
         recipe_id: params.id,
@@ -53,7 +92,8 @@ async function _PATCH(req: NextRequest, { params }: { params: { id: string } }) 
         notes: ing.notes ?? null,
         product_id: ing.product_id ?? null,
       }));
-      await supabase.from('recipe_ingredients').insert(rows);
+      const { error: insErr } = await supabase.from('recipe_ingredients').insert(rows);
+      if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
     }
   }
 

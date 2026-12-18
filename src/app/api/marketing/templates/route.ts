@@ -4,6 +4,26 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// LIVE-REPAIR-3 B8 — the insert used to spread the whole body (business_id and is_global were
+// overridden, but id / created_at were not). The writable list is the campaign_templates columns
+// from src/types/database.types.ts minus id, business_id, created_at and is_global (both forced
+// below), so every non-protected column stays writable (RULE 0). Other keys are not written.
+const TEMPLATE_FIELDS = [
+  'channel', 'email_body', 'email_subject', 'name', 'sms_body', 'type', 'updated_at', 'variables',
+] as const
+const CampaignTemplateBody = z.object({
+  name: z.string().nullish(),
+  type: z.string().nullish(),
+  channel: z.string().nullish(),
+  sms_body: z.string().nullish(),
+  email_subject: z.string().nullish(),
+  email_body: z.string().nullish(),
+  updated_at: z.string().nullish(),
+  variables: z.unknown().optional(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -27,7 +47,11 @@ async function _POST(req: Request) {
   const bid = uab?.business_id
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json()
+  const parsed = await validateBody(req, CampaignTemplateBody)
+  if ('error' in parsed) return parsed.error
+  const raw = parsed.data as Record<string, unknown>
+  const body: Record<string, unknown> = {}
+  for (const k of TEMPLATE_FIELDS) if (k in raw) body[k] = raw[k]
   const { data, error } = await supabaseAdmin.from('campaign_templates').insert({
     ...body,
     business_id: bid,
