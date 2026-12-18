@@ -1,6 +1,20 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a staff document record. The handler keeps its own 'staff_id, document_type, document_name required'.
+const StaffDocumentBody = z.object({
+  staff_id: zId.nullish(),
+  business_id: zId.nullish(),
+  document_type: z.string().nullish(),
+  document_name: z.string().nullish(),
+  file_url: z.string().nullish(),
+  file_size: zNumeric.nullish(),
+  expiry_date: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,14 +38,16 @@ async function _POST(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json();
+  const parsed = await validateBody(req, StaffDocumentBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { staff_id, business_id, document_type, document_name, file_url, file_size, expiry_date, notes } = body;
 
   if (!staff_id || !document_type || !document_name) {
     return NextResponse.json({ error: 'staff_id, document_type, document_name required' }, { status: 400 });
   }
 
-  const ownership = await verifyStaffOwnership(supabase, user.id, staff_id);
+  const ownership = await verifyStaffOwnership(supabase, user.id, staff_id as string);
   if (!ownership) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const { data, error: e } = await supabase.from('staff_documents').insert({

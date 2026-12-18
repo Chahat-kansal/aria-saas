@@ -1,6 +1,15 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — one builder turn: the message, optional conversation id and model. The handler keeps its own messages.
+const BuilderBody = z.object({
+  message: z.string().nullish(),
+  conversationId: z.string().nullish(),
+  model: z.string().nullish(),
+}).passthrough()
 
 export const maxDuration = 120;
 
@@ -66,7 +75,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
 
-  const { message, conversationId, model } = await req.json();
+  const parsed = await validateBody(req, BuilderBody);
+  if ('error' in parsed) return parsed.error;
+  const { message, conversationId, model } = parsed.data;
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'Message required' }), { status: 400 });
 
   const safeModel = model === 'claude-opus-4-5-20251101' ? model : 'claude-sonnet-4-6';

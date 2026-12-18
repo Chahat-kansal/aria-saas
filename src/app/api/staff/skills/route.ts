@@ -4,6 +4,17 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a new skill or area (no in-repo caller, so every field is left wide). The handler keeps its own messages.
+const SkillBody = z.object({
+  kind: z.unknown(),
+  name: z.unknown(),
+  outlet_id: z.unknown(),
+  description: z.unknown(),
+  color: z.unknown(),
+}).passthrough()
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
@@ -26,7 +37,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, SkillBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const kind = String(body.kind ?? 'skill')
   const name = String(body.name ?? '').trim()
   if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 })

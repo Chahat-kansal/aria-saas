@@ -3,6 +3,14 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — the hydration beacon (path + buildId). A bad body keeps the handler's own { ok: false } 400.
+const BeaconBodySchema = z.object({
+  path: z.string().nullish(),
+  buildId: z.string().nullish(),
+}).passthrough()
 
 // MONITOR-1 — ground-truth "a real browser actually rendered us" signal.
 // BLANK-SCREEN-FIX-1/2 fixed a stale-SW blank page that ran undetected for
@@ -20,12 +28,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 interface BeaconBody { path?: string; buildId?: string }
 
 export async function POST(req: Request) {
-  let body: BeaconBody = {}
-  try {
-    body = await req.json()
-  } catch {
+  const bodyParsed = await parseBody(req, BeaconBodySchema)
+  if (!bodyParsed.ok) {
     return NextResponse.json({ ok: false }, { status: 400 })
   }
+  const body = bodyParsed.data
 
   const path = typeof body.path === 'string' ? body.path.slice(0, 200) : '/'
   const buildId = typeof body.buildId === 'string' ? body.buildId.slice(0, 100) : ''

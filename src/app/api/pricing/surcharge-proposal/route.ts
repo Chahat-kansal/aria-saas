@@ -12,6 +12,16 @@ import {
 } from '@/lib/aria/compute/surcharge-policy'
 import type { ItemImpact } from '@/lib/aria/compute/item-card-impact'
 import { SURCHARGE_BAN_FACTS } from '@/lib/aria/compute/card-cost'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — the surcharge-recovery proposal options. The handler falls back to its own defaults.
+const SurchargeProposalBody = z.object({
+  policy: z.string().nullish(),
+  rounding: z.string().nullish(),
+  window_days: zNumeric.nullish(),
+  item_ids: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 /**
  * M14 PHASE 3 — THE PROPOSAL. IT PROPOSES AND IT DOES NOT PRICE.
@@ -31,9 +41,9 @@ const POLICIES: RecoveryPolicy[] = ['recover_full', 'recover_half', 'absorb']
 const ROUNDINGS: RoundingStyle[] = ['exact', 'nearest_5c', 'nearest_10c', 'nearest_50c']
 
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as {
-    policy?: string; rounding?: string; window_days?: number; item_ids?: string[]
-  }
+  const parsed = await validateOptionalBody(req, SurchargeProposalBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const policy = (POLICIES as string[]).includes(body.policy ?? '') ? body.policy as RecoveryPolicy : 'recover_full'
   const rounding = (ROUNDINGS as string[]).includes(body.rounding ?? '') ? body.rounding as RoundingStyle : 'nearest_10c'
   const windowDays = Math.min(Math.max(Number(body.window_days ?? 90), 1), 365)

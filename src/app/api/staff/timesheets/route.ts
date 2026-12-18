@@ -7,6 +7,18 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a manual timesheet entry. The handler keeps its own 'clock_in required'.
+const TimesheetCreateBody = z.object({
+  staff_member_id: z.string().nullish(),
+  clock_in: z.string().nullish(),
+  clock_out: z.string().nullish(),
+  break_minutes: zNumeric.nullish(),
+  break_type: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -32,9 +44,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
-    staff_member_id?: string; clock_in?: string; clock_out?: string; break_minutes?: number; notes?: string
-  }
+  const parsed = await validateOptionalBody(req, TimesheetCreateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.clock_in) return NextResponse.json({ error: 'clock_in required' }, { status: 400 })
 
   let staffName = 'Manual entry'

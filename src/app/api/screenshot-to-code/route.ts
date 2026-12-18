@@ -7,6 +7,15 @@ import { NextResponse } from 'next/server';
 
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a screenshot (base64) plus its mime type and target framework. The handler keeps its own defaults.
+const ScreenshotToCodeBody = z.object({
+  imageBase64: z.string().nullish(),
+  mimeType: z.string().nullish(),
+  framework: z.string().nullish(),
+}).passthrough()
 
 export const maxDuration = 120;
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -16,7 +25,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { imageBase64, mimeType = 'image/png', framework = 'html' } = await req.json();
+  const parsed = await validateBody(req, ScreenshotToCodeBody)
+  if ('error' in parsed) return parsed.error
+  const { imageBase64, mimeType = 'image/png', framework = 'html' } = parsed.data;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -40,7 +51,7 @@ Rules:
           messages: [{
             role: 'user',
             content: [
-              { type: 'image', source: { type: 'base64', media_type: mimeType as any, data: imageBase64 } },
+              { type: 'image', source: { type: 'base64', media_type: mimeType as any, data: imageBase64 as string } },
               { type: 'text', text: `Recreate this UI as working ${framework} code. Make it pixel-perfect and fully functional.` }
             ]
           }]

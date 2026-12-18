@@ -4,6 +4,19 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { TOUR_STEPS } from '@/lib/tour-steps'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — a tour step to complete or skip. The handler keeps its own step checks and messages.
+const TourStepBody = z.object({
+  complete_step: z.string().nullish(),
+  skip_step: z.string().nullish(),
+}).passthrough()
+
+// M21 — the tour's dismissed flag. The handler keeps its own 'dismissed required'.
+const TourDismissBody = z.object({
+  dismissed: zFlag.nullish(),
+}).passthrough()
 
 async function getBiz(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data } = await supabase
@@ -173,7 +186,9 @@ async function _POST(req: Request) {
   const biz = await getBiz(supabase, user.id)
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as { complete_step?: string; skip_step?: string }
+  const parsed = await validateOptionalBody(req, TourStepBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const stepKey = body.complete_step
   const skipKey = body.skip_step
 
@@ -218,7 +233,9 @@ async function _PATCH(req: Request) {
   const biz = await getBiz(supabase, user.id)
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as { dismissed?: boolean }
+  const parsed = await validateOptionalBody(req, TourDismissBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (body.dismissed === undefined) return NextResponse.json({ error: 'dismissed required' }, { status: 400 })
 
   // TOUR-RESURRECT-FIX-1 — dismissing IS a completion signal (requirement

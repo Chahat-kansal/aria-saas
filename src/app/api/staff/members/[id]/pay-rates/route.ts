@@ -6,6 +6,21 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents, centsToDisplay } from '@/lib/staff/pay-rates'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — one pay rate for a staff member (no in-repo caller, so everything stored is left wide). The handler keeps its own messages.
+const PayRateBody = z.object({
+  hourly_rate_dollars: zNumeric.nullish(),
+  hourly_rate_cents: zNumeric.nullish(),
+  rate_type: z.unknown(),
+  applies_to_days: z.unknown(),
+  applies_from_time: z.unknown(),
+  applies_until_time: z.unknown(),
+  effective_from: z.unknown(),
+  effective_until: z.unknown(),
+  notes: z.unknown(),
+}).passthrough()
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -34,7 +49,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { data: member } = await supabaseAdmin.from('staff_members').select('id').eq('id', params.id).eq('business_id', bid).maybeSingle()
   if (!member) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, PayRateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const hourly_rate_cents = body.hourly_rate_dollars ? dollarsToCents(body.hourly_rate_dollars) : Number(body.hourly_rate_cents) || 0
   if (!hourly_rate_cents) return NextResponse.json({ error: 'hourly_rate_dollars or hourly_rate_cents required' }, { status: 400 })
 

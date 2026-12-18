@@ -4,6 +4,13 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — a pasted list of tracking numbers. The handler keeps its own row filtering and 'rows required'.
+const BulkParcelBody = z.object({
+  rows: z.array(z.unknown()).nullish(),
+}).passthrough();
 
 interface BulkRow { tracking_number: string; carrier?: string; recipient_name?: string; recipient_phone?: string; order_reference?: string }
 
@@ -32,10 +39,12 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
-  const { rows } = await req.json() as { rows: BulkRow[] };
+  const parsed = await validateBody(req, BulkParcelBody);
+  if ('error' in parsed) return parsed.error;
+  const { rows } = parsed.data;
   if (!Array.isArray(rows) || rows.length === 0) return NextResponse.json({ error: 'rows required' }, { status: 400 });
 
-  const inserts = rows.filter(r => r.tracking_number?.trim()).map(r => {
+  const inserts = (rows as BulkRow[]).filter(r => r.tracking_number?.trim()).map(r => {
     const detected = r.carrier && r.carrier !== 'other' ? { carrier: r.carrier, name: r.carrier } : detectCarrier(r.tracking_number.trim());
     return {
       business_id: bid,

@@ -7,6 +7,13 @@ import { lookup } from 'node:dns/promises'
 import * as cheerio from 'cheerio'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — the website address to preview. A bad body keeps the route's own 'invalid_url' reply.
+const SitePreviewBody = z.object({
+  url: z.string().nullish(),
+}).passthrough()
 
 // ── Shared types (component imports these via `import type`) ────────────────
 export type SitePreview = {
@@ -233,7 +240,11 @@ async function _POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'site_blocked', message: 'Too many previews — wait a minute and try again.' } as SitePreviewResult, { status: 429 })
   }
 
-  const body = await req.json().catch(() => ({})) as { url?: string }
+  const bodyParsed = await parseBody(req, SitePreviewBody)
+  if (!bodyParsed.ok) {
+    return NextResponse.json({ ok: false, error: 'invalid_url', message: 'Enter a website address.' } as SitePreviewResult, { status: 200 })
+  }
+  const body = bodyParsed.data
   const { url, error } = validateUrl(body.url ?? '')
   if (error || !url) {
     return NextResponse.json({ ok: false, error: 'invalid_url', message: error ?? "That doesn't look like a valid website." } as SitePreviewResult, { status: 200 })

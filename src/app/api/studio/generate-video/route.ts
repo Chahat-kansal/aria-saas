@@ -5,6 +5,14 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a video prompt and an optional source image URL. The handler keeps its own messages.
+const GenerateVideoBody = z.object({
+  prompt: z.string().nullish(),
+  image_url: z.string().nullish(),
+}).passthrough()
 
 // Veo model. Cost-optimized default. Swap to 'veo-3.1-generate-preview' for the
 // higher-quality, more expensive tier. When Gemini Omni Flash's developer API
@@ -17,7 +25,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { prompt?: string; image_url?: string }
+  const parsed = await validateOptionalBody(req, GenerateVideoBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.prompt) return NextResponse.json({ error: 'prompt required' }, { status: 400 })
 
   const key = process.env.GEMINI_API_KEY

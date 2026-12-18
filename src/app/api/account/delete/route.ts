@@ -5,14 +5,22 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — the typed deletion confirmation. A bad body gets the handler's own confirmation-required reply.
+const AccountDeleteBody = z.object({
+  confirm: z.string().nullish(),
+}).passthrough()
 
 async function _DELETE(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
-  if (body.confirm !== 'DELETE MY DATA') {
+  const bodyParsed = await parseBody(req, AccountDeleteBody)
+  const body = bodyParsed.ok ? bodyParsed.data : {}
+  if (!bodyParsed.ok || body.confirm !== 'DELETE MY DATA') {
     return NextResponse.json({ error: 'Confirmation required: send { confirm: "DELETE MY DATA" }' }, { status: 400 })
   }
 

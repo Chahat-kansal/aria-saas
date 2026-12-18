@@ -5,13 +5,23 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — which staff member to re-invite, in which business. The handler keeps its own messages.
+const ResendInviteBody = z.object({
+  staff_member_id: z.string().nullish(),
+  business_id: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, ResendInviteBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { staff_member_id, business_id } = body
   if (!staff_member_id || !business_id) {
     return NextResponse.json({ error: 'staff_member_id and business_id required' }, { status: 400 })

@@ -6,6 +6,22 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — a supplier price list to parse: business, supplier, raw content. The handler keeps its own messages.
+const PriceListBody = z.object({
+  business_id: z.string().nullish(),
+  supplier_name: z.string().nullish(),
+  supplier_type: z.string().nullish(),
+  content: z.string().nullish(),
+  file_name: z.string().nullish(),
+}).passthrough()
+
+// M21 — the price list to deactivate (no in-repo caller, so the id is left wide).
+const DeletePriceListBody = z.object({
+  id: zId.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic()
 
@@ -38,13 +54,9 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    business_id: string
-    supplier_name: string
-    supplier_type?: string
-    content: string        // CSV text, paste from PDF, or product list
-    file_name?: string
-  }
+  const parsed = await validateBody(req, PriceListBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { business_id, supplier_name, content, file_name } = body
   if (!business_id || !supplier_name || !content) {
@@ -148,7 +160,9 @@ export async function DELETE(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { id } = await req.json() as { id: string }
+  const parsed = await validateBody(req, DeletePriceListBody)
+  if ('error' in parsed) return parsed.error
+  const { id } = parsed.data
   await supabaseAdmin.from('supplier_price_lists').update({ is_active: false }).eq('id', id)
   return NextResponse.json({ ok: true })
 }

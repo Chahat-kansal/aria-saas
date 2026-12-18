@@ -7,6 +7,14 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { clockOut } from '@/lib/staff/timesheets'
 import { getBid } from '@/lib/auth/get-bid'
 import { pinLookup, verifyStaffPin, upgradeStaffPin } from '@/lib/pos/staff-pin'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 — a staff PIN and optional break minutes. The handler keeps its own 'PIN required'.
+const ClockOutBody = z.object({
+  pin: zId.nullish(),
+  break_minutes: zNumeric.nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -15,7 +23,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { pin?: string; break_minutes?: number }
+  const parsed = await validateOptionalBody(req, ClockOutBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const pin = String(body.pin ?? '').trim()
   if (!pin) return NextResponse.json({ error: 'PIN required' }, { status: 400 })
 

@@ -6,6 +6,18 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zFlag, zJsonObject } from '@/lib/api/validate'
+
+// M21 — a printable document request. `data` is required: the handler reads it unguarded.
+// The handler keeps its own 'type and business_id required'.
+const GenerateDocumentBody = z.object({
+  type: z.string().nullish(),
+  data: zJsonObject,
+  business_id: zId.nullish(),
+  regenerate: zFlag.nullish(),
+  style_preferences: z.string().nullish(),
+}).passthrough()
 
 const DOC_PROMPTS: Record<string, string> = {
   payslip: `Create a PAYSLIP. Professional, clean design. Must include:
@@ -109,13 +121,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    type: string
-    data: Record<string, unknown>
-    business_id: string
-    regenerate?: boolean
-    style_preferences?: string
-  }
+  const parsed = await validateBody(req, GenerateDocumentBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { type, data, business_id, regenerate, style_preferences } = body
   if (!type || !business_id) return NextResponse.json({ error: 'type and business_id required' }, { status: 400 })
 

@@ -5,6 +5,17 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — one lesson attempt: which enrolment/lesson, plus quiz answers or a game/practical score.
+// The handler keeps its own 'enrolment_id and lesson_id required'.
+const TrainingAttemptBody = z.object({
+  enrolment_id: z.string().nullish(),
+  lesson_id: z.string().nullish(),
+  answers: z.array(z.unknown()).nullish(),
+  score: zNumeric.nullish(),
+}).passthrough()
 
 // TP-3 — lessons are now INTERACTIVE.
 //  - quiz: server-scored (the answer key `correct` NEVER leaves the server). Pass = score% ≥ course.pass_mark.
@@ -118,7 +129,9 @@ async function _POST(req: Request) {
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const db = supabaseAdmin
 
-  const body = await req.json().catch(() => ({})) as { enrolment_id?: string; lesson_id?: string; answers?: Array<{ question_id?: string; option_id?: string }>; score?: number }
+  const parsed = await validateOptionalBody(req, TrainingAttemptBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { enrolment_id, lesson_id } = body
   if (!enrolment_id || !lesson_id) return NextResponse.json({ error: 'enrolment_id and lesson_id required' }, { status: 400 })
 
@@ -142,7 +155,7 @@ async function _POST(req: Request) {
     // SECURITY: load the answer key SERVER-SIDE; the client never sees `correct`.
     const { data: questions } = await db.from('training_quiz_questions').select('id, correct, points').eq('lesson_id', lesson_id)
     const qs = questions ?? []
-    const answerMap = new Map((body.answers ?? []).map(a => [String(a.question_id), String(a.option_id)]))
+    const answerMap = new Map(((body.answers ?? []) as Array<{ question_id?: string; option_id?: string }>).map(a => [String(a.question_id), String(a.option_id)]))
     let earned = 0, totalPts = 0
     for (const q of qs) {
       const pts = Number(q.points ?? 1)

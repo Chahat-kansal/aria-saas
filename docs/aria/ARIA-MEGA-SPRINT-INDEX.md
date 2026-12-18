@@ -926,3 +926,30 @@ His words: *"why not build a … main aria that controls/monitors all the canopy
 ### C-F · Not verified / watch
 Meta Muse naming and AU status (two sources disagree) · AU availability of Toast agents, Shopify Sidekick, dots, Duet, Grok Bot · Muse connector terms (apply at muse.ai/platform; fees, data rules unread) · me&u's flagship customer is Sydney's "Aria" restaurant (name clash in AU hospitality press) · this repo is public, so this block is readable by anyone.
 
+
+---
+
+### C-I — ARIA DOES SEVERAL THINGS AT ONCE (founder, 18 Dec 2026)
+
+> *"I want aria to be able to do this as well fix multiple things or say do multiple tasks at the same time just like you sent many workers doing different tasks"*
+
+**What exists today (read 18 Dec):** Aria Works (`src/lib/aria/works/`) plans one request into steps and runs them **one at a time**, with a plan-level claim so it runs once, money/sending/authorisation steps left waiting for the owner, and a report built from each step's own record. `src/lib/aria/parallel-orchestrator.ts` already runs up to 4 **read-only** analyses side by side under a per-plan budget cap — used for briefings, not for owner requests.
+
+**The mechanic being taken (from how this build is run):** split the work into independent pieces, give each its own lane and its own files/records, run the lanes at the same time, check each result before it is trusted, then merge one report. **Our recipe, not a copy:** the owner still sees one Aria (28 Jul one-face ruling stands) — "Aria is doing 4 things" — never a roster of bots.
+
+| | |
+|---|---|
+| **Split** | One message with several asks, or one big ask, becomes tasks with a dependency graph. Independent tasks run together; dependent ones wait. |
+| **Lanes** | Each task is a Works plan of its own, with its own progress, result and failure. One lane failing never stops the others. |
+| **No collisions** | A lane claims what it will change (a product, a price list, a roster week) before it writes. Two lanes cannot change the same thing at once — the second waits or is re-planned. |
+| **Approvals in one place** | Reads and `auto` steps run straight away. Every money / sending / authorisation step from every lane lands in ONE card — "3 things need your OK" — approved or refused individually. Nothing new is auto-approved. |
+| **Checked before reported** | A checker reviews each lane's result against the data before the owner is told it is done. |
+| **Bounded** | Concurrency limit (4 to start), the existing per-plan budget caps, and a stop button that stops every lane. |
+| **Durable** | Lanes must survive the phone closing and the 300 s function limit → depends on **M24 INNGEST-SPINE**. |
+
+| row | id | scope | status |
+|---|---|---|---|
+| M11P1 | WORKS-PAR-1 | split + dependency graph; lanes run independent Works plans side by side on the existing run.ts claim; per-lane records | ○ (after M24) |
+| M11P2 | WORKS-PAR-2 | write claims per resource (no two lanes change the same thing); one combined approvals card | ○ |
+| M11P3 | WORKS-PAR-3 | the owner's view: one Aria, live lanes, per-lane result, stop-all | ○ |
+| M11P4 | WORKS-PAR-4 | checker pass + one merged report; cost per run logged (RULE 11) | ○ |

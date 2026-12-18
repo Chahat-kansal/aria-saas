@@ -4,6 +4,20 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — the in-store kiosk settings (the page sends the whole config row). The handler keeps its own allow-list and messages.
+const KioskConfigBody = z.object({
+  kiosk_name: z.string().nullish(),
+  greeting: z.string().nullish(),
+  personality: z.string().nullish(),
+  voice_enabled: zFlag.nullish(),
+  loyalty_enabled: zFlag.nullish(),
+  recipe_suggestions: zFlag.nullish(),
+  enabled: zFlag.nullish(),
+  scan_and_go_enabled: zFlag.nullish(),
+}).passthrough()
 
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   let { data: config } = await supabaseAdmin.from('instore_kiosk_configs').select('*').eq('business_id', bid).maybeSingle()
@@ -15,7 +29,9 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
 }
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json() as Record<string, unknown>
+  const parsed = await validateBody(req, KioskConfigBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const SAFE = ['kiosk_name', 'greeting', 'personality', 'voice_enabled', 'loyalty_enabled', 'recipe_suggestions', 'enabled', 'scan_and_go_enabled'] as const
   const patch: Record<string, unknown> = {}
   for (const k of SAFE) if (k in body) patch[k] = body[k]

@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
+import { z } from 'zod';
+import { validateOptionalBody } from '@/lib/api/validate';
+
+// M21 — the owner's full list of manual expenses (replace-all). The handler keeps its own row filtering.
+const ExpensesBody = z.object({
+  expenses: z.array(z.unknown()).nullish(),
+}).passthrough();
 
 interface ExpenseInput { label: string; amount: number | string }
 
@@ -31,7 +38,9 @@ async function _GET() {
 }
 
 async function _PUT(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, ExpensesBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const incoming = Array.isArray(body.expenses) ? body.expenses as ExpenseInput[] : [];
 
   // Replace-all semantics: delete then insert

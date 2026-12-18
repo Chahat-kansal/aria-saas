@@ -5,6 +5,18 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+
+// M21 — a staff member's availability: a recurring week, or one specific date. The handler keeps its own messages.
+const AvailabilityBody = z.object({
+  replace_recurring: zFlag.nullish(),
+  recurring: z.array(z.unknown()).nullish(),
+  specific_date: z.string().nullish(),
+  unavailable_from: z.string().nullish(),
+  unavailable_until: z.string().nullish(),
+  reason: z.string().nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const identity = await resolvePortalIdentity()
@@ -21,10 +33,9 @@ async function _POST(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
-    replace_recurring?: boolean; recurring?: Array<Record<string, unknown>>; specific_date?: string
-    unavailable_from?: string; unavailable_until?: string; reason?: string
-  }
+  const parsed = await validateOptionalBody(req, AvailabilityBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const supabase = createServerSupabaseClient()
 
   if (body.replace_recurring === true && Array.isArray(body.recurring)) {
@@ -33,7 +44,7 @@ async function _POST(req: Request) {
 
     if (body.recurring.length > 0) {
       await supabase.from('staff_availability').insert(
-        body.recurring.map((r: Record<string, unknown>) => ({
+        (body.recurring as Array<Record<string, unknown>>).map((r: Record<string, unknown>) => ({
           business_id: identity.business_id,
           staff_member_id: identity.staff_member_id,
           day_of_week: r.day_of_week != null ? Number(r.day_of_week) : null,

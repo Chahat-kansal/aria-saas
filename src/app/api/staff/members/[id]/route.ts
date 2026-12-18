@@ -6,6 +6,45 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents } from '@/lib/staff/pay-rates'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a partial edit of one staff member (the edit page sends the whole row). The handler keeps its own allow-lists.
+const StaffMemberPatchBody = z.object({
+  first_name: z.string().nullish(),
+  last_name: z.string().nullish(),
+  preferred_name: z.string().nullish(),
+  position: z.string().nullish(),
+  employment_type: z.string().nullish(),
+  status: z.string().nullish(),
+  personal_email: z.string().nullish(),
+  work_email: z.string().nullish(),
+  mobile: z.string().nullish(),
+  color: z.string().nullish(),
+  pay_type: z.string().nullish(),
+  pay_frequency: z.string().nullish(),
+  visa_type: z.string().nullish(),
+  visa_subclass: z.string().nullish(),
+  notes: z.string().nullish(),
+  emergency_contact_name: z.string().nullish(),
+  emergency_contact_phone: z.string().nullish(),
+  emergency_contact_relationship: z.string().nullish(),
+  bank_account_name: z.string().nullish(),
+  bank_bsb: z.string().nullish(),
+  bank_account_number: z.string().nullish(),
+  tax_file_number: z.string().nullish(),
+  start_date: z.string().nullish(),
+  end_date: z.string().nullish(),
+  date_of_birth: z.string().nullish(),
+  right_to_work_verified_date: z.string().nullish(),
+  visa_expiry_date: z.string().nullish(),
+  passport_expiry_date: z.string().nullish(),
+  portal_enabled: z.boolean().nullish(),
+  right_to_work_verified: z.boolean().nullish(),
+  pay_rate_dollars: zNumeric.nullish(),
+  pay_rate_cents: zNumeric.nullish(),
+  superannuation_rate: zNumeric.nullish(),
+}).passthrough()
 
 async function _GET(_req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -42,7 +81,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const { data: existing } = await supabase.from('staff_members').select('id, business_id').eq('id', params.id).maybeSingle()
   if (!existing || existing.business_id !== bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, StaffMemberPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
 
   const textFields = ['first_name','last_name','preferred_name','position','employment_type','status','personal_email','work_email','mobile','color','pay_type','pay_frequency','visa_type','visa_subclass','notes','emergency_contact_name','emergency_contact_phone','emergency_contact_relationship','bank_account_name','bank_bsb','bank_account_number','tax_file_number']
@@ -53,7 +94,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     if (typeof body[f] === 'boolean') update[f] = body[f]
   }
   if (body.pay_rate_dollars !== undefined) {
-    update.pay_rate_cents = dollarsToCents(body.pay_rate_dollars)
+    update.pay_rate_cents = dollarsToCents(body.pay_rate_dollars as number | string)
   } else if (body.pay_rate_cents !== undefined) {
     update.pay_rate_cents = Number(body.pay_rate_cents) || null
   }

@@ -6,6 +6,30 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { dollarsToCents } from '@/lib/staff/pay-rates'
 import { getBid } from '@/lib/auth/get-bid'
 import { trackUsage } from '@/lib/track-usage'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a new staff member's profile. The handler keeps its own 'first_name, last_name, and position required'.
+const StaffMemberCreateBody = z.object({
+  first_name: z.string().nullish(),
+  last_name: z.string().nullish(),
+  preferred_name: z.string().nullish(),
+  position: z.string().nullish(),
+  employment_type: z.string().nullish(),
+  personal_email: z.string().nullish(),
+  work_email: z.string().nullish(),
+  mobile: z.string().nullish(),
+  emergency_contact_name: z.string().nullish(),
+  emergency_contact_phone: z.string().nullish(),
+  emergency_contact_relationship: z.string().nullish(),
+  pay_type: z.string().nullish(),
+  pay_rate_dollars: zNumeric.nullish(),
+  pay_rate_cents: zNumeric.nullish(),
+  pay_frequency: z.string().nullish(),
+  superannuation_rate: zNumeric.nullish(),
+  start_date: z.string().nullish(),
+  color: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -38,7 +62,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, StaffMemberCreateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const first_name = String(body.first_name ?? '').trim()
   const last_name = String(body.last_name ?? '').trim()
   const position = String(body.position ?? '').trim()

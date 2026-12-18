@@ -6,6 +6,16 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getActiveAnnouncements } from '@/lib/staff/messages'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a staff announcement: title, body, priority, optional expiry. The handler keeps its own messages.
+const AnnouncementBody = z.object({
+  title: z.string().nullish(),
+  body: z.string().nullish(),
+  priority: z.string().nullish(),
+  expires_at: z.string().nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
@@ -24,9 +34,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
-    title?: string; body?: string; priority?: string; expires_at?: string
-  }
+  const parsed = await validateOptionalBody(req, AnnouncementBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const title = String(body.title ?? '').trim().slice(0, 200)
   const annBody = String(body.body ?? '').trim()
   const priority = ['low','normal','high','urgent'].includes(String(body.priority ?? '')) ? String(body.priority) : 'normal'

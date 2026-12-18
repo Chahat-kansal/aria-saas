@@ -4,6 +4,15 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — acknowledge (or un-acknowledge) one intelligence event. The handler keeps its own 'id and business_id required'.
+const AcknowledgeEventBody = z.object({
+  id: zId.nullish(),
+  business_id: zId.nullish(),
+  acknowledged: zFlag.nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -49,7 +58,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await req.json().catch(() => ({}));
+  const parsed = await validateOptionalBody(req, AcknowledgeEventBody);
+  if ('error' in parsed) return parsed.error;
+  const body = parsed.data;
   const { id, business_id, acknowledged } = body;
 
   if (!id || !business_id) return NextResponse.json({ error: 'id and business_id required' }, { status: 400 });

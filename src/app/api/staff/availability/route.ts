@@ -5,6 +5,18 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — one staff member's availability for one weekday. The handler keeps its own defaults.
+const AvailabilityBody = z.object({
+  staff_member_id: zId.nullish(),
+  day_of_week: zNumeric.nullish(),
+  available: zFlag.nullish(),
+  start_time: z.string().nullish(),
+  end_time: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -28,7 +40,9 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const body = await req.json()
+  const parsed = await validateBody(req, AvailabilityBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { staff_member_id, day_of_week, available, start_time, end_time, notes } = body
   const { data, error } = await supabaseAdmin.from('staff_availability').upsert(
     { business_id: bid, staff_member_id, day_of_week, available: available ?? true, start_time: start_time || null, end_time: end_time || null, notes: notes || null },

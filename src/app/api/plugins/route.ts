@@ -2,8 +2,19 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { SYSTEM_APPEND_SEP } from '@/lib/security/url-guard';
+import { z } from 'zod';
+import { parseBody, zFlag } from '@/lib/api/validate';
 
 export const maxDuration = 120;
+
+// M21 — one chat turn (message, conversation, model, web-search flag, optional system addendum). A bad body keeps the handler's own 'Invalid JSON' reply.
+const PluginsChatBody = z.object({
+  message: z.string().nullish(),
+  conversationId: z.string().nullish(),
+  model: z.string().nullish(),
+  enableWebSearch: zFlag.nullish(),
+  system: z.string().nullish(),
+}).passthrough();
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -40,8 +51,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
 
-  let body: any;
-  try { body = await req.json(); } catch { return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 }); }
+  const bodyParsed = await parseBody(req, PluginsChatBody);
+  if (!bodyParsed.ok) return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 });
+  const body = bodyParsed.data;
 
   const { message, conversationId, model, enableWebSearch, system } = body;
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'Message required' }), { status: 400 });
@@ -56,7 +68,7 @@ async function _POST(req: Request) {
   const planModels = plan === 'pro'
     ? ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-opus-4-5-20251101']
     : ['claude-haiku-4-5-20251001'];
-  const safeModel = ALLOWED_MODELS.has(model) && planModels.includes(model) ? model : 'claude-haiku-4-5-20251001';
+  const safeModel = ALLOWED_MODELS.has(model as string) && planModels.includes(model as string) ? model : 'claude-haiku-4-5-20251001';
   const canSearch = plan === 'pro' && enableWebSearch;
 
   const encoder = new TextEncoder();

@@ -5,6 +5,16 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity, getOwnLeaveBalances } from '@/lib/staff/portal'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — a staff member's own leave request. The handler keeps its own 'start_date and end_date required'.
+const PortalLeaveBody = z.object({
+  leave_type: z.string().nullish(),
+  start_date: z.string().nullish(),
+  end_date: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const identity = await resolvePortalIdentity()
@@ -26,9 +36,9 @@ async function _POST(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
-    leave_type?: string; start_date?: string; end_date?: string; notes?: string
-  }
+  const parsed = await validateOptionalBody(req, PortalLeaveBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const startDate = String(body.start_date ?? '')
   const endDate = String(body.end_date ?? '')
   if (!startDate || !endDate) {

@@ -4,6 +4,15 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — a shift-swap request. The handler keeps its own 'shift_date required'.
+const SwapBody = z.object({
+  swap_with_staff_id: zId.nullish(),
+  shift_date: z.string().nullish(),
+  notes: z.string().nullish(),
+}).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -14,9 +23,9 @@ async function _POST(req: Request) {
     .select('id,business_id').eq('user_id', user.id).maybeSingle()
   if (!sm) return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
 
-  const body = await req.json().catch(() => ({})) as {
-    swap_with_staff_id?: string; shift_date?: string; notes?: string
-  }
+  const parsed = await validateOptionalBody(req, SwapBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const shiftDate = body.shift_date ? String(body.shift_date) : null
   if (!shiftDate) return NextResponse.json({ error: 'shift_date required' }, { status: 400 })
 

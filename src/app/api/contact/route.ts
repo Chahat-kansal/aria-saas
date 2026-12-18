@@ -5,18 +5,27 @@ import { render } from '@react-email/render'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
 import { ContactNotificationEmail } from '@/emails/ContactNotificationEmail'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — the public contact form. A bad body keeps the handler's own 'Invalid request' reply.
+const ContactBody = z.object({
+  name: z.string().nullish(),
+  email: z.string().nullish(),
+  message: z.string().nullish(),
+  turnstile_token: z.string().nullish(),
+}).passthrough()
 
 export async function POST(req: Request) {
   // SEC-H1: per-IP throttle on the public contact form (spam guard).
   const rl = await rateLimit(`contact:${clientIp(req)}`, 5, 60)
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
-  let body: { name?: string; email?: string; message?: string; turnstile_token?: string }
-  try {
-    body = await req.json()
-  } catch {
+  const bodyParsed = await parseBody(req, ContactBody)
+  if (!bodyParsed.ok) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   }
+  const body = bodyParsed.data
 
   // SECURITY-P1 — fail-closed when TURNSTILE_SECRET_KEY is configured, fail-open (logged) when absent.
   const turnstileDenied = await requireTurnstile(body.turnstile_token, clientIp(req))

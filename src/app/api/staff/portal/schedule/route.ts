@@ -5,6 +5,14 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity, getOwnShifts } from '@/lib/staff/portal'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 — the shift a staff member is confirming. The handler keeps its own 'week_start and shift_id required'.
+const ConfirmShiftBody = z.object({
+  week_start: z.string().nullish(),
+  shift_id: zId.nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const identity = await resolvePortalIdentity()
@@ -18,7 +26,9 @@ async function _POST(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { week_start?: string; shift_id?: string }
+  const parsed = await validateOptionalBody(req, ConfirmShiftBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const weekStart = String(body.week_start ?? '')
   const shiftId = String(body.shift_id ?? '')
   if (!weekStart || !shiftId) {

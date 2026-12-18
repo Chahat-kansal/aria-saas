@@ -4,6 +4,14 @@ export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — an ABN to look up, and optionally the business to save it to. The handler keeps its own messages.
+const AbnLookupBody = z.object({
+  abn: z.string().nullish(),
+  businessId: z.string().nullish(),
+}).passthrough()
 
 // ABN Lookup API — Australian Business Register
 // Docs: https://abr.business.gov.au/Documentation/WebServices
@@ -79,7 +87,9 @@ export async function POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { abn, businessId } = await req.json()
+  const parsed = await validateBody(req, AbnLookupBody)
+  if ('error' in parsed) return parsed.error
+  const { abn, businessId } = parsed.data
   if (!abn) return NextResponse.json({ error: 'abn required' }, { status: 400 })
 
   // Clean ABN — remove spaces and non-digits

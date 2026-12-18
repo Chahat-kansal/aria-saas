@@ -4,11 +4,25 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — one tap on a public hub page. A bad body keeps the route's own 400 message.
+const HubClickBody = z.object({
+  business_id: z.string().nullish(),
+  target: z.string().nullish(),
+  visitor_id: z.string().nullish(),
+  referrer: z.string().nullish(),
+}).passthrough()
 
 const TARGETS = new Set(['hub_view', 'loyalty', 'booking', 'community', 'review', 'website', 'order'])
 
 async function _POST(req: Request) {
-  const body = await req.json().catch(() => ({})) as { business_id?: string; target?: string; visitor_id?: string; referrer?: string }
+  const bodyParsed = await parseBody(req, HubClickBody)
+  if (!bodyParsed.ok) {
+    return NextResponse.json({ error: 'business_id and valid target required' }, { status: 400 })
+  }
+  const body = bodyParsed.data
   if (!body.business_id || !body.target || !TARGETS.has(body.target)) {
     return NextResponse.json({ error: 'business_id and valid target required' }, { status: 400 })
   }

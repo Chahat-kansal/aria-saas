@@ -7,6 +7,16 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 — one week's roster (its shifts and status). The handler keeps its own 'week_start required' and defaults.
+const RosterBody = z.object({
+  week_start: z.string().nullish(),
+  outlet_id: zId.nullish(),
+  shifts: z.array(z.unknown()).nullish(),
+  status: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -37,7 +47,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json() as { week_start?: string; outlet_id?: string; shifts?: unknown[]; status?: string }
+  const parsed = await validateBody(req, RosterBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const weekStart = String(body.week_start ?? '')
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 

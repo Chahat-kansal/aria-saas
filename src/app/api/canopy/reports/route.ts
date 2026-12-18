@@ -5,6 +5,17 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { saveReport, listSavedReports, type ReportSourceKind, type ReportGrounding } from '@/lib/aria/canopy-reports'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — a report saved to Files. The handler keeps its own source_kind / title messages.
+const SaveReportBody = z.object({
+  source_kind: z.string().nullish(),
+  source_id: z.string().nullish(),
+  title: z.string().nullish(),
+  grounding: z.string().nullish(),
+  html: z.string().nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -28,9 +39,9 @@ export async function POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 404 })
 
-  const body = await req.json() as {
-    source_kind?: string; source_id?: string; title?: string; grounding?: string; html?: string
-  }
+  const parsed = await validateBody(req, SaveReportBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.source_kind || !VALID_KINDS.includes(body.source_kind as ReportSourceKind)) {
     return NextResponse.json({ error: 'source_kind must be one of ' + VALID_KINDS.join(', ') }, { status: 400 })
   }

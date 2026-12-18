@@ -3,10 +3,20 @@ export const dynamic = 'force-dynamic'
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the customer's name and the quote's view token. The handler keeps its own messages.
+const AcceptQuoteBody = z.object({
+  name: z.string().nullish(),
+  token: z.string().nullish(),
+}).passthrough()
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const { id } = params
-  const body = await req.json() as { name?: string; token?: string }
+  const parsed = await validateBody(req, AcceptQuoteBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (!body.name?.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
 
   const { data: quote } = await supabaseAdmin

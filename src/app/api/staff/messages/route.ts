@@ -7,6 +7,16 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sendStaffMessage, getMessagesForBusiness } from '@/lib/staff/messages'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — a staff message (direct or broadcast). The handler keeps its own 'body required'.
+const StaffMessageBody = z.object({
+  recipient_id: zId.nullish(),
+  subject: z.string().nullish(),
+  body: z.string().nullish(),
+  is_broadcast: zFlag.nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
@@ -25,9 +35,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
-    recipient_id?: string; subject?: string; body?: string; is_broadcast?: boolean
-  }
+  const parsed = await validateOptionalBody(req, StaffMessageBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const isBroadcast = Boolean(body.is_broadcast) || !body.recipient_id
   const subject = String(body.subject ?? '').trim().slice(0, 200)
   const msgBody = String(body.body ?? '').trim()

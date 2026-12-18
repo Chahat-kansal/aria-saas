@@ -7,6 +7,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { searchMarketPrice } from '@/lib/aria/market-prices'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 — the business to scan and an optional list of product ids. The handler keeps its own messages.
+const ScanBody = z.object({
+  business_id: z.string().nullish(),
+  product_ids: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 const MAX_PRODUCTS = 20
 const MAX_RETAILERS = 5
@@ -147,7 +155,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; product_ids?: string[] }
+  const parsed = await validateOptionalBody(req, ScanBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { business_id, product_ids } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
@@ -194,7 +204,7 @@ async function _POST(req: Request) {
 
   const industry = (biz.industry as string | null) ?? 'retail'
   // Fire and forget — don't keep the HTTP connection open
-  void runScanInBackground(created.id, business_id, industry, product_ids)
+  void runScanInBackground(created.id, business_id, industry, (product_ids ?? undefined) as string[] | undefined)
 
   return NextResponse.json({ ok: true, scan_id: created.id, status: 'running' })
 }

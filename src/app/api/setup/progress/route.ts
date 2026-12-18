@@ -5,6 +5,15 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 — mark one setup task done/undone, or dismiss the guide. The handler keeps its own messages.
+const SetupProgressBody = z.object({
+  task_key: z.string().nullish(),
+  completed: zFlag.nullish(),
+  dismissed: zFlag.nullish(),
+}).passthrough()
 
 const TASK_KEYS = ['add_product', 'test_sale', 'set_hours', 'invite_staff', 'connect_google'] as const
 type TaskKey = typeof TASK_KEYS[number]
@@ -77,7 +86,9 @@ async function _PATCH(req: Request) {
     .order('created_at', { ascending: true }).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json() as { task_key?: string; completed?: boolean; dismissed?: boolean }
+  const parsed = await validateBody(req, SetupProgressBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
   const { data: current } = await supabaseAdmin.from('business_setup_progress')
     .select('completed_tasks').eq('business_id', biz.id).maybeSingle()

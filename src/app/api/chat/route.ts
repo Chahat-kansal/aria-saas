@@ -4,6 +4,16 @@ import { ARIA_SYSTEM, ARIA_TOOLS, runAriaTool } from '@/lib/claudeTools';
 import { browserClose } from '@/lib/browser';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { SYSTEM_APPEND_SEP } from '@/lib/security/url-guard';
+import { z } from 'zod'
+import { parseBody } from '@/lib/api/validate'
+
+// M21 — one chat turn: the message, optional conversation, model and extra system text. The handler keeps its own messages.
+const ChatBody = z.object({
+  message: z.string().nullish(),
+  conversationId: z.string().nullish(),
+  model: z.string().nullish(),
+  system: z.string().nullish(),
+}).passthrough()
 
 export const maxDuration = 120;
 
@@ -20,8 +30,10 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
 
-  let body: { message?: string; conversationId?: string; model?: string; system?: string };
-  try { body = await req.json(); } catch { return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 }); }
+  // An unreadable body has always been answered with this 400; a mis-shaped body gets the same answer.
+  const parsed = await parseBody(req, ChatBody);
+  if (!parsed.ok) return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 });
+  const body = parsed.data;
 
   const { message, conversationId, model, system } = body;
   if (!message?.trim()) return new Response(JSON.stringify({ error: 'Message required' }), { status: 400 });

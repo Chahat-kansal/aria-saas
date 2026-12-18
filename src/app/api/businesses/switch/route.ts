@@ -2,6 +2,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { logAuditEvent } from '@/lib/audit';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — the business to switch to. The handler keeps its own 'business_id required'.
+const SwitchBusinessBody = z.object({
+  business_id: z.string().nullish(),
+}).passthrough();
 
 export const runtime = 'nodejs';
 
@@ -13,7 +20,9 @@ async function _PATCH(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { business_id } = await req.json();
+    const parsed = await validateBody(req, SwitchBusinessBody);
+    if ('error' in parsed) return parsed.error;
+    const { business_id } = parsed.data;
     if (!business_id) {
       return NextResponse.json({ error: 'business_id required' }, { status: 400 });
     }

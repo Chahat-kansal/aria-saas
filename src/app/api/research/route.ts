@@ -3,8 +3,16 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ARIA_SYSTEM, ARIA_TOOLS, runAriaTool } from '@/lib/claudeTools';
 import { browserClose } from '@/lib/browser';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod';
+import { parseBody } from '@/lib/api/validate';
 
 export const maxDuration = 120;
+
+// M21 — a research question and an optional model choice. The handler keeps its own messages and model allow-list.
+const ResearchBody = z.object({
+  message: z.string().nullish(),
+  model: z.string().nullish(),
+}).passthrough();
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -15,12 +23,11 @@ async function _POST(req: Request) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
   }
 
-  let body: any;
-  try {
-    body = await req.json();
-  } catch {
+  const bodyParsed = await parseBody(req, ResearchBody);
+  if (!bodyParsed.ok) {
     return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400 });
   }
+  const body = bodyParsed.data;
 
   const { message, model } = body;
   if (!message?.trim()) {

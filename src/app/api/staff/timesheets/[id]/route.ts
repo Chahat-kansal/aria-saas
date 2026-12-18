@@ -6,6 +6,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 — an owner's edit or approval of one timesheet. The handler keeps its own messages.
+const TimesheetPatchBody = z.object({
+  clock_in: z.string().nullish(),
+  clock_out: z.string().nullish(),
+  break_minutes: zNumeric.nullish(),
+  notes: z.string().nullish(),
+  approved: zFlag.nullish(),
+}).passthrough()
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
@@ -19,9 +30,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.approved) return NextResponse.json({ error: 'Cannot edit an approved timesheet' }, { status: 409 })
 
-  const body = await req.json().catch(() => ({})) as {
-    clock_in?: string; clock_out?: string; break_minutes?: number; notes?: string; approved?: boolean
-  }
+  const parsed = await validateOptionalBody(req, TimesheetPatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
 
   if (body.clock_in) update.clock_in = body.clock_in

@@ -5,6 +5,18 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 — one compliance item's editable fields. The handler keeps its own allow-list and messages.
+const CompliancePatchBody = z.object({
+  id: zId.nullish(),
+  status: z.string().nullish(),
+  evidence_note: z.string().nullish(),
+  evidence_url: z.string().nullish(),
+  document_url: z.string().nullish(),
+  reminder_enabled: zFlag.nullish(),
+}).passthrough()
 
 const SEED: Record<string, Array<{ title: string; description: string; category: string; priority: 'high' | 'medium' | 'low' }>> = {
   liquor_store: [
@@ -70,7 +82,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const parsed = await validateOptionalBody(req, CompliancePatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { id, ...rest } = body
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

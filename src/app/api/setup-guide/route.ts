@@ -1,5 +1,12 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the setup task being marked done. The handler keeps its own 'task_key required'.
+const SetupTaskBody = z.object({
+  task_key: z.string().nullish(),
+}).passthrough()
 
 export async function GET() {
   const supabase = createServerSupabaseClient();
@@ -73,7 +80,9 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { task_key } = await req.json() as { task_key?: string };
+  const parsed = await validateBody(req, SetupTaskBody)
+  if ('error' in parsed) return parsed.error
+  const { task_key } = parsed.data;
   if (!task_key) return NextResponse.json({ error: 'task_key required' }, { status: 400 });
 
   const { data: biz } = await supabase

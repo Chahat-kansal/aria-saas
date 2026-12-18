@@ -1,9 +1,17 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
 
 export const maxDuration = 120;
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+// M21 — a goal for Agent mode, with optional extra context.
+const AgentBody = z.object({
+  goal: z.string().nullish(),
+  context: z.string().nullish(),
+}).passthrough()
 
 const AGENT_SYSTEM = `You are Aria Agent — an autonomous AI that breaks down goals into steps and executes them.
 
@@ -51,7 +59,9 @@ async function _POST(req: Request) {
     return new Response(JSON.stringify({ error: 'Agent mode requires Growth or Pro plan' }), { status: 403 });
   }
 
-  const { goal, context } = await req.json();
+  const parsed = await validateBody(req, AgentBody)
+  if ('error' in parsed) return parsed.error
+  const { goal, context } = parsed.data;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({

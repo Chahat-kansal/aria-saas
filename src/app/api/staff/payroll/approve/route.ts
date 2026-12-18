@@ -4,13 +4,22 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the payroll run to approve. The handler keeps its own messages.
+const ApprovePayrollBody = z.object({
+  run_id: z.string().nullish(),
+}).passthrough()
 
 export async function POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { run_id } = await req.json()
+  const parsed = await validateBody(req, ApprovePayrollBody)
+  if ('error' in parsed) return parsed.error
+  const { run_id } = parsed.data
   if (!run_id) return NextResponse.json({ error: 'run_id required' }, { status: 400 })
 
   const { data: run } = await supabaseAdmin.from('payroll_runs')

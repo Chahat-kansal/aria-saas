@@ -10,6 +10,14 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster } from '@/lib/staff/roster'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 — the week being published and its shifts. The handler keeps its own messages.
+const PublishRosterBody = z.object({
+  week_start: z.string().nullish(),
+  shifts: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 async function sendShiftSMS(to: string, message: string): Promise<boolean> {
   const result = await sendSMS(to, message)
@@ -40,7 +48,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json() as { week_start?: string; shifts?: ShiftEntry[] }
+  const parsed = await validateBody(req, PublishRosterBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const weekStart = String(body.week_start ?? '')
   const shifts = Array.isArray(body.shifts) ? body.shifts as ShiftEntry[] : []
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })

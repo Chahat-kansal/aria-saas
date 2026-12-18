@@ -2,13 +2,22 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod';
+import { validateBody } from '@/lib/api/validate';
+
+// M21 — the conversation to share or unshare. The handler keeps its own messages.
+const ShareBody = z.object({
+  conversationId: z.string().nullish(),
+}).passthrough();
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { conversationId } = await req.json();
+  const parsed = await validateBody(req, ShareBody);
+  if ('error' in parsed) return parsed.error;
+  const { conversationId } = parsed.data;
 
   const { data: conv } = await supabase
     .from('conversations')
@@ -34,7 +43,9 @@ async function _DELETE(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { conversationId } = await req.json();
+  const parsed = await validateBody(req, ShareBody);
+  if ('error' in parsed) return parsed.error;
+  const { conversationId } = parsed.data;
   await supabase.from('conversations').update({ share_token: null }).eq('id', conversationId).eq('user_id', user.id);
   return NextResponse.json({ success: true });
 }

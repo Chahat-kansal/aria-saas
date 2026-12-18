@@ -6,6 +6,17 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — a roster saved as a reusable template. The handler keeps its own defaults.
+const RosterTemplateBody = z.object({
+  name: z.string().nullish(),
+  shifts: z.unknown(),
+  week_start: z.string().nullish(),
+  total_hours: zNumeric.nullish(),
+  total_cost_cents: zNumeric.nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
@@ -26,7 +37,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json() as { name?: string; shifts?: unknown; week_start?: string; total_hours?: number; total_cost_cents?: number }
+  const parsed = await validateBody(req, RosterTemplateBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const { data, error } = await supabaseAdmin.from('pos_roster_templates').insert({
     business_id: bid,
     name: String(body.name ?? 'Roster template').slice(0, 100),

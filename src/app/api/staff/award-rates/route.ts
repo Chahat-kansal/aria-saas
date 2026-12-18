@@ -4,6 +4,15 @@ export const maxDuration = 30
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 — shifts to cost against an AU award. `shifts` is required: the handler maps it unguarded.
+const AwardRatesBody = z.object({
+  shifts: z.array(z.unknown()),
+  base_hourly: zNumeric.nullish(),
+  award_type: z.string().nullish(),
+}).passthrough()
 
 // AU Fair Work penalty multipliers (General Retail Industry Award + Hospitality Award)
 const AU_AWARD_RATES = {
@@ -41,14 +50,12 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
-    shifts: Array<{ date: string; start_time: string; end_time: string; break_minutes?: number }>
-    base_hourly: number
-    award_type?: 'retail' | 'hospitality'
-  }
+  const parsed = await validateBody(req, AwardRatesBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
 
-  const award = AU_AWARD_RATES[body.award_type ?? 'retail']
-  const results = body.shifts.map(shift => {
+  const award = AU_AWARD_RATES[(body.award_type ?? 'retail') as 'retail' | 'hospitality']
+  const results = (body.shifts as Array<{ date: string; start_time: string; end_time: string; break_minutes?: number }>).map(shift => {
     const date = new Date(shift.date)
     const dow = date.getDay() // 0=Sun, 6=Sat
     const isPublicHoliday = PUBLIC_HOLIDAYS.includes(shift.date)
@@ -64,7 +71,7 @@ async function _POST(req: Request) {
     else if (dow === 6) { multiplier = award.multipliers.saturday; dayType = 'Saturday' }
 
     // Overtime: first 2h at 1.5x, then 2x (simplified — weekdays only)
-    let base = body.base_hourly
+    let base = body.base_hourly as number
     let regularHours = hours
     let overtimeCost = 0
     if (!isPublicHoliday && dow >= 1 && dow <= 5 && hours > 8) {
