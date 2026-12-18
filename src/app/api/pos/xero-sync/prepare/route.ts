@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { sumSaleGst } from '@/lib/pos/sales-stats'
 
 // M21 — preparing a Xero sync preview for one day; an empty body means today.
 const XeroPrepareBody = z.object({
@@ -55,7 +56,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
 
   const { data: sales } = await supabaseAdmin
     .from('pos_sales')
-    .select('id, total_amount, tax_total, subtotal, payment_method, status')
+    .select('id, total_amount, tax_amount, tax_total, subtotal, payment_method, status')
     .eq('business_id', bid)
     .neq('status', 'voided')
     .gte('created_at', dayStart)
@@ -66,7 +67,16 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   }
 
   const totalRevenue = sales.reduce((s, x) => s + Number(x.total_amount ?? 0), 0)
-  const totalTax     = sales.reduce((s, x) => s + Number(x.tax_total ?? 0), 0)
+  // SUBSTRATE-1 FIX A — GST from the column the BAS export reads (tax_amount; tax_total is never
+  // written). A sale whose GST is unknown is refused, never previewed as a $0 GST line.
+  const gst = sumSaleGst(sales)
+  if (gst.unknown.length > 0) {
+    return NextResponse.json({
+      error: `GST is not recorded on ${gst.unknown.length} of ${sales.length} sales for ${syncDate} — no Xero preview built with a $0 GST figure.`,
+      unknown_gst_sale_ids: gst.unknown.slice(0, 50),
+    }, { status: 422 })
+  }
+  const totalTax     = gst.total
   const totalEx      = +(totalRevenue - totalTax).toFixed(2)
   const byMethod: Record<string, number> = {}
   for (const s of sales) {

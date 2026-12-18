@@ -8,6 +8,7 @@ import { refreshXeroToken, getXeroTenants } from '@/lib/integrations/oauth-clien
 import { encryptFieldSafe, decryptFieldSafe } from '@/lib/encryption'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { sumSaleGst } from '@/lib/pos/sales-stats'
 
 // M21 — which day to push to Xero (the handler defaults to yesterday).
 const XeroSyncBody = z.object({
@@ -67,7 +68,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
 
   const { data: sales } = await supabaseAdmin
     .from('pos_sales')
-    .select('id, total_amount, tax_total, subtotal, payment_method, status')
+    .select('id, total_amount, tax_amount, tax_total, subtotal, payment_method, status')
     .eq('business_id', bid)
     .neq('status', 'voided')
     .gte('created_at', dayStart)
@@ -77,7 +78,17 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
 
   // Summarise
   const totalRevenue = sales.reduce((s, x) => s + Number(x.total_amount ?? 0), 0)
-  const totalTax     = sales.reduce((s, x) => s + Number(x.tax_total ?? 0), 0)
+  // SUBSTRATE-1 FIX A — GST from the column the BAS export reads (tax_amount; tax_total is never
+  // written, so this used to post a $0 GST line and book the whole GST-inclusive total as revenue).
+  // A sale whose GST is unknown is not posted as $0: the day is refused, not half-posted.
+  const gst = sumSaleGst(sales)
+  if (gst.unknown.length > 0) {
+    return NextResponse.json({
+      error: `GST is not recorded on ${gst.unknown.length} of ${sales.length} sales for ${syncDate} — not syncing a $0 GST figure to Xero.`,
+      unknown_gst_sale_ids: gst.unknown.slice(0, 50),
+    }, { status: 422 })
+  }
+  const totalTax     = gst.total
   const totalEx      = totalRevenue - totalTax
   const byMethod: Record<string, number> = {}
   for (const s of sales) {

@@ -29,6 +29,37 @@ export interface DailyTotals {
   avg_ticket: number
 }
 
+/**
+ * SUBSTRATE-1 FIX A (19 Dec 2026) — the GST recorded on ONE sale, or null when it is unknown.
+ *
+ * The same column the BAS export (api/pos/bas-export) and this file's computeDailyTotals read:
+ * `tax_amount` is what every sale writer fills (1,808 of 1,808 completed sales, = total/11 on real
+ * sales). `tax_total` is a legacy column nothing writes (0 of 1,808 non-zero) — kept only as a
+ * second source so a row that somehow has it still resolves. Precedence: tax_amount, then
+ * tax_total, else null. Null means UNKNOWN — never read it as $0 (GROUNDING-TEETH); an accounting
+ * export must refuse rather than post a zero GST line for it.
+ */
+export function saleGstOf(sale: { tax_amount?: unknown; tax_total?: unknown }): number | null {
+  for (const v of [sale.tax_amount, sale.tax_total]) {
+    if (v === null || v === undefined || v === '') continue
+    const n = Number(v)
+    if (Number.isFinite(n)) return n
+  }
+  return null
+}
+
+/** Sum of saleGstOf over a set of sales, plus the ids (or indexes) whose GST is unknown. */
+export function sumSaleGst(sales: Array<{ id?: string | null; tax_amount?: unknown; tax_total?: unknown }>): { total: number; unknown: string[] } {
+  let total = 0
+  const unknown: string[] = []
+  sales.forEach((s, i) => {
+    const g = saleGstOf(s)
+    if (g === null) unknown.push(String(s.id ?? `#${i}`))
+    else total += g
+  })
+  return { total: +total.toFixed(2), unknown }
+}
+
 export function computeDailyTotals(sales: SaleRow[]): DailyTotals {
   const completed = sales.filter(s => s.status === 'completed')
   const gross = completed.reduce((s, r) => s + (Number(r.total_amount) || 0), 0)

@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { refreshXeroToken } from '@/lib/integrations/oauth-clients/xero'
+import { sumSaleGst } from '@/lib/pos/sales-stats'
 
 interface JournalLine {
   description: string
@@ -109,7 +110,7 @@ export async function GET(req: Request) {
         const dayEnd   = today + 'T23:59:59.999Z'
         const { data: sales } = await supabaseAdmin
           .from('pos_sales')
-          .select('total_amount, tax_total, payment_method')
+          .select('id, total_amount, tax_amount, tax_total, payment_method')
           .eq('business_id', biz.id)
           .neq('status', 'voided')
           .gte('created_at', dayStart)
@@ -118,7 +119,12 @@ export async function GET(req: Request) {
         if (!sales?.length) { skipped++; continue }
 
         const totalRevenue = sales.reduce((s, x) => s + Number(x.total_amount ?? 0), 0)
-        const totalTax     = sales.reduce((s, x) => s + Number(x.tax_total ?? 0), 0)
+        // SUBSTRATE-1 FIX A — GST from the column the BAS export reads (tax_amount; tax_total is
+        // never written). Unknown GST throws into this loop's existing per-business error path
+        // (errors[] + preview 'failed') rather than posting a $0 GST line.
+        const gst = sumSaleGst(sales)
+        if (gst.unknown.length > 0) throw new Error(`GST not recorded on ${gst.unknown.length} of ${sales.length} sales — not posting $0 GST`)
+        const totalTax     = gst.total
         const totalEx      = +(totalRevenue - totalTax).toFixed(2)
         const byMethod: Record<string, number> = {}
         for (const s of sales) {

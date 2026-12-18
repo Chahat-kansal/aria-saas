@@ -48,3 +48,27 @@ tsc 0 · vitest 2525/2525 (297 files) · eslint 0 · canon rail pass.
 - Production switch to Haiku 5.5 (needs a real-key eval); `effort` tuning on 5.5.
 - Eval through the full runTurn needs a no-write flag across ~8 write sites.
 - Move 4 (durable engine): research doc pending.
+
+## Founder-approved money fixes (19 Dec 2026, "yes yes")
+
+### FIX A — Xero GST reads the BAS export's column
+- No GST helper existed (BAS export and closure both read `tax_amount` inline). Added
+  `saleGstOf` / `sumSaleGst` to the existing `src/lib/pos/sales-stats.ts` (whose
+  `computeDailyTotals` already reads `tax_amount`). Precedence tax_amount → tax_total → **unknown**
+  (null, never 0). BAS export itself NOT migrated — its response shape and `||0` treatment are
+  unchanged (would be a behaviour change to the BAS figure).
+- Wired into all four Xero writers: `pos/xero-sync`, `pos/xero-sync/prepare` (unknown GST → 422
+  with `error` + `unknown_gst_sale_ids`, the UI already shows `d.error`), `cron/xero-auto-sync`
+  and `cron/xero-sync` (unknown → throw into each loop's existing per-business error path).
+- Live check (Supabase, 19 Dec): tax_amount is non-null on 1,808/1,808 completed sales; tax_total
+  non-zero on 0. So no live sale is "unknown" today; 30 completed sales carry tax_amount = 0 with a
+  positive total and no tax_breakdown ($1,089.30) — the column default is 0, so these may be
+  unrecorded GST rather than GST-free. Treated as a recorded 0 (same as BAS). **Flag for founder.**
+- Sweep `tax_total` readers: 4 Xero sites fixed. Not in domain, listed: `lib/integrations/
+  lightspeed-x.ts:234` (reads Lightspeed's own API field — correct), closure report (already
+  tax_amount-first), aria-tools (already documented legacy).
+- Tests: `src/app/api/pos/xero-sync/prepare/gst-source.test.ts` (9). Mutations: prepare route
+  reverted to `tax_total` → 2 red; `saleGstOf` returning 0 for unknown → 3 red.
+- Discovered, NOT fixed (money, separate decision): Xero writers filter `status != 'voided'`
+  (counts draft + refunded rows; RULE 6 says `= 'completed'`); `cron/xero-sync` has NO status
+  filter at all (voided sales are queued too).

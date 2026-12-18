@@ -10,11 +10,13 @@ import { logger } from '@/lib/observability/logger'
 import { trackCron } from '@/app/api/cron/_lib/track-cron'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
 import { sendSMS } from '@/lib/clicksend'
+import { saleGstOf, sumSaleGst } from '@/lib/pos/sales-stats'
 
 
 interface PosSaleRow {
   total_amount: number
   tax_amount: number | null
+  tax_total?: number | null
   payment_method: string | null
 }
 
@@ -45,12 +47,17 @@ async function _GET(req: Request) {
     try {
       const { data: sales } = await supabaseAdmin
         .from('pos_sales')
-        .select('total_amount, tax_amount, payment_method')
+        .select('id, total_amount, tax_amount, tax_total, payment_method')
         .eq('business_id', biz.id)
         .gte('created_at', dayStart)
         .lte('created_at', dayEnd)
 
       if (!sales || sales.length === 0) continue
+
+      // SUBSTRATE-1 FIX A — same GST source as the BAS export; an unknown GST is not queued as $0.
+      // Throws into this loop's existing per-business error path (logger.error + errors++).
+      const gstCheck = sumSaleGst(sales)
+      if (gstCheck.unknown.length > 0) throw new Error(`GST not recorded on ${gstCheck.unknown.length} of ${sales.length} sales — not queuing $0 GST`)
 
       let totalSales = 0
       let totalGst = 0
@@ -59,7 +66,7 @@ async function _GET(req: Request) {
 
       for (const s of sales as PosSaleRow[]) {
         const amt = Number(s.total_amount) || 0
-        const gst = Number(s.tax_amount) || 0
+        const gst = saleGstOf(s) ?? 0 // never null here — unknown GST was refused above
         const method = s.payment_method ?? 'other'
         const label = method === 'cash' ? 'Cash' : method === 'card' ? 'Card/EFTPOS' : 'Other'
         totalSales += amt
