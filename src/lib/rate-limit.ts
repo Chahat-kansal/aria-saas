@@ -1,12 +1,14 @@
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
+import { resolveRedisEnv } from './redis-env'
 
 const IS_PROD = process.env.NODE_ENV === 'production'
 
 let redis: Redis | null = null
 try {
-  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
-    redis = Redis.fromEnv()
+  const redisEnv = resolveRedisEnv()
+  if (redisEnv) {
+    redis = new Redis({ url: redisEnv.url, token: redisEnv.token })
   } else if (IS_PROD) {
     console.error(
       '[rate-limit] FATAL: UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN not set in production. ' +

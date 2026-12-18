@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { resolveRedisEnv } from '@/lib/redis-env'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { rateLimit } from '@/lib/security/rate-limit'
@@ -27,8 +28,9 @@ async function checkSupabase(): Promise<CheckResult> {
 
 async function checkRedis(): Promise<CheckResult> {
   const t = Date.now()
-  const url = process.env.UPSTASH_REDIS_REST_URL
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN
+  const redisEnv = resolveRedisEnv()
+  const url = redisEnv?.url
+  const token = redisEnv?.token
   if (!url || !token) return { ok: false, ms: 0, note: 'env vars not configured' }
   try {
     const res = await fetch(url + '/ping', {
