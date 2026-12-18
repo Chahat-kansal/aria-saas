@@ -42,3 +42,14 @@ _Written incrementally; final summary at the end of the run._
 - **sweep:** writers of `supplier_price_variances` in `src/`: **0**. Readers: 1 (`supplier-negotiation-agent.ts`, reads non-existent `total_variance`; and `supplier_contracts.end_date/start_date`, which are actually `contract_end/contract_start`) — listed, not fixed.
 - **mutation:** band dropped to 0% → 2 red (the 1% cases). Zero-cost filter removed from median → 1 red.
 - **gates:** scoped tsc 0 · vitest 23/23 (MB2 files) · eslint clean · canon rail pass.
+
+## PHASE 3 — OWNER CARD + DISPUTE DRAFT
+
+- **files:** `invoice-dock-card.ts` (new, pure builder), `invoice-dock-review.ts` (new, runner), `invoice-dock-card.test.ts` (8 tests), `src/components/owner-app/decision-draft-view.ts` (new), `DecisionSheet.tsx` (+6, additive: renders `payload.draft_text` when present).
+- **card:** one per bill, `domain: 'supply'`, `kind: 'invoice_dock_check'`, through the canonical `createDecision` (SPINE-1: emits `proposed`, owner push). Title e.g. *"Bidfood bill INV-881: $38.40 short, 1 price rise"*; `amount_cents` = short total, **null when any short line has no billed price** (said in the reasoning). `payload.rows` in the shape DecisionSheet already renders; every figure has a TRUST-1 `FigureReceipt` in `payload.figure_receipts` (short total, each short line, each creep %, median carries its 90-day window).
+- **dispute:** `payload.draft_text` — facts only, owner copies it via a "Copy draft" button. **Aria sends nothing.** Approve on `/api/owner/decisions` only flips status (no execute hook for this kind) — no stock, cost, bill status or payment moves.
+- **runner:** reads PO (given, else the supplier's latest received PO on/before the bill date — labelled `po_basis: latest_received` in the card), PO lines, first stocktake after receipt, 90-day history; dedupes on a pending card with the same `bill_key`. **No caller yet — WAITING FOR INVOICES** (V6 ARIA-INBOX / M122 produce `SupplierBill`).
+- **mutation:** receipts stripped from the payload → the untraced-figure test red (1).
+- **render check:** the draft view rendered with `renderToStaticMarkup` (no `undefined`/`NaN`/`[object Object]`); rows asserted in DecisionSheet's exact read shape. **DecisionSheet.tsx itself was NOT rendered** — the vitest config does not transform JSX — and nothing was checked in a browser.
+- **gates:** scoped tsc 0 · vitest src/lib/inventory 237/237 + decisions/works/council 189/189 · eslint clean · canon rail pass.
+- **RULE 11:** no LLM call (line matching is product id / exact normalised name; no embeddings).

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { INK, SUBTEXT, BORDER, FONT_MONO, DOMAIN_LABELS, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import { StepUpSheet } from './StepUpSheet'
+import { DecisionDraft } from './decision-draft-view'
 
 interface Props {
   decision: OwnerDecision
@@ -39,6 +40,9 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
 
   const rows = (decision.payload?.rows as Array<Record<string, unknown>> | undefined) ?? null
   const diff = decision.payload?.diff as { before?: string; after?: string } | undefined
+  // MB2 P3 — a copyable draft (e.g. a supplier dispute note). Aria never sends it; the owner copies it.
+  const draftText = typeof decision.payload?.draft_text === 'string' ? (decision.payload.draft_text as string) : null
+  const draftLabel = typeof decision.payload?.draft_label === 'string' ? (decision.payload.draft_label as string) : 'Draft — copy it if you want to use it.'
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'flex-end' }}>
@@ -81,6 +85,8 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
             <span style={{ fontWeight: 600 }}>Aria's reasoning: </span>{decision.aria_reason}
           </div>
         )}
+
+        {draftText && <DecisionDraft text={draftText} label={draftLabel} />}
 
         {error && <div style={{ marginTop: 16, fontSize: 13, color: '#b91c1c' }}>{error}</div>}
 
