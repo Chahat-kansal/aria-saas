@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
+import { AU_AWARD_RATES, PUBLIC_HOLIDAYS } from '@/lib/staff/award-rates'
 
 // M21 — shifts to cost against an AU award. `shifts` is required: the handler maps it unguarded.
 const AwardRatesBody = z.object({
@@ -14,36 +15,7 @@ const AwardRatesBody = z.object({
   award_type: z.string().nullish(),
 }).passthrough()
 
-// AU Fair Work penalty multipliers (General Retail Industry Award + Hospitality Award)
-const AU_AWARD_RATES = {
-  retail: {
-    name: 'General Retail Industry Award 2020',
-    levels: [
-      { level: 'Level 1', base_hourly: 23.23 },
-      { level: 'Level 2', base_hourly: 24.45 },
-      { level: 'Level 3', base_hourly: 25.80 },
-      { level: 'Level 4', base_hourly: 27.32 },
-    ],
-    multipliers: { weekday: 1.0, saturday: 1.25, sunday: 1.50, public_holiday: 2.25, overtime_1: 1.50, overtime_2: 2.0 },
-  },
-  hospitality: {
-    name: 'Hospitality Industry (General) Award 2020',
-    levels: [
-      { level: 'Food & Bev Grade 1', base_hourly: 23.23 },
-      { level: 'Food & Bev Grade 2', base_hourly: 24.45 },
-      { level: 'Cook Grade 1', base_hourly: 25.80 },
-      { level: 'Cook Grade 2', base_hourly: 27.32 },
-    ],
-    multipliers: { weekday: 1.0, saturday: 1.25, sunday: 1.75, public_holiday: 2.25, overtime_1: 1.50, overtime_2: 2.0 },
-  },
-}
-
-// AU public holidays 2025-2026 (national + VIC)
-const PUBLIC_HOLIDAYS = [
-  '2025-12-25','2025-12-26','2026-01-01','2026-01-26','2026-03-09',
-  '2026-04-03','2026-04-04','2026-04-05','2026-04-06','2026-04-25',
-  '2026-06-01','2026-11-03','2026-12-25','2026-12-26',
-]
+// AU_AWARD_RATES and PUBLIC_HOLIDAYS live in src/lib/staff/award-rates.ts (moved verbatim, MB1 P3).
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()

@@ -33,6 +33,25 @@ function FigureView({ f }: { f: CardFigure }): ReactElement {
 
 const DAY_LABEL: Record<string, string> = { weekday: '', saturday: 'Sat rate', sunday: 'Sun rate', public_holiday: 'public holiday' }
 
+function PayChecksView({ pc }: { pc: NonNullable<PriceCard['pay_checks']> }): ReactElement {
+  const head = pc.flagged.length > 0
+    ? 'Pay check: ' + pc.flagged.length + ' shift' + (pc.flagged.length === 1 ? '' : 's') + ' to check'
+    : 'Pay check: nothing to check across ' + pc.checked_count + ' shift' + (pc.checked_count === 1 ? '' : 's')
+  return h('div', { 'data-testid': 'roster-pay-checks' },
+    h('div', { className: 'text-[11px] mb-1', style: { color: pc.flagged.length > 0 ? '#f59e0b' : muted } }, head),
+    pc.flagged.length > 0
+      ? h('div', { className: 'space-y-1' }, ...pc.flagged.map(c =>
+        h('div', { key: c.shift_id, className: 'text-xs', style: { color: 'rgba(255,255,255,0.75)' } },
+          'Check · ' + c.staff_name + ' · ' + c.date + ': ' + c.reasons.join('; '))))
+      : null,
+    pc.unknown_count > 0
+      ? h('div', { className: 'text-[11px] mt-0.5', style: { color: 'rgba(255,255,255,0.4)' } },
+        pc.unknown_count + ' shift' + (pc.unknown_count === 1 ? '' : 's') + ' not checked: pay unknown')
+      : null,
+    h('div', { className: 'text-[11px] mt-0.5', style: { color: 'rgba(255,255,255,0.35)' } }, pc.disclaimer + ' Table: ' + pc.award_name + '.'),
+  )
+}
+
 export function RosterPriceCardView({ card }: { card: PriceCard }): ReactElement {
   const costliest = card.costliest.length === 0 ? null : h('div', null,
     h('div', { className: 'text-[11px] mb-1', style: { color: muted } }, 'Costliest shifts'),
@@ -57,5 +76,6 @@ export function RosterPriceCardView({ card }: { card: PriceCard }): ReactElement
   h('div', { className: 'grid gap-3', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' } },
     ...card.headline.map(f => h(FigureView, { key: f.key, f }))),
   costliest,
+  card.pay_checks ? h(PayChecksView, { pc: card.pay_checks }) : null,
   )
 }

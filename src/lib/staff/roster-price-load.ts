@@ -8,6 +8,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
+import { awardKindFor, type AwardKind, type RateOnFile } from './roster-underpay'
 
 const HISTORY_DAYS = 56
 
@@ -15,13 +16,18 @@ export interface RosterPriceInputs {
   forecast: ForecastHourRow[]
   history: ForecastHistoryRow[]
   rates: ShiftRateMap
+  /** P3 — every pay_rate row on file per staff member (staff_pay_rates). */
+  ratesOnFile: Record<string, RateOnFile[]>
+  /** P3 — which award table the underpays-nobody check compares against (from businesses.industry). */
+  award: AwardKind
 }
 
 export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string): Promise<RosterPriceInputs> {
   const dates = [...new Set(shifts.map(s => s.start_time.slice(0, 10)))].sort()
   const since = new Date(new Date(today + 'T00:00:00Z').getTime() - HISTORY_DAYS * 86400_000).toISOString().slice(0, 10)
 
-  const [forecastQ, historyQ] = await Promise.all([
+  const staffIds = [...new Set(shifts.map(s => s.staff_member_id).filter(Boolean))]
+  const [forecastQ, historyQ, payRatesQ, bizQ] = await Promise.all([
     dates.length
       ? supabaseAdmin.from('labour_demand_forecast')
         .select('forecast_date,hour_of_day,adjusted_predicted_revenue,optimal_labour_cost')
@@ -31,9 +37,29 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
       .select('forecast_date,adjusted_predicted_revenue,actual_revenue')
       .eq('business_id', businessId).gte('forecast_date', since).lt('forecast_date', today)
       .not('actual_revenue', 'is', null).limit(24 * HISTORY_DAYS),
+    staffIds.length
+      ? supabaseAdmin.from('staff_pay_rates')
+        .select('staff_member_id,rate_type,hourly_rate_cents,applies_to_days,effective_from,effective_until')
+        .eq('business_id', businessId).in('staff_member_id', staffIds)
+        .lte('effective_from', today).or('effective_until.is.null,effective_until.gte.' + today)
+      : Promise.resolve({ data: [], error: null }),
+    supabaseAdmin.from('businesses').select('industry').eq('id', businessId).maybeSingle(),
   ])
   if (forecastQ.error) throw new Error('labour_demand_forecast read failed: ' + forecastQ.error.message)
   if (historyQ.error) throw new Error('labour_demand_forecast history read failed: ' + historyQ.error.message)
+  if (payRatesQ.error) throw new Error('staff_pay_rates read failed: ' + payRatesQ.error.message)
+  if (bizQ.error) throw new Error('businesses read failed: ' + bizQ.error.message)
+
+  const ratesOnFile: Record<string, RateOnFile[]> = {}
+  for (const r of (payRatesQ.data ?? []) as Array<Record<string, unknown>>) {
+    const sid = String(r.staff_member_id)
+    if (!ratesOnFile[sid]) ratesOnFile[sid] = []
+    ratesOnFile[sid].push({
+      rate_type: String(r.rate_type),
+      hourly_rate_cents: Number(r.hourly_rate_cents) || 0,
+      applies_to_days: Array.isArray(r.applies_to_days) ? (r.applies_to_days as number[]) : null,
+    })
+  }
 
   const rates: ShiftRateMap = {}
   for (const s of shifts) {
@@ -46,6 +72,8 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
     forecast: (forecastQ.data ?? []) as ForecastHourRow[],
     history: (historyQ.data ?? []) as ForecastHistoryRow[],
     rates,
+    ratesOnFile,
+    award: awardKindFor((bizQ.data as { industry?: string | null } | null)?.industry),
   }
 }
 

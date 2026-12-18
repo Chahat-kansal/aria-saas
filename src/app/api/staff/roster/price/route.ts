@@ -11,7 +11,8 @@ import { getBid } from '@/lib/auth/get-bid'
 import { resolveMembership, requireOwner } from '@/lib/access/membership'
 import { todayAEST } from '@/lib/date-au'
 import { priceRoster } from '@/lib/staff/roster-price'
-import { buildPriceCard } from '@/lib/staff/roster-price-card'
+import { buildPayChecks, buildPriceCard } from '@/lib/staff/roster-price-card'
+import { checkUnderpays } from '@/lib/staff/roster-underpay'
 import { loadRosterPriceInputs, toDraftShifts } from '@/lib/staff/roster-price-load'
 
 // MB1 PRICED-ROSTER — prices the draft the owner is looking at, before Publish. READ-ONLY: writes
@@ -38,6 +39,8 @@ async function _POST(req: Request) {
   const inputs = await loadRosterPriceInputs(bid, shifts, todayAEST())
   const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history)
   const card = buildPriceCard(priced, parsed.data.week_start, new Date().toISOString())
+  // MB1 P3 — advisory "check" flags only; never blocks publishing (D2), never an award-compliance claim (M165).
+  card.pay_checks = buildPayChecks(checkUnderpays(shifts, priced, inputs.ratesOnFile, inputs.award), inputs.award)
   return NextResponse.json({ card, priced })
 }
 

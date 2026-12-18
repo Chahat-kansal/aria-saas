@@ -91,3 +91,32 @@ as **unknown**.
   `pay_rate_cents`, `labour_demand_forecast` has 0 rows → today the card will show wage cost and
   overtime with receipts and **"unknown" for forecast sales, labour % and delta**, with the reason.
 - **gates:** scoped tsc 0 · vitest src/lib/staff 11/11 · canon rail pass · eslint clean · build NOT run · hook n/a.
+
+## PHASE 3 — UNDERPAYS-NOBODY CHECK (advisory)
+- **files:** `src/lib/staff/roster-underpay.ts` (new, pure), `src/lib/staff/roster-underpay.test.ts` (8 tests),
+  `src/lib/staff/award-rates.ts` (new — `AU_AWARD_RATES` + `PUBLIC_HOLIDAYS` **moved verbatim** out of
+  `api/staff/award-rates/route.ts`, which now imports them; GET/POST responses byte-identical),
+  `roster-price-load.ts` (+ `staff_pay_rates` rows on file, `businesses.industry` → award table),
+  `roster-price-card.ts` (+ `pay_checks`, `buildPayChecks`, disclaimer), `roster-price-card-view.ts`
+  (+ pay-check section), `api/staff/roster/price/route.ts` (+2 lines).
+- **rule:** a shift is "check" when its ordinary-time hourly pay is below (a) the lowest award level ×
+  that award's multiplier for its day type, or (b) the day-type rate on file (weekend / public_holiday).
+  Pay = the draft's own `cost_cents` when present (what saving / copy-last-week / templates recorded),
+  else the P1 priced cost; weekday overtime premium is divided out so it cannot hide a low base.
+  Unknown pay → "unknown", never "ok". Wording: "check", plus a standing disclaimer that it is **not**
+  an award-compliance check (decision #3 / M165).
+- **real case it catches:** copy-last-week / templates carry `cost_cents` across; a weekday cost landing
+  on a public holiday or a Sunday is exactly "Sunday at weekday rate".
+- **award table:** venue `industry` containing cafe/restaurant/bakery/bar/pub/hotel/… → Hospitality,
+  else Retail. Sip (`industry = cafe`) → Hospitality.
+- **sweep:** award/multiplier tables: 3 (`roster.ts`, `payroll.ts`, award-rates route → now lib). Used the
+  award-rates one for the floor (it is the "award" table); roster.ts stays the cost rule. **Drift left
+  as found** (Sunday 2.00 vs 1.50/1.75) — reconciling is a money decision.
+- **mutation:** floor uses `multipliers.weekday` regardless of day type → "Sunday at weekday rate" test red
+  (1 of 7); restored → green.
+- **gates:** scoped tsc 0 (incl. award-rates route) · vitest src/lib/staff 19/19 · surcharge-compliance
+  test (references the award-rates path) 10/10 · canon rail pass · eslint clean · build NOT run.
+- **NOT done:** per-person classification level (no column — would be DDL; PARK). Public-holiday list is
+  the hard-coded 2025–2026 one: **2027 dates are absent from both copies**, so from 1 Jan 2027 no shift
+  is typed public-holiday by roster.ts or this check. Recorded; adding dates is a money-adjacent table
+  edit outside MB1.

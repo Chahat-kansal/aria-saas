@@ -12,6 +12,8 @@
  */
 import { formatWindow, type FigureKind, type FigureReceipt } from '@/lib/aria/figure-receipt'
 import type { PricedRoster, PricedShift } from './roster-price'
+import { AU_AWARD_RATES } from './award-rates'
+import type { AwardKind, UnderpayCheck } from './roster-underpay'
 
 export interface CardFigure {
   key: string
@@ -31,6 +33,30 @@ export interface PriceCard {
   headline: CardFigure[]
   costliest: Array<{ shift: Pick<PricedShift, 'id' | 'staff_name' | 'date' | 'start_hhmm' | 'end_hhmm' | 'hours' | 'overtime_hours' | 'day_type'>; figure: CardFigure }>
   computed_at: string
+  /** P3 — advisory pay check. Absent when the caller did not run it. */
+  pay_checks?: PayChecks
+}
+
+export interface PayChecks {
+  flagged: UnderpayCheck[]
+  unknown_count: number
+  checked_count: number
+  award_name: string
+  /** Always shown with the list: what this check is and is not. */
+  disclaimer: string
+}
+
+export const PAY_CHECK_DISCLAIMER =
+  'Compared with the lowest level of the award table Aria holds and the rates on file. It does not know each person\'s classification and is not an award-compliance check.'
+
+export function buildPayChecks(checks: UnderpayCheck[], award: AwardKind): PayChecks {
+  return {
+    flagged: checks.filter(c => c.status === 'check'),
+    unknown_count: checks.filter(c => c.status === 'unknown').length,
+    checked_count: checks.filter(c => c.status !== 'unknown').length,
+    award_name: AU_AWARD_RATES[award].name,
+    disclaimer: PAY_CHECK_DISCLAIMER,
+  }
 }
 
 export const SRC_WAGES = 'roster draft × pay rate on file (staff_pay_rates, else staff_members.pay_rate_cents) × roster penalty multipliers'
