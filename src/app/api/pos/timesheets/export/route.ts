@@ -8,13 +8,12 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { recordDataExport } from '@/lib/security/export-watch'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
+import { getBid } from '@/lib/auth/get-bid'
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
+// SCAM-FIX-1 P4 — was a local getBid that trusted user_active_business as-is. That row is written
+// from the browser and its RLS checks only user_id, so a signed-in user could point it at another
+// business and export that business's staff pay data. The canonical getBid verifies the user owns
+// the business or is a POS user of it (userCanUseBusiness) before returning it.
 
 interface PayrollRow {
   staff_member_id: string
@@ -176,6 +175,10 @@ async function _GET(req: Request) {
       .eq('business_id', bid)
       .eq('status', 'active'),
   ])
+
+  // SCAM-FIX-1 P4 (sibling sweep) — read errors; an unread one exported an empty payroll file.
+  if (timesheetsQ.error) return NextResponse.json({ error: 'Could not read timesheets' }, { status: 500 })
+  if (membersQ.error) return NextResponse.json({ error: 'Could not read staff' }, { status: 500 })
 
   const memberMap = new Map(
     (membersQ.data ?? []).map((m: Record<string, unknown>) => [String(m.id), m]),

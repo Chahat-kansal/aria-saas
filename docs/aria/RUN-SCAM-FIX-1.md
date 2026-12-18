@@ -12,7 +12,8 @@ was not run per phase), `vitest` on the touched areas, `eslint` on touched files
 |---|---|---|
 | P1 staff refund limits | done | 6bb0d34 |
 | P2 coached-by-a-scammer pause | done | 657ac72 |
-| P3 honest bank figure | done | (see P3) |
+| P3 honest bank figure | done | 5a72cb7 |
+| P4 export business resolution + error reads | done | (see P4) |
 
 ---
 
@@ -150,3 +151,26 @@ admin client): bank = pos_card_total → 1 red; default bank 0 → 2 red; write 
 **Gates:** scoped tsc 0 · vitest agents+pos (28 files / 314 tests) green · eslint 0 errors · canon pass.
 (One transient tsc error — `@types/ws` missing from node_modules mid-run, another worker's npm
 install — cleared on re-run with no change from me.)
+
+---
+
+## P4 — Export routes: canonical business resolution, read errors
+
+- `api/pos/timesheets/export` — local `getBid` trusted `user_active_business` as-is. That row is
+  browser-writable (RLS checks only user_id), so a signed-in user could aim it at another business
+  and download that business's staff pay. Now imports the canonical `@/lib/auth/get-bid`, which only
+  returns a business the user owns or is a POS user of (`userCanUseBusiness`); otherwise falls back to
+  the user's own oldest active business. Sibling in the same route: `timesheetsQ.error` /
+  `membersQ.error` were unread (empty payroll file on failure) → now 500.
+- `api/staff/payroll/[id]/export` — `linesQ.error` unread (valid-looking CSV with no staff) → 500;
+  also `runQ.error` (was masquerading as 404) → 500; `bizQ.error` logged (name falls back).
+- Response shape: new 500s only on read failure; consumers are in-repo download links.
+
+**Sweep:** routes calling `recordDataExport` = 5. After this phase: 2 canonical getBid, 0 local
+getBid; `business/export` resolves via an explicit owner check on `businesses`; `account/export`
+is user-scoped; `security/export-seen` is the beacon (P5).
+
+**Mutation checks:** restore the local trusting getBid → 1 red ("foreign business" export resolved to
+the victim); drop `linesQ.error` check → 1 red.
+
+**Gates:** scoped tsc 0 · vitest (2 files / 5 tests) green · eslint clean · canon pass.

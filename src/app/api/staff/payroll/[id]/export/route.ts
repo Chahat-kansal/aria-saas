@@ -22,7 +22,12 @@ async function _GET(req: Request, { params }: { params: { id: string } }) {
     supabase.from('businesses').select('name').eq('id', bid).maybeSingle(),
   ])
 
+  // SCAM-FIX-1 P4 — read the errors. A failed line-items read used to fall through as `[]`, so the
+  // owner downloaded a valid-looking payroll CSV with no staff in it (and the export alarm logged 0 rows).
+  if (runQ.error) return NextResponse.json({ error: 'Could not read the payroll run' }, { status: 500 })
   if (!runQ.data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (linesQ.error) return NextResponse.json({ error: 'Could not read the payroll lines' }, { status: 500 })
+  if (bizQ.error) console.error('[staff/payroll/export] business name read failed:', bizQ.error.message)
 
   const lines = (linesQ.data ?? []).map(l => ({ // eslint-disable-line
     staff_member_id: l.staff_member_id as string | null,
