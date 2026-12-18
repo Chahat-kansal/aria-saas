@@ -7,6 +7,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ariaInvoke } from '@/lib/aria/invoke'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { COST_NOT_RECORDED } from '@/lib/aria/business-rules'
 
 // M21 — an optional product to build the promotion around; the one caller sends no body at all. The handler keeps its own messages.
 const PromoSuggestBody = z.object({
@@ -39,7 +41,7 @@ async function _POST(req: Request) {
     const cutoff = new Date(Date.now() - 28 * 86400_000).toISOString()
     const { data: items } = await supabase
       .from('pos_sale_items')
-      .select('product_id, quantity, pos_products!inner(id, name, price, cost_price, alcohol_percentage, age_restricted, category)')
+      .select('product_id, quantity, pos_products!inner(id, name, price, alcohol_percentage, age_restricted, category)')
       .eq('pos_products.business_id', bid)
       .gte('created_at', cutoff)
       .limit(2000)
@@ -55,16 +57,27 @@ async function _POST(req: Request) {
       byProduct.set(pid, cur)
     }
 
-    const candidates = [...byProduct.values()].map(v => {
+    // SUBSTRATE-1 FIX B — cost through the canonical resolver. Coercing a missing cost to 0 made an
+    // unrecorded cost a 100% margin, which ranked exactly those products FIRST for a discount.
+    // An unknown-cost product is now not a candidate at all.
+    const costMap = await resolveCostBatch(supabase, bid, null)
+    let unknownCost = 0
+    const candidates = [...byProduct.values()].flatMap(v => {
       const price = Number(v.product.price) || 0
-      const cost = Number(v.product.cost_price) || 0
+      const cost = costMap.get(String(v.product.id))?.cost ?? null
+      if (cost == null || !(cost > 0)) { unknownCost++; return [] }
       const margin = price - cost
       const score = margin * v.units
-      return { id: String(v.product.id), name: String(v.product.name), score, margin_pct: price > 0 ? margin / price * 100 : 0, units_28d: v.units }
+      return [{ id: String(v.product.id), name: String(v.product.name), score, margin_pct: price > 0 ? margin / price * 100 : 0, units_28d: v.units }]
     }).filter(c => c.score > 0 && c.margin_pct > 15).sort((a, b) => b.score - a.score).slice(0, 5)
 
     if (candidates.length === 0) {
-      return NextResponse.json({ suggestion: null, reason: 'No products with sufficient sales and margin.' })
+      return NextResponse.json({
+        suggestion: null,
+        reason: unknownCost > 0
+          ? `No products with sufficient sales and margin (${COST_NOT_RECORDED} on ${unknownCost} selling product${unknownCost === 1 ? '' : 's'}).`
+          : 'No products with sufficient sales and margin.',
+      })
     }
     resolvedProductId = candidates[0].id
     taskHint = `Top promotion candidates (margin × velocity):\n${candidates.map((c, i) => `${i + 1}. ${c.name} — ${c.margin_pct.toFixed(0)}% margin, ${c.units_28d} units/28d`).join('\n')}`

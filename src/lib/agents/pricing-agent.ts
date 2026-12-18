@@ -1,5 +1,6 @@
 import { BaseAgent } from './base-agent';
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
 
 const MIN_COMPETITOR_POINTS = 3;
 
@@ -44,8 +45,17 @@ export class PricingAgent extends BaseAgent {
     try {
       // Fetch products with category for elasticity grouping
       const { data: products } = await this.supabase.from('pos_products')
-        .select('id,name,price,cost_price,is_active,category')
+        .select('id,name,price,is_active,category')
         .eq('business_id', business_id).eq('is_active', true).limit(500);
+
+      // SUBSTRATE-1 FIX B — costs through the canonical resolver (a ×0.4 catalogue figure is
+      // unknown, never a cost). No recorded cost → no price suggestion for that product, in either
+      // path below: the competitor path used to LIFT prices precisely when cost was 0.
+      const costMap = await resolveCostBatch(this.supabase, business_id, null);
+      const costOf = (id: string): number | null => {
+        const c = costMap.get(id)?.cost;
+        return c != null && c > 0 ? c : null;
+      };
 
       const productIds = (products ?? []).map(p => p.id);
 
@@ -112,8 +122,8 @@ export class PricingAgent extends BaseAgent {
 
         for (const p of products ?? []) {
           const price = Number(p.price ?? 0);
-          const cost = Number(p.cost_price ?? 0);
-          if (price <= 0 || cost <= 0) continue;
+          const cost = costOf(p.id);
+          if (price <= 0 || cost == null) continue; // cost not recorded — refuse, never price against $0
           const margin = (price - cost) / price * 100;
           const unitsSold = vel30.get(p.id) ?? 0;
           const velRatio = avgVelocity > 0 ? unitsSold / avgVelocity : 1;
@@ -240,6 +250,10 @@ export class PricingAgent extends BaseAgent {
         if (!product) continue;
 
         if (recentlyPricedProductIds.has(product.id)) continue;
+        // SUBSTRATE-1 FIX B — cost not recorded: no price suggestion (a drop could go below cost,
+        // and the old lift branch fired whenever the cost was zero).
+        const productCost = costOf(product.id);
+        if (productCost == null) continue;
 
         const ourPrice = Number(product.price) || 0;
         const median = quantile(compPrices, 0.5);
@@ -265,9 +279,8 @@ export class PricingAgent extends BaseAgent {
         } else if (positionPct <= 0.25 && isInelastic) {
           // Only lift when inelastic (β1 > -1 means revenue increases with price)
           // Margin guard: compute real margin from pos_products (own_margin_pct was a phantom column)
-          const productCost = Number(product.cost_price ?? 0);
-          const realMarginPct = ourPrice > 0 && productCost > 0 ? (ourPrice - productCost) / ourPrice * 100 : 0;
-          if (realMarginPct > 30 || productCost === 0) {
+          const realMarginPct = ourPrice > 0 ? (ourPrice - productCost) / ourPrice * 100 : 0;
+          if (realMarginPct > 30) {
             suggested = this.roundToNearest99(p75 - 0.50);
             focus = 'price-lift-on-margin-opportunity';
           }

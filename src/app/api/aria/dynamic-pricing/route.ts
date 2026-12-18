@@ -9,6 +9,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 
 // M21 — approve or reject one pricing suggestion. The handler keeps its own messages.
 const PricingDecisionBody = z.object({
@@ -22,7 +23,6 @@ type Product = {
   id: string
   name: string
   price: number | null
-  cost_price: number | null
   stock_quantity: number | null
   track_stock: boolean | null
 }
@@ -58,10 +58,13 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
   // ── Load products + sales velocity ─────────────────────────────────
   const { data: products } = await supabaseAdmin.from('pos_products')
-    .select('id, name, price, cost_price, stock_quantity, track_stock')
+    .select('id, name, price, stock_quantity, track_stock')
     .eq('business_id', bid)
     .eq('is_active', true)
     .limit(500)
+  // SUBSTRATE-1 FIX B — cost through the canonical resolver; the raw column is a fabricated ×0.4
+  // figure on most rows, which made every margin here ~60% and fed rules 3 and 4.
+  const costMap = await resolveCostBatch(supabaseAdmin, bid, null)
 
   const list = (products ?? []) as Product[]
   if (list.length === 0) return NextResponse.json({ suggestions: [], generated: 0 })
@@ -99,8 +102,10 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
   for (const p of list) {
     const price = Number(p.price ?? 0)
-    const cost = Number(p.cost_price ?? 0)
-    if (price <= 0) continue
+    const resolvedCost = costMap.get(p.id)?.cost ?? null
+    // Cost not recorded → no price suggestion for this product (every rule below needs a margin).
+    if (price <= 0 || resolvedCost == null || !(resolvedCost > 0)) continue
+    const cost = resolvedCost
     const margin = cost > 0 ? (price - cost) / price : null
     const sold30d = soldQty[p.id] ?? 0
     const annualUnits = sold30d * 12

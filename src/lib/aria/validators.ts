@@ -1,15 +1,21 @@
 import type { Recommendation, BusinessContext, ValidationResult } from './types'
+import { isCostKnown, COST_NOT_RECORDED } from './business-rules'
 
 export function validatePricing(rec: Recommendation, ctx: BusinessContext): ValidationResult {
   const p = ctx.product
   if (!p) return { ok: true }
+  // SUBSTRATE-1 FIX B — an unknown cost used to skip the below-cost check (`cost_price > 0 &&`),
+  // i.e. any price passed. No recorded cost → no price suggestion is approved.
+  if (!isCostKnown(p.cost_price)) {
+    return { ok: false, rejected_reason: `${COST_NOT_RECORDED} for ${p.name} — a price change cannot be checked against cost without it.`, severity: 'hard' }
+  }
   const current = Number(rec.payload.current_price) || p.price
   const suggested = Number(rec.payload.suggested_price) || current
   const deltaPct = current > 0 ? ((suggested - current) / current) * 100 : 0
   if (Math.abs(deltaPct) > 10) {
     return { ok: false, rejected_reason: `Price change ${deltaPct.toFixed(1)}% exceeds 10% per-step limit.`, severity: 'hard' }
   }
-  if (p.cost_price > 0 && suggested < p.cost_price) {
+  if (suggested < p.cost_price) {
     return { ok: false, rejected_reason: `Suggested price $${suggested.toFixed(2)} is below cost $${p.cost_price.toFixed(2)}.`, severity: 'hard' }
   }
   return { ok: true }

@@ -5,6 +5,7 @@ import { judge } from './judge'
 import { tryConsume } from './rate-limit'
 import { upsertAriaAction } from './upsert-aria-action'
 import type { AgentKey, AriaInvokeResult } from './types'
+import { isCostKnown, COST_NOT_RECORDED } from './business-rules'
 
 function agentToCategory(key: AgentKey): string {
   const map: Record<AgentKey, string> = {
@@ -62,6 +63,13 @@ export async function routeAndJudge(
 
   if (!context) {
     return { recommendation: null, reason: 'Business context not found.' }
+  }
+
+  // SUBSTRATE-1 FIX B — a promo or price suggestion for a product whose cost is not recorded can
+  // only be margin-checked against $0, so it is refused BEFORE the model is paid to write one.
+  // (The judge refuses it too — this is the cheap half, not the only half.)
+  if ((agentKey === 'promo' || agentKey === 'pricing') && context.product && !isCostKnown(context.product.cost_price)) {
+    return { recommendation: null, reason: `${COST_NOT_RECORDED} for ${context.product.name} — enter its cost before Aria suggests a ${agentKey === 'promo' ? 'promotion' : 'price change'}.` }
   }
 
   // Run specialist agent

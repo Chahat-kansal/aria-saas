@@ -8,7 +8,7 @@ export interface ProductRiskContext {
   product_id: string
   name: string
   price: number              // sell price incl tax
-  cost_price: number         // wholesale cost
+  cost_price: number | null  // wholesale cost — null/0 = NOT RECORDED (SUBSTRATE-1 FIX B: refused, never read as $0)
   stock_quantity: number
   category?: string | null
   brand?: string | null
@@ -40,6 +40,18 @@ export interface ValidationResult {
 const PREMIUM_PRICE_THRESHOLD_CENTS = 2500   // $25 — above this, no BOGO
 const MIN_PROFIT_PER_REDEMPTION_CENTS = 50   // every redemption must net >= $0.50
 
+/** SUBSTRATE-1 FIX B — the one reason string every cost-unknown refusal carries. */
+export const COST_NOT_RECORDED = 'cost not recorded'
+
+/**
+ * SUBSTRATE-1 FIX B — true when a cost is usable for a margin. null, non-finite and <= 0 are all
+ * UNKNOWN: callers historically coerced a missing cost with `Number(x) || 0`, so a 0 here is the
+ * signature of "not recorded", and reading it as free stock made every margin 100%.
+ */
+export function isCostKnown(cost: unknown): cost is number {
+  return typeof cost === 'number' && Number.isFinite(cost) && cost > 0
+}
+
 /**
  * Validate that a promo suggestion makes business sense.
  * Returns ok=false with rejected_reason if dangerous.
@@ -49,8 +61,14 @@ export function validatePromoSuggestion(
   suggestion: PromoSuggestion,
   product: ProductRiskContext,
 ): ValidationResult {
+  // SUBSTRATE-1 FIX B — no margin, no promo. Refuse outright (no rewrite: a "safer" rewrite would
+  // be computed against the same unknown cost).
+  if (!isCostKnown(product.cost_price)) {
+    return { ok: false, rejected_reason: `${COST_NOT_RECORDED} for ${product.name} — a promotion's margin cannot be checked without it.` }
+  }
+  const costPrice = product.cost_price
   const priceCents = Math.round(product.price * 100)
-  const costCents = Math.round(product.cost_price * 100)
+  const costCents = Math.round(costPrice * 100)
   const marginCents = priceCents - costCents
   const marginPct = priceCents > 0 ? (marginCents / priceCents) * 100 : 0
 
@@ -90,7 +108,7 @@ export function validatePromoSuggestion(
     const safe = rewriteToSaferAlternative(suggestion, product, marginCents)
     return {
       ok: false,
-      rejected_reason: `Suggestion would yield only $${(profitPerRedemption / 100).toFixed(2)} profit per redemption (minimum $${(MIN_PROFIT_PER_REDEMPTION_CENTS / 100).toFixed(2)}). ${suggestion.type === 'bogo' ? `BOGO on a ${marginPct.toFixed(0)}% margin product ($${product.price.toFixed(2)} sell, $${product.cost_price.toFixed(2)} cost) loses $${(Math.abs(profitPerRedemption) / 100).toFixed(2)} per redemption.` : ''}`,
+      rejected_reason: `Suggestion would yield only $${(profitPerRedemption / 100).toFixed(2)} profit per redemption (minimum $${(MIN_PROFIT_PER_REDEMPTION_CENTS / 100).toFixed(2)}). ${suggestion.type === 'bogo' ? `BOGO on a ${marginPct.toFixed(0)}% margin product ($${product.price.toFixed(2)} sell, $${costPrice.toFixed(2)} cost) loses $${(Math.abs(profitPerRedemption) / 100).toFixed(2)} per redemption.` : ''}`,
       rewritten: safe,
       margin_per_redemption_cents: marginCents,
       worst_case_loss_cents: worstCase,

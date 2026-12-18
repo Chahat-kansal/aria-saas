@@ -41,9 +41,12 @@ export interface ProductContext {
   id: string
   name: string
   price: number
-  cost_price: number
-  margin_dollars: number
-  margin_pct: number
+  /** SUBSTRATE-1 FIX B — null when the cost is not recorded (resolve-cost.ts says unknown). Never 0. */
+  cost_price: number | null
+  /** Where cost_price came from (resolve-cost.ts tier); 'unknown' when cost_price is null. */
+  cost_source?: string
+  margin_dollars: number | null
+  margin_pct: number | null
   stock_quantity: number
   units_per_week: number
   weeks_of_stock: number | null

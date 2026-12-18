@@ -290,7 +290,7 @@ const ASK_ARIA_PROMPT_ALLOWLIST = [
 //
 // This is an ALLOWLIST, not a blanket exemption: each file is named so migrating one and removing
 // it here is a measurable step, and adding a NEW direct read anywhere else fails the push. The
-// deliverable metric is this list's length. Started at 53 (MS10 phase 1); 50 after phase 2 (price-check, product-insights, price-intelligence); 48 after phase 3 (both hypothesis files); 44 after MS11 phase 1 (pos-chat, guidance, owner-agent, replenishment-agent); 42 after MS11 phase 2 (reports/[type], bundle-builder — closure and page-insight stay: their reads are sale-line/movement SNAPSHOTS, the correct historical source, not catalogue reads).
+// deliverable metric is this list's length. Started at 53 (MS10 phase 1); 50 after phase 2 (price-check, product-insights, price-intelligence); 48 after phase 3 (both hypothesis files); 44 after MS11 phase 1 (pos-chat, guidance, owner-agent, replenishment-agent); 42 after MS11 phase 2 (reports/[type], bundle-builder — closure and page-insight stay: their reads are sale-line/movement SNAPSHOTS, the correct historical source, not catalogue reads). SUBSTRATE-1 FIX B (19 Dec 2026): dynamic-pricing, promo-suggest, pricing-agent, aria/context removed — they now resolve cost and refuse on unknown.
 // MS12 PHASE 6 — files that may still WRITE the tombstoned UOM columns (items_per_case,
 // case_quantity, cases_*, sell_uom; see src/lib/inventory/uom.ts for the tombstone record).
 // These are the edit-form/mapping surfaces MS12 phase 5 deliberately left (decision table:
@@ -497,11 +497,9 @@ const COST_READ_ALLOWLIST = [
   'src/app/api/admin/businesses/[id]/route.ts',
   'src/app/api/aria/competitor-prices/auto-adjust/route.ts',
   'src/app/api/aria/competitor-prices/route.ts',
-  'src/app/api/aria/dynamic-pricing/route.ts',
   'src/app/api/aria/grn-assist/route.ts',
   'src/app/api/aria/inventory-insight/route.ts',
   'src/app/api/aria/page-insight/route.ts',
-  'src/app/api/aria/promo-suggest/route.ts',
   'src/app/api/aria/receipt-scan/route.ts',
   'src/app/api/aria/supplier-reorder/route.ts',
   'src/app/api/aria/weekly-order/route.ts',
@@ -524,14 +522,12 @@ const COST_READ_ALLOWLIST = [
   'src/lib/agents/flash-revenue-agent.ts',
   'src/lib/agents/inventory-financing-agent.ts',
   'src/lib/agents/menu-engineering-agent.ts',
-  'src/lib/agents/pricing-agent.ts',
   'src/lib/agents/reorder-agent.ts',
   'src/lib/agents/waste-elimination-agent.ts',
   'src/lib/aria-tools.ts',
   'src/lib/aria/ask/action-executor.ts',
   'src/lib/aria/ask/action-planner.ts',
   'src/lib/aria/ask/files.ts',
-  'src/lib/aria/context.ts',
   'src/lib/aria/deliverables.ts',
   'src/lib/aria/radar/loss-detector.ts',
   'src/lib/inventory/reports.ts',

@@ -2,6 +2,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { geocodeAddress } from './signals/geocode'
 import { fetchWeather } from './signals/weather'
 import type { BusinessContext, ProductContext } from './types'
+import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 
 const VELOCITY_WINDOW_DAYS = 28
 
@@ -56,13 +57,17 @@ export async function buildBusinessContext(
   let productCtx: ProductContext | undefined
   if (opts.productId) {
     const { data: p } = await supabase.from('pos_products')
-      .select('id, name, price, cost_price, stock_quantity, category, brand, age_restricted, alcohol_percentage, shelf_life_days, additional_tax_code_ids, barcode')
+      .select('id, name, price, stock_quantity, category, brand, age_restricted, alcohol_percentage, shelf_life_days, additional_tax_code_ids, barcode')
       .eq('id', opts.productId).eq('business_id', businessId).maybeSingle()
     if (p) {
       const price = Number(p.price) || 0
-      const cost = Number(p.cost_price) || 0
-      const margin = +(price - cost).toFixed(2)
-      const marginPct = price > 0 ? +((margin / price) * 100).toFixed(1) : 0
+      // SUBSTRATE-1 FIX B — cost through the canonical resolver, never `Number(cost_price) || 0`.
+      // An unknown cost used to arrive here as $0, so every promo/pricing guard downstream saw a
+      // 100% margin. Unknown stays null; the router and the judge refuse on it ("cost not recorded").
+      const resolved = await resolveCostFor(supabase, businessId, String(p.id), null)
+      const cost = resolved.cost
+      const margin = cost != null ? +(price - cost).toFixed(2) : null
+      const marginPct = cost != null && margin != null && price > 0 ? +((margin / price) * 100).toFixed(1) : null
       const { data: items } = await supabase.from('pos_sale_items')
         .select('quantity').eq('business_id', businessId).eq('product_id', p.id).gte('created_at', cutoff).limit(500)
       const totalUnits = (items ?? []).reduce((s, i) => s + (Number(i.quantity) || 0), 0)
@@ -71,7 +76,7 @@ export async function buildBusinessContext(
       const stockQty = Number(p.stock_quantity) || 0
       const weeksOfStock = unitsPerWeek > 0 ? +(stockQty / unitsPerWeek).toFixed(1) : null
       productCtx = {
-        id: p.id, name: p.name, price, cost_price: cost,
+        id: p.id, name: p.name, price, cost_price: cost, cost_source: resolved.source,
         margin_dollars: margin, margin_pct: marginPct,
         stock_quantity: stockQty, units_per_week: unitsPerWeek, weeks_of_stock: weeksOfStock,
         category: p.category ?? null, brand: p.brand ?? null,

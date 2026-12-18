@@ -75,10 +75,11 @@ describe('the allowlist shrank, measurably', () => {
     expect(list).not.toContain('price-intelligence')
   })
 
-  it('the allowlist holds exactly 42 files', () => {
+  it('the allowlist holds exactly 38 files', () => {
     // 53 at MS10 phase 1 → 50 → 48 → 44 after MS11 phase 1 (pos-chat + the three inventory
     // agents: guidance, owner-agent, replenishment-agent) -> 42 after MS11 phase 2 (reports/[type],
-    // bundle-builder). This number
+    // bundle-builder) -> 38 after SUBSTRATE-1 FIX B (dynamic-pricing, promo-suggest, pricing-agent,
+    // aria/context now resolve cost and refuse on unknown). This number
     // going DOWN is the sprint's deliverable; update it only when a migration removes an entry.
     // Counted against the closing bracket on its own line — a naive indexOf(']') lands inside the
     // first [id] route path and reports 1, which is exactly the measurement error that produced
@@ -86,6 +87,6 @@ describe('the allowlist shrank, measurably', () => {
     const i = GUARD.indexOf('COST_READ_ALLOWLIST = [')
     const j = GUARD.indexOf('\n]', i)
     const n = (GUARD.slice(i, j).match(/^  'src\//gm) ?? []).length
-    expect(n).toBe(42)
+    expect(n).toBe(38)
   })
 })

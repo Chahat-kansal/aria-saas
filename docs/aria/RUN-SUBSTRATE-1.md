@@ -72,3 +72,46 @@ tsc 0 · vitest 2525/2525 (297 files) · eslint 0 · canon rail pass.
 - Discovered, NOT fixed (money, separate decision): Xero writers filter `status != 'voided'`
   (counts draft + refunded rows; RULE 6 says `= 'completed'`); `cron/xero-sync` has NO status
   filter at all (voided sales are queued too).
+
+### FIX B — unknown cost is not free
+- Canonical resolver `src/lib/inventory/resolve-cost.ts` (×0.4 → unknown) now feeds every surface
+  below; unknown is refused with the reason string `cost not recorded` (`COST_NOT_RECORDED` +
+  `isCostKnown` exported from `src/lib/aria/business-rules.ts`; null / 0 / negative / NaN = unknown).
+- `aria/context.ts` — product cost via `resolveCostFor`; `ProductContext.cost_price`,
+  `margin_dollars`, `margin_pct` are now `number | null` (+ additive `cost_source`). Internal type
+  only — every consumer (router, judge, validators, agents prompt JSON) is in-repo, swept.
+- `aria/router.ts` — promo/pricing refused BEFORE the model call when cost is unknown (saves the
+  Sonnet call; returns `{ recommendation: null, reason }`, the route's existing no-suggestion shape).
+- `business-rules.ts validatePromoSuggestion` — refuses every promo type (incl. bundle/tiered,
+  which used to pass straight through) with no rewrite when cost is unknown.
+- `validators.ts validatePricing` — the below-cost check was skipped when cost was 0
+  (`cost_price > 0 &&`); unknown cost now refuses.
+- `api/aria/promo-suggest` — candidates ranked on resolved cost; unknown-cost products excluded
+  (they used to rank FIRST: 100% margin × velocity).
+- `lib/agents/pricing-agent.ts` — resolved costs; unknown → no decision in either path. The
+  competitor path used to LIFT price precisely when `productCost === 0`.
+- `api/aria/dynamic-pricing` — resolved costs (all four rules already gated on cost > 0, but read
+  the fabricated ×0.4 column).
+- bundle-builder: already refused unknown (MS11) — no change.
+- Canon rail COST_READ_ALLOWLIST 42 → 38 (the four files above no longer select cost_price); count
+  test in `inventory/llm-cost-migration.test.ts` updated.
+- No customer-facing message changed. No LLM call added (one avoided per refused request) — RULE 11
+  cost model unchanged.
+- Tests: `src/lib/aria/cost-unknown-refusal.test.ts` (24). Mutations: promo refusal removed → 14
+  red; pricing refusal removed → 1 red; promo-suggest reverted to `|| 0` → 1 red; router refusal
+  removed → 1 red.
+- Not done / listed (outside the named surfaces, each a separate money decision):
+  `api/aria/competitor-prices` (own_margin_pct shows 100% on unknown cost — display, response shape),
+  `competitor-prices/auto-adjust` (owner-entered price card reads raw cost_price for the subtitle
+  margin; its PATCH applies a price without a business-ownership filter beyond RLS),
+  `agents/flash-revenue-agent.ts:853` (clearance markdown floors at `cost ?? 0`),
+  `agents/waste-elimination-agent.ts`, `aria/ask/action-planner.ts` (raw cost_price in the
+  price-change planner), `pos/cart-intelligence` (raw cost_price, skips 0). pricing-agent's
+  price-DROP path has no below-cost floor even with a known cost.
+
+### Gates (both fixes)
+tsc: FIX A full-repo 0; FIX B scoped tsconfig (14 changed entry files + transitive, 56 src files)
+0 — full-repo tsc OOM-killed (shared memory with a concurrent FEEL-1 session). vitest: FIX A
+2534/2534; FIX B run 2601/2602 — the 1 red is `provenance-chain.test.ts`, belonging to another
+session's uncommitted figure-receipt work in the same tree (not touched here). eslint 0. canon
+rail --working-tree pass. Pre-push hook NOT run (no push — lead pushes).
