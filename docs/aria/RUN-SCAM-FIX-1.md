@@ -13,7 +13,8 @@ was not run per phase), `vitest` on the touched areas, `eslint` on touched files
 | P1 staff refund limits | done | 6bb0d34 |
 | P2 coached-by-a-scammer pause | done | 657ac72 |
 | P3 honest bank figure | done | 5a72cb7 |
-| P4 export business resolution + error reads | done | (see P4) |
+| P4 export business resolution + error reads | done | 32ff72d |
+| P5 browser-built staff CSVs → export alarm | done | (see P5) |
 
 ---
 
@@ -174,3 +175,31 @@ is user-scoped; `security/export-seen` is the beacon (P5).
 the victim); drop `linesQ.error` check → 1 red.
 
 **Gates:** scoped tsc 0 · vitest (2 files / 5 tests) green · eslint clean · canon pass.
+
+---
+
+## P5 — Browser-built staff CSV exports hooked into the export alarm
+
+The three staff CSVs built in the browser never passed through a server route, so SCAM-5's export
+alarm never saw them. New shared client beacon `src/lib/security/export-beacon.ts`
+(`reportBrowserExport`, fire-and-forget, keepalive) → existing `/api/security/export-seen` →
+`recordDataExport` (owner activity log; large ≥20 staff rows or outside trading hours → one owner card).
+- `dashboard/staff/page.tsx` `csvExport` (weekly timesheets) — kind staff, row count = sessions.
+- `dashboard/staff/training/page.tsx` `downloadCSV` (training audit) — reports only when a file is
+  actually produced (the function returns early on zero rows).
+- `pos/timesheets/page.tsx` `exportCSV` — kind staff.
+- Sibling: `dashboard/customers/page.tsx` already reported with an inline fetch that was skipped
+  whenever `bid` had not loaded; migrated to the same beacon (no second copy of the call).
+
+`/api/security/export-seen`: `business_id` may now be omitted (two of the pages do not hold it); the
+route resolves it with the canonical getBid and `resolveMembership` still gates it. An explicit
+foreign business_id is still 403 (tested). Additive: previously a missing id was a 400.
+
+**Mutation checks:** removing the call from each of the three pages → 1 red each (3 runs);
+reverting the route's business resolution → 1 red.
+
+**Gates:** scoped tsc 0 · vitest (2 files / 8 tests) green · eslint 0 errors (1 pre-existing warning,
+customers :140) · canon pass.
+
+**Limit (stated, not hidden):** row counts are client-reported, so this catches the normal path, not
+someone deliberately bypassing the page. The server-built payroll exports (P4 routes) record themselves.

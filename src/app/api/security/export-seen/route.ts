@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveMembership } from '@/lib/access/membership'
 import { recordDataExport, type ExportKind } from '@/lib/security/export-watch'
+import { getBid } from '@/lib/auth/get-bid'
 
 // SCAM-5 — exports built IN THE BROWSER (e.g. Customers → Export CSV) never pass through a server
 // route, so the page reports them here. The row count is CLIENT-REPORTED and recorded as such
@@ -24,7 +25,12 @@ async function _POST(req: Request) {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json().catch(() => ({})) as { business_id?: unknown; kind?: unknown; row_count?: unknown; source?: unknown }
-  const businessId = typeof body.business_id === 'string' ? body.business_id : ''
+  // SCAM-FIX-1 P5 — pages that build a CSV without knowing the business id (staff training audit,
+  // POS timesheets) may omit it: the business is then resolved with the canonical getBid (ownership /
+  // POS membership verified). resolveMembership below still gates it either way.
+  const businessId = typeof body.business_id === 'string' && body.business_id
+    ? body.business_id
+    : (await getBid(supabase, user.id)) ?? ''
   const kind = String(body.kind ?? '') as ExportKind
   const rowCount = Math.floor(Number(body.row_count))
   if (!businessId || !KINDS.has(kind) || !Number.isFinite(rowCount) || rowCount < 0 || rowCount > MAX_ROWS) {

@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Papa from 'papaparse'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -196,7 +197,9 @@ export default function CustomersPage() {
     const csv = ['Name,Email,Phone,LTV,Visits,Segment', ...rows.map(c => [c.name, c.email ?? '', c.phone ?? '', tv(c), c.visit_count ?? 0, c.customer_segment ?? ''].map(esc).join(','))].join('\n')
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'customers.csv'; a.click()
     // SCAM-5 — record the download in the owner's activity log (export alarm). Fire-and-forget.
-    if (bid) fetch('/api/security/export-seen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, kind: 'customers', row_count: rows.length, source: 'Customers CSV download' }) }).catch(() => {})
+    // SCAM-FIX-1 P5 — now the shared beacon (was an inline fetch that dropped errors silently and was
+    // skipped entirely when bid had not loaded; the route resolves the business itself when omitted).
+    reportBrowserExport({ businessId: bid, kind: 'customers', rowCount: rows.length, source: 'Customers CSV download' })
   }
   const markLapsed = async () => {
     await Promise.all([...checkedIds].map(id => fetch('/api/customers/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_segment: 'hibernating' }) })))

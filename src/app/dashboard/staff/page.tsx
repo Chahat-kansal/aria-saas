@@ -1,5 +1,6 @@
 'use client'
 import React, { useEffect, useState, useCallback } from 'react'
+import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Link from 'next/link'
 import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import type { StaffMember } from '@/types/staff'
@@ -429,6 +430,7 @@ function TimesheetTab({ bid }: { bid: string }) {
     const rows = [['Staff', 'Clock In', 'Clock Out', 'Hours', 'Rate ($/hr)', 'Cost', 'Status'],
       ...sessions.map(s => { const h = (s.total_minutes ?? 0) / 60; const r = (s.pay_rate_cents ?? 0) / 100; return [s.staff_name, s.clock_in, s.clock_out ?? '', h.toFixed(2), r.toFixed(2), (h * r).toFixed(2), s.approved ? 'Approved' : 'Pending'] })]
     const a = document.createElement('a'); a.href = 'data:text/csv,' + encodeURIComponent(rows.map(r => r.join(',')).join('\n')); a.download = `timesheets-${week}.csv`; a.click()
+    reportBrowserExport({ businessId: bid, kind: 'staff', rowCount: sessions.length, source: `Staff timesheets CSV (week of ${week})` }) // SCAM-FIX-1 P5
   }
   const exportPayroll = async (format: 'csv' | 'pdf') => {
     if (!exportStart || !exportEnd) { alert('Select start and end dates for payroll export'); return }

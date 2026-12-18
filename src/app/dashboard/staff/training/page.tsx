@@ -1,5 +1,6 @@
 'use client'
 import React, { useEffect, useState, useCallback } from 'react'
+import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Link from 'next/link'
 
 // TP-1 — Owner course-builder. Authoring only (enrolment / progress / staff "My Training" /
@@ -574,6 +575,8 @@ function downloadCSV(rows: Record<string, unknown>[], cols: { key: string; label
   const csv = '﻿' + [cols.map(c => c.label).join(','), ...rows.map(r => cols.map(c => esc(r[c.key])).join(','))].join('\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
   const a = document.createElement('a'); a.href = url; a.download = `${filename}.csv`; a.click(); URL.revokeObjectURL(url)
+  // SCAM-FIX-1 P5 — staff records leaving the system are reported to the export alarm.
+  reportBrowserExport({ kind: 'staff', rowCount: rows.length, source: `Staff training CSV (${filename})`.slice(0, 80) })
 }
 
 const statusPill = (s: string): React.CSSProperties => pill(s === 'certified' || s === 'complete' ? G : s === 'overdue' ? RED : s === 'in_progress' ? AMBER : 'rgba(255,255,255,0.4)')

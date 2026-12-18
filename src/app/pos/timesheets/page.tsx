@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import { reportBrowserExport } from '@/lib/security/export-beacon';
 
 interface EmployeeSession {
   id: string;
@@ -87,6 +88,7 @@ export default function TimesheetsPage() {
     a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
     a.download = `timesheets-${from}-to-${to}.csv`;
     a.click();
+    reportBrowserExport({ kind: 'staff', rowCount: sessions.length, source: `POS timesheets CSV ${from} to ${to}` }); // SCAM-FIX-1 P5
   }
 
   const totalHours = sessions.reduce((s, e) => s + ((e.total_minutes ?? 0) / 60), 0);
