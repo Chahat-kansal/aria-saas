@@ -7,6 +7,8 @@ import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReconciliationAgent } from '@/lib/agents/reconciliation-agent'
 import { getPaymentDrift, describeDrift, type DriftRow } from '@/lib/pos/payment-drift'
+import { runTillFraudWatch } from '@/lib/pos/till-fraud-watch-run'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
 export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
@@ -27,6 +29,8 @@ export async function GET(req: Request) {
   // add up to its total.
   const driftSummaries: Array<{ business_id: string; summary: string; incidents: DriftRow[] }> = []
   let driftIncidents = 0
+  // SCAM-1 — till fraud watch: watch-and-warn only, one owner card per business per day.
+  const tillWatch: Array<{ business_id: string; flags: number; cannot_check: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
 
   for (const biz of businesses ?? []) {
     try {
@@ -49,6 +53,16 @@ export async function GET(req: Request) {
       // Reported as unknown, never as "no drift" — a check that could not run has found nothing.
       driftSummaries.push({ business_id: biz.id, summary: 'Payment drift could not be checked: ' + (e as Error).message, incidents: [] })
     }
+
+    // SCAM-1 — separate try, same reason as the drift check: it answers a different question and
+    // must neither be lost to, nor fail, the checks above. A failure is reported, never read as clean.
+    try {
+      const tz = await resolveBusinessTimezone(biz.id)
+      const run = await runTillFraudWatch(supabaseAdmin, biz.id, tz)
+      tillWatch.push({ business_id: biz.id, flags: run.result.flags.length, cannot_check: run.result.cannot_check.map(c => c.check), decision_id: run.decisionId, skipped: run.skipped })
+    } catch (e) {
+      tillWatch.push({ business_id: biz.id, flags: 0, cannot_check: ['all'], decision_id: null, error: (e as Error).message })
+    }
   }
 
   return NextResponse.json({
@@ -56,5 +70,6 @@ export async function GET(req: Request) {
     businesses: businesses?.length ?? 0,
     date: yesterday.toISOString().slice(0, 10),
     payment_drift: { incidents: driftIncidents, businesses: driftSummaries },
+    till_watch: tillWatch,
   })
 }
