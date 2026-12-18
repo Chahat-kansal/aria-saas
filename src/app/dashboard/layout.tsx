@@ -10,6 +10,8 @@ import ApiErrorToaster from '@/components/dashboard/ApiErrorToaster';
 import InstallPrompt from '@/components/InstallPrompt';
 
 const WarmupPinger = dynamic(() => import('@/components/dashboard/WarmupPinger'), { ssr: false })
+// SCAM-3 — new-device / new-region sign-in watch for the owner (watch-and-warn only).
+const SignInWatchBeacon = dynamic(() => import('@/components/dashboard/SignInWatchBeacon'), { ssr: false })
 
 // CX-LEAK-1 — moved from root layout.tsx, which also wraps the customer-facing
 // /[slug] CX app and leaked the owner's tour onto customer pages. Mounted here
@@ -61,6 +63,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <AriaBrainPanel />
       <ApiErrorToaster />
       <WarmupPinger />
+      <SignInWatchBeacon />
       <InstallPrompt />
       <SpotlightTour />
     </BusinessProvider>

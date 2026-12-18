@@ -12,7 +12,12 @@ export type AuditAction =
   | 'auth.login'
   | 'auth.logout'
   | 'data.exported'
-  | 'data.deletion_requested';
+  | 'data.deletion_requested'
+  // SCAM-3 (19 Dec 2026) — the owner's own sign-ins, seen from the dashboard. Watch-only.
+  | 'auth.session_seen'
+  | 'security.new_sign_in_alert'
+  // SCAM-5 — an export that tripped the alarm (large, or outside trading hours).
+  | 'security.export_alert';
 
 interface AuditEventParams {
   businessId: string;
@@ -27,7 +32,7 @@ interface AuditEventParams {
 export async function logAuditEvent(
   supabase: SupabaseClient,
   params: AuditEventParams
-): Promise<void> {
+): Promise<{ error: string | null }> {
   const { businessId, userId, action, resourceType, resourceId, request, metadata } = params;
 
   const ipAddress = request
@@ -38,8 +43,11 @@ export async function logAuditEvent(
 
   const userAgent = request ? request.headers.get('user-agent') : null;
 
+  // SCAM-2 — the insert's { error } used to be discarded (RULE 7). It is now logged and RETURNED,
+  // still never thrown: audit logging must never crash the main operation. Existing callers that
+  // ignore the return value behave exactly as before.
   try {
-    await supabase.from('audit_logs').insert({
+    const { error } = await supabase.from('audit_logs').insert({
       business_id: businessId,
       user_id: userId,
       action,
@@ -49,7 +57,13 @@ export async function logAuditEvent(
       user_agent: userAgent,
       metadata: metadata ?? {},
     });
-  } catch {
+    if (error) {
+      console.error('[logAuditEvent] insert failed', action, error.message);
+      return { error: error.message };
+    }
+    return { error: null };
+  } catch (err) {
     // Audit logging must never crash the main operation
+    return { error: err instanceof Error ? err.message : String(err) };
   }
 }
