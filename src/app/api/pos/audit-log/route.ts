@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -31,7 +33,9 @@ const SCAM_DECISIONS = new Set(['continued', 'cancelled'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>
+  const parsed = await validateOptionalBody(req, z.object({ kind: z.unknown(), decision: z.unknown(), amount: z.unknown(), pos_user_id: z.unknown(), sale_ref: z.unknown() }).passthrough())
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as Record<string, unknown>
   const kind = String(body.kind ?? '')
   const decision = String(body.decision ?? '')
   if (!SCAM_KINDS.has(kind) || !SCAM_DECISIONS.has(decision)) {

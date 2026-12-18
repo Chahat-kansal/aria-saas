@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveMembership } from '@/lib/access/membership'
@@ -24,7 +26,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: unknown; kind?: unknown; row_count?: unknown; source?: unknown }
+  const parsed = await validateOptionalBody(req, z.object({ business_id: z.unknown(), kind: z.unknown(), row_count: z.unknown(), source: z.unknown() }).passthrough())
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as { business_id?: unknown; kind?: unknown; row_count?: unknown; source?: unknown }
   // SCAM-FIX-1 P5 — pages that build a CSV without knowing the business id (staff training audit,
   // POS timesheets) may omit it: the business is then resolved with the canonical getBid (ownership /
   // POS membership verified). resolveMembership below still gates it either way.

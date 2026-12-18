@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logAuditEvent } from '@/lib/audit'
@@ -24,7 +26,9 @@ import {
 const KINDS: CheckKind[] = ['message', 'link', 'phone', 'screenshot_text']
 
 async function _POST(req: Request, _ctx: unknown, { userId, businessId }: BusinessContext) {
-  const body = (await req.json().catch(() => null)) as { text?: unknown; kind?: unknown } | null
+  const parsed = await validateOptionalBody(req, z.object({ text: z.unknown(), kind: z.unknown() }).passthrough())
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as { text?: unknown; kind?: unknown } | null
   const text = typeof body?.text === 'string' ? body.text.trim() : ''
   const kind: CheckKind = KINDS.includes(body?.kind as CheckKind) ? (body!.kind as CheckKind) : 'message'
   if (!text) return NextResponse.json({ error: 'Paste the message, link or number to check.' }, { status: 400 })

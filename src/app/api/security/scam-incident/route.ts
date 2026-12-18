@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logAuditEvent } from '@/lib/audit'
@@ -28,7 +30,9 @@ async function _GET(_req: Request, _ctx: unknown, { userId, businessId }: Busine
 }
 
 async function _POST(req: Request, _ctx: unknown, { userId, businessId }: BusinessContext) {
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  const parsed = await validateOptionalBody(req, z.object({ incident_id: z.unknown(), step_id: z.unknown(), scam_type: z.unknown(), reference: z.unknown() }).passthrough())
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data as Record<string, unknown> | null
   const v = validateStepRecord({
     incidentId: body?.incident_id, stepId: body?.step_id, scamType: body?.scam_type, reference: body?.reference,
   })
