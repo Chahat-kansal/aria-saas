@@ -5,6 +5,36 @@ import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// LIVE-REPAIR-4 B2 — the body used to be spread whole into the update (via the service-role
+// client), so a caller could rewrite business_id, id or created_at. The update is now built from
+// this allow-list of staff_leave columns (database.types.ts) minus id, business_id, created_at.
+// staff_leave has NO updated_at column (live schema checked 18 Dec 2026): writing one failed every
+// Approve/Reject from /dashboard/staff/leave, so it is no longer written. Every column a caller could
+// set before stays writable.
+const LEAVE_FIELDS = [
+  'approved_at', 'approved_by', 'days_taken', 'end_date', 'leave_type', 'notes', 'return_date',
+  'staff_id', 'staff_name', 'start_date', 'status', 'swap_shift_date', 'swap_type', 'swap_with_staff_id',
+] as const
+
+const LeavePatchBody = z.object({
+  approved_at: z.string().nullish(),
+  approved_by: z.string().nullish(),
+  days_taken: zNumeric.nullish(),
+  end_date: z.string().nullish(),
+  leave_type: z.string().nullish(),
+  notes: z.string().nullish(),
+  return_date: z.string().nullish(),
+  staff_id: z.string().nullish(),
+  staff_name: z.string().nullish(),
+  start_date: z.string().nullish(),
+  status: z.string().nullish(),
+  swap_shift_date: z.string().nullish(),
+  swap_type: z.string().nullish(),
+  swap_with_staff_id: z.string().nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
@@ -14,15 +44,30 @@ async function _PATCH(req: Request, { params }: Params) {
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as { status?: string }
+  const parsed = await validateBody(req, LeavePatchBody)
+  if ('error' in parsed) return parsed.error
+  const raw = parsed.data as Record<string, unknown>
+  const body: Record<string, unknown> = {}
+  for (const k of LEAVE_FIELDS) if (k in raw) body[k] = raw[k]
 
   // Verify this leave belongs to a business owned by user
   const { data: biz } = await supabase.from('businesses').select('id')
     .eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
+  // Re-pointing the leave (staff_id) or the swap partner (swap_with_staff_id) at another staff
+  // member: that staff member must be in this business.
+  for (const k of ['staff_id', 'swap_with_staff_id'] as const) {
+    const v = body[k]
+    if (typeof v !== 'string' || v === '') continue
+    const { data: sm, error: smErr } = await supabaseAdmin.from('staff_members').select('id')
+      .eq('id', v).eq('business_id', biz.id).maybeSingle()
+    if (smErr) return NextResponse.json({ error: smErr.message }, { status: 500 })
+    if (!sm) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   const { data, error: e } = await supabaseAdmin.from('staff_leave')
-    .update({ ...body, updated_at: new Date().toISOString() })
+    .update(body)
     .eq('id', id)
     .eq('business_id', biz.id)
     .select('*, staff_members(first_name, last_name, mobile)')

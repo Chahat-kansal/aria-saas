@@ -33,11 +33,18 @@ async function sendShiftEmail(to: string, staffName: string, bizName: string, we
       return `<li>${date}: ${s.start_time.slice(11, 16)}–${s.end_time.slice(11, 16)}${s.role ? ` (${s.role})` : ''}${s.area_name ? ` @ ${s.area_name}` : ''}</li>`
     }).join('')
   const html = `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;"><h2 style="color:#2D5240;">Hi ${staffName},</h2><p>Your roster for <strong>${weekStart}</strong> has been published by ${bizName}.</p><ul style="line-height:2;">${shiftLines}</ul><p style="color:#666;font-size:13px;">Contact your manager for any questions.</p></div>`
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: 'Aria OS <aria@ariaos.site>', to: [to], subject: `Your roster for ${weekStart} — ${bizName}`, html }),
-  })
+  // LIVE-REPAIR-4 — a thrown fetch must not abort the loop after the roster is saved.
+  let r: Response
+  try {
+    r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: 'Aria OS <aria@ariaos.site>', to: [to], subject: `Your roster for ${weekStart} — ${bizName}`, html }),
+    })
+  } catch (e) {
+    console.warn('[roster/publish] email send failed:', e instanceof Error ? e.message : String(e))
+    return false
+  }
   return r.ok
 }
 
@@ -65,12 +72,13 @@ async function _POST(req: Request) {
     published: true, published_at: new Date().toISOString(), status: 'published',
     updated_at: new Date().toISOString(),
   }
-  const { data: existing } = await supabase.from('pos_rosters').select('id').eq('business_id', bid).eq('week_start', weekStart).maybeSingle()
-  if (existing) {
-    await supabase.from('pos_rosters').update(rosterData).eq('id', String(existing.id))
-  } else {
-    await supabase.from('pos_rosters').insert(rosterData)
-  }
+  // LIVE-REPAIR-4 C1 — a roster that was not saved must not be announced to staff.
+  const { data: existing, error: existingErr } = await supabase.from('pos_rosters').select('id').eq('business_id', bid).eq('week_start', weekStart).maybeSingle()
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
+  const { error: writeErr } = existing
+    ? await supabase.from('pos_rosters').update(rosterData).eq('id', String(existing.id))
+    : await supabase.from('pos_rosters').insert(rosterData)
+  if (writeErr) return NextResponse.json({ error: writeErr.message }, { status: 500 })
 
   const shiftsByStaff = new Map<string, ShiftEntry[]>()
   for (const s of shifts) {
@@ -79,15 +87,17 @@ async function _POST(req: Request) {
   }
 
   const staffIds = [...shiftsByStaff.keys()]
-  const { data: staffList } = staffIds.length > 0
+  const { data: staffList, error: staffErr } = staffIds.length > 0
     ? await supabase.from('staff_members').select('id,first_name,preferred_name,mobile,personal_email,work_email').in('id', staffIds).eq('business_id', bid)
-    : { data: [] }
+    : { data: [], error: null }
+  if (staffErr) return NextResponse.json({ error: staffErr.message }, { status: 500 })
 
   let notified = 0
   for (const sm of staffList ?? []) {
     const staffShifts = shiftsByStaff.get(String(sm.id)) ?? []
     if (!staffShifts.length) continue
     const name = String((sm as Record<string,unknown>).preferred_name ?? (sm as Record<string,unknown>).first_name ?? '')
+    let delivered = false
 
     const mobile = (sm as Record<string,unknown>).mobile as string | null
     if (mobile) {
@@ -96,14 +106,15 @@ async function _POST(req: Request) {
           const d = new Date(s.start_time).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
           return `${d} ${s.start_time.slice(11, 16)}-${s.end_time.slice(11, 16)}`
         }).join(', ')
-      await sendShiftSMS(mobile, `Hi ${name}! ${bizName} roster w/c ${weekStart}: ${shiftText}.`.slice(0, 160))
+      if (await sendShiftSMS(mobile, `Hi ${name}! ${bizName} roster w/c ${weekStart}: ${shiftText}.`.slice(0, 160))) delivered = true
     }
 
     const email = String((sm as Record<string,unknown>).work_email ?? (sm as Record<string,unknown>).personal_email ?? '')
     if (email) {
-      await sendShiftEmail(email, name, bizName, weekStart, staffShifts)
-      notified++
+      if (await sendShiftEmail(email, name, bizName, weekStart, staffShifts)) delivered = true
     }
+    // LIVE-REPAIR-4 — a staff member counts as notified only when a send to them reported success.
+    if (delivered) notified++
   }
 
   try {

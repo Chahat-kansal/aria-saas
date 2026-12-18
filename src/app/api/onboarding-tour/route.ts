@@ -43,7 +43,7 @@ async function isEstablishedBusiness(businessId: string, bizCreatedAt: string): 
     .from('pos_sales')
     .select('id', { count: 'exact', head: true })
     .eq('business_id', businessId)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
   return (count ?? 0) > ESTABLISHED_SALE_COUNT
 }
 
@@ -66,7 +66,7 @@ async function computeAutoCompleted(businessId: string): Promise<{ keys: string[
     { count: paymentSettingsCount },
   ] = await Promise.all([
     supabaseAdmin.from('pos_products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', true),
-    supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).neq('status', 'voided'),
+    supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'completed'),
     supabaseAdmin.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('business_hours').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('business_expenses').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
@@ -154,16 +154,19 @@ async function _GET() {
   // Current step = first in defined order not yet completed.
   const currentStep = TOUR_STEPS.find(s => !completedSteps.includes(s.key))?.key ?? TOUR_STEPS[TOUR_STEPS.length - 1].key
 
+  // LIVE-REPAIR-4 — a failed progress write answers 500 rather than a tour state that was never stored.
   if (!existing) {
-    await supabaseAdmin.from('onboarding_tour_progress').insert({
+    const { error: insertErr } = await supabaseAdmin.from('onboarding_tour_progress').insert({
       business_id: biz.id, step: currentStep, completed_steps: completedSteps, dismissed: false,
       completed_at: completedAt,
     })
+    if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 500 })
   } else if (completedSteps.length !== stored.length || existing.step !== currentStep || (completedAt && !existing.completed_at)) {
-    await supabaseAdmin.from('onboarding_tour_progress').update({
+    const { error: updateErr } = await supabaseAdmin.from('onboarding_tour_progress').update({
       step: currentStep, completed_steps: completedSteps, updated_at: new Date().toISOString(),
       completed_at: completedAt,
     }).eq('business_id', biz.id)
+    if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
   }
 
   return NextResponse.json({
@@ -209,18 +212,22 @@ async function _POST(req: Request) {
     keyToMark = stepKey
   }
 
-  const { data: existing } = await supabaseAdmin
+  // LIVE-REPAIR-4 C3 — a failed read must not upsert a one-step list over the stored progress, and
+  // a failed write must not answer ok:true.
+  const { data: existing, error: existingErr } = await supabaseAdmin
     .from('onboarding_tour_progress')
     .select('completed_steps')
     .eq('business_id', biz.id)
     .maybeSingle()
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
 
   const completedSteps = Array.from(new Set([...(existing?.completed_steps ?? []), keyToMark]))
   const nextStep = TOUR_STEPS.find(s => !completedSteps.includes(s.key))?.key ?? TOUR_STEPS[TOUR_STEPS.length - 1].key
 
-  await supabaseAdmin.from('onboarding_tour_progress').upsert({
+  const { error: stepErr } = await supabaseAdmin.from('onboarding_tour_progress').upsert({
     business_id: biz.id, step: nextStep, completed_steps: completedSteps, updated_at: new Date().toISOString(),
   }, { onConflict: 'business_id' })
+  if (stepErr) return NextResponse.json({ error: stepErr.message }, { status: 500 })
 
   return NextResponse.json({ ok: true, step: nextStep, completed_steps: completedSteps })
 }
@@ -247,7 +254,8 @@ async function _PATCH(req: Request) {
   }
   if (body.dismissed) updates.completed_at = new Date().toISOString()
 
-  await supabaseAdmin.from('onboarding_tour_progress').upsert(updates, { onConflict: 'business_id' })
+  const { error: dismissErr } = await supabaseAdmin.from('onboarding_tour_progress').upsert(updates, { onConflict: 'business_id' })
+  if (dismissErr) return NextResponse.json({ error: dismissErr.message }, { status: 500 })
 
   return NextResponse.json({ ok: true })
 }

@@ -28,7 +28,7 @@ async function verifyStaffOwnership(
     .from('staff_members')
     .select('id, business_id, businesses!inner(user_id)')
     .eq('id', staffId)
-    .single();
+    .maybeSingle();
   if (!data || (data.businesses as any).user_id !== userId) return null;
   return data;
 }
@@ -41,7 +41,7 @@ async function _POST(req: Request) {
   const parsed = await validateBody(req, StaffDocumentBody);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
-  const { staff_id, business_id, document_type, document_name, file_url, file_size, expiry_date, notes } = body;
+  const { staff_id, document_type, document_name, file_url, file_size, expiry_date, notes } = body;
 
   if (!staff_id || !document_type || !document_name) {
     return NextResponse.json({ error: 'staff_id, document_type, document_name required' }, { status: 400 });
@@ -51,7 +51,8 @@ async function _POST(req: Request) {
   if (!ownership) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const { data, error: e } = await supabase.from('staff_documents').insert({
-    business_id: business_id ?? ownership.business_id,
+    // LIVE-REPAIR-4 A5 — always the verified staff member's business; never the body's.
+    business_id: ownership.business_id,
     staff_id, document_type, document_name,
     file_url: file_url ?? null,
     file_size: file_size ?? null,
@@ -73,16 +74,18 @@ async function _DELETE(req: Request) {
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
   // Verify doc belongs to a staff member owned by this user
-  const { data: doc } = await supabase.from('staff_documents')
+  const { data: doc, error: docErr } = await supabase.from('staff_documents')
     .select('id, staff_id')
     .eq('id', id)
-    .single();
+    .maybeSingle();
+  if (docErr) return NextResponse.json({ error: docErr.message }, { status: 500 });
   if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const ownership = await verifyStaffOwnership(supabase, user.id, doc.staff_id);
   if (!ownership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  await supabase.from('staff_documents').delete().eq('id', id);
+  const { error: delErr } = await supabase.from('staff_documents').delete().eq('id', id);
+  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
 

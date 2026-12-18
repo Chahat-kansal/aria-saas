@@ -17,8 +17,14 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  // LIVE-REPAIR-4 A4 — /api/documents/generate requires business_id; without it every invoice was a 400.
+  const [businessId, setBusinessId] = useState<string | null>(null)
 
   useEffect(() => {
+    fetch('/api/pos/business')
+      .then(r => r.json())
+      .then(d => setBusinessId(d.business?.id ?? null))
+      .catch(() => {})
     fetch('/api/pos/reports/sales?from=' + new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10) + '&to=' + new Date().toISOString().slice(0, 10) + '&limit=100')
       .then(r => r.json())
       .then(d => { setSales(d.sales ?? []); setLoading(false) })
@@ -33,6 +39,7 @@ export default function InvoicesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'invoice',
+          business_id: businessId,
           data: {
             sale_number: sale.sale_number,
             total: 'A$' + sale.total_amount.toFixed(2),

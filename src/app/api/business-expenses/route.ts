@@ -41,11 +41,29 @@ async function _PUT(req: Request, _context: unknown, { businessId: bid }: Busine
   const parsed = await validateOptionalBody(req, ExpensesBody);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
-  const incoming = Array.isArray(body.expenses) ? body.expenses as ExpenseInput[] : [];
+  // LIVE-REPAIR-4 B4 — a missing `expenses` used to be read as [] and wiped every expense. Only an
+  // explicit array may replace the list; an explicit [] still clears it, as before.
+  if (!Array.isArray(body.expenses)) {
+    return NextResponse.json({ error: 'expenses array required' }, { status: 400 });
+  }
+  const incoming = body.expenses as ExpenseInput[];
 
-  // Replace-all semantics: delete then insert
-  await supabaseAdmin.from('business_expenses').delete().eq('business_id', bid);
-  if (incoming.length === 0) return NextResponse.json({ expenses: [] });
+  // Replace-all semantics, made failure-safe: note the current rows, insert the new list, and only
+  // then delete the old rows by id. A failed insert leaves the old list in place (it used to delete
+  // first, unchecked, so a failed insert left zero rows).
+  const { data: existing, error: existingErr } = await supabaseAdmin.from('business_expenses')
+    .select('id').eq('business_id', bid);
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 });
+  const oldIds = (existing ?? []).map(r => r.id as string);
+
+  async function deleteOld(): Promise<NextResponse | null> {
+    if (oldIds.length === 0) return null;
+    const { error: delErr } = await supabaseAdmin.from('business_expenses')
+      .delete().eq('business_id', bid).in('id', oldIds);
+    return delErr ? NextResponse.json({ error: delErr.message }, { status: 500 }) : null;
+  }
+
+  if (incoming.length === 0) return (await deleteOld()) ?? NextResponse.json({ expenses: [] });
 
   const rows = incoming
     .filter(e => typeof e.label === 'string' && e.label.trim().length > 0)
@@ -55,11 +73,13 @@ async function _PUT(req: Request, _context: unknown, { businessId: bid }: Busine
       amount: Number(e.amount) || 0,
       sort_order: i,
     }));
-  if (rows.length === 0) return NextResponse.json({ expenses: [] });
+  if (rows.length === 0) return (await deleteOld()) ?? NextResponse.json({ expenses: [] });
 
   const { data, error } = await supabaseAdmin.from('business_expenses')
     .insert(rows).select('id, label, amount, sort_order');
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  const delFail = await deleteOld();
+  if (delFail) return delFail;
   return NextResponse.json({ expenses: data ?? [] });
 }
 

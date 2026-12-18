@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { z } from 'zod'
 import { validateBody, zId, zFlag, zJsonObject } from '@/lib/api/validate'
 
@@ -127,9 +128,16 @@ async function _POST(req: Request) {
   const { type, data, business_id, regenerate, style_preferences } = body
   if (!type || !business_id) return NextResponse.json({ error: 'type and business_id required' }, { status: 400 })
 
-  const { data: biz } = await supabaseAdmin
-    .from('businesses').select('name, abn, industry, city')
+  // LIVE-REPAIR-4 A4 — business_id comes from the body, so the caller must own the business or be
+  // a member of it (verifyBusinessAccess) before its name/ABN/templates are read or written.
+  const { data: biz, error: bizErr } = await supabaseAdmin
+    .from('businesses').select('name, abn, industry, city, user_id')
     .eq('id', business_id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 })
+  if (!biz || biz.user_id !== user.id) {
+    const denied = await verifyBusinessAccess(user.id, String(business_id))
+    if (denied) return denied
+  }
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   // Fast payslip hydration using seeded global template — no Claude needed

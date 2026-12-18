@@ -86,21 +86,26 @@ async function _POST(req: Request) {
   let convId = conversationId;
   let history: Array<{ role: string; content: string }> = [];
 
+  // LIVE-REPAIR-4 C2 — a failed read/insert answers 500, and a conversation that is not this
+  // user's answers 404, instead of streaming a reply into a conversation that does not exist.
   if (convId) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('conversations')
       .select('messages')
       .eq('id', convId)
       .eq('user_id', user.id)
-      .single();
-    if (data) history = (data.messages as any[]) || [];
+      .maybeSingle();
+    if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    if (!data) return new Response(JSON.stringify({ error: 'Conversation not found' }), { status: 404 });
+    history = (data.messages as any[]) || [];
   } else {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('conversations')
       .insert({ user_id: user.id, title: `🔨 ${message.slice(0, 55)}`, messages: [], aimodel: safeModel })
       .select('id')
       .single();
-    convId = data?.id;
+    if (error || !data) return new Response(JSON.stringify({ error: error?.message || 'Failed to create conversation' }), { status: 500 });
+    convId = data.id;
   }
 
   history.push({ role: 'user', content: message });
@@ -126,10 +131,12 @@ async function _POST(req: Request) {
         }
 
         history.push({ role: 'assistant', content: fullReply });
-        await supabase
+        const { error: saveError } = await supabase
           .from('conversations')
           .update({ messages: history, updated_at: new Date().toISOString() })
           .eq('id', convId);
+        // The reply was generated and streamed; say it was not saved rather than pretend it was.
+        if (saveError) send({ error: `Reply not saved: ${saveError.message}` });
 
         send({ done: true, conversationId: convId });
       } catch (err: any) {

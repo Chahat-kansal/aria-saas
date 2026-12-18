@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { guardUrl } from '@/lib/security/url-guard'
 
 // M21 — a video prompt and an optional source image URL. The handler keeps its own messages.
 const GenerateVideoBody = z.object({
@@ -38,11 +39,26 @@ async function _POST(req: Request) {
     })
   }
 
+  // LIVE-REPAIR-4 A7 — SSRF: the server fetches image_url, so it must pass the shared url-guard
+  // (http/https only; no localhost/private/link-local/metadata hosts) — and so must every redirect hop.
+  if (body.image_url && !guardUrl(body.image_url).ok) {
+    return NextResponse.json({ error: 'image_url must be a public http(s) link' }, { status: 400 })
+  }
+
   const instance: Record<string, unknown> = { prompt: body.prompt }
   if (body.image_url) {
     try {
-      const imgRes = await fetch(body.image_url)
-      if (imgRes.ok) {
+      let current = body.image_url
+      let imgRes: Response | null = null
+      for (let hop = 0; hop <= 5; hop++) {
+        if (!guardUrl(current).ok) throw new Error('blocked url')
+        imgRes = await fetch(current, { redirect: 'manual' })
+        const loc = imgRes.status >= 300 && imgRes.status < 400 ? imgRes.headers.get('location') : null
+        if (!loc) break
+        current = new URL(loc, current).toString()
+        imgRes = null
+      }
+      if (imgRes && imgRes.ok) {
         const buf = await imgRes.arrayBuffer()
         const b64 = Buffer.from(buf).toString('base64')
         const ct = imgRes.headers.get('content-type') ?? 'image/png'
@@ -142,7 +158,7 @@ async function _GET(req: Request) {
 
     let asset = null
     if (businessId) {
-      const { data: inserted } = await supabaseAdmin
+      const { data: inserted, error: insertErr } = await supabaseAdmin
         .from('aria_studio_assets')
         .insert({
           business_id: businessId,
@@ -160,7 +176,13 @@ async function _GET(req: Request) {
           status: 'ready',
         })
         .select()
-        .single()
+        .maybeSingle()
+      // The video itself is ready, so the caller still gets it; the failed library save is
+      // reported (additive field + log) instead of being swallowed.
+      if (insertErr) {
+        console.error('[studio/generate-video] library insert failed:', insertErr.message)
+        return NextResponse.json({ status: 'completed', url: blob.url, asset: null, library_error: insertErr.message })
+      }
       asset = inserted
     }
 

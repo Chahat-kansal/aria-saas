@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react'
 import { SUPPLIERS, SupplierKey, SupplierIntegration } from '@/lib/suppliers/types'
 import { GlassPanel } from '@/components/ui/GlassPanel'
 import { AriaMark } from '@/components/ui/AriaMark'
+import { supabase } from '@/lib/supabase'
+import { applyForPartnership } from './partnership-apply'
 
 interface Integration {
   id: string
@@ -90,13 +92,11 @@ export default function SuppliersPage() {
   }
 
   async function handlePartnershipApply(sup: SupplierIntegration) {
-    // Send partnership request email
-    await fetch('/api/contact', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: 'partnerships@ariaos.site', subject: `Partnership application: ${sup.display_name}`, message: `User is applying for partnership with ${sup.display_name}.` }),
-    }).catch(() => {})
-    showToast('Application sent — we\'ll be in touch within 2 business days')
+    // Send partnership request email — as the signed-in owner (LIVE-REPAIR-4 C4), and only say it
+    // was sent when it was.
+    const user = supabase ? (await supabase.auth.getUser().catch(() => null))?.data?.user ?? null : null
+    const result = await applyForPartnership(sup.display_name, user)
+    showToast(result.ok ? 'Application sent — we\'ll be in touch within 2 business days' : result.error)
   }
 
   function showToast(msg: string) {

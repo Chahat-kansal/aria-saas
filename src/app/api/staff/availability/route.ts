@@ -44,6 +44,13 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   const { staff_member_id, day_of_week, available, start_time, end_time, notes } = body
+  // LIVE-REPAIR-4 A6 — the upsert runs as supabaseAdmin and conflicts on (staff_member_id,
+  // day_of_week), so an unchecked id could overwrite (and re-home) another business's row.
+  if (!staff_member_id) return NextResponse.json({ error: 'staff_member_id required' }, { status: 400 })
+  const { data: member, error: memberErr } = await supabaseAdmin.from('staff_members')
+    .select('id').eq('id', staff_member_id).eq('business_id', bid).maybeSingle()
+  if (memberErr) return NextResponse.json({ error: memberErr.message }, { status: 500 })
+  if (!member) return NextResponse.json({ error: 'Staff member not found' }, { status: 404 })
   const { data, error } = await supabaseAdmin.from('staff_availability').upsert(
     { business_id: bid, staff_member_id, day_of_week, available: available ?? true, start_time: start_time || null, end_time: end_time || null, notes: notes || null },
     { onConflict: 'staff_member_id,day_of_week' }

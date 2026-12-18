@@ -19,19 +19,22 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error;
   const { conversationId } = parsed.data;
 
-  const { data: conv } = await supabase
+  // LIVE-REPAIR-4 C3 — a failed read or token write answers 500, never a share link that does not work.
+  const { data: conv, error: convErr } = await supabase
     .from('conversations')
     .select('share_token')
     .eq('id', conversationId)
     .eq('user_id', user.id)
-    .single();
+    .maybeSingle();
 
+  if (convErr) return NextResponse.json({ error: convErr.message }, { status: 500 });
   if (!conv) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   let token = conv.share_token;
   if (!token) {
     token = crypto.randomBytes(16).toString('hex');
-    await supabase.from('conversations').update({ share_token: token }).eq('id', conversationId);
+    const { error: tokenErr } = await supabase.from('conversations').update({ share_token: token }).eq('id', conversationId);
+    if (tokenErr) return NextResponse.json({ error: tokenErr.message }, { status: 500 });
   }
 
   const shareUrl = `${process.env.NEXT_PUBLIC_APP_URL || ''}/share/${token}`;
@@ -46,7 +49,8 @@ async function _DELETE(req: Request) {
   const parsed = await validateBody(req, ShareBody);
   if ('error' in parsed) return parsed.error;
   const { conversationId } = parsed.data;
-  await supabase.from('conversations').update({ share_token: null }).eq('id', conversationId).eq('user_id', user.id);
+  const { error: unshareErr } = await supabase.from('conversations').update({ share_token: null }).eq('id', conversationId).eq('user_id', user.id);
+  if (unshareErr) return NextResponse.json({ error: unshareErr.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }
 

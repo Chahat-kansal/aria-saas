@@ -349,8 +349,6 @@
   "src/app/api/staff-portal/leave/route.ts",
   "src/app/api/staff-portal/verify/route.ts",
   "src/app/api/staff/[id]/route.ts",
-  "src/app/api/staff/leave/[id]/route.ts",
-  "src/app/api/staff/leave/route.ts",
   "src/app/api/staff/portal/messages/route.ts",
   "src/app/api/staff/route.ts",
   "src/app/api/stripe/create-checkout/route.ts",

@@ -71,13 +71,18 @@ async function _POST(req: Request) {
     updated_at: new Date().toISOString(),
   }
 
-  const { data: existing } = await supabase.from('pos_rosters').select('id').eq('business_id', bid).eq('week_start', weekStart).maybeSingle()
+  // LIVE-REPAIR-4 C3 — a failed read must not fall through to a duplicate insert, and a failed write
+  // answers 500 instead of { roster: null } with a 200.
+  const { data: existing, error: existingErr } = await supabase.from('pos_rosters').select('id').eq('business_id', bid).eq('week_start', weekStart).maybeSingle()
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
   let roster
   if (existing) {
-    const { data } = await supabase.from('pos_rosters').update(upsertData).eq('id', String(existing.id)).select('*').single()
+    const { data, error } = await supabase.from('pos_rosters').update(upsertData).eq('id', String(existing.id)).select('*').single()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     roster = data
   } else {
-    const { data } = await supabase.from('pos_rosters').insert(upsertData).select('*').single()
+    const { data, error } = await supabase.from('pos_rosters').insert(upsertData).select('*').single()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     roster = data
   }
   return NextResponse.json({ roster, shifts, summary })

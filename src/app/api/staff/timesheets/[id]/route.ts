@@ -56,8 +56,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   }
 
   const { data, error } = await supabase.from('pos_timesheets')
-    .update(update).eq('id', params.id).select('*').single()
+    .update(update).eq('id', params.id).eq('business_id', bid).select('*').maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json({ timesheet: data })
 }
 
@@ -65,8 +66,15 @@ async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // LIVE-REPAIR-4 A1 — scope the delete to the caller's business; supabaseAdmin bypasses RLS,
+  // so without the business_id filter any signed-in user could delete any business's timesheet.
+  const bid = await getBid(supabase, user.id)
+  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   const { supabaseAdmin } = await import('@/lib/supabase-admin')
-  await supabaseAdmin.from('pos_timesheets').delete().eq('id', params.id)
+  const { data: deleted, error } = await supabaseAdmin.from('pos_timesheets')
+    .delete().eq('id', params.id).eq('business_id', bid).select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!deleted || deleted.length === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   return NextResponse.json({ ok: true })
 }
 

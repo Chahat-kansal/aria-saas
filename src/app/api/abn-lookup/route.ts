@@ -140,16 +140,19 @@ export async function POST(req: Request) {
     }
 
     // If businessId provided, save to database
+    // LIVE-REPAIR-4 C3 — a failed read or update answers 500 instead of saved:true.
+    let saved = false
     if (businessId) {
-      const { data: business } = await supabase
+      const { data: business, error: businessErr } = await supabase
         .from('businesses')
         .select('id, user_id')
         .eq('id', businessId)
         .eq('user_id', user.id)
-        .single()
+        .maybeSingle()
+      if (businessErr) return NextResponse.json({ error: businessErr.message }, { status: 500 })
 
       if (business) {
-        await supabase.from('businesses').update({
+        const { error: saveErr } = await supabase.from('businesses').update({
           abn: cleanABN,
           abn_verified: true,
           abn_verified_at: new Date().toISOString(),
@@ -163,6 +166,8 @@ export async function POST(req: Request) {
           postcode: result.postcode || undefined,
           abn_status: result.active ? 'Active' : 'Cancelled',
         }).eq('id', businessId)
+        if (saveErr) return NextResponse.json({ error: saveErr.message }, { status: 500 })
+        saved = true
       }
     }
 
@@ -178,7 +183,7 @@ export async function POST(req: Request) {
       gst_registered_from: result.gst_registered_from,
       state: result.state,
       postcode: result.postcode,
-      saved: !!businessId,
+      saved,
     })
 
   } catch (err) {

@@ -40,6 +40,22 @@ async function _POST(req: Request) {
 
   const safeModel = ALLOWED_MODELS.has(model || '') ? model! : 'claude-haiku-4-5-20251001';
 
+  // LIVE-REPAIR-4 C2 — a named conversation that cannot be read, or is not this user's, is answered
+  // before streaming starts: 500 for a failed read, 404 for no such conversation (it used to be
+  // silently replaced by a new one).
+  let existingConversation: { id: string; messages: Array<{ role: string; content: string }> } | null = null;
+  if (conversationId) {
+    const { data, error } = await supabase
+      .from('conversations')
+      .select('*')
+      .eq('id', conversationId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (error) return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    if (!data) return new Response(JSON.stringify({ error: 'Conversation not found' }), { status: 404 });
+    existingConversation = data;
+  }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -48,24 +64,15 @@ async function _POST(req: Request) {
 
       try {
         // Load or create conversation
-        let conversation: { id: string; messages: Array<{ role: string; content: string }> } | null = null;
-
-        if (conversationId) {
-          const { data } = await supabase
-            .from('conversations')
-            .select('*')
-            .eq('id', conversationId)
-            .eq('user_id', user.id)
-            .single();
-          conversation = data;
-        }
+        let conversation: { id: string; messages: Array<{ role: string; content: string }> } | null = existingConversation;
 
         if (!conversation) {
-          const { data } = await supabase
+          const { data, error: insertError } = await supabase
             .from('conversations')
             .insert({ user_id: user.id, title: message.slice(0, 60), messages: [], aimodel: safeModel })
             .select()
             .single();
+          if (insertError) throw new Error(insertError.message);
           conversation = data;
         }
 
@@ -121,7 +128,9 @@ async function _POST(req: Request) {
         }
 
         messages.push({ role: 'assistant', content: fullReply });
-        await supabase.from('conversations').update({ messages, updated_at: new Date().toISOString() }).eq('id', conversation.id);
+        const { error: saveError } = await supabase.from('conversations').update({ messages, updated_at: new Date().toISOString() }).eq('id', conversation.id);
+        // The reply was generated and streamed; say it was not saved rather than pretend it was.
+        if (saveError) send({ error: `Reply not saved: ${saveError.message}` });
 
         for (const sid of openedSessions) await browserClose(sid).catch(() => {});
         send({ done: true, conversationId: conversation.id });

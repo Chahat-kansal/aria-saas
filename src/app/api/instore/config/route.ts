@@ -22,7 +22,8 @@ const KioskConfigBody = z.object({
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   let { data: config } = await supabaseAdmin.from('instore_kiosk_configs').select('*').eq('business_id', bid).maybeSingle()
   if (!config) {
-    const { data: created } = await supabaseAdmin.from('instore_kiosk_configs').insert({ business_id: bid }).select('*').single()
+    const { data: created, error: createErr } = await supabaseAdmin.from('instore_kiosk_configs').insert({ business_id: bid }).select('*').single()
+    if (createErr) return NextResponse.json({ error: createErr.message }, { status: 500 })
     config = created
   }
   return NextResponse.json({ config, business_id: bid })
@@ -40,12 +41,14 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
     return NextResponse.json({ error: 'Invalid personality' }, { status: 400 })
   }
 
-  const { data: existing } = await supabaseAdmin.from('instore_kiosk_configs').select('id').eq('business_id', bid).maybeSingle()
-  if (existing) {
-    await supabaseAdmin.from('instore_kiosk_configs').update(patch).eq('business_id', bid)
-  } else {
-    await supabaseAdmin.from('instore_kiosk_configs').insert({ business_id: bid, ...patch })
-  }
+  // LIVE-REPAIR-4 C3 — a failed read must not fall through to a second insert, and a failed write
+  // must not answer ok:true.
+  const { data: existing, error: existingErr } = await supabaseAdmin.from('instore_kiosk_configs').select('id').eq('business_id', bid).maybeSingle()
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
+  const { error: writeErr } = existing
+    ? await supabaseAdmin.from('instore_kiosk_configs').update(patch).eq('business_id', bid)
+    : await supabaseAdmin.from('instore_kiosk_configs').insert({ business_id: bid, ...patch })
+  if (writeErr) return NextResponse.json({ error: writeErr.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

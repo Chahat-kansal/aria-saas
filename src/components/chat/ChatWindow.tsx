@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import toast from 'react-hot-toast';
+import { streamErrorMessage } from './stream-error';
 import { PreviewPanel, CodeArtifact } from './PreviewPanel';
 import { extractArtifacts } from '@/lib/codeDetection';
 import { CodeExecutor } from '@/components/project/CodeExecutor';
@@ -341,6 +342,8 @@ export function ChatWindow({ conversationId }: Props) {
           if (!line.startsWith('data: ')) continue;
           try {
             const data = JSON.parse(line.slice(6));
+            const streamError = streamErrorMessage(data);
+            if (streamError) toast.error(streamError);
             if (data.text) {
               fullContent += data.text;
               setMessages(prev => { const m = [...prev]; m[m.length - 1] = { ...m[m.length - 1], content: fullContent }; return m; });

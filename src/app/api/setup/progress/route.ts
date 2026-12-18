@@ -38,7 +38,7 @@ async function _GET(_req: Request) {
     { data: progress },
   ] = await Promise.all([
     supabaseAdmin.from('pos_products').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).eq('is_active', true),
-    supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).neq('status', 'voided'),
+    supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).eq('status', 'completed'),
     supabaseAdmin.from('business_hours').select('id', { count: 'exact', head: true }).eq('business_id', biz.id),
     supabaseAdmin.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).eq('is_active', true),
     supabaseAdmin.from('business_setup_progress').select('*').eq('business_id', biz.id).maybeSingle(),
@@ -54,18 +54,21 @@ async function _GET(_req: Request) {
   const stored: TaskKey[] = progress?.completed_tasks ?? []
   const completedTasks = Array.from(new Set([...stored, ...autoCompleted]))
 
+  // LIVE-REPAIR-4 — a failed progress write answers 500 rather than progress that was never stored.
   if (!progress) {
-    await supabaseAdmin.from('business_setup_progress').insert({
+    const { error: insertErr } = await supabaseAdmin.from('business_setup_progress').insert({
       business_id: biz.id,
       user_id: user.id,
       completed_tasks: completedTasks,
       dismissed: false,
     })
+    if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 500 })
   } else if (autoCompleted.length > stored.length) {
-    await supabaseAdmin.from('business_setup_progress').update({
+    const { error: updateErr } = await supabaseAdmin.from('business_setup_progress').update({
       completed_tasks: completedTasks,
       updated_at: new Date().toISOString(),
     }).eq('business_id', biz.id)
+    if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
   }
 
   return NextResponse.json({
@@ -90,17 +93,21 @@ async function _PATCH(req: Request) {
   if ('error' in parsed) return parsed.error
   const body = parsed.data
 
-  const { data: current } = await supabaseAdmin.from('business_setup_progress')
+  // LIVE-REPAIR-4 C3 — a failed read must not upsert an empty task list over the stored one, and a
+  // failed write must not answer ok:true.
+  const { data: current, error: currentErr } = await supabaseAdmin.from('business_setup_progress')
     .select('completed_tasks').eq('business_id', biz.id).maybeSingle()
+  if (currentErr) return NextResponse.json({ error: currentErr.message }, { status: 500 })
 
   const existing: string[] = current?.completed_tasks ?? []
 
   if (body.dismissed !== undefined) {
-    await supabaseAdmin.from('business_setup_progress').upsert({
+    const { error: dismissErr } = await supabaseAdmin.from('business_setup_progress').upsert({
       business_id: biz.id, user_id: user.id,
       completed_tasks: existing, dismissed: body.dismissed,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'business_id' })
+    if (dismissErr) return NextResponse.json({ error: dismissErr.message }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 
@@ -111,11 +118,12 @@ async function _PATCH(req: Request) {
     } else if (!body.completed) {
       updated = updated.filter(t => t !== body.task_key)
     }
-    await supabaseAdmin.from('business_setup_progress').upsert({
+    const { error: taskErr } = await supabaseAdmin.from('business_setup_progress').upsert({
       business_id: biz.id, user_id: user.id,
       completed_tasks: updated,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'business_id' })
+    if (taskErr) return NextResponse.json({ error: taskErr.message }, { status: 500 })
     return NextResponse.json({ ok: true, completed_tasks: updated })
   }
 

@@ -54,7 +54,9 @@ async function _POST(req: Request) {
 
   if (!updated) return NextResponse.json({ error: 'Shift not found or not yours' }, { status: 404 })
 
-  await supabase.from('pos_rosters').update({ shifts: newShifts }).eq('id', String((roster as { id: string }).id))
+  // LIVE-REPAIR-4 C3 — a confirmation that was not saved must not answer ok:true.
+  const { error: confirmErr } = await supabase.from('pos_rosters').update({ shifts: newShifts }).eq('id', String((roster as { id: string }).id))
+  if (confirmErr) return NextResponse.json({ error: confirmErr.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

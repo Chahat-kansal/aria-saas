@@ -5,6 +5,7 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { withErrorCapture } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
@@ -26,7 +27,7 @@ const DeletePriceListBody = z.object({
 const anthropic = new Anthropic()
 
 // GET — list all supplier price lists for a business
-export async function GET(req: Request) {
+async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -49,7 +50,7 @@ export async function GET(req: Request) {
 }
 
 // POST — upload + parse a price list (CSV/Excel text content or manual JSON)
-export async function POST(req: Request) {
+async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -147,7 +148,8 @@ Extract every product. Return ONLY valid JSON array, no other text:
 
     // Insert in batches of 100
     for (let i = 0; i < rows.length; i += 100) {
-      await supabaseAdmin.from('supplier_price_items').insert(rows.slice(i, i + 100))
+      const { error: itemsErr } = await supabaseAdmin.from('supplier_price_items').insert(rows.slice(i, i + 100))
+      if (itemsErr) return NextResponse.json({ error: 'Failed to save price list items: ' + itemsErr.message, list_id: list.id }, { status: 500 })
     }
   }
 
@@ -155,7 +157,7 @@ Extract every product. Return ONLY valid JSON array, no other text:
 }
 
 // DELETE — deactivate a price list
-export async function DELETE(req: Request) {
+async function _DELETE(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -163,6 +165,24 @@ export async function DELETE(req: Request) {
   const parsed = await validateBody(req, DeletePriceListBody)
   if ('error' in parsed) return parsed.error
   const { id } = parsed.data
-  await supabaseAdmin.from('supplier_price_lists').update({ is_active: false }).eq('id', id)
+  if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+
+  // LIVE-REPAIR-4 A3 — supabaseAdmin bypasses RLS, so the caller must own the list's business
+  // (same owner check GET/POST use) before it is deactivated.
+  const { data: list, error: listErr } = await supabaseAdmin
+    .from('supplier_price_lists').select('id,business_id').eq('id', id).maybeSingle()
+  if (listErr) return NextResponse.json({ error: listErr.message }, { status: 500 })
+  if (!list) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id').eq('id', list.business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: bizErr.message }, { status: 500 })
+  if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+
+  const { error } = await supabaseAdmin.from('supplier_price_lists')
+    .update({ is_active: false }).eq('id', id).eq('business_id', list.business_id)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
+
+export const GET = withErrorCapture('suppliers/price-lists', _GET)
+export const POST = withErrorCapture('suppliers/price-lists', _POST)
+export const DELETE = withErrorCapture('suppliers/price-lists', _DELETE)

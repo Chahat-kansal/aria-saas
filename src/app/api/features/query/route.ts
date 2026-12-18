@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { isAllowedTable, isAllowedColumn } from '@/lib/aria/feature-schema'
 
 const ALLOWED_TABLES = new Set([
   'pos_sales', 'pos_sale_items', 'pos_commissions', 'pos_customers',
@@ -36,13 +37,21 @@ interface QueryConfig {
   type:         'sum' | 'count' | 'group_sum' | 'count_per_customer' | 'rows';
   field?:       string;
   group_field?: string;
-  filters?:     Record<string, unknown>;
+  filters?:     Record<string, unknown> | Array<{ field?: unknown; operator?: unknown; value?: unknown }>;
   date_field?:  string;
   date_range?:  string;
   order_by?:    string;
   order_dir?:   'asc' | 'desc';
   limit?:       number;
 }
+
+type FilterMethod = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte';
+const FILTER_OPERATORS: Record<string, FilterMethod> = {
+  '=': 'eq', '==': 'eq', 'eq': 'eq',
+  '!=': 'neq', '<>': 'neq', 'neq': 'neq', 'ne': 'neq',
+  '>': 'gt', 'gt': 'gt', '>=': 'gte', 'gte': 'gte',
+  '<': 'lt', 'lt': 'lt', '<=': 'lte', 'lte': 'lte',
+};
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -62,17 +71,63 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: `Table '${query.table}' not permitted` }, { status: 400 });
   }
 
+  // LIVE-REPAIR-4 A8 — every column the caller names is checked against an explicit per-table
+  // allow-list: the columns in FEATURE_SCHEMA, which is the only schema the feature builder (the
+  // sole in-repo source of these queries) is allowed to generate from. business_id is never among
+  // them — the query is always pinned to the verified business above. Anything else is a 400.
+  const colOk = (c: unknown): c is string =>
+    typeof c === 'string' && c !== 'business_id' && isAllowedTable(query.table) && isAllowedColumn(query.table, c);
+  const refuse = (what: string, c: unknown) =>
+    NextResponse.json({ error: `${what} '${String(c)}' not permitted on '${query.table}'` }, { status: 400 });
+
+  if (query.field !== undefined && query.field !== null) {
+    for (const f of String(query.field).split(',').map((x) => x.trim())) {
+      if (f !== '*' && !colOk(f)) return refuse('Field', f);
+    }
+  }
+  if (query.group_field != null && !colOk(query.group_field)) return refuse('Group field', query.group_field);
+  if (query.order_by != null && !colOk(query.order_by)) return refuse('Order column', query.order_by);
+  if (query.date_field != null && !colOk(query.date_field)) return refuse('Date column', query.date_field);
+
+  // Filters come in two forms: { column: value } (equality), and the form the feature builder
+  // actually stores, [{ field, operator, value }]. The builder has no fixed operator list (its
+  // prompt only names "!="), so the usual comparison spellings are mapped and anything else is a 400.
+  const filterOps: Array<[FilterMethod, string, string | number | boolean]> = [];
+  if (query.filters != null) {
+    if (typeof query.filters !== 'object') {
+      return NextResponse.json({ error: 'query.filters must be an object or a list of { field, operator, value }' }, { status: 400 });
+    }
+    if (Array.isArray(query.filters)) {
+      for (const f of query.filters) {
+        if (!f || typeof f !== 'object') return NextResponse.json({ error: 'Each filter must be { field, operator, value }' }, { status: 400 });
+        if (!colOk(f.field)) return refuse('Filter column', f.field);
+        const opKey = String(f.operator ?? '=').trim().toLowerCase();
+        const method = Object.prototype.hasOwnProperty.call(FILTER_OPERATORS, opKey) ? FILTER_OPERATORS[opKey] : undefined;
+        if (!method) return NextResponse.json({ error: `Filter operator '${String(f.operator)}' not supported` }, { status: 400 });
+        if (f.value !== undefined && f.value !== null) filterOps.push([method, f.field, f.value as string | number | boolean]);
+      }
+    } else {
+      for (const [k, v] of Object.entries(query.filters)) {
+        if (!colOk(k)) return refuse('Filter column', k);
+        if (v !== undefined && v !== null) filterOps.push(['eq', k, v as string | number | boolean]);
+      }
+    }
+  }
+
   try {
     const { gte, lt } = dateRange(query.date_range as DateRange);
     const dateCol = query.date_field ?? 'created_at';
 
     let q = supabase.from(query.table).select(buildSelect(query)).eq('business_id', business_id);
 
-    // Apply extra filters
-    if (query.filters) {
-      for (const [k, v] of Object.entries(query.filters)) {
-        if (v !== undefined && v !== null) q = q.eq(k, v as string | number | boolean);
-      }
+    // Apply extra filters (validated above)
+    for (const [method, col, val] of filterOps) {
+      if (method === 'eq') q = q.eq(col, val);
+      else if (method === 'neq') q = q.neq(col, val);
+      else if (method === 'gt') q = q.gt(col, val);
+      else if (method === 'gte') q = q.gte(col, val);
+      else if (method === 'lt') q = q.lt(col, val);
+      else q = q.lte(col, val);
     }
 
     // Date range

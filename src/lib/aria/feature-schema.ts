@@ -8,7 +8,7 @@ export const FEATURE_SCHEMA = {
       discount_amount: 'numeric — discount applied',
       payment_method: 'text — cash/card/split',
       served_by: 'text — cashier name (NOT a UUID)',
-      status: 'text — filter with != voided',
+      status: "text — for revenue filter status = 'completed' (never != voided, which counts held drafts and refunds — RULE 6)",
       created_at: 'timestamptz — use this for date filtering',
       customer_id: 'uuid — nullable',
       order_type: 'text — dine_in/takeaway/delivery',
@@ -121,7 +121,7 @@ CRITICAL RULES:
 - pos_commissions and pos_timesheets amounts are in CENTS (integer) — divide by 100 for display
 - For sales by cashier: use pos_sales.served_by (text), NOT a user ID
 - For date filtering: always use created_at as the date_field
-- pos_sales status: always add filter status != voided when summing revenue
+- pos_sales status: always add filter status = completed when summing revenue (never != voided — it counts held drafts and refunds)
 - The "group_sum" type groups by group_field and sums field — both must exist in the table
 - The "count_per_customer" type groups by customer_id and customer_name — both must exist
 `
