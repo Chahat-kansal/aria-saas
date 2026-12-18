@@ -204,3 +204,34 @@ unchanged reads).
   `useStepUp` fetch+blob download AND a founder call that a lapsed owner must step up to get their data.
 - **Other 8 export routes** (payroll/BAS/timesheets/etc.) — watched by SCAM-5's export alarm already;
   not gated, to keep this phase inside the list the founder named.
+
+---
+
+## PHASE 4 — Devices / sessions page
+
+**files:** `src/lib/security/sessions.ts` (+test), `src/app/api/account/security/sessions/route.ts`
+(+test), `src/app/profile/devices/page.tsx` (new), `src/app/profile/page.tsx` (Devices row; `#password`
+anchor), `docs/aria/DDL-AUTH-HARDEN-1.sql` (**PARKED DDL — not applied**).
+
+- **Sign out everywhere else** — works now: server `signOut({ scope: 'others' })` on the caller's own
+  session (docs: `others` terminates all but the current session), logged `security.signed_out_others`.
+  The pre-existing "Sign out all devices" (global) and the password-change → `others` behaviour on
+  /profile are untouched.
+- **List** — live sessions need `public.aria_list_user_sessions` (DDL). Until it is applied the page shows
+  the devices SCAM-3 has **seen** (audit_logs `auth.session_seen`, 90 days), labelled "seen", with no
+  per-row button. "DDL not applied" (PGRST202/42883) is told apart from a real failure (→ 502, never an
+  empty list).
+- **Revoke one** — `public.aria_revoke_user_session` (DDL); 501 `not_enabled` until then; refuses the
+  current session; acts only on the caller's own user id (never from the request). Deleting the
+  auth.sessions row cascades to `auth.refresh_tokens` and `auth.mfa_amr_claims` (FKs read live), so the
+  session cannot refresh; its access token lives until `exp` (≤ JWT expiry) — stated, per the docs.
+- Not step-up gated on purpose: every action here is protective.
+
+**PARKED DDL:** `docs/aria/DDL-AUTH-HARDEN-1.sql` — two SECURITY DEFINER functions, pinned
+`search_path = ''`, EXECUTE revoked from public/anon/authenticated and granted to service_role only;
+no token columns returned. RULE 10 verification queries are at the bottom of the file. Once applied the
+page switches to live sessions with no code change.
+
+**mutation checks:** (a) `scope:'others'` → `'global'` → 1 red; (b) `isRpcMissing` always true → 2 red.
+**gates:** scoped tsc 0 · eslint 0 · vitest 10/10 · canon clean.
+**NOT done:** per-session location (auth.sessions has an IP, no place; no third-party geo-IP by design).

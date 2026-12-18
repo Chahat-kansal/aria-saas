@@ -161,10 +161,21 @@ export default function ProfilePage() {
             </Link>
           </div>
           {/* AUTH-HARDEN-1 P1 — optional authenticator-app sign-in protection. */}
+          {/* AUTH-HARDEN-1 P4 — where this account is signed in; sign out everywhere else. */}
+          <div className="px-5 py-4 border-b border-[rgba(0,0,0,.06)] flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-[#1a1a16]">Devices &amp; sessions</p>
+              <p className="text-xs text-[rgba(26,26,22,.4)] mt-0.5">See where you&apos;re signed in and sign other devices out</p>
+            </div>
+            <Link href="/profile/devices"
+              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[rgba(0,0,0,.1)] text-[rgba(26,26,22,.6)] hover:bg-[rgba(0,0,0,.04)] transition-colors">
+              View
+            </Link>
+          </div>
           {/* AUTH-HARDEN-1 P2 — passkeys (phishing-resistant sign-in, bound to ariaos.site). */}
           <PasskeyPanel />
           <MfaPanel />
-          <div className="px-5 py-4">
+          <div className="px-5 py-4" id="password">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-[#1a1a16]">Password</p>
