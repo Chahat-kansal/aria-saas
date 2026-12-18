@@ -1,12 +1,15 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { BANK_FIELDS, changesBankDetails } from '@/lib/auth/sensitive-change';
+import { hasValidStepUp, stepUpRequired } from '@/lib/auth/step-up';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // SECURITY-P1 (H-14) — same allowlist as src/app/api/staff/route.ts's POST (kept in sync manually;
 // see that file's comment for the full rationale on which fields are deliberately excluded).
+
 const STAFF_FIELDS = [
   'first_name', 'last_name', 'preferred_name', 'date_of_birth', 'gender', 'profile_photo_url',
   'personal_email', 'work_email', 'mobile', 'emergency_contact_name', 'emergency_contact_phone',
@@ -71,6 +74,14 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   if (!record) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const body = await req.json();
+  // AUTH-HARDEN-1 P3 — changing where a staff member's pay goes needs a fresh step-up. This route
+  // writes all four bank columns (STAFF_FIELDS), so all four are compared.
+  if (BANK_FIELDS.some(f => f in body)) {
+    const { data: bankNow, error: bankErr } = await supabase.from('staff_members')
+      .select('bank_bsb, bank_account_number, bank_account_name, bank_account').eq('id', params.id).maybeSingle();
+    if (bankErr) return NextResponse.json({ error: bankErr.message }, { status: 500 });
+    if (changesBankDetails(bankNow, body) && !hasValidStepUp(req, user.id)) return stepUpRequired();
+  }
   const updates = { ...pickStaffFields(body), updated_at: new Date().toISOString() };
 
   const { data, error: e } = await supabase.from('staff_members')

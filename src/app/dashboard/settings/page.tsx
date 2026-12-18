@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useStepUp } from '@/components/security/useStepUp'
 
 interface Business { id: string; name: string; industry: string; abn?: string; city?: string; address?: string; phone?: string; google_place_id?: string | null; google_average_rating?: number | null; google_total_reviews?: number | null; google_reviews_last_synced?: string | null }
 interface Outlet { id: string; name: string; address: string | null; phone: string | null; is_active: boolean; is_global: boolean; }
@@ -32,6 +33,7 @@ export default function DashboardSettingsPage() {
   const [notifSMS,   setNotifSMS]   = useState(false)
   const [ownerPhone, setOwnerPhone] = useState('')
   const [downloading,   setDownloading]   = useState(false)
+  const { stepUpFetch, sheet: stepUpSheet } = useStepUp('Downloading all your data — confirm it\'s you.')
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleting,      setDeleting]      = useState(false)
   const [deleteError,   setDeleteError]   = useState('')
@@ -127,7 +129,8 @@ export default function DashboardSettingsPage() {
   async function downloadData() {
     setDownloading(true)
     try {
-      const res = await fetch('/api/account/export')
+      // AUTH-HARDEN-1 P3 — the export asks the owner to confirm it's them (passkey/code/password).
+      const res = await stepUpFetch('/api/account/export')
       if (!res.ok) { setDownloading(false); return }
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
@@ -176,6 +179,7 @@ export default function DashboardSettingsPage() {
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '28px 32px', maxWidth: 740, margin: '0 auto' }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 24px' }}>Settings</h1>
+      {stepUpSheet}
 
       {/* Tab bar */}
       <div style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>

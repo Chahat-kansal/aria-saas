@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveMembership, requireOwner } from '@/lib/access/membership'
+import { hasValidStepUp, stepUpRequired } from '@/lib/auth/step-up'
 import { randomInt } from 'crypto'
 import { staffPinColumns, isDuplicatePinError } from '@/lib/pos/staff-pin'
 
@@ -81,6 +82,10 @@ async function _POST(req: Request) {
   const membership = await resolveMembership(user.id, business_id)
   const notOwner = requireOwner(membership)
   if (notOwner) return notOwner
+  // AUTH-HARDEN-1 P3 — granting access or changing a role is a step-up action: a stolen session
+  // must not be able to add a second "owner" or manager. Revoke (DELETE) is deliberately NOT gated —
+  // cutting someone off has to stay one tap for an owner under attack.
+  if (!hasValidStepUp(req, user.id)) return stepUpRequired()
 
   // The invitee must already hold an auth identity (they sign up first, exactly as the existing
   // staff portal flow expects). We never create credentials on someone's behalf.

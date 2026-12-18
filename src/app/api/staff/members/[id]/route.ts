@@ -8,6 +8,8 @@ import { dollarsToCents } from '@/lib/staff/pay-rates'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+import { changesBankDetails } from '@/lib/auth/sensitive-change'
+import { hasValidStepUp, stepUpRequired } from '@/lib/auth/step-up'
 
 // M21 — a partial edit of one staff member (the edit page sends the whole row). The handler keeps its own allow-lists.
 const StaffMemberPatchBody = z.object({
@@ -78,12 +80,16 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { data: existing } = await supabase.from('staff_members').select('id, business_id').eq('id', params.id).maybeSingle()
+  const { data: existing, error: existingErr } = await supabase.from('staff_members').select('id, business_id, bank_bsb, bank_account_number, bank_account_name').eq('id', params.id).maybeSingle()
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
   if (!existing || existing.business_id !== bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const parsed = await validateOptionalBody(req, StaffMemberPatchBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
+  // AUTH-HARDEN-1 P3 — changing where a staff member's pay goes needs a fresh step-up.
+  if (changesBankDetails(existing, body, ['bank_bsb', 'bank_account_number', 'bank_account_name'])
+      && !hasValidStepUp(req, user.id)) return stepUpRequired()
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
 
   const textFields = ['first_name','last_name','preferred_name','position','employment_type','status','personal_email','work_email','mobile','color','pay_type','pay_frequency','visa_type','visa_subclass','notes','emergency_contact_name','emergency_contact_phone','emergency_contact_relationship','bank_account_name','bank_bsb','bank_account_number','tax_file_number']

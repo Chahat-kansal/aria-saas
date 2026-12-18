@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
+import { useStepUp } from '@/components/security/useStepUp'
 
 type Tab = 'overview' | 'visa' | 'pay' | 'bank' | 'skills' | 'documents' | 'leave'
 
@@ -55,6 +56,8 @@ function ExpiryBadge({ date, label }: { date?: string | null; label: string }) {
 
 export default function StaffProfilePage() {
   const params = useParams() as { id: string }
+  // AUTH-HARDEN-1 P3 — changing bank details asks the owner to confirm it's them.
+  const { stepUpFetch, sheet: stepUpSheet } = useStepUp('Changing where this person\'s pay goes — confirm it\'s you.')
   const [member, setMember] = useState<MemberDetail | null>(null)
   const [rates, setRates] = useState<StaffPayRate[]>([])
   const [tab, setTab] = useState<Tab>('overview')
@@ -132,7 +135,7 @@ export default function StaffProfilePage() {
 
   const save = async () => {
     setSaving(true); setSaveMsg('')
-    const r = await fetch(`/api/staff/members/${params.id}`, {
+    const r = await stepUpFetch(`/api/staff/members/${params.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(edit),
     })
@@ -218,6 +221,7 @@ export default function StaffProfilePage() {
 
   return (
     <div className="p-6 max-w-4xl space-y-5" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
+      {stepUpSheet}
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="flex items-center gap-4">

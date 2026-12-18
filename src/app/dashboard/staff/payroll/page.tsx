@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import { useStepUp } from '@/components/security/useStepUp'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa' }
 const INP = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
@@ -21,6 +22,8 @@ interface PayrollRun {
 }
 
 export default function PayrollPage() {
+  // AUTH-HARDEN-1 P3 — changing bank details asks the owner to confirm it's them.
+  const { stepUpFetch, sheet: stepUpSheet } = useStepUp('Changing where this person\'s pay goes — confirm it\'s you.')
   const [runs, setRuns] = useState<PayrollRun[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -93,7 +96,7 @@ export default function PayrollPage() {
     const e = bankEdits[staffId]
     if (!e) return
     setSavingStaff(staffId)
-    await fetch(`/api/staff/members/${staffId}`, {
+    await stepUpFetch(`/api/staff/members/${staffId}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ bank_bsb: e.bsb || null, bank_account: e.account || null, bank_account_name: e.account_name || null, tax_free_threshold: e.tax_free }),
     })
@@ -106,6 +109,7 @@ export default function PayrollPage() {
 
   return (
     <div style={{ padding: 24, maxWidth: 1000, color: C.text, fontFamily: 'Inter, sans-serif' }}>
+      {stepUpSheet}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Payroll</h1>

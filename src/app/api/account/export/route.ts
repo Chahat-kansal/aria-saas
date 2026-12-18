@@ -7,11 +7,17 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { decryptCustomerPII } from '@/lib/aria/customer-pii'
 import { recordDataExport } from '@/lib/security/export-watch'
+import { hasValidStepUp, stepUpRequired } from '@/lib/auth/step-up'
 
 async function _GET(req?: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // AUTH-HARDEN-1 P3 — a full export of the owner's data is a step-up action: a stolen session can
+  // read pages one at a time, but it cannot walk off with everything in one file. Checked BEFORE the
+  // rate limit, so an unconfirmed attempt never burns the owner's one export per hour.
+  if (!req || !hasValidStepUp(req, user.id)) return stepUpRequired()
 
   // SEC-4 — rate limit: one export per hour per user (Australian Privacy Act DSAR abuse guard)
   const oneHourAgo = new Date(Date.now() - 3600_000).toISOString()

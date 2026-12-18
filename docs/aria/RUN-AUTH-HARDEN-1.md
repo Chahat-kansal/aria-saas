@@ -143,3 +143,64 @@ Authentication → **Passkeys** → turn on **Enable Passkey authentication**, t
   add `http://localhost:3000` only on a dev project, never prod)
 Until this is on, the Passkeys row shows "Passkeys are not switched on for Aria yet." and the
 sign-in button reports the same; nothing else is affected.
+
+---
+
+## PHASE 3 — Step-up upgrade (strong auth when enrolled, password otherwise)
+
+**The route was extended, not forked.** `api/owner/decisions/stepup` is still the only place a
+step-up token is issued, and the token (60 s HMAC, `pos/manager-token.ts`) is unchanged.
+- **GET** → `{ methods }` this account may use.
+- **POST `{method:'passkey', access_token}`** — a fresh ceremony on a throwaway, non-persisting
+  browser client; the server requires Supabase to accept the token (`getUser`), the SAME user id, and
+  an amr `passkey` entry ≤ 10 min old; the proof session is then revoked (`admin.signOut(token,'local')`)
+  pass or fail. A valid passkey for another account → 401, also revoked.
+- **POST `{method:'totp'}`** — the sheet verifies a current code on the owner's own session
+  (`mfa.challengeAndVerify`); the server requires `aal2` + a `totp` amr entry ≤ 10 min old.
+- **POST `{password}`** — the original code path, byte-for-byte — **only when the account has no
+  passkey and no verified authenticator**. Otherwise 403 `{error:'method_not_allowed', methods}`.
+- Every success is logged as `security.step_up {method}` in the owner's activity log.
+- **Decision under the standing table (two implementations):** if Supabase's passkey lookup errors
+  (not `passkey_disabled`), the route falls back to the pre-P3 rule (TOTP if enrolled, else password)
+  instead of 503-ing every money approval. An attacker cannot cause that lookup to fail; it is logged
+  (`passkey_status_unknown: true`). Alternative (fail closed) recorded and rejected for availability.
+
+**Sheet:** `StepUpSheet` (the one sheet, owner app) now offers passkey / code / password per GET;
+default text unchanged for password-only owners. `useStepUp()` (new) wraps fetch: on 428 it opens the
+sheet and retries once with `x-aria-stepup`; cancel returns the original 428 to the caller's path.
+
+**Gates wired (all in-repo consumers changed in the same commit — RULE 20 consumer test):**
+| action | route | consumer(s) |
+|---|---|---|
+| every `requires_stepup` decision (money decisions, "was this you?" sign-in card, export alarm card) | `owner/decisions` (unchanged — it already verifies the token) | DecisionSheet (owner app) |
+| MFA change — remove a passkey | `account/security/passkeys` DELETE (P2) | PasskeyPanel |
+| MFA change — remove an authenticator | Supabase requires aal2; panel demands a current code first | MfaPanel |
+| full data export | `account/export` GET — checked BEFORE the 1/hour limit | dashboard/settings |
+| staff bank details **changed** (BSB / account / name) | `staff/members/[id]` PATCH, `staff/[id]` PATCH | staff/[id] page, staff/payroll page |
+| grant access / change a member's role | `owner/access` POST (DELETE/revoke deliberately not gated) | none in repo |
+
+**sweep:** bank-field writers: 3 routes (`staff/route.ts` POST, `staff/[id]`, `staff/members/[id]`);
+the two PATCHes gated; **POST (create) not gated** — a new record is not a change of payee. Export
+routes: 10; 1 gated (see PARKED). Role writers: `owner/access` POST only (grep `.update({…role`).
+
+**mutation checks:** (a) password always allowed → 5 red; (b) passkey proof accepts a `password`
+amr → 1 red; (c) export gate removed → 1 red; (d) bank-change detector neutered → 2 red. Restored.
+
+**gates:** scoped tsc (16 files) 0 · eslint 0 · vitest 54/54 in scope · canon rail clean (1 new
+error-not-read on the staff select fixed — a DB error there now returns 500 instead of a misleading 404).
+WALL 11: no new raw-body route from this sprint (stepup/staff/owner-access stay on the grandfather list,
+unchanged reads).
+
+**PARKED — with exact next steps**
+- **Big refunds** — URGENT-free PARK (money + authorisation not spelled out). Refunds are done by STAFF
+  on the POS under a manager PIN (`pos/sales/[id]/refund`, `pos/refund-unlinked`); an owner step-up there
+  would stop cashiers. Needs a founder number for "big" and a decision on whether it pauses the refund
+  (sale path is sacred) or raises an owner `requires_stepup` decision after the fact. Mechanism ready:
+  `hasValidStepUp(req, userId)` + `useStepUp()`.
+- **Payment-hold releases** — no hold exists yet (report plan #8 "Not built"). When it is built, its
+  release route calls `hasValidStepUp` — two lines.
+- **`/api/business/export`** — reached by plain `<a href>` downloads (TrialBanner, billing page) and is on
+  the middleware's "owner must always reach their data" list. Gating it needs the links turned into a
+  `useStepUp` fetch+blob download AND a founder call that a lapsed owner must step up to get their data.
+- **Other 8 export routes** (payroll/BAS/timesheets/etc.) — watched by SCAM-5's export alarm already;
+  not gated, to keep this phase inside the list the founder named.
