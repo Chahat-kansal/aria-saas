@@ -104,7 +104,7 @@ export default function LeavePage() {
       </div>
 
       {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
         {[
           { label: 'Pending', value: pending.length, color: C.amber },
           { label: 'Approved this month', value: approvedThisMonth, color: C.green },

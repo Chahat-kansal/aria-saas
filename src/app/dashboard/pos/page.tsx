@@ -66,7 +66,7 @@ export default function PosDashboardPage() {
       </div>
 
       {/* Today's stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 18 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 18 }}>
         {[
           { label: 'Revenue today', value: 'A$' + (data?.today.revenue ?? 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), color: C.green },
           { label: 'Transactions', value: data?.today.transactions ?? 0, color: C.violet },

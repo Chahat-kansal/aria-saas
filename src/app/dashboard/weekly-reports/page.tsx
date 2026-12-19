@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { describeUtcCron, WEEKLY_REPORT_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 interface DayData { date: string; revenue: number; transactions: number }
 interface ProductStat { name: string; revenue: number; quantitySold: number }
@@ -176,7 +178,7 @@ export default function WeeklyReportsPage() {
           <div style={{ textAlign: 'center', padding: 60 }}>
             <p style={{ fontSize: 36, marginBottom: 8 }}>📊</p>
             <p style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>No reports yet</p>
-            <p style={{ fontSize: 13, color: C.dim, marginBottom: 16 }}>Generated Monday 8 AM AEST. Click above to generate now.</p>
+            <p style={{ fontSize: 13, color: C.dim, marginBottom: 16 }}>{/* FIX-SWEEP-B — was "Generated Monday 8 AM AEST": the weekly report runs from the 22:00 UTC Sunday dispatcher. */}Generated {describeUtcCron(WEEKLY_REPORT_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a week'}. Click above to generate now.</p>
           </div>
         )}
 
@@ -250,7 +252,7 @@ export default function WeeklyReportsPage() {
             {selected.narrative?.executive_summary && (
               <div style={{ marginBottom: 22, padding: 18, borderRadius: 12, background: 'rgba(45,82,64,0.12)', border: '1px solid rgba(127,184,151,0.25)' }}>
                 <p style={{ fontSize: 11, color: C.green, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8, fontWeight: 700 }}>✦ Executive summary</p>
-                <p style={{ fontSize: 14, lineHeight: 1.65, color: C.text, whiteSpace: 'pre-wrap' }}>{selected.narrative.executive_summary}</p>
+                <p style={{ fontSize: 14, lineHeight: 1.65, color: C.text, whiteSpace: 'pre-wrap' }}>{markdownToPlainLines(String(selected.narrative.executive_summary ?? ''))}</p>
               </div>
             )}
 
@@ -288,7 +290,7 @@ export default function WeeklyReportsPage() {
             {selected.narrative?.suspicious_summary && (
               <div style={{ marginBottom: 22, padding: 16, borderRadius: 12, background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.25)' }}>
                 <p style={{ fontSize: 11, color: C.amber, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6, fontWeight: 700 }}>⚠ Flagged transactions</p>
-                <p style={{ fontSize: 12, color: C.text, lineHeight: 1.55 }}>{selected.narrative.suspicious_summary}</p>
+                <p style={{ fontSize: 12, color: C.text, lineHeight: 1.55 }}>{markdownToPlainLines(String(selected.narrative.suspicious_summary ?? ''))}</p>
               </div>
             )}
 

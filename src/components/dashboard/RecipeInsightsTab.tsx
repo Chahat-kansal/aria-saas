@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface Item { id: string; name: string; margin: number; weekly_sales: number; menu_price: number | null; cost_per_serve: number | null; quadrant: 'star' | 'gem' | 'workhorse' | 'review'; }
 
@@ -227,7 +228,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
           {insight && (
             <div className="rounded-xl p-4 whitespace-pre-wrap text-sm" style={{ background: 'rgba(29,158,117,0.06)', color: '#d1d5db', border: '1px solid rgba(29,158,117,0.2)' }}>
               <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: '#1D9E75' }}>✦ Aria&apos;s recommendations</p>
-              {insight}
+              {markdownToPlainLines(String(insight ?? ''))}
             </div>
           )}
         </>

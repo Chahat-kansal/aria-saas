@@ -1,4 +1,5 @@
 'use client'
+// FIX-SWEEP-B — moved to the app dark palette; old light colours are listed in src/app/profile/page.tsx.
 // AUTH-HARDEN-1 P1 — authenticator-app (TOTP) sign-in protection, on /profile → Security.
 //
 // Optional for owners. Uses only the documented Supabase MFA calls (read live 19 Dec 2026,
@@ -15,9 +16,9 @@ import { supabase } from '@/lib/supabase'
 
 interface Factor { id: string; friendly_name?: string | null; status: string; created_at?: string }
 
-const ROW = 'px-5 py-4 border-b border-[rgba(0,0,0,.06)]'
-const BTN = 'px-3 py-1.5 text-xs font-medium rounded-lg border border-[rgba(0,0,0,.1)] text-[rgba(26,26,22,.6)] hover:bg-[rgba(0,0,0,.04)] transition-colors disabled:opacity-50'
-const INPUT = 'w-full bg-[#fafaf8] border border-[rgba(0,0,0,.1)] rounded-lg px-3 py-2.5 text-sm text-[#1a1a16] focus:outline-none focus:border-[#2D5240]'
+const ROW = 'px-5 py-4 border-b border-[rgba(255,255,255,.06)]'
+const BTN = 'px-3 py-1.5 text-xs font-medium rounded-lg border border-[rgba(255,255,255,.1)] text-[var(--text-secondary,rgba(255,255,255,.6))] hover:bg-[rgba(255,255,255,.06)] transition-colors disabled:opacity-50'
+const INPUT = 'w-full bg-[rgba(255,255,255,.05)] border border-[rgba(255,255,255,.1)] rounded-lg px-3 py-2.5 text-sm text-[var(--text-primary,#e8ede7)] focus:outline-none focus:border-[#2D5240]'
 
 async function recordChange() {
   // Best effort: the change itself already happened at Supabase; the log line must not block it.
@@ -119,10 +120,10 @@ export default function MfaPanel() {
 
   return (
     <div className={ROW}>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-[#1a1a16]">Authenticator app {on ? <span className="ml-1 text-[11px] font-semibold text-emerald-600">ON</span> : <span className="ml-1 text-[11px] font-semibold text-[rgba(26,26,22,.4)]">OFF</span>}</p>
-          <p className="text-xs text-[rgba(26,26,22,.4)] mt-0.5">
+          <p className="text-sm font-medium text-[var(--text-primary,#e8ede7)]">Authenticator app {on ? <span className="ml-1 text-[11px] font-semibold text-emerald-400">ON</span> : <span className="ml-1 text-[11px] font-semibold text-[var(--text-tertiary,rgba(255,255,255,.4))]">OFF</span>}</p>
+          <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-0.5">
             {on ? 'Signing in needs your password and a 6-digit code from your phone.'
                 : 'Optional. Stops someone who steals your password from getting in.'}
           </p>
@@ -137,7 +138,7 @@ export default function MfaPanel() {
       {factors.length > 0 && (
         <ul className="mt-3 space-y-2">
           {factors.map(f => (
-            <li key={f.id} className="flex items-center justify-between text-xs text-[rgba(26,26,22,.6)]">
+            <li key={f.id} className="flex items-center justify-between text-xs text-[var(--text-secondary,rgba(255,255,255,.6))]">
               <span>{f.friendly_name || 'Authenticator app'}</span>
               <button onClick={() => { setRemoving(f); setRemoveCode(''); setMsg(null) }} disabled={busy}
                 className="text-red-500 hover:text-red-600 disabled:opacity-50">Remove</button>
@@ -147,18 +148,18 @@ export default function MfaPanel() {
       )}
 
       {factors.length === 1 && !enrolling && (
-        <p className="text-[11px] text-[rgba(26,26,22,.45)] mt-2">
+        <p className="text-[11px] text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">
           Add a backup authenticator (a second phone, or a password manager) so losing one phone never locks you out.
         </p>
       )}
 
       {enrolling && (
         <div className="mt-4 space-y-3">
-          <p className="text-xs text-[rgba(26,26,22,.6)]">1. In Google Authenticator, Microsoft Authenticator or your password manager, scan this code.</p>
+          <p className="text-xs text-[var(--text-secondary,rgba(255,255,255,.6))]">1. In Google Authenticator, Microsoft Authenticator or your password manager, scan this code.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={enrolling.qr} alt="QR code to add Aria to your authenticator app" className="w-44 h-44 border border-[rgba(0,0,0,.08)] rounded-lg bg-white" />
-          <p className="text-[11px] text-[rgba(26,26,22,.45)] break-all">Can&apos;t scan? Enter this key: <span className="font-mono">{enrolling.secret}</span></p>
-          <p className="text-xs text-[rgba(26,26,22,.6)]">2. Type the 6-digit code it shows.</p>
+          <img src={enrolling.qr} alt="QR code to add Aria to your authenticator app" className="w-44 h-44 border border-[rgba(255,255,255,.08)] rounded-lg bg-white" />
+          <p className="text-[11px] text-[var(--text-tertiary,rgba(255,255,255,.4))] break-all">Can&apos;t scan? Enter this key: <span className="font-mono">{enrolling.secret}</span></p>
+          <p className="text-xs text-[var(--text-secondary,rgba(255,255,255,.6))]">2. Type the 6-digit code it shows.</p>
           <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
             onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className={INPUT} aria-label="6-digit code" />
           <div className="flex gap-2">
@@ -173,7 +174,7 @@ export default function MfaPanel() {
 
       {removing && (
         <div className="mt-4 space-y-3">
-          <p className="text-xs text-[rgba(26,26,22,.6)]">
+          <p className="text-xs text-[var(--text-secondary,rgba(255,255,255,.6))]">
             To remove <strong>{removing.friendly_name || 'this authenticator'}</strong>, enter a current code from any of your authenticators.
             {factors.length === 1 && ' This is your only one — your account will be back to password-only.'}
           </p>
@@ -187,7 +188,7 @@ export default function MfaPanel() {
         </div>
       )}
 
-      {msg && <p className={`text-xs mt-3 ${msg.ok ? 'text-emerald-600' : 'text-red-500'}`}>{msg.text}</p>}
+      {msg && <p className={`text-xs mt-3 ${msg.ok ? 'text-emerald-400' : 'text-red-500'}`}>{msg.text}</p>}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { nowAEST } from '@/lib/date-au'
+import { nowAEST, toAESTWallClock, businessNow } from '@/lib/date-au'
 
 // FIX-HYDRATION-1 — the greeting that produced React #418/#423/#425 on /menu/:slug.
 //
@@ -43,4 +43,19 @@ export function currentGreeting(tz?: string | null): Greeting {
   // machine's offset a second time. Caught by greeting.test.ts on the first run — the guard found a
   // bug in this file before the file had ever shipped.
   return greetingForHour(nowAEST(tz).getUTCHours())
+}
+
+/**
+ * FIX-SWEEP-B — the dashboard showed a venue-time greeting ("Good morning") over a BROWSER-date heading
+ * ("Saturday 19 December 2026"), so near midnight, or for a browser in another zone, the two disagreed. Both now
+ * come from ONE server instant in the venue's zone. Call in a SERVER component and pass both down as props.
+ */
+export interface VenueHeading { greeting: Greeting; dateLabel: string }
+
+export function venueHeading(tz?: string | null, at: Date = new Date()): VenueHeading {
+  const zone = businessNow(tz, at).timezone  // the same zone resolution every date helper uses
+  return {
+    greeting: greetingForHour(toAESTWallClock(at.toISOString(), zone).getUTCHours()),
+    dateLabel: new Intl.DateTimeFormat('en-AU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(at),
+  }
 }

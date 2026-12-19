@@ -350,7 +350,7 @@ export default function WholesaleOrderDetailPage() {
             <div style={{ height: 1, background: '#e5e7eb', marginBottom: 20 }} />
 
             {/* Bill to / Ship to / Details */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 20 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 20 }}>
               <div>
                 <p style={{ margin: '0 0 7px', fontSize: 10, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Bill to</p>
                 {order.customer?.business_name && <p style={{ margin: '0 0 2px', fontSize: 13, fontWeight: 500, color: '#111' }}>{order.customer.business_name}</p>}
@@ -384,7 +384,7 @@ export default function WholesaleOrderDetailPage() {
             </div>
 
             {/* Line items */}
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 20 }}>
               <thead>
                 <tr style={{ background: '#f8faf8', borderTop: '1px solid #e5e7eb', borderBottom: '1px solid #e5e7eb' }}>
                   {[['SKU', 'left', 72], ['Description', 'left', null], ['Qty', 'right', 40], ['Unit price', 'right', 80], ['Disc.', 'right', 50], ['Line total', 'right', 80]].map(([h, align, w]) => (
@@ -409,7 +409,7 @@ export default function WholesaleOrderDetailPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
 
             {/* Notes + Totals side by side */}
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 32, paddingTop: 8 }}>

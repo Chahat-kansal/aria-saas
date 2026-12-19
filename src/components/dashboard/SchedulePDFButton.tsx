@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { describeUtcCron, SCHEDULED_REPORTS_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 const PAGE_LABELS: Record<string, string> = {
   '/dashboard': 'Dashboard Overview',
@@ -142,12 +143,14 @@ export function SchedulePDFButton({ compact = false }: { compact?: boolean }) {
                 )}
 
                 <div>
-                  <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: 6 }}>Send Time (AEST)</label>
+                  <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: 6 }}>Earliest send time (AEST, UTC+10)</label>
                   <select value={hourAest} onChange={e => setHourAest(Number(e.target.value))} style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', background: '#1a1f2e', color: '#F5F3EC', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}>
                     {[6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(h => (
                       <option key={h} value={h}>{h}:00 AEST</option>
                     ))}
                   </select>
+                  {/* FIX-SWEEP-B — the sender runs once a day (20:00 UTC dispatcher); the hour is the earliest it can go. */}
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>Sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
                 </div>
 
                 <div>

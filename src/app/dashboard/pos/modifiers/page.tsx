@@ -132,7 +132,7 @@ export default function ModifierManagerPage() {
       {loading ? (
         <p style={{ color: C.dim, fontSize: 13 }}>Loading…</p>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16, alignItems: 'start' }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16, alignItems: 'start' }}>
           {/* Left: group list */}
           <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, padding: 12 }}>
             <p style={{ fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>

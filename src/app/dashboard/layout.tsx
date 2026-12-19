@@ -8,6 +8,11 @@ import AriaBrainPanel from '@/components/aria/AriaBrainPanel';
 import AnnouncementBanner from '@/components/dashboard/AnnouncementBanner';
 import ApiErrorToaster from '@/components/dashboard/ApiErrorToaster';
 import InstallPrompt from '@/components/InstallPrompt';
+import type { Metadata } from 'next';
+import { PAGE_TITLES } from '@/lib/ui/page-titles';
+
+// FIX-SWEEP-B — the dashboard home's tab title; each section's own layout.tsx overrides it (page-titles.ts).
+export const metadata: Metadata = { title: PAGE_TITLES['/dashboard'] };
 
 const WarmupPinger = dynamic(() => import('@/components/dashboard/WarmupPinger'), { ssr: false })
 // SCAM-3 — new-device / new-region sign-in watch for the owner (watch-and-warn only).

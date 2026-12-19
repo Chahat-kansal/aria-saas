@@ -11,6 +11,7 @@ import { CustomerSurfaces } from '@/components/dashboard/CustomerSurfaces';
 import { AriaWinsBar } from './AriaWinsBar';
 import { FirstInsightBanner } from './FirstInsightBanner';
 import { TruthBadge } from '@/components/ui';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; }
 interface DailySale { total_amount: number; }
@@ -132,7 +133,9 @@ function RevenueChart({ businessId }: { businessId: string }) {
 
 // FIX-HONESTY-1 — `greeting` is computed on the SERVER in the venue's timezone and passed in; the
 // browser-clock GREETING() stays only as the fallback for a caller that does not pass it.
-export function RetailDashboard({ business, greeting }: { business: Business; greeting?: 'morning' | 'afternoon' | 'evening' }) {
+// FIX-SWEEP-B — `dateLabel` is the venue's date from the same server instant as `greeting`; the browser date
+// (TODAY_STR) is only the fallback for a caller that does not pass it.
+export function RetailDashboard({ business, greeting, dateLabel }: { business: Business; greeting?: 'morning' | 'afternoon' | 'evening'; dateLabel?: string }) {
   const router = useRouter();
   const firstName = business.owner_name?.trim().split(' ')[0] ?? '';
 
@@ -264,7 +267,7 @@ export function RetailDashboard({ business, greeting }: { business: Business; gr
             <p className="text-xs font-semibold uppercase tracking-[.15em] text-[#1D9E75] mb-1">
               {greeting ? 'Good ' + greeting : GREETING()}{firstName ? ', ' + firstName : ''}
             </p>
-            <h1 className="text-2xl font-semibold text-white">{TODAY_STR()}</h1>
+            <h1 className="text-2xl font-semibold text-white">{dateLabel ?? TODAY_STR()}</h1>
             {briefingRecs.length > 0 && (
               <p className="text-sm text-[rgba(255,255,255,0.5)] mt-0.5">
                 {briefingRecs.length} thing{briefingRecs.length !== 1 ? 's' : ''} need your attention today
@@ -512,7 +515,7 @@ export function RetailDashboard({ business, greeting }: { business: Business; gr
                   {event.icon}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{event.narrative}</p>
+                  <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{markdownToPlainLines(String(event.narrative ?? ''))}</p>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-[10px] text-[rgba(255,255,255,0.45)]">{event.time}</span>
                     {event.link && (

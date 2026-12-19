@@ -335,7 +335,7 @@ export default function OrdersPage() {
             {settingsLoading ? (
               <div style={{ padding: 32, textAlign: 'center', color: C.dim, fontSize: 13 }}>Loading products…</div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ background: 'rgba(255,255,255,0.03)' }}>
                     {['Product', 'Order qty', 'Reorder when below', 'Keep min. stock', 'Notes'].map(h => (
@@ -369,7 +369,7 @@ export default function OrdersPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </div>
 

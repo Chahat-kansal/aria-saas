@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Search, Plus, Minus, ChevronLeft, Package, Check, X, ClipboardList, Sparkles } from 'lucide-react'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Customer {
   id: string
@@ -471,7 +472,7 @@ export default function WholesaleNewPage() {
             <p style={{ fontSize: 12, color: C.muted }}>Checking order history...</p>
           ) : suggestion ? (
             <div>
-              <p style={{ fontSize: 12, color: C.muted, marginBottom: 10 }}>{suggestion.summary}</p>
+              <p style={{ fontSize: 12, color: C.muted, marginBottom: 10 }}>{markdownToPlainLines(String(suggestion.summary ?? ''))}</p>
               <div style={{ marginBottom: 10 }}>
                 {suggestion.items.slice(0, 4).map((item, i) => (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.text, padding: '3px 0' }}>

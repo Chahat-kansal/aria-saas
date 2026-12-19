@@ -463,7 +463,7 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
         </div>
       ) : (
         <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.07)', overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                 {['Keyword', 'Rank', 'Change', 'Volume', 'Last checked', ''].map(h => (
@@ -526,7 +526,7 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
 

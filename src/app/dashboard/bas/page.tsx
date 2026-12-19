@@ -326,14 +326,14 @@ export default function BasPage() {
                 </div>
               )}
 
-              <div style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border }}>
+              <div className="m-table-scroll" style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 520 }}>
                   {['Product', 'Treatment', 'Confidence', 'Source'].map(h => (
                     <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
                   ))}
                 </div>
                 {filteredClassifications.slice(0, 50).map(c => (
-                  <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', background: (!c.ai_confidence || c.ai_confidence < 0.7) ? 'rgba(239,68,68,0.04)' : undefined }}>
+                  <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, minWidth: 520, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', background: (!c.ai_confidence || c.ai_confidence < 0.7) ? 'rgba(239,68,68,0.04)' : undefined }}>
                     <div>
                       <div style={{ fontSize: 13, color: '#fff' }}>{c.pos_products?.name ?? c.product_id}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>{c.pos_products?.category ?? ''}</div>
@@ -364,14 +364,14 @@ export default function BasPage() {
                 </div>
               </div>
 
-              <div style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border }}>
+              <div className="m-table-scroll" style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 600 }}>
                   {['Staff', 'Quarter', 'Earnings', 'Super owed', 'Due date', 'Status'].map(h => (
                     <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
                   ))}
                 </div>
                 {superObligations.slice(0, 30).map(s => (
-                  <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', alignItems: 'center' }}>
+                  <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, minWidth: 600, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', alignItems: 'center' }}>
                     <div style={{ fontSize: 13, color: '#fff' }}>{s.staff_name}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{s.quarter}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>${Number(s.ordinary_time_earnings).toFixed(0)}</div>

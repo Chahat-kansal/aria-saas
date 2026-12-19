@@ -8,6 +8,10 @@ interface Loc {
   rev30: number; rev7: number; tx30: number; avgBasket: number
   lowStock: number; topProduct: string | null; cashVariance: number | null
   isCurrent: boolean
+  /** FIX-SWEEP-B — the sales read for this store failed: its figures are unknown, not zero. */
+  salesUnknown?: boolean
+  /** FIX-SWEEP-B — the products read failed: low-stock count unknown. */
+  stockUnknown?: boolean
 }
 
 const C = {
@@ -32,10 +36,11 @@ export default function LocationsPage() {
   const [addAddr, setAddAddr] = useState('')
   const [adding, setAdding] = useState(false)
   const [addErr, setAddErr] = useState('')
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!business?.id) return
-    setLoading(true)
+    setLoading(true); setLoadError(null)
     try {
       // 1. Get current biz with parent_account_id
       const bizRes = await fetch('/api/settings/business')
@@ -72,6 +77,10 @@ export default function LocationsPage() {
               : Promise.resolve({}),
           ])
 
+          // FIX-SWEEP-B — each read above turns a failure into {} so one store cannot break the page; that {}
+          // used to render as A$0 revenue / 0 transactions. A reply without a sales/products list is now "unknown".
+          const salesUnknown = !Array.isArray(r30.sales) || !Array.isArray(r7.sales)
+          const stockUnknown = !Array.isArray(rProd.products)
           // FIX-SWEEP-A P12 (RULE 6) — revenue through the revenue rail (lib/pos/revenue): completed sales,
           // net of refunds. `!== 'voided'` counted drafts, open tabs and part-paid splits as takings.
           // Transactions are completed sales only; refund rows reduce revenue but are not baskets.
@@ -99,10 +108,10 @@ export default function LocationsPage() {
           const cashVariance = closed.length > 0 ? (closed[0].variance_cents ?? null) : null
 
           return { id: loc.id, name: loc.name, city: loc.city, address: loc.address, plan: loc.plan,
-            rev30, rev7, tx30, avgBasket, lowStock, topProduct, cashVariance, isCurrent: loc.id === business?.id }
+            rev30, rev7, tx30, avgBasket, lowStock, topProduct, cashVariance, isCurrent: loc.id === business?.id, salesUnknown, stockUnknown }
         } catch {
           return { id: loc.id, name: loc.name, city: loc.city, address: loc.address, plan: loc.plan,
-            rev30: 0, rev7: 0, tx30: 0, avgBasket: 0, lowStock: 0, topProduct: null, cashVariance: null, isCurrent: loc.id === business?.id }
+            rev30: 0, rev7: 0, tx30: 0, avgBasket: 0, lowStock: 0, topProduct: null, cashVariance: null, isCurrent: loc.id === business?.id, salesUnknown: true, stockUnknown: true }
         }
       }))
 
@@ -110,7 +119,8 @@ export default function LocationsPage() {
       setLocs(sorted)
 
       // Aria tips from cross-location comparison
-      if (sorted.length > 1) {
+      // FIX-SWEEP-B — no cross-store comparison when a store's sales could not be read (it would compare against a fake 0).
+      if (sorted.length > 1 && !sorted.some(l => l.salesUnknown)) {
         const newTips: Array<{ icon: string; text: string; color: string }> = []
         const best = sorted[0]
         const worst = sorted[sorted.length - 1]
@@ -130,7 +140,11 @@ export default function LocationsPage() {
         }
         setTips(newTips.slice(0, 4))
       }
-    } catch (e) { console.warn('[non-fatal]', e) }
+    } catch (e) {
+      // FIX-SWEEP-B — was console.warn only: the page then showed nothing at all, as if there were no stores.
+      console.warn('[non-fatal]', e)
+      setLoadError('Your locations could not be read.')
+    }
     setLoading(false)
   }, [business?.id, period])
 
@@ -155,9 +169,10 @@ export default function LocationsPage() {
   const totalRev = locs.reduce((s, l) => s + l.rev30, 0)
   const totalTx  = locs.reduce((s, l) => s + l.tx30, 0)
   const isSolo   = locs.length <= 1
+  const anySalesUnknown = locs.some(l => l.salesUnknown)
 
   return (
-    <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px 28px' }}>
+    <div className="m-pad" style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px 28px' }}>
       {/* ── Header ─────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
@@ -185,7 +200,7 @@ export default function LocationsPage() {
         <div style={{ background: C.card, border: '1px solid rgba(29,158,117,0.3)', borderRadius: 14, padding: '24px', marginBottom: 24 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Add new location</h2>
           <p style={{ fontSize: 12, color: C.dim, marginBottom: 16 }}>Creates a new Aria OS account linked to your network. You can switch between stores from the sidebar.</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
             {([['Store name *', addName, setAddName, 'e.g. Fitzroy Store'], ['City', addCity, setAddCity, 'e.g. Melbourne'], ['Address', addAddr, setAddAddr, 'e.g. 123 Smith St']] as const).map(([label, val, set, ph]) => (
               <div key={label}>
                 <label style={{ fontSize: 11, color: C.dim, fontWeight: 600, display: 'block', marginBottom: 5 }}>{label}</label>
@@ -202,6 +217,15 @@ export default function LocationsPage() {
         </div>
       )}
 
+      {!loading && loadError && (
+        <div role="alert" style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '14px 18px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{loadError} Nothing below is a zero — it could not be read.</span>
+          <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + C.border, background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+        </div>
+      )}
+      {!loading && !loadError && anySalesUnknown && (
+        <p role="status" style={{ fontSize: 12, color: C.amber, marginBottom: 12 }}>Sales for at least one store could not be read — those figures show “—”, not zero.</p>
+      )}
       {loading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {[1, 2].map(i => <div key={i} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 14, height: 160 }} />)}
@@ -210,12 +234,12 @@ export default function LocationsPage() {
         <>
           {/* ── Network KPI bar (multi only) ─────────────────── */}
           {!isSolo && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
               {[
-                { label: 'Network revenue 30d', value: fmt(totalRev), color: C.green },
-                { label: 'Total transactions', value: String(totalTx), color: C.text },
+                { label: 'Network revenue 30d', value: anySalesUnknown ? '—' : fmt(totalRev), color: C.green },
+                { label: 'Total transactions', value: anySalesUnknown ? '—' : String(totalTx), color: C.text },
                 { label: 'Locations', value: String(locs.length), color: C.violet },
-                { label: 'Network avg basket', value: totalTx > 0 ? fmt(totalRev / totalTx) : '—', color: C.amber },
+                { label: 'Network avg basket', value: !anySalesUnknown && totalTx > 0 ? fmt(totalRev / totalTx) : '—', color: C.amber },
               ].map(s => (
                 <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '14px 18px' }}>
                   <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 5 }}>{s.label}</div>
@@ -250,7 +274,7 @@ export default function LocationsPage() {
                   const d7 = delta(loc.rev7, loc.rev30 / 4)
                   return (
                     <div key={loc.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ width: 130, flexShrink: 0 }}>
+                      <div style={{ width: 'min(130px, 28vw)', flexShrink: 0 }}>
                         <p style={{ fontSize: 12, fontWeight: 600, color: loc.isCurrent ? C.green : C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {loc.isCurrent && <span style={{ marginRight: 4 }}>●</span>}{loc.name}
                         </p>
@@ -261,8 +285,8 @@ export default function LocationsPage() {
                           {share > 20 && <span style={{ fontSize: 11, fontWeight: 700, color: '#fff' }}>{fmt(loc.rev30)}</span>}
                         </div>
                       </div>
-                      <div style={{ width: 120, textAlign: 'right', flexShrink: 0 }}>
-                        {share <= 20 && <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{fmt(loc.rev30)}</div>}
+                      <div style={{ width: 'min(120px, 26vw)', textAlign: 'right', flexShrink: 0 }}>
+                        {share <= 20 && <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{loc.salesUnknown ? '—' : fmt(loc.rev30)}</div>}
                         <div style={{ fontSize: 10, color: C.dim }}>{share.toFixed(0)}% of network</div>
                         {d7 != null && (
                           <div style={{ fontSize: 10, color: d7 >= 0 ? C.green : C.red }}>
@@ -278,7 +302,7 @@ export default function LocationsPage() {
           )}
 
           {/* ── Location cards ──────────────────────────────── */}
-          <div style={{ display: 'grid', gridTemplateColumns: isSolo ? '1fr' : 'repeat(auto-fit,minmax(300px,1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isSolo ? '1fr' : 'repeat(auto-fit,minmax(min(300px,100%),1fr))', gap: 16 }}>
             {locs.map(loc => (
               <div key={loc.id} style={{ background: C.card, border: '1px solid ' + (loc.isCurrent ? 'rgba(29,158,117,0.35)' : C.border), borderRadius: 14, padding: '20px' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -301,10 +325,10 @@ export default function LocationsPage() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 9, marginBottom: 14 }}>
                   {[
-                    { label: 'Revenue 30d', value: fmt(loc.rev30), color: C.green },
-                    { label: 'Transactions', value: String(loc.tx30), color: C.text },
-                    { label: 'Avg basket', value: fmt(loc.avgBasket), color: C.violet },
-                    { label: 'Low stock', value: String(loc.lowStock), color: loc.lowStock > 3 ? C.amber : C.green },
+                    { label: 'Revenue 30d', value: loc.salesUnknown ? '—' : fmt(loc.rev30), color: C.green },
+                    { label: 'Transactions', value: loc.salesUnknown ? '—' : String(loc.tx30), color: C.text },
+                    { label: 'Avg basket', value: loc.salesUnknown || loc.tx30 === 0 ? '—' : fmt(loc.avgBasket), color: C.violet },
+                    { label: 'Low stock', value: loc.stockUnknown ? '—' : String(loc.lowStock), color: loc.lowStock > 3 ? C.amber : C.green },
                   ].map(s => (
                     <div key={s.label} style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: '10px 12px' }}>
                       <p style={{ fontSize: 10, color: C.muted, margin: '0 0 3px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{s.label}</p>

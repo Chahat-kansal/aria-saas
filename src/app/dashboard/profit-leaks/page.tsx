@@ -5,6 +5,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface Leak {
   id: string; title: string; category: string; description: string;
@@ -215,7 +216,7 @@ export default function ProfitLeaksPage() {
     return (
       <div style={{ padding: '24px 28px', maxWidth: 800 }}>
         <div style={{ height: 28, background: 'rgba(255,255,255,0.06)', borderRadius: 10, width: 260, marginBottom: 16 }} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
           {[1,2,3].map(i => <div key={i} style={{ height: 72, background: 'rgba(255,255,255,0.04)', borderRadius: 12 }} />)}
         </div>
         {[1,2,3,4].map(i => <div key={i} style={{ height: 100, background: 'rgba(255,255,255,0.04)', borderRadius: 12, marginBottom: 10 }} />)}
@@ -357,7 +358,7 @@ export default function ProfitLeaksPage() {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12, lineHeight: 1.6 }}>{leak.description}</p>
                   {leak.recommendation && (
                     <p style={{ fontSize: 12, padding: '8px 12px', borderRadius: 8, background: 'rgba(29,158,117,0.08)', color: '#1D9E75', border: '1px solid rgba(29,158,117,0.15)', marginBottom: 12 }}>
-                      💡 {leak.recommendation}
+                      💡 {markdownToPlainLines(String(leak.recommendation ?? ''))}
                     </p>
                   )}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -405,7 +406,7 @@ export default function ProfitLeaksPage() {
               : 'All shifts profitable in the last 14 days — great work!'}
           </p>
           <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                   {['Date', 'Staff', 'Hours', 'Labour cost', 'Revenue', 'Efficiency', 'Status'].map(h => (
@@ -433,7 +434,7 @@ export default function ProfitLeaksPage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}

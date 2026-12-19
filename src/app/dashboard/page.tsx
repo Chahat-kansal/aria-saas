@@ -1,6 +1,6 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { redirect } from 'next/navigation';
-import { currentGreeting } from '@/lib/greeting';
+import { currentGreeting, venueHeading } from '@/lib/greeting';
 import Link from 'next/link';
 import { WarehouseDashboard } from '@/components/dashboard/WarehouseDashboard';
 import { MorningCommandCentre } from '@/components/dashboard/MorningCommandCentre';
@@ -54,17 +54,20 @@ export default async function DashboardPage() {
   // widgets. Aria builds for cafés, restaurants and retail; the fallback below already says "any other
   // industry → RetailDashboard", so a MISSING industry now takes that same default.
   const industry = business.industry ?? 'retail';
+  // FIX-SWEEP-B — the greeting AND the date heading come from ONE server instant in the venue's zone, so they
+  // always agree (the heading used to be the browser's date).
+  const vh = venueHeading(business.timezone);
 
   if (industry === 'visa') return <VisaDashboard business={business} />;
   if (industry === 'warehouse') return <WarehouseDashboard business={business} />;
   // Retail, café, restaurant — full command centre
   if (industry === 'retail' || industry === 'cafe' || industry === 'restaurant')
-    return <RetailDashboard business={business} greeting={currentGreeting(business.timezone)} />;
+    return <RetailDashboard business={business} greeting={vh.greeting} dateLabel={vh.dateLabel} />;
   if (industry === 'tradie' || industry === 'professional') return <TradieProfessionalDashboard business={business} />;
   if (industry === 'salon' || industry === 'gym') return <SalonGymDashboard business={business} />;
   if (industry === 'realestate') return <RealEstateDashboard business={business} />;
   // Default: use RetailDashboard for any other industry
-  return <RetailDashboard business={business} greeting={currentGreeting(business.timezone)} />;
+  return <RetailDashboard business={business} greeting={vh.greeting} dateLabel={vh.dateLabel} />;
 }
 
 /* ═══════════════════════════════════════════════════════════

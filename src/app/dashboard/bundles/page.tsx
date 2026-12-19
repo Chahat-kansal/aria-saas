@@ -181,7 +181,7 @@ export default function BundlesPage() {
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Active bundles ({active.length})</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {active.map(b => (
-              <div key={b.id} style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 14, alignItems: 'center' }}>
+              <div key={b.id} className="m-stack" style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 14, alignItems: 'center' }}>
                 <div>
                   <p style={{ fontSize: 14, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{b.bundle_name}</p>
                   <p style={{ fontSize: 11, color: C.dim, margin: '2px 0 0' }}>{bundleProductNames(b).join(' · ')}</p>

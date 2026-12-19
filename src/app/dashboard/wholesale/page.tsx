@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
+import { loadJson } from '@/lib/ui/load-json'
 import { Package, Plus, Search, TrendingUp, Users, DollarSign, AlertCircle, Eye, MoreHorizontal, Mail, FileText } from 'lucide-react'
 
 interface WholesaleOrder {
@@ -92,6 +93,7 @@ export default function WholesalePage() {
 
   const [orders, setOrders] = useState<WholesaleOrder[]>([])
   const [total, setTotal] = useState(0)
+  const [ordersError, setOrdersError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [statusTab, setStatusTab] = useState<StatusTab>('all')
   const [search, setSearch] = useState('')
@@ -106,9 +108,16 @@ export default function WholesalePage() {
     const params = new URLSearchParams({ business_id: bid, limit: '50' })
     if (statusTab !== 'all') params.set('status', statusTab)
     if (search.trim()) params.set('search', search.trim())
-    const res = await fetch('/api/wholesale/orders?' + params).then(r => r.json()).catch(() => ({ orders: [], total: 0 }))
-    setOrders(res.orders ?? [])
-    setTotal(res.total ?? 0)
+    // FIX-SWEEP-B — a failed read became { orders: [] } → "No wholesale orders yet" and $0 stat cards (RULE 7).
+    setOrdersError(null)
+    try {
+      const res = await loadJson<{ orders?: WholesaleOrder[]; total?: number }>('/api/wholesale/orders?' + params, { what: 'your wholesale orders' })
+      setOrders(res.orders ?? [])
+      setTotal(res.total ?? 0)
+    } catch (e) {
+      setOrders([])
+      setOrdersError(e instanceof Error ? e.message : 'Your wholesale orders could not be read.')
+    }
     setLoading(false)
   }, [bid, statusTab, search])
 
@@ -197,10 +206,10 @@ export default function WholesalePage() {
 
       {/* Stats */}
       <div className="m-stat-row" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-        <StatCard label="This month revenue" value={'$' + monthRevenue.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={TrendingUp} color={C.accent} />
-        <StatCard label="Active accounts" value={String(activeAccounts)} icon={Users} color={C.info} />
-        <StatCard label="Outstanding" value={'$' + outstanding.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={AlertCircle} color={C.warning} />
-        <StatCard label="Avg order" value={'$' + avgOrder.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={DollarSign} color={C.tertiary} />
+        <StatCard label="This month revenue" value={ordersError ? '—' : '$' + monthRevenue.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={TrendingUp} color={C.accent} />
+        <StatCard label="Active accounts" value={ordersError ? '—' : String(activeAccounts)} icon={Users} color={C.info} />
+        <StatCard label="Outstanding" value={ordersError ? '—' : '$' + outstanding.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={AlertCircle} color={C.warning} />
+        <StatCard label="Avg order" value={ordersError || avgOrder === 0 ? '—' : '$' + avgOrder.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={DollarSign} color={C.tertiary} />
       </div>
 
       <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
@@ -241,6 +250,11 @@ export default function WholesalePage() {
           {/* Orders table */}
           {loading ? (
             <p style={{ color: C.muted, fontSize: 13 }}>Loading orders...</p>
+          ) : ordersError ? (
+            <div role="alert" style={{ padding: 24, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, flex: 1, minWidth: 200 }}>{ordersError} Your orders are not shown because they could not be read — not because there are none.</span>
+              <button onClick={() => fetchOrders()} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+            </div>
           ) : orders.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '48px 24px', color: C.muted }}>
               <Package size={40} color={C.tertiary} style={{ marginBottom: 12 }} />
@@ -257,7 +271,7 @@ export default function WholesalePage() {
             </div>
           ) : (
             <div style={{ background: C.card, borderRadius: 12, border: '1px solid ' + C.border, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid ' + C.border }}>
                     {['Order #', 'Customer', 'Status', 'Items', 'Total', 'Created', ''].map(h => (
@@ -322,7 +336,7 @@ export default function WholesalePage() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
               {total > orders.length && (
                 <div style={{ padding: '12px 14px', fontSize: 12, color: C.muted, borderTop: '1px solid ' + C.border }}>
                   Showing {orders.length} of {total} orders

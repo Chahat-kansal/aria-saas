@@ -313,7 +313,7 @@ export default function ChurnPage() {
           <div className="px-5 py-12 text-center" style={{ background: '#0d0d14', color: C.muted }}>{/* FIX-HONESTY-1 — was "Great retention! 🎉" with 0 customers on file. An empty at-risk list
             says nobody known has been away 30+ days; it says nothing about retention. */}<p className="text-sm">No customers have been away for 30 days or more.</p><p className="text-xs mt-1">Aria can only track customers recorded at the till or in your customer list. <a href="/dashboard/customers" style={{ color: '#1D9E75' }}>See your customers →</a></p></div>
         ) : (
-          <table className="w-full text-sm" style={{ background: '#0d0d14' }}>
+          <div className="m-table-scroll"><table className="w-full text-sm" style={{ background: '#0d0d14' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                 {['Name','Last Visit','Days Ago','Spend','Score'].map(h => <th key={h} className="px-5 py-3 text-left text-xs font-medium" style={{ color: C.muted }}>{h}</th>)}
@@ -334,7 +334,7 @@ export default function ChurnPage() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
     </div>

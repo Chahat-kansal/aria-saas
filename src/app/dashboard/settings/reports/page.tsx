@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { describeUtcCron, WEEKLY_REPORT_UTC_CRON } from '@/lib/cron/describe-schedule'
+import { describeUtcCron, WEEKLY_REPORT_UTC_CRON, SCHEDULED_REPORTS_UTC_CRON } from '@/lib/cron/describe-schedule'
 import { loadJson } from '@/lib/ui/load-json'
 
 interface Recipient { name: string; email: string }
@@ -228,10 +228,13 @@ export default function ScheduledReportsPage() {
               </div>
             )}
             <div>
-              <label style={lbl}>Send time (AEST)</label>
+              {/* FIX-SWEEP-B — was "Send time (AEST)". The hour is stored as fixed UTC+10, and the sender runs once a day
+                  (send-scheduled-reports in the 20:00 UTC dispatcher), so a report goes out on the first daily run after it. */}
+              <label style={lbl}>Earliest send time (AEST, UTC+10)</label>
               <select style={inp} value={form.hour_aest} onChange={e => setForm(f => ({ ...f, hour_aest: Number(e.target.value) }))}>
                 {HOURS.map(h => <option key={h} value={h}>{h === 0 ? '12:00 AM' : h < 12 ? `${h}:00 AM` : h === 12 ? '12:00 PM' : `${h - 12}:00 PM`}</option>)}
               </select>
+              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>Reports are sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
             </div>
           </div>
 

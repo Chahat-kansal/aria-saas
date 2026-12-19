@@ -166,7 +166,7 @@ export default function SlowDayPage() {
             <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Average revenue by day</p>
             <canvas ref={chartRef} role="img" aria-label="Bar chart of average revenue by day of week" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Slowest day', value: worstDay?.day ?? '—', sub: worstDay ? 'A$' + Math.round(worstDay.avg_revenue) + ' avg' : '', color: C.red },
               { label: 'Busiest day', value: bestDay?.day ?? '—', sub: bestDay ? 'A$' + Math.round(bestDay.avg_revenue) + ' avg' : '', color: C.green },
@@ -180,7 +180,7 @@ export default function SlowDayPage() {
             ))}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 20 }}>
             {/* Day selector */}
             <div>
               <p style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Select a day to boost</p>

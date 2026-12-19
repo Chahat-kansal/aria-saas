@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { describeUtcCron, XERO_AUTO_SYNC_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 interface Preview {
   id: string
@@ -171,7 +172,7 @@ export default function XeroPage() {
           <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: '16px 22px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>Auto-sync daily</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Automatically push yesterday's sales to Xero at 1am AEST each day.</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{/* FIX-SWEEP-B — was "at 1am AEST": auto-sync runs from the 01:00 UTC dispatcher (midday in Australia). */}Automatically push yesterday's sales to Xero {(describeUtcCron(XERO_AUTO_SYNC_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</div>
             </div>
             <button onClick={() => toggleAutoSync(!status?.auto_sync)} disabled={togglingAuto}
               style={{ padding: '7px 18px', borderRadius: 8, border: 'none', background: status?.auto_sync ? '#22C55E' : 'rgba(255,255,255,0.08)', color: status?.auto_sync ? '#fff' : 'rgba(255,255,255,0.6)', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: togglingAuto ? 0.6 : 1 }}>
@@ -214,7 +215,7 @@ export default function XeroPage() {
                   </div>
                 </div>
                 <div style={{ padding: '12px 18px' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                  <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead>
                       <tr>
                         {['Description', 'Account', 'Amount', 'Type'].map(h => (
@@ -236,7 +237,7 @@ export default function XeroPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               </div>
             )}

@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import QRCode from 'qrcode'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface KioskConfig {
   kiosk_name: string | null
@@ -245,7 +246,7 @@ export default function InStoreDashboardPage() {
 
           {insights.aria_insight && (
             <div style={{ padding: '12px 14px', background: 'rgba(127,184,151,0.08)', border: '1px solid ' + C.border, borderRadius: 10, marginBottom: 18, fontSize: 13, color: C.text, lineHeight: 1.5 }}>
-              <span style={{ color: C.green, fontWeight: 700, marginRight: 6 }}>✦ Aria</span>{insights.aria_insight}
+              <span style={{ color: C.green, fontWeight: 700, marginRight: 6 }}>✦ Aria</span>{markdownToPlainLines(String(insights.aria_insight ?? ''))}
             </div>
           )}
 

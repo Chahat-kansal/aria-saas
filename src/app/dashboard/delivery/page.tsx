@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: '#A8B5A8', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 const PLATFORMS = [
@@ -311,7 +312,7 @@ export default function DeliveryPage() {
                 {analytics.aria_insight && (
                   <div style={{ background: 'rgba(127,184,151,0.08)', border: `1px solid ${C.border}`, borderRadius: 12, padding: '14px 18px', fontSize: 14 }}>
                     <p style={{ color: C.green, fontWeight: 600, marginBottom: 6 }}>✦ Aria insight</p>
-                    <p style={{ color: C.text, lineHeight: 1.6 }}>{analytics.aria_insight}</p>
+                    <p style={{ color: C.text, lineHeight: 1.6 }}>{markdownToPlainLines(String(analytics.aria_insight ?? ''))}</p>
                   </div>
                 )}
                 <button onClick={loadAnalytics} style={{ alignSelf: 'flex-start', fontSize: 12, color: C.green, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 8, padding: '6px 16px', cursor: 'pointer' }}>Refresh</button>

@@ -260,7 +260,7 @@ export default function QuoteBuilderPage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Sent this month', value: `A$${sentValue.toFixed(0)}`, sub: `${sentThisMonth.length} quotes`, col: C.text },
           { label: 'Accepted', value: `A$${acceptedValue.toFixed(0)}`, sub: sentThisMonth.length ? Math.round(accepted.length / sentThisMonth.length * 100) + '% win rate' : '—', col: C.green },
@@ -300,7 +300,7 @@ export default function QuoteBuilderPage() {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 24, alignItems: 'start' }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 24, alignItems: 'start' }}>
           <div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
               <input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Customer name (optional)"
@@ -335,7 +335,7 @@ export default function QuoteBuilderPage() {
                     {displayQuote.customerName && <p style={{ marginTop: 4 }}>To: <b>{displayQuote.customerName}</b></p>}
                   </div>
                 </div>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginBottom: 16 }}>
+                <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginBottom: 16 }}>
                   <thead><tr style={{ background: '#f5f5f5' }}>{['Description','Qty','Rate','Total'].map(h => (
                     <th key={h} style={{ padding: '8px 12px', textAlign: 'left', border: '1px solid #e5e7eb', fontWeight: 600, color: '#374151' }}>{h}</th>
                   ))}</tr></thead>
@@ -347,7 +347,7 @@ export default function QuoteBuilderPage() {
                     <tr><td colSpan={3} style={{ padding: '8px 12px', border: '1px solid #e5e7eb', color: '#555' }}>GST (10%)</td><td style={{ padding: '8px 12px', border: '1px solid #e5e7eb' }}>A${displayQuote.gst.toFixed(2)}</td></tr>
                     <tr style={{ background: '#f0fdf4' }}><td colSpan={3} style={{ padding: '10px 12px', border: '1px solid #e5e7eb', fontWeight: 700, fontSize: 15, color: '#2D5240' }}>TOTAL</td><td style={{ padding: '10px 12px', border: '1px solid #e5e7eb', fontWeight: 700, fontSize: 15, color: '#2D5240' }}>A${displayQuote.total.toFixed(2)}</td></tr>
                   </tfoot>
-                </table>
+                </table></div>
                 {displayQuote.notes && <p style={{ fontSize: 12, color: '#555' }}><b>Notes:</b> {displayQuote.notes}</p>}
                 {displayQuote.terms && <p style={{ fontSize: 12, color: '#555', marginTop: 4 }}><b>Terms:</b> {displayQuote.terms}</p>}
               </div>

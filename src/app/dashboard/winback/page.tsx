@@ -192,7 +192,7 @@ export default function WinbackPage() {
                     <div style={{ fontSize: 11, color: C.blue, fontWeight: 700, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Email Preview</div>
                     <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 6 }}>{composed.email_subject}</div>
                     <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6 }}>{stripHtml(composed.email_body)}...</div>
-                    <div style={{ fontSize: 10, color: C.dim, marginTop: 8 }}>Est. reach: {composed.estimated_reach} customers · Best time: {composed.suggested_send_time} AEST</div>
+                    <div style={{ fontSize: 10, color: C.dim, marginTop: 8 }}>Est. reach: {composed.estimated_reach} customers · Best time: {composed.suggested_send_time} (your local time)</div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -301,7 +301,7 @@ export default function WinbackPage() {
                         </div>
                         <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: c.status === 'sent' ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.06)', color: c.status === 'sent' ? C.green : C.muted }}>{c.status ?? 'scheduled'}</span>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 4 }}>
+                      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 4 }}>
                         {([['Sent to', c.recipients_count ?? 0], ['Returned', c.returned_customers ?? 0], ['Revenue', 'A$' + (c.attributed_revenue ?? 0).toFixed(0)], ['ROI', (c.roi_percent ?? 0) > 0 ? (c.roi_percent ?? 0) + '%' : '—']] as [string, string | number][]).map(([label, val]) => (
                           <div key={label}>
                             <div style={{ fontSize: 10, color: C.dim, marginBottom: 2 }}>{label}</div>
@@ -371,7 +371,7 @@ export default function WinbackPage() {
                     <p style={{ fontSize: 13, fontWeight: 600 }}>{s.name ?? 'Winback Sequence'}</p>
                     <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: s.status === 'active' ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.06)', color: s.status === 'active' ? C.green : C.muted }}>{s.status ?? 'active'}</span>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 4 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 4 }}>
                     {([['Customers', s.recipients_count ?? 0], ['Steps', (s.sequence_steps ?? []).length], ['Returned', s.returned_customers ?? 0], ['ROI', (s.roi_percent ?? 0) > 0 ? (s.roi_percent ?? 0) + '%' : '—']] as [string, string | number][]).map(([label, val]) => (
                       <div key={label}>
                         <div style={{ fontSize: 10, color: C.dim, marginBottom: 2 }}>{label}</div>

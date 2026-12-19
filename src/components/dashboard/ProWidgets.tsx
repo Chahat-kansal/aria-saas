@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useCountUp } from '@/lib/anim/use-count-up'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 const G = '#1D9E75'
 const CARD: React.CSSProperties = { padding: '16px 20px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }
@@ -300,7 +301,7 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
               <button onClick={() => dismiss(a.id)} disabled={dismissing.has(a.id)}
                 style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1, flexShrink: 0 }}>✕</button>
             </div>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', lineHeight: 1.5, marginBottom: 10 }}>{a.recommendation}</p>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', lineHeight: 1.5, marginBottom: 10 }}>{markdownToPlainLines(String(a.recommendation ?? ''))}</p>
             <a href={`/dashboard/ask-aria?q=${encodeURIComponent(a.title)}`}
               style={{ fontSize: 11, fontWeight: 700, color: G, textDecoration: 'none' }}>Fix with Aria →</a>
           </div>

@@ -32,7 +32,7 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
         body: JSON.stringify({ decision_id: decision.id }),
       })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) { setError('Could not sign the other devices out — open Account security and use Sign out all devices.'); setBusy(false); return }
+      if (!res.ok) { setError('Could not sign the other devices out — open Account security and use Sign out everywhere.'); setBusy(false); return }
       window.location.href = typeof json.next === 'string' && json.next.startsWith('/') ? json.next : '/profile#password'
     } catch {
       setError('Network error — try again')

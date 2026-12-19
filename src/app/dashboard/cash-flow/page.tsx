@@ -444,7 +444,7 @@ export default function CashFlowPage() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Last 7 days actual', value: fmt(totalActualRevenue), color: C.green },
           // FIX-HONESTY-1 — with no sales there is no forecast: "—", not a projected A$0.
