@@ -14,7 +14,7 @@ Commits are LOCAL only (not pushed) — per the dispatching instruction.
 | P3 attachments + paste + drag-drop | done | c01948e |
 | P4 thumbs up/down | **PARKED — needs a table** (DDL below) | — |
 | P5 read-aloud mute | done | b84f858 |
-| P6 export thread (.md / .html / print→PDF) | done | (P6 commit) |
+| P6 export thread (.md / .html / print→PDF) | done | d3fe494 |
 
 **Three things to know.**
 1. Answers no longer lose their outputs on the default surface: reports, spreadsheets, posters and
