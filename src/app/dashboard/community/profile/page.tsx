@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { loadJson } from '@/lib/ui/load-json'
 import { SitePreviewCard } from '@/components/SitePreviewCard'
 import type { SitePreviewResult } from '@/app/api/site-preview/route'
 import { Globe, Check, Pencil, Trash2, ExternalLink, ChevronLeft, Loader2, AlertCircle, BadgeCheck, Plus, Star } from 'lucide-react'
@@ -54,20 +55,32 @@ export default function CommunityProfileDashboard() {
   const [hlBusy, setHlBusy] = useState(false)
   const [hlError, setHlError] = useState('')
 
+  // FIX-SWEEP-B — the profile read used to swallow every failure (RULE 7) and leave "Loading…" or a
+  // misleading "No active business found." Now it times out, says what went wrong and offers Retry.
+  // Highlights stay secondary: if only they fail, the profile still shows, with a note under Highlights.
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [hlLoadError, setHlLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [profRes, hlRes] = await Promise.all([
-        fetch('/api/community/owner/profile').then(r => r.json()),
-        fetch('/api/community/owner/highlights').then(r => (r.ok ? r.json() : null)).catch(() => null),
-      ])
-      if (profRes.profile) {
-        setProfile(profRes.profile)
-        setBioInput(profRes.profile.community_bio ?? '')
-        setWebsiteInput(profRes.profile.website ?? '')
+    setLoading(true); setLoadError(null); setHlLoadError(null)
+    const [profRes, hlRes] = await Promise.allSettled([
+      loadJson<{ profile: Profile | null }>('/api/community/owner/profile', { what: 'your community profile' }),
+      loadJson<{ highlights?: Highlight[] }>('/api/community/owner/highlights', { what: 'your highlights' }),
+    ])
+    if (profRes.status === 'fulfilled') {
+      const p = profRes.value.profile
+      setProfile(p ?? null)
+      if (p) {
+        setBioInput(p.community_bio ?? '')
+        setWebsiteInput(p.website ?? '')
       }
-      if (hlRes?.highlights) setHighlights(hlRes.highlights)
-    } catch (e) { console.error(e) }
+    } else {
+      const msg = profRes.reason instanceof Error ? profRes.reason.message : 'Your community profile could not be read.'
+      // "No business" is the route's own answer for an account with no business — keep the old empty state for it.
+      if (msg === 'No business') setProfile(null)
+      else setLoadError(msg)
+    }
+    if (hlRes.status === 'fulfilled') setHighlights(hlRes.value.highlights ?? [])
+    else setHlLoadError(hlRes.reason instanceof Error ? hlRes.reason.message : 'Highlights could not be read.')
     setLoading(false)
   }, [])
 
@@ -180,6 +193,12 @@ export default function CommunityProfileDashboard() {
 
       {loading ? (
         <p style={{ color: C.dim, padding: 24, textAlign: 'center' }}>Loading…</p>
+      ) : loadError ? (
+        <div role="alert" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: 18, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <AlertCircle size={16} style={{ color: C.red, flexShrink: 0 }} />
+          <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{loadError}</span>
+          <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: `1px solid ${C.border}`, background: C.sage, color: C.green, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+        </div>
       ) : !profile ? (
         <p style={{ color: C.dim, padding: 24, textAlign: 'center' }}>No active business found.</p>
       ) : (
@@ -332,6 +351,13 @@ export default function CommunityProfileDashboard() {
             <p style={{ fontSize: 12, color: C.dim, margin: '0 0 14px', lineHeight: 1.5 }}>
               Pin your best stories to your profile so they don&apos;t disappear after 24 hours. Shown as circles above your posts.
             </p>
+
+            {hlLoadError && (
+              <p role="alert" style={{ fontSize: 12, color: C.muted, margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <AlertCircle size={13} style={{ color: C.red }} /> Your existing highlights could not be loaded ({hlLoadError}).
+                <button onClick={() => load()} style={{ background: 'none', border: 'none', color: C.green, fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}>Retry</button>
+              </p>
+            )}
 
             {highlights.length > 0 && (
               <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 16 }}>

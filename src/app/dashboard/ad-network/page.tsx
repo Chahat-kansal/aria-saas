@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { loadJson } from '@/lib/ui/load-json'
 
 interface Campaign {
   id: string
@@ -41,7 +42,9 @@ const blankForm = {
 
 export default function AdNetworkPage() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
-  const [monthRevenue, setMonthRevenue] = useState(0)
+  // FIX-SWEEP-B — null = not read (still loading, or the read failed): shown as "—", never A$0.
+  const [monthRevenue, setMonthRevenue] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState({ ...blankForm })
   const [editId, setEditId] = useState<string | null>(null)
@@ -50,13 +53,15 @@ export default function AdNetworkPage() {
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
-    setLoading(true)
+    // FIX-SWEEP-B — loadJson: times out, and an error reply is an error, not "No campaigns yet" + A$0.
+    setLoading(true); setLoadError(null)
     try {
-      const d = await fetch('/api/pos/ad-campaigns').then(r => r.json())
+      const d = await loadJson<{ campaigns?: Campaign[]; month_revenue_aud?: number | null }>('/api/pos/ad-campaigns', { what: 'your ad campaigns' })
       setCampaigns(d.campaigns ?? [])
-      setMonthRevenue(d.month_revenue_aud ?? 0)
+      setMonthRevenue(typeof d.month_revenue_aud === 'number' ? d.month_revenue_aud : null)
     } catch (e: unknown) {
-      setError((e as Error).message)
+      setLoadError(e instanceof Error ? e.message : 'Your ad campaigns could not be read.')
+      setMonthRevenue(null)
     }
     setLoading(false)
   }, [])
@@ -136,10 +141,10 @@ export default function AdNetworkPage() {
       {/* Metrics */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 24 }}>
         {[
-          { label: 'Revenue this month', value: 'A$' + monthRevenue.toFixed(0), color: C.green },
-          { label: 'Active campaigns', value: String(activeCount), color: C.text },
-          { label: 'Pending approval', value: String(pendingCount), color: pendingCount > 0 ? C.amber : C.dim },
-          { label: 'Impressions (30d)', value: totalImpressions30d.toLocaleString(), color: C.text },
+          { label: 'Revenue this month', value: monthRevenue === null ? '—' : 'A$' + monthRevenue.toFixed(0), color: C.green },
+          { label: 'Active campaigns', value: loading || loadError ? '—' : String(activeCount), color: C.text },
+          { label: 'Pending approval', value: loading || loadError ? '—' : String(pendingCount), color: pendingCount > 0 ? C.amber : C.dim },
+          { label: 'Impressions (30d)', value: loading || loadError ? '—' : totalImpressions30d.toLocaleString(), color: C.text },
         ].map(m => (
           <div key={m.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
             <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{m.label}</p>
@@ -204,6 +209,11 @@ export default function AdNetworkPage() {
       <section style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 0, overflow: 'hidden' }}>
         {loading ? (
           <p style={{ padding: 20, color: C.muted }}>Loading…</p>
+        ) : loadError ? (
+          <div role="alert" style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{loadError} Nothing here is a zero — it could not be read.</span>
+            <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + C.border, background: C.sage, color: C.green, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+          </div>
         ) : campaigns.length === 0 ? (
           <p style={{ padding: 32, textAlign: 'center', color: C.muted, fontSize: 14 }}>No campaigns yet. Create one above.</p>
         ) : (
