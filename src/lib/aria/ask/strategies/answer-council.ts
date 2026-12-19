@@ -187,7 +187,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       if (lc.stage === 'setup' && step) {
         const response = setupStepAnswer(step, lc.next_steps)
         let savedConvId = conversationId
-        try { savedConvId = await upsertConversation(bid, userId, conversationId, message, response, intent.type, undefined, undefined, undefined, provenanceTail(grounding)[3]) }
+        try { savedConvId = await upsertConversation(bid, userId, conversationId, message, response, intent.type, undefined, undefined, input.branchIntent, provenanceTail(grounding)[3]) }
         catch (e) { console.error('[aria/ask] setup-step conversation NOT saved:', (e as Error).message) }
         void logAICallSafe({
           business_id: bid, agent_key: 'council_setup_coach', role: 'other', provider: 'other', success: true,
@@ -262,7 +262,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
           // the client AND into the stored turn (a reopened thread must not flag it either).
           const coachProvenance = setupCoachProvenance(lc, coach.response)
           let savedConvId = conversationId
-          try { savedConvId = await upsertConversation(bid, userId, conversationId, message, coach.response, intent.type, undefined, undefined, undefined, coachProvenance ?? provenanceTail(grounding)[3]) }
+          try { savedConvId = await upsertConversation(bid, userId, conversationId, message, coach.response, intent.type, undefined, undefined, input.branchIntent, coachProvenance ?? provenanceTail(grounding)[3]) }
           catch (e) { console.error('[aria/ask] setup-coach conversation NOT saved:', (e as Error).message) }
           void logAICallSafe({
             business_id: bid, agent_key: 'council_setup_coach', role: 'other', provider: 'other', success: true,
@@ -414,7 +414,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
         // S9 PHASE 6 (#7) — same class as the mass-confirm save above: still non-fatal, no longer
         // silent. The owner asked something and the answer is real; losing the record of it is not
         // a reason to fail the request, but it is a reason to be able to find out.
-        try { savedConvId = await upsertConversation(bid, userId, conversationId, message, noDataMsg, intent.type, ...provenanceTail(grounding)) }
+        try { savedConvId = await upsertConversation(bid, userId, conversationId, message, noDataMsg, intent.type, ...provenanceTail(grounding, input.branchIntent)) }
         catch (e) { console.error('[aria/ask] no-data conversation NOT saved:', (e as Error).message) }
         return makeTurnResult('council', {
           response: noDataMsg,
@@ -761,7 +761,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       if (council?.final_briefing) {
         let savedConvId = conversationId
         try {
-          savedConvId = await upsertConversation(bid, userId, conversationId, message, councilText, intent.type, undefined, undefined, undefined, turnProvenance ?? undefined)
+          savedConvId = await upsertConversation(bid, userId, conversationId, message, councilText, intent.type, undefined, undefined, input.branchIntent, turnProvenance ?? undefined)
         } catch (e) {
           console.error('[aria/ask] upsertConversation failed (council):', (e as Error).message)
         }

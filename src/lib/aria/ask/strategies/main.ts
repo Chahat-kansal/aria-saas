@@ -957,7 +957,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       : `Sorry, I couldn't generate the image. ${imgResult.error ?? 'Please try again.'}`
     let savedConvId = conversationId
     try {
-      savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'generate_image', ...provenanceTail(grounding))
+      savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'generate_image', ...provenanceTail(grounding, input.branchIntent))
     } catch (e) { console.error('[aria/ask] upsertConversation failed (image):', (e as Error).message) }
     const downloads = imgResult.ok && imgResult.download_url ? [{
       filename: imgResult.filename ?? 'poster.png',
@@ -1067,7 +1067,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
           stoppedConvId = await upsertConversation(
             bid, userId, conversationId, message,
             partial || '(stopped before Aria wrote anything)',
-            'stopped', undefined, true, undefined, provenanceOf(grounding),
+            'stopped', undefined, true, branchIntent, provenanceOf(grounding),
           )
         } catch (persistErr) {
           console.error('[aria/ask] could not persist the stopped turn:', (persistErr as Error).message)
@@ -1135,7 +1135,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       : 'Aria\'s thinking cap is off for a moment — your data is safe and everything else (POS, payments, stock, customers, bookings) keeps working as normal. Give it another go in a bit.'
 
     let outageConvId = conversationId
-    try { outageConvId = await upsertConversation(bid, userId, conversationId, message, reply, 'ai_outage', ...provenanceTail(grounding)) }
+    try { outageConvId = await upsertConversation(bid, userId, conversationId, message, reply, 'ai_outage', ...provenanceTail(grounding, input.branchIntent)) }
     catch (e) { console.error('[aria/ask] outage upsertConversation failed:', (e as Error).message) }
 
     /**
@@ -1295,10 +1295,26 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     }
   }
 
+  // Extract download URLs from any tool that produced one (reports, images, PDFs)
+  const downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = []
+  const downloadProducers = ['generate_report', 'generate_image', 'generate_pdf']
+  for (const tc of toolResult.tool_calls) {
+    if (!downloadProducers.includes(tc.name)) continue
+    const r = tc.result as Record<string, unknown> | null
+    if (r?.ok && typeof r.download_url === 'string') {
+      downloads.push({
+        filename: String(r.filename ?? 'file'),
+        download_url: r.download_url,
+        rows: Number(r.rows ?? 0),
+        format: String(r.format ?? 'xlsx'),
+      })
+    }
+  }
+
   // 7. Save conversation
   let savedConvId = conversationId
   try {
-    savedConvId = await upsertConversation(bid, userId, conversationId, message, historyContent, intent.type, undefined, false, branchIntent, provenanceOf(grounding))
+    savedConvId = await upsertConversation(bid, userId, conversationId, message, historyContent, intent.type, downloads.length > 0 ? downloads : undefined, false, branchIntent, provenanceOf(grounding))
   } catch (e) {
     console.error('[aria/ask] upsertConversation failed:', (e as Error).message, 'conv_id:', conversationId)
   }
@@ -1337,28 +1353,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     }
   } catch (e) { console.error('[ask/track-spend] failed', e) }
 
-  // Extract download URLs from any tool that produced one (reports, images, PDFs)
-  const downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = []
-  const downloadProducers = ['generate_report', 'generate_image', 'generate_pdf']
-  for (const tc of toolResult.tool_calls) {
-    if (!downloadProducers.includes(tc.name)) continue
-    const r = tc.result as Record<string, unknown> | null
-    if (r?.ok && typeof r.download_url === 'string') {
-      downloads.push({
-        filename: String(r.filename ?? 'file'),
-        download_url: r.download_url,
-        rows: Number(r.rows ?? 0),
-        format: String(r.format ?? 'xlsx'),
-      })
-    }
-  }
-
-  // Persist downloads in conversation so they survive page reload
-  if (savedConvId && downloads.length > 0) {
-    try {
-      await upsertConversation(bid, userId, savedConvId, message, historyContent, intent.type, downloads, false, branchIntent, provenanceOf(grounding))
-    } catch (e) { console.error('[non-fatal]', e) }
-  }
+  // ASK-QUALITY-2 P5 — the downloads are now stored WITH the turn by the one save above. The second
+  // upsertConversation that used to sit here appended a SECOND question+answer pair whenever a turn
+  // produced a file (found PARITY-2A, main.ts ~1320) — and on a regenerate it superseded the first copy.
 
   // Extract rich blocks from the response if Aria included them
   // ASK-QUALITY-2 P1 — a refused answer carries none of the model's blocks (they are its figures too),

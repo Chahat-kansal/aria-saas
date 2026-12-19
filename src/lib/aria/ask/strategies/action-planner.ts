@@ -45,7 +45,7 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
       // then attach pending_action to it — even for brand-new conversations (conversationId=null).
       let forkConvId = conversationId
       try {
-        forkConvId = await upsertConversation(bid, userId, conversationId, message, previewText, 'action_request', ...provenanceTail(grounding))
+        forkConvId = await upsertConversation(bid, userId, conversationId, message, previewText, 'action_request', ...provenanceTail(grounding, input.branchIntent))
       } catch (e) {
         console.error('[aria/ask] upsertConversation failed (action_request):', (e as Error).message, 'conv_id:', conversationId)
       }
@@ -81,7 +81,7 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
     const clarifyReply = `I can help create that — I just need a couple of quick details: what type of promotion (e.g. 10% off, $5 off, buy-one-get-one) and when should it start?`
     let clarifyConvId = conversationId
     try {
-      clarifyConvId = await upsertConversation(bid, userId, conversationId, message, clarifyReply, 'action_request', ...provenanceTail(grounding))
+      clarifyConvId = await upsertConversation(bid, userId, conversationId, message, clarifyReply, 'action_request', ...provenanceTail(grounding, input.branchIntent))
     } catch (_e) { /* non-fatal */ }
     return makeTurnResult('action_planner', {
       response: clarifyReply,

@@ -186,3 +186,30 @@ Eval `council.hedge-with-nothing-above` now passes. Floor 28 → **29** (29/29).
 `kept.length > 0` — already honest) and Check 6 (fixed). 2 hits, 1 changed.
 **Cost** — no LLM call. $0.
 **Gates** — tsc 0 · vitest 3314 green · eslint 0 · canon rail pass · eval 29/29.
+
+---
+
+## PHASE 5 — "Ask again" / edit supersede on every lane; main saves a turn once
+
+**Changes**
+- `pipeline/turn-persistence.ts` — `provenanceTail(grounding, branch?)` now fills the 9th (branch) slot.
+  Omitted → `undefined` → append, exactly as before.
+- 11 strategy files, **20 call sites** pass `input.branchIntent` (via `provenanceTail` or the explicit
+  9th argument in answer-council ×3 and main's stopped-turn save): background-task, deliverable,
+  agent-composer, inventory-agent ×2, action-planner ×2, pending-action ×3, answer-council ×5,
+  multi-domain, general, nav-fastpath, main (image, outage, stopped). Exempt: `save-plan.ts` (the
+  `[ARIA_SAVE_PLAN]` UI sentinel stores a fixed "Save plan" turn; regenerate never targets it).
+- `strategies/main.ts` — the download extraction moved above the save, and the downloads go into the
+  ONE `upsertConversation`; the second call (`savedConvId`, ~line 1320) that appended a duplicate
+  question+answer pair whenever a turn produced a file is removed. Same data stored, once.
+**Test rewritten (not deleted)** — `general-provenance.test.ts` asserted slot 8 (branch) is undefined;
+it now asserts it is the input's branchIntent, with a comment saying why.
+**New** `pipeline/branch-intent-rail.test.ts` — provenanceTail carries the branch; a source scan of every
+strategy finds ≥20 saves and every one passes branchIntent; main.ts never re-saves with `savedConvId`.
+**Mutation** — general.ts reverted to `provenanceTail(grounding)` → rail **1 red**; the second main.ts
+save reinstated → rail **1 red**.
+**Sweep** — `upsertConversation(` outside strategies: 0 production callers (tests only). 20 changed, 1 exempt.
+**Not done** — no backfill of threads that already hold duplicates (forward-only, standing table).
+Not exercised through the UI (no session). The supersede logic itself (`conversation-branch.ts`) is
+unchanged and already tested (conversation-versions.test).
+**Cost** — none. **Gates** — tsc 0 · vitest 3317 green · eslint 0 · canon rail pass · eval 29/29.

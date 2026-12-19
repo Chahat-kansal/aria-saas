@@ -34,7 +34,7 @@ export const multiDomainStrategy: StrategyFn = async ({ input, understanding, gr
       const responseText = 'Here\'s your full business overview:\n\n' + parallelResult.merged
       let savedConvId = conversationId
       try {
-        savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'multi_domain', ...provenanceTail(grounding))
+        savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'multi_domain', ...provenanceTail(grounding, input.branchIntent))
       } catch (e) {
         console.error('[aria/ask] upsertConversation failed (multi_domain):', (e as Error).message)
       }

@@ -33,7 +33,7 @@ export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding,
           const planned = invResult.approve_action
           let forkConvId = conversationId
           try {
-            forkConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'action_request', ...provenanceTail(grounding))
+            forkConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'action_request', ...provenanceTail(grounding, input.branchIntent))
           } catch (e) { console.error('[aria/ask] inv_agent upsert failed:', (e as Error).message) }
           if (forkConvId) {
             const { error: invStageErr } = await supabase.from('aria_conversations').update({
@@ -55,7 +55,7 @@ export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding,
         // Informational inventory answer — return directly.
         let invConvId = conversationId
         try {
-          invConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'inventory', ...provenanceTail(grounding))
+          invConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'inventory', ...provenanceTail(grounding, input.branchIntent))
         } catch (e) { console.error('[aria/ask] inv_agent upsert failed:', (e as Error).message) }
         return makeTurnResult('inventory_agent', {
           response: invResult.text,

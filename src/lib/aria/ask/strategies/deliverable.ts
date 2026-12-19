@@ -33,7 +33,7 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
       const responseText = 'Here\'s your ' + result.title + ':\n\n[DELIVERABLE:' + result.outputId + ']'
       let savedConvId = conversationId
       try {
-        savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding))
+        savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent))
       } catch (e) {
         console.error('[aria/ask] upsertConversation failed (deliverable):', (e as Error).message)
       }
