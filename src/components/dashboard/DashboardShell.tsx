@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { AriaAwarenessBar } from '@/components/aria/AriaAwarenessBar';
-import { AriaCommandBar } from '@/components/aria/AriaCommandBar';
+import { AriaCommandBar, OPEN_COMMAND_EVENT } from '@/components/aria/AriaCommandBar';
 import { showAriaBriefing } from '@/components/dashboard/DailyBriefingModal';
 import { usePathname } from 'next/navigation';
 import TrialBanner from '@/components/dashboard/TrialBanner';
@@ -121,6 +121,18 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <span className="text-white font-semibold tracking-tight text-base flex-1">
             aria<span style={{ color: '#1D9E75' }}>OS</span>
           </span>
+
+          {/* PARITY-15A — search pages and past Ask threads; a phone has no ⌘K */}
+          <button
+            onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_EVENT))}
+            aria-label="Search pages and past threads"
+            className="flex items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7FB897]"
+            style={{ width: 36, height: 36, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}
+          >
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} width={16} height={16} style={{ color: 'rgba(255,255,255,0.7)' }} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Z" />
+            </svg>
+          </button>
 
           {/* Briefing button */}
           <button
