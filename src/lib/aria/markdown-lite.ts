@@ -37,6 +37,10 @@ export function markdownToPlainLines(text: string): string {
   if (!text) return text
   return text
     .split('\n')
-    .map(line => stripMarkdownToPlainText(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')))
+    // FIX-HONESTY-1 — a horizontal rule ("---", "***", "___") is pure syntax with no words: the BAS
+    // accountant summary printed a literal "---" line to the owner. Dropped, not rendered.
+    .filter(line => !/^\s*([-*_])(\s*\1){2,}\s*$/.test(line))
+    // …and a blockquote marker ("> ") keeps its words, never its ">".
+    .map(line => stripMarkdownToPlainText(line.replace(/^\s*>+\s?/, '').replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')))
     .join('\n')
 }
