@@ -284,12 +284,14 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
     <div style={{ background: BG, color: '#e5e7eb', minHeight: '100vh', fontFamily: 'Inter,system-ui,sans-serif', display: 'flex', flexDirection: 'column' }}>
 
       {/* Top bar */}
-      <div style={{ background: PANEL, borderBottom: `1px solid ${BORDER}`, padding: '10px 20px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+      {/* FIX-MOBILE-2 — on a phone (≤640px) the toolbar wraps and the three panes stack (canvas first);
+          desktop's three-pane designer is unchanged. */}
+      <div className="m-wrap" style={{ background: PANEL, borderBottom: `1px solid ${BORDER}`, padding: '10px 20px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
         <div>
           <h1 style={{ fontFamily: 'Georgia,serif', fontStyle: 'italic', color: '#fff', fontSize: 17, margin: 0, lineHeight: 1 }}>Price Tickets</h1>
           <p style={{ fontSize: 10, color: '#6b7280', margin: 0 }}>Design · Print</p>
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div className="m-wrap" style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
           {/* Tabs */}
           {(['design', 'print', 'batches'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)} style={{ padding: '5px 14px', borderRadius: 8, fontSize: 12, fontWeight: 500, border: 'none', cursor: 'pointer', background: tab === t ? G : 'rgba(255,255,255,0.06)', color: tab === t ? '#070d09' : 'rgba(255,255,255,0.55)', transition: 'all 0.15s' }}>
@@ -317,7 +319,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
 
       {/* DESIGN TAB */}
       {tab === 'design' && (
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        <div className="m-stack m-auto-height" style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
 
           {/* Left panel */}
           <div style={{ width: 196, flexShrink: 0, borderRight: `1px solid ${BORDER}`, padding: '12px 10px', overflowY: 'auto', background: PANEL }}>
@@ -365,7 +367,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
           </div>
 
           {/* Canvas area */}
-          <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', background: BG }}>
+          <div className="m-order-first m-canvas" style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', background: BG }}>
             {/* Toolbar */}
             <div style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '8px 0', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'center' }}>
               <button onClick={() => setZoom(z => Math.max(0.15, z - 0.1))} style={{ padding: '3px 9px', borderRadius: 5, border: `1px solid ${BORDER}`, cursor: 'pointer', background: 'rgba(255,255,255,0.04)', color: '#9ca3af', fontSize: 13 }}>−</button>
@@ -462,7 +464,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
 
       {/* PRINT TAB */}
       {tab === 'print' && (
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        <div className="m-stack m-auto-height" style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           <div style={{ width: 280, flexShrink: 0, borderRight: `1px solid ${BORDER}`, padding: 16, overflowY: 'auto', background: PANEL }}>
             <p style={{ ...sec, marginTop: 0 }}>Products</p>
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
@@ -511,7 +513,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
 
       {/* SCANNED BATCHES TAB */}
       {tab === 'batches' && (
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        <div className="m-stack m-auto-height" style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
           <div style={{ width: 320, flexShrink: 0, borderRight: `1px solid ${BORDER}`, padding: 16, overflowY: 'auto', background: PANEL }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
               <p style={{ ...sec, marginTop: 0, marginBottom: 0 }}>Scanned batches</p>

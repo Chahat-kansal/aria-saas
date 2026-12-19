@@ -126,7 +126,8 @@ export default function WeeklyReportsPage() {
       <div style={{ padding: '16px 16px 0' }}>
         <AriaSays businessId={business?.id ?? null} page="weekly-reports" />
       </div>
-      <div style={{ display: 'flex', flex: 1 }}>
+      {/* FIX-MOBILE-2 — `m-stack`: reports list above the report on a phone (the split left the right half empty). */}
+      <div className="m-stack" style={{ display: 'flex', flex: 1 }}>
       {/* Sidebar */}
       <aside style={{ width: 280, flexShrink: 0, borderRight: '1px solid ' + C.border, padding: 16, overflowY: 'auto' }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Reports</h2>
@@ -159,7 +160,8 @@ export default function WeeklyReportsPage() {
       </aside>
 
       {/* Main */}
-      <main style={{ flex: 1, padding: 28, overflowY: 'auto' }}>
+      {/* FIX-MOBILE-2 — was a second <main> nested inside the dashboard shell's <main>; one landmark per page. */}
+      <section aria-label="Weekly report" className="m-pad" style={{ flex: 1, padding: 28, overflowY: 'auto' }}>
         {generating && (
           <div style={{ marginBottom: 18, padding: 16, borderRadius: 12, background: 'rgba(45,82,64,0.12)', border: '1px solid rgba(127,184,151,0.25)' }}>
             <p style={{ fontSize: 12, fontWeight: 600, color: C.green, marginBottom: 8 }}>✦ Aria is generating your report…</p>
@@ -206,7 +208,7 @@ export default function WeeklyReportsPage() {
             </div>
 
             {/* KPI scorecards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 22 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 22 }}>
               {[
                 { label: 'Revenue', value: fmtAud(selected.revenue), delta: revDelta, color: C.green },
                 { label: 'Transactions', value: String(selected.transaction_count ?? 0), delta: txnDelta, color: C.violet },
@@ -253,7 +255,7 @@ export default function WeeklyReportsPage() {
             )}
 
             {/* Two-column: Top products + Customer highlights */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
               {selected.report_data?.topProductsByRevenue && selected.report_data.topProductsByRevenue.length > 0 && (
                 <div style={{ padding: 16, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
                   <p style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Top products by revenue</p>
@@ -308,7 +310,7 @@ export default function WeeklyReportsPage() {
             )}
           </>
         )}
-      </main>
+      </section>
       </div>
     </div>
   )

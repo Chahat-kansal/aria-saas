@@ -488,10 +488,12 @@ export default function ReelStudioPage() {
   )
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: T.bg, color: T.text, fontFamily: T.font, fontSize: 13, overflow: 'hidden' }}>
+    // FIX-MOBILE-2 — `m-auto-height`/`m-stack`/`m-wrap`: on a phone (≤640px) the three studio columns
+    // stack and the page scrolls; desktop keeps the fixed-height three-panel studio unchanged.
+    <div className="m-auto-height" style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: T.bg, color: T.text, fontFamily: T.font, fontSize: 13, overflow: 'hidden' }}>
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header style={{ padding: T.sp.md + 'px ' + T.sp.xl + 'px', borderBottom: '1px solid ' + T.border, display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: T.surface, flexShrink: 0 }}>
+      <header className="m-wrap" style={{ padding: T.sp.md + 'px ' + T.sp.xl + 'px', borderBottom: '1px solid ' + T.border, display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: T.surface, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: T.sp.sm }}>
           <Film size={20} color={T.accent} />
           <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: -0.5 }}>Reel Studio</span>
@@ -504,7 +506,7 @@ export default function ReelStudioPage() {
       </header>
 
       {/* ── Tabs ────────────────────────────────────────────────────────────── */}
-      <nav style={{ display: 'flex', gap: 2, padding: T.sp.sm + 'px ' + T.sp.xl + 'px 0', borderBottom: '1px solid ' + T.border, background: T.surface, flexShrink: 0 }} aria-label="Reel Studio tabs">
+      <nav className="m-tab-scroll" style={{ display: 'flex', gap: 2, padding: T.sp.sm + 'px ' + T.sp.xl + 'px 0', borderBottom: '1px solid ' + T.border, background: T.surface, flexShrink: 0 }} aria-label="Reel Studio tabs">
         {([
           { id: 'create',  label: 'Create',      icon: <Film size={13} /> },
           { id: 'editor',  label: 'Edit & Export', icon: <Edit3 size={13} /> },
@@ -518,10 +520,10 @@ export default function ReelStudioPage() {
 
       {/* ── 3-PANEL LAYOUT (create + editor tabs) ───────────────────────────── */}
       {(tab === 'create' || tab === 'editor') && (
-        <div style={{ display: 'grid', gridTemplateColumns: tab === 'editor' ? '340px 1fr' : '340px 1fr 320px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        <div className="m-stack m-auto-height" style={{ display: 'grid', gridTemplateColumns: tab === 'editor' ? '340px 1fr' : '340px 1fr 320px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
 
           {/* ── LEFT PANEL ─────────────────────────────────────────────────── */}
-          <aside style={{ borderRight: '1px solid ' + T.border, overflowY: 'auto', padding: T.sp.lg + 'px ' + T.sp.md + 'px', display: 'flex', flexDirection: 'column', gap: T.sp.sm }}>
+          <aside className="m-auto-height" style={{ borderRight: '1px solid ' + T.border, overflowY: 'auto', padding: T.sp.lg + 'px ' + T.sp.md + 'px', display: 'flex', flexDirection: 'column', gap: T.sp.sm }}>
 
             {/* Aria Ideas */}
             <div style={{ background: 'linear-gradient(135deg,rgba(127,184,151,0.07),rgba(45,82,64,0.1))', border: '1px solid ' + T.borderAccent, borderRadius: T.r.lg, padding: T.sp.md + 'px ' + T.sp.lg + 'px' }}>
@@ -703,7 +705,7 @@ export default function ReelStudioPage() {
           </aside>
 
           {/* ── CENTER PANEL ───────────────────────────────────────────────── */}
-          <main style={{ display: 'flex', flexDirection: 'column', background: '#070809', overflow: tab === 'editor' && !!latestVideo ? 'auto' : 'hidden', padding: T.sp.xxl + 'px', alignItems: tab === 'editor' && !!latestVideo ? 'flex-start' : 'center', justifyContent: tab === 'editor' && !!latestVideo ? 'flex-start' : 'center', gap: T.sp.lg }}>
+          <main className="m-auto-height m-pad" style={{ display: 'flex', flexDirection: 'column', background: '#070809', overflow: tab === 'editor' && !!latestVideo ? 'auto' : 'hidden', padding: T.sp.xxl + 'px', alignItems: tab === 'editor' && !!latestVideo ? 'flex-start' : 'center', justifyContent: tab === 'editor' && !!latestVideo ? 'flex-start' : 'center', gap: T.sp.lg }}>
 
             {/* Editor tab with video: show Remotion TimelineEditor */}
             {tab === 'editor' && latestVideo ? (
@@ -754,7 +756,7 @@ export default function ReelStudioPage() {
           </main>
 
           {tab !== 'editor' && (
-          <aside style={{ borderLeft: '1px solid ' + T.border, overflowY: 'auto', padding: T.sp.lg + 'px ' + T.sp.md + 'px', display: 'flex', flexDirection: 'column', gap: T.sp.sm }}>
+          <aside className="m-auto-height" style={{ borderLeft: '1px solid ' + T.border, overflowY: 'auto', padding: T.sp.lg + 'px ' + T.sp.md + 'px', display: 'flex', flexDirection: 'column', gap: T.sp.sm }}>
 
             {!latestVideo && <p style={{ padding: '40px 0', textAlign: 'center', color: T.textFaint, fontSize: 13 }}>Generate or upload a reel to edit</p>}
 

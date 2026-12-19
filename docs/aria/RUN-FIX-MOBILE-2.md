@@ -10,6 +10,70 @@ OOM-aborts on this tree), eslint on changed files, full `vitest run`, canon rail
 
 <!-- SUMMARY is written at the end of the run, below this line. -->
 
+## SUMMARY (read this first)
+
+**5 phases done, 0 parked as phases** (items inside phases parked — table below). Commits on `fix-mobile-2`, not pushed:
+`789be73` rail + floating buttons · `8d24125` links · `511f346` loaders · `2cd9dfd` POS · phase 5 (this commit) layouts.
+Gates on the final tree: tsc 0 · eslint 0 errors on changed files · vitest 414 files / 3,445 tests green · canon rail guard pass (`--base=00d978a`).
+Build skipped by instruction; pre-push hook did not run (no push).
+
+**The three things to know**
+1. **Nothing here was checked in a real phone browser.** Logic changes (tab parsing, anchor scrolling, self-link detection, the
+   loader, the AI-usage axis, the staff route) are unit-tested with mutation checks. Every layout change is CSS behind
+   `@media (max-width: 640px)` and has only been checked by reading the code. A 500 px pass over the 11 broken pages is the
+   one remaining proof step.
+2. **"Take action →" no longer loops to the same page** — when the insight's link is the page you are on, it becomes "Ask
+   Aria what to do →" and opens Ask Aria with that insight as the question (one Ask Aria call per click, the owner's choice).
+   The insight API itself still returns self-links for most pages; giving each page a real destination is a content decision.
+3. **Parked, needs a decision:** duplicate POS nav entries (removal), terminal "+ Cust." / yellow scan button (terminal is
+   additive-only), duplicate Social tab bars (removal), Profile's light theme and its two red Sign-out buttons (account-security
+   UX), `A$` printed on USD cents in AI usage (money wording), Ask Aria ignoring `?topic=` (sibling agent's file).
+
+### Audit row → outcome (this slice)
+
+| Audit row | Outcome |
+|---|---|
+| Global: 🧠 and "A" floating buttons cover content | **Fixed** P1 — smaller, stacked, main area gets bottom room; on POS the 🧠 parks mid-right |
+| /dashboard/reels — 3-column studio off-screen | **Fixed** P5 — stacks and scrolls |
+| /dashboard/price-tickets — 3-pane designer, sideways scroll | **Fixed** P5 — toolbar wraps, panes stack, canvas first. "Empty white colour box" is the colour input showing the white canvas colour — not a bug |
+| /dashboard/inbox — light theme, detail pane off-screen | **Fixed** P5 — dark palette, list above detail, scroll to detail |
+| /dashboard/weekly-reports — empty right half, `<main>` in `<main>` | **Fixed** P5. "Weekly target 0 vs blank" → sibling (false state) |
+| /pos/products + every /pos page — no navigation on a phone | **Fixed** P4 — phone top bar + labelled sidebar; table scrolls; search readable. Duplicate nav entries **PARKED** (removal). Blue button = POS token, not changed |
+| /pos/terminal — banner covers header | **Fixed** P4 (one additive class). "+ Cus" clip, yellow scan button **PARKED** (terminal additive-only) |
+| winback — stat cards overflow, composer clipped, columns squashed | **Fixed** P5. "All customers visited…" → sibling |
+| reviews — 5 stat cards overflow | **Fixed** P5. "Response rate 0%" → sibling |
+| agents — tab bar off-screen, sideways scroll | **Fixed** P5. Console errors: text was withheld in the audit; not reproducible here — unverified |
+| intelligence — filter tabs cut off | **Fixed** P5 (tabs scroll in place, stats 2-up, detail stacks). "All clear"/"0%" → sibling |
+| inventory — tab row scrolls sideways; opens on Valuation | **Fixed** P2/P5 (tabs scroll, stats 2-up, `?tab=` works). Valuation default is deliberate (INV-NAV-FIX) — kept. "A$0" → sibling |
+| wholesale — stat cards crushed, search drops a line | **Fixed** P5 (2-up). Search on its own line on a phone is acceptable — unchanged |
+| settings/audit-log — table overflows | **Fixed** P5 (scrolls in card). MARA subtitle → sibling |
+| reorder — holiday chips overflow ("Boxing Da…") | **Already OK** — the chip row is `overflow-x-auto`; chips are cut at the edge of a scroll strip. No change. False "sufficient stock" → sibling |
+| in-store — columns squeezed | **Fixed** P5. "Missed demand A$0", kiosk URL → sibling / not layout |
+| delivery — heading and tabs share a cramped row | **Fixed** P5 |
+| staff — tab row wraps with stray divider; Auto-schedule under 🧠 | **Fixed** P1/P5. Labour ratio, free-text clock-in → sibling / not layout |
+| custom-features — example text cut | **Fixed** P5 (textarea full width). Café wording → sibling |
+| social — two stacked tab bars, "Loading posts…" twice | **PARKED** (removing a duplicate tab bar is a removal) |
+| profile — page wider than screen, light theme, two Sign-out buttons | **PARKED** (account/security surface; the "dark strip" looks like the scrollbar — unverified) |
+| Marketplace enquiries ignores `?tab=` | **Fixed** P2 |
+| Slow day filler `#slow-day` missing | **Fixed** P2 (→ /dashboard/slow-day; anchor also added) |
+| integrations `#bank` missing; Shopify/Lightspeed `href="#"`; heading "Migration Hub" vs "Integrations" | **Fixed** P2. Kounta "Coming soon" kept — honest pending-certification state |
+| Every "Take action →" links to the same page | **Fixed** P2 (client-side). Parcel "Ask more → topic=delivery": Ask Aria ignores `topic` → sibling's file |
+| AI usage ~25 s, empty chart despite spend | **Fixed** P3 (timeout+error, cents axis, text fallback). 25 s cause not reproduced; bar invisibility cause not proven |
+| Inventory Team stuck "Loading…", swallowed errors | **Fixed** P3 (+ route error check) |
+| settings/reports scheduled list stuck "Loading…" | **Fixed** P3 (loader only; cron label → sibling) |
+| bundles "Pending approval (0)" before load | **Fixed** P3 |
+| profile/devices "Nothing to show yet" flash | **Fixed** P3 |
+| community/profile, marketer, ad-network, shift-reports slow loaders | **Not done** — not swallowing in the audited way; listed for a loader sweep |
+| Browser tab title identical on every page; "Share" vs "Sharing" | **Not done** — naming/wording, not layout |
+| website-chat "no `<main>` landmark" | **Not reproduced** — dashboard pages render inside the shell's `<main id="main-content">` |
+| Critical rows (BAS, cash flow, finance, Ask Aria greeting), false "all clear" rows, dashboard widgets, settings placeholders | **Sibling agent's slice** — untouched here |
+
+### Discoveries for later sprints
+- `aria_ai_calls` carries **four identical indexes** on `(business_id, created_at DESC)` (`aria_ai_calls_by_business`, `idx_aria_ai_calls_business_date`, `idx_aria_ai_calls_business_created`, `idx_aria_ai_calls_biz_created`) — write amplification on the hottest log table. DDL → founder.
+- `insightAction()` (lib/ui/insight-link.ts) is now the one place that decides an insight's action link; the AriaSays "never finishes" bug (sibling's) sits right next to it.
+- `loadJson()` (lib/ui/load-json.ts) is the client loader to migrate other `fetch().then(r=>r.json()).catch(()=>({}))` pages onto — the pattern is widespread.
+
+
 ## Phase log
 
 ### PHASE 1 — phone layout rail + the two floating buttons
@@ -47,3 +111,11 @@ OOM-aborts on this tree), eslint on changed files, full `vitest run`, canon rail
 - **Sweep:** POS pages lacking any phone navigation: all non-terminal /pos pages share POSShell → fixed in one place. `+ Add Product` blue (`#006AFF`) is the POS light-theme `--violet` token — design decision, not changed.
 - **Not done / PARKED:** duplicate POS nav entries (`/pos/settings/roles`, `/pos/price-sets`, `/pos/promotions` each appear in two sections of `components/pos/sidebar-nav.ts`) — removing a nav entry is a removal (RULE 0); needs a decision on which section keeps each. Terminal "+ Cust." clipping and the yellow "Scan customer cart" button over the bottom bar — terminal edits are additive-only and both need real layout changes; PARKED for a supervised terminal pass.
 - **Mutation:** CSS/markup only; no logic to mutate. Proof is by inspection — **not exercised in a browser in this run** (no session here).
+
+### PHASE 5 — desktop layouts crushed into a phone
+- **Files:** `app/dashboard/reels/page.tsx` (studio: header wraps, tabs scroll, the 3 panels stack and the page scrolls instead of a fixed 100vh box), `components/tickets/PriceTicketApp.tsx` (toolbar wraps; Design / Print / Batches panes stack with the canvas first in its own scroll box), `app/dashboard/inbox/page.tsx` (dark palette instead of the light #fafafa/#fff theme; list above detail; tapping an item scrolls the detail into view), `app/dashboard/weekly-reports/page.tsx` (list above report; nested `<main>` → `<section aria-label>`; 4-up stats → 2-up), `app/dashboard/winback/page.tsx` (stat row 2-up, tabs scroll, composer and Lapsed/History stack), `reviews` (5 stat cards 2-up), `agents` (tab bar scrolls; 6 stat rows 2-up; 3 two-column blocks stack; phone padding), `intelligence` (filter tabs scroll without a visible bar; stat row 2-up; detail panel stacks full-width), `wholesale` (stat cards 2-up), `in-store` (settings/QR columns stack), `delivery` (heading/tabs wrap, tabs scroll, form grid stacks), `settings/audit-log` (records table scrolls in its card), `custom-features` (textarea above the button).
+- **Every change is a `className` from the Phase 1 rail** (only active ≤640 px) except the inbox palette constants, the inbox scroll-into-view and the `<main>`→`<section>` swap. Desktop rendering is unchanged.
+- **Inbox palette:** the old constants are kept in a comment in the file. Accent changes from lime `#d9f54e` to forest `#2D5240` because the ink is now light; every role (border, accent, soft text, live dot) is preserved.
+- **Sweep:** `gridTemplateColumns: 'repeat(3..5, …)'` / fixed-px multi-pane grids on the audited pages: 27 hits, 27 given a phone class. Same pattern on pages *not* in the audit (social ×6, staff week grid, locations/competitors/share/training `minmax(320px)`) — left, listed here. The staff 7-day week grid was tried with `m-tab-scroll` and reverted (cards would shrink to content width); it fits at 500 px per the audit screenshot.
+- **Mutation:** CSS/markup only; the rail test (Phase 1) guards the classes. Not verified in a browser in this run.
+- **Overlap with the sibling (wrong statements) agent:** same files, different lines — `winback` (they may change "All customers visited within 60 days"), `intelligence` ("All clear", "0%"), `reviews` ("Response rate 0%"), `in-store` ("Missed demand A$0"), `settings/reports` (cron label, l.≈143; this run changed only the list loader), `settings/audit-log` (MARA subtitle, l.≈136; this run changed only the table wrapper), `staff` ("Labour ratio 0.0%"), `inventory` ("Inventory value A$0"). Expect trivial merge context, no semantic conflict.

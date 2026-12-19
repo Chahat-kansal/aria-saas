@@ -161,7 +161,7 @@ export default function ReviewsPage() {
 
           {/* Stats strip */}
           {analytics && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginBottom: 18 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginBottom: 18 }}>
               {[
                 { label: 'Total reviews', v: analytics.total },
                 { label: 'Avg rating', v: avgRating ? `${avgRating}★` : '—' },
