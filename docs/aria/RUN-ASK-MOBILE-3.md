@@ -34,3 +34,24 @@ commits; tsc / vitest / canon-rail / eslint were run by hand before each.
   link still `target=_blank`; "$12.50 (/wk)" untouched.
 - Mutation: helper short-circuited → 2 red; wiring removed from AnswerMarkdown → 1 red.
 - Not done: links are plain `<a>` (full navigation), not next/link.
+
+## C — Contradictory day counts ("5 days away" / "6 days" for Christmas)
+- Cause: `venueClockLine` capped the prompt's occasions at the 4 soonest, with no instruction to
+  quote counts verbatim; the model computed one itself.
+- Prompt fact (no answer-council.ts edit): `src/lib/aria/venue-clock.ts` `venueClockLine` now lists
+  the 4 soonest PLUS every trade-peak date in the horizon (`TRADE_PEAK_NAMES`: Christmas Eve,
+  Christmas Day, Boxing Day, New Year's Eve, New Year's Day) and says the counts are computed, quote
+  exactly, "Christmas" alone = Christmas Day. Reaches the council via `lifecycleClockFacts`
+  (VENUE_CLOCK line) and the morning cron through the same summary.
+- Post-check: `src/lib/aria/day-count-check.ts` (`upcomingDatesFromContext`, `reconcileDayCounts`) +
+  `response-validator.ts` Check 7 (`applyDayCountCheck`, wrapper around the unchanged core,
+  council path only). Facts are read back out of the council's own groundTruth
+  (`business_health.venue_clock.upcoming_dates`); no facts → no change. Mismatched "N days" within
+  45 chars of a named date in the same sentence is rewritten to the fact. healReason left as the
+  core's (no new union member → no new logged value); a console.warn records corrections.
+- Live case on 19 Dec: "Christmas trading kicks in (5 days away)" → "(6 days away)".
+- Mutation: wrapper bypassed → 1 red; trade-peak inclusion removed → 1 red; rewrite disabled → 5 red.
+- Cost (RULE 11): ~+45 input tokens on the council/morning prompts; model AI as-is $1.0557/biz/day
+  (unchanged at 4 dp).
+- Not done: main (non-council) path not post-checked — its rawResponse still carries `<json_blocks>`,
+  so swapping healedText there is unsafe without a separate change in main.ts.

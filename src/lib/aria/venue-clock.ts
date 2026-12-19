@@ -97,10 +97,23 @@ export function formatVenueInstant(iso: string | null | undefined, tz?: string |
   return `${day} at ${t.time} ${label}`
 }
 
+/**
+ * ASK-MOBILE-3 (C) — names whose day count must always be in the line when they fall inside the
+ * horizon. A live council answer said "Christmas trading kicks in (5 days away)" and "Christmas
+ * (6 days)" in the same reply: the old line stopped at four occasions, so the model was left to
+ * work some counts out itself. RULE 19: hand it every count it might say, never a cap.
+ */
+export const TRADE_PEAK_NAMES = ['Christmas Eve', 'Christmas Day', 'Boxing Day', "New Year's Eve", "New Year's Day"] as const
+
 /** One plain line for a prompt. Every number in it was computed above, not by the model. */
 export function venueClockLine(c: VenueClock): string {
-  const occ = c.upcoming_dates.slice(0, 4)
+  const peak = new Set<string>(TRADE_PEAK_NAMES)
+  // the four soonest occasions as before, plus EVERY trade-peak date in the horizon
+  const picked = c.upcoming_dates.filter((u, i) => i < 4 || peak.has(u.name))
+  const occ = picked
     .map(u => `${u.name} ${u.days_until === 0 ? 'is today' : u.days_until === 1 ? 'is tomorrow' : `is in ${u.days_until} days`} (${u.date})`)
   return `Venue local time: ${c.day_name} ${c.local_date}, ${c.local_time} ${c.tz_label} (UTC${c.utc_offset}, ${c.timezone}).`
-    + (occ.length ? ` Upcoming: ${occ.join('; ')}.` : '')
+    + (occ.length
+      ? ` Upcoming: ${occ.join('; ')}. These day counts are computed — quote them exactly and never work one out yourself; "Christmas" on its own means Christmas Day.`
+      : '')
 }

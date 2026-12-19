@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropicWithTools } from '@/lib/aria/providers/anthropic'
 import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
 import type { AskBlock } from '@/lib/aria/ask-types'
+import { reconcileDayCounts, upcomingDatesFromContext } from '@/lib/aria/day-count-check'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
@@ -118,7 +119,7 @@ function parseSingleBlock(raw: string): AskBlock | null {
   } catch { return null }
 }
 
-export async function validateAndHeal(args: {
+async function validateAndHealCore(args: {
   userMessage: string
   blocks: AskBlock[] | null
   rawResponse: string
@@ -367,4 +368,29 @@ Respond now. Call the tool first, then answer. If the question warrants a visual
   }
 
   return { blocks, healed: false }
+}
+
+type ValidateArgs = Parameters<typeof validateAndHealCore>[0]
+type ValidateResult = Awaited<ReturnType<typeof validateAndHealCore>>
+
+/**
+ * ASK-MOBILE-3 (C) — Check 7, the day-count post-check (council path). Runs on whatever text the
+ * checks above settled on, so a heal from Check 5/6 is corrected too. A "N days" claim about a named
+ * trade date (Christmas Eve/Day, Boxing Day, NYE, New Year) that disagrees with venue_clock's computed
+ * count is rewritten to the computed count. The facts come from the same groundTruth the council saw;
+ * with no venue clock in it, nothing changes. Deterministic, no model call, no DB write.
+ */
+export function applyDayCountCheck(args: Pick<ValidateArgs, 'pipelinePath' | 'rawResponse' | 'groundTruth'>, result: ValidateResult): ValidateResult {
+  if (args.pipelinePath !== 'council') return result
+  const upcoming = upcomingDatesFromContext(args.groundTruth)
+  if (upcoming.length === 0) return result
+  const base = result.healedText ?? args.rawResponse
+  const { text, corrections } = reconcileDayCounts(base, upcoming)
+  if (corrections.length === 0) return result
+  console.warn('[aria/validator] day-count corrected:', JSON.stringify(corrections))
+  return { ...result, healed: true, healedText: text }
+}
+
+export async function validateAndHeal(args: ValidateArgs): Promise<ValidateResult> {
+  return applyDayCountCheck(args, await validateAndHealCore(args))
 }
