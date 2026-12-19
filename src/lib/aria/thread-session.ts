@@ -81,7 +81,7 @@ export function syncThreadUrl(id: string | null): void {
 
 export interface RestoredThread {
   id: string
-  messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> } }>
+  messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>
 }
 
 type Fetcher = (input: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>

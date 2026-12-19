@@ -19,7 +19,9 @@ import type { DocumentReadResult } from '@/lib/aria/intelligence/document-vision
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
-import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton'
+import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { TurnDownloads } from '@/components/aria/TurnDownloads'
+import { recoverStoredDownloads, cleanStoredAssistantContent } from '@/lib/aria/turn-outputs'
 
 import { readAriaSse, isEventStream } from '@/lib/aria/ask-sse'
 import { classifyChatError } from '@/lib/aria/chat-errors'
@@ -332,156 +334,8 @@ function AriaMarkdown({ text }: { text: string }) {
   )
 }
 
-function DeliverableToolbar({ deliverable, summaryText }: { deliverable: DeliverableInfo; summaryText?: string }) {
-  const [view, setView] = useState<'chart' | 'summary'>('chart')
-  const [pdfLoading, setPdfLoading] = useState(false)
-  const [emailLoading, setEmailLoading] = useState(false)
-  const [scheduleOpen, setScheduleOpen] = useState(false)
-  const [schedFreq, setSchedFreq] = useState<'daily' | 'weekly'>('weekly')
-  const [schedEmail, setSchedEmail] = useState('')
-  const [schedSaving, setSchedSaving] = useState(false)
-  const [status, setStatus] = useState('')
-
-  async function downloadPdf() {
-    setPdfLoading(true)
-    setStatus('')
-    try {
-      const res = await fetch('/api/aria/deliverable-pdf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ outputId: deliverable.id }),
-      })
-      const data = await res.json() as { pdf_url?: string; error?: string }
-      if (data.pdf_url) { window.open(data.pdf_url, '_blank'); setStatus('PDF ready') }
-      else setStatus(data.error ?? 'PDF export failed')
-    } catch (e) { setStatus((e as Error).message) }
-    finally { setPdfLoading(false) }
-  }
-
-  async function sendEmail() {
-    setEmailLoading(true)
-    setStatus('')
-    try {
-      const res = await fetch('/api/aria/deliverable-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ outputId: deliverable.id }),
-      })
-      const data = await res.json() as { sent?: boolean; error?: string }
-      setStatus(data.sent ? 'Email sent' : (data.error ?? 'Failed'))
-    } catch (e) { setStatus((e as Error).message) }
-    finally { setEmailLoading(false) }
-  }
-
-  async function saveSchedule() {
-    if (!schedEmail.trim()) return
-    setSchedSaving(true)
-    try {
-      const res = await fetch('/api/aria/intelligence/schedules', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          label: deliverable.title,
-          report_type: 'deliverable',
-          frequency: schedFreq,
-          recipients: [schedEmail.trim()],
-          // LIVE-REPAIR-3 C4 — the deliverable sender runs once a day, at 18:00 AEST.
-          send_at_hour: 18,
-          deliverable_spec: { task_prompt: deliverable.title, output_kind: deliverable.kind },
-        }),
-      })
-      if (res.ok) { setStatus('Scheduled'); setScheduleOpen(false) }
-      else setStatus('Schedule failed')
-    } catch { setStatus('Schedule failed') }
-    finally { setSchedSaving(false) }
-  }
-
-  const btnBase = 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors'
-  const btnStyle = { background: 'rgba(255,255,255,0.04)', color: T.textMut, border: '1px solid ' + T.border }
-  const btnActiveStyle = { background: 'rgba(127,184,151,0.1)', color: T.sage, border: '1px solid ' + T.borderMd }
-
-  return (
-    <div className="mt-3">
-      {view === 'chart' && deliverable.html && (
-        <div className="rounded-xl overflow-hidden mb-3" style={{ border: '1px solid ' + T.border }}>
-          <iframe
-            srcDoc={deliverable.html}
-            sandbox="allow-scripts"
-            className="w-full"
-            style={{ height: 360, border: 'none', display: 'block' }}
-            title={deliverable.title}
-          />
-        </div>
-      )}
-      {view === 'summary' && (
-        <div className="rounded-xl p-4 mb-3 text-sm leading-relaxed" style={{ border: '1px solid ' + T.border, color: T.textSec, background: 'rgba(255,255,255,0.02)', whiteSpace: 'pre-wrap' }}>
-          {summaryText
-            ? summaryText
-            : <span style={{ color: T.textMut, fontStyle: 'italic' }}>No written summary — switch to Chart view to see the visual.</span>}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button className={btnBase} style={view === 'chart' ? btnActiveStyle : btnStyle} onClick={() => setView('chart')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><rect x="3" y="3" width="18" height="18" rx="2"/><path strokeLinecap="round" d="M7 16l4-4 4 4"/></svg>
-          Chart
-        </button>
-        <button className={btnBase} style={view === 'summary' ? btnActiveStyle : btnStyle} onClick={() => setView('summary')}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><path strokeLinecap="round" d="M4 6h16M4 10h16M4 14h10"/></svg>
-          Summary
-        </button>
-        <button className={btnBase} style={pdfLoading ? btnActiveStyle : btnStyle} onClick={downloadPdf} disabled={pdfLoading}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><path strokeLinecap="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          {pdfLoading ? 'Exporting…' : 'PDF'}
-        </button>
-        <button className={btnBase} style={emailLoading ? btnActiveStyle : btnStyle} onClick={sendEmail} disabled={emailLoading}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><path strokeLinecap="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-          {emailLoading ? 'Sending…' : 'Email'}
-        </button>
-        {/* CANOPY-REPORTS-AS-FILES-1 — grounded 'verified': this deliverable's numbers were pulled
-            directly from live pos_sales/pos_sale_items/pos_customers queries (see
-            src/lib/aria/deliverables.ts's fetch*Data functions), not an AI estimate. */}
-        <SaveToFilesButton className={btnBase} style={btnStyle}
-          sourceKind="ask_aria_deliverable" sourceId={deliverable.id} title={deliverable.title} grounding="verified" />
-        <button className={btnBase} style={scheduleOpen ? btnActiveStyle : btnStyle} onClick={() => setScheduleOpen(v => !v)}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3 h-3"><rect x="3" y="4" width="18" height="18" rx="2"/><path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg>
-          Schedule
-        </button>
-      </div>
-      {scheduleOpen && (
-        <div className="mt-2 p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid ' + T.border }}>
-          <p className="text-xs font-medium mb-2" style={{ color: T.textPri }}>Schedule recurring delivery · sent at 6pm</p>
-          <div className="flex gap-2 mb-2">
-            {(['daily', 'weekly'] as const).map(f => (
-              <button key={f} onClick={() => setSchedFreq(f)}
-                className="px-3 py-1.5 rounded-lg text-xs capitalize"
-                style={schedFreq === f ? btnActiveStyle : btnStyle}>
-                {f}
-              </button>
-            ))}
-          </div>
-          <input
-            type="email"
-            placeholder="Recipient email"
-            value={schedEmail}
-            onChange={e => setSchedEmail(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg text-xs mb-2 outline-none"
-            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid ' + T.border, color: T.textPri, fontFamily: T.body }}
-          />
-          <button onClick={saveSchedule} disabled={schedSaving || !schedEmail.trim()}
-            className="px-4 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40"
-            style={{ background: T.forest, color: '#fff' }}>
-            {schedSaving ? 'Saving…' : 'Save schedule'}
-          </button>
-        </div>
-      )}
-      {status && (
-        <p className="mt-1.5 text-xs" style={{ color: status.includes('fail') || status.includes('error') ? T.red : T.sage }}>
-          {status}
-        </p>
-      )}
-    </div>
-  )
-}
+// ASK-PARITY-1 P1 — DeliverableToolbar moved to @/components/aria/DeliverableToolbar (shared with
+// the default Ask Aria surface). Same component, same behaviour, dark tone by default.
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function AskAriaPage() {
@@ -590,25 +444,10 @@ export default function AskAriaPage() {
       const data = await res.json() as { conversation: { id: string; title: string; messages: Array<{ role: string; content: string; downloads?: Array<{ filename: string; download_url: string; rows: number; format: string }> }> } | null }
       if (!data.conversation) return
       const msgs = (data.conversation.messages ?? []).map((m, i) => {
-        let downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = m.downloads ?? []
-        if (downloads.length === 0 && m.role === 'assistant') {
-          const imgMatches = m.content.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)]+supabase[^)]+\.(?:png|jpg|jpeg|webp))\)/g)
-          for (const match of imgMatches) {
-            const url = match[1]
-            const filename = url.split('/').pop()?.split('?')[0] ?? 'image.png'
-            const ext = filename.split('.').pop() ?? 'png'
-            downloads.push({ filename, download_url: url, rows: 0, format: ext })
-          }
-        }
-        const cleanContent = m.role === 'assistant'
-          ? m.content
-            .replace(/\n\n\[Context from data lookup:[\s\S]*?\]$/g, '')
-            .replace(/\s*\[DELIVERABLE:[^\]]+\]\s*/g, '')
-            .replace(/!\[[^\]]*\]\(https?:\/\/[^)]*supabase[^)]+\)/g, '')
-            .replace(/\[([^\]]+)\]\(https?:\/\/[^)]*supabase[^)]+\)/g, '')
-            .replace(/https?:\/\/[^\s]*supabase[^\s]*/g, '')
-            .replace(/\n\s*\n\s*\n/g, '\n\n').trim()
-          : m.content
+        // ASK-PARITY-1 P1 — the recovery and cleanup moved to lib/aria/turn-outputs.ts (shared with the
+        // default surface's thread restore). Same regexes, same order.
+        const downloads = recoverStoredDownloads(m.role, m.content, m.downloads)
+        const cleanContent = m.role === 'assistant' ? cleanStoredAssistantContent(m.content) : m.content
         return {
           id: `hist-${i}`,
           role: m.role as 'user' | 'assistant',
@@ -1485,30 +1324,7 @@ export default function AskAriaPage() {
                   <DeliverableToolbar deliverable={m.deliverable} summaryText={m.content || undefined} />
                 )}
                 {m.role === 'assistant' && m.downloads && m.downloads.length > 0 && (
-                  <div className="mt-2 space-y-2 w-full">
-                    {m.downloads.map((dl, di) => (
-                      dl.format === 'png' || dl.format === 'jpg' || dl.format === 'jpeg' ? (
-                        <div key={di} className="rounded-xl overflow-hidden" style={{ border: '1px solid ' + T.borderMd }}>
-                          <img src={dl.download_url} alt={dl.filename} className="w-full max-w-md" />
-                          <a href={dl.download_url} download={dl.filename}
-                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(127,184,151,0.06)', color: T.sage, textDecoration: 'none', fontSize: 12 }}>
-                            <span>🖼 {dl.filename}</span>
-                            <span style={{ padding: '2px 8px', borderRadius: 5, background: 'rgba(127,184,151,0.12)', fontSize: 11 }}>↓ Download</span>
-                          </a>
-                        </div>
-                      ) : (
-                        <a key={di} href={dl.download_url} download={dl.filename} target="_blank" rel="noopener"
-                          style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderRadius: 12, border: '1px solid ' + T.borderMd, background: 'rgba(127,184,151,0.06)', color: T.sage, textDecoration: 'none', fontSize: 13 }}>
-                          <span style={{ fontSize: 18 }}>{dl.format === 'csv' ? '📄' : dl.format === 'html' || dl.format === 'pdf' ? '📑' : '📊'}</span>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 500 }}>{dl.filename}</div>
-                            <div style={{ fontSize: 11, opacity: 0.6, marginTop: 1 }}>{dl.rows > 0 ? `${dl.rows} rows · ` : ''}{dl.format === 'html' ? 'open' : 'download'}</div>
-                          </div>
-                          <span style={{ fontSize: 12, padding: '3px 8px', borderRadius: 5, background: 'rgba(127,184,151,0.12)' }}>↓</span>
-                        </a>
-                      )
-                    ))}
-                  </div>
+                  <TurnDownloads downloads={m.downloads} />
                 )}
                 {m.role === 'assistant' && m.tool_calls && m.tool_calls.length > 0 && !m.streaming && (
                   <p style={{ fontSize: 10, marginTop: 4, color: T.textDim }}>

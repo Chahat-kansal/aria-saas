@@ -95,8 +95,12 @@ describe('S9 phase 0 · the premises, re-checked from source', () => {
     expect(existsSync(join(root, 'src/components/dashboard/SaveToFilesButton.tsx'))).toBe(true)
     const classic = read('src/app/dashboard/ask-aria/classic/page.tsx')
     expect(classic).toContain('AriaArtifact')
-    expect(classic).toContain('SaveToFilesButton')
-    expect(classic).toContain('/api/aria/intelligence/schedules')
+    // ASK-PARITY-1 P1 — these two moved, unchanged, into the shared DeliverableToolbar, which classic
+    // imports and the default surface now renders as well. Asserted where they live.
+    expect(classic).toContain('@/components/aria/DeliverableToolbar')
+    const toolbar = read('src/components/aria/DeliverableToolbar.tsx')
+    expect(toolbar).toContain('SaveToFilesButton')
+    expect(toolbar).toContain('/api/aria/intelligence/schedules')
     // REWRITTEN IN PHASE 3. Phase 0 asserted classic contained '/api/aria/artifact-parse-failure'
     // — true then, and the whole point of the phase was to stop it being true ONLY there. The
     // endpoint now lives in the shared module both surfaces call.

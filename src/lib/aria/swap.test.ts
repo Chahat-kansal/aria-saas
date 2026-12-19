@@ -39,8 +39,16 @@ describe('S5 phase 5 · the canonical route serves the built surface', () => {
 
   it('the classic surface kept its own capabilities intact', () => {
     const c = code(read(CLASSIC))
-    for (const cap of ['AriaArtifact', 'SaveToFilesButton', 'ActionPreviewCard', 'intelligence/schedules']) {
+    for (const cap of ['AriaArtifact', 'ActionPreviewCard']) {
       expect(c, 'classic lost ' + cap).toMatch(new RegExp(cap.replace('/', '\/')))
+    }
+    // ASK-PARITY-1 P1 — Save to Files and the schedule control moved, unchanged, into the shared
+    // DeliverableToolbar (so the default surface renders deliverables too). Classic must still
+    // import it, and the toolbar must still carry both capabilities.
+    expect(c, 'classic lost the deliverable toolbar').toMatch(/@\/components\/aria\/DeliverableToolbar/)
+    const tb = code(read('src/components/aria/DeliverableToolbar.tsx'))
+    for (const cap of ['SaveToFilesButton', 'intelligence/schedules']) {
+      expect(tb, 'deliverable toolbar lost ' + cap).toMatch(new RegExp(cap.replace('/', '\/')))
     }
     // REWRITTEN IN S9 PHASE 3, AND THE REASON MATTERS MORE THAN THE EDIT.
     // This list used to include the literal 'artifact-parse-failure', because classic POSTed to

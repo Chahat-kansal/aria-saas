@@ -20,7 +20,11 @@ describe('scheduled report forms only offer 6pm', () => {
     expect(s).toContain('Sent at 6pm')
   })
   it('classic Ask schedule control sends 18 and says 6pm', () => {
-    const s = read('src/app/dashboard/ask-aria/classic/page.tsx')
+    // REWRITTEN IN ASK-PARITY-1 P1: the schedule control moved, unchanged, into the shared
+    // DeliverableToolbar so the default surface has it too. Classic reaches it by import; the
+    // capability is asserted where it now lives, and the import is asserted so it cannot be dropped.
+    expect(read('src/app/dashboard/ask-aria/classic/page.tsx')).toContain("from '@/components/aria/DeliverableToolbar'")
+    const s = read('src/components/aria/DeliverableToolbar.tsx')
     expect(s).toContain('send_at_hour: 18,')
     expect(s).toContain('sent at 6pm')
   })

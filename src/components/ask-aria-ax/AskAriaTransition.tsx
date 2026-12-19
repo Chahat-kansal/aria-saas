@@ -24,6 +24,12 @@ import { formatAxFigure, type AxContext } from '@/lib/aria/ax-context-types'
 import type { AutonomyMode, AutonomyState } from '@/lib/aria/autonomy'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
+import {
+  extractDeliverableIds, stripDeliverableSentinels, normaliseDownloads, normaliseDeliverable,
+  recoverStoredDownloads, cleanStoredAssistantContent, type TurnDownload, type TurnDeliverable,
+} from '@/lib/aria/turn-outputs'
+import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { TurnDownloads } from '@/components/aria/TurnDownloads'
 
 /**
  * ASK ARIA — ONE SCREEN, TWO STATES, AND NOW THE ROOMS.
@@ -56,6 +62,14 @@ interface Turn {
   skill?: string | null
   disagrees?: boolean
   blocks?: AskBlock[] | null
+  /**
+   * ASK-PARITY-1 P1 — the files this turn produced (reports, spreadsheets, posters) and the
+   * deliverable it built. Both were returned by the route and dropped here until this phase.
+   */
+  downloads?: TurnDownload[]
+  deliverable?: TurnDeliverable | null
+  /** A stored `[DELIVERABLE:<id>]` whose row is still being fetched (reopened thread). */
+  deliverableIds?: string[]
   /** Migrated from the old surface: it showed when the council answered. */
   usedCouncil?: boolean
   /** S1 phase 1 — the owner pressed Stop. A partial answer, never shown as a finished one. */
@@ -262,8 +276,11 @@ export default function AskAriaTransition() {
       if (last?.role === 'aria') {
         updated[updated.length - 1] = {
           role: 'aria',
-          text: String(result?.response ?? '').replace(/\s*\[DELIVERABLE:[^\]]+\]\s*/g, '').trim(),
+          text: stripDeliverableSentinels(String(result?.response ?? '')),
           streaming: false,
+          // ASK-PARITY-1 P1 — the route's files and deliverable, no longer thrown away.
+          downloads: normaliseDownloads(result?.downloads),
+          deliverable: normaliseDeliverable(result?.deliverable),
           skill: (result?.tool_calls ?? [])[0]?.name ?? null,
           blocks: (result?.blocks as AskBlock[] | null | undefined) ?? null,
           usedCouncil: Boolean(result?.used_council),
@@ -542,7 +559,7 @@ export default function AskAriaTransition() {
   }, [uploading])
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput }>) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput; downloads?: unknown }>) => {
     setConversationId(id)
     // M11 phase 1 — the address bar now carries the open thread, so a refresh comes back here.
     syncThreadUrl(id)
@@ -550,7 +567,12 @@ export default function AskAriaTransition() {
     setWorking(true)
     setTurns(messages.map(m => ({
       role: (m.role === 'user' ? 'user' : 'aria') as 'user' | 'aria',
-      text: String(m.content ?? ''),
+      // ASK-PARITY-1 P1 — the stored text carries `[DELIVERABLE:<id>]` and storage links; the SAME
+      // cleanup the classic page applies (lib/aria/turn-outputs.ts) runs here, and what it removes
+      // is rendered instead of discarded: the files as downloads, the sentinel as its deliverable.
+      text: m.role === 'user' ? String(m.content ?? '') : cleanStoredAssistantContent(String(m.content ?? '')),
+      downloads: recoverStoredDownloads(m.role, String(m.content ?? ''), m.downloads),
+      deliverableIds: m.role === 'user' ? [] : extractDeliverableIds(m.content),
       streaming: false,
       // S3 PHASE 1 — THIS is what makes provenance survive a reload. Dropping it here would undo
       // the persistence: the tier would exist in the database and vanish on the way to the screen,
@@ -558,6 +580,32 @@ export default function AskAriaTransition() {
       provenance: m.provenance,
     })))
   }, [])
+
+  /**
+   * ASK-PARITY-1 P1 — A REOPENED THREAD GETS ITS DELIVERABLES BACK.
+   *
+   * The stored message only holds `[DELIVERABLE:<id>]`; the HTML lives on the aria_task_outputs row.
+   * Each id is fetched once (the ref guards a re-render loop), scoped server-side to this business,
+   * and patched onto the turn that referenced it. A failed read leaves the turn's text as it is —
+   * never a fabricated card.
+   */
+  const fetchedDeliverablesRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    for (const t of turns) {
+      if (t.deliverable || !t.deliverableIds || t.deliverableIds.length === 0) continue
+      const id = t.deliverableIds[0]!
+      if (fetchedDeliverablesRef.current.has(id)) continue
+      fetchedDeliverablesRef.current.add(id)
+      void fetch('/api/aria/deliverables?id=' + encodeURIComponent(id))
+        .then(r => (r.ok ? r.json() : null))
+        .then((j: { deliverable?: unknown } | null) => {
+          const d = normaliseDeliverable(j?.deliverable)
+          if (!d) return
+          setTurns(prev => prev.map(x => (x.deliverableIds?.[0] === id && !x.deliverable ? { ...x, deliverable: d } : x)))
+        })
+        .catch(() => { /* the turn keeps its text; nothing is invented in place of the report */ })
+    }
+  }, [turns])
 
   /**
    * S5 PHASE 4 — `?q=` AUTO-SEND. THE ONE CAPABILITY THE SWAP COULD NOT SHIP WITHOUT.
@@ -1104,6 +1152,15 @@ export default function AskAriaTransition() {
                             <BlockRenderer block={b} onChoice={ask} />
                           </div>
                         ))}
+                        {/* ASK-PARITY-1 P1 — the deliverable this turn built, through the SAME
+                            toolbar the classic page uses (view, PDF, email, Save to Files,
+                            schedule), and the files it produced: reports download, posters show. */}
+                        {!t.streaming && t.deliverable && (
+                          <DeliverableToolbar deliverable={t.deliverable} summaryText={t.text || undefined} tone="light" />
+                        )}
+                        {!t.streaming && t.downloads && t.downloads.length > 0 && (
+                          <TurnDownloads downloads={t.downloads} tone="light" />
+                        )}
                         {/* S1 PHASE 8 — up to three suggested next questions. These come from the
                             route's existing payload; nothing is invented client-side, and they are
                             absent when the route had none. */}

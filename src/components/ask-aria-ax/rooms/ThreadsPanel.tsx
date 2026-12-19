@@ -37,7 +37,7 @@ export interface ThreadsPanelProps {
   open: boolean
   onClose: () => void
   /** Called with the conversation id and its restored messages. */
-  onOpenThread: (id: string, messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> } }>) => void
+  onOpenThread: (id: string, messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>) => void
   /** The conversation currently on screen, so it can be marked. */
   activeId: string | null
 }
@@ -99,7 +99,7 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
       const res = await fetch(`/api/aria/ask/history?id=${encodeURIComponent(id)}&messages=true`)
       // S3 PHASE 1 — the stored message shape includes provenance; widening the type here is what
       // stops it being silently discarded on the way from the history route to the surface.
-      const data = await res.json() as { conversation?: { messages?: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> } }> } }
+      const data = await res.json() as { conversation?: { messages?: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }> } }
       onOpenThread(id, data.conversation?.messages ?? [])
       onClose()
     } catch (e) {
