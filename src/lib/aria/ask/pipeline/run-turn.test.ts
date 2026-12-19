@@ -571,3 +571,28 @@ describe('PARITY-2A P1 · the spine hands every answered turn its extras to stor
     expect((await res.json()).response).toBe('ok')
   })
 })
+
+describe('PARITY-2A P5 · "Think it through" opens the EXISTING council gate; Quick changes nothing', () => {
+  const Q = 'tell me about thursday staffing'
+  it('Quick (absent depth) → the candidate list is exactly what it was', async () => {
+    const u = await understandingFor(Q)
+    const before = decide(u, INPUT({ message: Q })).map(x => x.name)
+    const quick = decide(u, INPUT({ message: Q, depth: 'quick' })).map(x => x.name)
+    expect(quick).toEqual(before)
+  })
+  it('Think → a plain business question is offered to the council, before main, and says why', async () => {
+    const u = await understandingFor(Q, INTENT({ type: 'question', complexity: 'simple' }), ARIA({ intent_type: 'operational' as never }))
+    const quick = decide(u, INPUT({ message: Q })).map(x => x.name)
+    expect(quick).not.toContain('council')                  // the premise: Quick never offered it
+    const think = decide(u, INPUT({ message: Q, depth: 'think' }))
+    const names = think.map(x => x.name)
+    expect(names).toContain('council')
+    expect(names.indexOf('council')).toBeLessThan(names.indexOf('main'))
+    expect(think.find(x => x.name === 'council')!.reason).toMatch(/depth=think/)
+  })
+  it('Think never sends a plain data lookup to the council', async () => {
+    const msg = 'who is my best customer'
+    const u = await understandingFor(msg)
+    expect(decide(u, INPUT({ message: msg, depth: 'think' })).map(x => x.name)).not.toContain('council')
+  })
+})

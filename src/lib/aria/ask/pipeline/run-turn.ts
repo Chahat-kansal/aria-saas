@@ -43,6 +43,7 @@ import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import type { NoticeRef } from '@/lib/aria/notice-context'
 import type { TalkStyle } from '@/lib/aria/talk-style'
+import type { AnswerDepth } from '@/lib/aria/answer-depth'
 import { extractFeatures, firedFeatures, STRATEGIC_QUESTION_RE, MULTI_DOMAIN_TRIGGERS } from './features'
 import { render } from './render'
 import { ANCHOR_PLAN, emptyAnchorSet, loadAnchorSet } from './anchors'
@@ -80,6 +81,8 @@ export interface TurnInput {
   readonly branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number }
   /** PARITY-2A P4 — the owner's chosen answer length. Absent/'normal' changes nothing. */
   readonly talkStyle?: TalkStyle
+  /** PARITY-2A P5 — Quick (absent) changes nothing; Think opens the council and the thinking path. */
+  readonly depth?: AnswerDepth
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -241,10 +244,14 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
 
   // route.ts:1091 — THE COUNCIL GATE. Falls through to the main loop when the council fails or
   // returns no briefing.
-  if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical'))) {
+  // PARITY-2A P5 — "Think it through" OPENS this existing gate to any business question that is not a
+  // plain lookup or a keep-it-brief question. Quick (and every client that sends nothing) leaves the
+  // gate exactly as it was.
+  const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
+  if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical' || thinkCouncil))) {
     out.push(candidate(
       'council',
-      setupOverview ? 'SETUP_OVERVIEW_RE' : f.isStrategicQuestion ? 'isStrategicQuestion' : 'ariaIntent=analytical',
+      setupOverview ? 'SETUP_OVERVIEW_RE' : f.isStrategicQuestion ? 'isStrategicQuestion' : u.ariaIntent.intent_type === 'analytical' ? 'ariaIntent=analytical' : 'depth=think',
       fired,
     ))
   }
@@ -463,6 +470,7 @@ export interface ParsedTurn {
   readonly noticeRef: NoticeRef | null
   readonly branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number }
   readonly talkStyle?: TalkStyle
+  readonly depth?: AnswerDepth
 }
 
 /** What the route knows before it has read the body. */

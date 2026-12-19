@@ -34,6 +34,7 @@ import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
+import { parseAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
 
 /**
  * M21 — the JSON body of a turn, as every in-repo client sends it. `conversation_id` is `null` on
@@ -53,6 +54,8 @@ const TurnBody = z.object({
   // PARITY-2A P4 — the owner's answer length. Any value is accepted here and normalised by
   // parseTalkStyle, so an odd value is 'normal' rather than a refused turn.
   talk_style: z.unknown().optional(),
+  // PARITY-2A P5 — Quick / Think it through; normalised by parseAnswerDepth (unknown → quick).
+  depth: z.unknown().optional(),
   notice_ref: z.object({ id: z.unknown(), source: z.unknown() }).passthrough().nullish(),
 }).passthrough()
 
@@ -79,12 +82,14 @@ async function parseTurnInput(req: Request): Promise<ParsedTurn> {
    */
   let branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number } = { mode: 'append' }
   let talkStyle: TalkStyle = 'normal'
+  let depth: AnswerDepth = 'quick'
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await req.formData()
     message = String(formData.get('message') ?? '').trim()
     conversationId = formData.get('conversation_id') ? String(formData.get('conversation_id')) : null
     talkStyle = parseTalkStyle(formData.get('talk_style'))
+    depth = parseAnswerDepth(formData.get('depth'))
 
     const files = formData.getAll('files') as File[]
     if (files.length > 0) {
@@ -110,6 +115,7 @@ async function parseTurnInput(req: Request): Promise<ParsedTurn> {
     message = (body.message ?? '').trim()
     conversationId = body.conversation_id ?? null
     talkStyle = parseTalkStyle(body.talk_style)
+    depth = parseAnswerDepth(body.depth)
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
       noticeRef = { id: body.notice_ref.id, source: body.notice_ref.source }
@@ -123,7 +129,7 @@ async function parseTurnInput(req: Request): Promise<ParsedTurn> {
   // route.ts:368 — see the note above.
   if (!message && attachments.length > 0) message = 'Please analyse the attached file(s).'
 
-  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle }
+  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth }
 }
 
 /**

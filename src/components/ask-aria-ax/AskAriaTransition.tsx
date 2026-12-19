@@ -36,6 +36,7 @@ import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
+import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
@@ -222,6 +223,10 @@ export default function AskAriaTransition() {
   const [talkStyle, setTalkStyle] = useState<TalkStyle>('normal')
   useEffect(() => { setTalkStyle(readTalkStyle()) }, [])
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
+  // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
+  const [depth, setDepth] = useState<AnswerDepth>('quick')
+  useEffect(() => { setDepth(readAnswerDepth()) }, [])
+  const chooseDepth = useCallback((d: AnswerDepth) => { setDepth(d); writeAnswerDepth(d) }, [])
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
@@ -347,6 +352,8 @@ export default function AskAriaTransition() {
       conversation_id: conversationId,
       // PARITY-2A P4 — additive; an older server ignores it and answers as Normal.
       talk_style: talkStyle,
+      // PARITY-2A P5 — additive; an older server ignores it and answers as Quick.
+      depth,
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       ...(branch && 'regenerate' in branch ? { regenerate: true } : {}),
       ...(branch && 'editLiveIndex' in branch ? { edit_live_index: branch.editLiveIndex } : {}),
@@ -415,7 +422,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -1553,6 +1560,16 @@ export default function AskAriaTransition() {
                 {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
                     picker — the real one from the old surface, backed by /api/aria/skills. */}
                 <button className="mode" onClick={() => setSkillsOpen(v => !v)}>💬 Skills ⌄</button>
+
+                {/* PARITY-2A P5 — one switch, no model names. Think opens the council and the thinking path
+                    that already exist; it takes longer and costs more, so it is never the default. */}
+                <span className="ax-seg" role="group" aria-label="How hard Aria thinks">
+                  <button className={depth === 'quick' ? 'on' : ''} aria-pressed={depth === 'quick'}
+                    title="Quick — Aria’s usual answer" onClick={() => chooseDepth('quick')}>Quick</button>
+                  <button className={depth === 'think' ? 'on' : ''} aria-pressed={depth === 'think'}
+                    title="Think it through — Aria weighs it from several angles before answering. Slower."
+                    onClick={() => chooseDepth('think')}>Think it through</button>
+                </span>
 
                 {/* PARITY-2A P4 — "How Aria talks to me". Saved on this device; Normal changes nothing. */}
                 <span className="ax-seg" role="group" aria-label="How Aria talks to you">

@@ -39,6 +39,7 @@ const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'se
 
 import { makeTurnResult } from '../pipeline/types'
 import { talkStyleFact } from '@/lib/aria/talk-style'
+import { modelForDepth, thinkingForDepth } from '@/lib/aria/answer-depth'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -888,6 +889,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   } else {
     routedModel = 'haiku'
   }
+  // PARITY-2A P5 — "Think it through": Haiku → Sonnet unless the monthly Sonnet budget is spent.
+  // Quick returns the routed model unchanged. No new model id; Opus stays escalation-only.
+  routedModel = modelForDepth(routedModel, input.depth, sonnetExhausted)
 
   console.log('[ask-aria] route', {
     bid,
@@ -901,7 +905,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   })
 
   // Phase 5: chain-of-thought forcing for complex strategy questions
-  if (intent.complexity === 'complex' && intent.type === 'question' && routedModel !== 'haiku') {
+  if ((intent.complexity === 'complex' || input.depth === 'think') && intent.type === 'question' && routedModel !== 'haiku') {
     systemPrompt += '\n\n## REASONING PROTOCOL\nFor complex questions, reason step-by-step before answering:\n1. What are the key business factors at play?\n2. What does the data reveal?\n3. What are the main risks or tradeoffs?\nThen give a specific, actionable recommendation.'
   }
 
@@ -911,7 +915,11 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Haiku does not support extended thinking — only enable it for Sonnet/Opus.
-  const useThinking = routedModel !== 'haiku' && (intent.complexity === 'complex' || intent.type === 'troubleshoot' || intent.type === 'escalate')
+  // PARITY-2A P5 — Think also turns on this EXISTING path (same 4000 budget); Quick = the old rule.
+  const useThinking = thinkingForDepth(
+    routedModel !== 'haiku' && (intent.complexity === 'complex' || intent.type === 'troubleshoot' || intent.type === 'escalate'),
+    input.depth, routedModel,
+  )
   const thinkingBudget = 4000 // all tiers capped at 4000 until first paying customers are live
 
   // ARIA_POS_TOOLS includes the Tavily web_search tool (structured results with title+URL for citations)

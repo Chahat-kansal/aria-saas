@@ -6,9 +6,28 @@ Run autonomously. **Not pushed** — the coordinator merges and pushes (RULE 21'
 used per phase are `tsc --noEmit` (6 GB heap), the full `vitest run`, eslint on changed files and
 `canon-rail-guard --working-tree`.
 
-## SUMMARY (top — filled in at the end of the run)
+## SUMMARY (top — for someone who has been away all day)
 
-_in progress_
+**5 phases done, 0 parked, 5 commits on `parity-2a`, nothing pushed, no DDL.**
+
+| # | phase | commit |
+|---|---|---|
+| 1 | Charts + follow-up chips stored with each answer; reopened threads show them (both surfaces) | b3238c0 |
+| 2 | Approve / Edit / Reject cards for staged actions on the default surface (decision #12) | 0239ea8 |
+| 3 | "Ask again" on any answer, every version kept, ‹ 1/2 › switcher (survives reopen) | 3329cb0 |
+| 4 | Talk style: Short / Normal / Detailed, per device | a988ca4 |
+| 5 | Quick / Think it through (opens the existing council + thinking path) | (this commit) |
+
+**The three things to know.**
+1. **Two security/money findings need a human (not changed — authorisation/money → PARK):** the
+   `/api/aria/ask/action` cancel write has no `business_id` filter; and "propose-only" (price and
+   roster changes) is enforced only by the UI — the server's confirm path does not check it.
+2. **Regenerate/edit only supersede on the main lane.** The other ~20 `upsertConversation` call sites
+   ignore `branchIntent`, so "Ask again" on a council/general/inventory answer appends instead. The
+   screen is right; a reopened thread is not. Next pipeline sprint.
+3. **Think costs money.** Estimated +$0.13/biz/day at 2 Think turns a day (AI $1.0557 → $1.1857
+   modelled); Quick is unchanged. Nothing here was exercised in a browser — no session in this
+   environment; every phase is proven by running its functions, not by a render.
 
 ---
 
@@ -215,3 +234,45 @@ hook not run.
 **NOT done.** Classic does not send `talk_style` (default surface only); POS Ask neither. Not
 measured against real answers — whether Short/Detailed produce visibly different lengths needs
 `npm run check:live` or a human with a session.
+
+---
+
+## PHASE 5 — "Quick / Think it through" (brief P4; report rows B1, B2, B5)
+
+**What exists, measured, and what Think opens.** No new model id (RULE 8), no new lane:
+- `decide()`'s council gate (run-turn.ts) took only strategic/analytical questions. Think also
+  offers it any `intent.type === 'question'` that is not a data lookup or a keep-it-brief question
+  (reason string `depth=think` in the turn record).
+- `main.ts` routes Haiku by default; Think lifts Haiku → **Sonnet** (`modelForDepth`) **unless the
+  monthly Sonnet budget is exhausted** (the existing hard cap still wins) and turns on the EXISTING
+  extended-thinking path (same 4,000 budget, `thinkingForDepth`) and the existing reasoning protocol.
+  Opus stays escalation-only. Quick returns every value unchanged.
+- Report B1 suggests Opus 5.5 under a monthly cap — **not done**: no new model ids per the brief, and
+  the cap is BRAIN-4's (D3) to build.
+
+**Changes.** `src/lib/aria/answer-depth.ts` (new: `parseAnswerDepth` unknown→quick, `modelForDepth`,
+`thinkingForDepth`, localStorage `aria.answerDepth.v1`); route `depth` (JSON + multipart) →
+`ParsedTurn.depth`/`TurnInput.depth`; `attach-accept` carries it on a file turn; `run-turn.ts` council
+gate; `main.ts` model + thinking; `AskAriaTransition.tsx` "Quick | Think it through" switch (no model
+names, `aria-pressed`, per device, sent with every question).
+
+**Cost (RULE 11).** New `estimatedComponents` entry `parity2a_think_mode` in
+`scripts/ai-cost-model.json` (low $0 / mid $0.13 / high $0.33 per biz/day; basis written in the
+entry: ≈ $0.04–0.07 extra per Think turn from the file's own measured council and chat shapes,
+thinking ≤ $0.06/turn at the 4,000 ceiling; mid assumes 2 Think turns/day). `ai-cost-model.ts`:
+**AI as-is $1.0557 → $1.1857 /biz/day** (mid). Quick = $0 change. Estimate, not measurement.
+
+**Sibling sweep.** Places that pick a model or a deeper lane for an Ask turn: `decide()` council gate
+(changed), `main.ts` router (changed), `general.ts` (hardcoded haiku — not changed: a non-business
+chat question; Think does not need four advisors for a joke), `multi-domain` / `deliverable` (own
+libraries — not changed, listed). Classic and POS Ask do not send `depth` — default surface only.
+
+**Mutation checks.** (1) removed `|| thinkCouncil` from the gate → run-turn **1 red**; (2) let Think
+ignore the exhausted Sonnet budget → answer-depth **1 red**. Both restored.
+
+**Gates.** tsc 0 · vitest 388 files / 3199 tests green · eslint 0 errors · canon rail pass · build
+not run · hook not run.
+
+**NOT done.** Report B3 ("How I worked it out" — tables read, checks run, verifier result) is not in
+this brief and not built; the council's existing stage labels still show while it works. No live
+measurement of Think vs Quick latency or quality (needs a session + `npm run check:live`).
