@@ -186,8 +186,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 28
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 29
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

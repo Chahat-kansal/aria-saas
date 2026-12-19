@@ -167,3 +167,22 @@ changed (message wording outside this bug).
 others take the main loop (≈$0.013, already counted in the P3 estimate). Est. ≤ $0/business/day net.
 **Not verified in a browser** (no session here); the live card cannot be re-checked until deploy.
 **Gates** — tsc 0 · vitest 3312 green · eslint 0 · canon rail pass · eval 28/29.
+
+---
+
+## PHASE 4 — no "focus on confirmed numbers above" over nothing
+
+**Change** — `response-validator.ts` Check 6 (council): when `stripUngroundedNumbers` stripped EVERY
+sentence (its `NO_GROUNDED_DATA_FALLBACK`), the reply is now `NOTHING_VERIFIED_TEXT` — says plainly the
+figures could not be checked against the owner's records and were left out, and what Aria can do instead
+(ask for one specific day/week/product figure, pulled from sales). It contains no figure. A **partial**
+strip keeps the existing tail unchanged (it does point at real figures). `stripUngroundedNumbers` itself
+and its other 4 callers (advisor cleaner ×2, synthesis guard, briefing cron) are **unchanged**.
+**Wording** — new owner-facing sentence; founder directed it ("fix … aria's reply"); flagged here for his read.
+**Verify** — response-validator-anchors.test +2 (all-stripped → new text, no tail, no digit; partial keeps tail).
+Eval `council.hedge-with-nothing-above` now passes. Floor 28 → **29** (29/29).
+**Mutation** — branch forced to the old tail → anchors.test **1 red**; eval **28/29** (< 29 → red).
+**Sweep** — "confirmed numbers above" / "confirmed above" producers: Check 5 (only appends when
+`kept.length > 0` — already honest) and Check 6 (fixed). 2 hits, 1 changed.
+**Cost** — no LLM call. $0.
+**Gates** — tsc 0 · vitest 3314 green · eslint 0 · canon rail pass · eval 29/29.

@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: () => ({ insert:
 vi.mock('@/lib/aria-tools', () => ({ ARIA_POS_TOOLS: [], executePOSTool: async () => ({}) }))
 vi.mock('@/lib/aria/providers/anthropic', () => ({ callAnthropicWithTools: async () => ({ success: false, raw: '', tool_calls: [] }) }))
 
-const { anchorNumbersFrom, extractNumbers, validateAndHeal } = await import('./response-validator')
+const { anchorNumbersFrom, extractNumbers, validateAndHeal, NOTHING_VERIFIED_TEXT } = await import('./response-validator')
 
 const ANCHORS = [954, 4446.9, 209.97, 863.2, 34, 12, 68]
 
@@ -46,5 +46,17 @@ describe('validateAndHeal council Check 6 — grounded figures survive, invented
     const r = await run("Today's takings are $954.00. You are at 0.4% of your $999,999 target.")
     expect(r.healedText).toMatch(/^Today's takings are \$954\.00\./)
     expect(r.healedText).not.toMatch(/999,999/)
+  })
+
+  it('ASK-QUALITY-2 P4 — every sentence stripped: the plain "nothing verified" answer, no "confirmed numbers above" tail', async () => {
+    const r = await run('Sales are up 18% on last week. Your average ticket rose to $14.20.')
+    expect(r.healedText).toBe(NOTHING_VERIFIED_TEXT)
+    expect(r.healedText).not.toMatch(/confirmed numbers above/)
+    expect(NOTHING_VERIFIED_TEXT).not.toMatch(/\d/) // states no figure of its own
+  })
+
+  it('ASK-QUALITY-2 P4 — a PARTIAL strip keeps the existing tail (it points at real figures)', async () => {
+    const r = await run("Today's takings are $954.00. Sales are up 18% on last week.")
+    expect(r.healedText).toMatch(/\$954\.00.*confirmed numbers above/)
   })
 })
