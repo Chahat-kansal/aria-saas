@@ -160,7 +160,7 @@ export default function InStoreDashboardPage() {
       )}
 
       {/* ── Two-column: config + QR ──────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
         {/* Config */}
         <section style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 16px' }}>Kiosk settings</h2>
@@ -249,7 +249,7 @@ export default function InStoreDashboardPage() {
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
             <div>
               <p style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 10px' }}>Most asked</p>
               {insights.top_asked.length === 0 ? (

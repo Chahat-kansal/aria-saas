@@ -5,6 +5,7 @@ import InventoryValuePanel from '@/components/dashboard/InventoryValuePanel'
 import InventoryVelocityPanel from '@/components/dashboard/InventoryVelocityPanel'
 import InventoryReorderPanel from '@/components/dashboard/InventoryReorderPanel'
 import InventoryReportsPanel from '@/components/dashboard/InventoryReportsPanel'
+import { tabFromQuery } from '@/lib/ui/query-tab'
 
 interface Product { id: string; name: string; sku: string | null; stock_quantity: number | null; cost_price: number | null; price: number | null; low_stock_threshold: number | null; track_stock: boolean; pos_categories?: { name: string; color: string } | null }
 interface Movement { id: string; product_id: string; product_name: string; movement_type: string; quantity_change: number; new_quantity: number; reason: string | null; created_at: string }
@@ -19,6 +20,11 @@ export default function InventoryPage() {
   // INV-NAV-FIX — default to the Valuation panel (the INV-COST-1 stock-value surface) when arriving from
   // the sidebar; other tabs remain one click away.
   const [tab, setTab] = useState<'overview' | 'pulse' | 'reorder' | 'movements' | 'adjust' | 'valuation' | 'reports'>('valuation')
+  // FIX-MOBILE-2 — `?tab=overview` (etc.) opens that tab; with no ?tab= the INV-NAV-FIX default above stands.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('tab')
+    if (q) setTab(tabFromQuery(q, ['overview', 'pulse', 'reorder', 'movements', 'adjust', 'valuation', 'reports'] as const, 'valuation'))
+  }, [])
   const [search, setSearch] = useState('')
   const [insight, setInsight] = useState<Insight | null>(null)
   const [insightLoading, setInsightLoading] = useState(false)
@@ -100,7 +106,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Metrics strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
         {[
           { label: 'SKUs tracked', value: products.length, color: C.text },
           // FIX-HONESTY-1 — no products → no stock to value: —, not A$0.
@@ -127,7 +133,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid ' + C.border }}>
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid ' + C.border }}>
         {(['overview', 'pulse', 'reorder', 'movements', 'adjust', 'valuation', 'reports'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: tab === t ? 700 : 500, color: tab === t ? C.green : C.dim, borderBottom: tab === t ? '2px solid ' + C.green : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>{t}</button>
         ))}

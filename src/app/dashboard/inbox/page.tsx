@@ -2,8 +2,13 @@
 import { useState, useEffect, useCallback } from 'react'
 
 // Locked Pipel design system (prompt 83) — light, ink-on-cream, hard 1.5px borders.
-const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e', LIVE = '#ff3b5e'
-const BORDER = `1.5px solid ${INK}`
+// FIX-MOBILE-2 (20 Dec 2026) — was a light theme (#fafafa page, #ffffff cards, #0a0a0a ink, lime accent)
+// inside the dark dashboard shell. Same layout and roles, now on the dashboard's dark palette
+// (forest green #2D5240 + sage #7FB897). Old values, for reference:
+//   INK '#0a0a0a' · CREAM '#fafafa' · SURFACE '#ffffff' · INK_SOFT '#888888' · ACCENT '#d9f54e'
+const INK = '#E8EDE7', CREAM = 'var(--bg-base, #0f0f13)', SURFACE = 'var(--bg-surface, #13131a)', INK_SOFT = 'rgba(232,237,231,0.55)', ACCENT = '#2D5240', LIVE = '#ff3b5e'
+const BODY = 'rgba(232,237,231,0.85)', RULE = 'rgba(255,255,255,0.08)'
+const BORDER = `1px solid rgba(127,184,151,0.25)`
 const FONT = 'Inter, system-ui, -apple-system, sans-serif'
 
 interface Item { source: string; id: string; business_id: string; customer_identifier: string | null; preview: string | null; created_at: string; has_unread: boolean }
@@ -63,6 +68,10 @@ export default function InboxPage() {
 
   async function open(it: Item) {
     setSelected(it); setDetail(null); setReply(''); setDetailLoading(true)
+    // FIX-MOBILE-2 — on a phone the detail pane sits below the list; bring it into view.
+    if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+      setTimeout(() => document.getElementById('inbox-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    }
     try {
       const d = await fetch(`/api/dashboard/inbox?source=${it.source}&id=${it.id}`).then(r => r.json())
       setDetail(d.detail ?? null)
@@ -88,7 +97,7 @@ export default function InboxPage() {
   const canReply = selected?.source === 'marketplace_chat'
 
   return (
-    <div style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, padding: '24px 28px' }}>
+    <div className="m-pad" style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, padding: '24px 28px' }}>
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>
         <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 4px', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Customer inbox</h1>
         <p style={{ fontSize: 14, color: INK_SOFT, margin: '0 0 18px' }}>
@@ -97,7 +106,7 @@ export default function InboxPage() {
 
         {/* Aria's weekly read */}
         {summary && (
-          <div style={{ background: SURFACE, border: BORDER, borderRadius: 18, padding: 18, marginBottom: 16, boxShadow: '4px 4px 0 #0a0a0a' }}>
+          <div style={{ background: SURFACE, border: BORDER, borderRadius: 18, padding: 18, marginBottom: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.35)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <span style={{ width: 22, height: 22, borderRadius: 7, background: ACCENT, border: BORDER, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>a</span>
               <span style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Aria&apos;s weekly read</span>
@@ -132,7 +141,8 @@ export default function InboxPage() {
           ))}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: 16, alignItems: 'start' }}>
+        {/* FIX-MOBILE-2 — `m-stack`: list above detail on a phone (the detail pane ran off the right edge). */}
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '380px 1fr', gap: 16, alignItems: 'start' }}>
           {/* Timeline */}
           <div style={{ background: SURFACE, border: BORDER, borderRadius: 18, overflow: 'hidden' }}>
             {loading ? (
@@ -144,7 +154,7 @@ export default function InboxPage() {
               const active = selected?.id === it.id && selected?.source === it.source
               return (
                 <button key={`${it.source}-${it.id}`} onClick={() => open(it)}
-                  style={{ display: 'flex', gap: 11, width: '100%', textAlign: 'left', alignItems: 'flex-start', padding: '13px 15px', background: active ? CREAM : 'transparent', border: 'none', borderTop: i === 0 ? 'none' : `1px solid #eee`, cursor: 'pointer', fontFamily: FONT }}>
+                  style={{ display: 'flex', gap: 11, width: '100%', textAlign: 'left', alignItems: 'flex-start', padding: '13px 15px', background: active ? CREAM : 'transparent', border: 'none', borderTop: i === 0 ? 'none' : `1px solid ${RULE}`, cursor: 'pointer', fontFamily: FONT }}>
                   <span style={{ fontSize: 18, lineHeight: 1.2, flexShrink: 0 }} aria-hidden>{meta.icon}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -152,7 +162,7 @@ export default function InboxPage() {
                       {it.has_unread && <span style={{ width: 7, height: 7, borderRadius: '50%', background: LIVE, flexShrink: 0 }} />}
                       <span style={{ marginLeft: 'auto', fontSize: 11, color: INK_SOFT, flexShrink: 0 }}>{ago(it.created_at)}</span>
                     </span>
-                    <span style={{ display: 'block', fontSize: 13, color: '#333', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.preview ?? '—'}</span>
+                    <span style={{ display: 'block', fontSize: 13, color: BODY, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.preview ?? '—'}</span>
                   </span>
                 </button>
               )
@@ -160,7 +170,7 @@ export default function InboxPage() {
           </div>
 
           {/* Detail */}
-          <div style={{ background: SURFACE, border: BORDER, borderRadius: 18, padding: 20, minHeight: 320 }}>
+          <div id="inbox-detail" style={{ scrollMarginTop: 12, background: SURFACE, border: BORDER, borderRadius: 18, padding: 20, minHeight: 320 }}>
             {!selected ? (
               <p style={{ color: INK_SOFT, fontSize: 14, textAlign: 'center', paddingTop: 80 }}>Select an item to read the full interaction.</p>
             ) : detailLoading ? (
@@ -172,7 +182,7 @@ export default function InboxPage() {
             )}
 
             {canReply && detail && (
-              <div style={{ marginTop: 16, borderTop: `1px solid #eee`, paddingTop: 14 }}>
+              <div style={{ marginTop: 16, borderTop: `1px solid ${RULE}`, paddingTop: 14 }}>
                 <textarea value={reply} onChange={e => setReply(e.target.value)} rows={2} placeholder="Reply to the customer…"
                   style={{ width: '100%', boxSizing: 'border-box', borderRadius: 12, border: BORDER, padding: '10px 12px', fontSize: 14, fontFamily: FONT, resize: 'vertical', outline: 'none' }} />
                 <button onClick={sendReply} disabled={sending || !reply.trim()}
@@ -219,7 +229,7 @@ function DetailView({ detail }: { detail: Detail }) {
     return (
       <div>{header}
         <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>{String(detail.product_asked ?? detail.query_text ?? 'Customer demand')}</div>
-        {detail.query_text ? <p style={{ fontSize: 14, color: '#333', lineHeight: 1.6 }}>&ldquo;{String(detail.query_text)}&rdquo;</p> : null}
+        {detail.query_text ? <p style={{ fontSize: 14, color: BODY, lineHeight: 1.6 }}>&ldquo;{String(detail.query_text)}&rdquo;</p> : null}
         <div style={{ fontSize: 13, color: INK_SOFT, marginTop: 10 }}>
           {detail.in_stock === false ? 'Not in stock — a gap worth filling.' : detail.in_stock === true ? 'In stock.' : ''} {detail.signal_type ? `· ${String(detail.signal_type)}` : ''}
         </div>
@@ -250,7 +260,7 @@ function DetailView({ detail }: { detail: Detail }) {
     return (
       <div>{header}
         <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{String(detail.title ?? 'Talk-to-staff request')}</div>
-        {detail.description ? <p style={{ fontSize: 14, color: '#333', lineHeight: 1.6 }}>{String(detail.description)}</p> : null}
+        {detail.description ? <p style={{ fontSize: 14, color: BODY, lineHeight: 1.6 }}>{String(detail.description)}</p> : null}
         <div style={{ fontSize: 13, color: INK_SOFT, marginTop: 10 }}>Status: {String(detail.status ?? 'pending')}</div>
       </div>
     )
@@ -263,7 +273,7 @@ function DetailView({ detail }: { detail: Detail }) {
       <div>{header}
         <div style={{ fontSize: 13, color: INK_SOFT, marginBottom: 10 }}>Status: <strong style={{ color: INK }}>{String(detail.status ?? '')}</strong> · ${(sub / 100).toFixed(2)}</div>
         {its.length === 0 ? <p style={{ fontSize: 13, color: INK_SOFT }}>No items recorded.</p> : its.map((it, i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '6px 0', borderBottom: '1px solid #eee' }}>
+          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, padding: '6px 0', borderBottom: `1px solid ${RULE}` }}>
             <span>{it.qty}× {it.name} {it.age_restricted && <span style={{ color: LIVE, fontSize: 11, fontWeight: 700 }}>18+</span>}</span>
             <span style={{ fontWeight: 600 }}>${((it.price_cents * it.qty) / 100).toFixed(2)}</span>
           </div>
@@ -272,5 +282,5 @@ function DetailView({ detail }: { detail: Detail }) {
     )
   }
 
-  return <div>{header}<pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', color: '#333' }}>{JSON.stringify(detail, null, 2)}</pre></div>
+  return <div>{header}<pre style={{ fontSize: 12, whiteSpace: 'pre-wrap', color: BODY }}>{JSON.stringify(detail, null, 2)}</pre></div>
 }

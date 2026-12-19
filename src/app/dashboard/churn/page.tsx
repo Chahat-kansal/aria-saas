@@ -150,7 +150,8 @@ export default function ChurnPage() {
       )}
 
       {/* Slow day chart + Playbook */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+      {/* FIX-MOBILE-2 — `id="slow-day"` so old /dashboard/churn#slow-day links land on this section. */}
+      <div id="slow-day" className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" style={{ scrollMarginTop: 16 }}>
         <div className="rounded-xl p-5" style={{ background: C.card, border: '1px solid ' + C.border }}>
           <div className="flex items-center justify-between mb-4">
             <div>

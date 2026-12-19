@@ -107,7 +107,9 @@ export default function POSSidebar({
   // ── Load persisted state from localStorage ──────────────────────
   useEffect(() => {
     const railState = localStorage.getItem(STORAGE_KEY_RAIL)
-    if (railState === '1') setCollapsed(true)
+    // FIX-MOBILE-2 — on a phone the sidebar is a full overlay; restoring the desktop icon-only rail
+    // there left unlabeled icons. The saved preference still applies at ≥768px.
+    if (railState === '1' && window.innerWidth >= 768) setCollapsed(true)
 
     const sectionsRaw = localStorage.getItem(STORAGE_KEY_SECTIONS)
     const defaults: Record<string, boolean> = {}

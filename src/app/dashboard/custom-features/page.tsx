@@ -133,7 +133,8 @@ export default function CustomFeaturesPage() {
               Describe a metric, leaderboard, tracker, calculator or data table in plain English.
               Aria builds it live — only your business sees it.
             </p>
-            <div className="flex gap-3">
+            {/* FIX-MOBILE-2 — `m-stack`: textarea above the button on a phone, so the example text is not cut mid-line. */}
+            <div className="flex gap-3 m-stack">
               <textarea
                 ref={textareaRef}
                 value={request}

@@ -27,6 +27,9 @@ export default function DevicesPage() {
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // FIX-MOBILE-2 — "Nothing to show yet." flashed for ~1 s before the device list arrived; the empty
+  // state now waits for the first load to finish.
+  const [loaded, setLoaded] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +40,8 @@ export default function DevicesPage() {
       setLoadErr(null); setSource(json.source); setDevices(json.devices ?? [])
     } catch {
       setLoadErr('Could not load your devices right now.')
+    } finally {
+      setLoaded(true)
     }
   }, [])
 
@@ -89,7 +94,8 @@ export default function DevicesPage() {
         {loadErr && <p className="text-xs text-red-500 mt-4">{loadErr}</p>}
 
         <div className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] shadow-sm mt-4 divide-y divide-[rgba(0,0,0,.05)]">
-          {devices.length === 0 && !loadErr && <p className="px-5 py-4 text-xs text-[rgba(26,26,22,.45)]">Nothing to show yet.</p>}
+          {!loaded && !loadErr && <p className="px-5 py-4 text-xs text-[rgba(26,26,22,.45)]">Loading…</p>}
+          {loaded && devices.length === 0 && !loadErr && <p className="px-5 py-4 text-xs text-[rgba(26,26,22,.45)]">Nothing to show yet.</p>}
           {devices.map((d, i) => (
             <div key={d.session_id ?? `seen-${i}`} className="px-5 py-3.5 flex items-center justify-between">
               <div>

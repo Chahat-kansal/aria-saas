@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { useSearchParams } from 'next/navigation'
+import { tabFromQuery } from '@/lib/ui/query-tab'
 import {
   Plus, Store, MessageCircle, Loader2, Trash2, Edit3, X,
   Image as ImageIcon, Send, AlertCircle, Eye, EyeOff, PackageOpen, Shield,
@@ -73,6 +75,13 @@ const inp: React.CSSProperties = {
 
 export default function MarketplaceOwnerPage() {
   const [tab, setTab] = useState<'listings' | 'enquiries'>('listings')
+  // FIX-MOBILE-2 — honour ?tab= (the sidebar's "Marketplace enquiries" link); re-runs when the
+  // sidebar is clicked while already on this page, since that is a same-path navigation.
+  const searchParams = useSearchParams()
+  const queryTab = searchParams?.get('tab') ?? null
+  useEffect(() => {
+    if (queryTab) setTab(tabFromQuery(queryTab, ['listings', 'enquiries'] as const, 'listings'))
+  }, [queryTab])
   const [listings, setListings] = useState<Listing[]>([])
   const [chats, setChats] = useState<ChatRow[]>([])
   const [loading, setLoading] = useState(true)

@@ -2,12 +2,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
-import { isPageInsightClaimed, isSelfLink, ARIA_SAYS_CLAIM_EVENT, normalisePath } from '@/lib/aria/aria-says-registry';
+import { isPageInsightClaimed, ARIA_SAYS_CLAIM_EVENT, normalisePath } from '@/lib/aria/aria-says-registry';
 
 // FIX-HONESTY-1 — how long the strip waits for the page's own "Aria says" card to claim the page
 // before it spends a request of its own. Effects run before the card's (the strip is an earlier
 // sibling), so without the wait it always fired first.
 const CLAIM_GRACE_MS = 400;
+import { insightAction } from '@/lib/ui/insight-link';
 
 interface Insight {
   insight: string;
@@ -132,12 +133,17 @@ export function AriaAwarenessBar() {
             <span className="font-medium text-[rgba(255,255,255,0.35)] mr-1">Aria:</span>
             {insight.insight}
           </p>
-          {insight.link && !isSelfLink(insight.link, pathname) && (
-            <a href={insight.link}
-              className="text-[11px] text-[#1D9E75] hover:text-[#8ff1c9] transition-colors flex-shrink-0 ml-2">
-              →
-            </a>
-          )}
+          {(() => {
+            // FIX-MOBILE-2 — the strip's "→" never links back to the page it is on (see insight-link.ts).
+            const action = insightAction(insight.link, pathname, insight.insight);
+            if (!action) return null;
+            return (
+              <a href={action.href} aria-label={action.label}
+                className="text-[11px] text-[#1D9E75] hover:text-[#8ff1c9] transition-colors flex-shrink-0 ml-2">
+                →
+              </a>
+            );
+          })()}
         </>
       ) : null}
       <button

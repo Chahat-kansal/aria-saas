@@ -196,7 +196,7 @@ export default function WholesalePage() {
       </div>
 
       {/* Stats */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+      <div className="m-stat-row" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <StatCard label="This month revenue" value={'$' + monthRevenue.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={TrendingUp} color={C.accent} />
         <StatCard label="Active accounts" value={String(activeAccounts)} icon={Users} color={C.info} />
         <StatCard label="Outstanding" value={'$' + outstanding.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={AlertCircle} color={C.warning} />

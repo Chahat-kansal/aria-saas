@@ -239,7 +239,8 @@ export default function AuditLogPage() {
             No audit events found.
           </div>
         ) : (
-          <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)] rounded-2xl overflow-hidden">
+          <div className="m-table-scroll bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)] rounded-2xl overflow-hidden">
+            {/* FIX-MOBILE-2 — `m-table-scroll`: the records table scrolls inside its card on a phone (IP column was cut off). */}
             <table className="w-full">
               <thead>
                 <tr className="border-b border-[rgba(255,255,255,0.05)]">
