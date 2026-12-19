@@ -29,6 +29,11 @@ import { normalizeDecisionPriority } from '@/lib/decisions/priority'
 // The comment is corrected here because it is what would send the next person down the wrong path.
 // THE THREE WRITERS ARE DELIBERATELY NOT FIXED: that is a behaviour change on three unrelated
 // paths and it earns its own review. See CLAUDE.md, open findings.
+// ↳ FIX-MONEY-1 P7 (20 Dec 2026) — reviewed against the live DB. Only ONE of the three wrote
+//   'completed' to aria_autopilot_actions: send-scheduled-campaigns' sequence_skip insert → now
+//   'executed' (it records something already done). action-feedback and outcome-learning write
+//   'completed' to **aria_actions**, a different table with no status CHECK where 'completed' is a
+//   live, read status — correct, unchanged; their discarded errors are now checked.
 // Routing an audit row through here would:
 //   (a) PUSH the owner about telemetry ("your SEO scan finished") — the exact spurious-buzz failure
 //       PH-4's whole dedupe design exists to prevent; and worse,

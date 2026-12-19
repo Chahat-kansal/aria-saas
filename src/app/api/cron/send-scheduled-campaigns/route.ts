@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { sendEmail } from '@/lib/external-apis'
+import type { DecisionStatus } from '@/lib/owner-app/decisions'
 
 interface SequenceStep { delay_days: number; message: string; condition: string }
 type SendRow = { id: string; campaign_id: string | null; customer_id: string | null; channel: string | null; sequence_step: number | null }
@@ -146,17 +147,24 @@ export async function GET(req: Request) {
     for (const [campId, count] of Object.entries(skippedByCamp)) {
       const camp = campMap[campId]
       if (!camp?.business_id) continue
-      await supabaseAdmin.from('aria_autopilot_actions').insert({
+      // FIX-MONEY-1 P7 (TS-DEFECT-1) — this inserted status 'completed', which
+      // aria_autopilot_actions_status_check rejects (pending|approved|rejected|executed|dismissed|
+      // expired|superseded), and the error was discarded: not one of these rows has ever been
+      // written. The row records something Aria already DID (the remaining sends were cancelled
+      // automatically), so the terminal status is 'executed'. `satisfies DecisionStatus` makes the
+      // compiler hold the line from now on; the insert error is now logged (non-fatal to the cron).
+      const { error: skipLogErr } = await supabaseAdmin.from('aria_autopilot_actions').insert({
         business_id: camp.business_id,
         action_type: 'sequence_skip',
         category: 'marketing',
         title: `${count} customer${count !== 1 ? 's' : ''} returned — sequence follow-ups cancelled`,
         description: `Customers in sequence "${camp.name ?? campId}" made a purchase after the campaign started. Remaining sends cancelled automatically.`,
-        status: 'completed',
+        status: 'executed' satisfies DecisionStatus,
         triggered_by: 'winback_sequence',
         target_count: count,
         channel: 'sms',
       })
+      if (skipLogErr) console.error('[send-scheduled-campaigns] sequence_skip log failed:', skipLogErr.message)
     }
   }
 

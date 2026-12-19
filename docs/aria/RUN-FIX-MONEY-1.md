@@ -250,3 +250,44 @@ the sprint instruction.
   already link/button, or are in warehouse (parked). 0 further changes.
 - **mutation**: link removed → test red. Restored, green.
 - **gates**: scoped tsc 0 · eslint 0 · vitest green.
+
+---
+
+## PHASE 7 — TS-DEFECT-1: the status writers, reviewed against the live DB
+
+- **files**: `src/app/api/cron/send-scheduled-campaigns/route.ts`,
+  `src/app/api/aria/action-feedback/route.ts`, `src/lib/aria/hypothesis/outcome-learning.ts`,
+  `src/lib/decisions/createDecision.ts` (comment), `src/lib/decisions/autopilot-status-rail.test.ts` (new)
+- **premise, live — PARTLY WRONG (the code wins)**: the CHECK is as CLAUDE.md says, and
+  `aria_autopilot_actions` has 0 `completed` rows (pending 1,961 · expired 174 · executed 5 ·
+  approved 2 · rejected 1). But **only one** of the three listed writers targets that table:
+  | writer | table | verdict |
+  |---|---|---|
+  | `cron/send-scheduled-campaigns` `.insert` (sequence_skip) | `aria_autopilot_actions` | **rejected by CHECK** — never written |
+  | `aria/action-feedback` `.update` | **`aria_actions`** | no CHECK on that table; `completed` is a live, read status (2 rows; read by health-signals, answer-council, `PATCH /api/aria/actions/[id]`'s allow-list) |
+  | `hypothesis/outcome-learning` `.update` | **`aria_actions`** | same as above |
+- **choices**
+  - sequence_skip → **`executed`**: the row records something Aria already did (remaining sends
+    cancelled automatically) — the same audit-row status the other 18 audit writers use (see
+    createDecision.ts' DUAL-USE note). Now `'executed' satisfies DecisionStatus`, and the insert
+    error is logged (non-fatal to the cron).
+  - action-feedback / outcome-learning: status **unchanged** (`completed` is correct for
+    `aria_actions`). Their discarded errors are now checked: the owner's feedback write returns 500
+    on failure instead of `{ ok: true }`; the `aria_actions` completion and the verdict write log.
+- **proof against the real constraint** (rolled-back `DO` block on production, no trigger on the
+  table, count of probe rows afterwards = 0):
+  `completed REJECTED 23514 … violates check constraint "aria_autopilot_actions_status_check" |
+  executed ACCEPTED`.
+- **rail**: `autopilot-status-rail.test.ts` scans every `src/` file for a literal status outside the
+  CHECK in an insert/update/upsert on `aria_autopilot_actions`. Sweep result today: **0** (after
+  the fix; 1 before). Variable statuses are not seen by it.
+- **mutation**: (a) `'completed'` restored → rail red, naming the file; (b) `'completed' satisfies
+  DecisionStatus` → tsc TS1360. Restored, green.
+- **gates**: scoped tsc 0 · eslint 0 · vitest (decisions, hypothesis, aria/cron routes) 54 green.
+- **for the main session**: CLAUDE.md's OPEN FINDINGS → TS-DEFECT-1 table is wrong on 2 of 3 rows
+  (they write `aria_actions`). Not edited here (rules file); `createDecision.ts`' comment carries
+  the correction.
+- **discovered (not changed)**: outcome-learning's revenue verdict still filters
+  `pos_sales.status != 'voided'` (RULE 6 says `= 'completed'`) and its stock verdict reads
+  `pos_products.stock_quantity`, which RULE 6 lists as a trap — the stock verdict may always be
+  'unknown'. Not money-path; listed.
