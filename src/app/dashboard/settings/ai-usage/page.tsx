@@ -4,14 +4,22 @@ import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { UsageBreakdown } from '@/components/dashboard/UsageBreakdown'
+import { formatUsd } from '@/lib/aria/usage-breakdown'
+import { usageCaveat } from '@/lib/aria/ai-usage-month'
 
 interface Usage {
   tier: string; budget_cents: number; sonnet_used_cents: number; total_this_month_cents: number; percent_used: number
-  daily: { date: string; cents: number }[]
-  by_feature: { feature: string; cents: number }[]
+  daily: { date: string; cents: number; unknown_calls?: number; sub_cent_calls?: number }[]
+  by_feature: { feature: string; cents: number; unknown_calls?: number; sub_cent_calls?: number }[]
+  currency?: 'USD'
+  unknown_cost_calls_this_month?: number
+  sub_cent_calls_this_month?: number
 }
 
-const fmt = (cents: number) => 'A$' + (cents / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// FIX-SAFETY-1 P5 — every figure on this page is US cents (aria_ai_calls.cost_usd_cents). It was
+// labelled "A$" with no conversion; no exchange rate is stored anywhere to convert with, so the
+// honest label is US$ — the same formatter the breakdown below already uses.
+const fmt = (cents: number) => formatUsd(cents)
 const card: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 12, padding: '18px 20px' }
 
 export default function AiUsagePage() {
@@ -42,6 +50,9 @@ export default function AiUsagePage() {
             <div style={card}>
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>This month</div>
               <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-primary)', marginTop: 6 }}>{fmt(usage.total_this_month_cents)}</div>
+              {usageCaveat(usage.unknown_cost_calls_this_month ?? 0, usage.sub_cent_calls_this_month ?? 0) && (
+                <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>{usageCaveat(usage.unknown_cost_calls_this_month ?? 0, usage.sub_cent_calls_this_month ?? 0)}</div>
+              )}
             </div>
             <div style={card}>
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Premium budget</div>
@@ -65,12 +76,12 @@ export default function AiUsagePage() {
           )}
 
           <div style={card}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>Last 30 days</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>Last 30 days <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 11 }}>(US$, recorded costs)</span></div>
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={usage.daily} margin={{ left: 0, right: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--divider)" vertical={false} />
                 <XAxis dataKey="date" tick={{ fontSize: 9, fill: 'var(--text-tertiary)' }} interval={4} />
-                <YAxis tick={{ fontSize: 10, fill: 'var(--text-tertiary)' }} tickFormatter={v => `$${(Number(v) / 100).toFixed(0)}`} width={44} />
+                <YAxis tick={{ fontSize: 10, fill: 'var(--text-tertiary)' }} tickFormatter={v => `US$${(Number(v) / 100).toFixed(0)}`} width={52} />
                 <Tooltip formatter={(value) => fmt(Number(value ?? 0))} contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--divider)', borderRadius: 8, fontSize: 12 }} />
                 <Bar dataKey="cents" fill="var(--violet)" radius={[3, 3, 0, 0]} />
               </BarChart>
@@ -84,7 +95,12 @@ export default function AiUsagePage() {
             ) : usage.by_feature.map(f => (
               <div key={f.feature} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, padding: '8px 0', borderTop: '1px solid var(--divider)' }}>
                 <span style={{ color: 'var(--text-secondary)', textTransform: 'capitalize' }}>{f.feature}</span>
-                <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{fmt(f.cents)}</span>
+                <span style={{ textAlign: 'right' }}>
+                  <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{(f.unknown_calls ?? 0) > 0 && f.cents === 0 && !(f.sub_cent_calls ?? 0) ? 'unknown' : fmt(f.cents)}</span>
+                  {usageCaveat(f.unknown_calls ?? 0, f.sub_cent_calls ?? 0) && (
+                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-tertiary)' }}>{usageCaveat(f.unknown_calls ?? 0, f.sub_cent_calls ?? 0)}</span>
+                  )}
+                </span>
               </div>
             ))}
           </div>

@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { normalizePlan } from '@/lib/plans/resolve-plan'
+import { summariseMonthUsage, type MonthUsageRow } from '@/lib/aria/ai-usage-month'
 
 const PLAN_DEFAULTS: Record<string, number> = { starter: 1000, growth: 3000, pro: 8000 }
 
@@ -21,12 +22,37 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
   const ym = now.toISOString().slice(0, 7)
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+  // FIX-SAFETY-1 P5 — read from whichever is earlier, so "this month" is whole on the 31st too.
+  const since = monthStart < thirtyDaysAgo ? monthStart : thirtyDaysAgo
 
-  const [{ data: spend }, { data: sub }, { data: calls }] = await Promise.all([
+  const [{ data: spend, error: spendErr }, { data: sub, error: subErr }] = await Promise.all([
     supabaseAdmin.from('aria_monthly_spend').select('sonnet_cents, total_cents').eq('business_id', bid).eq('year_month', ym).maybeSingle(),
     supabaseAdmin.from('business_subscriptions').select('tier, sonnet_monthly_budget_cents').eq('business_id', bid).eq('status', 'active').maybeSingle(),
-    supabaseAdmin.from('aria_ai_calls').select('agent_key, cost_usd_cents, created_at').eq('business_id', bid).gte('created_at', thirtyDaysAgo.toISOString()).gt('cost_usd_cents', 0),
   ])
+  // RULE 7 — a failed read is an error the page can say, never a silent "no usage".
+  if (spendErr || subErr) {
+    console.error('[dashboard/ai-usage] read failed:', (spendErr ?? subErr)?.message)
+    return NextResponse.json({ error: 'AI usage could not be read just now' }, { status: 503 })
+  }
+
+  // FIX-SAFETY-1 P5 — every call, no longer only cost > 0: that filter dropped calls whose cost
+  // was never recorded (NULL → unknown) and calls under one cent (stored as 0 in whole cents). Paged,
+  // because PostgREST stops at 1,000 rows and a busy month passes that.
+  const calls: MonthUsageRow[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabaseAdmin.from('aria_ai_calls')
+      .select('agent_key, cost_usd_cents, input_tokens, output_tokens, created_at')
+      .eq('business_id', bid).gte('created_at', since.toISOString())
+      .order('created_at', { ascending: true }).order('id', { ascending: true })
+      .range(from, from + 999)
+    if (error) {
+      console.error('[dashboard/ai-usage] call read failed:', error.message)
+      return NextResponse.json({ error: 'AI usage could not be read just now' }, { status: 503 })
+    }
+    const page = (data ?? []) as MonthUsageRow[]
+    calls.push(...page)
+    if (page.length < 1000 || calls.length >= 20_000) break
+  }
 
   // MS12 PHASE 3 — the tier resolves through the ONE vocabulary before it keys anything: a live
   // 'autonomous' (or null) tier previously missed PLAN_DEFAULTS entirely and fell to the generic
@@ -35,17 +61,7 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
   const sonnetUsed = spend?.sonnet_cents ?? 0
   const totalThisMonth = spend?.total_cents ?? 0
 
-  const dailyMap = new Map<string, number>()
-  for (let i = 29; i >= 0; i--) dailyMap.set(new Date(now.getTime() - i * 864e5).toISOString().slice(0, 10), 0)
-  const featureMap = new Map<string, number>()
-  for (const c of (calls ?? [])) {
-    const day = c.created_at.slice(0, 10)
-    if (dailyMap.has(day)) dailyMap.set(day, (dailyMap.get(day) ?? 0) + (c.cost_usd_cents ?? 0))
-    if (new Date(c.created_at) >= monthStart) {
-      const k = labelFor(c.agent_key)
-      featureMap.set(k, (featureMap.get(k) ?? 0) + (c.cost_usd_cents ?? 0))
-    }
-  }
+  const view = summariseMonthUsage(calls, now, labelFor)
 
   return NextResponse.json({
     tier: (sub?.tier as string) ?? 'starter',
@@ -53,8 +69,14 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
     sonnet_used_cents: sonnetUsed,
     total_this_month_cents: totalThisMonth,
     percent_used: Math.min(100, Math.round((sonnetUsed / Math.max(1, budget)) * 100)),
-    daily: [...dailyMap.entries()].map(([date, cents]) => ({ date: date.slice(5), cents })),
-    by_feature: [...featureMap.entries()].map(([feature, cents]) => ({ feature, cents })).sort((a, b) => b.cents - a.cents),
+    // Every *_cents figure here is US cents (aria_ai_calls.cost_usd_cents, summed by the
+    // accumulate_monthly_spend trigger). Not converted: no exchange rate is stored to convert with.
+    currency: view.currency,
+    daily: view.daily,
+    by_feature: view.by_feature,
+    unknown_cost_calls_this_month: view.unknown_cost_calls_this_month,
+    sub_cent_calls_this_month: view.sub_cent_calls_this_month,
+    unknown_cost_calls_30d: view.unknown_cost_calls_30d,
   })
 }
 

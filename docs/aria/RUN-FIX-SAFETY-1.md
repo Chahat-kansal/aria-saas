@@ -125,3 +125,44 @@ the admin audit-log API, the return-engine fallback). Other audit-table writers 
 **NOTE** — `pos_audit_log` has held **0 rows since it was created**: every till audit (reprint, reopen,
 comp, move, price override, discount, return) before this branch is simply absent. Forward-only fix; no
 backfill is possible or attempted.
+
+**COMMIT** `1ebbce7` — canon rail: pass.
+
+---
+
+## PHASE 5 — AI-usage: US$, and unknown shown as unknown
+
+**SCOPE**
+- New pure `src/lib/aria/ai-usage-month.ts` (`costKind`, `summariseMonthUsage`, `usageCaveat`) — the same
+  ledger facts `usage-breakdown.ts` (PARITY-15A) already states: NULL = unknown, 0¢ with tokens = under 1¢.
+- `/api/dashboard/ai-usage`: the `cost > 0` filter removed; reads every call, **paged** past PostgREST's
+  1,000-row cap; per-day and per-feature `unknown_calls` / `sub_cent_calls` added (additive fields), plus
+  `currency: 'USD'`, `unknown_cost_calls_this_month`, `sub_cent_calls_this_month`, `unknown_cost_calls_30d`;
+  failed reads now answer 503 (RULE 7) — the page already treats `{error}` as no data.
+- `/dashboard/settings/ai-usage` top half: `A$` → the existing `formatUsd` (US$) the breakdown below uses;
+  axis `US$`; "This month" and each feature row carry the caveat (unknown / under-1¢ counts); a feature
+  whose every call is unknown shows **unknown**, not US$0.00.
+- `/api/aria/usage` (no consumers — fixed, not deleted): missing cost no longer summed as 0 (known sum +
+  `unknown_cost_calls`, per provider/agent/day, `total_cents_status`); `total_aud` was `×1.55` → **null**
+  with `total_aud_note` (no stored rate); other read errors → 503. RULE 20 consumer test: zero consumers.
+
+**NOT-SCOPE** — no A$ conversion (no stored exchange rate exists — information_schema searched); the
+`aria_monthly_spend` trigger (it already skips NULL/0 and is DB code); the plan budget's own currency
+(`sonnet_monthly_budget_cents` is compared against US-cent spend, so it is US cents and is now labelled so —
+whether the PLAN should be priced in A$ is a pricing decision, not this fix).
+
+**VERIFY** — `src/lib/aria/ai-usage-month.test.ts` (8): unknown/sub-cent kept and counted, 30-day chart
+carries both, caveat text, and three source rails (no `cost > 0` filter, no `'A$' +` label, no `×1.55` /
+`|| 0` cost sum). **Live data check (Sip, Dec 2026):** 419 calls; the old page counted **58** of them and
+showed "A$0.62"; it now shows **US$0.62 · + 1 call with unknown cost · 326 calls under 1¢ each**.
+Not exercised in a browser (no session in this environment).
+
+**MUTATIONS** — each file reverted to `main`: dashboard route **1/8 red**, page **1/8 red**,
+`/api/aria/usage` **1/8 red**; `costKind` unknown-branch disabled **3/8 red**. (The first unmutated run
+went red on my own comment quoting the old filter — reworded; recorded because it shows the rail bites.)
+
+**SWEEP** — `'A\$' +` / `A\$` formatters over `cost_usd_cents` in `src/`: the page was the only owner-facing
+one. `* 1.55`: 1 hit (fixed). `.gt('cost_usd_cents', 0)`: 1 hit (fixed). Admin pages (`/api/admin/ai-costs`)
+not touched — founder-only, separate domain.
+
+**GATES** — tsc 0 · eslint 0 · vitest **408 files / 3,390 tests**.
