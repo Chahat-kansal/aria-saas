@@ -165,7 +165,8 @@ export default function ReviewsPage() {
               {[
                 { label: 'Total reviews', v: analytics.total },
                 { label: 'Avg rating', v: avgRating ? `${avgRating}★` : '—' },
-                { label: 'Response rate', v: `${analytics.response_rate}%` },
+                // FIX-HONESTY-1 — 0 reviews is no response rate, not 0%.
+                { label: 'Response rate', v: analytics.total > 0 ? `${analytics.response_rate}%` : '—' },
                 { label: 'Unreplied', v: analytics.unreplied },
                 { label: 'Reputation', v: reputation?.score != null ? `${reputation.score} ${reputation.grade ?? ''}` : '—', color: GC[reputation?.grade ?? 'C'] },
               ].map((c, i) => (

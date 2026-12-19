@@ -2,6 +2,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { isPageInsightClaimed, isSelfLink, ARIA_SAYS_CLAIM_EVENT, normalisePath } from '@/lib/aria/aria-says-registry';
+
+// FIX-HONESTY-1 — how long the strip waits for the page's own "Aria says" card to claim the page
+// before it spends a request of its own. Effects run before the card's (the strip is an earlier
+// sibling), so without the wait it always fired first.
+const CLAIM_GRACE_MS = 400;
 
 interface Insight {
   insight: string;
@@ -41,12 +47,16 @@ export function AriaAwarenessBar() {
   const [insight, setInsight] = useState<Insight | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [loading, setLoading] = useState(false);
+  // FIX-HONESTY-1 — true when the page has its own "Aria says" card: the strip then neither fetches
+  // nor renders, so one page view is one insight request and the advice is shown once.
+  const [claimedByCard, setClaimedByCard] = useState(false);
 
   const page = pageSlug(pathname);
   const cacheKey = business?.id ? SESSION_KEY(page, business.id) : null;
 
   const fetchInsight = useCallback(async () => {
     if (!business?.id || dismissed) return;
+    if (isPageInsightClaimed(pathname)) { setClaimedByCard(true); return; }
 
     // Check sessionStorage cache
     if (cacheKey) {
@@ -77,15 +87,29 @@ export function AriaAwarenessBar() {
       }
     } catch { /* silent — awareness bar is non-critical */ }
     setLoading(false);
-  }, [business?.id, page, dismissed, cacheKey]);
+  }, [business?.id, page, dismissed, cacheKey, pathname]);
 
   useEffect(() => {
     setInsight(null);
     setDismissed(false);
-    fetchInsight();
-  }, [fetchInsight]);
+    setClaimedByCard(isPageInsightClaimed(pathname));
+    const t = setTimeout(() => { void fetchInsight(); }, CLAIM_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [fetchInsight, pathname]);
 
-  if (dismissed || (!loading && !insight)) return null;
+  // A card that mounts after the grace window (pages that render it once their data loads) still
+  // takes the page over — the strip hides rather than showing the same advice twice.
+  useEffect(() => {
+    const here = normalisePath(pathname);
+    function onClaim(e: Event) {
+      const p = (e as CustomEvent).detail?.path as string | undefined;
+      if (p === here) setClaimedByCard(true);
+    }
+    window.addEventListener(ARIA_SAYS_CLAIM_EVENT, onClaim);
+    return () => window.removeEventListener(ARIA_SAYS_CLAIM_EVENT, onClaim);
+  }, [pathname]);
+
+  if (claimedByCard || dismissed || (!loading && !insight)) return null;
 
   const priority = insight?.priority ?? 'info';
 
@@ -108,7 +132,7 @@ export function AriaAwarenessBar() {
             <span className="font-medium text-[rgba(255,255,255,0.35)] mr-1">Aria:</span>
             {insight.insight}
           </p>
-          {insight.link && (
+          {insight.link && !isSelfLink(insight.link, pathname) && (
             <a href={insight.link}
               className="text-[11px] text-[#1D9E75] hover:text-[#8ff1c9] transition-colors flex-shrink-0 ml-2">
               →

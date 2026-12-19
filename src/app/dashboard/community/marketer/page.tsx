@@ -223,7 +223,8 @@ export default function MarketerPage() {
             A week of posts, drafted for you
           </h1>
           <p style={{ fontSize: 13, color: C.dim, margin: '4px 0 0' }}>
-            Grounded in your real stock + best engagement times. Approve in bulk, edit anything, push to any combination of channels.
+            {/* FIX-HONESTY-1 — claimed "Grounded in your real stock" with 0 products. */}
+            Built from the products you have in Aria and your best engagement times — add products for posts about what you actually sell. Approve in bulk, edit anything, push to any combination of channels.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

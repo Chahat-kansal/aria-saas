@@ -103,7 +103,8 @@ export default function InventoryPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
         {[
           { label: 'SKUs tracked', value: products.length, color: C.text },
-          { label: 'Inventory value', value: stockAtCost != null ? 'A$' + stockAtCost.toLocaleString('en-AU', { maximumFractionDigits: 0 }) : '…', color: C.green },
+          // FIX-HONESTY-1 — no products → no stock to value: —, not A$0.
+          { label: 'Inventory value', value: stockAtCost == null ? '…' : products.length === 0 ? '—' : 'A$' + stockAtCost.toLocaleString('en-AU', { maximumFractionDigits: 0 }), color: products.length === 0 ? C.dim : C.green },
           { label: 'Low stock', value: lowStock, color: lowStock > 0 ? C.amber : C.dim },
           { label: 'Dead stock', value: insight ? insight.metrics.dead_count : '—', color: insight && insight.metrics.dead_count > 0 ? C.red : C.dim },
         ].map(m => (

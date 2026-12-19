@@ -52,6 +52,8 @@ export default function ProfitLeaksPage() {
   const { business } = useBusinessContext();
   const router = useRouter();
   const [leaks, setLeaks] = useState<Leak[]>([]);
+  // FIX-HONESTY-1 — completed sales in the last 30 days (null = unknown / not loaded).
+  const [salesCount30, setSalesCount30] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [aiSummary, setAiSummary] = useState('');
   const [lastRunAt, setLastRunAt] = useState<string | null>(null);
@@ -72,6 +74,7 @@ export default function ProfitLeaksPage() {
         if (cancelled) return;
         setLeaks(d.leaks ?? []);
         setHistory(d.history ?? []);
+        setSalesCount30(typeof d.completed_sales_30d === 'number' ? d.completed_sales_30d : null);
         if (d.last_run_at) setLastRunAt(d.last_run_at);
         setLoading(false);
         const stale = !d.last_run_at || Date.now() - new Date(d.last_run_at).getTime() > 24 * 3600000;
@@ -227,7 +230,7 @@ export default function ProfitLeaksPage() {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Profit Leaks</h1>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Aria identified these areas where your business is losing money.</p>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{activeLeaks.length > 0 ? 'Aria identified these areas where your business is losing money.' : 'Aria looks for places your business is losing money.'}</p>
           {lastRunAt && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>Last updated: {fmtAgo(lastRunAt)}</p>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -313,9 +316,20 @@ export default function ProfitLeaksPage() {
       {/* Leak cards */}
       {activeLeaks.length === 0 ? (
         <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: '48px 24px', textAlign: 'center', marginTop: 8 }}>
-          <div style={{ fontSize: 32, marginBottom: 12 }}>🎉</div>
-          <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No significant profit leaks detected</p>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Keep recording sales for more accurate analysis.</p>
+          {/* FIX-HONESTY-1 — was "🎉 No significant profit leaks detected" on a business with no sales.
+              Nothing analysed is not a clean bill of health. */}
+          {salesCount30 === 0 ? (
+            <>
+              <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Not enough data yet</p>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Aria finds profit leaks in your sales, costs and stock, and there are no completed sales in the last 30 days to look at.</p>
+              <a href="/pos/terminal" style={{ display: 'inline-block', marginTop: 10, fontSize: 13, fontWeight: 600, color: '#7FB897', textDecoration: 'none' }}>Ring up a sale →</a>
+            </>
+          ) : (
+            <>
+              <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No profit leaks found in your current data</p>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Aria checks again as more sales, costs and stock records come in.</p>
+            </>
+          )}
         </div>
       ) : (
         byCategory.map(({ key, cfg, items }) => (

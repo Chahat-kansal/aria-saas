@@ -133,7 +133,10 @@ export default function AuditLogPage() {
           <div>
             <h1 className="text-xl font-semibold text-white mb-1">Audit Log</h1>
             <p className="text-sm text-[rgba(255,255,255,0.4)]">
-              All data access and changes for compliance reporting. Required by MARA Code of Conduct.
+              {/* FIX-HONESTY-1 — said "Required by MARA Code of Conduct": that is the code for registered
+                  migration agents, nothing to do with a café or shop, and "all data access" overstated
+                  what is recorded. */}
+              A record of changes and account activity in Aria. Export it for your accountant or for compliance reporting.
             </p>
           </div>
           <button

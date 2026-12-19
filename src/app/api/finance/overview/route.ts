@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
 
 // WIRE-4 — owner finance overview (read-only). P&L is COMPUTED on demand (not stored); cash
 // forecast / reconciliations / expense anomalies are read from the tables the recon agent fills.
@@ -28,10 +29,17 @@ async function _GET(req: Request) {
   const db = supabaseAdmin
 
   const { searchParams } = new URL(req.url)
-  const now = new Date()
-  const from = searchParams.get('from') ?? new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const to = searchParams.get('to') ?? now.toISOString().slice(0, 10)
-  const fromIso = from + 'T00:00:00.000Z', toIso = to + 'T23:59:59.999Z'
+  // FIX-HONESTY-1 — the range was UTC: default dates from the server clock and day boundaries at UTC
+  // midnight, so a Melbourne sale at 9am landed on the previous day and the default "today" was
+  // yesterday until ~11am. Dates are now the venue's calendar days, bounded at local midnight.
+  const { data: tzRow, error: tzErr } = await db.from('businesses').select('timezone').eq('id', bid).maybeSingle()
+  // A failed read falls back to the date-au default zone (Melbourne) — logged, never silent.
+  if (tzErr) console.error('[finance/overview] timezone read failed; using default zone', tzErr.message)
+  const tz = (tzRow as { timezone?: string | null } | null)?.timezone ?? null
+  const today = todayAEST(tz)
+  const from = searchParams.get('from') ?? today.slice(0, 8) + '01'
+  const to = searchParams.get('to') ?? today
+  const fromIso = toAESTStart(from, tz), toIso = toAESTEnd(to, tz)
 
   const [salesQ, tsQ, expQ, extQ, forecastQ, reconQ, anomQ] = await Promise.all([
     db.from('pos_sales').select('total_amount').eq('business_id', bid).eq('status', 'completed').gte('created_at', fromIso).lte('created_at', toIso),
@@ -57,6 +65,9 @@ async function _GET(req: Request) {
     revenue: r2(revenue), cogs: r2(cogs), gross_profit: r2(grossProfit),
     gross_margin_pct: revenue > 0 ? Math.round((grossProfit / revenue) * 1000) / 10 : null,
     labour: r2(labour), operating_expenses: r2(opex), external_ai_costs: r2(externalCosts),
+    // FIX-HONESTY-1 (additive) — false when no external-cost row exists in the range, so the page can
+    // say "not tracked" instead of presenting $0.00 as a measured cost.
+    external_costs_tracked: (extQ.data ?? []).length > 0,
     net_profit: r2(netProfit),
     net_margin_pct: revenue > 0 ? Math.round((netProfit / revenue) * 1000) / 10 : null,
     labour_pct: revenue > 0 ? Math.round((labour / revenue) * 1000) / 10 : null,

@@ -192,6 +192,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const [switching, setSwitching] = useState<string | null>(null);
   const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>({});
   const [health, setHealth] = useState<{ score: number; grade: string } | null>(null);
+  // FIX-HONESTY-1 — the quick-health route now says when there is nothing to grade; the sidebar
+  // says "needs data" rather than showing a grade it cannot back (it showed "A" on an empty business).
+  const [healthNeedsData, setHealthNeedsData] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [disabledFeatures, setDisabledFeatures] = useState<Set<string>>(new Set());
   const switcherRef = useRef<HTMLDivElement>(null);
@@ -221,6 +224,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
       if (inbox && typeof inbox.unread_count === 'number') merged.inbox = inbox.unread_count;
       setBadgeCounts(merged);
       if (h?.grade) setHealth({ score: h.score as number, grade: h.grade as string });
+      setHealthNeedsData(Boolean(h?.insufficient_data));
     });
   }, [business?.id]);
 
@@ -464,6 +468,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           <div className="text-[11px] font-medium text-[#1D9E75] capitalize">{business.plan} plan</div>
           <div className="text-[10px] text-[rgba(255,255,255,0.4)] mt-0.5">All features unlocked</div>
         </div>
+        {!health && healthNeedsData && (
+          <div className="px-1 flex items-center justify-between">
+            <span className="text-[10px] text-[rgba(255,255,255,0.3)]">Business health</span>
+            <span className="text-[10px] text-[rgba(255,255,255,0.4)]" title="Not enough data yet — add products or make a sale">needs data</span>
+          </div>
+        )}
         {health && (
           <div className="px-1">
             <div className="flex items-center justify-between mb-1">

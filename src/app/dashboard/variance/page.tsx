@@ -195,9 +195,16 @@ export default function VariancePage() {
           className="rounded-xl p-12 text-center"
           style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}
         >
-          <div className="text-3xl mb-3">🎉</div>
-          <p className="text-white font-semibold mb-1">No significant variance detected</p>
-          <p className="text-sm" style={{ color: '#6b7280' }}>Your stock levels are accurate.</p>
+          {/* FIX-HONESTY-1 — was "🎉 No significant variance detected — Your stock levels are accurate."
+              An empty list is not proof of accuracy: with no products, no counts and no sales there is
+              nothing to compare, and (see RUN-FIX-HONESTY-1) the current variance calculation cannot
+              find a gap without a stock count to compare against. Say what is actually known. */}
+          <p className="text-white font-semibold mb-1">No variance to show yet</p>
+          <p className="text-sm" style={{ color: '#6b7280' }}>
+            Variance compares what you counted on the shelf with what sales and deliveries say should be there.
+            Aria needs a stock count to compare against before it can tell you whether your stock is accurate.
+          </p>
+          <a href="/dashboard/stocktake" className="inline-block mt-3 text-sm font-semibold" style={{ color: '#7FB897' }}>Do a stock count →</a>
         </div>
       )}
 

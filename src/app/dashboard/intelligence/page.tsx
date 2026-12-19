@@ -329,9 +329,10 @@ export default function IntelligencePage() {
           {loading ? <p style={{ color: C.dim, textAlign: 'center', padding: 40 }}>Loading…</p>
             : filtered.length === 0 && hypotheses.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 60, color: C.dim }}>
-                <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(127,184,151,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', color: C.green, fontWeight: 700, fontSize: 20 }}>✓</div>
-                <p style={{ fontSize: 16, fontWeight: 700, color: C.text }}>All clear</p>
-                <p style={{ fontSize: 13, marginTop: 4 }}>No active signals right now.</p>
+                {/* FIX-HONESTY-1 — was "✓ All clear" on a business with no data. No signal is not a
+                    clean result when there is nothing for a signal to come from. */}
+                <p style={{ fontSize: 16, fontWeight: 700, color: C.text }}>No signals right now</p>
+                <p style={{ fontSize: 13, marginTop: 4 }}>Aria raises signals from your sales, stock and customers. If you have not added those yet, there is nothing to raise a signal from.</p>
               </div>
             ) : (
               <>
@@ -422,7 +423,8 @@ export default function IntelligencePage() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 14 }}>
                 <div>
                   <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Resolution rate</p>
-                  <p style={{ fontSize: 22, fontWeight: 700, color: C.green }}>{stats.resolution_rate}%</p>
+                  {/* FIX-HONESTY-1 — 0 of 0 is not a 0% resolution rate; it is no rate. */}
+                  <p style={{ fontSize: 22, fontWeight: 700, color: stats.total > 0 ? C.green : C.dim }}>{stats.total > 0 ? stats.resolution_rate + '%' : '—'}</p>
                   <p style={{ fontSize: 10, color: C.muted }}>{stats.resolved} of {stats.total} this month</p>
                 </div>
                 <div>

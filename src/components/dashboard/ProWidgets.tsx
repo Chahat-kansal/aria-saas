@@ -280,7 +280,7 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
 
   if (!loading && actions.length === 0) return (
     <div style={{ ...CARD, border: '1px solid rgba(29,158,117,0.15)' }}>
-      <p style={{ fontSize: 12, color: G }}>✓ All clear — Aria has no urgent actions for you today</p>
+      <p style={{ fontSize: 12, color: G }}>Aria has no urgent actions for you today</p>
     </div>
   )
 

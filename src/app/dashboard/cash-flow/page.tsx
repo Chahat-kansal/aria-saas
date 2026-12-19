@@ -3,7 +3,9 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import BankTab from './BankTab'
-import { toAESTWallClock } from '@/lib/date-au'
+import { cashVerdict } from './verdict'
+import { toAESTWallClock, todayAEST, addDaysYmd } from '@/lib/date-au'
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 
 interface BankAccount { id: string; account_name: string | null; institution_name: string | null; balance: number | null; last_synced_at: string | null }
 interface BankStatus { connected: boolean; accounts: BankAccount[]; total_balance: number }
@@ -54,6 +56,9 @@ export default function CashFlowPage() {
   const [pendingPOs, setPendingPOs] = useState<Array<{id: string; supplier_name?: string; total_amount?: number; due_date?: string; status: string}>>([])
   const [lastYearData, setLastYearData] = useState<Array<{date: string; lastYearRevenue: number}>>([])
   const [seasonalInsight, setSeasonalInsight] = useState<string>('')
+  // FIX-HONESTY-1 — how many completed sales the forecast is built on. 0 means there is nothing to
+  // forecast from: the page used to call a $0 business "healthy". null = not loaded yet.
+  const [salesCount, setSalesCount] = useState<number | null>(null)
 
   // Load persisted expenses on mount
   useEffect(() => {
@@ -92,6 +97,7 @@ export default function CashFlowPage() {
       const salesRes = await fetch('/api/pos/sales?business_id=' + business.id + '&limit=500')
       const salesData = await salesRes.json() as { sales?: Array<{ created_at: string; total_amount: number; status: string }> }
       const sales = (salesData.sales ?? []).filter(s => s.status !== 'voided')
+      setSalesCount(sales.length)
 
       // INTEL-COMPUTE-4 — /api/pos/sales now defaults to status='completed' server-side (fixed in
       // INTEL-COMPUTE-2), so the client-side `!== 'voided'` filter above is redundant but harmless.
@@ -112,13 +118,16 @@ export default function CashFlowPage() {
         return entries.reduce((s, [, v]) => s + v, 0) / entries.length
       })
       const mult = SCENARIO_MULT[scenario]
-      const today = new Date()
+      // FIX-HONESTY-1 — days were built from `new Date()` + toISOString() (UTC) and getDay() (device
+      // clock), so before ~11am in Melbourne "today" was yesterday and every forecast day was keyed one
+      // day behind the AEST-keyed revenueByDate above. Both now come from the venue calendar.
+      const todayYmd = todayAEST()
       const forecastDays: DayForecast[] = []
       let cumulative = 0
       for (let i = -7; i < horizon; i++) {
-        const d = new Date(today); d.setDate(today.getDate() + i)
-        const dateStr = d.toISOString().split('T')[0]
-        const dow = d.getDay()
+        const dateStr = addDaysYmd(todayYmd, i)
+        const d = new Date(dateStr + 'T00:00:00.000Z')
+        const dow = d.getUTCDay()
         const isPast = i < 0
         const actual = revenueByDate[dateStr] ?? null
         const avgRevenue = Object.values(revenueByDate).reduce((a, b) => a + b, 0) / Math.max(Object.keys(revenueByDate).length, 1)
@@ -131,7 +140,7 @@ export default function CashFlowPage() {
         const estExpenses = estCogs + dailyFixed
         const net = (actual ?? forecast) - estExpenses
         cumulative += net
-        forecastDays.push({ date: dateStr, day: d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }), revenue_actual: isPast ? (actual ?? 0) : null, revenue_forecast: Math.round(forecast), expenses_forecast: Math.round(estExpenses), expenses_actual: null, net: Math.round(net), cumulative: Math.round(cumulative), is_past: isPast })
+        forecastDays.push({ date: dateStr, day: d.toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }), revenue_actual: isPast ? (actual ?? 0) : null, revenue_forecast: Math.round(forecast), expenses_forecast: Math.round(estExpenses), expenses_actual: null, net: Math.round(net), cumulative: Math.round(cumulative), is_past: isPast })
       }
       setDays(forecastDays)
 
@@ -148,12 +157,15 @@ export default function CashFlowPage() {
       setDailyBurn(burn)
       setRunwayDays(runway)
       setLowestPoint(lowest)
-      if (business?.id) {
+      // FIX-HONESTY-1 — no commentary is asked for when there are no sales: there is nothing true to
+      // say about a forecast of zeros, and the model filled the gap with generic advice.
+      if (business?.id && sales.length > 0) {
         fetch('/api/aria/cash-commentary', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, burn_rate: burn, runway_days: runway, lowest_point: lowest }),
-        }).then(r => r.json()).then(d => { if (d.commentary) setCashCommentary(d.commentary) }).catch(() => null)
-
+        }).then(r => r.json()).then(d => { if (d.commentary) setCashCommentary(stripMarkdownToPlainText(String(d.commentary).replace(/^#{1,6}\s+.*$/m, ''))) }).catch(() => null)
+      }
+      if (business?.id) {
         // Load pending POs
         fetch('/api/pos/purchase-orders?business_id=' + business.id + '&status=pending')
           .then(r => r.json())
@@ -182,8 +194,10 @@ export default function CashFlowPage() {
         setLastYearData(Object.entries(lyByDay).map(([date, rev]) => ({ date, lastYearRevenue: Math.round(rev) })))
       } catch (e) { console.warn('[non-fatal]', e) }
 
-      const month = new Date().getMonth()
-      setSeasonalInsight(
+      // FIX-HONESTY-1 — month from the venue calendar, and no generic seasonal line on a business with
+      // no sales history (it read as a fact about THIS business).
+      const month = Number(todayYmd.slice(5, 7)) - 1
+      setSeasonalInsight(sales.length === 0 ? '' :
         month === 11 ? 'December typically spikes revenue but expenses also rise — plan your cash buffer accordingly.'
         : month === 0 || month === 1 ? 'January–February often runs below annual average — a quieter period to conserve cash.'
         : month >= 5 && month <= 7 ? 'Mid-year (June–August) can be slower for retail — watch your burn rate carefully.'
@@ -412,28 +426,30 @@ export default function CashFlowPage() {
       )}
 
       {dailyBurn !== null && (
-        <div style={{ marginBottom: 20, padding: '16px 18px', borderRadius: 12, border: '1px solid ' + (runwayDays !== null && runwayDays < 30 ? 'rgba(239,68,68,0.3)' : runwayDays !== null && runwayDays < 90 ? 'rgba(245,158,11,0.3)' : 'rgba(127,184,151,0.3)'), background: runwayDays !== null && runwayDays < 30 ? 'rgba(239,68,68,0.06)' : runwayDays !== null && runwayDays < 90 ? 'rgba(245,158,11,0.06)' : 'rgba(127,184,151,0.06)' }}>
+        <div style={{ marginBottom: 20, padding: '16px 18px', borderRadius: 12, border: '1px solid ' + (salesCount === 0 ? 'rgba(255,255,255,0.12)' : runwayDays !== null && runwayDays < 30 ? 'rgba(239,68,68,0.3)' : runwayDays !== null && runwayDays < 90 ? 'rgba(245,158,11,0.3)' : 'rgba(127,184,151,0.3)'), background: salesCount === 0 ? 'rgba(255,255,255,0.03)' : runwayDays !== null && runwayDays < 30 ? 'rgba(239,68,68,0.06)' : runwayDays !== null && runwayDays < 90 ? 'rgba(245,158,11,0.06)' : 'rgba(127,184,151,0.06)' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>✦ Aria&apos;s read</div>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.6, margin: '0 0 10px' }}>
-            {runwayDays !== null && runwayDays < 30
-              ? '⚠ At current burn rate, you may need to top up in ' + runwayDays + ' days.'
-              : runwayDays !== null && runwayDays < 90
-              ? 'Cash position tightens in ' + runwayDays + ' days — plan ahead.'
-              : 'Cash position is healthy across the next 30 days.'}
+            {(() => {
+              const v = cashVerdict({ salesCount, runwayDays, usingManualExpenses, horizon })
+              if (v.kind === 'no_data') return <>Not enough data yet. Aria forecasts cash from your completed sales, and there are none yet — so there is no verdict to give. <a href="/pos/terminal" style={{ color: '#7FB897' }}>Ring up your first sale</a> or <a href="/dashboard/integrations" style={{ color: '#7FB897' }}>connect your sales system</a>, and add your real costs under ⚙ Expenses.</>
+              if (v.kind === 'loading') return 'Working out your cash position…'
+              return v.text
+            })()}
           </p>
           {cashCommentary && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', lineHeight: 1.55, margin: 0 }}>{cashCommentary}</p>}
-          <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+          {salesCount !== 0 && <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
             <span>Daily net: <strong style={{ color: dailyBurn < 0 ? '#ef4444' : '#7FB897' }}>${dailyBurn.toFixed(2)}/day</strong></span>
             {lowestPoint !== null && <span>Lowest point: <strong style={{ color: lowestPoint < 0 ? '#ef4444' : 'rgba(255,255,255,0.7)' }}>${lowestPoint.toFixed(0)}</strong></span>}
-          </div>
+          </div>}
         </div>
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Last 7 days actual', value: fmt(totalActualRevenue), color: C.green },
-          { label: 'Next ' + horizon + 'd forecast', value: fmt(totalForecastRevenue), color: C.violet },
-          { label: 'Projected net position', value: (netPosition >= 0 ? '+' : '') + fmt(netPosition), color: netPosition >= 0 ? C.green : C.red },
+          // FIX-HONESTY-1 — with no sales there is no forecast: "—", not a projected A$0.
+          { label: 'Next ' + horizon + 'd forecast', value: salesCount === 0 ? '—' : fmt(totalForecastRevenue), color: C.violet },
+          { label: 'Projected net position', value: salesCount === 0 ? '—' : (netPosition >= 0 ? '+' : '') + fmt(netPosition), color: salesCount === 0 ? C.muted : netPosition >= 0 ? C.green : C.red },
         ].map(s => (
           <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>
             <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{s.label}</div>

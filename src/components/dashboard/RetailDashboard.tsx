@@ -135,9 +135,11 @@ function RevenueChart({ businessId }: { businessId: string }) {
   )
 }
 
-export function RetailDashboard({ business }: { business: Business }) {
+// FIX-HONESTY-1 — `greeting` is computed on the SERVER in the venue's timezone and passed in; the
+// browser-clock GREETING() stays only as the fallback for a caller that does not pass it.
+export function RetailDashboard({ business, greeting }: { business: Business; greeting?: 'morning' | 'afternoon' | 'evening' }) {
   const router = useRouter();
-  const firstName = business.owner_name?.split(' ')[0] ?? 'there';
+  const firstName = business.owner_name?.trim().split(' ')[0] ?? '';
 
   // Live pulse data
   const [todaySales,      setTodaySales]      = useState<DailySale[] | null>(null);
@@ -267,7 +269,7 @@ export function RetailDashboard({ business }: { business: Business }) {
         <div className="flex flex-col md:flex-row md:items-center gap-4 px-5 pt-5 pb-4 border-b border-[rgba(255,255,255,0.06)]">
           <div className="flex-1">
             <p className="text-xs font-semibold uppercase tracking-[.15em] text-[#1D9E75] mb-1">
-              {GREETING()}, {firstName}
+              {greeting ? 'Good ' + greeting : GREETING()}{firstName ? ', ' + firstName : ''}
             </p>
             <h1 className="text-2xl font-semibold text-white">{TODAY_STR()}</h1>
             {briefingRecs.length > 0 && (
@@ -287,8 +289,9 @@ export function RetailDashboard({ business }: { business: Business }) {
         <div className="px-4 py-4">
           {briefingRecs.length === 0 ? (
             <div className="flex items-center gap-3 py-3 px-2 text-[rgba(255,255,255,0.4)] text-sm">
-              <span>🎉</span>
-              <span>Your business looks healthy today — no urgent actions. Check back tomorrow morning.</span>
+              {/* FIX-HONESTY-1 — was "🎉 Your business looks healthy today": no recommendations is not a
+                  health verdict (it showed on a business with no data at all). */}
+              <span>No recommendations from Aria today. Check back tomorrow morning.</span>
             </div>
           ) : (
             <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1">
@@ -394,7 +397,7 @@ export function RetailDashboard({ business }: { business: Business }) {
                 </>
               ) : (
                 <div>
-                  <p className="text-[#1D9E75] font-semibold text-sm mb-1">All clear today ✓</p>
+                  <p className="text-[#1D9E75] font-semibold text-sm mb-1">Nothing urgent</p>
                   <p className="text-xs text-[rgba(255,255,255,0.4)]">No urgent items from Aria right now.</p>
                 </div>
               )}

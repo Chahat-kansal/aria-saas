@@ -215,7 +215,7 @@ export default function SettingsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
             <div>
               <label style={lStyle}>ABN</label>
-              <input {...F('business_abn')} placeholder="12 345 678 901" style={iStyle} />
+              <input {...F('business_abn')} placeholder="e.g. 12 345 678 901" style={iStyle} />
             </div>
             <div>
               <label style={lStyle}>Phone</label>

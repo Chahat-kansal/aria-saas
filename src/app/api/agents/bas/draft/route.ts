@@ -5,7 +5,7 @@ export const maxDuration = 120
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { BasAgent } from '@/lib/agents/bas-agent'
+import { BasAgent, getCurrentQuarter } from '@/lib/agents/bas-agent'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -22,7 +22,7 @@ async function _GET() {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { data: biz } = await supabaseAdmin
-    .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
+    .from('businesses').select('id, timezone').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   const { data: drafts, error } = await supabaseAdmin
@@ -32,7 +32,15 @@ async function _GET() {
     .order('period_end', { ascending: false })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ drafts: drafts ?? [] })
+  // FIX-HONESTY-1 — the page used to label `drafts[0]` (the latest STORED draft) as "Current Quarter",
+  // so an April–June draft was shown as current in December. The server now says which quarter is
+  // current, by the venue's local calendar, and the page matches a draft to it (additive field).
+  const q = getCurrentQuarter(new Date(), (biz as { timezone?: string | null }).timezone ?? null)
+  const ymd = (d: Date) => d.toISOString().slice(0, 10)
+  return NextResponse.json({
+    drafts: drafts ?? [],
+    current_quarter: { quarter: q.quarter, period_start: ymd(q.period_start), period_end: ymd(q.period_end), due_date: ymd(q.due_date) },
+  })
 }
 
 async function _POST(req: Request) {
@@ -41,7 +49,7 @@ async function _POST(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { data: biz } = await supabaseAdmin
-    .from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
+    .from('businesses').select('id, timezone').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   const parsed = await validateOptionalBody(req, BasDraftBody)
@@ -55,8 +63,7 @@ async function _POST(req: Request) {
     periodStart = new Date(body.period_start)
     periodEnd = new Date(body.period_end)
   } else {
-    const { getCurrentQuarter } = await import('@/lib/agents/bas-agent')
-    const q = getCurrentQuarter()
+    const q = getCurrentQuarter(new Date(), (biz as { timezone?: string | null }).timezone ?? null)
     periodStart = q.period_start
     periodEnd = q.period_end
   }
