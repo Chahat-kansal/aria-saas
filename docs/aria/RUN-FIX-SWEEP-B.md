@@ -195,3 +195,31 @@ Same style and helpers as FIX-HONESTY-1 (`markdownToPlainLines`, `describeUtcCro
 - **For the founder:** turning passkeys on is a Supabase dashboard setting (Auth → passkeys, relying party ID `ariaos.site` —
   see the header of `passkey-client.ts`; the RP ID is permanent once set). Not done here (settings change).
 - **Gates:** scoped tsc 0 · vitest 443 / 3,840 green · eslint 0 · canon rail pass.
+
+## P7 — (coordinator, mid-run) dashboard date heading from the venue clock; council briefing card always ends
+
+Pages touched: `/dashboard` (server page + `RetailDashboard` + `AriaBriefingCard`).
+
+- **Date heading:** the greeting was venue time (FIX-HONESTY-1) but the `<h1>` under it was `new Date().toLocaleDateString()`
+  in the browser. New `venueHeading(tz, at)` in `lib/greeting.ts` returns **both** the greeting and the date label from ONE
+  server instant in the venue zone (same zone resolution as every date helper; greeting rule unchanged, test pins it equal to
+  `currentGreeting`). `dashboard/page.tsx` computes it once and passes `greeting` + `dateLabel`; `RetailDashboard` renders
+  `dateLabel` (browser date kept only as a fallback for a caller that does not pass it). Also removes a server/browser text
+  mismatch on that node (hydration).
+- **"Council is deliberating..." for ever:** the briefing read had no timeout and `catch { /* silent */ }`, and the skeleton
+  waited on it; for a business with no sales the card also auto-started a (paid) forced generation with nothing to brief.
+  New pure `briefing-card-state.ts` decides the final state: `loading` (skeleton, now bounded — 30 s read / 90 s forced
+  generation / 20 s data-quality via `loadJson`) → `briefing` | **`no_data`** | **`error`** | `empty`. `no_data` = data-quality's
+  `pos_score === 0` (no sales in 30 days): "Not enough data yet for a council briefing — there are no sales from the last
+  30 days to look at…", **no auto-generation** (the Generate button stays — the owner can still ask). `error`: the read's
+  message + "Nothing was decided — the briefing could not be read." + **Try again**. Auto-generation only from `empty`, once.
+- **Tests:** `src/lib/venue-heading.test.ts` (6 — incl. 01:30 AEDT Sunday while UTC is Saturday; Perth differs at the same
+  instant; invalid zone → Melbourne) · `src/components/dashboard/briefing-card-state.test.ts` (8). **Mutation:** restored
+  `AriaBriefingCard.tsx` + `RetailDashboard.tsx` from HEAD → **3 red**; disabled the `no_data` branch → **1 red**.
+- **Found, not fixed (money / revenue windows):** on the same dashboard, `RetailDashboard`'s 7-day revenue chart buckets sales
+  by **UTC** date (`created_at.split('T')[0]`, `toISOString()`) with `status !== 'voided'`, and the pulse uses a UTC `today`.
+  A morning sale in Melbourne lands on the previous day. Revenue figures → PARK; listed for a revenue-window pass.
+  `AriaBriefingCard`'s small "Council · mood · Sat 19 Dec" line still uses the browser date (no venue zone in that client
+  card) — listed.
+- **Not checked in a browser** (no session). The no-sales state is proven by the state function + source rail, not rendered.
+- **Gates:** scoped tsc 0 · vitest 445 / 3,854 green · eslint 0 · canon rail pass.
