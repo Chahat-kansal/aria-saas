@@ -203,3 +203,33 @@ the sprint instruction.
 - **gates**: scoped tsc 0 · eslint 0 · vitest (staff + security) 232 green.
 - **not done**: the ABA header's other fields (APCA user id, BSB formatted `999-999`, field widths)
   were not audited against the CEMTEX spec — the refusal means no file is produced today anyway.
+
+---
+
+## PHASE 5 — labour_demand_forecast: the writer fits the integer column
+
+- **files**: `src/lib/agents/labour-optimisation-agent.ts` (`requiredHeadcount`, upsert error
+  checked), `src/lib/agents/labour-forecast-headcount.test.ts` (new)
+- **premise, live**: `labour_demand_forecast` 0 rows; `required_staff_count` is `integer`; the agent
+  wrote `max(minimumStaff, roundToHalf(x))` (1.5, 2.5 …). Proven against production without writing:
+  `json_populate_recordset(null::labour_demand_forecast, '[{"required_staff_count":1.5}]')` →
+  **22P02 invalid input syntax for type integer: "1.5"** (PostgREST takes the same JSON path; a bare
+  SQL literal 1.5 would silently round, which is why a plain `explain insert` does not show it).
+  The batch upsert's error was discarded, so any 100-row batch with a half failed whole.
+- **fix**: the column is a headcount → `requiredHeadcount()` rounds UP to whole people (1.5 demand
+  = 2 people on the floor; float noise is not another person). `optimal_labour_cost` (numeric) is
+  still computed from the fractional staff-hours, unchanged. Upsert errors now go into the agent's
+  `errors` (logged via `logRun`).
+- **decision (standing table)**: alternatives were (a) round to nearest, (b) store the fraction in
+  another existing column. No numeric "required staff" column exists (`actual_staff_count` is numeric
+  but means actuals), so (b) would mislabel data. Ceil chosen: under-rostering is the costlier error,
+  and the agent's own over/under comparison already allows ±0.4.
+- **sweep**: other integer columns this agent writes: `labour_optimisation_actions.target_hour_*`
+  (whole hours — fine), `agent_settings.auto_approve_below_cents` (not written fractional). 0 other
+  fixes. Its other `.insert`s still discard errors — listed, not changed (outside the commission).
+- **mutation**: `requiredHeadcount` returns its input → test red. Restored, green.
+- **gates**: scoped tsc 0 · eslint 0 · vitest agents+staff green.
+- **not verified**: that the agent actually runs nightly for any business (no row was ever written,
+  so its cron path is unproven end to end). No production write was made to test it.
+- **discovered (not money, not changed)**: the early-finish SMS text says `block.start_hour + 'pm'`
+  with 24-hour values ("17pm"); in auto mode it is sent to staff. Message wording → PARK for review.
