@@ -173,3 +173,25 @@ Same style and helpers as FIX-HONESTY-1 (`markdownToPlainLines`, `describeUtcCro
   reads `stock_quantity` / `low_stock_threshold` on `/api/pos/products` rows — not verified against the live schema this run.
 - **Not done:** `/api/aria/supplier-reorder` discards its Supabase errors (API route — other agent's domain).
 - **Gates:** scoped tsc 0 · vitest 442 / 3,834 green · eslint 0 errors · canon rail pass.
+- *(P5 correction, recorded rather than hidden)*: P5's test file was written after that phase's scoped tsc ran and carried two
+  TS errors (`?? ''` on a literal). Caught by P6's scoped tsc; fixed and folded into the P5 commit with `--amend` (nothing
+  pushed, so no history rewritten for anyone). The scoped gate covers every file changed vs `main`, so P6's run re-checked P1–P5.
+
+## P6 — Passkeys "coming soon" stub on /profile → honest "available once switched on"
+
+- **What exists (checked, AUTH-HARDEN-1):** `lib/auth/passkey-client.ts` (register / sign in / list / step-up),
+  `passkey-admin.ts`, `/api/account/security/passkeys`, `PasskeyPanel`. Only the Supabase project setting is off. The audit's
+  text "Passkeys are not switched on for Aria yet." is exactly `describePasskeyError({ code: 'passkey_disabled' })`, so the
+  live failure is that code (inferred from the copy; the Supabase setting itself was not read this run).
+- **Was:** "OFF" + that sentence + a **disabled "Add passkey" button** — a button that could never work.
+- **Now:** `listMyPasskeys`/`registerPasskey` return the error `code` too (additive field on the failure result; new
+  `passkeyErrorCode()`). On `passkey_disabled` the panel shows **"NOT AVAILABLE YET"**, says passkey sign-in is built and
+  will appear once it is switched on for Aria, and points to the authenticator app below meanwhile — **no button**. Any other
+  failure keeps its message and offers a real **Try again** (re-reads). "Add passkey" renders only when it can work (loaded,
+  browser supports it, no failure). Once the setting is on, the normal panel appears with no code change.
+- **Test:** `src/components/security/passkey-panel-state.test.ts` (6): `listMyPasskeys` carries `passkey_disabled` (mocked
+  Supabase), list → data, code guard; panel switches on the code, never renders a disabled Add, shows the switched-off copy.
+  **Mutation:** restored `PasskeyPanel.tsx` from HEAD → **3 red**; removed `code:` from `listMyPasskeys` → **1 red**.
+- **For the founder:** turning passkeys on is a Supabase dashboard setting (Auth → passkeys, relying party ID `ariaos.site` —
+  see the header of `passkey-client.ts`; the RP ID is permanent once set). Not done here (settings change).
+- **Gates:** scoped tsc 0 · vitest 443 / 3,840 green · eslint 0 · canon rail pass.

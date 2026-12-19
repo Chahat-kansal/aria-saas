@@ -44,12 +44,20 @@ function isCancel(err: unknown): boolean {
   return c === 'ERROR_CEREMONY_ABORTED' || n === 'NotAllowedError' || n === 'AbortError'
 }
 
-export type PasskeyResult<T> = { ok: true; data: T } | { ok: false; cancelled: boolean; message: string }
+// FIX-SWEEP-B — `code` (additive) carries the raw error code so a screen can tell "switched off for Aria"
+// (passkey_disabled — a project setting) from a real failure, without parsing the English message.
+export type PasskeyResult<T> = { ok: true; data: T } | { ok: false; cancelled: boolean; message: string; code?: string }
+
+/** The error code, if any (e.g. 'passkey_disabled'). */
+export function passkeyErrorCode(err: unknown): string | undefined {
+  const c = (err as { code?: unknown } | null)?.code
+  return typeof c === 'string' && c ? c : undefined
+}
 
 /** Register a passkey for the signed-in user (main client — needs the current session). */
 export async function registerPasskey(): Promise<PasskeyResult<{ id: string; friendly_name?: string | null }>> {
   const { data, error } = await supabase.auth.registerPasskey()
-  if (error || !data) return { ok: false, cancelled: isCancel(error), message: describePasskeyError(error) }
+  if (error || !data) return { ok: false, cancelled: isCancel(error), message: describePasskeyError(error), code: passkeyErrorCode(error) }
   return { ok: true, data: { id: data.id, friendly_name: data.friendly_name ?? null } }
 }
 
@@ -62,7 +70,7 @@ export async function signInWithPasskey(): Promise<PasskeyResult<{ userId: strin
 
 export async function listMyPasskeys(): Promise<PasskeyResult<Array<{ id: string; friendly_name?: string | null; created_at?: string; last_used_at?: string | null }>>> {
   const { data, error } = await supabase.auth.passkey.list()
-  if (error) return { ok: false, cancelled: false, message: describePasskeyError(error) }
+  if (error) return { ok: false, cancelled: false, message: describePasskeyError(error), code: passkeyErrorCode(error) }
   return { ok: true, data: (data ?? []) as Array<{ id: string; friendly_name?: string | null; created_at?: string; last_used_at?: string | null }> }
 }
 

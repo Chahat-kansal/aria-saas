@@ -22,6 +22,12 @@ export default function PasskeyPanel() {
   const [supported, setSupported] = useState(true)
   const [items, setItems] = useState<Pk[]>([])
   const [unavailable, setUnavailable] = useState<string | null>(null)
+  // FIX-SWEEP-B — passkeys are built (AUTH-HARDEN-1) but need the Supabase project setting. While it is off,
+  // the panel used to show "OFF" beside a disabled "Add passkey" button — a button that could never work.
+  // Now: an honest "available once switched on" state with no button. Any other failure keeps its message and
+  // offers a real Try again.
+  const [disabledForAria, setDisabledForAria] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pendingRemove, setPendingRemove] = useState<Pk | null>(null)
@@ -29,7 +35,9 @@ export default function PasskeyPanel() {
 
   const load = useCallback(async () => {
     const r = await listMyPasskeys()
-    if (!r.ok) { setUnavailable(r.message); return }
+    setLoaded(true)
+    if (!r.ok) { setDisabledForAria(r.code === 'passkey_disabled'); setUnavailable(r.message); return }
+    setDisabledForAria(false)
     setUnavailable(null)
     setItems(r.data)
   }, [])
@@ -39,7 +47,12 @@ export default function PasskeyPanel() {
   async function add() {
     setBusy(true); setMsg(null)
     const r = await registerPasskey()
-    if (!r.ok) { setBusy(false); if (!r.cancelled) setMsg({ ok: false, text: r.message }); return }
+    if (!r.ok) {
+      setBusy(false)
+      if (r.code === 'passkey_disabled') { setDisabledForAria(true); setUnavailable(r.message); return }
+      if (!r.cancelled) setMsg({ ok: false, text: r.message })
+      return
+    }
     try { await fetch('/api/account/security/passkeys', { method: 'POST' }) } catch { /* the passkey exists either way */ }
     setBusy(false)
     setMsg({ ok: true, text: 'Passkey added. Next time, choose "Sign in with a passkey".' })
@@ -63,18 +76,30 @@ export default function PasskeyPanel() {
     <div className="px-5 py-4 border-b border-[rgba(255,255,255,.06)]">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-[var(--text-primary,#e8ede7)]">Passkeys {items.length > 0
+          <p className="text-sm font-medium text-[var(--text-primary,#e8ede7)]">Passkeys {disabledForAria
+            ? <span className="ml-1 text-[11px] font-semibold text-amber-400">NOT AVAILABLE YET</span>
+            : items.length > 0
             ? <span className="ml-1 text-[11px] font-semibold text-emerald-400">{items.length} ON</span>
             : <span className="ml-1 text-[11px] font-semibold text-[var(--text-tertiary,rgba(255,255,255,.4))]">OFF</span>}</p>
           <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-0.5">
             Sign in with Face ID, fingerprint or your phone — no password to steal. Works only on ariaos.site.
           </p>
         </div>
-        <button onClick={add} disabled={busy || !supported || !!unavailable} className={BTN}>Add passkey</button>
+        {loaded && supported && !unavailable && (
+          <button onClick={add} disabled={busy} className={BTN}>Add passkey</button>
+        )}
+        {loaded && unavailable && !disabledForAria && (
+          <button onClick={() => { void load() }} disabled={busy} className={BTN}>Try again</button>
+        )}
       </div>
 
       {!supported && <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">This browser cannot make passkeys. Try Safari, Chrome or Edge on an up-to-date device.</p>}
-      {unavailable && <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">{unavailable}</p>}
+      {disabledForAria ? (
+        <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">
+          Passkey sign-in is built into Aria and will be available here once it is switched on for Aria. Until then, turn on an
+          authenticator app below, so a stolen password alone cannot get into your account.
+        </p>
+      ) : unavailable && <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">{unavailable}</p>}
 
       {items.length > 0 && (
         <ul className="mt-3 space-y-2">
