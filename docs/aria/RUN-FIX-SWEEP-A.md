@@ -121,3 +121,37 @@ bulk-price mass/target logic is kept.
 **Sweep** — `executeAction(` production callers: 3, all gated before the call, plus the chokepoint. `runAction` importers
 outside tests: 0 (test-enforced).
 **Gates** — tsc 0 · vitest 442 / 3603 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 6 — floating panel and POS Ask show the staged action (never auto-execute)
+
+**Premise verified** — `/api/aria/ask` returns `action: { action: 'fork', planned, propose_only }` for a staged action.
+`AriaFloatingPanel` read only `reply/response/conversation_id`; `/pos/ask/page.tsx` handled `action.action === 'export'`
+only. Both dropped the card: the owner got "Choose how to proceed:" with nothing to choose.
+**Changes**
+- new `src/lib/aria/staged-action.ts` — pure decider for each tap (`stagedTap`, `rejectSettled`, `stagedShownState`), built
+  on `actionDecisionRequest()` (no new approval path). Approve → host sends `confirm` as an ordinary turn (server's
+  pending-action lane + every gate decide); Save as plan → `[ARIA_SAVE_PLAN]`; Reject → `/api/aria/ask/action` cancel only;
+  Edit → prefill. Busy host / no conversation → nothing sent, said so.
+- new `src/components/aria/StagedActionCard.tsx` — thin shell around the **reused** `ActionApprovalCard`; its skin is scoped
+  under `.aria-staged` (the Ask surface's stylesheet is route-scoped with `*`/`body` rules and must not load globally).
+- `AriaFloatingPanel.tsx` — keeps the latest proposal (keyed so a newer one gets fresh buttons), renders the card above the
+  input; Approve disabled-with-note while Aria is speaking.
+- `pos/ask/page.tsx` — `proposal` on aria messages; card under the message; only the newest card keeps buttons;
+  `sendMessage(content, display?)` so the owner's bubble reads "Yes, go ahead." / "Save it as a plan." instead of the raw
+  `confirm` / `[ARIA_SAVE_PLAN]` sentinel.
+**Verify** — `staged-action.test.ts` (11): each tap's outcome; reject never carries a confirmation word; only `cancelled`
+counts as rejected; superseded card loses buttons; card reuses ActionApprovalCard; both surfaces render from
+`proposalFrom(data.action)`. Vitest here collects `*.test.ts` only and does not transform JSX, so there is no DOM test of
+the component; instead it was **rendered to static HTML** (tsx, react-jsx) as evidence: title, description, preview lines,
+"Discount 10%", "12 items affected", "⚑ Nothing has run — waiting for you", Approve/Edit/Reject — no sentinels, no
+`undefined`.
+**Mutation** — busy guard removed from approve → **1 red**; POS page stops reading `proposalFrom(data.action)` → **1 red**.
+**Sweep** — callers of `/api/aria/ask` that render answers: AskAriaTransition (card ✓), classic (own ActionPreviewCard ✓),
+AriaFloatingPanel ✓ now, POS Ask ✓ now. `/api/pos/ask` (proxy, forwards `action`) has no UI caller in `src/` — listed.
+**Not done** — not clicked through in a browser (no session). A conversation reopened from POS history does not
+re-show a still-pending card (history rows carry no `action`). The floating panel does not show user turns, so an approval
+is visible only as the card's "You approved this" + Aria's spoken result.
+**Gates** — tsc 0 · vitest 443 / 3614 green · eslint 0 errors (3 pre-existing `<img>` warnings in pos/ask) · eval 34/34 ·
+canon rail pass.
