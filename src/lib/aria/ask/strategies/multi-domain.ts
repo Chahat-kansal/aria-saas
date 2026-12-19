@@ -19,6 +19,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { runParallelAriaAgents } from '@/lib/aria/parallel-orchestrator'
 import { buildBriefingTasks } from '@/lib/aria/parallel-tasks'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
 export const multiDomainStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId } = input
@@ -31,7 +32,8 @@ export const multiDomainStrategy: StrategyFn = async ({ input, understanding, gr
       if (bizErr) console.error('[aria/ask] multi-domain business lookup failed:', bizErr.message)
       const tasks = buildBriefingTasks(bid, (bizInfo as { industry?: string } | null)?.industry ?? 'retail')
       const parallelResult = await runParallelAriaAgents(bid, tasks, (bizInfo as { subscription_tier?: string } | null)?.subscription_tier ?? 'starter')
-      const responseText = 'Here\'s your full business overview:\n\n' + parallelResult.merged
+      // FIX-SWEEP-A P3 — day counts checked against the venue clock before save.
+      const responseText = (await checkLaneDayCounts('multi_domain', bid, 'Here\'s your full business overview:\n\n' + parallelResult.merged)).text
       let savedConvId = conversationId
       try {
         savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'multi_domain', ...provenanceTail(grounding, input.branchIntent))

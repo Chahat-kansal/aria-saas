@@ -18,6 +18,7 @@ import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { classifyInventoryIntent, handleInventoryQuestion } from '@/lib/inventory/owner-agent'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
 export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, supabase, message, conversationId } = input
@@ -28,6 +29,8 @@ export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding,
     try {
       const invResult = await handleInventoryQuestion(supabaseAdmin, bid, message, invIntent)
       if (invResult.handled) {
+        // FIX-SWEEP-A P3 — day counts checked against the venue clock before save (both exits).
+        invResult.text = (await checkLaneDayCounts('inventory_agent', bid, invResult.text)).text
         if (invResult.approve_action) {
           // Pending-action gate — stores the approve_po_draft action for one-tap confirmation.
           const planned = invResult.approve_action

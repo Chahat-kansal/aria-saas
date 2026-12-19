@@ -50,3 +50,30 @@ surface, not changed.
 **Not done** — not exercised in a browser (no session). The suggested question wording is new product copy; it is a
 composer prefill the owner edits/sends, not a message sent to anyone.
 **Gates** — tsc 0 · vitest 439 / 3588 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 3 — day-count check on the five remaining lanes
+
+**Premise verified** — `reconcileDayCounts` callers: response-validator (council Check 7), main (`guardMainAnswer`), the
+eval graders. general / multi_domain / inventory_agent / action_planner / deliverable shipped model text unchecked.
+ASK-QUALITY-2 listed them as "no venue clock in their context" — true, but the clock only needs the zone, and
+`resolveBusinessTimezone()` (cached, Melbourne fallback) already resolves it from `bid`.
+**Changes** — new `pipeline/lane-day-counts.ts` → `checkLaneDayCounts(lane, bid, text)` =
+`resolveBusinessTimezone` → `venueClock(tz).upcoming_dates` → `reconcileDayCounts` (all three reused; nothing
+re-implemented); logs corrections; a clock read failure leaves the text untouched (never fails the turn). Wired into each lane
+**before `upsertConversation`**, so the corrected text is both shown and stored:
+general (`generalResult.raw`), multi_domain (overview text), inventory_agent (`invResult.text`, both exits), action_planner
+(preview text built from the model's `planned.title`), deliverable (response line built from the model's title).
+**Verify** — `lane-day-counts.test.ts` (9): wrong count → 5 on 20 Dec (Melbourne); correct count / no trade date untouched;
+unreadable clock → text unchanged; general lane end-to-end (model says 2 days → shipped AND saved as 5); per-lane source
+check that the check precedes the save (×5).
+**Mutation** — helper returns input text → **2 red**; inventory lane's call removed → **1 red**.
+**Sweep** — lanes that ship model text: main ✓ (P2 of ASK-QUALITY-2), council ✓ (Check 7), these 5 ✓ now. Not covered:
+`agent-composer`, `pending-action`, `save-plan`, `nav-fastpath`, `background-task` — fixed/template replies or composer
+specs, not model prose about dates; listed, not changed.
+**Not done** — the deliverable's HTML body is not rewritten: `generateDeliverable` has already stored it in
+`aria_task_outputs` before the lane sees it, and correcting only the response copy would make shown ≠ stored. A fix there
+belongs inside `deliverables.ts` (before its insert). Listed.
+**Cost** — no LLM call; one cached `businesses.timezone` read per turn on these lanes.
+**Gates** — tsc 0 · vitest 440 / 3597 green · eslint 0 · eval 34/34 · canon rail pass.

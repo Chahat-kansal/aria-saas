@@ -19,6 +19,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { classifyDeliverableKind, generateDeliverable } from '@/lib/aria/deliverables'
 import { validateAndHeal } from '@/lib/aria/response-validator'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
 export const deliverableStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId } = input
@@ -30,7 +31,9 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
       // WALL 6 — losing this silently makes every deliverable default to 'retail' styling.
       if (bizErr) console.error('[aria/ask] deliverable industry lookup failed:', bizErr.message)
       const result = await generateDeliverable(bid, conversationId ?? null, message, deliverableKind, (bizInfoD as { industry?: string } | null)?.industry ?? 'retail')
-      const responseText = 'Here\'s your ' + result.title + ':\n\n[DELIVERABLE:' + result.outputId + ']'
+      // FIX-SWEEP-A P3 — the title is model text; its day counts are checked before save. The
+      // deliverable body was already stored by generateDeliverable and is not rewritten here.
+      const responseText = (await checkLaneDayCounts('deliverable', bid, 'Here\'s your ' + result.title + ':\n\n[DELIVERABLE:' + result.outputId + ']')).text
       let savedConvId = conversationId
       try {
         savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent))

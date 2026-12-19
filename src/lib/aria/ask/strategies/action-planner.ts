@@ -17,6 +17,7 @@ import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { planAction, isPlannableAction, PROPOSE_ONLY_ACTION_TYPES } from '@/lib/aria/ask/action-planner'
 import { buildPlanContext, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
 export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, supabase, message, conversationId, clientMessages } = input
@@ -38,9 +39,10 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
     }
     if (planned) {
       const propose_only = PROPOSE_ONLY_TYPES.has(planned.type)
-      const previewText = propose_only
+      // FIX-SWEEP-A P3 — the title is model text; its day counts are checked before save.
+      const previewText = (await checkLaneDayCounts('action_planner', bid, propose_only
         ? `I've drafted a plan: ${planned.title}. This type of change needs your review before execution — I'll save it to your Actions dashboard.`
-        : `I can ${planned.title.toLowerCase()}. Choose how to proceed:`
+        : `I can ${planned.title.toLowerCase()}. Choose how to proceed:`)).text
 
       // BUG 2 FIX: create/update the conversation FIRST so we always have an ID,
       // then attach pending_action to it — even for brand-new conversations (conversationId=null).
