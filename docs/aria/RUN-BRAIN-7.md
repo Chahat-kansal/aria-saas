@@ -81,3 +81,36 @@ pass · **tsc: full-project `tsc --noEmit` was OOM-killed twice (exit 137) at 6 
 while parallel sessions held ~4 GB**; scoped `tsc -p` over every BRAIN-7 file and its imports with
 the repo's own tsconfig = **0 errors**. Full tsc re-attempted at the end of the run (see summary).
 `npm run build` skipped per instruction (OOM).
+
+## PHASE 2 — Image recipe
+
+**files** `src/lib/sandbox/image-recipe.ts` (new), `image-recipe.test.ts` (new),
+`scripts/sandbox-build-image.ts` (new), `docs/aria/SANDBOX-IMAGE.md` (new — the "doc to build it"
+the sprint asked for)
+
+- Supported route for the INSTALLED SDK: bootstrap a VM → `snapshot({ expiration: 0 })` → jobs
+  create from `{ type: 'snapshot', snapshotId }` (`ARIA_SANDBOX_SNAPSHOT_ID`). The docs' Dockerfile
+  → VCR `image` route needs SDK v3+/v5; recorded as a follow-up.
+- Bootstrap (allow-all — the only open-network VM, running only the recipe's own two scripts) installs:
+  Chrome for Testing `chrome-headless-shell` (AL2023 has no Chromium package) + its libs via dnf;
+  Inter / Fraunces / Noto Sans / Noto Serif TTFs from google/fonts + distro Noto/CJK/emoji best-effort;
+  puppeteer-core, pptxgenjs, docx, exceljs, echarts (SSR); Typst static binary; pandas,
+  matplotlib, openpyxl; a manifest with the chrome path.
+- `verify.sh` must print `VERIFY_OK` (ldd "not found" check, fc-list fonts, every import, an
+  ECharts SSR render, Python imports) or no snapshot is taken; the VM is stopped on any failure.
+- **UNVERIFIED until a real run**: AL2023 package names and the google/fonts / typst URLs were not
+  executed (no Vercel credentials in this session). The verify script is what turns a wrong name
+  into a failed build rather than a silently broken snapshot.
+
+**mutation checks**
+| mutation | red |
+|---|---|
+| accept exit 0 without the OK marker | 1 of 24 |
+| no `stop()` on a failed build | 2 of 24 |
+| drop the `ldd` call from verify | **0 — FAILED TO FAIL** (test matched the looser needle `grep 'not found'`). Test pinned to the exact `ldd "$CHROME" \| grep 'not found'` pipeline; re-run → 1 of 24 red. |
+
+**sweep** other image/bootstrap recipes: `grep -rn "chrome-headless-shell\|@sparticuz/chromium" src scripts`
+→ 1 sibling, `src/lib/aria/deliverable-pdf.ts` (in-function Chromium via @sparticuz). Left
+untouched: BRAIN-8 makes `generate_pdf`/`deliverables.ts` adapters onto this runtime.
+
+**gates** sandbox vitest 24 green · scoped tsc 0 · eslint clean · canon rail pass.
