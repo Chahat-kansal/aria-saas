@@ -166,3 +166,41 @@ one. `* 1.55`: 1 hit (fixed). `.gt('cost_usd_cents', 0)`: 1 hit (fixed). Admin p
 not touched — founder-only, separate domain.
 
 **GATES** — tsc 0 · eslint 0 · vitest **408 files / 3,390 tests**.
+
+**COMMIT** `ad4c0df` — canon rail: pass.
+
+---
+
+## PHASE 6 — the Ask Aria regex memory writer
+
+**Domain note.** The coordinator said "stay out of `src/lib/aria/ask/**`" and also named
+`src/lib/aria/ask/memory-writer.ts` as bug 6. Taken as an explicit one-file exception. Checked first: no
+other worktree/branch has changes to this file (`git diff main...<branch>` across all 9 worktrees: 0).
+
+**SCOPE** — `memory-writer.ts` only:
+- removed the non-existent `source` column from the insert (`source_type: 'conversation'` already carries
+  the provenance);
+- kinds mapped onto `aria_business_memory_kind_check`: `business_fact` → `fact` (×3), `intent` → `goal`
+  (topic `upcoming_plans` keeps it distinct; `decision` rejected as "thinking of…" is not decided — logged);
+- insert **awaited and its error logged**; dedupe read gets `.limit(1)` and its error checked — a failed
+  read now skips the write instead of writing a probable duplicate;
+- `MEMORY_TRIGGERS` / `MemoryKind` exported (additive) so the test asserts every kind against the CHECK.
+
+**VERIFY**
+- **Real database, rolled-back DO block:** old shape → **`42703` column "source" … does not exist**;
+  old kind → **`23514` … violates check constraint "aria_business_memory_kind_check"**; new shape → accepted
+  (1 row inside the block); afterwards `count(*)` = **0**.
+- `src/lib/aria/ask/memory-writer.test.ts` (3): all 7 triggers fire and every row uses only the 16 live
+  columns, an allowed kind and an allowed source_type; a rejected insert is logged; a failed dedupe read
+  writes nothing.
+
+**MUTATION** — file reverted to `main` → **3 of 3 red**.
+
+**SWEEP** — other `aria_business_memory` inserts: 5 (`cron/causal-analysis`, `cron/pattern-memory`,
+`api/aria/memory`, `memory/onboarding-seed`, `memory/extract`). All use valid columns and kinds.
+`cron/causal-analysis` **discards its insert `{error}`** — listed for a RULE 7 sweep (cron domain, not mine).
+
+**GATES** — tsc 0 · eslint 0 · vitest **409 files / 3,393 tests**.
+
+**NOTE** — every regex-triggered memory since this writer existed was lost (no backfill — forward only).
+The LLM extractor (`memory/extract.ts`) was unaffected, which is why the table still has 421 rows.
