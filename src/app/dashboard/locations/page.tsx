@@ -153,7 +153,7 @@ export default function LocationsPage() {
   const isSolo   = locs.length <= 1
 
   return (
-    <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px 28px' }}>
+    <div className="m-pad" style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px 28px' }}>
       {/* ── Header ─────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
@@ -181,7 +181,7 @@ export default function LocationsPage() {
         <div style={{ background: C.card, border: '1px solid rgba(29,158,117,0.3)', borderRadius: 14, padding: '24px', marginBottom: 24 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Add new location</h2>
           <p style={{ fontSize: 12, color: C.dim, marginBottom: 16 }}>Creates a new Aria OS account linked to your network. You can switch between stores from the sidebar.</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
             {([['Store name *', addName, setAddName, 'e.g. Fitzroy Store'], ['City', addCity, setAddCity, 'e.g. Melbourne'], ['Address', addAddr, setAddAddr, 'e.g. 123 Smith St']] as const).map(([label, val, set, ph]) => (
               <div key={label}>
                 <label style={{ fontSize: 11, color: C.dim, fontWeight: 600, display: 'block', marginBottom: 5 }}>{label}</label>
@@ -206,7 +206,7 @@ export default function LocationsPage() {
         <>
           {/* ── Network KPI bar (multi only) ─────────────────── */}
           {!isSolo && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
               {[
                 { label: 'Network revenue 30d', value: fmt(totalRev), color: C.green },
                 { label: 'Total transactions', value: String(totalTx), color: C.text },
@@ -246,7 +246,7 @@ export default function LocationsPage() {
                   const d7 = delta(loc.rev7, loc.rev30 / 4)
                   return (
                     <div key={loc.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div style={{ width: 130, flexShrink: 0 }}>
+                      <div style={{ width: 'min(130px, 28vw)', flexShrink: 0 }}>
                         <p style={{ fontSize: 12, fontWeight: 600, color: loc.isCurrent ? C.green : C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {loc.isCurrent && <span style={{ marginRight: 4 }}>●</span>}{loc.name}
                         </p>
@@ -257,7 +257,7 @@ export default function LocationsPage() {
                           {share > 20 && <span style={{ fontSize: 11, fontWeight: 700, color: '#fff' }}>{fmt(loc.rev30)}</span>}
                         </div>
                       </div>
-                      <div style={{ width: 120, textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ width: 'min(120px, 26vw)', textAlign: 'right', flexShrink: 0 }}>
                         {share <= 20 && <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{fmt(loc.rev30)}</div>}
                         <div style={{ fontSize: 10, color: C.dim }}>{share.toFixed(0)}% of network</div>
                         {d7 != null && (
@@ -274,7 +274,7 @@ export default function LocationsPage() {
           )}
 
           {/* ── Location cards ──────────────────────────────── */}
-          <div style={{ display: 'grid', gridTemplateColumns: isSolo ? '1fr' : 'repeat(auto-fit,minmax(300px,1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isSolo ? '1fr' : 'repeat(auto-fit,minmax(min(300px,100%),1fr))', gap: 16 }}>
             {locs.map(loc => (
               <div key={loc.id} style={{ background: C.card, border: '1px solid ' + (loc.isCurrent ? 'rgba(29,158,117,0.35)' : C.border), borderRadius: 14, padding: '20px' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>

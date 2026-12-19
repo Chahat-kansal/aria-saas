@@ -43,3 +43,48 @@ Pages touched: `/dashboard/community/profile`, `/dashboard/community/marketer`, 
   without checking `ok`), community/profile `deleteHighlight` (optimistic, `.catch(() => {})`), ad-network status/delete,
   shift-reports `runAnalysis` (`.catch(() => null)` → button just stops spinning).
 - **Gates:** scoped tsc 0 · vitest 438 files / 3,600 tests green · eslint 0 · canon rail pass.
+
+## P2 — phone grids / wide tables on pages the audit did not cover (+ social, locations)
+
+Every change is a class hook into the existing ≤640px rail (`m-stat-row`, `m-stack`, `m-tab-scroll`, `m-table-scroll`,
+`m-pad`) or a `min()` that resolves to the old value on desktop — **desktop rendering unchanged**. No new CSS written.
+
+- **/dashboard/social** — the audit's "two stacked tab bars, Posts and Calendar each twice": **both bars kept** (RULE 0). The
+  main bar scrolls sideways on a phone. The inner Posts|Reels toggle is now a labelled pill row ("TYPE · 📝 Feed posts ·
+  🎬 Reels"); the inner Calendar|Best Times row is labelled "SCHEDULE" and its calendar pill reads "🗓 Week view" (the main tab
+  "📅 Calendar" is the month planner). "Loading posts…" twice → "Loading post suggestions…" / "Loading scheduled posts…".
+  Vendor internals: the owner-facing line is now "Aria can make: ✓ Images ✓ Video ○ Voice-over"; the six per-service pills
+  (SDXL, DALL·E 3, …) are kept, one tap away under "Which services ▾". Loader (RULE 7): `/api/pos/products` had no catch
+  ("Loading posts…" for ever on failure) and a failed posts read became "No suggestions yet" — both via `loadJson`, error +
+  Retry. `ContentCalendar` (same page) — same: network failure left "Loading…" for ever; now error + Retry. Four 2/3-column
+  panes `m-stack`.
+- **/dashboard/locations** — page `m-pad`; add-location form `m-stack`; network KPI row `m-stat-row`; location cards
+  `minmax(min(300px,100%),1fr)` (300px wider than a 320px phone's content box); revenue-bar label/value columns
+  `min(130px,28vw)` / `min(120px,26vw)`.
+- **Grep of every dashboard page** for fixed multi-column grids (`repeat(3..7,1fr)`, `1fr 1fr 1fr`, `Npx 1fr`, `1fr Npx`,
+  `2fr…`, `1.6fr…`) without a phone class: **85 hits**. Excluded: warehouse (parked), `staff/payroll` + `staff/timesheets`
+  (payroll agent), `ask-aria` + `/dashboard/aria` (Ask/brain agent). Of the rest: **43 class hooks added** (stat rows →
+  `m-stat-row`; two-pane `Npx 1fr` layouts and 3-column forms → `m-stack`), BAS's two grid "tables" (4 and 6 columns) →
+  `m-table-scroll` + row `minWidth` 520/600. **Left on purpose:** 7-column day calendars (bookings ×3, compliance, staff/leave
+  ×2, social-calendar ×2, social/calendar ×2, staff week — same call FIX-MOBILE-2 made), small 3/4/6-tile thumbnail/icon
+  pickers (studio assets, reel mode/style, image picker), 2-column stat pairs, `120px 1fr` / `90px 1fr` label rows, parcel
+  and community pages whose own `@media` already covers them (`parcel-hero`, `community-stats`). Pages touched: community,
+  community/CommunityAnalytics, social/calendar, invoices, cash-flow (+BankTab), slow-day, cash-up, staff/leave,
+  wholesale/[id], wholesale/[id]/review, marketing, gift-cards, studio, pos/modifiers, agents, profit-leaks, competitors,
+  compliance, reviews, quote-builder, timed-prices, customer-tabs, system-health, bookings, pos, supplier-import, autopilot,
+  winback, bundles, bas.
+- **Wide tables:** every JSX `<table>` on a dashboard page without a scroll box in its 3 parent lines: **29 wrapped** in
+  `<div className="m-table-scroll">` (agents ×3, profit-leaks, recipes, competitors, orders, reviews, quote-builder,
+  ad-network, wholesale, wholesale/[id] line items, wholesale/[id]/review, promotions, seo, receipt-scan, system-health,
+  gift-cards, variance, studio, pos/customers, supplier-import, reorder, xero, churn, inventory ×2, stocktake, pos/loyalty).
+  Not wrapped (reason in the test's allow-list): HTML strings for print (4), roster (parent already scrolls), staff/[id] pay
+  history + payroll/timesheets (payroll agent), ask-aria/classic + aria (other agent), wholesale/[id] details mini-table,
+  warehouse ×19 (parked).
+- **Test:** `src/lib/ui/phone-sweep.test.ts` — (1) a whole-dashboard rail: no JSX table without a phone scroll box, outside
+  a named allow-list; (2) each grid fixed here keeps its class. Social/ContentCalendar added to `loader-sweep.test.ts`.
+- **Mutation:** restored `orders/page.tsx` + `locations/page.tsx` from HEAD → **4 red**; restored `ContentCalendar.tsx` →
+  **4 red**. Restored → green.
+- **Not done:** social "connected-account cards empty grey boxes at first" (`SocialConnections` first-paint flash — not
+  traced this run). Not rendered in a browser at 390px — the classes are proven by the rail test, the visual result is not.
+- **Gates:** scoped tsc 0 · vitest 439 files / 3,653 green · eslint 0 errors (26 pre-existing warnings, none on changed lines
+  of logic) · canon rail pass.

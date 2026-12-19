@@ -296,7 +296,7 @@ export default function BookingsPage() {
       )}
 
       {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
         {[
           { label: "Today's bookings", value: todayBookings.length, color: C.green },
           { label: 'Upcoming confirmed', value: upcomingCount, color: C.blue },
@@ -572,7 +572,7 @@ export default function BookingsPage() {
       {tab === 'tables' && (
         <div>
           <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>How should guests pick a seat?</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 16 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 16 }}>
             {([
               ['auto', 'Just a time', 'We seat them — no table choice shown online.'],
               ['area', 'By area', 'Guests pick a section (e.g. Patio, Window) — we seat them within it.'],

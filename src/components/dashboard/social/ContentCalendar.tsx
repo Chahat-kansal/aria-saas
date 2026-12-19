@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { formatSlotDay, formatSlotTime } from '@/lib/social/smart-scheduler'
+import { loadJson } from '@/lib/ui/load-json'
 
 const PLATFORM_COLORS: Record<string, string> = {
   instagram:       '#E1306C',
@@ -60,6 +61,7 @@ export function ContentCalendar({
   const [editingPost,    setEditingPost]    = useState<string | null>(null)
   const [editCaption,    setEditCaption]    = useState('')
   const [weekOffset,     setWeekOffset]     = useState(0)
+  const [loadError,      setLoadError]      = useState<string | null>(null)
 
   const getWeekDays = useCallback(() => {
     const now = new Date()
@@ -83,13 +85,20 @@ export function ContentCalendar({
     const to   = new Date(days[6])
     to.setHours(23, 59, 59, 999)
 
-    const [weekRes, draftsRes] = await Promise.all([
-      fetch(`/api/social/posts?business_id=${businessId}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to.toISOString())}`),
-      fetch(`/api/social/posts?business_id=${businessId}&status=draft`),
-    ])
-
-    const weekData   = await weekRes.json().catch(() => ({ posts: [] }))
-    const draftsData = await draftsRes.json().catch(() => ({ posts: [] }))
+    // FIX-SWEEP-B — a network failure threw past setLoading(false) ("Loading…" for ever) and an error reply
+    // became an empty week. loadJson times out and throws; the grid shows the error with Retry instead.
+    setLoadError(null)
+    let weekData: { posts?: SocialPost[] }, draftsData: { posts?: SocialPost[] }
+    try {
+      ;[weekData, draftsData] = await Promise.all([
+        loadJson<{ posts?: SocialPost[] }>(`/api/social/posts?business_id=${businessId}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to.toISOString())}`, { what: 'this week’s posts' }),
+        loadJson<{ posts?: SocialPost[] }>(`/api/social/posts?business_id=${businessId}&status=draft`, { what: 'your drafts' }),
+      ])
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Scheduled posts could not be read.')
+      setLoading(false)
+      return
+    }
 
     const all    = [...(weekData.posts ?? []), ...(draftsData.posts ?? [])]
     const seen   = new Set<string>()
@@ -292,7 +301,12 @@ export function ContentCalendar({
       {/* ── Week grid ──────────────────────────────────────── */}
       {loading ? (
         <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center', padding: 24 }}>
-          Loading posts...
+          Loading scheduled posts…
+        </div>
+      ) : loadError ? (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: 16 }}>
+          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', flex: 1, minWidth: 200 }}>{loadError} The week is not shown because it could not be read — not because it is empty.</span>
+          <button style={ghostBtn()} onClick={() => fetchPosts()}>Retry</button>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

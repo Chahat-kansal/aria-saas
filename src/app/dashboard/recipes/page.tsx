@@ -609,7 +609,7 @@ export default function RecipesPage() {
             {detailModal.recipe_ingredients.length > 0 && (
               <div className="rounded-xl overflow-hidden mb-4" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
                 <div className="text-xs font-medium uppercase tracking-wider px-3 py-2" style={{ color: 'rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>Ingredients</div>
-                <table className="w-full text-xs">
+                <div className="m-table-scroll"><table className="w-full text-xs">
                   <thead>
                     <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                       {['Ingredient', 'Qty', 'Unit cost', 'Wastage', 'Eff. cost', 'Line'].map(h => (
@@ -635,7 +635,7 @@ export default function RecipesPage() {
                       );
                     })}
                   </tbody>
-                </table>
+                </table></div>
               </div>
             )}
 

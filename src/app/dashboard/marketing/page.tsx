@@ -177,7 +177,7 @@ export default function MarketingPage() {
       {/* OVERVIEW */}
       {tab === 'overview' && (
         <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Campaigns this month', value: String(thisMonth.length) },
               { label: 'Total SMS sent', value: totalSent.toLocaleString() },
@@ -389,7 +389,7 @@ export default function MarketingPage() {
       {tab === 'analytics' && (
         <div>
           {/* Summary stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
             {[
               { label: 'Total sent', value: campaigns.reduce((s,c) => s+(c.sent_count??0), 0).toLocaleString() },
               { label: 'Total recipients', value: campaigns.reduce((s,c) => s+(c.recipients_count??0), 0).toLocaleString() },
@@ -421,7 +421,7 @@ export default function MarketingPage() {
                     </div>
                     <div>{pill(c.status, STATUS_COLOR[c.status] ?? '#888')}</div>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 8 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 8 }}>
                     {[
                       { label: 'Sent', value: c.sent_count ?? 0, color: 'var(--text-primary)' },
                       { label: 'Delivery', value: `${deliveryRate}%`, color: deliveryRate >= 90 ? '#7FB897' : deliveryRate >= 70 ? '#f59e0b' : '#ef4444' },

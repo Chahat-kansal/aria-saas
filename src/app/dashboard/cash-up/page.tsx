@@ -264,7 +264,7 @@ export default function CashUpPage() {
       </div>
 
       {/* Today KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 28 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 28 }}>
         {[
           { label: 'Cash sales today', value: todaySales ? fmt(todaySales.cash) : '—', color: C.green },
           { label: 'Card sales today', value: todaySales ? fmt(todaySales.card) : '—', color: '#3B82F6' },
@@ -278,7 +278,7 @@ export default function CashUpPage() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 24 }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 24 }}>
         {/* Cash-up form */}
         <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 14, padding: '24px' }}>
           {result ? (

@@ -299,7 +299,7 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
         </button>
       </div>
       {Object.keys(prices).length > 0 && (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
               <th style={{ padding: '8px 12px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Competitor</th>
@@ -316,7 +316,7 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </div>
   )
@@ -523,7 +523,7 @@ export default function CompetitorsPage() {
         </div>
       ) : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: 20 }}>
             {/* Competitor list */}
             <div>
               <p style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>

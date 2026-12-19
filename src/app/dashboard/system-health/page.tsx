@@ -143,7 +143,7 @@ export default function SystemHealthPage() {
       {/* Dependencies */}
       <Card title="Dependencies">
         {checks ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
             {([
               ['Supabase', checks.supabase],
               ['Anthropic API Key', checks.anthropic],
@@ -206,7 +206,7 @@ export default function SystemHealthPage() {
       {/* Recent cron runs */}
       <Card title="Recent Cron Runs">
         {crons.length > 0 ? (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #f3f4f6' }}>
                 {['Cron', 'Status', 'Duration', 'Rows', 'Started'].map(h => (
@@ -231,7 +231,7 @@ export default function SystemHealthPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         ) : (
           <p style={{ fontSize: 13, color: '#9ca3af' }}>
             No cron run history yet. Cron tracking covers: daily-briefing-submit, xero-sync,

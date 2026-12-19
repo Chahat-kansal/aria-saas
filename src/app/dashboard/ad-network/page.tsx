@@ -217,7 +217,7 @@ export default function AdNetworkPage() {
         ) : campaigns.length === 0 ? (
           <p style={{ padding: 32, textAlign: 'center', color: C.muted, fontSize: 14 }}>No campaigns yet. Create one above.</p>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid ' + C.border }}>
                 {['Advertiser', 'Ad', 'Rate / wk', 'Dates', 'Status', 'Impressions (30d)', 'Actions'].map(h => (
@@ -254,7 +254,7 @@ export default function AdNetworkPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
     </div>

@@ -380,7 +380,7 @@ export default function StocktakePage() {
 
           {/* Items table */}
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid ' + C.border, background: 'rgba(255,255,255,0.02)' }}>
                   {['Product', 'Expected', 'Counted', 'Variance'].map(h => (
@@ -416,7 +416,7 @@ export default function StocktakePage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </>
       )}

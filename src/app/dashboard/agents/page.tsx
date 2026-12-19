@@ -1564,7 +1564,7 @@ export default function AgentsPage() {
             ) : (
               <div>
                 {/* Portfolio summary cards */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'champion' ? '' : 'champion'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 700, marginBottom: 4 }}>CHAMPIONS ⭐</div>
                     <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#F59E0B' }}>{clvPortfolio.champion_count}</div>
@@ -1868,7 +1868,7 @@ export default function AgentsPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Summary stats */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
                 {[
                   { label: '7-Day Variance', value: '$' + reconTotalVariance7d.toFixed(0), color: reconTotalVariance7d > 100 ? '#EF4444' : '#7FB897' },
                   { label: 'Open Anomalies', value: String(reconAnomalies.length), color: reconAnomalies.length > 0 ? '#F59E0B' : '#7FB897' },
@@ -2014,7 +2014,7 @@ export default function AgentsPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Stats row */}
               {repStats && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
                   {[
                     { label: 'Avg Rating', value: repStats.avg_rating ? repStats.avg_rating.toFixed(1) + ' ★' : '—', color: '#F59E0B' },
                     { label: 'Total Reviews', value: String(repStats.total_reviews), color: '#7FB897' },
@@ -2401,7 +2401,7 @@ export default function AgentsPage() {
       {tab === 'performance' && (
         <div>
           {/* Metric cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Total actions', value: String(history.reduce((s, h) => s + h.executed_actions, 0)) },
               { label: 'Revenue attributed', value: '$' + Math.round(historyTotals.revenue) },
@@ -2420,7 +2420,7 @@ export default function AgentsPage() {
             <div style={{ padding: '16px 20px', borderBottom: border }}>
               <h3 style={{ color: '#fff', fontSize: 14, fontWeight: 600, margin: 0 }}>Agent ROI — Last 30 days</h3>
             </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: border }}>
                   {['Agent', 'Actions 30d', 'Revenue impact', 'Proposals', 'Status'].map(col => (
@@ -2455,7 +2455,7 @@ export default function AgentsPage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}
@@ -2483,7 +2483,7 @@ export default function AgentsPage() {
                 </div>
                 {intelQuality ? (
                   <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 16 }}>
+                    <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 16 }}>
                       {[
                         { label: 'POS Sales', score: intelQuality.pos_score },
                         { label: 'Customers', score: intelQuality.customer_score },
@@ -2536,7 +2536,7 @@ export default function AgentsPage() {
                       {intelMemories.length === 0 ? 'No memories yet — they build up as you use Ask Aria.' : 'No memories of this type.'}
                     </div>
                   ) : (
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ borderBottom: border }}>
                           {['Kind', 'Memory', 'Topic', 'Importance', ''].map(col => (
@@ -2573,7 +2573,7 @@ export default function AgentsPage() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   )}
                 </div>
               </div>
@@ -2586,7 +2586,7 @@ export default function AgentsPage() {
                 {intelRuns.length === 0 ? (
                   <div style={{ padding: 24, color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center' }}>No council runs yet.</div>
                 ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ borderBottom: border }}>
                         {['Date', 'Mode', 'Model', 'Brains', 'Quality', 'Duration', 'Escalation'].map(col => (
@@ -2619,7 +2619,7 @@ export default function AgentsPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </div>
 

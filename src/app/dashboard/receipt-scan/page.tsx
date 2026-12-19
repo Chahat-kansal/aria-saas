@@ -296,7 +296,7 @@ export default function ReceiptScanPage() {
 
           {/* Table */}
           <div className="rounded-xl overflow-hidden mb-4" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
-            <table className="w-full text-sm">
+            <div className="m-table-scroll"><table className="w-full text-sm">
               <thead>
                 <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                   {['', 'Product (invoice)', 'Qty', 'Match', 'Current', 'New Stock / Action'].map(h => (
@@ -356,7 +356,7 @@ export default function ReceiptScanPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
 
           <div className="flex gap-3">

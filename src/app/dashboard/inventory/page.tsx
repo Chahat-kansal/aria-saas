@@ -145,7 +145,7 @@ export default function InventoryPage() {
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or SKU…"
               style={{ width: '100%', maxWidth: 320, padding: '8px 12px', borderRadius: 8, background: C.surface, border: '1px solid ' + C.border, color: C.text, fontSize: 13, marginBottom: 12, fontFamily: 'inherit' }} />
             <div style={{ borderRadius: 12, border: '1px solid ' + C.border, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
                   <tr style={{ background: C.surface }}>
                     {['Product', 'SKU', 'Stock', 'Threshold', 'Cost', 'Value'].map(h => (
@@ -176,13 +176,13 @@ export default function InventoryPage() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </>
         ) : tab === 'movements' ? (
           movements.length === 0 ? <p style={{ color: C.dim, textAlign: 'center', padding: 24 }}>No movements recorded yet.</p> : (
             <div style={{ borderRadius: 12, border: '1px solid ' + C.border, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead><tr style={{ background: C.surface }}>{['When', 'Product', 'Type', 'Change', 'New Qty', 'Reason'].map(h => (<th key={h} style={{ textAlign: 'left', padding: '10px 14px', fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>))}</tr></thead>
                 <tbody>
                   {movements.slice(0, 100).map(m => (
@@ -196,7 +196,7 @@ export default function InventoryPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )
         ) : tab === 'adjust' ? (

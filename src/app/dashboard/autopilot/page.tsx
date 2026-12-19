@@ -132,7 +132,7 @@ export default function AutopilotPage() {
       </div>
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 1, borderBottom: '1px solid ' + C.border, background: C.border }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 1, borderBottom: '1px solid ' + C.border, background: C.border }}>
         {[
           { label: 'Pending', value: stats.pending, color: C.amber },
           { label: 'Approved', value: stats.approved, color: C.green },

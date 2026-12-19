@@ -96,7 +96,7 @@ export default function CustomersPage() {
         </div>
       ) : (
         <div style={{ border: '1px solid var(--divider)', borderRadius: 12, overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--divider)' }}>
                 {['Name','Phone','Last Visit','Spent','Points','Stamps','Tags','Consent'].map(h => (
@@ -134,7 +134,7 @@ export default function CustomersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
 

@@ -77,7 +77,7 @@ export default function TimedPricesPage() {
       {/* Add form */}
       <div style={{ marginBottom: 24, padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
         <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 10, color: C.green }}>+ New schedule</p>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
           <select value={form.product_id} onChange={e => setForm(f => ({ ...f, product_id: e.target.value }))} style={inp}>
             <option value="" style={{ background: '#1A2620' }}>Select product…</option>
             {products.map(p => <option key={p.id} value={p.id} style={{ background: '#1A2620' }}>{p.name} (A${Number(p.price ?? 0).toFixed(2)})</option>)}

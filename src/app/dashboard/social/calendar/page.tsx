@@ -66,7 +66,7 @@ export default function SocialCalendarPage(){
         </div>
       </div>
 
-      <div style={{display:"grid",gridTemplateColumns:"1fr 320px",gap:20,alignItems:"start"}}>
+      <div className="m-stack" style={{display:"grid",gridTemplateColumns:"1fr 320px",gap:20,alignItems:"start"}}>
         {/* Calendar grid */}
         <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,overflow:"hidden"}}>
           <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",background:"rgba(139,92,246,0.08)"}}>

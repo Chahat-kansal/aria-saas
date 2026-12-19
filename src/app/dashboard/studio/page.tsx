@@ -286,7 +286,7 @@ export default function AriaStudioPage() {
           </div>
           <div style={{marginTop:56}}>
             <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.28)',marginBottom:20}}>QUALITY MODES</p>
-            <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+            <div className="m-table-scroll"><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{borderBottom:'1px solid rgba(255,255,255,0.07)'}}>
                 {['Mode','Speed','Quality','Best for'].map(h=><th key={h} style={{textAlign:'left',padding:'8px 0',color:'rgba(237,232,227,0.35)',fontWeight:500,paddingRight:24}}>{h}</th>)}
               </tr></thead>
@@ -304,7 +304,7 @@ export default function AriaStudioPage() {
                   <td style={{padding:'14px 0',color:'rgba(237,232,227,0.5)'}}>Hero banners, campaigns, print</td>
                 </tr>
               </tbody>
-            </table>
+            </table></div>
           </div>
           <div style={{marginTop:48,textAlign:'center'}}>
             <button className="btn btn-w" onClick={()=>setTab('console')} style={{fontSize:15}}>✨ Start creating</button>
@@ -314,7 +314,7 @@ export default function AriaStudioPage() {
 
       {/* CONSOLE */}
       {tab==='console'&&(
-        <div style={{display:'grid',gridTemplateColumns:'390px 1fr',minHeight:'calc(100vh - 226px)',position:'relative',zIndex:1}}>
+        <div className="m-stack" style={{display:'grid',gridTemplateColumns:'390px 1fr',minHeight:'calc(100vh - 226px)',position:'relative',zIndex:1}}>
           {/* controls */}
           <div className="scr" style={{borderRight:'1px solid rgba(255,255,255,0.07)',padding:'26px 22px',overflowY:'auto'}}>
             <span className="lbl">Quality</span>

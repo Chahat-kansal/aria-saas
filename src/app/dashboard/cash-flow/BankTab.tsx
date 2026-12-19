@@ -108,7 +108,7 @@ export default function BankTab({ businessId, connected }: BankTabProps) {
       {!loading && data && (
         <>
           {/* KPI row */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
             {[
               { label: 'Money in', value: fmt(data.total_in), color: C.green },
               { label: 'Money out', value: fmt(data.total_out), color: C.red },

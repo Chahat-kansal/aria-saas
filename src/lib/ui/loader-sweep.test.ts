@@ -16,6 +16,8 @@ const PAGES: Array<{ file: string; urls: string[] }> = [
   { file: 'app/dashboard/community/profile/page.tsx', urls: ['/api/community/owner/profile', '/api/community/owner/highlights'] },
   { file: 'app/dashboard/community/marketer/page.tsx', urls: ['/api/community/owner/marketer/plan', '/api/community/owner/marketer/rules'] },
   { file: 'app/dashboard/ad-network/page.tsx', urls: ['/api/pos/ad-campaigns'] },
+  { file: 'app/dashboard/social/page.tsx', urls: ["'/api/pos/products'", '`/api/social/posts?business_id=${businessId}`'] },
+  { file: 'components/dashboard/social/ContentCalendar.tsx', urls: ['`/api/social/posts?business_id=${businessId}&from=', '`/api/social/posts?business_id=${businessId}&status=draft`'] },
   { file: 'app/dashboard/shift-reports/page.tsx', urls: ['/api/pos/shift-reports?limit=60', '/api/pos/shift-reports/labour-this-week', '/api/pos/shift-reports/staff-hours'] },
 ]
 
@@ -25,8 +27,9 @@ describe.each(PAGES)('$file', ({ file, urls }) => {
     expect(src).toContain("import { loadJson } from '@/lib/ui/load-json'")
   })
   it.each(urls)('reads %s through loadJson', url => {
-    const i = src.indexOf(url)
-    expect(i).toBeGreaterThan(-1)
+    const found = src.indexOf(url)
+    expect(found).toBeGreaterThan(-1)
+    const i = /^['`]/.test(url) ? found + 1 : found
     // the loadJson( call must open within the 120 chars before the URL literal
     expect(src.slice(Math.max(0, i - 120), i)).toMatch(/loadJson<[^>]*>\(\s*[`']$|loadJson<[\s\S]*>\(\s*[`']$/)
   })

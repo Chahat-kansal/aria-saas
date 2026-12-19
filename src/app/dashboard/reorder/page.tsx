@@ -280,7 +280,7 @@ export default function ReorderPage() {
               </div>
 
               <div className="rounded-xl overflow-hidden mb-4" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
-                <table className="w-full text-sm">
+                <div className="m-table-scroll"><table className="w-full text-sm">
                   <thead>
                     <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                       {['Product', 'Stock', 'Daily Sales', 'Days Left', 'Order Qty', 'Order By', 'Urgency', ''].map(h => (
@@ -345,7 +345,7 @@ export default function ReorderPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
 
               {/* Add product row */}

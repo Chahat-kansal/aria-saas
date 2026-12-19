@@ -304,7 +304,7 @@ export default function CommunityOwnerPage() {
       {analytics ? (
         <CommunityAnalytics data={analytics} c={C} font={FONT} />
       ) : loading ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
           {[0, 1, 2].map(i => (
             <div key={i} style={{ padding: '14px 16px', borderRadius: 12, background: C.card, border: `1px solid ${C.border}`, height: 84 }} />
           ))}

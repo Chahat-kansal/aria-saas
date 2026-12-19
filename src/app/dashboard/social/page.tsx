@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import SocialConnections from '@/components/dashboard/social/SocialConnections';
 import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
 import { BestTimesHeatmap } from '@/components/dashboard/social/BestTimesHeatmap';
+import { loadJson } from '@/lib/ui/load-json';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#8B5CF6', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
 
@@ -163,6 +164,7 @@ export default function SocialPage() {
   }
 
   const [loadingPosts, setLoadingPosts] = useState(true);
+  const [postsError, setPostsError] = useState<string | null>(null);
   const [editingId, setEditingId]   = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState('');
   const [editHashtags, setEditHashtags] = useState('');
@@ -229,19 +231,25 @@ export default function SocialPage() {
 
   useEffect(() => {
     fetch('/api/social/providers').then(r => r.json()).then(d => { if (!d.error) setProviders(d); }).catch(() => {});
-    fetch('/api/pos/products').then(r => r.json()).then(d => {
+    // FIX-SWEEP-B — this read had no catch: a failure left "Loading posts…" on screen for ever.
+    loadJson<{ business_id?: string; business_name?: string }>('/api/pos/products', { what: 'your business' }).then(d => {
       if (d.business_id) {
         setBid(d.business_id);
         setBizName(d.business_name || '');
         loadAll(d.business_id);
       } else setLoadingPosts(false);
+    }).catch(e => {
+      setPostsError(e instanceof Error ? e.message : 'Your business could not be read.');
+      setLoadingPosts(false);
     });
   }, []);
 
   async function loadAll(businessId: string) {
-    setLoadingPosts(true);
+    setLoadingPosts(true); setPostsError(null);
     const [postsRes, prefsRes, bizRes] = await Promise.all([
-      fetch(`/api/social/posts?business_id=${businessId}`).then(r => r.json()).catch(() => ({ posts: [] })),
+      // FIX-SWEEP-B — a failed posts read used to become `{ posts: [] }` → "No suggestions yet" (RULE 7).
+      loadJson<{ posts?: SocialPost[] }>(`/api/social/posts?business_id=${businessId}`, { what: 'your posts' })
+        .catch(e => { setPostsError(e instanceof Error ? e.message : 'Your posts could not be read.'); return { posts: [] as SocialPost[] }; }),
       fetch(`/api/social/preferences?business_id=${businessId}`).then(r => r.json()).catch(() => ({ preferences: null })),
       fetch('/api/businesses/current').then(r => r.json()).catch(() => null),
     ]);
@@ -822,7 +830,7 @@ export default function SocialPage() {
       {urlSuccess && <div style={{ background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: C.green }}>✓ {urlSuccess} connected successfully</div>}
 
       {/* Main tabs */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 0 }}>
+      <div className="m-tab-scroll" aria-label="Social sections" style={{ display: 'flex', gap: 4, marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 0 }}>
         {([['posts', '📝 Posts'], ['inbox', '💬 Inbox'], ['library', '🖼️ Library'], ['calendar', '📅 Calendar'], ['analytics', '📊 Analytics']] as const).map(([t, label]) => {
           const unread = t === 'inbox' ? inboxItems.filter(m => !m.is_read).length : 0
           return (
@@ -850,7 +858,7 @@ export default function SocialPage() {
           </div>
 
           {/* Saved captions + hashtag sets */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
             <div style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12 }}>
               <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>📝 Caption templates</p>
               <textarea value={libCaption} onChange={e => setLibCaption(e.target.value)} rows={2} placeholder="Save a reusable caption…"
@@ -962,7 +970,7 @@ export default function SocialPage() {
               </button>
             </div>
 
-            <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+            <div className="m-stack" style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
               {[
                 { icon: '📸', title: 'Uses your photos', desc: mediaLibrary.length > 0 ? `${mediaLibrary.length} photos in library` : 'Upload photos for best results' },
                 { icon: '📊', title: 'Based on your sales', desc: 'Posts about your top products' },
@@ -1162,11 +1170,14 @@ export default function SocialPage() {
       <div>
 
       {/* Posts | Reels section toggle */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 20, borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 0 }}>
+      {/* FIX-SWEEP-B — the phone audit read this as a duplicate of the main tab bar ("Posts" twice). Both
+          toggles are kept; this one is now labelled as a sub-choice ("Feed posts" vs "Reels") and is a pill row. */}
+      <div className="m-tab-scroll" aria-label="Post type" style={{ display: 'flex', gap: 4, marginBottom: 20, alignItems: 'center' }}>
+        <span style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginRight: 6 }}>Type</span>
         {(['posts', 'reels'] as const).map(t => (
           <button key={t} onClick={() => setReelsSection(t)}
-            style={{ padding: '10px 18px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: reelsSection === t ? 700 : 400, color: reelsSection === t ? '#F59E0B' : C.muted, borderBottom: reelsSection === t ? '2px solid #F59E0B' : '2px solid transparent', marginBottom: -1, fontFamily: 'inherit' }}>
-            {t === 'posts' ? '📝 Posts' : '🎬 Reels'}
+            style={{ padding: '6px 14px', background: reelsSection === t ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.04)', border: 'none', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: reelsSection === t ? 700 : 500, color: reelsSection === t ? '#F59E0B' : C.muted, fontFamily: 'inherit' }}>
+            {t === 'posts' ? '📝 Feed posts' : '🎬 Reels'}
           </button>
         ))}
       </div>
@@ -1175,7 +1186,24 @@ export default function SocialPage() {
       <>
       {/* Creative Tools Status Bar */}
       {providers && (
-        <div style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 12, padding: '12px 16px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        // FIX-SWEEP-B — the audit flagged vendor names (SDXL, DALL·E 3, Runway…) shown to the owner as the headline.
+        // The owner-facing line is now what Aria can make (images / video / voice-over); the same per-service
+        // pills are kept, one tap away, under "Which services".
+        <details style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 12, padding: '12px 16px', marginBottom: 24 }}>
+          <summary style={{ cursor: 'pointer', fontSize: 12, color: C.muted, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', listStyle: 'none' }}>
+            <span style={{ fontWeight: 700 }}>Aria can make:</span>
+            {([
+              ['Images', providers.image.stability_ai || providers.image.dalle3 || providers.image.unsplash, C.violet],
+              ['Video', providers.video.runway || providers.video.replicate, C.blue],
+              ['Voice-over', providers.voiceover.elevenlabs, C.amber],
+            ] as const).map(([label, on, col]) => (
+              <span key={label} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 99, fontWeight: 600, background: on ? col + '15' : 'transparent', color: on ? col : C.dim, border: '1px solid ' + (on ? col + '60' : C.border) }}>
+                {on ? '✓' : '○'} {label}
+              </span>
+            ))}
+            <span style={{ marginLeft: 'auto', fontSize: 11, color: C.dim }}>Which services ▾</span>
+          </summary>
+        <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: C.muted, marginRight: 4 }}>Creative Tools:</span>
           {[
             { label: 'SDXL', active: providers.image.stability_ai, group: 'image' },
@@ -1196,6 +1224,7 @@ export default function SocialPage() {
             {[providers.image.stability_ai, providers.image.dalle3, providers.image.unsplash, providers.video.runway, providers.video.replicate, providers.voiceover.elevenlabs].filter(Boolean).length} / 6 active
           </span>
         </div>
+        </details>
       )}
 
       {/* Connected Accounts — uses new SocialConnections component */}
@@ -1209,7 +1238,8 @@ export default function SocialPage() {
 
       {/* Tab bar */}
       {bid && (
-        <div style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+        <div className="m-tab-scroll" aria-label="Schedule view" style={{ display: 'flex', gap: 4, marginBottom: 4, alignItems: 'center' }}>
+          <span style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginRight: 6 }}>Schedule</span>
           {(['calendar', 'best-times'] as const).map(t => (
             <button key={t} onClick={() => setSocialTab(t)}
               style={{
@@ -1218,7 +1248,8 @@ export default function SocialPage() {
                 background: socialTab === t ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.04)',
                 color: socialTab === t ? '#7FB897' : 'rgba(255,255,255,0.4)',
               }}>
-              {t === 'calendar' ? '📅 Calendar' : '⏰ Best Times'}
+              {/* FIX-SWEEP-B — was "📅 Calendar", the same name as the main Calendar tab (the month planner). */}
+              {t === 'calendar' ? '🗓 Week view' : '⏰ Best Times'}
             </button>
           ))}
         </div>
@@ -1310,7 +1341,12 @@ export default function SocialPage() {
         </div>
 
         {loadingPosts ? (
-          <p style={{ color: C.dim, fontSize: 13, padding: '24px 0' }}>Loading posts…</p>
+          <p style={{ color: C.dim, fontSize: 13, padding: '24px 0' }}>Loading post suggestions…</p>
+        ) : postsError ? (
+          <div role="alert" style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 16, padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{postsError} Your posts are not shown because they could not be read — not because there are none.</span>
+            <button onClick={() => { if (bid) loadAll(bid); else window.location.reload(); }} style={{ padding: '8px 16px', borderRadius: 8, border: ('1px solid ' + C.border), background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+          </div>
         ) : draftPosts.length === 0 ? (
           <div style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 16, padding: '40px 24px', textAlign: 'center' }}>
             <p style={{ fontSize: 32, marginBottom: 12 }}>✨</p>
@@ -1619,7 +1655,7 @@ export default function SocialPage() {
                 ))}
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <div>
                 <label style={S}>Business Tagline</label>
                 <input value={prefs.business_tagline || ''} onChange={e => setPrefs(p => ({ ...p, business_tagline: e.target.value }))} placeholder="e.g. Melbourne's best local bottle shop" style={iS} />
@@ -1983,7 +2019,7 @@ export default function SocialPage() {
                 </div>
 
                 {/* Duration + music row */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div>
                     <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Duration</div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

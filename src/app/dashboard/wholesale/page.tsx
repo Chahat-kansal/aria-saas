@@ -257,7 +257,7 @@ export default function WholesalePage() {
             </div>
           ) : (
             <div style={{ background: C.card, borderRadius: 12, border: '1px solid ' + C.border, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid ' + C.border }}>
                     {['Order #', 'Customer', 'Status', 'Items', 'Total', 'Created', ''].map(h => (
@@ -322,7 +322,7 @@ export default function WholesalePage() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
               {total > orders.length && (
                 <div style={{ padding: '12px 14px', fontSize: 12, color: C.muted, borderTop: '1px solid ' + C.border }}>
                   Showing {orders.length} of {total} orders

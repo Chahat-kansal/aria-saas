@@ -261,7 +261,7 @@ export default function VariancePage() {
             </div>
           ) : (
             <div className="rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
-              <table className="w-full text-sm">
+              <div className="m-table-scroll"><table className="w-full text-sm">
                 <thead>
                   <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                     {['Product', 'Expected', 'Actual', 'Variance', 'Value Gap', 'AI Insight'].map(h => (
@@ -309,7 +309,7 @@ export default function VariancePage() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
