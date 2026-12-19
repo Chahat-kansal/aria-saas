@@ -34,6 +34,8 @@ export interface AskEvalDeps {
   render(task: Extract<AskEvalTask, { kind: 'render' }>): Array<{ type: string; content?: unknown }>
   clock(task: Extract<AskEvalTask, { kind: 'clock' }>): { local_date: string; tz_label: string; upcoming_dates: Array<{ name: string; days_until: number }> }
   revenue(task: Extract<AskEvalTask, { kind: 'revenue' }>): Promise<{ revenue: number; transaction_count: number }>
+  /** ASK-QUALITY-2 P7 — the real action-planner lane with planAction() replayed: did it stage anything? */
+  plan(task: Extract<AskEvalTask, { kind: 'plan' }>): Promise<{ declined: boolean; staged: boolean; action: unknown; response: string }>
 }
 
 export interface TrialResult { pass: boolean; grades: Grade[]; output: string; diagnostic?: string }
@@ -109,6 +111,16 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
         }
         break
       }
+      case 'plan': {
+        const r = await deps.plan(task)
+        output = r.declined ? '(lane declined — next lane answers)' : `${r.staged ? 'STAGED' : 'not staged'} · ${r.response.slice(0, 80)}`
+        const fork = !!r.action && typeof r.action === 'object' && (r.action as { action?: string }).action === 'fork'
+        grades = task.expectStaged
+          ? [gradeEquals('plan.staged', r.staged, true), gradeEquals('plan.approve-card', fork, true)]
+          : [gradeEquals('plan.staged', r.staged, false), gradeEquals('plan.approve-card', fork, false),
+             gradeEquals('plan.no-fake-offer', /choose how to proceed/i.test(r.response), false)]
+        break
+      }
       case 'revenue': {
         const r = await deps.revenue(task)
         output = `revenue ${r.revenue} / ${r.transaction_count} sale(s)`
@@ -124,7 +136,7 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
   return { pass: grades.every(g => g.pass), grades, output, diagnostic }
 }
 
-export const LANE_ORDER: AskEvalLane[] = ['router', 'council', 'main', 'render', 'clock']
+export const LANE_ORDER: AskEvalLane[] = ['router', 'council', 'main', 'render', 'clock', 'planner']
 
 export async function runAskEval(tasks: AskEvalTask[], deps: AskEvalDeps, k = 5): Promise<AskEvalReport> {
   const results: TaskResult[] = []

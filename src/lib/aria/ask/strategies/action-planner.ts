@@ -15,7 +15,7 @@
  */
 import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
-import { planAction } from '@/lib/aria/ask/action-planner'
+import { planAction, isPlannableAction } from '@/lib/aria/ask/action-planner'
 import { buildPlanContext, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 
 export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
@@ -29,6 +29,12 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
   if (features.planTrigger) {
     const planCtx = await buildPlanContext(bid, conversationId, clientMessages)
     const planned = await planAction(message, bid, planCtx)
+    // ASK-QUALITY-2 P7 — a plan that is not a real, supported action stages NOTHING: no
+    // pending_action, no Approve card, no stored "I can …" reply. DECLINE, and the next lane answers.
+    if (planned && !isPlannableAction(planned)) {
+      console.warn('[aria/ask] planner returned a non-action — declining, nothing staged:', JSON.stringify({ type: planned.type, title: String(planned.title ?? '').slice(0, 80) }))
+      return null
+    }
     if (planned) {
       const propose_only = PROPOSE_ONLY_TYPES.has(planned.type)
       const previewText = propose_only

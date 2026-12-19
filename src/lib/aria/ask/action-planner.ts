@@ -70,6 +70,29 @@ HARD RULES:
 Return ONLY valid JSON matching this shape:
 {"type":"...","title":"...","description":"...","preview":["..."],"affected_count":0,"payload":{},"estimated_impact":"...","reversible":true,"risk":"low|medium|high","requires_confirmation":true}`
 
+/**
+ * ASK-QUALITY-2 P7 — IS THIS A REAL, EXECUTABLE PLAN? Live 20 Dec: the planner (told to "never refuse")
+ * answered "How do I add my products?" with type-shaped JSON titled "How to Add Products — Not a
+ * Supported Action", 0 items affected — and the lane staged it as a pending_action with an Approve
+ * card. A plan is real only when its type is one the planner may produce AND it does not describe
+ * itself as unsupported. Anything else stages nothing; the lane declines so the next lane answers.
+ * `create_agent` is excluded: only the composer lane stages it, deterministically.
+ */
+const PLANNABLE_TYPES: ReadonlySet<string> = new Set<ActionType>([
+  'bulk_price_update', 'mark_products', 'adjust_stock', 'apply_category_discount', 'set_low_stock_threshold',
+  'create_promotion', 'update_promotion', 'create_roster', 'create_invoice', 'approve_po_draft',
+])
+const NOT_AN_ACTION_RE = /\b(not\s+(a\s+)?supported|unsupported|not\s+(an?\s+)?(action|plannable|possible)|cannot\s+be\s+(planned|done)|can'?t\s+be\s+(planned|done)|no\s+action|n\/a)\b|^\s*how\s+to\b/i
+
+export function isPlannableAction(p: Partial<PlannedAction> | null | undefined): boolean {
+  if (!p || typeof p !== 'object') return false
+  if (typeof p.type !== 'string' || !PLANNABLE_TYPES.has(p.type)) return false
+  if (!p.payload || typeof p.payload !== 'object' || Array.isArray(p.payload)) return false
+  const words = [p.title, p.description, p.estimated_impact].filter((x): x is string => typeof x === 'string')
+  if (words.some(w => NOT_AN_ACTION_RE.test(w))) return false
+  return true
+}
+
 const CONFIRM_WORDS = ['yes', 'confirm', 'do it', 'go ahead', 'execute', 'proceed', 'yep', 'yeah', 'sure', 'ok']
 export function isConfirmation(message: string): boolean {
   const lower = message.toLowerCase().trim()

@@ -21,7 +21,7 @@ import { join } from 'node:path'
 
 /* ── the outside world, replaced ───────────────────────────────────────────────────────────── */
 
-const replay = vi.hoisted(() => ({ intent: null as unknown, ariaIntent: null as unknown }))
+const replay = vi.hoisted(() => ({ intent: null as unknown, ariaIntent: null as unknown, planned: null as unknown }))
 
 vi.mock('@/lib/aria/ask/intent', async orig => ({
   ...(await orig<typeof import('@/lib/aria/ask/intent')>()),
@@ -30,6 +30,17 @@ vi.mock('@/lib/aria/ask/intent', async orig => ({
 vi.mock('@/lib/aria/ask/aria-intent', async orig => ({
   ...(await orig<typeof import('@/lib/aria/ask/aria-intent')>()),
   classifyAriaIntent: async () => replay.ariaIntent,
+}))
+
+// ASK-QUALITY-2 P7 — planAction() REPLAYS the recorded plan (no model); isPlannableAction is real.
+vi.mock('@/lib/aria/ask/action-planner', async orig => ({
+  ...(await orig<typeof import('@/lib/aria/ask/action-planner')>()),
+  planAction: async () => replay.planned,
+}))
+vi.mock('@/lib/aria/ask/pipeline/turn-persistence', async orig => ({
+  ...(await orig<typeof import('@/lib/aria/ask/pipeline/turn-persistence')>()),
+  buildPlanContext: async () => ({}),
+  upsertConversation: async (_b: string, _u: string, conv: string | null) => conv ?? 'conv-eval',
 }))
 
 vi.mock('@anthropic-ai/sdk', () => ({
@@ -86,6 +97,7 @@ const { validateAndHeal } = await import('@/lib/aria/response-validator')
 const { dropBlocksEchoingAnswer } = await import('@/lib/aria/block-content')
 const { venueClock } = await import('@/lib/aria/venue-clock')
 const { getRevenueSnapshot } = await import('@/lib/aria/revenue-snapshot')
+const { actionPlannerStrategy } = await import('@/lib/aria/ask/strategies/action-planner')
 const { ASK_EVAL_TASKS } = await import('./tasks')
 const { runAskEval, formatAskEvalReport } = await import('./harness')
 type Deps = import('./harness').AskEvalDeps
@@ -151,6 +163,22 @@ const deps: Deps = {
   clock(t) {
     return venueClock(t.tz, new Date(t.at))
   },
+  async plan(t) {
+    replay.planned = t.planned
+    let staged = false
+    // The RLS client the lane writes pending_action through — records the write, sends nothing.
+    const rls = { from: () => { const q = { update: (row: Record<string, unknown>) => { if (row.pending_action) staged = true; return q }, eq: () => q, then: (res: (v: { error: null }) => unknown) => Promise.resolve({ error: null }).then(res) }; return q } }
+    const input = { ...(INPUT(t.message) as Record<string, unknown>), supabase: rls } as never
+    const r = await actionPlannerStrategy({
+      input,
+      understanding: { features: { planTrigger: true } } as never,
+      grounding: { kind: 'none', anchorSet: { figures: [], queries: [], emptyReason: 'eval' } } as never,
+      strategy: { name: 'action_planner', reason: 'eval' } as never,
+    })
+    if (!r) return { declined: true, staged, action: null, response: '' }
+    const body = (r as unknown as { body: Record<string, unknown> }).body ?? {}
+    return { declined: false, staged, action: body.action ?? null, response: String(body.response ?? '') }
+  },
   async revenue(t) {
     db.tables.pos_sales = t.rows.map(r => ({ ...r, business_id: BID }))
     const s = await getRevenueSnapshot(BID, t.date)
@@ -158,8 +186,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 22
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 28
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

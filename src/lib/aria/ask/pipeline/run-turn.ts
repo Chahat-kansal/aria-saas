@@ -38,7 +38,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { classifyIntent, detectOutputFormat } from '@/lib/aria/ask/intent'
 import { classifyAriaIntent } from '@/lib/aria/ask/aria-intent'
 import { isConfirmation } from '@/lib/aria/ask/action-planner'
-import { SETUP_OVERVIEW_RE } from '@/lib/aria/ask/strategies/answer-council'
+import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/answer-council'
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import type { NoticeRef } from '@/lib/aria/notice-context'
@@ -175,6 +175,8 @@ export const BUSINESS_INTENT_RE = new RegExp([
   String.raw`\bthe\s+(shop|store|caf[eé]|venue|till|roster|stockroom|back ?room)\b`,
   String.raw`\b(start|begin|get started|use|using|set ?up|learn)\b[^.?!]{0,30}\b(aria|this app|the app)\b`,
   String.raw`\b(aria|this app)\b[^.?!]{0,20}\b(work|works|help me|do for me)\b`,
+  // ASK-QUALITY-2 P7 — a how-to question about something the business runs ("How do I change a price?").
+  String.raw`^\s*(how\s+(do|can|should)\s+(i|we)|how\s+to|can\s+(i|we)|where\s+(do|can)\s+(i|we))\b[^?]{0,60}\b(products?|stock|inventory|staff|roster|prices?|promotions?|promos?|discounts?|customers?|loyalty|menu|categor(y|ies)|suppliers?|invoices?|bookings?|reports?|pos|till|orders?|refunds?|gift cards?|timesheets?)\b`,
 ].join('|'), 'i')
 
 /**
@@ -240,9 +242,13 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // falls through to whichever lane the rest of decide() picks (normally `main`, with full context and
   // tools). Real general-knowledge questions match none of it and keep the general lane.
   const businessIntent = BUSINESS_INTENT_RE.test(u.message)
+  // ASK-QUALITY-2 P7 — "How do I add my products?" (Aria's own setup chip): offered to the council
+  // lane, whose setup-step branch answers it with the step's real page for a setup-stage business and
+  // DECLINES to main otherwise. Never the general lane; never the planner (features.ts HOW_TO).
+  const setupStep = setupStepAsked(u.message)
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',
@@ -273,7 +279,9 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // plain lookup or a keep-it-brief question. Quick (and every client that sends nothing) leaves the
   // gate exactly as it was.
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
-  if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical' || thinkCouncil))) {
+  if (setupStep && !setupOverview) {
+    out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))
+  } else if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical' || thinkCouncil))) {
     out.push(candidate(
       'council',
       setupOverview ? 'SETUP_OVERVIEW_RE' : f.isStrategicQuestion ? 'isStrategicQuestion' : u.ariaIntent.intent_type === 'analytical' ? 'ariaIntent=analytical' : 'depth=think',

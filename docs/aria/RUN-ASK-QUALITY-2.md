@@ -114,3 +114,56 @@ is the spine). `SETUP_OVERVIEW_RE` users: run-turn + answer-council — unchange
 New `askquality2_business_intent_to_main` estimate in `scripts/ai-cost-model.json`: mid **+$0.012**,
 high +$0.04 /business/day. AI as-is **$1.1857 → $1.1977/biz/day**.
 **Gates** — tsc 0 · vitest 3303 green · eslint 0 · canon rail pass · eval 22/23.
+
+---
+
+## PHASE 7 (urgent, added by the coordinator mid-run) — how-to questions never plan; non-actions stage nothing
+
+**Live failure, 20 Dec, founder's account:** Aria's own setup chip "How do I add my products?" fired
+`planTrigger` ("add" + "products"); the planner (prompted to "never refuse") returned a plan titled
+"How to Add Products — Not a Supported Action", 0 items affected; the lane staged it as a
+`pending_action` with an Approve card and replied "I can how to add products — not a supported
+action. Choose how to proceed:".
+
+**(a) A how-to question is not a request** — `pipeline/features.ts`: new `HOW_TO_QUESTION_RE`
+(message opens with how do/can/should I·we, how to, can/could I·we, where do/can I·we, is there a way to).
+`planTrigger` is false for such a message **unless it carries a concrete value (a digit)** — "Can I create
+a 10% off promotion for Friday?" is a polite request and still plans. Routing for the question:
+- `answer-council.ts`: `setupStepAsked()` maps a how-to to one of the lifecycle's 7 setup steps;
+  the council lane (top of `councilStrategy`) answers it for a **setup-stage** business with
+  `setupStepAnswer()` — the step's own label, reason and real page (`[Add your products](/pos/products)`),
+  plus the next two undone steps; $0, no model, logged as `council_setup_coach / setup_step_howto`.
+  Any other stage, or a failed lifecycle read → the lane **declines** to `main` (never the general lane;
+  an overview question carries on exactly as before).
+- `run-turn.ts` `decide()`: a setup-step how-to skips the general lane and is offered to the council;
+  `BUSINESS_INTENT_RE` gained a 6th shape (how-to + a business subject: products, prices, roster, …)
+  so "How do I change a price?" classified general reaches `main`.
+**(b) A non-action stages nothing** — `ask/action-planner.ts`: new `isPlannableAction()` — type must be
+one the planner may produce (the 10 it is prompted with; `create_agent` excluded, composer-only), payload
+an object, and title/description/impact must not call itself unsupported / not possible / "How to …".
+`strategies/action-planner.ts`: a non-plannable plan → **no `pending_action` write, no stored reply, no
+action, lane returns null** (the next lane answers). Sibling: `/api/aria/ask/action` `intent=plan` uses
+the same check and takes its **existing** 400 "Could not plan this action" path (no response-shape change).
+
+**Wording (customer-facing, ordered by the coordinator for this live bug):** "Here's where to do that:" /
+"You've already done this one. To add more or make changes:" / "**After that**". Every other word is
+the lifecycle's existing step copy.
+
+**Eval** — new lane `planner` (the real lane, `planAction()` replayed from the record, the RLS client
+records whether `pending_action` was written) + 3 router tasks:
+`route.setup-chip-add-products` (first council, never planner/general) · `route.how-to-classified-general`
+· `route.control-polite-request-plans` · `plan.not-a-supported-action` (the live plan, verbatim title) ·
+`plan.unknown-type` · `plan.control-real-promotion`. Floor 22 → **28** (28/29).
+**Mutation checks** — (a) `!isHowToOnly &&` removed → eval **27/29** (setup-chip task red), features.test **1 red**;
+(b) the decline in the strategy disabled → eval **26/29** (both plan tasks red); the unsupported-title rule
+disabled → plannable-action.test **2 red**. All below floor 28 → red.
+**Tests** — features.test +1 (7 assertions), new `ask/plannable-action.test.ts` (4), new
+`strategies/setup-step.test.ts` (4); graders.test lane set updated to include `planner` (comment says why).
+**Sweep** — `planTrigger` consumers: 1 (`decide()`). `planAction()` callers: 2 (strategy + `/api/aria/ask/action`),
+both now guarded. The clarify fallback when `planAction()` returns null (the promotion-specific
+"what type of promotion…" reply) is **unchanged** — still wrong for non-promotion requests; recorded, not
+changed (message wording outside this bug).
+**Cost** — no LLM call added; a how-to no longer pays a Sonnet planner call. Setup-stage how-tos are $0;
+others take the main loop (≈$0.013, already counted in the P3 estimate). Est. ≤ $0/business/day net.
+**Not verified in a browser** (no session here); the live card cannot be re-checked until deploy.
+**Gates** — tsc 0 · vitest 3312 green · eslint 0 · canon rail pass · eval 28/29.

@@ -59,6 +59,7 @@ import { summariseConversation } from '@/lib/aria/memory/summarize'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
+import { HOW_TO_QUESTION_RE } from '../pipeline/features'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
 import { talkStyleFact } from '@/lib/aria/talk-style'
@@ -69,6 +70,41 @@ import { talkStyleFact } from '@/lib/aria/talk-style'
  * from a setup-stage business still goes to the council, unchanged.
  */
 export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking)|what should (i|we) (do|focus on|work on|set ?up)|(where|how) (do|should) (i|we) (get started|begin)|where (do|should) (i|we) start|next steps?|analy[sz]e (my|the|our) (business|shop|store|week)|(business|weekly) (review|overview|health)|health check)\b/i
+
+/**
+ * ASK-QUALITY-2 P7 — "HOW DO I <DO A SETUP STEP>?" IS ANSWERED WITH THAT STEP'S REAL PAGE.
+ *
+ * Live 20 Dec: Aria's own setup chip "How do I add my products?" went to the action planner and came
+ * back as a fake Approve card. A how-to question (HOW_TO_QUESTION_RE) that names one of the lifecycle's
+ * setup steps is matched here to that step's key, so the council lane can answer it for a setup-stage
+ * business from the step's own label, reason and page — $0, no model. Any other stage declines to the
+ * main lane (full context + tools), never to the context-free general lane.
+ */
+const SETUP_STEP_PATTERNS: ReadonlyArray<[SetupStep['key'], RegExp]> = [
+  ['import_history', /\bimport\b[^?.!]{0,25}\b(history|past sales|old sales|previous sales|sales data)\b/i],
+  ['connect_pos', /\b(connect|link|integrate|hook up|sync)\b[^?.!]{0,25}\b(pos|square|shopify|lightspeed|till|point of sale)\b/i],
+  ['add_products', /\b(add|upload|import|set ?up|create|load|enter|put in)\b[^?.!]{0,20}\b(products?|items?|menu|catalog(?:ue)?)\b/i],
+  ['first_sale', /\b(ring up|make|record|process|take|do)\b[^?.!]{0,20}\b(first\s+)?(sale|transaction|payment)\b/i],
+  ['add_staff', /\b(add|invite|set ?up|onboard|put in)\b[^?.!]{0,20}\b(staff|team|employees?|workers?)\b/i],
+  ['set_weekly_target', /\b(set|add|change|put in)\b[^?.!]{0,20}\b(weekly\s+)?(sales\s+)?(target|goal)\b/i],
+  ['set_hours', /\b(set|add|change|enter|put in)\b[^?.!]{0,20}\b(opening|trading|business)?\s*hours\b/i],
+]
+
+/** The setup step a how-to question asks about, or null. Pure. */
+export function setupStepAsked(message: string): SetupStep['key'] | null {
+  if (!HOW_TO_QUESTION_RE.test(message)) return null
+  for (const [key, re] of SETUP_STEP_PATTERNS) if (re.test(message)) return key
+  return null
+}
+
+/** The answer to "how do I <step>?" — the step's own label, reason and real page. Pure. */
+export function setupStepAnswer(step: SetupStep, nextSteps: SetupStep[]): string {
+  const link = `[${step.label}](${step.href}) — ${step.why}`
+  const head = step.done ? `You've already done this one. To add more or make changes: ${link}` : `Here's where to do that: ${link}`
+  const after = nextSteps.filter(st => st.key !== step.key && !st.done).slice(0, 2)
+  if (after.length === 0) return head
+  return `${head}\n\n**After that**\n${after.map((st, i) => `${i + 1}. [${st.label}](${st.href}) — ${st.why}`).join('\n')}`
+}
 
 /**
  * ASK-LATENCY-1 item 4 — the setup coach's answer, as Ask Aria prose. The opening sentence is
@@ -139,6 +175,44 @@ class AnchorsAlreadyReported extends Error {
 export const councilStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId, clientMessages, noticeRef } = input
   const { intent, ariaIntent, features } = understanding
+
+  // ASK-QUALITY-2 P7 — "How do I add my products?" and the other setup-step how-tos. Setup stage →
+  // the step's real page, $0. Any other stage, or a failed lifecycle read → DECLINE to the main lane
+  // (an overview question carries on to the setup coach / council below exactly as before).
+  const stepKey = setupStepAsked(message)
+  if (stepKey) {
+    try {
+      const lc = await getBusinessLifecycle(bid, await resolveBusinessTimezone(bid))
+      const step = lc.setup_steps.find(st => st.key === stepKey)
+      if (lc.stage === 'setup' && step) {
+        const response = setupStepAnswer(step, lc.next_steps)
+        let savedConvId = conversationId
+        try { savedConvId = await upsertConversation(bid, userId, conversationId, message, response, intent.type, undefined, undefined, undefined, provenanceTail(grounding)[3]) }
+        catch (e) { console.error('[aria/ask] setup-step conversation NOT saved:', (e as Error).message) }
+        void logAICallSafe({
+          business_id: bid, agent_key: 'council_setup_coach', role: 'other', provider: 'other', success: true,
+          request_summary: message.slice(0, 100),
+          response_summary: JSON.stringify({ stage: lc.stage, step: stepKey, done: step.done }).slice(0, 200),
+          learning_signal: 'setup_step_howto',
+        })
+        return makeTurnResult('council', {
+          response,
+          blocks: [],
+          followups: [],
+          conversation_id: savedConvId ?? conversationId,
+          intent: intent.type, action: null, cost_usd_cents: 0, downloads: null, tool_calls: [],
+          used_council: false,
+          advisors_lost: [],
+          anchors_degraded: [],
+          provenance: null,
+          served_by: 'setup_coach',
+        })
+      }
+    } catch (e) {
+      console.error('[aria/ask] setup-step check failed — declining to the main lane:', (e as Error).message)
+    }
+    if (!SETUP_OVERVIEW_RE.test(message)) return null
+  }
 
   // route.ts:1088 — S3 PHASE 1's PROVENANCE CARRIER, moved with the lane that fills it.
   let turnProvenance: { anchors: number[]; anchorLabels: Record<string, string> } | null = null

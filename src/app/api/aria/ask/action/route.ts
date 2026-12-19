@@ -4,7 +4,7 @@ export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { planAction, isConfirmation } from '@/lib/aria/ask/action-planner'
+import { planAction, isConfirmation, isPlannableAction } from '@/lib/aria/ask/action-planner'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { settleConfirmedAction } from '@/lib/aria/ask/settle-confirmed-action'
@@ -29,7 +29,9 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
 
   if (intent === 'plan') {
     const planned = await planAction(message, bid)
-    if (!planned) {
+    // ASK-QUALITY-2 P7 — a non-action plan ("… — Not a Supported Action") is not staged; it takes the
+    // existing could-not-plan response (same 400 and body the client already handles).
+    if (!planned || !isPlannableAction(planned)) {
       return NextResponse.json({ error: 'Could not plan this action. Try rephrasing.' }, { status: 400 })
     }
     if (conversationId) {

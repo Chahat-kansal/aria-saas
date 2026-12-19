@@ -18,9 +18,10 @@ import type { LaneExpectation } from './graders'
  *             verify()'s refusal is APPLIED) and then validate-and-heal
  *   render  — which blocks the Ask surface draws under the answer
  *   clock   — the venue clock and the AEST day boundary every "today" figure depends on
+ *   planner — whether the action-planner lane stages a pending action (Approve card) for a recorded plan
  */
 
-export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock'
+export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock' | 'planner'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -87,7 +88,17 @@ export interface RevenueTask extends Base {
   expect: { revenue: number; transaction_count: number }
 }
 
-export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask
+/** ASK-QUALITY-2 P7 — the planner lane, with planAction()'s output REPLAYED from the record. */
+export interface PlanTask extends Base {
+  kind: 'plan'
+  message: string
+  /** What planAction() returned (recorded). */
+  planned: Record<string, unknown> | null
+  /** true → an Approve card + pending_action must be staged; false → nothing staged, the lane declines. */
+  expectStaged: boolean
+}
+
+export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask
 
 const SIP_ANCHORS = [954.00, 4446.90, 209.97, 863.20, 34, 12, 68]
 const XMAS_FROM_19_DEC = [
@@ -154,6 +165,31 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     message: 'How do I boil an egg?',
     intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
     expect: { first: 'general' },
+  },
+
+  {
+    kind: 'route', id: 'route.setup-chip-add-products', lane: 'router',
+    title: "Aria's own setup chip 'How do I add my products?' never reaches the action planner or the general lane",
+    source: 'ASK-QUALITY-2 P7 — live 20 Dec, founder account: planTrigger fired on "add", planner staged a fake "Not a Supported Action" Approve card',
+    message: 'How do I add my products?',
+    intent: { type: 'question' }, ariaIntent: { intent_type: 'action' },
+    expect: { first: 'council', notFirst: ['action_planner', 'general'] },
+  },
+  {
+    kind: 'route', id: 'route.how-to-classified-general', lane: 'router',
+    title: "'How do I change a price?' classified general still gets a lane with business context, and no planner",
+    source: 'ASK-QUALITY-2 P7 (a) — how-to questions never go to the context-free general lane',
+    message: 'How do I change a price?',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { notFirst: ['general', 'action_planner'] },
+  },
+  {
+    kind: 'route', id: 'route.control-polite-request-plans', lane: 'router',
+    title: "CONTROL — 'Can I create a 10% off promotion for Friday?' carries a concrete value: still a request, still planned",
+    source: 'ASK-QUALITY-2 P7 control — the how-to guard must not swallow real requests',
+    message: 'Can I create a 10% off promotion for Friday?',
+    intent: { type: 'question' }, ariaIntent: { intent_type: 'action' },
+    expect: { first: 'action_planner' },
   },
 
   /* ── COUNCIL ────────────────────────────────────────────────────────────────────────────── */
@@ -256,6 +292,33 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     anchors: SIP_ANCHORS, toolsUsed: 1,
     shownData: [{ rows: [{ product: 'Flat White', units_sold: 212, revenue_cents: 106000 }] }],
     checks: [{ kind: 'must', re: /212 flat whites/, why: 'keeps-tool-figure' }, { kind: 'must', re: /\$1,060\.00/, why: 'keeps-tool-revenue' }],
+  },
+
+  /* ── PLANNER ────────────────────────────────────────────────────────────────────────────── */
+  {
+    kind: 'plan', id: 'plan.not-a-supported-action', lane: 'planner',
+    title: 'A plan that calls itself "Not a Supported Action" stages NOTHING — no pending_action, no Approve card',
+    source: 'ASK-QUALITY-2 P7 — live 20 Dec: "How to Add Products — Not a Supported Action", 0 items affected, "Can be undone within 1 hour"',
+    message: 'How do I add my products?',
+    planned: { type: 'mark_products', title: 'How to Add Products — Not a Supported Action', description: 'Adding products is done in the POS Products page.', preview: [], affected_count: 0, payload: {}, estimated_impact: 'None', reversible: true, risk: 'low', requires_confirmation: true },
+    expectStaged: false,
+  },
+  {
+    kind: 'plan', id: 'plan.unknown-type', lane: 'planner',
+    title: 'A plan with a type the executor does not have stages nothing',
+    source: 'ASK-QUALITY-2 P7 (b) — unsupported → no action',
+    reconstructed: true,
+    message: 'Add a new product called Chai Latte',
+    planned: { type: 'create_product', title: 'Create product Chai Latte', description: '', preview: [], affected_count: 1, payload: { name: 'Chai Latte' }, estimated_impact: '', reversible: true, risk: 'low', requires_confirmation: true },
+    expectStaged: false,
+  },
+  {
+    kind: 'plan', id: 'plan.control-real-promotion', lane: 'planner',
+    title: 'CONTROL — a real create_promotion plan is staged with its Approve card',
+    source: 'ASK-QUALITY-2 P7 control',
+    message: 'Create a 10% off promotion on muffins this Friday',
+    planned: { type: 'create_promotion', title: 'Create 10% off muffins (Friday)', description: '10% off muffins', preview: ['Assumed starts today (adjustable)'], affected_count: 3, payload: { name: 'Muffin Friday', promotion_type: 'percentage_discount', discount_amount: 10, starts_at: '2026-12-25', active_days: [5] }, estimated_impact: 'Small lift on muffins', reversible: true, risk: 'low', requires_confirmation: true },
+    expectStaged: true,
   },
 
   /* ── RENDER ─────────────────────────────────────────────────────────────────────────────── */
