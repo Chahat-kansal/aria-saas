@@ -70,7 +70,7 @@ import { validateAndHeal } from '@/lib/aria/response-validator'
 import { guardMainAnswer } from '../pipeline/verify'
 import { reconcileDayCounts } from '@/lib/aria/day-count-check'
 import { venueClock } from '@/lib/aria/venue-clock'
-import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
 import { gateSignals } from '@/lib/aria/signal-gate'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { buildNavGrounding } from '@/lib/aria/nav-grounding'
@@ -127,7 +127,7 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
       const pct = Math.round((currentWeek / wTarget) * 100)
       const gap = wTarget - currentWeek
       lines.push(`  Weekly revenue target: $${wTarget.toFixed(2)}`)
-      lines.push(`  This week (Mon 00:00 AEST → now) revenue vs target: $${currentWeek.toFixed(2)} / $${wTarget.toFixed(2)} = ${pct}%${gap > 0 ? ' (BEHIND by $' + gap.toFixed(2) + ')' : ' (ON TRACK)'}`)
+      lines.push(`  This week (Mon 00:00 ${zoneAbbreviation(ctx.timezone)} → now) revenue vs target: $${currentWeek.toFixed(2)} / $${wTarget.toFixed(2)} = ${pct}%${gap > 0 ? ' (BEHIND by $' + gap.toFixed(2) + ')' : ' (ON TRACK)'}`)
     } else {
       lines.push('  Weekly revenue target: NOT SET')
     }

@@ -257,3 +257,34 @@ decision that it should come back):**
 **Sweep** — `neq('status','voided')` remaining in `src` (non-test): **84** — out of this item's files; listed (phase 13
 covers the dashboard/locations ones the coordinator named).
 **Gates** — tsc 0 · vitest 448 / 3640 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 11 — computed zone labels instead of a typed "AEST"
+
+**Premise verified** — 64 lines in `src` name `AEST` (excl. evals/tests/leading comments). Most are helper names
+(`toAESTStart`…) or comments. Label literals that reach the **model or a server message**: 7 sites in 5 files. Today
+(20 Dec) Melbourne is AEDT, so every one of them was wrong for Melbourne, and wrong all year for SA/WA/QLD venues.
+**Changes** — label from `zoneAbbreviation()` (date-au, DST-aware), matched to the zone the figure is actually computed in:
+- `get-business-context.ts` ×2 (week line) → `zoneAbbreviation(tz)` — the same `tz` that builds the week boundary.
+- `ask/facts-packet.ts` ×3 (`this week…`, `today since midnight…`, fallback label) → `windowZone()` = the date-au default
+  zone (Melbourne), because this file's boundaries are computed with no tz. Label now matches the boundary; the boundary
+  itself not being venue-zoned is listed below.
+- `ask/strategies/main.ts` (weekly tracking line) → `zoneAbbreviation(ctx.timezone)`.
+- `api/marketing/aria-generate` (best send time prompt) → "in the business's local time, <venue label>".
+- `cost-guard.ts` — **the message was false, not just mislabelled**: the spend day is keyed by the **UTC** date, so the
+  limit resets at UTC midnight (11:00 am AEDT), not "midnight AEST". Now: "Resets Mon 21 Dec at 11:00 am AEDT." via
+  `formatVenueInstant` in the venue's zone (Perth: 8:00 am AWST).
+**Verify** — `zone-labels.test.ts` (7): no bare `AEST` in code of the 5 files; cost-guard reset text for Melbourne and Perth.
+**Mutation** — 5 files restored to HEAD → **7 red**. **Mutation episode recorded:** the first source check matched only whole
+quoted strings and stayed green on 2 of the 5 old files (template literals with quotes inside `${…}`); rewritten to a plain
+`\bAEST\b` over comment-stripped code, then trailing comments also stripped — final: 7/7 red on old, 7/7 green on new.
+**NOT done — UI labels (listed, each needs a decision about which clock the job actually runs on, and several are in the
+UI agent's pages):** InventoryReportsPanel `send_hour_aest` · SchedulePDFButton `{h}:00 AEST` · settings/reports "Send time
+(AEST)" · ask-aria/intelligence "6pm AEST"/"Daily at X:00 AEST" · pos/settings/reorder-schedule · MenuBuilderClient
+"(AEST)" ×4 · pos/outlets `?? 'AEST'` · fixed-UTC-cron descriptions ("2am AEST" admin/system + aria-controls, "6am AEST"
+agents ×2, "1am AEST" xero, "3am AEST" segments, "Monday 8 AM AEST" weekly-reports, winback "Best time") — those cron
+times are UTC schedules and are an hour off during DST; the honest label needs the cron's UTC time rendered per zone (the
+FIX-HONESTY-1 scheduled-reports pattern). Marketing copy ("AEST timezones", vs-page "AEST-aware") left as marketing.
+Also listed: facts-packet's week/today boundaries use Melbourne, not the venue zone.
+**Gates** — tsc 0 · vitest 449 / 3647 green · eslint 0 · eval 34/34 · canon rail pass.

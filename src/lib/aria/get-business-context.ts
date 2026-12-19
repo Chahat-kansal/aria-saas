@@ -1,6 +1,6 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, toAESTStart, startOfWeekAEST, businessNow } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, zoneAbbreviation } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { getWeatherContext } from './get-weather-context'
 import { CANONICAL_COLS } from './schema-registry'
@@ -639,9 +639,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       if (revWeek != null) {
         if (target) {
           const gap = target - revWeek
-          parts.push(`This week (Mon 00:00 AEST → now) revenue $${revWeek.toFixed(2)} vs weekly target $${target.toFixed(2)} — ${pctOfTarget}% of target${gap > 0 ? ', $' + gap.toFixed(2) + ' short' : ', on track'}.`)
+          parts.push(`This week (Mon 00:00 ${zoneAbbreviation(tz)} → now) revenue $${revWeek.toFixed(2)} vs weekly target $${target.toFixed(2)} — ${pctOfTarget}% of target${gap > 0 ? ', $' + gap.toFixed(2) + ' short' : ', on track'}.`)
         } else {
-          parts.push(`This week (Mon 00:00 AEST → now) revenue $${revWeek.toFixed(2)}. Weekly target: NOT SET — if owner asks "on track?", say target not set and offer to set one. Never use any average as a proxy for a target.`)
+          parts.push(`This week (Mon 00:00 ${zoneAbbreviation(tz)} → now) revenue $${revWeek.toFixed(2)}. Weekly target: NOT SET — if owner asks "on track?", say target not set and offer to set one. Never use any average as a proxy for a target.`)
         }
       }
       if (revSWLM != null) {
