@@ -10,6 +10,7 @@ import { CustomerSurfaces } from '@/components/dashboard/CustomerSurfaces';
 import { AriaWinsBar } from './AriaWinsBar';
 import { FirstInsightBanner } from './FirstInsightBanner';
 import { TruthBadge } from '@/components/ui';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; }
 interface DailySale { total_amount: number; }
@@ -519,7 +520,7 @@ export function RetailDashboard({ business, greeting }: { business: Business; gr
                   {event.icon}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{event.narrative}</p>
+                  <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{markdownToPlainLines(String(event.narrative ?? ''))}</p>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-[10px] text-[rgba(255,255,255,0.45)]">{event.time}</span>
                     {event.link && (

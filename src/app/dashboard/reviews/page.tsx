@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Review { id: string; reviewer_name: string|null; reviewer_avatar: string|null; rating: number|null; comment: string|null; review_date: string|null; has_reply: boolean; reply_text: string|null; ai_drafted_reply: string|null; sentiment: string|null; status: string }
 interface Stats { google_place_id: string|null; average_rating: number|null; total_reviews: number|null; last_synced: string|null; local_count: number; distribution: Record<number, number> }
@@ -332,7 +333,7 @@ export default function ReviewsPage() {
               {/* AI analysis */}
               <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '18px 20px' }}>
                 <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>🤖 Aria&apos;s Competitive Analysis</p>
-                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 12 }}>{compData.analysis.summary}</p>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 12 }}>{markdownToPlainLines(String(compData.analysis.summary ?? ''))}</p>
                 {compData.analysis.advantages.length > 0 && (
                   <div style={{ marginBottom: 10 }}>
                     <p style={{ fontSize: 11, fontWeight: 700, color: '#22C55E', marginBottom: 6, textTransform: 'uppercase' }}>Your advantages</p>

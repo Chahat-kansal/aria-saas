@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { loadJson } from '@/lib/ui/load-json'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface ShiftReport {
   id: string; session_id: string | null; cashier_name: string | null
@@ -326,7 +327,7 @@ export default function ShiftReportsPage() {
                       </button>
                     </div>
                   </div>
-                  {r.aria_summary && <p style={{ fontSize: 12, color: S.dim, margin: '10px 0 0', fontStyle: 'italic', lineHeight: 1.5 }}>{r.aria_summary}</p>}
+                  {r.aria_summary && <p style={{ fontSize: 12, color: S.dim, margin: '10px 0 0', fontStyle: 'italic', lineHeight: 1.5 }}>{markdownToPlainLines(String(r.aria_summary ?? ''))}</p>}
 
                   {isExp && (
                     <div className="m-stack" style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid ' + S.border, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>

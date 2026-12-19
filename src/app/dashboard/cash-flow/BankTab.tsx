@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface AnalysisCategory { name: string; amount: number; pct: number }
 interface WeeklyBucket { week: string; in: number; out: number }
@@ -194,7 +195,7 @@ export default function BankTab({ businessId, connected }: BankTabProps) {
           {data.ai_insight && (
             <div style={{ background: 'rgba(139,92,246,0.06)', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 12, padding: '14px 18px', marginBottom: 20, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
               <span style={{ fontSize: 20, flexShrink: 0 }}>✦</span>
-              <p style={{ fontSize: 13, color: C.text, margin: 0, lineHeight: 1.6 }}>{data.ai_insight}</p>
+              <p style={{ fontSize: 13, color: C.text, margin: 0, lineHeight: 1.6 }}>{markdownToPlainLines(String(data.ai_insight ?? ''))}</p>
             </div>
           )}
 

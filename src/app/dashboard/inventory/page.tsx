@@ -6,6 +6,7 @@ import InventoryVelocityPanel from '@/components/dashboard/InventoryVelocityPane
 import InventoryReorderPanel from '@/components/dashboard/InventoryReorderPanel'
 import InventoryReportsPanel from '@/components/dashboard/InventoryReportsPanel'
 import { tabFromQuery } from '@/lib/ui/query-tab'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Product { id: string; name: string; sku: string | null; stock_quantity: number | null; cost_price: number | null; price: number | null; low_stock_threshold: number | null; track_stock: boolean; pos_categories?: { name: string; color: string } | null }
 interface Movement { id: string; product_id: string; product_name: string; movement_type: string; quantity_change: number; new_quantity: number; reason: string | null; created_at: string }
@@ -129,7 +130,7 @@ export default function InventoryPage() {
             {insightLoading ? 'Analysing…' : insight ? 'Refresh' : 'Run analysis'}
           </button>
         </div>
-        {insight?.insight && <p style={{ fontSize: 13, color: C.text, lineHeight: 1.55 }}>{insight.insight}</p>}
+        {insight?.insight && <p style={{ fontSize: 13, color: C.text, lineHeight: 1.55 }}>{markdownToPlainLines(String(insight.insight ?? ''))}</p>}
       </div>
 
       {/* Tabs */}

@@ -4,6 +4,7 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { TIER_BADGE, type LoyaltyTier } from '@/lib/loyalty'
 import { TiersTab, ReferralsTab, RewardRulesTab, RevenueForecastCard, BrandingSection, OffersTab, MemberPricingSection, ChallengesSection, TierPerksSection, PreloadSection, WhatsAppSection, CommunityLevelsSection, CommunityLeaderboardRewardsSection } from '@/components/dashboard/LoyaltyExtensions'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 type Config = { program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string; birthday_reward_text: string | null; winback_after_days: number; winback_reward_text: string | null; points_expiry_days: number; referral_bonus_points: number; referee_bonus_points: number; tier_silver_points: number; tier_gold_points: number; tier_platinum_points: number; enrol_page_slug: string | null; public_enrol_enabled?: boolean; birthday_enabled?: boolean; birthday_reward_points?: number; winback_enabled?: boolean; winback_reward_points?: number }
 type Stats = { enrolled: number; active_this_month: number; points_liability_dollars: number; redemptions_this_month: number; avg_points_per_customer: number }
@@ -399,7 +400,7 @@ export default function LoyaltyPage() {
           </button>
         </div>
         {insight ? (
-          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-primary)' }}>{insight}</p>
+          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-primary)' }}>{markdownToPlainLines(String(insight ?? ''))}</p>
         ) : (
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Click "Get Aria insight" for AI-powered loyalty program recommendations based on your real data.</p>
         )}

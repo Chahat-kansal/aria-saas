@@ -130,3 +130,46 @@ Pages touched: `/profile`, `/profile/devices` (+ `PasskeyPanel`, `MfaPanel` — 
 - **Honest limit:** not checked in a running build (build skipped on instruction) — Next's own layout type check runs only in
   `next build`. The layouts are the standard shape.
 - **Gates:** scoped tsc 0 (all 101 layouts are roots) · vitest 441 / 3,792 green · eslint 0 · canon rail pass.
+
+## P5 — honesty sweep over unaudited owner pages (raw markdown, "healthy" on empty, $0 for unknown, fixed "AEST")
+
+Same style and helpers as FIX-HONESTY-1 (`markdownToPlainLines`, `describeUtcCron`, "—" for unknown, "not because there are none").
+
+- **Raw markdown:** grep for model-written fields rendered as text (`analysis`, `summary`, `recommendation`, `insight`,
+  `aria_insight`, `ai_note`, `narrative`, `commentary`, …) on dashboard pages/components: **34 sites in 28 files**, all now
+  `markdownToPlainLines(String(x ?? ''))` (syntax stripped, words kept). Pages: agents ×2, bookings, cash-flow/BankTab, cash-up,
+  customers/[id], daily-briefing ×2, delivery, in-store, inventory, loyalty, missed-demand, parcel-tracking, profit-leaks,
+  reorder, reviews, shift-reports, social, stocktake, variance, weekly-reports ×2, wholesale/new; components FirstInsightBanner,
+  LoyaltyExtensions, MorningCommandCentre ×2, ProWidgets, Prompt55Extensions ×3, RecipeInsightsTab, RetailDashboard. Every
+  field was checked to be typed `string`. **Left:** `AriaSays` (P5 of FIX-HONESTY-1's file, server-shaped insight),
+  MorningCommandCentre's `<h3>` title and its edit `value`, the daily-briefing print HTML string.
+- **"Healthy" on empty:** grep `🎉|all clear|healthy|everything looks|no issues|on track…` → 7 hits; **1 false**:
+  supplier reorder (Prompt55Extensions, on /dashboard/variance) "Stock looks healthy — nothing to reorder" on an empty draft
+  → "No order drafted — nothing linked to this supplier would run short in the next 3 weeks at its last-30-day sales rate"
+  (what the route actually computes: lead 7 + 14 days cover). Same card: an `{ error }` reply was dereferenced
+  (`reorder.draft.length` on undefined) and a network failure vanished — now an error line. The other 6 are true (holiday
+  name, SEO fixes applied, a "filter matched nothing" line, warehouse — parked, churn already fixed).
+- **$0 for unknown:** `/dashboard/locations` — each store's reads turned failure into `{}` → A$0 revenue / 0 transactions;
+  now per-store `salesUnknown`/`stockUnknown` → "—", network totals "—" if any store is unknown, cross-store tips suppressed
+  (they compared against a fake 0), avg basket "—" with 0 transactions, and the outer failure (was `console.warn` only, blank
+  page) shows error + Retry. `/dashboard/wholesale` — failed orders read → "No wholesale orders yet" + $0 cards; now
+  `loadJson`, error + Retry, cards "—"; Avg order "—" with no orders.
+- **Fixed "AEST" in UI copy** (grep: 8 hits, 7 changed, 1 was FIX-HONESTY-1's comment). Each schedule now comes from a
+  constant pinned to the dispatcher that really runs it (`describe-schedule.ts`: `COUNCIL_UTC_CRON`,
+  `XERO_AUTO_SYNC_UTC_CRON`, `SCHEDULED_REPORTS_UTC_CRON`; the test reads the dispatcher file and `vercel.json`):
+  - agents ×2 "council runs at 6am AEST" → "every day at 7:00 am AEDT" (venue zone, DST-correct).
+  - xero "push yesterday's sales to Xero at **1am** AEST" → the job runs from the **01:00 UTC** dispatcher = **12:00 pm AEDT**.
+    The old copy was ~11 hours off.
+  - weekly-reports "Generated Monday 8 AM AEST" → "Generated Mondays at 9:00 am AEDT" (same constant as Settings › Reports).
+  - settings/reports + SchedulePDFButton "Send time (AEST)" → "Earliest send time (AEST, UTC+10)" + "Reports are sent once a
+    day (7:00 am AEDT), on the first run after this time." **Finding:** the hour picker is stored as fixed UTC+10, but the
+    sender (`send-scheduled-reports`) runs **once a day from the 20:00 UTC dispatcher**, so a chosen 3 pm send actually goes
+    out next morning. The copy now says so; making the hour real is a cron/API change (other domain) — listed.
+  - winback "Best time: {model suggestion} AEST" → "(your local time)".
+- **Test:** `src/lib/aria/sweep-b-honesty.test.ts` (38) + 4 new pins in `describe-schedule.test.ts` (incl. AEDT/AEST summer/
+  winter). **Mutation:** restored `reviews/page.tsx` + `xero/page.tsx` from HEAD → **2 red**.
+- **FOUND, PARKED (money):** `/dashboard/locations` revenue uses `status !== 'voided'` (RULE 6 says `= 'completed'` — counts
+  held drafts and refund rows). Changing which sales count as revenue is a money decision; not touched. Its low-stock count
+  reads `stock_quantity` / `low_stock_threshold` on `/api/pos/products` rows — not verified against the live schema this run.
+- **Not done:** `/api/aria/supplier-reorder` discards its Supabase errors (API route — other agent's domain).
+- **Gates:** scoped tsc 0 · vitest 442 / 3,834 green · eslint 0 errors · canon rail pass.

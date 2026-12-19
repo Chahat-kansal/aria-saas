@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface CashSession {
   id: string
@@ -121,7 +122,7 @@ function AriaInsightPanel({ businessId }: { businessId: string }) {
       </div>
       {insight && (
         <>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: insight.estimated_impact_cents ? 8 : 0 }}>{insight.insight}</p>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: insight.estimated_impact_cents ? 8 : 0 }}>{markdownToPlainLines(String(insight.insight ?? ''))}</p>
           {insight.estimated_impact_cents != null && insight.estimated_impact_cents > 0 && (
             <p style={{ fontSize: 11, color: '#F59E0B', fontWeight: 600 }}>
               Estimated annual impact: A${Math.round(insight.estimated_impact_cents / 100).toLocaleString()}

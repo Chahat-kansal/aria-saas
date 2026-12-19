@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Tier { id: string; tier_name: string; tier_order: number; min_spend: number; points_multiplier: number; perks: string | null; color: string }
 interface Referral { id: string; referral_code: string | null; referral_date: string; referrer_points_awarded: number | null; referred_points_awarded: number | null }
@@ -463,7 +464,7 @@ export function RevenueForecastCard() {
           <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>Multiplier</p><p style={{ fontSize: 16, fontWeight: 700, color: '#F59E0B' }}>{data.summary.spend_multiplier}×</p></div>
         </div>
       )}
-      {data?.insight && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.55 }}>{data.insight}</p>}
+      {data?.insight && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.55 }}>{markdownToPlainLines(String(data.insight ?? ''))}</p>}
     </div>
   )
 }

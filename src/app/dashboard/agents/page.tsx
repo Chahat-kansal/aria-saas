@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import type { AgentCouncilSession, AgentCouncilProposal } from '@/lib/agents/types'
 import { TruthBadge } from '@/components/ui'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { describeUtcCron, COUNCIL_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -780,7 +782,8 @@ export default function AgentsPage() {
             <div style={{ background: surface, border, borderRadius: 16, padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 40, marginBottom: 12 }}>☀️</div>
               <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: 'rgba(255,255,255,0.6)' }}>
-                Council hasn't run today yet. It runs at 6am AEST automatically.
+                {/* FIX-SWEEP-B — was "It runs at 6am AEST": the council runs from the 20:00 UTC dispatcher, 7 am in a Melbourne summer. */}
+                Council hasn't run today yet. It runs automatically {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.
               </p>
             </div>
           ) : (
@@ -1904,7 +1907,7 @@ export default function AgentsPage() {
                         {reconExpandedDay === day.id && (
                           <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.02)', borderRadius: '0 0 8px 8px', marginTop: 2 }}>
                             <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 4px' }}>Bank source: {day.bank_data_source} · Bank total: {day.bank_deposits_total == null ? 'unknown — no bank feed for this day' : `$${Number(day.bank_deposits_total).toFixed(2)}`}</p>
-                            {day.explanation && <p style={{ color: '#7FB897', fontSize: 12, margin: 0 }}>Note: {day.explanation}</p>}
+                            {day.explanation && <p style={{ color: '#7FB897', fontSize: 12, margin: 0 }}>Note: {markdownToPlainLines(String(day.explanation ?? ''))}</p>}
                           </div>
                         )}
                       </div>
@@ -2337,7 +2340,7 @@ export default function AgentsPage() {
           </div>
 
           {history.length === 0 ? (
-            <p style={{ color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: 40 }}>No history yet — council runs daily at 6am AEST.</p>
+            <p style={{ color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: 40 }}>No history yet — council runs {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {history.map(session => {
@@ -2636,7 +2639,7 @@ export default function AgentsPage() {
                           <span style={{ fontSize: 11, fontWeight: 600, color: '#7FB897' }}>{new Date(s.conversation_date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                           <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)', textTransform: 'capitalize' }}>{s.mode.replace(/_/g, ' ')}</span>
                         </div>
-                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, marginBottom: 8 }}>{s.summary}</div>
+                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, marginBottom: 8 }}>{markdownToPlainLines(String(s.summary ?? ''))}</div>
                         {s.key_decisions?.length > 0 && (
                           <div style={{ fontSize: 11, color: '#A78BFA', marginBottom: 4 }}>
                             Decided: {s.key_decisions.join(' · ')}

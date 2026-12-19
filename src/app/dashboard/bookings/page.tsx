@@ -5,6 +5,7 @@ import { BookingCard } from './BookingCard'
 import { FloorPlan } from '@/components/pos/FloorPlan'
 import { VenueView3D } from '@/components/venue/VenueView3D'
 import type { Service, Booking, Availability, BusinessHours } from './types'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa', border: 'rgba(127,184,151,0.15)' }
 const STATUS_COLOR: Record<string, string> = { confirmed: C.green, pending: C.amber, cancelled: C.red, no_show: '#6b7280', completed: C.muted }
@@ -315,7 +316,7 @@ export default function BookingsPage() {
         <div style={{ marginBottom: 16, padding: '12px 16px', background: 'rgba(45,82,64,0.08)', borderRadius: 10, border: '1px solid rgba(45,82,64,0.2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <div style={{ flex: 1 }}>
             <p style={{ fontSize: 11, fontWeight: 600, color: C.darkGreen, marginBottom: 2, textTransform: 'uppercase', letterSpacing: '0.5px' }}>AI Revenue Insight</p>
-            <p style={{ fontSize: 13, color: C.text, margin: 0 }}>{insight}</p>
+            <p style={{ fontSize: 13, color: C.text, margin: 0 }}>{markdownToPlainLines(String(insight ?? ''))}</p>
           </div>
           <button onClick={() => setInsightDismissed(true)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.muted, fontSize: 20, padding: 4 }}>×</button>
         </div>

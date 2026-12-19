@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
 import DeliveryAlertWidget from '@/components/dashboard/DeliveryAlertWidget';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface ForecastItem {
   item_id: string;
@@ -242,7 +243,7 @@ export default function ReorderPage() {
                 border: (forecast.ai_summary.urgent_items?.length ?? 0) > 2 ? '1px solid rgba(239,68,68,0.2)' : '1px solid rgba(245,158,11,0.2)',
               }}>
               <p className="text-white text-sm font-medium mb-1">Aria&apos;s assessment</p>
-              <p className="text-sm mb-3" style={{ color: '#d1d5db' }}>{forecast.ai_summary.summary}</p>
+              <p className="text-sm mb-3" style={{ color: '#d1d5db' }}>{markdownToPlainLines(String(forecast.ai_summary.summary ?? ''))}</p>
               {forecast.ai_summary.holiday_note && <p className="text-xs text-amber-300">{forecast.ai_summary.holiday_note}</p>}
             </div>
           )}

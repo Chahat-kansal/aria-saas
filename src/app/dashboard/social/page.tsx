@@ -4,6 +4,7 @@ import SocialConnections from '@/components/dashboard/social/SocialConnections';
 import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
 import { BestTimesHeatmap } from '@/components/dashboard/social/BestTimesHeatmap';
 import { loadJson } from '@/lib/ui/load-json';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#8B5CF6', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
 
@@ -1150,7 +1151,7 @@ export default function SocialPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {socialIntelligence.insights.map((insight, i) => (
                       <div key={i} style={{ padding: '12px 14px', borderRadius: 10, background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', fontSize: 13, color: 'rgba(255,255,255,0.8)', lineHeight: 1.55 }}>
-                        {insight}
+                        {markdownToPlainLines(String(insight ?? ''))}
                       </div>
                     ))}
                   </div>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { calcRFM, TIER_COLOR } from '@/lib/rfm'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 type Customer = Record<string, unknown>
 type Sale = { id: string; created_at: string; total_amount: number; payment_method: string | null; pos_sale_items?: Array<{ product_name: string; quantity: number; line_total: number }> }
@@ -294,7 +295,7 @@ export default function CustomerProfilePage() {
           </button>
         </div>
         {insight ? (
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary, #E8EDE7)' }}>{insight}</p>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary, #E8EDE7)' }}>{markdownToPlainLines(String(insight ?? ''))}</p>
         ) : (
           <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Click "Get Aria insight" for an AI-generated customer summary and recommended action.</p>
         )}

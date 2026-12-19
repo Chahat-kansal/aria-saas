@@ -7,6 +7,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 // ── Theme — CSS vars only ─────────────────────────────────────────────
 const C = {
@@ -442,7 +443,7 @@ export default function ParcelTrackingPage() {
                     {p.predicted_late && p.aria_insight && (
                       <div style={{ marginTop: 10, display: 'flex', gap: 7, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)' }}>
                         <Sparkles size={13} style={{ color: C.amber, flexShrink: 0, marginTop: 1 }} />
-                        <span style={{ fontSize: 12, color: C.muted, lineHeight: 1.45 }}>{p.aria_insight}</span>
+                        <span style={{ fontSize: 12, color: C.muted, lineHeight: 1.45 }}>{markdownToPlainLines(String(p.aria_insight ?? ''))}</span>
                       </div>
                     )}
                   </div>

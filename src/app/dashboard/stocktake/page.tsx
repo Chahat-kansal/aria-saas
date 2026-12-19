@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface StocktakeItem {
   id: string
@@ -300,7 +301,7 @@ export default function StocktakePage() {
                 <span style={{ fontSize: 16 }}>{ariaInsight.priority === 'high' ? '🔴' : '✦'}</span>
                 <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>Aria Variance Analysis</p>
               </div>
-              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: ariaInsight.classified?.length ? 12 : 0 }}>{ariaInsight.insight}</p>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: ariaInsight.classified?.length ? 12 : 0 }}>{markdownToPlainLines(String(ariaInsight.insight ?? ''))}</p>
               {ariaInsight.classified && ariaInsight.classified.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
                   {ariaInsight.classified.slice(0, 4).map((item, i) => (

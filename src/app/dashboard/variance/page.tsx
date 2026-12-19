@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { VarianceExtensions } from '@/components/dashboard/Prompt55Extensions'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface VItem {
   item_id: string
@@ -322,7 +323,7 @@ export default function VariancePage() {
                 className="mt-3 px-4 py-3 rounded-xl text-xs"
                 style={{ background: 'rgba(255,255,255,0.03)', color: '#d1d5db', border: '1px solid rgba(255,255,255,0.06)' }}
               >
-                <strong style={{ color: '#fff' }}>{item.item_name}:</strong> {insight.insight}
+                <strong style={{ color: '#fff' }}>{item.item_name}:</strong> {markdownToPlainLines(String(insight.insight ?? ''))}
               </div>
             )
           })()}

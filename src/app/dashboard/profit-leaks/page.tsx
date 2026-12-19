@@ -5,6 +5,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface Leak {
   id: string; title: string; category: string; description: string;
@@ -357,7 +358,7 @@ export default function ProfitLeaksPage() {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12, lineHeight: 1.6 }}>{leak.description}</p>
                   {leak.recommendation && (
                     <p style={{ fontSize: 12, padding: '8px 12px', borderRadius: 8, background: 'rgba(29,158,117,0.08)', color: '#1D9E75', border: '1px solid rgba(29,158,117,0.15)', marginBottom: 12 }}>
-                      💡 {leak.recommendation}
+                      💡 {markdownToPlainLines(String(leak.recommendation ?? ''))}
                     </p>
                   )}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

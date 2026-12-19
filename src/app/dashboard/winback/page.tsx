@@ -192,7 +192,7 @@ export default function WinbackPage() {
                     <div style={{ fontSize: 11, color: C.blue, fontWeight: 700, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Email Preview</div>
                     <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 6 }}>{composed.email_subject}</div>
                     <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6 }}>{stripHtml(composed.email_body)}...</div>
-                    <div style={{ fontSize: 10, color: C.dim, marginTop: 8 }}>Est. reach: {composed.estimated_reach} customers · Best time: {composed.suggested_send_time} AEST</div>
+                    <div style={{ fontSize: 10, color: C.dim, marginTop: 8 }}>Est. reach: {composed.estimated_reach} customers · Best time: {composed.suggested_send_time} (your local time)</div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>

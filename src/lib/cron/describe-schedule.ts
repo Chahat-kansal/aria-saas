@@ -19,6 +19,18 @@ import { zoneAbbreviation } from '@/lib/date-au'
  */
 export const WEEKLY_REPORT_UTC_CRON = '0 22 * * 0'
 
+/**
+ * FIX-SWEEP-B — the other owner-facing schedules that UI copy states as a fixed "AEST" time. Each is pinned
+ * by describe-schedule.test.ts to the dispatcher entry that really runs it (vercel.json: /api/cron/dispatch/hNN
+ * at NN:00 UTC daily).
+ *   council-session          → h20 (20:00 UTC: 7:00 am AEDT / 6:00 am AEST)
+ *   xero-auto-sync           → h01 (01:00 UTC: 12:00 pm AEDT / 11:00 am AEST)
+ *   send-scheduled-reports   → h20 (once a day; a report goes out on the first run after its next_send_at)
+ */
+export const COUNCIL_UTC_CRON = '0 20 * * *'
+export const XERO_AUTO_SYNC_UTC_CRON = '0 1 * * *'
+export const SCHEDULED_REPORTS_UTC_CRON = '0 20 * * *'
+
 export interface CronDescription {
   /** e.g. "Mondays at 9:00 am AEDT" or "Every day at 9:00 am AEDT" */
   text: string
