@@ -6,8 +6,8 @@ No DDL, no row/blob deletion. Supabase project `nxfzippunqvqsvkmwtjv` read with 
 
 ## SUMMARY (written last — see bottom of each phase for detail)
 
-**6 phases, 6 commits, 0 parked phases, 0 pushes** (branch `fix-safety-1`; merge is the coordinator's).
-Gates on the final tree: tsc 0 · eslint (changed files) 0 · vitest 411 files / 3,407 tests · canon rail pass
+**8 phases (P7–P8 added by the coordinator), 8 commits, 0 parked phases, 0 pushes** (branch `fix-safety-1`; merge is the coordinator's).
+Gates on the final tree: tsc 0 · eslint (changed files) 0 · vitest 415 files / 3,422 tests · canon rail pass
 each commit. `npm run build` and the smoke suite were **not** run (build skipped by instruction; smoke needs a build).
 
 | phase | what | commit |
@@ -17,12 +17,14 @@ each commit. `npm run build` and the smoke suite were **not** run (build skipped
 | 4 | Five `pos_audit_log` writers → canonical admin `writeAuditLog` (old inserts proven 42501-rejected) | `1ebbce7` |
 | 5 | AI-usage page: US$ not "A$", unknown/sub-cent calls shown; `/api/aria/usage` no ×1.55, no NULL-as-0 | `ad4c0df` |
 | 6 | Memory writer: non-existent `source` column (42703) + CHECK-rejected kinds (23514) → fixed, awaited, checked | `e8fe4cb` |
-| 3 | Owner documents (compliance, visa, weekly reports) → private bucket + owner-checked link; 21 other public uploads classified | last commit on `fix-safety-1` (P3) |
+| 3 | Owner documents (compliance, visa, weekly reports) → private bucket + owner-checked link; 21 other public uploads classified | `c3735bf` |
+| 7 | In-store QR chat guarded (buffered, guarded, then streamed; same SSE protocol); kiosk recipes + generated menu copy carry no dietary claims | `321cb75` |
+| 8 | `audit-checks/photo` — audit must belong to the caller's business, else 404 (before any upload) | last commit (P8) |
 
 **The three things to know**
-1. **URGENT — the in-store QR chat (`/api/public/instore/chat`) has the same price/stock defect as the website
-   chat and was not fixed here** (different domain; it streams, so it needs buffer-then-guard). The guard
-   module is ready to reuse. Also URGENT: `audit-checks/photo` has **no business-ownership check** on `audit_id`.
+1. **Every public AI surface found (website chat ×2, in-store chat, kiosk recipes, generated menu copy) now
+   follows RULE 6.** `audit-checks/photo` is locked to the owner's business. Audit photos have, however, never
+   worked: the page sends `audit_id: 'pending'`, and that needs a flow change (P8, parked).
 2. **`pos_audit_log` has held 0 rows ever** and regex memories were never saved — both are fixed forward
    only; nothing before today can be recovered.
 3. **Needs your yes:** invoice PDFs stay public (customers open them signed-out — needs an access-model
@@ -338,3 +340,35 @@ unchanged; an allergen question makes 0 model calls; protocol is tokens → one 
 guard call removed: **1/4 red** · recipe → `main`: **2/3 red** · descriptions → `main`: **1/1 red**.
 
 **GATES** — tsc 0 (the first attempt was OOM-killed; the retry passed) · eslint 0 · vitest **414 files / 3,418 tests**.
+
+**COMMIT** `321cb75` — canon rail: pass.
+
+---
+
+## PHASE 8 — `/api/audit-checks/photo` ownership (authorisation) — added by coordinator
+
+**SCOPE** — POST and GET now require `audit_id` to be a `pos_shift_audits` row whose `business_id` is the
+caller's own business (the canonical `resolveOwnerBusinessId`, the same one `withBusinessContext` uses).
+Otherwise **404** (no probing). A non-uuid id → 404 without a query. The check runs **before** the Blob
+upload, so a refused request stores nothing. The GET photo read's `{ error }` is now checked (RULE 7).
+
+**PREMISE FINDING — the feature is dead in production, and this phase does not revive it.**
+`audit_item_photos.audit_id` is `uuid` (no FK), but the only consumer (`dashboard/audit-checks/page.tsx`)
+uploads photos **before** the audit exists and sends `audit_id: 'pending'`. Every insert therefore failed
+(`22P02`), **after** the photo had already been uploaded as a public Blob. Live: `audit_item_photos` = **0
+rows**, `pos_shift_audits` = 0 rows. After this phase the same request is refused with 404 before any upload,
+so it no longer leaves orphan public files. The UI already ignored the failure, so the visible behaviour is
+unchanged. **PARKED (design):** for photos to work, the page must create the audit first (or upload against
+a draft audit id) and then attach photos. That is a flow change outside a tightening fix. The private-storage move
+for these photos (P3) stays parked behind it.
+
+**VERIFY** — `src/app/api/audit-checks/photo/route.test.ts` (4): another business's audit_id → POST 404 with
+**0 uploads and 0 inserts**; GET 404 with photos never read; `'pending'` → 404 before upload; own audit →
+200 upload + insert, and GET lists.
+
+**MUTATIONS** — route → `main`: **3/4 red** · the `'no' → 404` branch disabled: **3/4 red** (the owned-audit
+test stays green both times, as it should).
+
+**SWEEP** — routes reading `audit_item_photos` or taking `audit_id`: **1** (this route).
+
+**GATES** — tsc 0 · eslint 0 · vitest **415 files / 3,422 tests**.
