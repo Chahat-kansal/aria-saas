@@ -27,7 +27,7 @@ import { stripUngroundedNumbers, extractNumbers } from './response-validator'
 import { logAICallSafe } from './log-ai-call'
 import { buildSkillInjection, type EnabledSkill } from './industry-skills'
 import { detectCouncilConflicts, formatConflictsForSynthesis } from './council-conflicts'
-import { computeHealthSignals, lifecycleClockFacts } from './health-signals'
+import { computeHealthSignals, lifecycleClockFacts, type HealthSignals } from './health-signals'
 import { shapeChips } from './ask/chip-text'
 
 // Lazy (see supabase-lazy.ts) — module-scope createClient() crashes Next's
@@ -791,6 +791,14 @@ export async function runAriaCouncil(
   businessId: string,
   mode: 'ask_aria' | 'briefing' | 'weekly_report' = 'ask_aria',
   question?: string,
+  /**
+   * ASK-LATENCY-1 item 2 — inputs the caller ALREADY computed this turn. The Ask Aria council lane
+   * computes `computeHealthSignals()` for its anchors; it used to be computed again here, a second
+   * full set of reads (and possibly a second weather fetch) on the slowest lane. A non-null value is
+   * used as-is; null/absent computes it exactly as before, so the briefing, weekly report and the
+   * other callers are unchanged.
+   */
+  pre?: { healthSignals?: HealthSignals | null },
 ): Promise<CouncilOutput | null> {
   const start = Date.now()
 
@@ -804,6 +812,26 @@ export async function runAriaCouncil(
   // Cache check — skip for briefing/weekly_report modes (always fresh data).
   // Compound key = questionHash + '_' + dataEpoch so the key changes automatically whenever
   // a new sale is recorded — no write-path invalidation needed, staleness is structurally impossible.
+  // ASK-LATENCY-1 item 2 — the context reads below START before the cache check rather than after
+  // it. On a cache MISS (the common case: the key changes with every sale) they were a second wait
+  // queued behind the epoch read and the cache read; on a HIT their results are simply not used —
+  // read-only queries spent, against seconds saved on every miss. Each keeps its own catch, so none
+  // of them can reject unobserved. They are awaited below, where they always were.
+  const preBrainP = Promise.all([
+    assessDataQuality(businessId).catch(() => ({ ...FALLBACK_QUALITY })),
+    recallMemories(businessId, activeQuestion).catch(() => []),
+    fetchRecentSummaries(businessId).catch(() => []),
+    getRecentLearningContext(businessId).catch(() => ''),
+    pre?.healthSignals ? Promise.resolve(pre.healthSignals) : computeHealthSignals(businessId).catch(() => null),
+  ])
+  // I6 skills — started with the reads above for the same reason; the result and the non-blocking
+  // log line are unchanged.
+  const skillsP: Promise<EnabledSkill[]> = Promise.resolve(
+    supabaseAdmin.from('aria_skills').select('name, system_prompt_addition').eq('business_id', businessId).eq('enabled', true),
+  ).then(({ data: sk }) => ((sk ?? []) as Array<{ name: string; system_prompt_addition: string | null }>)
+    .filter(s => s.system_prompt_addition).map(s => ({ name: s.name, system_prompt_addition: s.system_prompt_addition as string })))
+    .catch((e: unknown) => { console.error('[council] skill fetch failed (non-blocking):', (e as Error).message); return [] })
+
   const questionHash = intentHash(activeQuestion)
   const dataEpoch = mode === 'ask_aria' ? await getDataEpoch(businessId) : 'no-cache'
   const hash = questionHash + '_' + dataEpoch
@@ -847,13 +875,7 @@ export async function runAriaCouncil(
   // never actually existed, so brains had no signal to distinguish a dormant/quiet business from a
   // broken one and defaulted to alarmist language. Fetched here so it can be injected into
   // cleanContextStr below, making that pointer's claim true for this pipeline too.
-  const [quality, memories, recentSummaries, learningContext, healthSignals] = await Promise.all([
-    assessDataQuality(businessId).catch(() => ({ ...FALLBACK_QUALITY })),
-    recallMemories(businessId, activeQuestion).catch(() => []),
-    fetchRecentSummaries(businessId).catch(() => []),
-    getRecentLearningContext(businessId).catch(() => ''),
-    computeHealthSignals(businessId).catch(() => null),
-  ])
+  const [quality, memories, recentSummaries, learningContext, healthSignals] = await preBrainP
 
   const memoryBlock = formatMemoriesForPrompt(memories)
   const summaryBlock = formatSummariesForPrompt(recentSummaries)
@@ -1044,13 +1066,7 @@ export async function runAriaCouncil(
 
   // I6 INDUSTRY-KNOWLEDGE Part 3/5 — each advisor adopts the owner-enabled expert lenses mapped to
   // its role (≤2 per advisor). Fetch once; inject system_prompt_addition into the brain prompts.
-  let enabledSkills: EnabledSkill[] = []
-  try {
-    const { data: sk } = await supabaseAdmin.from('aria_skills')
-      .select('name, system_prompt_addition').eq('business_id', businessId).eq('enabled', true)
-    enabledSkills = ((sk ?? []) as Array<{ name: string; system_prompt_addition: string | null }>)
-      .filter(s => s.system_prompt_addition).map(s => ({ name: s.name, system_prompt_addition: s.system_prompt_addition as string }))
-  } catch (e) { console.error('[council] skill fetch failed (non-blocking):', (e as Error).message) }
+  const enabledSkills: EnabledSkill[] = await skillsP
   const growthSkills   = buildSkillInjection('growth', enabledSkills)
   const riskSkills     = buildSkillInjection('risk', enabledSkills)
   const strategySkills = buildSkillInjection('strategy', enabledSkills)

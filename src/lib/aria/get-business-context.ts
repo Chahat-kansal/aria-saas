@@ -36,6 +36,316 @@ export async function getBusinessContext(businessId: string): Promise<string> {
 
   const monthStart = toAESTStart(todayAEST(tz).slice(0, 7) + '-01', tz) // local month start
 
+  // ASK-LATENCY-1 item 2 — the business row is read once, as before, but as a named promise so the
+  // weather lookup (an external OpenWeather call that needs only the city) can start the moment it
+  // lands instead of after all 22 reads below. A failed row read falls back to the same defaults the
+  // old code used ('retail', 'Melbourne'); a weather error is still raised where it always was.
+  const businessQ = Promise.resolve(db.from('businesses').select('*').eq('id', businessId).single())
+  const weatherP = businessQ.then(r => r.data as Record<string, any> | null, () => null)
+    .then(b => getWeatherContext(b?.industry ?? 'retail', b?.city ?? b?.suburb ?? 'Melbourne'))
+  weatherP.catch(() => {})
+
+  // ASK-LATENCY-1 item 2 — THE INDEPENDENT SECTIONS START HERE, NOT ONE AFTER ANOTHER.
+  //
+  // Each block below used to be an `await (async () => { … })()` written INSIDE the returned object
+  // literal, so the ten of them (plus house rules and weather) ran strictly in series after the main
+  // read — ~15 sequential round trips from the function region to the Sydney database, the bulk of
+  // the ~12 s the council waited before its first advisor (19 Dec, measured). None of them reads
+  // another's result, every one already catches its own failure and returns null, and their bodies
+  // are moved here unchanged; the object literal now awaits promises that are already running, in
+  // the same key order, so the JSON is byte-for-byte what it was.
+  // WIRE-1 — loyalty stats so Aria can recommend loyalty actions (winback, redemption pushes)
+  // MS14 PHASE 6 — house rules (see the note where they are awaited, below). Same body; it can no
+  // longer throw out of here because the catch returns the empty list the old `let` defaulted to.
+  const houseRulesP: Promise<string[]> = (async () => {
+    try {
+      const { listHouseRules } = await import('@/lib/aria/house-rules')
+      return (await listHouseRules(businessId)).map(r => r.content)
+    } catch (e) {
+      console.error('[get-business-context] house rules non-fatal:', (e as Error).message)
+      return []
+    }
+  })()
+  const loyaltyP = (async () => {
+    try {
+      const { getLoyaltyStats } = await import('./loyalty-intelligence')
+      const s = await getLoyaltyStats(db, businessId)
+      if (!s.configured) return { configured: false, note: 'Loyalty not configured.' }
+      const { data: lcfg } = await db.from('pos_loyalty_config').select('point_value_cents, program_type').eq('business_id', businessId).maybeSingle()
+      const pvc = Number(lcfg?.point_value_cents ?? 1)
+      return {
+        configured: true,
+        program_type: lcfg?.program_type ?? 'points',
+        members: s.members,
+        new_members_30d: s.newMembers30d,
+        points_outstanding: s.pointsOutstanding,
+        points_liability_dollars: Math.round(s.pointsOutstanding * pvc) / 100,
+        redemptions_30d: s.redemptions30d,
+        attachment_rate_pct: s.attachmentRate,
+        attached_sales_30d: s.attachedSales30d,
+        total_sales_30d: s.totalSales30d,
+        checkin_count_7d: s.checkinCount7d,
+        note: 'Liability = outstanding points × point_value_cents / 100. attachment_rate_pct = % of non-voided sales in last 30d with a loyalty member attached. If <20%, advise owner to promote scan-at-till. checkin_count_7d = counter-QR / camera check-ins in last 7 days. If members are inactive 30d+, suggest a winback. Never invent loyalty numbers — cite these.',
+      }
+    } catch { return null }
+  })()
+  // WIRE-2 — gift card liability (outstanding balances) so Aria surfaces the forgotten liability
+  const giftCardsP = (async () => {
+    try {
+      const { data: cards } = await db.from('pos_gift_cards')
+        .select('balance, is_active, voided_at, expires_at')
+        .eq('business_id', businessId).eq('is_active', true)
+      const rows = (cards ?? []) as Array<{ balance: number | null; voided_at: string | null; expires_at: string | null }>
+      const live = rows.filter(c => !c.voided_at)
+      if (live.length === 0) return { active_cards: 0, liability_dollars: 0, note: 'No active gift cards.' }
+      const liability = live.reduce((s, c) => s + Number(c.balance ?? 0), 0)
+      return {
+        active_cards: live.length,
+        liability_dollars: Math.round(liability * 100) / 100,
+        note: `$${(Math.round(liability * 100) / 100).toFixed(2)} in unredeemed gift cards — a real liability. If high, suggest a redemption push or expiry reminder. Never invent gift card numbers.`,
+      }
+    } catch { return null }
+  })()
+  // AM-1 — owner behaviour pattern (when the owner works, what they do most) derived from
+  // activity_log. Cache-first (aria_signal_cache 'owner_pattern', 24h). Facts only — Aria adapts
+  // timing/tone/suggestions to the owner; small-sample-guarded so few actions never assert a pattern.
+  const ownerPatternP = (async () => {
+    try {
+      const { getOrRefreshOwnerPattern } = await import('@/lib/aria/owner-patterns')
+      const p = await getOrRefreshOwnerPattern(businessId)
+      if (!p) return null
+      if (!p.available) return { available: false, note: p.reason ?? 'Not enough owner activity to infer a pattern yet.' }
+      return {
+        peak_daypart: p.peak_daypart,
+        peak_hours: p.peak_hours.map(h => h.hour),
+        busiest_day: p.busiest_day,
+        top_actions: p.top_actions,
+        sample_size: p.sample_size,
+        note: p.reasoning + ' Cite these owner-behaviour facts to adapt timing/tone; never invent them.',
+      }
+    } catch { return null }
+  })()
+  // AM-2 — customer-base visit/purchase pattern (peak visit times, repeat rate, avg basket,
+  // new-vs-returning, frequency) from pos_sales + pos_customers. Cache-first (aria_signal_cache
+  // 'customer_pattern', 24h). Facts only — Aria tailors timing/offers to how customers actually buy.
+  const customerPatternP = (async () => {
+    try {
+      const { getOrRefreshCustomerPattern } = await import('@/lib/aria/customer-patterns')
+      const c = await getOrRefreshCustomerPattern(businessId)
+      if (!c) return null
+      if (!c.available) return { available: false, note: c.reason ?? 'Not enough POS history to infer a customer pattern yet.' }
+      return {
+        peak_visit_daypart: c.peak_visit_daypart,
+        peak_visit_hours: c.peak_visit_hours,
+        busiest_day: c.busiest_day,
+        avg_basket: c.avg_basket,
+        repeat_rate_pct: c.repeat_rate_pct,
+        new_customers: c.new_customers,
+        returning_customers: c.returning_customers,
+        avg_visit_frequency: c.avg_visit_frequency,
+        note: c.reasoning + ' Cite these customer-behaviour facts to tailor timing/offers; never invent them.',
+      }
+    } catch { return null }
+  })()
+  // WIRE-3 — labour cost % vs revenue (the rostering moat). Aria flags over/under-staffing.
+  const labourP = (async () => {
+    try {
+      const since7 = new Date(Date.now() - 7 * 86400000).toISOString()
+      const [tsRes, salesRes] = await Promise.all([
+        db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since7).limit(2000),
+        db.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', since7).eq('status', 'completed').limit(5000),
+      ])
+      const ts = (tsRes.data ?? []) as Array<{ hours_worked: number | null; total_pay_cents: number | null; pay_rate_cents: number | null }>
+      const labourCents = ts.reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0)
+      const labourDollars = Math.round(labourCents) / 100
+      const revenue = (salesRes.data ?? []).reduce((s, x) => s + Number((x as { total_amount?: number }).total_amount ?? 0), 0)
+      if (labourDollars <= 0 && revenue <= 0) return null
+      const pct = revenue > 0 ? Math.round((labourDollars / revenue) * 1000) / 10 : null
+      return {
+        period: 'last_7_days',
+        labour_dollars: Math.round(labourDollars * 100) / 100,
+        revenue_dollars: Math.round(revenue * 100) / 100,
+        labour_pct: pct,
+        benchmark_pct: '25-35 (hospitality)',
+        note: pct == null
+          ? 'No revenue this week to compute labour %.'
+          : `Labour is ${pct}% of revenue (benchmark 25–35%). ${pct > 35 ? 'ABOVE benchmark — flag over-staffing relative to revenue.' : pct < 20 ? 'Below benchmark — may be under-staffed at peak.' : 'Within healthy range.'} Cite this exact figure; never invent labour numbers.`,
+      }
+    } catch { return null }
+  })()
+  // TP-5 — training compliance facts so Aria can flag overdue / expiring / under-certified (read-only).
+  const trainingP = (async () => {
+    try {
+      const now = Date.now()
+      const in30 = new Date(now + 30 * 86400000).toISOString()
+      const [enrRes, certRes, staffRes, recipesRes, recipeLessonRes, courseRes, bizRes] = await Promise.all([
+        db.from('training_enrolments').select('status, due_at, certified, staff_member_id, training_courses(title, is_mandatory)').eq('business_id', businessId).limit(2000),
+        db.from('training_certificates').select('staff_name, course_title, expires_at').eq('business_id', businessId).gte('expires_at', new Date(now).toISOString()).lte('expires_at', in30).limit(50),
+        db.from('staff_members').select('id').eq('business_id', businessId).eq('status', 'active'),
+        db.from('recipes').select('id').eq('business_id', businessId).is('deleted_at', null).limit(1000),
+        db.from('training_lessons').select('recipe_id').eq('business_id', businessId).not('recipe_id', 'is', null),
+        db.from('training_courses').select('title').eq('business_id', businessId),
+        db.from('businesses').select('business_subtype, industry_subtype').eq('id', businessId).maybeSingle(),
+      ])
+      const enrols = (enrRes.data ?? []) as Array<{ status: string; due_at: string | null; certified: boolean; staff_member_id: string; training_courses: { title?: string; is_mandatory?: boolean } | { title?: string; is_mandatory?: boolean }[] | null }>
+      const expiring = (certRes.data ?? []) as Array<{ staff_name: string | null; course_title: string | null; expires_at: string | null }>
+      if (enrols.length === 0 && expiring.length === 0) return null
+      const tcOf = (tc: { title?: string; is_mandatory?: boolean } | { title?: string; is_mandatory?: boolean }[] | null) => Array.isArray(tc) ? tc[0] : tc
+      const titleOf = (tc: typeof enrols[number]['training_courses']) => tcOf(tc)?.title
+      const overdue = enrols.filter(e => e.status !== 'complete' && e.due_at != null && new Date(e.due_at).getTime() < now)
+      // Non-compliant: distinct staff with a MANDATORY enrolment they are not certified on (display-only fact).
+      const nonCompliant = new Set(enrols.filter(e => tcOf(e.training_courses)?.is_mandatory && !e.certified).map(e => e.staff_member_id)).size
+      const certifiedStaff = new Set(enrols.filter(e => e.certified).map(e => e.staff_member_id)).size
+      const activeStaff = (staffRes.data ?? []).length
+      const pct = activeStaff > 0 ? Math.round((certifiedStaff / activeStaff) * 100) : 0
+      // Proactive draft hooks (TP-6): recipes with no training course, and licensed-but-no-RSA.
+      const recipes = recipesRes.data ?? []
+      const covered = new Set((recipeLessonRes.data ?? []).map(l => String((l as { recipe_id: string }).recipe_id)))
+      const recipesWithoutCourse = recipes.filter(r => !covered.has(String((r as { id: string }).id))).length
+      const courseTitles = (courseRes.data ?? []).map(c => String((c as { title: string }).title).toLowerCase())
+      const subtype = String((bizRes.data as { business_subtype?: string; industry_subtype?: string } | null)?.business_subtype ?? (bizRes.data as { industry_subtype?: string } | null)?.industry_subtype ?? '')
+      const licensed = /bar|pub|licensed|liquor|tavern|club|brewery|winery/i.test(subtype)
+      const hasRsa = courseTitles.some(t => t.includes('rsa') || t.includes('responsible service'))
+      const licensedNoRsa = licensed && !hasRsa
+      return {
+        overdue_count: overdue.length,
+        overdue_examples: overdue.slice(0, 5).map(o => ({ course: titleOf(o.training_courses) ?? 'a course', due: o.due_at?.slice(0, 10) })),
+        certs_expiring_30d: expiring.length,
+        expiring_examples: expiring.slice(0, 5).map(c => ({ staff: c.staff_name, course: c.course_title, expires: c.expires_at?.slice(0, 10) })),
+        team_certified_pct: pct,
+        certified_staff: certifiedStaff,
+        active_staff: activeStaff,
+        recipes_total: recipes.length,
+        recipes_without_course: recipesWithoutCourse,
+        licensed_no_rsa: licensedNoRsa,
+        non_compliant_count: nonCompliant,
+        note: `${overdue.length} overdue training item(s); ${expiring.length} certificate(s) expiring within 30 days; ${pct}% of active staff certified (${certifiedStaff}/${activeStaff}); ${nonCompliant} staff not compliant on a mandatory course. ${recipesWithoutCourse} of ${recipes.length} recipes have no training course — Aria can draft one.${licensedNoRsa ? ' This is a licensed venue with NO RSA course set up — flag it.' : ''} Cite these exact counts; never invent training numbers.`,
+      }
+    } catch { return null }
+  })()
+  // WIRE-4 — finance facts (P&L last 30d, cash risk, recon variance, anomaly count). Grounded.
+  const financeP = (async () => {
+    try {
+      const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
+      const [salesR, tsR, expR, extR, fcR, reconR, anomR] = await Promise.all([
+        db.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).limit(10000),
+        db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since30).limit(2000),
+        db.from('business_expenses').select('amount, category').eq('business_id', businessId).gte('expense_date', since30.slice(0, 10)).limit(2000),
+        db.from('aria_external_costs').select('cost_cents').eq('business_id', businessId).gte('created_at', since30).limit(5000),
+        db.from('cash_flow_forecasts').select('forecast_week, risk_level, risk_reason, closing_cash_position').eq('business_id', businessId).order('forecast_week', { ascending: false }).limit(1),
+        db.from('daily_reconciliations').select('recon_date, variance_amount, status').eq('business_id', businessId).order('recon_date', { ascending: false }).limit(1),
+        db.from('expense_anomalies').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
+      ])
+      const revenue = (salesR.data ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
+      if (revenue <= 0 && (expR.data ?? []).length === 0) return null
+      const labour = (tsR.data ?? []).reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0) / 100
+      let cogs = 0, opex = 0
+      for (const e of expR.data ?? []) { const amt = Number(e.amount ?? 0); if (/supplier|stock|cogs|inventory|ingredient|produce/i.test(String(e.category ?? ''))) cogs += amt; else opex += amt }
+      const ext = (extR.data ?? []).reduce((s, r) => s + Number(r.cost_cents ?? 0), 0) / 100
+      const netProfit = Math.round((revenue - cogs - labour - opex - ext) * 100) / 100
+      const fc = (fcR.data ?? [])[0] as { risk_level?: string; risk_reason?: string; closing_cash_position?: number } | undefined
+      const recon = (reconR.data ?? [])[0] as { recon_date?: string; variance_amount?: number; status?: string } | undefined
+      const anomalies = anomR.count ?? 0
+      return {
+        period: 'last_30_days',
+        revenue: Math.round(revenue * 100) / 100,
+        net_profit: netProfit,
+        net_margin_pct: revenue > 0 ? Math.round((netProfit / revenue) * 1000) / 10 : null,
+        cash_risk_level: fc?.risk_level ?? null,
+        cash_risk_reason: fc?.risk_reason ?? null,
+        latest_recon: recon ? { date: recon.recon_date, variance_dollars: recon.variance_amount, status: recon.status } : null,
+        open_expense_anomalies: anomalies,
+        note: `Last 30 days: revenue $${Math.round(revenue)}, net profit $${Math.round(netProfit)}${revenue > 0 ? ` (${Math.round((netProfit / revenue) * 1000) / 10}% margin)` : ''}. Cash-flow risk: ${fc?.risk_level ?? 'not forecast yet'}. ${anomalies} open expense anomaly(ies). Cite these exact figures; never invent finance numbers.`,
+      }
+    } catch { return null }
+  })()
+  // WIRE-5 — returns/store-credit/layby facts. Store credit + returns are DOLLARS; laybys CENTS.
+  const returnsCreditLaybyP = (async () => {
+    try {
+      const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
+      const [creditR, laybyR, salesR, returnsR] = await Promise.all([
+        db.from('pos_store_credits').select('balance').eq('business_id', businessId).eq('is_active', true).limit(2000),
+        db.from('pos_laybys').select('total_cents, paid_cents, status').eq('business_id', businessId).neq('status', 'completed').limit(2000),
+        db.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).gte('created_at', since30).not('status', 'in', '("voided","refunded")'),
+        db.from('pos_returns').select('id', { count: 'exact', head: true }).eq('business_id', businessId).gte('created_at', since30),
+      ])
+      const credits = creditR.data ?? []
+      const laybys = laybyR.data ?? []
+      const creditLiability = Math.round(credits.reduce((s, c) => s + Number(c.balance ?? 0), 0) * 100) / 100
+      const laybyOutstandingDollars = Math.round(laybys.reduce((s, l) => s + (Number(l.total_cents ?? 0) - Number(l.paid_cents ?? 0)), 0)) / 100
+      const salesN = salesR.count ?? 0
+      const returnsN = returnsR.count ?? 0
+      if (credits.length === 0 && laybys.length === 0 && returnsN === 0) return null
+      const returnRate = salesN > 0 ? Math.round((returnsN / salesN) * 1000) / 10 : null
+      return {
+        store_credit_liability_dollars: creditLiability,
+        active_store_credits: credits.length,
+        active_laybys: laybys.length,
+        layby_outstanding_dollars: laybyOutstandingDollars,
+        returns_30d: returnsN,
+        return_rate_pct: returnRate,
+        note: `$${creditLiability.toFixed(2)} outstanding store-credit liability across ${credits.length} card(s); ${laybys.length} active layby(s) with $${laybyOutstandingDollars.toFixed(2)} still owing; ${returnsN} return(s) in 30 days${returnRate != null ? ` (${returnRate}% return rate)` : ''}. Cite these exact figures; never invent.`,
+      }
+    } catch { return null }
+  })()
+  // WIRE-6 — online ordering facts (today's orders, pending-accept, online revenue). Grounded.
+  const onlineOrderingP = (async () => {
+    try {
+      const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0)
+      const { data: orders } = await db.from('pos_online_orders')
+        .select('status, total, created_at').eq('business_id', businessId).gte('created_at', dayStart.toISOString()).limit(2000)
+      const { data: settings } = await db.from('pos_online_settings').select('store_slug, accept_orders, enabled').eq('business_id', businessId).maybeSingle()
+      const rows = orders ?? []
+      if (rows.length === 0 && !settings) return null
+      const pending = rows.filter(o => o.status === 'pending').length
+      const liveStatuses = ['voided', 'cancelled', 'rejected']
+      const revenue = rows.filter(o => !liveStatuses.includes(String(o.status))).reduce((s, o) => s + Number(o.total ?? 0), 0)
+      return {
+        orders_today: rows.length,
+        pending_accept: pending,
+        online_revenue_today: Math.round(revenue * 100) / 100,
+        store_enabled: settings?.enabled ?? false,
+        accepting_orders: settings?.accept_orders ?? false,
+        store_slug: settings?.store_slug ?? null,
+        note: `${rows.length} online order(s) today${pending > 0 ? `, ${pending} awaiting accept` : ''}; $${Math.round(revenue * 100) / 100} online revenue today. ${settings?.enabled ? (settings.accept_orders ? 'Store is live and accepting.' : 'Store enabled but NOT accepting orders.') : 'Online store not enabled.'} Cite these exact figures.`,
+      }
+    } catch { return null }
+  })()
+  const seoP = (async () => {
+    try {
+      const [seoCtx, kwRankings] = await Promise.all([
+        db.from('aria_seo_context').select('health_score, critical_issues, top_keyword, top_keyword_rank, updated_at').eq('business_id', businessId).maybeSingle(),
+        // SEO-4 fix: read the table the keyword-tracking flow actually writes (seo_keywords:
+        // current_rank/previous_rank), not the empty parallel seo_keyword_rankings.
+        db.from('seo_keywords').select('keyword, current_rank, previous_rank, last_checked_at').eq('business_id', businessId).order('current_rank', { ascending: true, nullsFirst: false }).limit(10),
+      ])
+      const seo = seoCtx.data
+      const rankings = (kwRankings.data ?? []) as Array<{ keyword: string; current_rank: number | null; previous_rank: number | null; last_checked_at: string | null }>
+
+      const top5 = rankings
+        .filter(r => r.current_rank != null)
+        .slice(0, 5)
+        .map(r => ({ keyword: r.keyword, position: r.current_rank }))
+
+      const movers: Array<{ keyword: string; from: number; to: number; change: number }> = []
+      for (const r of rankings) {
+        if (r.current_rank == null || r.previous_rank == null) continue
+        const change = r.previous_rank - r.current_rank // positive = improved (moved up)
+        if (Math.abs(change) > 3) movers.push({ keyword: r.keyword, from: r.previous_rank, to: r.current_rank, change })
+      }
+
+      return {
+        health_score: seo?.health_score ?? null,
+        critical_issues: seo?.critical_issues ?? null,
+        top_keyword: seo?.top_keyword ?? (top5[0]?.keyword ?? null),
+        top_keyword_rank: seo?.top_keyword_rank ?? (top5[0]?.position ?? null),
+        last_audit: seo?.updated_at ?? null,
+        top_keywords: top5,
+        ranking_movers: movers.slice(0, 5),
+      }
+    } catch { return null }
+  })()
+
   const [
     business,
     sales7, sales30, sales90,
@@ -59,7 +369,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     // from (7d/30d/90d, last-year comparisons, same-week-last-month, this-calendar-week, and the
     // labour-percentage block further down). status='completed' is the canonical filter
     // getRevenueSnapshot() uses.
-    db.from('businesses').select('*').eq('id', businessId).single(),
+    businessQ,
     db.from('pos_sales').select('total_amount, created_at')
       .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed'),
     db.from('pos_sales').select('total_amount')
@@ -73,12 +383,13 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       .eq('business_id', businessId)
       .gte('created_at', ly30start).lte('created_at', ly30end).eq('status', 'completed'),
     // SKU aggregation from sale_items — line_total canonical (RULE 6, product_sales registry domain)
-    db.from('pos_sale_items').select(`product_name, ${CANONICAL_COLS.PRODUCT_UNITS}, ${CANONICAL_COLS.PRODUCT_REVENUE}`)
-      .in('sale_id',
-        (await db.from('pos_sales').select('id')
-          .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed')
-        ).data?.map((s: any) => s.id) ?? []
-      ),
+    // ASK-LATENCY-1 item 2 — the sale-id read is CHAINED into this entry instead of awaited while the
+    // array literal was being built (which made every read in this allSettled wait for it first).
+    // Same two queries, same ids, same `?? []`; it now runs alongside the other 21.
+    Promise.resolve(db.from('pos_sales').select('id')
+      .eq('business_id', businessId).gte('created_at', d7).eq('status', 'completed'))
+      .then(ids => db.from('pos_sale_items').select(`product_name, ${CANONICAL_COLS.PRODUCT_UNITS}, ${CANONICAL_COLS.PRODUCT_REVENUE}`)
+        .in('sale_id', ids.data?.map((s: any) => s.id) ?? [])),
     db.from('pos_customers').select('id, name, total_spent, last_visit, visit_count')
       .eq('business_id', businessId).order('total_spent', { ascending: false }).limit(5),
     db.from('reviews').select('rating, text, created_at')
@@ -224,21 +535,16 @@ export async function getBusinessContext(businessId: string): Promise<string> {
 
   const hasSalesData = (rev7 ?? 0) > 0 || skus.length > 0
 
-  const city     = biz?.city ?? biz?.suburb ?? 'Melbourne'
-  const industry = biz?.industry ?? 'retail'
-  const weather  = await getWeatherContext(industry, city)
+  // city = biz?.city ?? biz?.suburb ?? 'Melbourne', industry = biz?.industry ?? 'retail' — computed
+  // from the same row inside `weatherP` above (ASK-LATENCY-1 item 2).
+  const weather  = await weatherP
 
   // MS14 PHASE 6 — HOUSE RULES for the council/briefing lane, which carried NO memory of ANY
   // kind before this (the ASK-ARIA-AUDIT-1 finding: memories reached only the fat ask lane). This
   // is the surface where discount and pricing advice is actually formed, so it is the surface
   // where "never discount coffee" most needs to be present.
-  let houseRulesForCouncil: string[] = []
-  try {
-    const { listHouseRules } = await import('@/lib/aria/house-rules')
-    houseRulesForCouncil = (await listHouseRules(businessId)).map(r => r.content)
-  } catch (e) {
-    console.error('[get-business-context] house rules non-fatal:', (e as Error).message)
-  }
+  // ASK-LATENCY-1 item 2 — started with the other sections above; awaited here, where it always was.
+  const houseRulesForCouncil: string[] = await houseRulesP
 
   // TZ-RAIL-1 (RULE 9) — the council path gets the same date facts as the tool-loop path, because
   // "what day is it" must not depend on WHICH path answered. `businessNow` reuses the `tz` this
@@ -369,251 +675,27 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     },
     low_stock_alerts: alts,
     // WIRE-1 — loyalty stats so Aria can recommend loyalty actions (winback, redemption pushes)
-    loyalty: await (async () => {
-      try {
-        const { getLoyaltyStats } = await import('./loyalty-intelligence')
-        const s = await getLoyaltyStats(db, businessId)
-        if (!s.configured) return { configured: false, note: 'Loyalty not configured.' }
-        const { data: lcfg } = await db.from('pos_loyalty_config').select('point_value_cents, program_type').eq('business_id', businessId).maybeSingle()
-        const pvc = Number(lcfg?.point_value_cents ?? 1)
-        return {
-          configured: true,
-          program_type: lcfg?.program_type ?? 'points',
-          members: s.members,
-          new_members_30d: s.newMembers30d,
-          points_outstanding: s.pointsOutstanding,
-          points_liability_dollars: Math.round(s.pointsOutstanding * pvc) / 100,
-          redemptions_30d: s.redemptions30d,
-          attachment_rate_pct: s.attachmentRate,
-          attached_sales_30d: s.attachedSales30d,
-          total_sales_30d: s.totalSales30d,
-          checkin_count_7d: s.checkinCount7d,
-          note: 'Liability = outstanding points × point_value_cents / 100. attachment_rate_pct = % of non-voided sales in last 30d with a loyalty member attached. If <20%, advise owner to promote scan-at-till. checkin_count_7d = counter-QR / camera check-ins in last 7 days. If members are inactive 30d+, suggest a winback. Never invent loyalty numbers — cite these.',
-        }
-      } catch { return null }
-    })(),
+    loyalty: await loyaltyP,
     // WIRE-2 — gift card liability (outstanding balances) so Aria surfaces the forgotten liability
-    gift_cards: await (async () => {
-      try {
-        const { data: cards } = await db.from('pos_gift_cards')
-          .select('balance, is_active, voided_at, expires_at')
-          .eq('business_id', businessId).eq('is_active', true)
-        const rows = (cards ?? []) as Array<{ balance: number | null; voided_at: string | null; expires_at: string | null }>
-        const live = rows.filter(c => !c.voided_at)
-        if (live.length === 0) return { active_cards: 0, liability_dollars: 0, note: 'No active gift cards.' }
-        const liability = live.reduce((s, c) => s + Number(c.balance ?? 0), 0)
-        return {
-          active_cards: live.length,
-          liability_dollars: Math.round(liability * 100) / 100,
-          note: `$${(Math.round(liability * 100) / 100).toFixed(2)} in unredeemed gift cards — a real liability. If high, suggest a redemption push or expiry reminder. Never invent gift card numbers.`,
-        }
-      } catch { return null }
-    })(),
+    gift_cards: await giftCardsP,
     // AM-1 — owner behaviour pattern (when the owner works, what they do most) derived from
     // activity_log. Cache-first (aria_signal_cache 'owner_pattern', 24h). Facts only — Aria adapts
     // timing/tone/suggestions to the owner; small-sample-guarded so few actions never assert a pattern.
-    owner_pattern: await (async () => {
-      try {
-        const { getOrRefreshOwnerPattern } = await import('@/lib/aria/owner-patterns')
-        const p = await getOrRefreshOwnerPattern(businessId)
-        if (!p) return null
-        if (!p.available) return { available: false, note: p.reason ?? 'Not enough owner activity to infer a pattern yet.' }
-        return {
-          peak_daypart: p.peak_daypart,
-          peak_hours: p.peak_hours.map(h => h.hour),
-          busiest_day: p.busiest_day,
-          top_actions: p.top_actions,
-          sample_size: p.sample_size,
-          note: p.reasoning + ' Cite these owner-behaviour facts to adapt timing/tone; never invent them.',
-        }
-      } catch { return null }
-    })(),
+    owner_pattern: await ownerPatternP,
     // AM-2 — customer-base visit/purchase pattern (peak visit times, repeat rate, avg basket,
     // new-vs-returning, frequency) from pos_sales + pos_customers. Cache-first (aria_signal_cache
     // 'customer_pattern', 24h). Facts only — Aria tailors timing/offers to how customers actually buy.
-    customer_pattern: await (async () => {
-      try {
-        const { getOrRefreshCustomerPattern } = await import('@/lib/aria/customer-patterns')
-        const c = await getOrRefreshCustomerPattern(businessId)
-        if (!c) return null
-        if (!c.available) return { available: false, note: c.reason ?? 'Not enough POS history to infer a customer pattern yet.' }
-        return {
-          peak_visit_daypart: c.peak_visit_daypart,
-          peak_visit_hours: c.peak_visit_hours,
-          busiest_day: c.busiest_day,
-          avg_basket: c.avg_basket,
-          repeat_rate_pct: c.repeat_rate_pct,
-          new_customers: c.new_customers,
-          returning_customers: c.returning_customers,
-          avg_visit_frequency: c.avg_visit_frequency,
-          note: c.reasoning + ' Cite these customer-behaviour facts to tailor timing/offers; never invent them.',
-        }
-      } catch { return null }
-    })(),
+    customer_pattern: await customerPatternP,
     // WIRE-3 — labour cost % vs revenue (the rostering moat). Aria flags over/under-staffing.
-    labour: await (async () => {
-      try {
-        const since7 = new Date(Date.now() - 7 * 86400000).toISOString()
-        const [tsRes, salesRes] = await Promise.all([
-          db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since7).limit(2000),
-          db.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', since7).eq('status', 'completed').limit(5000),
-        ])
-        const ts = (tsRes.data ?? []) as Array<{ hours_worked: number | null; total_pay_cents: number | null; pay_rate_cents: number | null }>
-        const labourCents = ts.reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0)
-        const labourDollars = Math.round(labourCents) / 100
-        const revenue = (salesRes.data ?? []).reduce((s, x) => s + Number((x as { total_amount?: number }).total_amount ?? 0), 0)
-        if (labourDollars <= 0 && revenue <= 0) return null
-        const pct = revenue > 0 ? Math.round((labourDollars / revenue) * 1000) / 10 : null
-        return {
-          period: 'last_7_days',
-          labour_dollars: Math.round(labourDollars * 100) / 100,
-          revenue_dollars: Math.round(revenue * 100) / 100,
-          labour_pct: pct,
-          benchmark_pct: '25-35 (hospitality)',
-          note: pct == null
-            ? 'No revenue this week to compute labour %.'
-            : `Labour is ${pct}% of revenue (benchmark 25–35%). ${pct > 35 ? 'ABOVE benchmark — flag over-staffing relative to revenue.' : pct < 20 ? 'Below benchmark — may be under-staffed at peak.' : 'Within healthy range.'} Cite this exact figure; never invent labour numbers.`,
-        }
-      } catch { return null }
-    })(),
+    labour: await labourP,
     // TP-5 — training compliance facts so Aria can flag overdue / expiring / under-certified (read-only).
-    training: await (async () => {
-      try {
-        const now = Date.now()
-        const in30 = new Date(now + 30 * 86400000).toISOString()
-        const [enrRes, certRes, staffRes, recipesRes, recipeLessonRes, courseRes, bizRes] = await Promise.all([
-          db.from('training_enrolments').select('status, due_at, certified, staff_member_id, training_courses(title, is_mandatory)').eq('business_id', businessId).limit(2000),
-          db.from('training_certificates').select('staff_name, course_title, expires_at').eq('business_id', businessId).gte('expires_at', new Date(now).toISOString()).lte('expires_at', in30).limit(50),
-          db.from('staff_members').select('id').eq('business_id', businessId).eq('status', 'active'),
-          db.from('recipes').select('id').eq('business_id', businessId).is('deleted_at', null).limit(1000),
-          db.from('training_lessons').select('recipe_id').eq('business_id', businessId).not('recipe_id', 'is', null),
-          db.from('training_courses').select('title').eq('business_id', businessId),
-          db.from('businesses').select('business_subtype, industry_subtype').eq('id', businessId).maybeSingle(),
-        ])
-        const enrols = (enrRes.data ?? []) as Array<{ status: string; due_at: string | null; certified: boolean; staff_member_id: string; training_courses: { title?: string; is_mandatory?: boolean } | { title?: string; is_mandatory?: boolean }[] | null }>
-        const expiring = (certRes.data ?? []) as Array<{ staff_name: string | null; course_title: string | null; expires_at: string | null }>
-        if (enrols.length === 0 && expiring.length === 0) return null
-        const tcOf = (tc: { title?: string; is_mandatory?: boolean } | { title?: string; is_mandatory?: boolean }[] | null) => Array.isArray(tc) ? tc[0] : tc
-        const titleOf = (tc: typeof enrols[number]['training_courses']) => tcOf(tc)?.title
-        const overdue = enrols.filter(e => e.status !== 'complete' && e.due_at != null && new Date(e.due_at).getTime() < now)
-        // Non-compliant: distinct staff with a MANDATORY enrolment they are not certified on (display-only fact).
-        const nonCompliant = new Set(enrols.filter(e => tcOf(e.training_courses)?.is_mandatory && !e.certified).map(e => e.staff_member_id)).size
-        const certifiedStaff = new Set(enrols.filter(e => e.certified).map(e => e.staff_member_id)).size
-        const activeStaff = (staffRes.data ?? []).length
-        const pct = activeStaff > 0 ? Math.round((certifiedStaff / activeStaff) * 100) : 0
-        // Proactive draft hooks (TP-6): recipes with no training course, and licensed-but-no-RSA.
-        const recipes = recipesRes.data ?? []
-        const covered = new Set((recipeLessonRes.data ?? []).map(l => String((l as { recipe_id: string }).recipe_id)))
-        const recipesWithoutCourse = recipes.filter(r => !covered.has(String((r as { id: string }).id))).length
-        const courseTitles = (courseRes.data ?? []).map(c => String((c as { title: string }).title).toLowerCase())
-        const subtype = String((bizRes.data as { business_subtype?: string; industry_subtype?: string } | null)?.business_subtype ?? (bizRes.data as { industry_subtype?: string } | null)?.industry_subtype ?? '')
-        const licensed = /bar|pub|licensed|liquor|tavern|club|brewery|winery/i.test(subtype)
-        const hasRsa = courseTitles.some(t => t.includes('rsa') || t.includes('responsible service'))
-        const licensedNoRsa = licensed && !hasRsa
-        return {
-          overdue_count: overdue.length,
-          overdue_examples: overdue.slice(0, 5).map(o => ({ course: titleOf(o.training_courses) ?? 'a course', due: o.due_at?.slice(0, 10) })),
-          certs_expiring_30d: expiring.length,
-          expiring_examples: expiring.slice(0, 5).map(c => ({ staff: c.staff_name, course: c.course_title, expires: c.expires_at?.slice(0, 10) })),
-          team_certified_pct: pct,
-          certified_staff: certifiedStaff,
-          active_staff: activeStaff,
-          recipes_total: recipes.length,
-          recipes_without_course: recipesWithoutCourse,
-          licensed_no_rsa: licensedNoRsa,
-          non_compliant_count: nonCompliant,
-          note: `${overdue.length} overdue training item(s); ${expiring.length} certificate(s) expiring within 30 days; ${pct}% of active staff certified (${certifiedStaff}/${activeStaff}); ${nonCompliant} staff not compliant on a mandatory course. ${recipesWithoutCourse} of ${recipes.length} recipes have no training course — Aria can draft one.${licensedNoRsa ? ' This is a licensed venue with NO RSA course set up — flag it.' : ''} Cite these exact counts; never invent training numbers.`,
-        }
-      } catch { return null }
-    })(),
+    training: await trainingP,
     // WIRE-4 — finance facts (P&L last 30d, cash risk, recon variance, anomaly count). Grounded.
-    finance: await (async () => {
-      try {
-        const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
-        const [salesR, tsR, expR, extR, fcR, reconR, anomR] = await Promise.all([
-          db.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).limit(10000),
-          db.from('pos_timesheets').select('hours_worked, total_pay_cents, pay_rate_cents').eq('business_id', businessId).gte('clock_in', since30).limit(2000),
-          db.from('business_expenses').select('amount, category').eq('business_id', businessId).gte('expense_date', since30.slice(0, 10)).limit(2000),
-          db.from('aria_external_costs').select('cost_cents').eq('business_id', businessId).gte('created_at', since30).limit(5000),
-          db.from('cash_flow_forecasts').select('forecast_week, risk_level, risk_reason, closing_cash_position').eq('business_id', businessId).order('forecast_week', { ascending: false }).limit(1),
-          db.from('daily_reconciliations').select('recon_date, variance_amount, status').eq('business_id', businessId).order('recon_date', { ascending: false }).limit(1),
-          db.from('expense_anomalies').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
-        ])
-        const revenue = (salesR.data ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
-        if (revenue <= 0 && (expR.data ?? []).length === 0) return null
-        const labour = (tsR.data ?? []).reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0) / 100
-        let cogs = 0, opex = 0
-        for (const e of expR.data ?? []) { const amt = Number(e.amount ?? 0); if (/supplier|stock|cogs|inventory|ingredient|produce/i.test(String(e.category ?? ''))) cogs += amt; else opex += amt }
-        const ext = (extR.data ?? []).reduce((s, r) => s + Number(r.cost_cents ?? 0), 0) / 100
-        const netProfit = Math.round((revenue - cogs - labour - opex - ext) * 100) / 100
-        const fc = (fcR.data ?? [])[0] as { risk_level?: string; risk_reason?: string; closing_cash_position?: number } | undefined
-        const recon = (reconR.data ?? [])[0] as { recon_date?: string; variance_amount?: number; status?: string } | undefined
-        const anomalies = anomR.count ?? 0
-        return {
-          period: 'last_30_days',
-          revenue: Math.round(revenue * 100) / 100,
-          net_profit: netProfit,
-          net_margin_pct: revenue > 0 ? Math.round((netProfit / revenue) * 1000) / 10 : null,
-          cash_risk_level: fc?.risk_level ?? null,
-          cash_risk_reason: fc?.risk_reason ?? null,
-          latest_recon: recon ? { date: recon.recon_date, variance_dollars: recon.variance_amount, status: recon.status } : null,
-          open_expense_anomalies: anomalies,
-          note: `Last 30 days: revenue $${Math.round(revenue)}, net profit $${Math.round(netProfit)}${revenue > 0 ? ` (${Math.round((netProfit / revenue) * 1000) / 10}% margin)` : ''}. Cash-flow risk: ${fc?.risk_level ?? 'not forecast yet'}. ${anomalies} open expense anomaly(ies). Cite these exact figures; never invent finance numbers.`,
-        }
-      } catch { return null }
-    })(),
+    finance: await financeP,
     // WIRE-5 — returns/store-credit/layby facts. Store credit + returns are DOLLARS; laybys CENTS.
-    returns_credit_layby: await (async () => {
-      try {
-        const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
-        const [creditR, laybyR, salesR, returnsR] = await Promise.all([
-          db.from('pos_store_credits').select('balance').eq('business_id', businessId).eq('is_active', true).limit(2000),
-          db.from('pos_laybys').select('total_cents, paid_cents, status').eq('business_id', businessId).neq('status', 'completed').limit(2000),
-          db.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId).gte('created_at', since30).not('status', 'in', '("voided","refunded")'),
-          db.from('pos_returns').select('id', { count: 'exact', head: true }).eq('business_id', businessId).gte('created_at', since30),
-        ])
-        const credits = creditR.data ?? []
-        const laybys = laybyR.data ?? []
-        const creditLiability = Math.round(credits.reduce((s, c) => s + Number(c.balance ?? 0), 0) * 100) / 100
-        const laybyOutstandingDollars = Math.round(laybys.reduce((s, l) => s + (Number(l.total_cents ?? 0) - Number(l.paid_cents ?? 0)), 0)) / 100
-        const salesN = salesR.count ?? 0
-        const returnsN = returnsR.count ?? 0
-        if (credits.length === 0 && laybys.length === 0 && returnsN === 0) return null
-        const returnRate = salesN > 0 ? Math.round((returnsN / salesN) * 1000) / 10 : null
-        return {
-          store_credit_liability_dollars: creditLiability,
-          active_store_credits: credits.length,
-          active_laybys: laybys.length,
-          layby_outstanding_dollars: laybyOutstandingDollars,
-          returns_30d: returnsN,
-          return_rate_pct: returnRate,
-          note: `$${creditLiability.toFixed(2)} outstanding store-credit liability across ${credits.length} card(s); ${laybys.length} active layby(s) with $${laybyOutstandingDollars.toFixed(2)} still owing; ${returnsN} return(s) in 30 days${returnRate != null ? ` (${returnRate}% return rate)` : ''}. Cite these exact figures; never invent.`,
-        }
-      } catch { return null }
-    })(),
+    returns_credit_layby: await returnsCreditLaybyP,
     // WIRE-6 — online ordering facts (today's orders, pending-accept, online revenue). Grounded.
-    online_ordering: await (async () => {
-      try {
-        const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0)
-        const { data: orders } = await db.from('pos_online_orders')
-          .select('status, total, created_at').eq('business_id', businessId).gte('created_at', dayStart.toISOString()).limit(2000)
-        const { data: settings } = await db.from('pos_online_settings').select('store_slug, accept_orders, enabled').eq('business_id', businessId).maybeSingle()
-        const rows = orders ?? []
-        if (rows.length === 0 && !settings) return null
-        const pending = rows.filter(o => o.status === 'pending').length
-        const liveStatuses = ['voided', 'cancelled', 'rejected']
-        const revenue = rows.filter(o => !liveStatuses.includes(String(o.status))).reduce((s, o) => s + Number(o.total ?? 0), 0)
-        return {
-          orders_today: rows.length,
-          pending_accept: pending,
-          online_revenue_today: Math.round(revenue * 100) / 100,
-          store_enabled: settings?.enabled ?? false,
-          accepting_orders: settings?.accept_orders ?? false,
-          store_slug: settings?.store_slug ?? null,
-          note: `${rows.length} online order(s) today${pending > 0 ? `, ${pending} awaiting accept` : ''}; $${Math.round(revenue * 100) / 100} online revenue today. ${settings?.enabled ? (settings.accept_orders ? 'Store is live and accepting.' : 'Store enabled but NOT accepting orders.') : 'Online store not enabled.'} Cite these exact figures.`,
-        }
-      } catch { return null }
-    })(),
+    online_ordering: await onlineOrderingP,
     recent_aria_outcomes: outs,
     aria_intelligence: {
       suggestions_this_month: { worked: hyp_worked, failed: hyp_failed, inconclusive: hyp_total - hyp_worked - hyp_failed },
@@ -681,40 +763,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
         framing_note: 'These pending actions are signals from the autopilot heuristic engine. They may be real issues, statistical artifacts (small sample size / edge cases), or stale alerts that no longer apply. DO NOT repeat their numeric claims (e.g. "19% reconciliation", "data loss", "POS failure") as facts in your response. Verify every figure against available_ground_truth / VERIFIED FIGURES — if a pending action\'s number contradicts ground truth, the ground truth wins and the action should be treated as a false alert.',
       }
     })(),
-    seo: await (async () => {
-      try {
-        const [seoCtx, kwRankings] = await Promise.all([
-          db.from('aria_seo_context').select('health_score, critical_issues, top_keyword, top_keyword_rank, updated_at').eq('business_id', businessId).maybeSingle(),
-          // SEO-4 fix: read the table the keyword-tracking flow actually writes (seo_keywords:
-          // current_rank/previous_rank), not the empty parallel seo_keyword_rankings.
-          db.from('seo_keywords').select('keyword, current_rank, previous_rank, last_checked_at').eq('business_id', businessId).order('current_rank', { ascending: true, nullsFirst: false }).limit(10),
-        ])
-        const seo = seoCtx.data
-        const rankings = (kwRankings.data ?? []) as Array<{ keyword: string; current_rank: number | null; previous_rank: number | null; last_checked_at: string | null }>
-
-        const top5 = rankings
-          .filter(r => r.current_rank != null)
-          .slice(0, 5)
-          .map(r => ({ keyword: r.keyword, position: r.current_rank }))
-
-        const movers: Array<{ keyword: string; from: number; to: number; change: number }> = []
-        for (const r of rankings) {
-          if (r.current_rank == null || r.previous_rank == null) continue
-          const change = r.previous_rank - r.current_rank // positive = improved (moved up)
-          if (Math.abs(change) > 3) movers.push({ keyword: r.keyword, from: r.previous_rank, to: r.current_rank, change })
-        }
-
-        return {
-          health_score: seo?.health_score ?? null,
-          critical_issues: seo?.critical_issues ?? null,
-          top_keyword: seo?.top_keyword ?? (top5[0]?.keyword ?? null),
-          top_keyword_rank: seo?.top_keyword_rank ?? (top5[0]?.position ?? null),
-          last_audit: seo?.updated_at ?? null,
-          top_keywords: top5,
-          ranking_movers: movers.slice(0, 5),
-        }
-      } catch { return null }
-    })(),
+    seo: await seoP,
   }, null, 2)
 }
 

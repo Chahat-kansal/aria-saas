@@ -81,7 +81,131 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
   // 2b. Strategic council path — skip buildAskAriaContext (19 DB queries wasted) for council requests.
   // RC5: a clear data-lookup never enters the council (answers in the tool-loop instead).
   if (!features.isBrevityQuestion && !features.isDataLookup && (features.isStrategicQuestion || ariaIntent.intent_type === 'analytical')) {
+    /**
+     * ⚠️ ASK-LATENCY-1 item 2 — EVERYTHING THIS LANE READS BEFORE THE ADVISORS NOW STARTS AT ONCE.
+     *
+     * It used to be a staircase: `[getBusinessContext, buildFactsPacket]` → the eighteen ground-truth
+     * reads → conversation history → the notice → (inside runAriaCouncil) epoch → cache → five reads
+     * that included `computeHealthSignals()` A SECOND TIME → skills. Measured 19 Dec: 11.5 s from the
+     * classifiers returning to the health-signal log line, before a single advisor started. None of
+     * these reads depends on another's result, so each is started here and awaited exactly where its
+     * result was used before — same values, same error handling, same order of use.
+     *
+     * The eighteen reads keep their own `.catch()` (M18 phase 3) and still report into
+     * `anchorsDegraded`; on the rare "not enough data" exit they have run for nothing. One health-signal
+     * computation now serves both the anchors and the council (passed in, not recomputed).
+     */
     try {
+      const anchorsDegraded: string[] = []
+      const healthP = computeHealthSignals(bid).catch(() => null)
+      const gtTodayStart = toAESTStart(todayAEST())
+      const gtThisMon = new Date(toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)))
+      const gtWeekStart = gtThisMon.toISOString()
+      const gtWeekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
+      // GROUNDING-TEETH-V2 Part 3: calendar windows for last-week + same-week-last-month anchors
+      const gtLastWeekStart = new Date(gtThisMon.getTime() - 7 * 86400000).toISOString()
+      const gtSwlmStart = new Date(gtThisMon.getTime() - 28 * 86400000).toISOString()
+      const gtSwlmEnd = new Date(gtThisMon.getTime() - 21 * 86400000).toISOString()
+      const gt56dAgo = new Date(Date.now() - 56 * 86400000).toISOString()
+      const gt30dAgo = new Date(Date.now() - 30 * 86400000).toISOString()
+      const gtAllP = Promise.all([
+        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtTodayStart).eq('status', 'completed'),
+        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtWeekStart).eq('status', 'completed'),
+        supabaseAdmin.from('pos_customers').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('marketing_consent', true),
+        // AUTOPILOT-FIX-1 PART 1: payment-coverage DENOMINATOR is completed sales only — draft/pending/
+        // cancelled legitimately have no payment record. The old neq('voided') denominator counted them,
+        // producing the fabricated "19% reconciliation / 6 of 32" anchor fed to the council as fact.
+        supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', bid).gte('created_at', gtWeekAgo).eq('status', 'completed'),
+        // numerator: payments on COMPLETED sales only (matches the denominator)
+        supabaseAdmin.from('pos_sale_payments').select('sale_id, pos_sales!inner(business_id, created_at, status)').eq('pos_sales.business_id', bid).gte('pos_sales.created_at', gtWeekAgo).eq('pos_sales.status', 'completed').limit(5000),
+        // V2 Part 3 new anchors
+        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtLastWeekStart).lt('created_at', gtWeekStart).eq('status', 'completed'),
+        supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtSwlmStart).lt('created_at', gtSwlmEnd).eq('status', 'completed'),
+        supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', bid).gte('created_at', gt56dAgo).eq('status', 'completed'),
+        supabaseAdmin.from('pos_customers').select('id', { count: 'exact', head: true }).eq('business_id', bid),
+        supabaseAdmin.from('pos_customers').select('total_spent').eq('business_id', bid).order('total_spent', { ascending: false }).limit(5),
+        supabaseAdmin.from('businesses').select('weekly_revenue_target').eq('id', bid).maybeSingle(),
+        supabaseAdmin.from('aria_actions').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'completed').gte('created_at', gt30dAgo).ilike('category', '%promo%'),
+        // HEALTH-SIGNALS-1 Part 2: diagnostic facts (POS health, day-of-week baseline, freshness, known-unknowns)
+        healthP,
+        // GOAL-AWARE-1 (I2): weekly target trajectory (projection, pace, on-track status)
+        computeGoalContext(bid).catch(() => null),
+        // OUTCOME-LOOP-1 (I4) Part 4: learned advice weights — how past recommendations per
+        // category actually turned out (outcome-check cron → adjustAdviceWeight). Surfaces the
+        // per-category confidence so the council can hedge categories that historically backfired.
+        supabaseAdmin.from('aria_advice_weights').select('category,weight,positive_outcomes,negative_outcomes,neutral_outcomes').eq('business_id', bid),
+        // PLAN-PERSISTENCE-1 (I5) Part 2: actions the owner executed but Aria never followed up on
+        getOpenLoops(bid).catch(() => []),
+        // I10 BENCHMARK Part 3: where this business sits vs anonymized industry peers (only when
+        // its industry has passed the >=5-business privacy floor; otherwise available:false).
+        computeBenchmarkContext(bid).catch(() => null),
+        // I11 COUNTERFACTUAL Part 1: top open hypotheses the nightly engine generated (so the
+        // council can proactively surface testable ideas the owner has not seen).
+        computeHypothesisContext(bid).catch(() => null),
+      ]).catch((queryErr: unknown) => {
+        // Narrow, named, and COUNTABLE — `console.error` alone is a line nobody greps. This
+        // writes the failure where `health_signals` and `open_loops` already write theirs, so
+        // "how often do the council's anchors fail" becomes a query instead of a guess.
+        anchorsDegraded.push('ground_truth_queries')
+        const msg = queryErr instanceof Error ? queryErr.message : String(queryErr)
+        console.error('[aria/ask] council ground-truth QUERIES failed — no anchors, no provenance:', msg)
+        void logAICallSafe({
+          business_id: bid, agent_key: 'council_anchors', role: 'analysis', provider: 'other',
+          success: false, error_message: msg.slice(0, 500), request_summary: bid,
+          response_summary: 'ground_truth_queries failed — answering with no anchors and no provenance',
+        })
+        return null
+      })
+      const historyP: Promise<string> = (async () => {
+        let recentHistoryBlock = ''
+        try {
+          let turns: Array<{ role: string; content: string }> = []
+          if (clientMessages.length > 0) {
+            turns = clientMessages.slice(-10)
+          } else if (conversationId) {
+            const { data: convRow, error: convErr } = await supabaseAdmin.from('aria_conversations')
+              .select('messages').eq('id', conversationId).eq('business_id', bid).maybeSingle()
+            // WALL 6 — RC4: without these turns the council cannot resolve "she"/"that" against the
+            // previous turn, and the answer reads as a non-sequitur. Non-fatal, no longer silent.
+            if (convErr) console.error('[aria/ask] council history unavailable:', convErr.message)
+            const msgs = Array.isArray((convRow as { messages?: Array<{ role: string; content: string }> } | null)?.messages)
+              ? (convRow as { messages: Array<{ role: string; content: string }> }).messages : []
+            turns = msgs.slice(-10)
+          }
+          if (turns.length > 0) {
+            recentHistoryBlock = '\n\nRECENT_CONVERSATION (resolve pronouns/"she"/"that" against this — most recent last):\n' +
+              turns.map(m => `${m.role === 'assistant' ? 'Aria' : 'Owner'}: ${String(m.content ?? '').slice(0, 600)}`).join('\n')
+          }
+        } catch (e) {
+          // S9 PHASE 6 (#7) — without history the council cannot resolve "she"/"that" against the
+          // previous turn (RC4). The answer will look like a non-sequitur to the owner and like a
+          // model failure to whoever reads it. It is neither.
+          console.error('[aria/ask] conversation history unavailable — pronouns will not resolve:', (e as Error).message)
+        }
+        return recentHistoryBlock
+      })()
+      const noticeP: Promise<string> = (async () => {
+        let noticeBlock = ''
+        if (noticeRef) {
+          try {
+            const table = noticeRef.source === 'aria_action' ? 'aria_actions' : 'aria_task_outputs'
+            const cols = noticeRef.source === 'aria_action'
+              ? 'id, title, category, priority, status, source, recommendation, reason, expected_impact, confidence, payload, created_at'
+              : 'id, title, output_kind, status, created_at'
+            const { data: noticeRow, error: noticeErr } = await supabaseAdmin
+              .from(table).select(cols)
+              .eq('id', noticeRef.id).eq('business_id', bid).maybeSingle()
+            // RULE 7 — the error is checked, never discarded into an empty result. A notice that
+            // cannot be read means the turn proceeds WITHOUT it, which is the old behaviour, rather
+            // than the turn inventing what the notice might have said.
+            if (noticeErr) console.error('[aria/ask] notice lookup failed:', noticeErr.message)
+            else noticeBlock = formatNoticeContext(noticeRow as NoticeRecord | null, noticeRef.source)
+          } catch (e) {
+            console.error('[aria/ask] notice lookup threw:', (e as Error).message)
+          }
+        }
+        return noticeBlock
+      })()
       const [bizCtx, factsPacket] = await Promise.all([
         getBusinessContext(bid),
         buildFactsPacket(bid, ariaIntent.comparison_period),
@@ -109,23 +233,14 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
        * lost advisors so the owner is told the answer is narrower rather than handed a
        * confident-looking partial. An answer with no anchors is narrower in exactly that way.
        */
-      const anchorsDegraded: string[] = []
       let augCtx = bizCtx
       try {
         const ctxParsed = JSON.parse(bizCtx) as Record<string, unknown>
         ctxParsed.aria_facts_packet = factsPacket
         // GROUNDING-TEETH Part 2: positive anchors — live-queried values that ARE safe to cite
         try {
-          const gtTodayStart = toAESTStart(todayAEST())
-          const gtThisMon = new Date(toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)))
-          const gtWeekStart = gtThisMon.toISOString()
-          const gtWeekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
-          // GROUNDING-TEETH-V2 Part 3: calendar windows for last-week + same-week-last-month anchors
-          const gtLastWeekStart = new Date(gtThisMon.getTime() - 7 * 86400000).toISOString()
-          const gtSwlmStart = new Date(gtThisMon.getTime() - 28 * 86400000).toISOString()
-          const gtSwlmEnd = new Date(gtThisMon.getTime() - 21 * 86400000).toISOString()
-          const gt56dAgo = new Date(Date.now() - 56 * 86400000).toISOString()
-          const gt30dAgo = new Date(Date.now() - 30 * 86400000).toISOString()
+          // ASK-LATENCY-1 item 2 — the windows (gtTodayStart … gt30dAgo) and the eighteen reads below
+          // are now built ABOVE, before `getBusinessContext()`, and only awaited here. See there.
           // INTEL-COMPUTE-3 — the 4 pos_sales queries below (today/week/last-week/same-week-last-
           // month, feeding available_ground_truth — the block the model is told is "SAFE TO CITE")
           // used neq('voided'), admitting draft/refunded rows. status='completed' matches
@@ -143,54 +258,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
            * query lines stay byte-identical, which matters because a file move of byte-identical
            * lines has tripped the canon rail in this repo before and cost a whole phase.
            */
-          const gtAll = await Promise.all([
-            supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtTodayStart).eq('status', 'completed'),
-            supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtWeekStart).eq('status', 'completed'),
-            supabaseAdmin.from('pos_customers').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('marketing_consent', true),
-            // AUTOPILOT-FIX-1 PART 1: payment-coverage DENOMINATOR is completed sales only — draft/pending/
-            // cancelled legitimately have no payment record. The old neq('voided') denominator counted them,
-            // producing the fabricated "19% reconciliation / 6 of 32" anchor fed to the council as fact.
-            supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', bid).gte('created_at', gtWeekAgo).eq('status', 'completed'),
-            // numerator: payments on COMPLETED sales only (matches the denominator)
-            supabaseAdmin.from('pos_sale_payments').select('sale_id, pos_sales!inner(business_id, created_at, status)').eq('pos_sales.business_id', bid).gte('pos_sales.created_at', gtWeekAgo).eq('pos_sales.status', 'completed').limit(5000),
-            // V2 Part 3 new anchors
-            supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtLastWeekStart).lt('created_at', gtWeekStart).eq('status', 'completed'),
-            supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', gtSwlmStart).lt('created_at', gtSwlmEnd).eq('status', 'completed'),
-            supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', bid).gte('created_at', gt56dAgo).eq('status', 'completed'),
-            supabaseAdmin.from('pos_customers').select('id', { count: 'exact', head: true }).eq('business_id', bid),
-            supabaseAdmin.from('pos_customers').select('total_spent').eq('business_id', bid).order('total_spent', { ascending: false }).limit(5),
-            supabaseAdmin.from('businesses').select('weekly_revenue_target').eq('id', bid).maybeSingle(),
-            supabaseAdmin.from('aria_actions').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'completed').gte('created_at', gt30dAgo).ilike('category', '%promo%'),
-            // HEALTH-SIGNALS-1 Part 2: diagnostic facts (POS health, day-of-week baseline, freshness, known-unknowns)
-            computeHealthSignals(bid).catch(() => null),
-            // GOAL-AWARE-1 (I2): weekly target trajectory (projection, pace, on-track status)
-            computeGoalContext(bid).catch(() => null),
-            // OUTCOME-LOOP-1 (I4) Part 4: learned advice weights — how past recommendations per
-            // category actually turned out (outcome-check cron → adjustAdviceWeight). Surfaces the
-            // per-category confidence so the council can hedge categories that historically backfired.
-            supabaseAdmin.from('aria_advice_weights').select('category,weight,positive_outcomes,negative_outcomes,neutral_outcomes').eq('business_id', bid),
-            // PLAN-PERSISTENCE-1 (I5) Part 2: actions the owner executed but Aria never followed up on
-            getOpenLoops(bid).catch(() => []),
-            // I10 BENCHMARK Part 3: where this business sits vs anonymized industry peers (only when
-            // its industry has passed the >=5-business privacy floor; otherwise available:false).
-            computeBenchmarkContext(bid).catch(() => null),
-            // I11 COUNTERFACTUAL Part 1: top open hypotheses the nightly engine generated (so the
-            // council can proactively surface testable ideas the owner has not seen).
-            computeHypothesisContext(bid).catch(() => null),
-          ]).catch((queryErr: unknown) => {
-            // Narrow, named, and COUNTABLE — `console.error` alone is a line nobody greps. This
-            // writes the failure where `health_signals` and `open_loops` already write theirs, so
-            // "how often do the council's anchors fail" becomes a query instead of a guess.
-            anchorsDegraded.push('ground_truth_queries')
-            const msg = queryErr instanceof Error ? queryErr.message : String(queryErr)
-            console.error('[aria/ask] council ground-truth QUERIES failed — no anchors, no provenance:', msg)
-            void logAICallSafe({
-              business_id: bid, agent_key: 'council_anchors', role: 'analysis', provider: 'other',
-              success: false, error_message: msg.slice(0, 500), request_summary: bid,
-              response_summary: 'ground_truth_queries failed — answering with no anchors and no provenance',
-            })
-            return null
-          })
+          const gtAll = await gtAllP
           // Reported already, so the `catch (anchorErr)` below must not report it a second time.
           if (!gtAll) throw new AnchorsAlreadyReported()
           const [gtToday, gtWeek, gtConsent, gtCompleted7, gtPaid7, gtLastWeek, gtSwlm, gt56d, gtTotalCust, gtTopCust, gtBiz, gtPromoActions, gtHealth, gtGoal, gtWeights, gtOpenLoops, gtBenchmark, gtHypotheses] = gtAll
@@ -450,56 +518,15 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       // RC4: COREFERENCE — the council path previously received zero conversation history, so pronouns in a
       // follow-up ("what does SHE buy") had no referent. Rehydrate the last ~10 turns (client-sent messages
       // first, else from aria_conversations by id) and inject them so the council resolves references.
-      let recentHistoryBlock = ''
-      try {
-        let turns: Array<{ role: string; content: string }> = []
-        if (clientMessages.length > 0) {
-          turns = clientMessages.slice(-10)
-        } else if (conversationId) {
-          const { data: convRow, error: convErr } = await supabaseAdmin.from('aria_conversations')
-            .select('messages').eq('id', conversationId).eq('business_id', bid).maybeSingle()
-          // WALL 6 — RC4: without these turns the council cannot resolve "she"/"that" against the
-          // previous turn, and the answer reads as a non-sequitur. Non-fatal, no longer silent.
-          if (convErr) console.error('[aria/ask] council history unavailable:', convErr.message)
-          const msgs = Array.isArray((convRow as { messages?: Array<{ role: string; content: string }> } | null)?.messages)
-            ? (convRow as { messages: Array<{ role: string; content: string }> }).messages : []
-          turns = msgs.slice(-10)
-        }
-        if (turns.length > 0) {
-          recentHistoryBlock = '\n\nRECENT_CONVERSATION (resolve pronouns/"she"/"that" against this — most recent last):\n' +
-            turns.map(m => `${m.role === 'assistant' ? 'Aria' : 'Owner'}: ${String(m.content ?? '').slice(0, 600)}`).join('\n')
-        }
-      } catch (e) {
-        // S9 PHASE 6 (#7) — without history the council cannot resolve "she"/"that" against the
-        // previous turn (RC4). The answer will look like a non-sequitur to the owner and like a
-        // model failure to whoever reads it. It is neither.
-        console.error('[aria/ask] conversation history unavailable — pronouns will not resolve:', (e as Error).message)
-      }
+      // ASK-LATENCY-1 item 2 — started before the context build; awaited where it always was.
+      const recentHistoryBlock = await historyP
       // ── S8 PHASE 3 — THE NOTICE THIS QUESTION CAME FROM ────────────────────────────────────
       // Re-read server-side and SCOPED TO THIS BUSINESS. The client sent an id; it did not send
       // the content, and it is not trusted to. The .eq('business_id', bid) is the whole security
       // story: three production rows share the title this bug was reported against, one per
       // business, so an unscoped lookup by id would be a cross-business read waiting to happen.
-      let noticeBlock = ''
-      if (noticeRef) {
-        try {
-          const table = noticeRef.source === 'aria_action' ? 'aria_actions' : 'aria_task_outputs'
-          const cols = noticeRef.source === 'aria_action'
-            ? 'id, title, category, priority, status, source, recommendation, reason, expected_impact, confidence, payload, created_at'
-            : 'id, title, output_kind, status, created_at'
-          const { data: noticeRow, error: noticeErr } = await supabaseAdmin
-            .from(table).select(cols)
-            .eq('id', noticeRef.id).eq('business_id', bid).maybeSingle()
-          // RULE 7 — the error is checked, never discarded into an empty result. A notice that
-          // cannot be read means the turn proceeds WITHOUT it, which is the old behaviour, rather
-          // than the turn inventing what the notice might have said.
-          if (noticeErr) console.error('[aria/ask] notice lookup failed:', noticeErr.message)
-          else noticeBlock = formatNoticeContext(noticeRow as NoticeRecord | null, noticeRef.source)
-        } catch (e) {
-          console.error('[aria/ask] notice lookup threw:', (e as Error).message)
-        }
-      }
-      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message)
+      const noticeBlock = await noticeP
+      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP })
       // COUNCIL-PORT-1 Parts 6+7: run council synthesis through the HEAL-1/GROUND-1 validator.
       // Council brains make zero LLM tool calls — their grounding is the pre-fetched context
       // (getBusinessContext + facts packet). toolsUsed=1 when that context loaded (mirrors the

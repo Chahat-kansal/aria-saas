@@ -59,3 +59,38 @@ watchdog on `stage` frames (see item 3).
 - **mutation checks:** prefetch removed → 1 red. `checkCostCeiling` back to sequential → 1 red.
 - **gates:** tsc 0 · vitest 3070/3070 · canon rail pass · one-exit guard pass · eslint clean
 - **RULE 11:** no LLM call added or changed.
+
+## Item 2 — the ~12 s context build: start every independent read at once
+
+- **files:** `src/lib/aria/get-business-context.ts`, `src/lib/aria/ask/strategies/answer-council.ts`,
+  `src/lib/aria/answer-council.ts`; tests `src/lib/aria/get-business-context.latency.test.ts`,
+  `src/lib/aria/ask/strategies/council-latency.test.ts`, `src/lib/aria/answer-council.latency.test.ts` (new)
+- **getBusinessContext:** the ten object-literal sections (loyalty, gift cards, owner/customer
+  pattern, labour, training, finance, returns, online ordering, seo) + house rules are started
+  before the main 22-read block and awaited in the same key order (JSON unchanged); the sale-id read
+  is chained into its `pos_sale_items` entry instead of awaited while the array was being built
+  (which held all 22 reads back); weather (external OpenWeather call) starts the moment the business
+  row lands. Same defaults on a failed row read ('retail', 'Melbourne'). Measured with a 15 ms fake
+  round trip: **~11 sequential rounds → ~3** (161–174 ms → 36–49 ms); at the live cle1→Sydney round
+  trip that is the bulk of the 11.5 s.
+- **council lane:** `[context, facts]`, the eighteen ground-truth reads, conversation history and
+  the notice now start together; each is awaited where its value was used. The reads keep their own
+  `.catch()` and still report into `anchorsDegraded`. The hoisted setup sits inside the lane's outer
+  `try`, so a throw there still declines to `main` exactly as before.
+- **computeHealthSignals once per turn:** the lane passes its value into `runAriaCouncil(…, { healthSignals })`;
+  null/absent recomputes (briefing, weekly report, customer summary, pending-action callers unchanged).
+- **runAriaCouncil:** the five context reads + the skills read start before the epoch → cache check
+  instead of after it. On a cache hit they are unused (read-only — checked: `recallMemories`,
+  `assessDataQuality`, `fetchRecentSummaries`, `getRecentLearningContext` write nothing).
+- **no snapshot cache added:** preflight found the existing short-TTL caches (timezone 10 min,
+  lifecycle 5 min, `council_cache` keyed on the data epoch, owner/customer pattern 24 h in
+  `aria_signal_cache`) — no per-business context snapshot cache exists, and adding one is a staleness
+  decision on figures the owner reads, so it is NOT added here.
+- **tests:** peak in-flight reads ≥ 35 (was 21); JSON keeps every section key in order, house rules
+  and weather intact; ground-truth reads start before the context returns; health signals computed
+  once and handed over; a failed computation passes null so the council computes its own; context
+  reads start before the cache read ends; a cache hit still returns the cached answer.
+- **mutation checks:** original getBusinessContext → 1 red (peak 21). Ground-truth reads made lazy →
+  1 red. Health value not passed → 2 red. Lib always recomputes → 1 red. Pre-brain reads made lazy → 1 red.
+- **gates:** tsc 0 · vitest 3092/3092 · canon rail pass · one-exit guard pass · eslint clean
+- **RULE 11:** no LLM call added or changed (fewer reads, same prompts).
