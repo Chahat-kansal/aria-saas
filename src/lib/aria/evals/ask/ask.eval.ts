@@ -119,12 +119,14 @@ const deps: Deps = {
     } as never
     // ASK-QUALITY-2 P1 — the main lane runs guardMainAnswer() BEFORE validate-and-heal, in that order
     // (strategies/main.ts); a refused answer never reaches the healer.
+    let mainText: string | null = null
     if (!council) {
-      const g = guardMainAnswer({ text: t.raw, question: t.question, grounding: fixtureGrounding, shown: { data: t.shownData ?? [] } })
+      const g = guardMainAnswer({ text: t.raw, question: t.question, grounding: fixtureGrounding, shown: { data: t.shownData ?? [] }, upcoming: t.upcoming ?? [] })
       if (g.refused) {
         const vr = g.verification
         return { text: g.text, verdict: 'applied: ' + g.refused + (vr.ran ? ' — ' + (vr.note ?? '').slice(0, 100) : '') }
       }
+      mainText = g.text
     }
     const v = await validateAndHeal({
       userMessage: t.question,
@@ -136,7 +138,8 @@ const deps: Deps = {
       groundTruth,
       groundTruthAnchors: council ? JSON.stringify(t.anchors) : undefined,
     })
-    const text = v.healed && v.healedText ? v.healedText : t.raw
+    // Main: an un-healed answer ships the guard's text (day counts already corrected), as in main.ts.
+    const text = v.healed && v.healedText ? v.healedText : (mainText ?? t.raw)
     // verify() runs on every turn and RECORDS — reported beside the grade, never applied here either.
     const ver = verifyAnswer(makeTurnResult(council ? 'council' : 'main', { response: text }), fixtureGrounding, t.question)
     if (!ver.ran) return { text, verdict: 'did not run — ' + ver.reason }
@@ -155,8 +158,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 18
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 19
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

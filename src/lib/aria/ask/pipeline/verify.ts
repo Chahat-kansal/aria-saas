@@ -49,6 +49,8 @@
  */
 import { verifyResponse } from '@/lib/aria/verifier'
 import { extractNumbers } from '@/lib/aria/response-validator'
+import { reconcileDayCounts, type DayCountCorrection } from '@/lib/aria/day-count-check'
+import type { UpcomingDate } from '@/lib/aria/venue-clock'
 import type { TurnGrounding, TurnResult, Verification } from './types'
 
 /**
@@ -197,6 +199,12 @@ export interface MainGuardInput {
   readonly grounding: TurnGrounding
   /** What the model was shown this turn. Prose is read as prose; data is walked as data. */
   readonly shown?: { readonly prose?: readonly string[]; readonly data?: readonly unknown[] }
+  /**
+   * ASK-QUALITY-2 P2 — the venue clock's upcoming dates. A "Christmas is 5 days away" that disagrees
+   * with the computed count is rewritten to the count (the council's Check 7, `day-count-check.ts`,
+   * reused — not a second implementation). Absent → nothing is changed (unknown stays unknown).
+   */
+  readonly upcoming?: readonly UpcomingDate[]
 }
 
 export interface MainGuardOutcome {
@@ -205,6 +213,8 @@ export interface MainGuardOutcome {
   /** Why the text was replaced — null when it was not. */
   readonly refused: 'allergen' | 'figure' | null
   readonly verification: Verification
+  /** P2 — day counts rewritten to the venue clock's (empty when none were wrong, or when refused). */
+  readonly dayCounts: readonly DayCountCorrection[]
 }
 
 /** Every finite number inside a tool result, read structurally — never via a regex over its JSON. */
@@ -227,8 +237,10 @@ export function guardMainAnswer(input: MainGuardInput): MainGuardOutcome {
   const text = input.text ?? ''
   const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, withCents)
   if (!verification.ran || verification.verdict !== 'refused' || !safeResponse) {
-    return { text, refused: null, verification }
+    // P2 — day counts are corrected on text that SHIPS; a refused text has none left to correct.
+    const dc = reconcileDayCounts(text, [...(input.upcoming ?? [])])
+    return { text: dc.text, refused: null, verification, dayCounts: dc.corrections }
   }
   const allergen = (verification.note ?? '').startsWith('ALLERGEN')
-  return { text: safeResponse, refused: allergen ? 'allergen' : 'figure', verification }
+  return { text: safeResponse, refused: allergen ? 'allergen' : 'figure', verification, dayCounts: [] }
 }

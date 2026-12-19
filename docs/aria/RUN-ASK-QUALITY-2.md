@@ -62,3 +62,25 @@ Eval before: **15/21** (4164869).
 evals/run.ts, verify.ts — unchanged. **0 other lanes changed.**
 **Cost (RULE 11)** — no LLM call added; one fewer possible (Check 4 skipped on refusal). $0/business/day.
 **Gates** — tsc 0 · vitest 397 files / 3288 tests green · eslint 0 · canon rail pass · eval 18/22.
+
+---
+
+## PHASE 2 — main lane day-count check
+
+**Changes**
+- `guardMainAnswer()` takes `upcoming` and runs `reconcileDayCounts()` from `day-count-check.ts`
+  (the council's Check 7 — **reused, not re-implemented**) on any text that ships. Refused text is not
+  corrected (nothing to correct). Returns `dayCounts` (the corrections).
+- `main.ts` — `mainUpcoming = venueClock(ctx.timezone).upcoming_dates` (zone already resolved by
+  `buildAskAriaContext`); corrected text replaces `cleanResponse` before save; a validate-and-heal
+  re-answer (new model text) gets the same `reconcileDayCounts` pass.
+- Eval harness: main tasks receive `upcoming`, and an un-healed main answer ships the guard's text
+  (as main.ts does). Floor 18 → **19** (19/22).
+
+**Verify** — verify.test +2 (wrong Christmas count → 6; Christmas Eve keeps its own 5; no clock → unchanged).
+**Mutation** — guard's reconcile replaced by identity → verify.test **1 red**; eval **18/22** (< floor 19 → red).
+**Sweep** — `reconcileDayCounts` callers: response-validator (council Check 7) + main (this) = 2.
+Lanes that still don't post-check day counts: general, multi_domain, inventory_agent, action_planner,
+deliverable — listed, not changed (no venue clock in their context; general has no business context at all).
+**Cost** — no LLM call. $0/business/day.
+**Gates** — tsc 0 · vitest 397 / 3290 green · eslint 0 · canon rail pass · eval 19/22.

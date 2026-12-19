@@ -68,6 +68,8 @@ import { extractAndStoreMemories, maybeWriteOutcome } from '@/lib/aria/memory/ex
 import { summariseConversation } from '@/lib/aria/memory/summarize'
 import { validateAndHeal } from '@/lib/aria/response-validator'
 import { guardMainAnswer } from '../pipeline/verify'
+import { reconcileDayCounts } from '@/lib/aria/day-count-check'
+import { venueClock } from '@/lib/aria/venue-clock'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
 import { gateSignals } from '@/lib/aria/signal-gate'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
@@ -1231,6 +1233,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // before the memory writers read it, so a refused figure is neither shown, stored nor remembered.
   // Anchors = the spine's anchor set + every number the model was shown (its prompts, its history,
   // the owner's own words, every tool result). See guardMainAnswer() in pipeline/verify.ts.
+  const mainUpcoming = venueClock(ctx.timezone).upcoming_dates
   const mainGuard = guardMainAnswer({
     text: cleanResponse,
     question: message,
@@ -1239,9 +1242,14 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       prose: [systemPrompt, effectiveSystemPrompt, message, typeof userPrompt === 'string' ? userPrompt : '', ...historyMessages.map(m => m.content)],
       data: toolResult.tool_calls.map(t => t.result),
     },
+    // ASK-QUALITY-2 P2 — the venue clock in the business's own zone (ctx.timezone, already resolved).
+    upcoming: mainUpcoming,
   })
   if (mainGuard.refused) {
     console.warn('[aria/ask] main-lane answer refused by verify():', mainGuard.refused, mainGuard.verification.ran ? mainGuard.verification.note : '', 'business', bid)
+    cleanResponse = mainGuard.text
+  } else if (mainGuard.dayCounts.length > 0) {
+    console.warn('[aria/ask] main-lane day-count corrected:', JSON.stringify(mainGuard.dayCounts), 'business', bid)
     cleanResponse = mainGuard.text
   }
   const historyContent = cleanResponse
@@ -1371,6 +1379,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   if (validated.healed) richBlocks = validated.blocks
   // GROUND-1: a grounded re-answer replaces the ungrounded narrative text too
   if (validated.healed && validated.healedText) cleanResponse = validated.healedText
+  // ASK-QUALITY-2 P2 — a heal is new model text; its day counts get the same check.
+  if (validated.healed && validated.healedText) cleanResponse = reconcileDayCounts(cleanResponse, mainUpcoming).text
   // Phase 5.3: Prepend a task_plan block for complex analytical queries to show analysis steps
   if (intent.complexity === 'complex' && richBlocks && richBlocks.length > 0) {
     const analysisPlanBlock: import('@/lib/aria/ask-types').AskBlock = {

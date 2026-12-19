@@ -255,4 +255,17 @@ describe('ASK-QUALITY-2 P1 · guardMainAnswer', () => {
   it('numbersInData reads JSON arrays as separate numbers (no thousands-separator merge)', () => {
     expect(numbersInData([954, 34, { a: '4,446.90' }])).toEqual([954, 34, 4446.9])
   })
+  const XMAS = [{ name: 'Christmas Eve', date: '2026-12-24', days_until: 5 }, { name: 'Christmas Day', date: '2026-12-25', days_until: 6 }]
+
+  it('P2 · a wrong day count to a named date is rewritten to the venue clock\'s count', () => {
+    const g = guardMainAnswer({ text: 'Christmas is 5 days away, so order extra milk.', question: 'how long till christmas', grounding: G(), upcoming: XMAS })
+    expect(g.text).toBe('Christmas is 6 days away, so order extra milk.')
+    expect(g.dayCounts).toEqual([{ name: 'Christmas Day', said: 5, fact: 6 }])
+  })
+
+  it('P2 · Christmas EVE keeps its own count; no clock → text unchanged', () => {
+    const t = 'Christmas Eve is 5 days away.'
+    expect(guardMainAnswer({ text: t, question: 'q', grounding: G(), upcoming: XMAS }).text).toBe(t)
+    expect(guardMainAnswer({ text: 'Christmas is 5 days away.', question: 'q', grounding: G() }).text).toBe('Christmas is 5 days away.')
+  })
 })
