@@ -271,6 +271,16 @@ export default function PayrollPage() {
                           </div>
                         )}
 
+                        {/* FIX-MONEY-1 P2 — dates the public-holiday table cannot answer (past its coverage) */}
+                        {(run.line_items ?? []).some(l => ((l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []).length > 0) && (
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                            <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>Public-holiday status unknown — check before approving</p>
+                            <p style={{ fontSize: 11, color: C.muted }}>
+                              Aria&apos;s holiday list does not cover {[...new Set((run.line_items ?? []).flatMap(l => (l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []))].sort().join(', ')}. Shifts on those dates were paid at their weekday/Saturday/Sunday rate; if any was a public holiday, the public-holiday penalty is missing.
+                            </p>
+                          </div>
+                        )}
+
                         {/* STP & compliance checklist — shown after approval */}
                         {run.status === 'approved' && (
                           <div style={{ marginTop: 16, padding: '14px 16px', background: 'rgba(45,82,64,0.06)', borderRadius: 10, border: `1px solid rgba(127,184,151,0.2)` }}>

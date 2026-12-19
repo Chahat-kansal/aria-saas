@@ -18,7 +18,10 @@ describe('MB1 P1 priceRoster', () => {
   const draft: DraftShift[] = [
     shift('a', 'ann', '2027-01-07', '06:00', '16:00'),        // Thu, 10h → 2h overtime
     shift('b', 'ben', '2027-01-07', '09:00', '15:00', 30),    // Thu, 5.5h
-    shift('c', 'cat', '2027-01-10', '08:00', '14:00'),        // Sun, 6h at 2.00x
+    // FIX-MONEY-1 P2 — was "6h at 2.00x": roster.ts carried its own Sunday 2.00 (copied from
+    // payroll.ts) while award-rates.ts said 1.50 (retail). Both now read award-rates.ts; with no
+    // award context passed the default is retail, so Sunday is 1.50 and the totals below moved.
+    shift('c', 'cat', '2027-01-10', '08:00', '14:00'),        // Sun, 6h at 1.50x (retail award table)
   ]
   const rates = { a: 3000, b: 2500, c: 2800 }
 
@@ -35,21 +38,21 @@ describe('MB1 P1 priceRoster', () => {
   it('prices Sunday with the Sunday multiplier and no overtime', () => {
     const c = priceRoster(draft, [], rates).shifts.find(s => s.id === 'c')!
     expect(c.day_type).toBe('sunday')
-    expect(c.cost_cents).toBe(6 * 2800 * 2)
+    expect(c.cost_cents).toBe(6 * 2800 * 1.5)
     expect(c.overtime_hours).toBe(0)
   })
 
   it('totals, costliest 3 and labour % against the forecast', () => {
     const forecast = [...hours('2027-01-07', 150, 30), ...hours('2027-01-10', 100, 20)]
     const p = priceRoster(draft, forecast, rates)
-    expect(p.totals.cost_cents).toBe(33000 + 13750 + 33600)
-    expect(p.costliest.map(s => s.id)).toEqual(['c', 'a', 'b'])
+    expect(p.totals.cost_cents).toBe(33000 + 13750 + 25200)
+    expect(p.costliest.map(s => s.id)).toEqual(['a', 'c', 'b'])
     const thu = p.days.find(d => d.date === '2027-01-07')!
     expect(thu.forecast_sales).toBe(1500)
     expect(thu.labour_pct).toBe(+((467.5 / 1500) * 100).toFixed(1))
     expect(thu.ideal_cost_cents).toBe(30000)
     expect(p.totals.ideal_cost_cents).toBe(30000 + 20000)
-    expect(p.totals.delta_vs_ideal_cents).toBe(80350 - 50000)
+    expect(p.totals.delta_vs_ideal_cents).toBe(71950 - 50000)
   })
 
   it('unknown rate is unknown — never $0 — and poisons the totals it is part of', () => {
@@ -100,5 +103,30 @@ describe('MB1 P1 priceRoster', () => {
     const s = priceShift(shift('x', 'x', '2027-01-05', '09:00', '17:00'), 2000)
     expect(s.overtime_hours).toBe(0)
     expect(s.cost_cents).toBe(16000)
+  })
+})
+
+// FIX-MONEY-1 P2 — roster and payroll read ONE award table, by the business's award and state.
+describe('FIX-MONEY-1 award context', () => {
+  const sun = shift('s', 'sam', '2027-01-10', '08:00', '16:00')
+  it('Sunday follows the award table: retail 1.50, hospitality 1.75 — never a hard-coded 2.00', async () => {
+    const { AU_AWARD_RATES } = await import('./award-rates')
+    const retail = priceShift(sun, 2500, { award: 'retail', state: 'VIC' })
+    const hosp = priceShift(sun, 2500, { award: 'hospitality', state: 'VIC' })
+    expect(retail.cost_cents).toBe(Math.round(8 * 2500 * AU_AWARD_RATES.retail.multipliers.sunday))
+    expect(hosp.cost_cents).toBe(Math.round(8 * 2500 * AU_AWARD_RATES.hospitality.multipliers.sunday))
+    expect(hosp.day_type).toBe('sunday') // the old multiplier→day lookup read 1.75 back as 'weekday'
+    expect(retail.cost_cents).not.toBe(8 * 2500 * 2)
+  })
+  it("public holidays are the business's STATE's: 2027-06-14 is VIC King's Birthday, not QLD's", () => {
+    const kb = shift('k', 'kim', '2027-06-14', '09:00', '13:00')
+    expect(priceShift(kb, 2000, { award: 'retail', state: 'VIC' }).day_type).toBe('public_holiday')
+    expect(priceShift(kb, 2000, { award: 'retail', state: 'QLD' }).day_type).toBe('weekday')
+  })
+  it('a date past the holiday table is unknown cost, never priced as an ordinary day', () => {
+    const p = priceShift(shift('n', 'nat', '2028-12-25', '09:00', '13:00'), 2000, { award: 'retail', state: 'NSW' })
+    expect(p.holiday_unknown).toBe(true)
+    expect(p.cost_cents).toBeNull()
+    expect(p.base_rate_cents).toBe(2000)
   })
 })

@@ -3,9 +3,10 @@
  *
  * Pure. Reads nothing, writes nothing. The route loads the inputs; this prices them.
  *
- * WHICH COST RULE: the canonical roster cost preview — `roster.ts` (`getPenaltyMultiplier`,
- * `applyOvertimePenalty`), which INTEL-COMPUTE-3 aligned to payroll.ts. This file never carries
- * its own multipliers: a second copy is exactly the "N copies drift" pattern (RULE 16 #4).
+ * WHICH COST RULE: the canonical roster cost preview — `roster.ts` (`penaltyFor`,
+ * `applyOvertimePenalty`), which reads award-rates.ts by the business's award + state (FIX-MONEY-1
+ * P2; payroll.ts reads the same table). This file never carries its own multipliers: a second
+ * copy is exactly the "N copies drift" pattern (RULE 16 #4).
  *
  * WHICH FORECAST: `labour_demand_forecast`, written by `labour-optimisation-agent.ts`. The other
  * rostering engine, `aria/agents/rostering-agent.ts`, has no forecast of its own — it hands raw
@@ -17,7 +18,7 @@
  * with no forecast rows has no labour % — never 0 %. A total that includes an unknown-rate shift
  * is itself unknown; the known part is reported beside it, labelled as partial.
  */
-import { applyOvertimePenalty, computeShiftHours, getPenaltyMultiplier, PENALTY_MULTIPLIERS } from './roster'
+import { applyOvertimePenalty, computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, type AwardContext } from './roster'
 
 export interface DraftShift {
   id: string
@@ -62,6 +63,9 @@ export interface PricedShift {
   base_rate_cents: number | null
   cost_cents: number | null
   overtime_hours: number
+  /** FIX-MONEY-1 P2 — the holiday table cannot say whether this date is a public holiday (past its
+   *  coverage), so the penalty is unknown and cost_cents is null. */
+  holiday_unknown?: boolean
 }
 
 export interface Band { low: number; high: number }
@@ -104,6 +108,8 @@ export interface PricedRoster {
 /** Fewer days of forecast-vs-actual than this and the band is unknown rather than a guess. */
 export const MIN_HISTORY_DAYS = 7
 
+/** Retail-award reverse lookup, kept for callers. priceShift no longer uses it: under the
+ *  hospitality award Sunday is 1.75, which this would read back as 'weekday'. Use penaltyFor(). */
 export function dayTypeOf(multiplier: number): DayType {
   if (multiplier === PENALTY_MULTIPLIERS.public_holiday) return 'public_holiday'
   if (multiplier === PENALTY_MULTIPLIERS.sunday) return 'sunday'
@@ -117,10 +123,12 @@ export function overtimeHoursOf(hours: number, multiplier: number): number {
   return +(hours - 8).toFixed(2)
 }
 
-export function priceShift(s: DraftShift, baseRateCents: number | null): PricedShift {
+export function priceShift(s: DraftShift, baseRateCents: number | null, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): PricedShift {
   const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
-  const multiplier = getPenaltyMultiplier(s.start_time)
-  const known = baseRateCents != null && Number.isFinite(baseRateCents) && baseRateCents > 0
+  const pen = penaltyFor(s.start_time, ctx)
+  const multiplier = pen.multiplier
+  // FIX-MONEY-1 P2 — an unknown holiday status makes the cost unknown, exactly like an unknown rate.
+  const known = !pen.holiday_unknown && baseRateCents != null && Number.isFinite(baseRateCents) && baseRateCents > 0
   return {
     id: s.id,
     staff_member_id: s.staff_member_id,
@@ -129,11 +137,12 @@ export function priceShift(s: DraftShift, baseRateCents: number | null): PricedS
     start_hhmm: s.start_time.slice(11, 16),
     end_hhmm: s.end_time.slice(11, 16),
     hours,
-    day_type: dayTypeOf(multiplier),
+    day_type: pen.day_type,
     multiplier,
-    base_rate_cents: known ? baseRateCents : null,
+    base_rate_cents: baseRateCents != null && Number.isFinite(baseRateCents) && baseRateCents > 0 ? baseRateCents : null,
     cost_cents: known ? applyOvertimePenalty(hours, baseRateCents as number, multiplier) : null,
     overtime_hours: overtimeHoursOf(hours, multiplier),
+    ...(pen.holiday_unknown ? { holiday_unknown: true } : {}),
   }
 }
 
@@ -170,8 +179,9 @@ export function priceRoster(
   forecast: ForecastHourRow[],
   rates: ShiftRateMap,
   history: ForecastHistoryRow[] = [],
+  ctx: AwardContext = DEFAULT_AWARD_CONTEXT,
 ): PricedRoster {
-  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null))
+  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx))
   const confidence = forecastMape(history)
 
   const fByDay = new Map<string, { sales: number; ideal: number; idealKnown: boolean }>()

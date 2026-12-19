@@ -1,5 +1,7 @@
 import { resolveHourlyRateCents } from './pay-rates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardDayType, type AwardKind } from './award-rates'
+import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-public-holidays'
 
 export interface ShiftEntry {
   id: string
@@ -19,6 +21,9 @@ export interface ShiftEntry {
   ai_generated: boolean
   confirmed_by_staff: boolean
   status: 'scheduled' | 'published'
+  /** FIX-MONEY-1 P2 — true when the holiday table cannot say whether this day is a public holiday
+   *  (past its coverage): cost_cents is then the calendar-day rate and must not be read as known. */
+  holiday_unknown?: boolean
 }
 
 export interface RosterSummary {
@@ -77,54 +82,65 @@ export function summariseRoster(shifts: ShiftEntry[]): RosterSummary {
   }
 }
 
-// AU Fair Work penalty multipliers — General Retail + Hospitality Award 2020
-export const AU_PUBLIC_HOLIDAYS = new Set([
-  '2025-12-25','2025-12-26','2026-01-01','2026-01-26','2026-03-09',
-  '2026-04-03','2026-04-04','2026-04-05','2026-04-06','2026-04-25',
-  '2026-06-01','2026-11-03','2026-12-25','2026-12-26',
-])
-// INTEL-COMPUTE-3 — sunday was 1.50 here vs payroll.ts's 2.00 (the REAL payroll engine that feeds
-// the actual ABA bank file) — a roster cost preview showing 1.50x for a Sunday shift understated
-// what the real payroll run will actually charge by 25% for every Sunday hour. Aligned to
-// payroll.ts's rate (Source: Fair Work Commission General Retail Industry Award 2020) so this
-// preview matches what payroll will actually pay.
-export const PENALTY_MULTIPLIERS: Record<string, number> = {
-  weekday: 1.0,
-  saturday: 1.25,
-  sunday: 2.00,
-  public_holiday: 2.25,
-  overtime_1: 1.50, // first 2h overtime
-  overtime_2: 2.00, // beyond 10h
+// FIX-MONEY-1 P2 — kept as exports (roster-price.ts, roster-underpay.ts read them) but no longer
+// hand-typed copies. The holiday list is the official table (VIC); the multipliers are the award
+// table's. History: INTEL-COMPUTE-3 had copied payroll.ts's Sunday 2.00 here; award-rates.ts said
+// 1.50 (retail) / 1.75 (hospitality). Both roster and payroll now read award-rates.ts.
+export const AU_PUBLIC_HOLIDAYS = new Set(auPublicHolidayDates('VIC'))
+/** The retail award's multipliers — the default when a business's award is not passed. Overtime is
+ *  the same in both awards. Use penaltyFor(start, award, state) for a business's own rate. */
+export const PENALTY_MULTIPLIERS: Record<string, number> = { ...AU_AWARD_RATES.retail.multipliers }
+
+export interface AwardContext { award: AwardKind; state: AuState }
+/** Retail + VIC: what every caller got before FIX-MONEY-1 (VIC holiday list, retail awardKindFor(null)). */
+export const DEFAULT_AWARD_CONTEXT: AwardContext = { award: 'retail', state: 'VIC' }
+
+/** The award context of a business — its industry picks the award, business_state the holidays. */
+export function awardContextFor(industry: string | null | undefined, businessState: string | null | undefined): AwardContext {
+  return { award: awardKindFor(industry), state: normaliseAuState(businessState) ?? 'VIC' }
 }
-export function getPenaltyMultiplier(startIso: string): number {
-  const date = startIso.slice(0, 10)
-  if (AU_PUBLIC_HOLIDAYS.has(date)) return PENALTY_MULTIPLIERS.public_holiday
-  const dow = new Date(startIso).getDay()
-  if (dow === 0) return PENALTY_MULTIPLIERS.sunday
-  if (dow === 6) return PENALTY_MULTIPLIERS.saturday
-  return PENALTY_MULTIPLIERS.weekday
+
+/** The shift's day type and penalty multiplier, read from the award table. Day = the shift's local start date. */
+export function penaltyFor(startIso: string, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): { multiplier: number; day_type: AwardDayType; holiday_unknown: boolean } {
+  const { day_type, holiday_unknown } = awardDayOf(startIso.slice(0, 10), ctx.state)
+  return { multiplier: awardMultipliers(ctx.award)[day_type], day_type, holiday_unknown }
+}
+
+export function getPenaltyMultiplier(startIso: string, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): number {
+  return penaltyFor(startIso, ctx).multiplier
 }
 export function applyOvertimePenalty(hours: number, baseRateCents: number, multiplier: number): number {
   // Overtime only applies on weekdays (AU Fair Work)
-  if (multiplier !== 1.0 || hours <= 8) return Math.round(hours * baseRateCents * multiplier)
+  if (multiplier !== PENALTY_MULTIPLIERS.weekday || hours <= 8) return Math.round(hours * baseRateCents * multiplier)
   const regularPay = 8 * baseRateCents
   const ot1Hours = Math.min(hours - 8, 2)
   const ot2Hours = Math.max(hours - 10, 0)
   return Math.round(regularPay + ot1Hours * baseRateCents * PENALTY_MULTIPLIERS.overtime_1 + ot2Hours * baseRateCents * PENALTY_MULTIPLIERS.overtime_2)
 }
 
+/** FIX-MONEY-1 P2 — the business's award + state, read once. A failed read throws (RULE 7) rather
+ *  than silently costing the roster under the wrong award. */
+export async function loadAwardContext(businessId: string): Promise<AwardContext> {
+  const { data, error } = await supabaseAdmin.from('businesses')
+    .select('industry, business_state').eq('id', businessId).maybeSingle()
+  if (error) throw new Error('businesses read failed: ' + error.message)
+  const b = (data ?? {}) as { industry?: string | null; business_state?: string | null }
+  return awardContextFor(b.industry, b.business_state)
+}
+
 export async function hydrateShiftCosts(
   shifts: Omit<ShiftEntry, 'cost_cents'>[],
   businessId: string,
 ): Promise<ShiftEntry[]> {
+  const ctx = shifts.length ? await loadAwardContext(businessId) : DEFAULT_AWARD_CONTEXT
   const result: ShiftEntry[] = []
   for (const s of shifts) {
     const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
     const startDate = new Date(s.start_time)
     const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, startDate, s.start_time.slice(11, 16))
-    const multiplier = getPenaltyMultiplier(s.start_time)
+    const { multiplier, holiday_unknown } = penaltyFor(s.start_time, ctx)
     const cost_cents = applyOvertimePenalty(hours, baseRateCents, multiplier)
-    result.push({ ...s, hours, cost_cents })
+    result.push(holiday_unknown ? { ...s, hours, cost_cents, holiday_unknown: true } : { ...s, hours, cost_cents })
   }
   return result
 }

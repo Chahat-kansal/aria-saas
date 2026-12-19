@@ -1,4 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { awardDayOf, awardMultipliers } from './award-rates'
+import { awardContextFor, DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
+import { businessNow } from '@/lib/date-au'
 
 export interface PayrollLineItem {
   staff_member_id: string | null
@@ -17,6 +20,9 @@ export interface PayrollLineItem {
   timesheet_ids: string[]
   ytd_gross_cents: number
   penalty_extra_cents?: number
+  /** FIX-MONEY-1 P2 — shift dates whose public-holiday status the holiday table cannot answer (past
+   *  its coverage). Their penalty was paid at the calendar-day rate; the owner must check them. */
+  holiday_unknown_dates?: string[]
   bank_bsb: string | null
   bank_account: string | null
   bank_account_name: string | null
@@ -75,55 +81,55 @@ function withholdingForPeriod(grossCents: number, payFrequency: string, taxFreeT
 
 
 // ─── Fair Work Penalty Rates (Australian retail/hospitality) ──────────────
-// Source: Fair Work Commission General Retail Industry Award 2020
-export function getPenaltyMultiplier(date: string, startHour: number): number {
-  const d = new Date(date + 'T12:00:00')
-  const dow = d.getDay() // 0=Sun, 6=Sat
-  const isPublicHoliday = checkPublicHoliday(date)
-
-  if (isPublicHoliday) return 2.25  // 225% public holiday
-  if (dow === 0) return 2.0          // 200% Sunday
-  if (dow === 6) return 1.25         // 125% Saturday
-  if (startHour >= 18 || startHour < 6) return 1.15  // 115% evening/early
-  return 1.0                         // ordinary time
+// FIX-MONEY-1 P2 — every multiplier is read from src/lib/staff/award-rates.ts by the business's
+// award (businesses.industry) and state (businesses.business_state). This function used to
+// hard-code Sunday 2.0 / Saturday 1.25 / public holiday 2.25 / evening 1.15 while the award table
+// said Sunday 1.50 (retail) / 1.75 (hospitality), and to detect holidays with its own month/day
+// rules (no Easter, no King's Birthday, no substitute days, Melbourne Cup in every state). Holidays
+// now come from the official table in src/lib/au-public-holidays.ts.
+function penaltyDetail(date: string, startHour: number, ctx: AwardContext): { multiplier: number; holiday_unknown: boolean } {
+  const { day_type, holiday_unknown } = awardDayOf(date, ctx.state)
+  const m = awardMultipliers(ctx.award)
+  // Evening/early loading applies to ordinary weekdays only — unchanged from the original order.
+  if (day_type === 'weekday' && (startHour >= 18 || startHour < 6)) return { multiplier: m.evening, holiday_unknown }
+  return { multiplier: m[day_type], holiday_unknown }
 }
 
-// Australian public holidays (national + vic approximation)
-function checkPublicHoliday(date: string): boolean {
-  const d = new Date(date + 'T12:00:00')
-  const month = d.getMonth() + 1
-  const day = d.getDate()
-  const dow = d.getDay()
+export function getPenaltyMultiplier(date: string, startHour: number, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): number {
+  return penaltyDetail(date, startHour, ctx).multiplier
+}
 
-  // Fixed national holidays
-  if (month === 1 && day === 1) return true   // New Year's Day
-  if (month === 1 && day === 26) return true  // Australia Day
-  if (month === 4 && day === 25) return true  // Anzac Day
-  if (month === 12 && day === 25) return true // Christmas Day
-  if (month === 12 && day === 26) return true // Boxing Day
-
-  // Easter (approximate — Good Friday/Easter Monday)
-  // Melbourne Cup first Tuesday in November
-  if (month === 11 && dow === 2 && day <= 7) return true
-
-  return false
+/** The venue-local date and hour of an instant. Without a timezone: the old server-clock reading. */
+function localDateHour(iso: string, timezone: string | null | undefined): { date: string; hour: number } {
+  if (timezone === undefined) return { date: iso.slice(0, 10), hour: new Date(iso).getHours() }
+  const at = new Date(iso)
+  const now = businessNow(timezone, at)
+  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: now.timezone, hour: 'numeric', hourCycle: 'h23' }).format(at)) % 24
+  return { date: now.date, hour }
 }
 
 export function applyPenaltyRates(
   lines: PayrollLineItem[],
-  timesheets: Array<{ clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number }>
+  timesheets: Array<{ clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number }>,
+  /** FIX-MONEY-1 P2 — the business's award + state, and its timezone (so a Sunday-morning shift in
+   *  Melbourne is a Sunday, not the Saturday its UTC timestamp reads as). Omitted = old behaviour:
+   *  retail, VIC, server clock. */
+  opts: { ctx?: AwardContext; timezone?: string | null } = {},
 ): PayrollLineItem[] {
+  const ctx = opts.ctx ?? DEFAULT_AWARD_CONTEXT
+  const ordinary = awardMultipliers(ctx.award).weekday
   return lines.map(line => {
     const staffShifts = timesheets.filter(t => t.staff_member_id === line.staff_member_id)
     let penaltyExtra = 0
+    const unknownDates = new Set<string>()
 
     for (const shift of staffShifts) {
-      const date = shift.clock_in.slice(0, 10)
-      const startHour = new Date(shift.clock_in).getHours()
-      const multiplier = getPenaltyMultiplier(date, startHour)
-      if (multiplier > 1.0) {
+      const { date, hour: startHour } = localDateHour(shift.clock_in, 'timezone' in opts ? opts.timezone : undefined)
+      const { multiplier, holiday_unknown } = penaltyDetail(date, startHour, ctx)
+      if (holiday_unknown) unknownDates.add(date)
+      if (multiplier > ordinary) {
         // Extra pay on top of base
-        penaltyExtra += Math.round(Number(shift.total_pay_cents) * (multiplier - 1.0))
+        penaltyExtra += Math.round(Number(shift.total_pay_cents) * (multiplier - ordinary))
       }
     }
 
@@ -132,7 +138,9 @@ export function applyPenaltyRates(
     const newTax = withholdingForPeriod(newGross, line.pay_frequency, line.tax_free_threshold)
     const newNet = Math.max(0, newGross - newTax)
 
-    return { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
+    const out: PayrollLineItem = { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
+    if (unknownDates.size) out.holiday_unknown_dates = [...unknownDates].sort()
+    return out
   })
 }
 
@@ -229,7 +237,17 @@ export async function buildPayrollRun(
     total_pay_cents: Number(t.total_pay_cents) || 0,
   }))
 
-  return applyPenaltyRates(lines, timesheetsForPenalty)
+  // FIX-MONEY-1 P2 — the business's award, state and timezone, read once (RULE 7: a failed read
+  // throws rather than paying the run under the wrong award).
+  const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses')
+    .select('industry, business_state, timezone').eq('id', businessId).maybeSingle()
+  if (bizErr) throw new Error('businesses read failed: ' + bizErr.message)
+  const b = (biz ?? {}) as { industry?: string | null; business_state?: string | null; timezone?: string | null }
+
+  return applyPenaltyRates(lines, timesheetsForPenalty, {
+    ctx: awardContextFor(b.industry, b.business_state),
+    timezone: b.timezone ?? null,
+  })
 }
 
 // ─── Save Payroll Run ──────────────────────────────────────────────────────

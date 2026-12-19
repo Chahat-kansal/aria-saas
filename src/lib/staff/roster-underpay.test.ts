@@ -26,9 +26,12 @@ describe('MB1 P3 underpays-nobody check', () => {
   })
 
   it('an unsaved Sunday edit is priced by roster.ts (Sunday loading applied) and passes', () => {
+    // FIX-MONEY-1 P2 — was priced without an award (roster.ts's own Sunday 2.00 → $50/h). The
+    // roster now prices under the business's award from award-rates.ts, the same table this check
+    // reads: hospitality Sunday 1.75 → $43.75/h, above the hospitality Sunday floor.
     const draft = [shift('sun', '2027-01-10', '08:00', '16:00', 0)]
-    const [c] = checkUnderpays(draft, priceRoster(draft, [], { sun: 2500 }), {}, 'hospitality')
-    expect(c.paid_hourly_cents).toBe(5000)
+    const [c] = checkUnderpays(draft, priceRoster(draft, [], { sun: 2500 }, [], { award: 'hospitality', state: 'VIC' }), {}, 'hospitality')
+    expect(c.paid_hourly_cents).toBe(4375)
     expect(c.status).toBe('ok')
   })
 

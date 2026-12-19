@@ -8,7 +8,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
-import { awardKindFor, type AwardKind, type RateOnFile } from './roster-underpay'
+import { type AwardKind, type RateOnFile } from './roster-underpay'
+import { awardContextFor, type AwardContext } from './roster'
 import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
 const HISTORY_DAYS = 56
@@ -21,6 +22,8 @@ export interface RosterPriceInputs {
   ratesOnFile: Record<string, RateOnFile[]>
   /** P3 — which award table the underpays-nobody check compares against (from businesses.industry). */
   award: AwardKind
+  /** FIX-MONEY-1 P2 — award + state (businesses.industry / business_state) every price is computed under. */
+  ctx: AwardContext
 }
 
 export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string): Promise<RosterPriceInputs> {
@@ -44,7 +47,7 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
         .eq('business_id', businessId).in('staff_member_id', staffIds)
         .lte('effective_from', today).or('effective_until.is.null,effective_until.gte.' + today)
       : Promise.resolve({ data: [], error: null }),
-    supabaseAdmin.from('businesses').select('industry').eq('id', businessId).maybeSingle(),
+    supabaseAdmin.from('businesses').select('industry, business_state').eq('id', businessId).maybeSingle(),
   ])
   if (forecastQ.error) throw new Error('labour_demand_forecast read failed: ' + forecastQ.error.message)
   if (historyQ.error) throw new Error('labour_demand_forecast history read failed: ' + historyQ.error.message)
@@ -62,6 +65,9 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
     })
   }
 
+  const biz = (bizQ.data ?? {}) as { industry?: string | null; business_state?: string | null }
+  const ctx = awardContextFor(biz.industry, biz.business_state)
+
   const rates: ShiftRateMap = {}
   for (const s of shifts) {
     if (!s.staff_member_id) { rates[s.id] = null; continue }
@@ -74,7 +80,8 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
     history: (historyQ.data ?? []) as ForecastHistoryRow[],
     rates,
     ratesOnFile,
-    award: awardKindFor((bizQ.data as { industry?: string | null } | null)?.industry),
+    award: ctx.award,
+    ctx,
   }
 }
 

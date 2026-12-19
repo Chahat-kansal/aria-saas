@@ -13,6 +13,7 @@
  * Pure.
  */
 import { priceShift, type DraftShift } from './roster-price'
+import { DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
 
 export interface LeaveRow { staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }
 export interface Unavailability {
@@ -82,10 +83,12 @@ export function rankCover(
   /** Base rate per (staff id + '|' + shift id), as the canonical resolver picked it. null = unknown. */
   candidateRates: Record<string, number | null>,
   forecastSalesByDate: Record<string, number | null>,
+  /** FIX-MONEY-1 P2 — the business's award + state, so a candidate is costed at the right penalty. */
+  ctx: AwardContext = DEFAULT_AWARD_CONTEXT,
 ): CoverNeed[] {
   const hoursByStaff = new Map<string, number>()
   for (const s of draft) {
-    const p = priceShift(s, null)
+    const p = priceShift(s, null, ctx)
     hoursByStaff.set(s.staff_member_id, (hoursByStaff.get(s.staff_member_id) ?? 0) + p.hours)
   }
 
@@ -111,7 +114,7 @@ export function rankCover(
         staff_member_id: c.id,
         name: c.name,
         skill_match: role ? c.skills.some(k => k.trim().toLowerCase() === role) : null,
-        cost_cents: priceShift({ ...s, staff_member_id: c.id, staff_name: c.name }, rate).cost_cents,
+        cost_cents: priceShift({ ...s, staff_member_id: c.id, staff_name: c.name }, rate, ctx).cost_cents,
         hours_this_week: +(hoursByStaff.get(c.id) ?? 0).toFixed(2),
       })
     }

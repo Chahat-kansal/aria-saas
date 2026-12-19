@@ -70,3 +70,62 @@ the sprint instruction.
 - **discovered**: `waste-elimination-agent.ts` selects `businesses.state`, which does not exist
   (`business_state` does) — the select errors, `biz` is null, and the weather fetch never runs.
   Not money; not fixed here; listed for a later sprint.
+
+---
+
+## PHASE 2 — roster costing and payroll read the ONE award table (by award + state)
+
+- **files**: `src/lib/staff/award-rates.ts` (+`evening`, `AwardKind`, `awardKindFor` moved here,
+  `awardDayOf`, `awardMultipliers`), `src/lib/staff/roster.ts`, `src/lib/staff/payroll.ts`,
+  `src/lib/staff/roster-price.ts`, `src/lib/staff/roster-price-load.ts`,
+  `src/lib/staff/roster-cover.ts`, `src/lib/staff/roster-underpay.ts`,
+  `src/app/api/staff/roster/price/route.ts`, `src/app/api/staff/roster/price/ledger/route.ts`,
+  `src/app/dashboard/staff/payroll/page.tsx`, tests: `roster-price.test.ts`,
+  `roster-underpay.test.ts`, `payroll-penalty.test.ts` (new).
+- **what changed in money terms**
+  - Sunday: roster preview and payroll were 2.00×; now the table's **1.50× (retail)** or
+    **1.75× (hospitality)** by `businesses.industry` (`awardKindFor`: café/restaurant/bar… →
+    hospitality, else retail). **Sunday pay in a payroll run goes DOWN** vs. before this sprint for
+    retail (−25 % of the loading) and hospitality (−12.5 %). That is what the sprint ordered (the
+    table is the source of truth) — but see PARKED P2-a: the table's values themselves are unverified.
+  - Public holidays: payroll's own month/day rules (no Easter, no King's Birthday, no substitute
+    days, Melbourne Cup paid in every state) → the official per-state table by
+    `businesses.business_state` (null → VIC, which is what every caller assumed before).
+  - Day boundary: payroll read the shift's day from the UTC timestamp and the hour from the server
+    clock, so a 9 am Sunday shift in Melbourne (22:00 Saturday UTC) was paid as Saturday. It now
+    uses `businesses.timezone` (via `date-au.businessNow`; null → Melbourne). Sibling fix in the same
+    function — logged, tested.
+  - Evening 1.15× (weekday 18:00–06:00) is unchanged in value; it moved into the table as
+    `evening` so no multiplier is hard-coded in payroll. Not award-verified (see P2-a).
+  - Past the holiday table: roster price card → that shift's cost is **unknown** (null, like an
+    unknown rate) with `holiday_unknown: true`; stored roster cost and payroll keep the calendar-day
+    rate but carry the flag (`ShiftEntry.holiday_unknown`, `PayrollLineItem.holiday_unknown_dates`),
+    and the payroll page shows "Public-holiday status unknown — check before approving" with the dates.
+- **decisions (standing table)**: two plausible handlings of an unknown-holiday date in payroll —
+  (a) refuse the run, (b) pay the calendar-day rate and flag it. Took (b): preserves existing
+  behaviour, revertible, and the flag is visible on the run before approval. Stored roster
+  `cost_cents` stays a number (making it nullable ripples into `pos_rosters` totals and the roster
+  page) — flag instead.
+- **tests changed (standing table)**: `roster-price.test.ts` Sunday at 2.00× → 1.50× (retail
+  default) and the totals/costliest order that follow; `roster-underpay.test.ts` "unsaved Sunday
+  edit" now prices under the hospitality context the check uses (4375 c/h, still ok). Reasons in
+  the test files.
+- **sweep**: hard-coded penalty multipliers outside award-rates.ts after the change: **0** (grep
+  for Sunday/penalty literals 2.0/1.5/1.75/1.25/2.25/1.15 — only comments remain). `paidHourlyCents`'
+  1.5/2 overtime literals → `PENALTY_MULTIPLIERS.overtime_1/2`; `applyOvertimePenalty`'s `!== 1.0`
+  → `PENALTY_MULTIPLIERS.weekday`. `rankCover` (sick-cover cost) now takes the context too.
+  **Listed, not changed:** `api/staff/award-rates/route.ts` (the calculator endpoint) already reads
+  the table but uses the VIC list and `new Date(date).getDay()`; it has no unknown path.
+- **mutation**: (a) payroll Sunday forced back to 2.0 → 3 red; (b) roster ignores the business's
+  award (always retail) → 2 red; (c) payroll ignores timezone → 1 red. All restored, green.
+- **gates**: scoped tsc 0 (changed files + roster/payroll/award-rates routes + card view) ·
+  eslint 0 · vitest 3,357 green.
+- **PARKED P2-a (money — founder decision)**: the award table's VALUES. Hospitality Sunday 1.75 is
+  the casual rate under the Hospitality Award as commonly published (full/part-time 1.50), and the
+  table has no employment-type dimension, no casual loading, and no Saturday-casual split. The
+  evening 1.15 has no award citation. This sprint made everything read the table; whether the table
+  is right needs the current Fair Work pay guides (MA000004 retail, MA000009 hospitality) and a
+  decision on casual vs permanent. Nothing here is an award-compliance statement (M165 open).
+- **discovered**: payroll's penalty is `total_pay_cents × (multiplier − 1)`, and
+  `timesheets/route.ts` already folds an hours-based OT bump into `total_pay_cents` — so a weekend
+  shift with OT gets the weekend loading on the OT bump too. Pre-existing; not changed (money).
