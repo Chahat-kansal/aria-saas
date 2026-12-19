@@ -1,0 +1,21 @@
+# RUN-ASK-MOBILE-3 — Ask Aria mobile findings A–E (19 Dec 2026)
+
+Source: live check of www.ariaos.site/dashboard/ask-aria at 500px, council answer to
+"How is my business doing this week and what should I do next?". Ad-hoc run, one commit per item,
+committed locally, NOT pushed (coordinator pushes). Pre-push hook therefore did not run on these
+commits; tsc / vitest / canon-rail / eslint were run by hand before each.
+
+## A — Priority-actions text invisible
+- Cause: `src/components/dashboard/BlockRenderer.tsx` is dark-canvas only — all text colours were
+  literal `rgba(255,255,255,a)`. On the light `.ax-surface` that is white on near-white; only the
+  emoji and the green "Do it" button were visible. Not a width bug — it was invisible at every width,
+  mobile is just where it was looked at. Text columns also lacked `minWidth:0`.
+- Fix: `src/lib/aria/block-ink.ts` `blockInk(a)` → `var(--blk-ink-{hi|mid|lo}, rgba(255,255,255,a))`
+  (fallback = the exact original literal, so the dark hosts — AriaBriefingCard, classic page — are
+  unchanged). `.ax-surface` defines the tiers with its own tokens (--ink / --ink2; --ink3 avoided,
+  ~2.5:1). 49 text literals + 3 locals swept; `minWidth:0, overflowWrap:'anywhere'` on 3 text columns.
+- Sweep: `color: 'rgba(255,255,255` in BlockRenderer → 0 left. Borders/backgrounds still white-alpha
+  (cards have faint/no outline on light) — not text, left.
+- Proof: SSR render of an action_list → titles present, colours `var(--blk-ink-hi, …)`.
+  No headless Chromium in this env, so computed colour was NOT measured in a browser.
+- Mutation: restoring one literal → 1 red; dropping `--blk-ink-lo` from the CSS → 1 red.

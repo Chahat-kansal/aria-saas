@@ -503,3 +503,12 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-rcpt-row i{flex:0 0 66px;font-style:normal;font-size:10.5px;letter-spacing:.06em;
   text-transform:uppercase;color:var(--ink2)}
 .ax-rcpt-row span{color:var(--ink);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════
+   ASK-MOBILE-3 APPENDS (A) — BlockRenderer text on this LIGHT surface. BlockRenderer was authored
+   for a dark canvas (white text); its colours now read var(--blk-ink-*) with the original white as
+   fallback (src/lib/aria/block-ink.ts). This surface defines the tiers with its own tokens, so a
+   "Priority actions" card's titles and descriptions are ink on light, not white on white.
+   --ink2 (not --ink3) for the low tier: S7 measured --ink3 at ~2.5:1, below WCAG AA.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════ */
+.ax-surface{--blk-ink-hi:var(--ink);--blk-ink-mid:var(--ink2);--blk-ink-lo:var(--ink2)}

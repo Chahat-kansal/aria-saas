@@ -1,5 +1,6 @@
 'use client'
 import { isContentFreeBlock, advisorRoleLabel, ADVISOR_READOUT_HEADER } from '@/lib/aria/block-content'
+import { blockInk } from '@/lib/aria/block-ink'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { sanitizeHtml } from '@/lib/security/sanitize-html'
 import { SEALED_FRAME_SANDBOX, sealHtml } from '@/lib/security/sealed-frame'
@@ -11,7 +12,7 @@ interface Props {
 
 const G = '#7FB897', R = '#F87171', A = '#F59E0B', V = '#A78BFA', B = '#60A5FA'
 const trendIcon = (t?: string) => t === 'up' ? '↑' : t === 'down' ? '↓' : '—'
-const trendColor = (t?: string, c?: string) => c ?? (t === 'up' ? G : t === 'down' ? R : 'rgba(255,255,255,0.35)')
+const trendColor = (t?: string, c?: string) => c ?? (t === 'up' ? G : t === 'down' ? R : blockInk(0.35))
 
 export function BlockRenderer({ block, onChoice }: Props) {
   // S6 PHASE 1 — never draw a panel whose body is empty. The council header and its four role
@@ -24,13 +25,13 @@ export function BlockRenderer({ block, onChoice }: Props) {
 
 
   if (block.type === 'lead') return (
-    <div style={{ fontSize: 14, fontWeight: 500, color: 'rgba(255,255,255,0.94)', lineHeight: 1.65, marginBottom: 10 }}>
+    <div style={{ fontSize: 14, fontWeight: 500, color: blockInk(0.94), lineHeight: 1.65, marginBottom: 10 }}>
       {block.content}
     </div>
   )
 
   if (block.type === 'text') return (
-    <div style={{ fontSize: 13, lineHeight: 1.72, color: 'rgba(255,255,255,0.78)', marginBottom: 10 }}>
+    <div style={{ fontSize: 13, lineHeight: 1.72, color: blockInk(0.78), marginBottom: 10 }}>
       {(block.content ?? '').split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
     </div>
   )
@@ -47,7 +48,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 80, marginBottom: 6 }}>
             {(block.values ?? []).map((v, i) => (
               <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end', gap: 2 }}>
-                <span style={{ fontSize: 8, color: v === max ? G : 'rgba(255,255,255,0.2)' }}>
+                <span style={{ fontSize: 8, color: v === max ? G : blockInk(0.2) }}>
                   {u}{v >= 1000 ? `${(v/1000).toFixed(1)}k` : v}
                 </span>
                 <div style={{ width: '100%', borderRadius: '3px 3px 0 0', height: `${Math.max(3, (v/max)*100)}%`, background: v === max ? G : 'rgba(127,184,151,0.2)' }} />
@@ -56,14 +57,14 @@ export function BlockRenderer({ block, onChoice }: Props) {
           </div>
           <div style={{ display: 'flex', gap: 3, marginBottom: (block.metrics ?? []).length ? 12 : 0 }}>
             {(block.labels ?? []).map((l, i) => (
-              <div key={i} style={{ flex: 1, textAlign: 'center', fontSize: 9, color: 'rgba(255,255,255,0.22)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l}</div>
+              <div key={i} style={{ flex: 1, textAlign: 'center', fontSize: 9, color: blockInk(0.22), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l}</div>
             ))}
           </div>
           {(block.metrics ?? []).length > 0 && (
             <div style={{ display: 'flex', gap: 6 }}>
               {(block.metrics ?? []).map((m, i) => (
                 <div key={i} style={{ flex: 1, background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '7px 10px' }}>
-                  <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)', marginBottom: 3 }}>{m.label}</div>
+                  <div style={{ fontSize: 9, color: blockInk(0.3), marginBottom: 3 }}>{m.label}</div>
                   <div style={{ fontSize: 15, fontWeight: 600, color: m.color ?? G }}>{m.value}</div>
                 </div>
               ))}
@@ -78,10 +79,10 @@ export function BlockRenderer({ block, onChoice }: Props) {
     <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
       {(block.items ?? []).map((item, i) => (
         <div key={i} style={{ flex: '1 1 100px', background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '10px 12px' }}>
-          <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.32)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{item.label}</div>
+          <div style={{ fontSize: 9, color: blockInk(0.32), marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{item.label}</div>
           <div style={{ fontSize: 18, fontWeight: 700, color: trendColor(item.trend, item.color), lineHeight: 1 }}>{item.value}</div>
           {item.sub && (
-            <div style={{ fontSize: 9, marginTop: 5, color: 'rgba(255,255,255,0.28)', display: 'flex', alignItems: 'center', gap: 3 }}>
+            <div style={{ fontSize: 9, marginTop: 5, color: blockInk(0.28), display: 'flex', alignItems: 'center', gap: 3 }}>
               <span style={{ color: trendColor(item.trend) }}>{trendIcon(item.trend)}</span>{item.sub}
             </div>
           )}
@@ -101,9 +102,9 @@ export function BlockRenderer({ block, onChoice }: Props) {
           return (
             <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 0', borderBottom: i < block.items?.length - 1 ? '0.5px solid rgba(255,255,255,0.05)' : 'none' }}>
               <div style={{ width: 24, height: 24, borderRadius: 7, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, flexShrink: 0 }}>{item.icon}</div>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                 <div style={{ fontSize: 8, fontWeight: 600, color: c, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{advisorRoleLabel(item.role)}</div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.55 }}>{item.text}</div>
+                <div style={{ fontSize: 12, color: blockInk(0.65), lineHeight: 1.55 }}>{item.text}</div>
               </div>
             </div>
           )
@@ -118,26 +119,26 @@ export function BlockRenderer({ block, onChoice }: Props) {
         Council split — your call
       </div>
       <div style={{ padding: 12 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.9)', marginBottom: 10 }}>{block.question}</div>
+        <div style={{ fontSize: 13, fontWeight: 500, color: blockInk(0.9), marginBottom: 10 }}>{block.question}</div>
         <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
           {[{label:advisorRoleLabel('growth'),text:block.growth,color:G},{label:advisorRoleLabel('risk'),text:block.risk,color:R}].map((b,i) => (
             <div key={i} style={{ flex: 1, padding: '8px 10px', borderRadius: 8, background: `${b.color}08`, border: `0.5px solid ${b.color}28` }}>
               <div style={{ fontSize: 8, fontWeight: 600, color: b.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{b.label}</div>
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5 }}>{b.text}</div>
+              <div style={{ fontSize: 11, color: blockInk(0.6), lineHeight: 1.5 }}>{b.text}</div>
             </div>
           ))}
         </div>
         <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(167,139,250,0.06)', border: '0.5px solid rgba(167,139,250,0.18)', marginBottom: 10 }}>
           <div style={{ fontSize: 8, fontWeight: 600, color: V, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{advisorRoleLabel('strategy')}</div>
-          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5 }}>{block.strategy}</div>
+          <div style={{ fontSize: 11, color: blockInk(0.6), lineHeight: 1.5 }}>{block.strategy}</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           {(block.choices ?? []).map((c, i) => (
             <button key={i} onClick={() => onChoice?.(c.prompt)}
               style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 11px', borderRadius: 8, border: '0.5px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.03)', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', width: '100%' }}>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)', flex: 1 }}>{c.title}</div>
-              <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)' }}>{c.sub}</div>
-              <span style={{ color: 'rgba(255,255,255,0.25)', fontSize: 11 }}>↗</span>
+              <div style={{ fontSize: 12, color: blockInk(0.85), flex: 1 }}>{c.title}</div>
+              <div style={{ fontSize: 9, color: blockInk(0.3) }}>{c.sub}</div>
+              <span style={{ color: blockInk(0.25), fontSize: 11 }}>↗</span>
             </button>
           ))}
         </div>
@@ -156,9 +157,9 @@ export function BlockRenderer({ block, onChoice }: Props) {
           return (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: i < block.items?.length-1 ? 10 : 0 }}>
               <div style={{ width: 30, height: 30, borderRadius: 8, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: c, fontSize: 14, flexShrink: 0 }}>{item.icon}</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,0.88)' }}>{item.title}</div>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.38)', marginTop: 2 }}>{item.sub}</div>
+              <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                <div style={{ fontSize: 12, fontWeight: 500, color: blockInk(0.88) }}>{item.title}</div>
+                <div style={{ fontSize: 10, color: blockInk(0.38), marginTop: 2 }}>{item.sub}</div>
               </div>
               <button onClick={() => onChoice?.(item.prompt)}
                 style={{ padding: '5px 12px', borderRadius: 7, background: G, color: '#0b100d', border: 'none', fontSize: 10, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
@@ -178,9 +179,9 @@ export function BlockRenderer({ block, onChoice }: Props) {
       </div>
       <div style={{ padding: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ width: 30, height: 30, borderRadius: 8, background: 'rgba(127,184,151,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: G, fontSize: 14, flexShrink: 0 }}>{block.icon}</div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 12, fontWeight: 500, color: 'rgba(255,255,255,0.88)' }}>{block.title}</div>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.38)', marginTop: 2 }}>{block.sub}</div>
+        <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+          <div style={{ fontSize: 12, fontWeight: 500, color: blockInk(0.88) }}>{block.title}</div>
+          <div style={{ fontSize: 10, color: blockInk(0.38), marginTop: 2 }}>{block.sub}</div>
         </div>
         <button onClick={() => onChoice?.(block.prompt)}
           style={{ padding: '5px 12px', borderRadius: 7, background: G, color: '#0b100d', border: 'none', fontSize: 10, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
@@ -242,7 +243,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
             <button
               key={chip}
               onClick={() => onChoice?.(chip)}
-              style={{ padding: '4px 11px', borderRadius: 99, fontSize: 10, fontWeight: 500, border: '0.5px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)', cursor: 'pointer', color: 'rgba(255,255,255,0.5)', fontFamily: 'inherit' }}
+              style={{ padding: '4px 11px', borderRadius: 99, fontSize: 10, fontWeight: 500, border: '0.5px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.04)', cursor: 'pointer', color: blockInk(0.5), fontFamily: 'inherit' }}
             >
               {chip}
             </button>
@@ -266,14 +267,14 @@ export function BlockRenderer({ block, onChoice }: Props) {
           </span>
         </div>
         <div style={{ padding: 12 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.7)', marginBottom: 5 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: blockInk(0.7), marginBottom: 5 }}>
             <span style={{ color: textC }}>Past decision:</span> {block.decision}
           </div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)', lineHeight: 1.6, marginBottom: 8 }}>
+          <div style={{ fontSize: 12, color: blockInk(0.85), lineHeight: 1.6, marginBottom: 8 }}>
             {block.tension}
           </div>
           {block.question && (
-            <div style={{ padding: '7px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.1)', fontSize: 11, color: 'rgba(255,255,255,0.55)', fontStyle: 'italic' }}>
+            <div style={{ padding: '7px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.04)', border: '0.5px solid rgba(255,255,255,0.1)', fontSize: 11, color: blockInk(0.55), fontStyle: 'italic' }}>
               {block.question}
             </div>
           )}
@@ -285,7 +286,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
   if (block.type === 'kpi_card') {
     const color = block.color ?? G
     const tv = block.trend
-    const trendColor = tv == null ? 'rgba(255,255,255,0.35)' : tv >= 0 ? G : Math.abs(tv) <= 20 ? A : R
+    const trendColor = tv == null ? blockInk(0.35) : tv >= 0 ? G : Math.abs(tv) <= 20 ? A : R
     const trendArrow = tv == null ? '' : tv >= 0 ? '↑' : '↓'
     const fmtVal = (v: string | number) => {
       if (typeof v === 'string') return v
@@ -295,7 +296,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
     }
     return (
       <div style={{ borderRadius: 14, border: `0.5px solid ${color}38`, background: `${color}0A`, marginBottom: 12, padding: '18px 20px' }}>
-        <div style={{ fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,0.38)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
+        <div style={{ fontSize: 9, fontWeight: 600, color: blockInk(0.38), textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
           {block.label}
         </div>
         <div style={{ fontSize: 34, fontWeight: 700, color, fontFamily: 'var(--font-display), Georgia, serif', fontStyle: 'italic', lineHeight: 1, letterSpacing: '-0.01em' }}>
@@ -309,7 +310,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
               </span>
             )}
             {block.trend_label && (
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.32)' }}>{block.trend_label}</span>
+              <span style={{ fontSize: 11, color: blockInk(0.32) }}>{block.trend_label}</span>
             )}
           </div>
         )}
@@ -330,23 +331,23 @@ export function BlockRenderer({ block, onChoice }: Props) {
         </div>
         <div style={{ padding: '10px 14px 14px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, paddingBottom: 6, borderBottom: '0.5px solid rgba(255,255,255,0.06)', marginBottom: 4 }}>
-            <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.25)', textTransform: 'uppercase', letterSpacing: '0.05em' }} />
+            <div style={{ fontSize: 9, color: blockInk(0.25), textTransform: 'uppercase', letterSpacing: '0.05em' }} />
             <div style={{ fontSize: 9, fontWeight: 600, color: G, textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>{block.left_label}</div>
-            <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>{block.right_label}</div>
+            <div style={{ fontSize: 9, color: blockInk(0.3), textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>{block.right_label}</div>
           </div>
           {(block.rows ?? []).map((row, ri) => {
             const delta = row.right > 0 ? ((row.left - row.right) / row.right) * 100 : null
-            const deltaColor = delta == null ? 'rgba(255,255,255,0.3)' : delta >= 0 ? G : Math.abs(delta) <= 20 ? A : R
+            const deltaColor = delta == null ? blockInk(0.3) : delta >= 0 ? G : Math.abs(delta) <= 20 ? A : R
             return (
               <div key={ri} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: '8px 0', borderBottom: ri < (block.rows?.length ?? 0) - 1 ? '0.5px solid rgba(255,255,255,0.05)' : 'none', alignItems: 'baseline' }}>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)' }}>{row.metric}</div>
+                <div style={{ fontSize: 12, color: blockInk(0.65) }}>{row.metric}</div>
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: 16, fontWeight: 700, color: 'rgba(255,255,255,0.95)', fontFamily: 'var(--font-display), Georgia, serif', fontStyle: 'italic' }}>
+                  <span style={{ fontSize: 16, fontWeight: 700, color: blockInk(0.95), fontFamily: 'var(--font-display), Georgia, serif', fontStyle: 'italic' }}>
                     {fmt(row.left, row.format)}
                   </span>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>{fmt(row.right, row.format)}</div>
+                  <div style={{ fontSize: 13, color: blockInk(0.45) }}>{fmt(row.right, row.format)}</div>
                   {block.show_delta && delta != null && (
                     <div style={{ fontSize: 11, fontWeight: 600, color: deltaColor, marginTop: 2 }}>
                       {delta >= 0 ? '+' : ''}{delta.toFixed(1)}%
@@ -380,7 +381,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
             <thead>
               <tr>
                 {cols.map((col, ci) => (
-                  <th key={ci} style={{ padding: '8px 0 6px', paddingRight: ci < cols.length - 1 ? 12 : 0, textAlign: ci === 0 ? 'left' : 'right', fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,0.28)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  <th key={ci} style={{ padding: '8px 0 6px', paddingRight: ci < cols.length - 1 ? 12 : 0, textAlign: ci === 0 ? 'left' : 'right', fontSize: 9, fontWeight: 600, color: blockInk(0.28), textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                     {col.label}
                   </th>
                 ))}
@@ -390,7 +391,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
               {(block.rows ?? []).map((row, ri) => (
                 <tr key={ri} style={{ borderTop: '0.5px solid rgba(255,255,255,0.05)' }}>
                   {cols.map((col, ci) => (
-                    <td key={ci} style={{ padding: '7px 0', paddingRight: ci < cols.length - 1 ? 12 : 0, textAlign: ci === 0 ? 'left' : 'right', fontSize: 13, color: ci === 0 ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.72)', fontFamily: (ci > 0 && col.format === 'currency') ? 'var(--font-display), Georgia, serif' : 'inherit', fontStyle: (ci > 0 && col.format === 'currency') ? 'italic' : 'normal', fontWeight: (ci > 0 && col.format === 'currency') ? 600 : 400 }}>
+                    <td key={ci} style={{ padding: '7px 0', paddingRight: ci < cols.length - 1 ? 12 : 0, textAlign: ci === 0 ? 'left' : 'right', fontSize: 13, color: ci === 0 ? blockInk(0.85) : blockInk(0.72), fontFamily: (ci > 0 && col.format === 'currency') ? 'var(--font-display), Georgia, serif' : 'inherit', fontStyle: (ci > 0 && col.format === 'currency') ? 'italic' : 'normal', fontWeight: (ci > 0 && col.format === 'currency') ? 600 : 400 }}>
                       {fmtCell(row[col.key], col.format)}
                     </td>
                   ))}
@@ -413,7 +414,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
     return (
       <div style={{ background: 'rgba(255,255,255,0.06)', border: `1.5px solid ${acc}`, borderRadius: 12, padding: '14px 16px', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 3, background: acc }} />
-        <p style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', margin: '0 0 4px' }}>{block.label}</p>
+        <p style={{ fontSize: 11, fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', color: blockInk(0.5), margin: '0 0 4px' }}>{block.label}</p>
         <p style={{ fontSize: 32, fontWeight: 600, lineHeight: 1, color: '#fff', margin: 0 }}>{fmtV(block.value)}</p>
         {block.delta !== undefined && (
           <p style={{ fontSize: 12, fontWeight: 500, color: block.delta >= 0 ? '#7FB897' : '#F87171', margin: '5px 0 0' }}>
@@ -433,7 +434,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
     return (
       <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '16px' }}>
         <p style={{ fontSize: 48, fontWeight: 600, lineHeight: 1, color: '#7FB897', margin: 0 }}>{fmtB(block.value)}</p>
-        <p style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', margin: '5px 0 0' }}>{block.label}</p>
+        <p style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.12em', textTransform: 'uppercase', color: blockInk(0.45), margin: '5px 0 0' }}>{block.label}</p>
       </div>
     )
   }
@@ -447,9 +448,9 @@ export function BlockRenderer({ block, onChoice }: Props) {
             borderRadius: 9, padding: '9px 11px',
             gridColumn: item.span === 'full' ? '1 / 3' : 'auto',
           }}>
-            <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: '0 0 2px' }}>{item.label}</p>
+            <p style={{ fontSize: 10, color: blockInk(0.55), margin: '0 0 2px' }}>{item.label}</p>
             <p style={{ fontSize: 20, fontWeight: 500, lineHeight: 1, color: '#fff', margin: 0 }}>{item.value}</p>
-            {item.sub && <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: '2px 0 0' }}>{item.sub}</p>}
+            {item.sub && <p style={{ fontSize: 10, color: blockInk(0.4), margin: '2px 0 0' }}>{item.sub}</p>}
           </div>
         ))}
       </div>
@@ -459,13 +460,13 @@ export function BlockRenderer({ block, onChoice }: Props) {
   if (block.type === 'progress_bars') {
     return (
       <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: '12px 14px' }}>
-        {block.title && <p style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', margin: '0 0 10px' }}>{block.title}</p>}
+        {block.title && <p style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', color: blockInk(0.45), margin: '0 0 10px' }}>{block.title}</p>}
         {block.items.map((item, i) => {
           const pct = Math.min(100, Math.round((item.value / (item.max ?? 100)) * 100))
           const col = item.color ?? (pct >= 80 ? '#7FB897' : pct >= 50 ? '#F59E0B' : '#F87171')
           return (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: i < block.items.length - 1 ? 8 : 0 }}>
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', minWidth: 72 }}>{item.label}</span>
+              <span style={{ fontSize: 11, color: blockInk(0.6), minWidth: 72 }}>{item.label}</span>
               <div style={{ flex: 1, height: 6, background: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${pct}%`, background: col, borderRadius: 3 }} />
               </div>
@@ -480,13 +481,13 @@ export function BlockRenderer({ block, onChoice }: Props) {
   if (block.type === 'activity_stream') {
     return (
       <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 10, padding: '12px 14px' }}>
-        {block.title && <p style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', margin: '0 0 10px' }}>{block.title}</p>}
+        {block.title && <p style={{ fontSize: 10, fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', color: blockInk(0.45), margin: '0 0 10px' }}>{block.title}</p>}
         {block.items.map((item, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: i < block.items.length - 1 ? 7 : 0 }}>
             <div style={{ width: 7, height: 7, borderRadius: '50%', background: item.dot_color ?? '#7FB897', marginTop: 4, flexShrink: 0 }} />
             <div>
-              <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)', margin: 0 }}>{item.text}</p>
-              {item.time && <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: '1px 0 0' }}>{item.time}</p>}
+              <p style={{ fontSize: 12, color: blockInk(0.85), margin: 0 }}>{item.text}</p>
+              {item.time && <p style={{ fontSize: 10, color: blockInk(0.4), margin: '1px 0 0' }}>{item.time}</p>}
             </div>
           </div>
         ))}
@@ -501,7 +502,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
         <div style={{ width: 7, height: 7, borderRadius: '50%', background: sevColor, marginTop: 4, flexShrink: 0 }} />
         <div>
           <p style={{ fontSize: 13, fontWeight: 600, color: '#fff', margin: '0 0 3px' }}>{block.title}</p>
-          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', margin: 0 }}>{block.body}</p>
+          <p style={{ fontSize: 12, color: blockInk(0.65), margin: 0 }}>{block.body}</p>
         </div>
       </div>
     )
@@ -547,9 +548,9 @@ export function BlockRenderer({ block, onChoice }: Props) {
           )}
         </div>
         <div style={{ padding: '12px 14px' }}>
-          <p style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.85)', margin: '0 0 8px' }}>{block.question}</p>
+          <p style={{ fontSize: 12, fontWeight: 600, color: blockInk(0.85), margin: '0 0 8px' }}>{block.question}</p>
           {block.reasoning.split('\n').filter(Boolean).map((line, i) => (
-            <p key={i} style={{ fontSize: 12.5, lineHeight: 1.65, color: 'rgba(255,255,255,0.62)', margin: '0 0 5px', paddingLeft: 12, borderLeft: '2px solid rgba(167,139,250,0.25)' }}>{line}</p>
+            <p key={i} style={{ fontSize: 12.5, lineHeight: 1.65, color: blockInk(0.62), margin: '0 0 5px', paddingLeft: 12, borderLeft: '2px solid rgba(167,139,250,0.25)' }}>{line}</p>
           ))}
         </div>
       </div>
@@ -571,11 +572,11 @@ export function BlockRenderer({ block, onChoice }: Props) {
         <div style={{ padding: 14 }}>
           {data.map((d, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: i < data.length - 1 ? 8 : 0 }}>
-              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', width: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{d.name}</span>
+              <span style={{ fontSize: 10, color: blockInk(0.45), width: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 0 }}>{d.name}</span>
               <div style={{ flex: 1, height: 14, background: 'rgba(255,255,255,0.04)', borderRadius: 7, overflow: 'hidden' }}>
                 <div style={{ width: `${Math.max(2, (d.value / maxV) * 100)}%`, height: '100%', borderRadius: 7, background: d.value === maxV ? barC : barC + '55' }} />
               </div>
-              <span style={{ fontSize: 10, fontWeight: 600, color: d.value === maxV ? barC : 'rgba(255,255,255,0.4)', width: 52, textAlign: 'right', flexShrink: 0 }}>
+              <span style={{ fontSize: 10, fontWeight: 600, color: d.value === maxV ? barC : blockInk(0.4), width: 52, textAlign: 'right', flexShrink: 0 }}>
                 {d.value >= 1000 ? `${(d.value / 1000).toFixed(1)}k` : d.value}
               </span>
             </div>
@@ -592,7 +593,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
     ?? ''
   if (!fallbackText) return null
   return (
-    <div style={{ fontSize: 13, lineHeight: 1.72, color: 'rgba(255,255,255,0.78)', marginBottom: 10 }}>
+    <div style={{ fontSize: 13, lineHeight: 1.72, color: blockInk(0.78), marginBottom: 10 }}>
       {fallbackText.split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
     </div>
   )
@@ -601,7 +602,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
     const fb = (block as { content?: string; title?: string }).content ?? (block as { content?: string; title?: string }).title ?? ''
     if (!fb) return null
     return (
-      <div style={{ fontSize: 13, lineHeight: 1.72, color: 'rgba(255,255,255,0.78)', marginBottom: 10 }}>
+      <div style={{ fontSize: 13, lineHeight: 1.72, color: blockInk(0.78), marginBottom: 10 }}>
         {fb.split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
       </div>
     )
