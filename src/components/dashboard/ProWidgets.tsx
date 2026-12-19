@@ -13,11 +13,12 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
   const [count, setCount] = useState(0)
   const [flash, setFlash] = useState(false)
   const prevRef = useRef(0)
-  const today = new Date().toISOString().slice(0, 10)
 
   const poll = useCallback(async () => {
     try {
-      const d = await fetch(`/api/pos/reports?from=${today}&to=${today}`).then(r => r.json())
+      // FIX-SWEEP-A P12 — `days=1` is the venue's today, worked out by the server on every poll (it
+      // was the browser's UTC date, fixed at mount, so the ticker also never rolled over at midnight).
+      const d = await fetch('/api/pos/reports?days=1').then(r => r.json())
       const rev: number = d.summary?.total_revenue ?? 0
       const cnt: number = d.summary?.transaction_count ?? 0
       if (prevRef.current > 0 && rev > prevRef.current) {
@@ -28,7 +29,7 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
       setRevenue(rev)
       setCount(cnt)
     } catch (e) { console.error('[silent-catch]', e) }
-  }, [today])
+  }, [])
 
   useEffect(() => {
     poll()

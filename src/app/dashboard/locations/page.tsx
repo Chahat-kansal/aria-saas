@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { classifySale, sumSales } from '@/lib/pos/revenue'
 
 interface Loc {
   id: string; name: string; city: string | null; address: string | null; plan: string
@@ -71,11 +72,14 @@ export default function LocationsPage() {
               : Promise.resolve({}),
           ])
 
-          const sales30 = (r30.sales ?? []).filter((s: { status?: string }) => s.status !== 'voided')
-          const sales7  = (r7.sales ?? []).filter((s: { status?: string }) => s.status !== 'voided')
-          const rev30 = sales30.reduce((s: number, x: { total_amount?: number }) => s + Number(x.total_amount ?? 0), 0)
-          const rev7  = sales7.reduce((s: number, x: { total_amount?: number }) => s + Number(x.total_amount ?? 0), 0)
-          const tx30 = sales30.length
+          // FIX-SWEEP-A P12 (RULE 6) — revenue through the revenue rail (lib/pos/revenue): completed sales,
+          // net of refunds. `!== 'voided'` counted drafts, open tabs and part-paid splits as takings.
+          // Transactions are completed sales only; refund rows reduce revenue but are not baskets.
+          const sales30 = (r30.sales ?? []).filter((s: { status?: string }) => classifySale(s.status) !== 'excluded')
+          const sales7  = (r7.sales ?? []).filter((s: { status?: string }) => classifySale(s.status) !== 'excluded')
+          const rev30 = sumSales(sales30).net
+          const rev7  = sumSales(sales7).net
+          const tx30 = sales30.filter((s: { status?: string }) => classifySale(s.status) === 'gross').length
           const avgBasket = tx30 > 0 ? rev30 / tx30 : 0
 
           // Top product by line-item count

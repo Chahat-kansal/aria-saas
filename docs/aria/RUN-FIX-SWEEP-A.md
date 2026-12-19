@@ -288,3 +288,33 @@ times are UTC schedules and are an hour off during DST; the honest label needs t
 FIX-HONESTY-1 scheduled-reports pattern). Marketing copy ("AEST timezones", vs-page "AEST-aware") left as marketing.
 Also listed: facts-packet's week/today boundaries use Melbourne, not the venue zone.
 **Gates** — tsc 0 · vitest 449 / 3647 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 12 — (coordinator add, sweep-b items 1+2) dashboard chart, pulse and locations on venue days + the revenue rail
+
+**Premise verified** — both 7-day charts (`components/dashboard/RevenueChart.tsx`, the inner `RevenueChart` in
+`RetailDashboard.tsx`) fetched raw `/api/pos/sales`, kept `status !== 'voided'`, keyed by `created_at.split('T')[0]` (UTC
+day) and built day keys with `toISOString()`. The pulse made four `/api/pos/reports` calls with UTC dates built in the
+browser; the route itself grouped `daily` by `created_at.slice(0,10)` and ignored its read errors. Locations summed
+`!== 'voided'`. Siblings found: `ProWidgets` live ticker and `/pos/dashboard` also sent UTC `today`; **`/pos/dashboard`'s
+chart read `d.total_revenue`, a key the route never sends → every bar was $0.**
+**Changes**
+- new `src/lib/pos/daily-series.ts` — `venueDailySeries()` (venue-local day per row, optional zero-fill) and
+  `pulseFromSeries()` (the pulse's existing windows, counted in venue days).
+- `/api/pos/reports` — venue tz (`resolveBusinessTimezone`) for defaults and `toAESTStart/End(…, tz)`; `daily` grouped by
+  venue day; additive `?days=N` (N venue days ending today, zero-filled) and additive `today/from/to` in the response;
+  RULE 7: business and sales read errors → 500. Revenue statuses unchanged (`REPORTABLE_STATUSES`, the rail).
+- both charts → `/api/pos/reports?days=7`; pulse → one `?days=15` call + `pulseFromSeries`; ProWidgets ticker → `?days=1`
+  (re-evaluated each poll, so it also rolls over at the venue's midnight); `/pos/dashboard` → `?days=1` / `?days=8` and
+  reads `revenue` (fallback `total_revenue`), weekday from the venue date at noon.
+- `dashboard/locations` — `classifySale` / `sumSales(...).net` from `lib/pos/revenue`; transactions = completed only.
+**Verify** — `src/lib/pos/daily-series.test.ts` (9; process clock pinned to UTC): 9:30 am Melbourne sale → that Melbourne day;
+zero-fill; refund nets off; pulse windows; route `?days=7` at 22:30Z on the 19th → today `2026-12-20`, 14…20 Dec, rail
+statuses; route read error → 500; source checks on the 3 surfaces.
+**Mutation** — route + 3 surfaces restored to HEAD → **5 red**.
+**Recorded, not changed** — the pulse's windows overlap by one day (week = d-7…d0 and last week = d-14…d-7, both 8 days) —
+pre-existing, preserved exactly; `getRevenueForRange`/`getRevenueSnapshot` still use the Melbourne default zone (no tz
+parameter) — this route now honours the venue zone directly; for Sip (Melbourne) the numbers are identical.
+**Gates** — tsc 0 · vitest 450 / 3656 green · eslint 0 errors (1 pre-existing `<img>` warning; the new
+unnecessary-dependency warning fixed) · eval 34/34 · canon rail pass.

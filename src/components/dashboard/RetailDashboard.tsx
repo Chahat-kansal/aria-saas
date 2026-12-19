@@ -1,4 +1,5 @@
 'use client';
+import { pulseFromSeries } from '@/lib/pos/daily-series';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -68,21 +69,15 @@ function RevenueChart({ businessId }: { businessId: string }) {
 
   React.useEffect(() => {
     if (!businessId) return
-    fetch('/api/pos/sales?business_id=' + businessId + '&limit=500')
+    // FIX-SWEEP-A P12 — 7 venue days from the reports route (revenue rail, venue-day grouping,
+    // zero-filled) instead of `!== 'voided'` grouped by UTC day in the browser.
+    fetch('/api/pos/reports?days=7')
       .then(r => r.json())
-      .then(d => {
-        const sales = (d.sales ?? []).filter((s: { status?: string }) => s.status !== 'voided')
-        const byDate: Record<string, number> = {}
-        for (const s of sales) {
-          const day = (s as { created_at?: string }).created_at?.split('T')[0]
-          if (day) byDate[day] = (byDate[day] ?? 0) + Number((s as { total_amount?: number }).total_amount ?? 0)
-        }
-        const last7: Array<{ day: string; revenue: number }> = []
-        for (let i = 6; i >= 0; i--) {
-          const d = new Date(); d.setDate(d.getDate() - i)
-          const dateStr = d.toISOString().split('T')[0]
-          last7.push({ day: d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }), revenue: Math.round(byDate[dateStr] ?? 0) })
-        }
+      .then((d: { daily?: Array<{ date: string; revenue: number }> }) => {
+        const last7 = (d.daily ?? []).map(x => ({
+          day: new Date(x.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }),
+          revenue: Math.round(Number(x.revenue ?? 0)),
+        }))
         setData(last7)
         setLoading(false)
       })
@@ -156,30 +151,28 @@ export function RetailDashboard({ business, greeting }: { business: Business; gr
   const [activityLoading, setActivityLoading] = useState(true);
 
   const loadPulse = useCallback(async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-    const twoWeeksAgo = new Date(Date.now() - 14 * 86400000).toISOString();
-    const sameDayLastWeek = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
-
+    // FIX-SWEEP-A P12 — ONE venue-day series (15 days ending the venue's today) replaces four
+    // requests whose dates were UTC days built in the browser. pulseFromSeries keeps the windows the
+    // pulse already used, counted in venue days.
     try {
-      const [todayRes, weekRes, lastWeekRes, todayLWRes, stockRes, leaksRes, badgeRes] = await Promise.all([
-        fetch(`/api/pos/reports?from=${today}&to=${today}`).then(r => r.json()).catch(() => ({ summary: null })),
-        fetch(`/api/pos/reports?from=${weekAgo.slice(0,10)}&to=${today}`).then(r => r.json()).catch(() => ({ summary: null })),
-        fetch(`/api/pos/reports?from=${twoWeeksAgo.slice(0,10)}&to=${weekAgo.slice(0,10)}`).then(r => r.json()).catch(() => ({ summary: null })),
-        fetch(`/api/pos/reports?from=${sameDayLastWeek}&to=${sameDayLastWeek}`).then(r => r.json()).catch(() => ({ summary: null })),
+      const [seriesRes, stockRes, leaksRes, badgeRes] = await Promise.all([
+        fetch('/api/pos/reports?days=15').then(r => r.json()).catch(() => ({ daily: null, today: null })),
         fetch('/api/pos/products').then(r => r.json()).catch(() => ({ products: [] })),
         fetch('/api/aria/profit-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => ({ leaks: [] })),
         fetch(`/api/aria/badge-counts?business_id=${business.id}`).then(r => r.json()).catch(() => ({})),
       ]);
 
-      const todayRevenue = todayRes.summary?.total_revenue ?? 0;
-      const todayCount   = todayRes.summary?.transaction_count ?? 0;
+      const pulse = Array.isArray(seriesRes.daily) && typeof seriesRes.today === 'string'
+        ? pulseFromSeries(seriesRes.daily, seriesRes.today)
+        : null;
+      const todayRevenue = pulse?.todayRevenue ?? 0;
+      const todayCount   = pulse?.todayCount ?? 0;
       const todayAvg     = todayCount > 0 ? todayRevenue / todayCount : 0;
 
       setTodaySales([{ total_amount: todayRevenue }] as DailySale[]);
-      setWeekSales(weekRes.summary?.total_revenue ?? 0);
-      setLastWeekSales(lastWeekRes.summary?.total_revenue ?? 0);
-      setTodayLastWeek(todayLWRes.summary?.total_revenue ?? null);
+      setWeekSales(pulse?.week ?? 0);
+      setLastWeekSales(pulse?.lastWeek ?? 0);
+      setTodayLastWeek(pulse ? pulse.todayLastWeek : null);
 
       const prods = stockRes.products ?? [];
       setLowStock(prods.filter((p: Product) => p.stock_quantity <= (p.low_stock_threshold ?? 5)));

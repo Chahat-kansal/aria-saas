@@ -12,24 +12,18 @@ export default function RevenueChart({ businessId }: Props) {
   useEffect(() => {
     if (!businessId || !chartRef.current) return
     async function load() {
-      const res = await fetch('/api/pos/sales?business_id=' + businessId + '&limit=500')
-      const data = await res.json() as { sales?: Array<{ created_at: string; total_amount: number; status: string }> }
-      const sales = (data.sales ?? []).filter(s => s.status !== 'voided')
-
-      const byDate: Record<string, number> = {}
-      for (const s of sales) {
-        const d = s.created_at?.split('T')[0]
-        if (d) byDate[d] = (byDate[d] ?? 0) + Number(s.total_amount ?? 0)
-      }
+      // FIX-SWEEP-A P12 — the 7 VENUE days ending today, from the reports route: revenue-rail
+      // statuses (completed, net of refunds — was `!== 'voided'`, which counted drafts and open
+      // tabs) grouped by the venue's calendar day (was the UTC day), zero-filled by the server.
+      const res = await fetch('/api/pos/reports?days=7')
+      const data = await res.json() as { daily?: Array<{ date: string; revenue: number }> }
+      const series = data.daily ?? []
 
       const days: string[] = []
       const values: number[] = []
-      for (let i = 6; i >= 0; i--) {
-        const d = new Date()
-        d.setDate(d.getDate() - i)
-        const key = d.toISOString().split('T')[0]
-        days.push(d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }))
-        values.push(Math.round(byDate[key] ?? 0))
+      for (const d of series) {
+        days.push(new Date(d.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric' }))
+        values.push(Math.round(Number(d.revenue ?? 0)))
       }
 
       const win = window as unknown as Record<string, unknown>
