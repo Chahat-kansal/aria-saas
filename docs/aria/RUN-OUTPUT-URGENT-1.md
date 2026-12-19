@@ -34,3 +34,29 @@ canon-rail-guard on the commit. **The build must be run on a bigger machine / CI
   ones are intended to be public. Also `aria-tools.ts generate_pdf` already uses the private bucket.
 - Test: `src/lib/aria/deliverable-pdf.test.ts` (5). Mutation: storing a public blob URL instead of
   the app path → 3 red.
+
+## ITEM 2 — GROUNDING-TEETH in deliverables + RULE 6 revenue filters
+
+- `deliverables.ts fetchDashboardData`: 7-day / 30-day revenue and the two prior periods now come
+  from the canonical `getRevenueForRange()` (status='completed', AEST). The 7-day rows (for the
+  per-day series) use `.eq('status','completed')`. `Promise.allSettled → []` (a failed read rendered
+  as $0.00) replaced by checked errors that throw.
+- Scorecard sparklines = the seven real business days (revenue, tx, avg ticket on days with sales).
+  Low-stock has no history → no sparkline ("No daily history recorded for this figure").
+  Avg ticket with zero sales renders "Unknown", not $0.00.
+- Comparison: "Avg week (last 30 days)" = 30-day revenue × 7/30 (exact, was /4.3); "Previous 7 days"
+  and "Previous 30 days" are real prior windows (were rev30/4.3×0.92 and rev30×0.88 labelled
+  "(est.)"). A $0 baseline renders "No baseline", never "+0%". Labels say "Last 7/30 days" (they
+  were "This week"/"This month" over rolling windows).
+- `.neq('status','voided')` → `.eq('status','completed')` + error read: deliverables.ts ×6,
+  aria-tools.ts ×9 (audit's 4 at 1317/1389/1597/1640 + same-function siblings 642, 1346, 1348, 1373,
+  1420 and the `pos_sales.status` join at 1621), parallel-tasks.ts ×1 (+ timesheet error read).
+- Sweep: 1 `neq voided` left in aria-tools.ts:820 — the SQL-GUARD generic `query_business_data`
+  listing filter (applied only when the model gives no status). Changing it hides refunds/drafts
+  from a "list sales" query — a behaviour decision, not a revenue sum; listed, not changed.
+  Repo-wide `neq('status','voided')` remainder outside these 3 files not touched (other domains).
+- Not done: `fetchDashboardData` top-products still uses `pos_sale_items.unit_price × quantity`
+  without a sale-status join (includes items of voided/draft sales) — pre-existing, needs a join;
+  listed for the next pass.
+- Test: `src/lib/aria/deliverables-grounding.test.ts` (5). Mutation: fabricated sparks + ×0.88
+  baseline + neq filter restored → 3 red.

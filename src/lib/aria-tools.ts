@@ -635,13 +635,16 @@ async function comparePeriods(
   const supabase = supabaseAdmin;
 
   async function fetchPeriodSales(from: string, to: string) {
-    const { data } = await supabase
+    // OUTPUT-URGENT-1 ITEM 2 — RULE 6: real sales are status='completed' (not != 'voided', which
+    // counts drafts and refunds); a failed read throws instead of comparing against [].
+    const { data, error } = await supabase
       .from('pos_sales')
       .select('total_amount, status')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', `${from}T00:00:00`)
       .lte('created_at', `${to}T23:59:59`);
+    if (error) throw new Error('compare_periods: pos_sales read failed: ' + error.message);
     return data ?? [];
   }
 
@@ -1313,8 +1316,10 @@ async function getTop(
   const from = getPeriodStart(input.period);
 
   if (input.subject === 'products') {
-    const { data: sales } = await supabaseAdmin
-      .from('pos_sales').select('id').eq('business_id', businessId).neq('status', 'voided').gte('created_at', from);
+    // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter + RULE 7 error read (every getTop subject).
+    const { data: sales, error: salesErr } = await supabaseAdmin
+      .from('pos_sales').select('id').eq('business_id', businessId).eq('status', 'completed').gte('created_at', from);
+    if (salesErr) throw new Error('get_top: pos_sales read failed: ' + salesErr.message);
     const saleIds = (sales ?? []).map(s => s.id);
     if (!saleIds.length) return { subject: 'products', rows: [], period: input.period };
     const { data: items } = await supabaseAdmin
@@ -1341,12 +1346,14 @@ async function getTop(
 
   if (input.subject === 'staff') {
     // Fetch attributed and total sales to compute completeness % (must be surfaced as caveat)
-    const [{ data: attributedData }, { count: totalCount }] = await Promise.all([
+    const [{ data: attributedData, error: attrErr }, { count: totalCount, error: countErr }] = await Promise.all([
       supabaseAdmin.from('pos_sales').select('served_by, total_amount').eq('business_id', businessId)
-        .neq('status', 'voided').gte('created_at', from).not('served_by', 'is', null),
+        .eq('status', 'completed').gte('created_at', from).not('served_by', 'is', null),
       supabaseAdmin.from('pos_sales').select('*', { count: 'exact', head: true })
-        .eq('business_id', businessId).neq('status', 'voided').gte('created_at', from),
+        .eq('business_id', businessId).eq('status', 'completed').gte('created_at', from),
     ])
+    if (attrErr) throw new Error('get_top: pos_sales read failed: ' + attrErr.message)
+    if (countErr) throw new Error('get_top: pos_sales count failed: ' + countErr.message)
     if (!attributedData?.length) {
       return { subject: 'staff', available: false, reason: 'No staff tracking data in this period — served_by is not recorded for sales at this business.', period: input.period };
     }
@@ -1368,9 +1375,10 @@ async function getTop(
   }
 
   if (input.subject === 'payment_methods') {
-    const { data } = await supabaseAdmin
+    const { data, error: pmErr } = await supabaseAdmin
       .from('pos_sales').select('payment_method, total_amount').eq('business_id', businessId)
-      .neq('status', 'voided').gte('created_at', from);
+      .eq('status', 'completed').gte('created_at', from);
+    if (pmErr) throw new Error('get_top: pos_sales read failed: ' + pmErr.message);
     const map: Record<string, { method: string; revenue: number; transactions: number }> = {};
     for (const row of data ?? []) {
       const r = row as Record<string, unknown>;
@@ -1385,8 +1393,9 @@ async function getTop(
   }
 
   if (input.subject === 'categories') {
-    const { data: salesData } = await supabaseAdmin
-      .from('pos_sales').select('id').eq('business_id', businessId).neq('status', 'voided').gte('created_at', from);
+    const { data: salesData, error: catErr } = await supabaseAdmin
+      .from('pos_sales').select('id').eq('business_id', businessId).eq('status', 'completed').gte('created_at', from);
+    if (catErr) throw new Error('get_top: pos_sales read failed: ' + catErr.message);
     const saleIds = (salesData ?? []).map(s => s.id);
     if (!saleIds.length) return { subject: 'categories', rows: [], period: input.period };
     const { data: items } = await supabaseAdmin
@@ -1415,9 +1424,11 @@ async function getTop(
 
 async function getSummary(input: { period: string }, businessId: string): Promise<unknown> {
   const from = getPeriodStart(input.period);
-  const { data } = await supabaseAdmin
+  // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter + RULE 7 error read.
+  const { data, error: sumErr } = await supabaseAdmin
     .from('pos_sales').select('total_amount, customer_id').eq('business_id', businessId)
-    .neq('status', 'voided').gte('created_at', from);
+    .eq('status', 'completed').gte('created_at', from);
+  if (sumErr) throw new Error('get_summary: pos_sales read failed: ' + sumErr.message);
   const rows = (data ?? []) as Array<{ total_amount: number | null; customer_id: string | null }>;
   const total_revenue = rows.reduce((s, r) => s + Number(r.total_amount ?? 0), 0);
   const sale_count = rows.length;
@@ -1594,7 +1605,9 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : date_range === 'last_month' ? new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString()
         : new Date(Date.now() - 30 * 86400000).toISOString()
       const to = date_range === 'last_month' ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString() : now.toISOString()
-      const { data } = await supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).neq('status', 'voided').gte('created_at', from).lte('created_at', to).limit(5000)
+      // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter + RULE 7 error read.
+      const { data, error: hsErr } = await supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', from).lte('created_at', to).limit(5000)
+      if (hsErr) throw new Error('get_hourly_sales: pos_sales read failed: ' + hsErr.message)
       const grid: Record<number, Record<number, number>> = {}
       for (const row of (data ?? [])) {
         const d = new Date(row.created_at)
@@ -1618,7 +1631,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : date_range === 'this_month' ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
         : date_range === 'last_month' ? new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString()
         : new Date(Date.now() - 30 * 86400000).toISOString()
-      const { data } = await supabaseAdmin.from('pos_sale_items').select('product_name, quantity, line_total, pos_sales!inner(business_id, created_at, status)').eq('pos_sales.business_id', businessId).neq('pos_sales.status', 'voided').gte('pos_sales.created_at', from).limit(10000)
+      const { data, error: psErr } = await supabaseAdmin.from('pos_sale_items').select('product_name, quantity, line_total, pos_sales!inner(business_id, created_at, status)').eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', from).limit(10000)
+      if (psErr) throw new Error('get_product_sales_detail: read failed: ' + psErr.message)
       const map: Record<string, { name: string; qty: number; revenue: number }> = {}
       for (const row of (data ?? []) as Array<{ product_name: string | null; quantity: number | null; line_total: number | null }>) {
         const name = row.product_name ?? 'Unknown'
@@ -1637,7 +1651,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : date_range === 'this_month' ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
         : date_range === 'last_month' ? new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString()
         : new Date(Date.now() - 30 * 86400000).toISOString()
-      const { data } = await supabaseAdmin.from('pos_sales').select('served_by, total_amount').eq('business_id', businessId).neq('status', 'voided').gte('created_at', from).limit(10000)
+      const { data, error: cpErr } = await supabaseAdmin.from('pos_sales').select('served_by, total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', from).limit(10000)
+      if (cpErr) throw new Error('get_cashier_performance: pos_sales read failed: ' + cpErr.message)
       const allRows = (data ?? []) as Array<{ served_by: string | null; total_amount: number | null }>
       const totalCount = allRows.length
       const attributedCount = allRows.filter(r => r.served_by != null).length

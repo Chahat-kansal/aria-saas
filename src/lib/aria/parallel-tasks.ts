@@ -92,9 +92,13 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
           supabaseAdmin.from('pos_sales')
             .select('total_amount')
             .eq('business_id', businessId)
-            .neq('status', 'voided')
+            .eq('status', 'completed')
             .gte('created_at', weekStart),
         ])
+        // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter; RULE 7: a failed read is an error, never
+        // "$0 revenue / labour not tracked".
+        if (staffRes.error) throw new Error('Staff costs: timesheet read failed: ' + staffRes.error.message)
+        if (salesRes.error) throw new Error('Staff costs: pos_sales read failed: ' + salesRes.error.message)
         const timesheetRows = staffRes.data ?? []
         const labourCost = timesheetRows.reduce((s: number, r: Record<string, unknown>) => {
           const members = r.staff_members as Array<{ hourly_rate?: number }> | null

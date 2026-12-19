@@ -4,6 +4,8 @@ import { parseLLMJson } from '@/lib/ai-json'
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry'
 import { computeCostCentsOrNull } from '@/lib/aria/cost'
 import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
+import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
+import { businessToday, addDaysYmd, toAESTStart, toAESTEnd, businessNow } from '@/lib/date-au'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
@@ -205,13 +207,14 @@ export async function fetchRankedData(
 
   // ── staff ──────────────────────────────────────────────────────────────────
   if (subject === 'staff') {
-    const { data } = await supabaseAdmin
+    const { data, error: salesErr } = await supabaseAdmin
       .from('pos_sales')
       .select('served_by, total_amount')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .not('served_by', 'is', null)
       .gte('created_at', sinceXd)
+    if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Sales revenue', subject, metric, emptyReason: 'No staff attribution recorded on sales yet.' }
     }
@@ -234,12 +237,13 @@ export async function fetchRankedData(
 
   // ── days ───────────────────────────────────────────────────────────────────
   if (subject === 'days') {
-    const { data } = await supabaseAdmin
+    const { data, error: salesErr } = await supabaseAdmin
       .from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', sinceXd)
+    if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Avg revenue/day', subject, metric, emptyReason: 'No sales data for the last ' + timeframe_days + ' days.' }
     }
@@ -271,12 +275,13 @@ export async function fetchRankedData(
 
   // ── hours ──────────────────────────────────────────────────────────────────
   if (subject === 'hours') {
-    const { data } = await supabaseAdmin
+    const { data, error: salesErr } = await supabaseAdmin
       .from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', sinceXd)
+    if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Avg revenue/day', subject, metric, emptyReason: 'No sales data for the last ' + timeframe_days + ' days.' }
     }
@@ -332,13 +337,14 @@ export async function fetchRankedData(
 
   // ── payment_methods ────────────────────────────────────────────────────────
   {
-    const { data } = await supabaseAdmin
+    const { data, error: salesErr } = await supabaseAdmin
       .from('pos_sales')
       .select('payment_method, total_amount')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .not('payment_method', 'is', null)
       .gte('created_at', sinceXd)
+    if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
     if (!data || data.length === 0) {
       return { rows: [], valueLabel: 'Revenue', subject: 'payment_methods', metric, emptyReason: 'No payment method data recorded.' }
     }
@@ -367,27 +373,49 @@ export function classifyDeliverableKind(message: string): DeliverableKind | null
 }
 
 // ─── Dashboard data fetcher ────────────────────────────────────────────────────
+// OUTPUT-URGENT-1 ITEM 2 (GROUNDING-TEETH) — every figure here is computed from real completed
+// sales. Revenue totals come from the canonical getRevenueForRange() (status='completed', AEST
+// boundaries); the per-day series behind the sparklines is the same rows bucketed by business day;
+// comparison baselines are real prior periods, never a multiple of the current one. A failed read
+// THROWS (RULE 7) — it is never rendered as $0.00.
+export interface DailyPoint { date: string; revenue: number; tx: number }
+
 async function fetchDashboardData(businessId: string) {
-  const since7d = new Date(Date.now() - 7 * 86400000).toISOString()
-  const since30d = new Date(Date.now() - 30 * 86400000).toISOString()
-  const [txn7, txn30, saleItems, lowStockResult] = await Promise.allSettled([
-    supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).neq('status', 'voided').gte('created_at', since7d),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).neq('status', 'voided').gte('created_at', since30d),
-    supabaseAdmin.from('pos_sale_items').select('product_name, quantity, unit_price').eq('business_id', businessId).gte('created_at', since7d),
+  const today = businessToday()
+  const d7 = addDaysYmd(today, -6)
+  const d30 = addDaysYmd(today, -29)
+
+  const [week, month, prevWeek, prevMonth, txn7, saleItems, lowStockResult] = await Promise.all([
+    getRevenueForRange(businessId, d7, today),
+    getRevenueForRange(businessId, d30, today),
+    getRevenueForRange(businessId, addDaysYmd(today, -13), addDaysYmd(today, -7)),
+    getRevenueForRange(businessId, addDaysYmd(today, -59), addDaysYmd(today, -30)),
+    supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', toAESTStart(d7)).lte('created_at', toAESTEnd(today)),
+    supabaseAdmin.from('pos_sale_items').select('product_name, quantity, unit_price').eq('business_id', businessId).gte('created_at', toAESTStart(d7)),
     supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand').eq('business_id', businessId).lt('items_on_hand', 5).gt('items_on_hand', -1),
   ])
-  const txn7Data = txn7.status === 'fulfilled' ? (txn7.value.data ?? []) : []
-  const txn30Data = txn30.status === 'fulfilled' ? (txn30.value.data ?? []) : []
-  const itemsData = saleItems.status === 'fulfilled' ? (saleItems.value.data ?? []) : []
-  const lowStockData = lowStockResult.status === 'fulfilled' ? (lowStockResult.value.data ?? []) : []
+  if (txn7.error) throw new Error('Deliverable data: pos_sales read failed: ' + txn7.error.message)
+  if (saleItems.error) throw new Error('Deliverable data: pos_sale_items read failed: ' + saleItems.error.message)
+  if (lowStockResult.error) throw new Error('Deliverable data: stock read failed: ' + lowStockResult.error.message)
+  const txn7Data = txn7.data ?? []
+  const itemsData = saleItems.data ?? []
+  const lowStockData = lowStockResult.data ?? []
 
-  const rev7 = txn7Data.reduce((s: number, r: { total_amount: number }) => s + Number(r.total_amount || 0), 0)
-  const rev30 = txn30Data.reduce((s: number, r: { total_amount: number }) => s + Number(r.total_amount || 0), 0)
+  const rev7 = week.revenue
+  const rev30 = month.revenue
 
+  // Seven real business days, oldest first, zero-filled only where the day truly had no sales.
+  const daily: DailyPoint[] = []
+  for (let i = 6; i >= 0; i--) daily.push({ date: addDaysYmd(today, -i), revenue: 0, tx: 0 })
   const byDay: Record<string, number> = {}
   for (const t of txn7Data) {
-    const day = (t as { created_at?: string }).created_at?.slice(0, 10) ?? ''
-    byDay[day] = (byDay[day] || 0) + Number((t as { total_amount?: number }).total_amount || 0)
+    const at = (t as { created_at?: string }).created_at
+    if (!at) continue
+    const day = businessNow(null, new Date(at)).date
+    const amt = Number((t as { total_amount?: number }).total_amount || 0)
+    byDay[day] = (byDay[day] || 0) + amt
+    const pt = daily.find(p => p.date === day)
+    if (pt) { pt.revenue += amt; pt.tx += 1 }
   }
 
   const prodTotals: Record<string, number> = {}
@@ -398,18 +426,26 @@ async function fetchDashboardData(businessId: string) {
   const topProducts = Object.entries(prodTotals).sort((a, b) => b[1] - a[1]).slice(0, 5)
   const lowStock = lowStockData.length
 
-  return { rev7, rev30, byDay, topProducts, lowStock, txCount7: txn7Data.length }
+  return {
+    rev7, rev30, byDay, topProducts, lowStock, txCount7: week.transaction_count,
+    daily,
+    // Real prior periods (same canonical helper, same rule) — null-free: a $0 prior is a real $0,
+    // and the renderer says "no baseline" instead of dividing by it.
+    revPrev7: prevWeek.revenue,
+    revPrev30: prevMonth.revenue,
+  }
 }
 
 // ─── Single-answer data fetcher ───────────────────────────────────────────────
 async function fetchSingleAnswer(businessId: string, intent: DeliverableIntent): Promise<{ answer: string; label: string; sub: string }> {
   const since = new Date(Date.now() - intent.timeframe_days * 86400000).toISOString()
-  const { data: sales } = await supabaseAdmin
+  const { data: sales, error: salesErr } = await supabaseAdmin
     .from('pos_sales')
     .select('total_amount')
     .eq('business_id', businessId)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', since)
+  if (salesErr) throw new Error('Deliverable data: pos_sales read failed: ' + salesErr.message)
   const arr = sales ?? []
   const totalRev = arr.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
   const count = arr.length
@@ -604,11 +640,17 @@ function generateSingleAnswerHTML(answer: string, label: string, sub: string, ti
 
 function generateScorecardHTML(data: DashboardData, title: string): string {
   const avgTx = data.txCount7 > 0 ? data.rev7 / data.txCount7 : 0
+  // OUTPUT-URGENT-1 ITEM 2 — sparklines are the seven REAL business days (data.daily), never a
+  // multiple of the headline figure. Avg ticket is plotted only on days that had a sale. Low stock
+  // has no recorded history, so it gets no sparkline at all rather than an invented one.
+  const revSpark = data.daily.map(p => Number(p.revenue.toFixed(2)))
+  const txSpark = data.daily.map(p => p.tx)
+  const ticketSpark = data.daily.filter(p => p.tx > 0).map(p => Number((p.revenue / p.tx).toFixed(2)))
   const metrics = [
-    { label: 'Revenue (7d)', value: '$' + data.rev7.toFixed(2), status: data.rev7 > 0 ? 'OK' : '—', color: '#7FB897', sparkData: JSON.stringify([data.rev7 * 0.7, data.rev7 * 0.85, data.rev7 * 0.9, data.rev7 * 0.8, data.rev7 * 0.95, data.rev7 * 1.0, data.rev7]) },
-    { label: 'Transactions', value: String(data.txCount7), status: data.txCount7 > 0 ? 'OK' : '—', color: '#7FB897', sparkData: JSON.stringify([Math.round(data.txCount7 * 0.7), Math.round(data.txCount7 * 0.85), Math.round(data.txCount7 * 0.9), Math.round(data.txCount7 * 0.8), Math.round(data.txCount7 * 0.95), data.txCount7, data.txCount7]) },
-    { label: 'Avg ticket', value: '$' + avgTx.toFixed(2), status: avgTx > 15 ? 'OK' : 'Low', color: avgTx > 15 ? '#7FB897' : '#BA7517', sparkData: JSON.stringify([avgTx * 0.9, avgTx, avgTx * 0.95, avgTx * 1.05, avgTx * 0.98, avgTx * 1.02, avgTx]) },
-    { label: 'Low stock items', value: String(data.lowStock), status: data.lowStock === 0 ? 'OK' : 'Alert', color: data.lowStock === 0 ? '#7FB897' : '#BA7517', sparkData: JSON.stringify([0, 0, 1, 1, data.lowStock, data.lowStock, data.lowStock]) },
+    { label: 'Revenue (7d)', value: '$' + data.rev7.toFixed(2), status: data.rev7 > 0 ? 'OK' : '—', color: '#7FB897', sparkData: JSON.stringify(revSpark) },
+    { label: 'Transactions', value: String(data.txCount7), status: data.txCount7 > 0 ? 'OK' : '—', color: '#7FB897', sparkData: JSON.stringify(txSpark) },
+    { label: 'Avg ticket', value: data.txCount7 > 0 ? '$' + avgTx.toFixed(2) : 'Unknown', status: data.txCount7 === 0 ? '—' : avgTx > 15 ? 'OK' : 'Low', color: data.txCount7 === 0 || avgTx > 15 ? '#7FB897' : '#BA7517', sparkData: JSON.stringify(ticketSpark) },
+    { label: 'Low stock items', value: String(data.lowStock), status: data.lowStock === 0 ? 'OK' : 'Alert', color: data.lowStock === 0 ? '#7FB897' : '#BA7517', sparkData: JSON.stringify([]) },
   ]
   const cards = metrics.map((m, idx) =>
     '<div id="card' + idx + '" style="background:#111916;border:1px solid rgba(127,184,151,0.12);border-radius:12px;padding:18px;cursor:pointer" onclick="toggleCard(' + idx + ')">'
@@ -634,7 +676,9 @@ function generateScorecardHTML(data: DashboardData, title: string): string {
     + '  const s=document.getElementById("spark"+i);'
     + '  s.style.display=expanded[i]?"block":"none";'
     + '  if(expanded[i]){'
-    + '    const d=SPARKS[i];const mx=Math.max(...d),mn=Math.min(...d);'
+    + '    const d=SPARKS[i];'
+    + '    if(!d||d.length<2){s.innerHTML=\'<div style="font-size:11px;color:rgba(255,255,255,0.35)">No daily history recorded for this figure.</div>\';return;}'
+    + '    const mx=Math.max(...d),mn=Math.min(...d);'
     + '    const pts=d.map((v,j)=>(j*(100/(d.length-1))).toFixed(1)+","+(32-(v-mn)/(mx-mn+0.01)*28).toFixed(1)).join(" ");'
     + '    document.getElementById("sline"+i).setAttribute("points",pts);'
     + '  }'
@@ -652,9 +696,11 @@ function generateScorecardHTML(data: DashboardData, title: string): string {
 }
 
 function generateComparisonHTML(data: DashboardData, title: string): string {
+  // OUTPUT-URGENT-1 ITEM 2 — every baseline is a real, computed figure: the average week of the
+  // last 30 days (30-day revenue × 7/30), the real previous 7 days, and the real previous 30 days.
+  // No baseline (a $0 prior period) renders "No baseline", never "+0%".
   const weekly = data.rev7
-  const lastWeekEst = data.rev30 / 4.3
-  const twoWeekEst = data.rev30 / 4.3 * 0.92
+  const avgWeek30 = data.rev30 * 7 / 30
   const date = new Date().toLocaleDateString('en-AU')
 
   return '<!DOCTYPE html><html><head><meta charset="utf-8">'
@@ -665,20 +711,21 @@ function generateComparisonHTML(data: DashboardData, title: string): string {
     + '</style>'
     + '<script>'
     + 'const COMPS={'
-    + '  "week_vs_avg":[' + weekly.toFixed(2) + ',' + lastWeekEst.toFixed(2) + ',"This week","Avg week (30d)"],'
-    + '  "week_vs_last":[' + weekly.toFixed(2) + ',' + twoWeekEst.toFixed(2) + ',"This week","Last week (est.)"],'
-    + '  "month_vs_last":[' + data.rev30.toFixed(2) + ',' + (data.rev30 * 0.88).toFixed(2) + ',"This month","Last month (est.)"]'
+    + '  "week_vs_avg":[' + weekly.toFixed(2) + ',' + avgWeek30.toFixed(2) + ',"Last 7 days","Avg week (last 30 days)"],'
+    + '  "week_vs_last":[' + weekly.toFixed(2) + ',' + data.revPrev7.toFixed(2) + ',"Last 7 days","Previous 7 days"],'
+    + '  "month_vs_last":[' + data.rev30.toFixed(2) + ',' + data.revPrev30.toFixed(2) + ',"Last 30 days","Previous 30 days"]'
     + '};'
     + 'let mode="week_vs_avg";'
     + 'function render(){'
     + '  const [a,b,la,lb]=COMPS[mode];'
-    + '  const delta=b>0?((a-b)/b*100).toFixed(1):"0";'
-    + '  const pos=Number(delta)>=0;'
+    + '  const hasBase=b>0;'
+    + '  const delta=hasBase?((a-b)/b*100).toFixed(1):null;'
+    + '  const pos=!hasBase||Number(delta)>=0;'
     + '  document.getElementById("lv").textContent="$"+parseFloat(a).toFixed(2);'
     + '  document.getElementById("rv").textContent="$"+parseFloat(b).toFixed(2);'
     + '  document.getElementById("ll").textContent=la;'
     + '  document.getElementById("rl").textContent=lb;'
-    + '  document.getElementById("delta").textContent=(pos?"+":"")+delta+"%";'
+    + '  document.getElementById("delta").textContent=hasBase?((pos?"+":"")+delta+"%"):"No baseline";'
     + '  document.getElementById("delta").style.color=pos?"#7FB897":"#BA7517";'
     + '  document.getElementById("deltab").style.borderColor=pos?"rgba(127,184,151,0.3)":"rgba(186,117,23,0.3)";'
     + '  ["week_vs_avg","week_vs_last","month_vs_last"].forEach(m=>{const b=document.getElementById("t_"+m);if(b)b.className="tog-btn"+(mode===m?" active":"");});'
@@ -694,12 +741,12 @@ function generateComparisonHTML(data: DashboardData, title: string): string {
     + '<button id="t_month_vs_last" class="tog-btn" onclick="setMode(\'month_vs_last\')">Month vs Last</button>'
     + '</div>'
     + '<div style="display:flex;gap:12px;margin-bottom:12px">'
-    + '<div class="col"><div class="label" id="ll">This week</div><div class="val" id="lv">$0</div></div>'
-    + '<div class="col"><div class="label" id="rl">Avg week (30d)</div><div class="val" id="rv">$0</div></div>'
+    + '<div class="col"><div class="label" id="ll">Last 7 days</div><div class="val" id="lv">$0</div></div>'
+    + '<div class="col"><div class="label" id="rl">Avg week (last 30 days)</div><div class="val" id="rv">$0</div></div>'
     + '</div>'
     + '<div id="deltab" style="background:#111916;border:1px solid rgba(127,184,151,0.3);border-radius:12px;padding:20px;text-align:center">'
     + '<div style="font-size:11px;color:rgba(255,255,255,0.38);margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em">Change</div>'
-    + '<div id="delta" style="font-size:36px;font-weight:700;color:#7FB897;font-family:Cormorant,Georgia,serif;font-style:italic">+0%</div>'
+    + '<div id="delta" style="font-size:36px;font-weight:700;color:#7FB897;font-family:Cormorant,Georgia,serif;font-style:italic">—</div>'
     + '</div>'
     + '<div style="font-size:10px;color:rgba(255,255,255,0.2);margin-top:10px;text-align:right">Generated by Aria OS · ' + date + '</div>'
     + '</body></html>'
