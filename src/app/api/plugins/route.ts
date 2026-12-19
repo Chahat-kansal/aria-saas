@@ -4,7 +4,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { SYSTEM_APPEND_SEP } from '@/lib/security/url-guard';
 import { z } from 'zod';
 import { parseBody, zFlag } from '@/lib/api/validate';
-import { resolveRequestedModelId } from '@/lib/ai/model-rules';
+import { resolveRequestedModelId, shapeRequestForModel } from '@/lib/ai/model-rules';
 
 export const maxDuration = 120;
 
@@ -109,13 +109,14 @@ async function _POST(req: Request) {
         const tools = canSearch ? [{ type: 'web_search_20250305' as const, name: 'web_search' }] : undefined;
 
         let fullReply = '';
-        const claudeStream = anthropic.messages.stream({
+        // BRAIN-0 — safeModel can be claude-opus-5-5; the body passes the 5.5 request rules first.
+        const claudeStream = anthropic.messages.stream(shapeRequestForModel(safeModel, {
           model: safeModel,
           max_tokens: 8096,
           system: systemPrompt,
           messages: history.slice(-40) as any,
           ...(tools ? { tools } : {}),
-        } as any);
+        } as any));
 
         for await (const chunk of claudeStream) {
           if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {

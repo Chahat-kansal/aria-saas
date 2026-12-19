@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
-import { resolveRequestedModelId } from '@/lib/ai/model-rules'
+import { resolveRequestedModelId, shapeRequestForModel } from '@/lib/ai/model-rules'
 
 // M21 — what to build, and the project so far when the ask is a change to it. The handler keeps its
 // own 'Prompt required'. Inside `existingProject`, `files` is required: the handler maps over it with no guard.
@@ -88,12 +88,13 @@ async function _POST(req: Request) {
     async start(controller) {
       let fullReply = '';
       try {
-        const claudeStream = anthropic.messages.stream({
+        // BRAIN-0 — safeModel can be claude-opus-5-5; the body passes the 5.5 request rules first.
+        const claudeStream = anthropic.messages.stream(shapeRequestForModel(safeModel, {
           model: safeModel,
           max_tokens: 8192,
           system: MULTIFILE_SYSTEM,
           messages,
-        });
+        }));
 
         for await (const chunk of claudeStream) {
           if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {

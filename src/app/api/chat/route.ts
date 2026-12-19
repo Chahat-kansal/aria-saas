@@ -6,7 +6,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { SYSTEM_APPEND_SEP } from '@/lib/security/url-guard';
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
-import { resolveRequestedModelId } from '@/lib/ai/model-rules'
+import { resolveRequestedModelId, shapeRequestForModel } from '@/lib/ai/model-rules'
 
 // M21 — one chat turn: the message, optional conversation, model and extra system text. The handler keeps its own messages.
 const ChatBody = z.object({
@@ -100,13 +100,15 @@ async function _POST(req: Request) {
         let fullReply = '';
 
         for (let step = 0; step < 8; step++) {
-          const response = await anthropic.messages.create({
+          // BRAIN-0 — safeModel can be claude-opus-5-5; the body passes the 5.5 request rules first
+          // (unchanged object for every 4.x model).
+          const response = await anthropic.messages.create(shapeRequestForModel(safeModel, {
             model: safeModel,
             max_tokens: 4096,
             system: systemPrompt,
             messages: loopMessages,
             tools,
-          } as any);
+          } as any));
 
           const content = response.content || [];
           loopMessages.push({ role: 'assistant', content });

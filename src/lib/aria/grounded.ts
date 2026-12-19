@@ -103,7 +103,7 @@ export interface GroundedResult<T> {
   success: boolean
   cost_cents: number
   latency_ms: number
-  provider: 'anthropic' | 'google' | 'none'
+  provider: 'anthropic' | 'openai' | 'google' | 'none'
   /** INTEL-CONTRACT-1 — the Aria Intelligence Contract retained behind this response: the same
    * facts/calculations/assumptions/confidence/provenance the UI's default prose view doesn't show,
    * available for an owner-facing "how Aria knows this" panel or any downstream audit consumer. */

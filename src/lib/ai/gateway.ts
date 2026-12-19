@@ -107,7 +107,7 @@ export interface AriaModelResult<T = Record<string, unknown>> {
   raw: string
   cost_cents: number
   latency_ms: number
-  provider: 'anthropic' | 'google' | 'none'
+  provider: 'anthropic' | 'openai' | 'google' | 'none'
   tool_calls: Array<{ name: string; input: unknown; result: unknown; ms: number }>
   iterations: number
   /**

@@ -18,6 +18,7 @@
     "test:e2e:ci": "playwright test --reporter=github",
     "test:smoke": "playwright test --config=playwright.smoke.config.ts",
     "check:live": "playwright test --config=playwright.check-live.config.ts",
+    "eval:ask": "vitest run --config vitest.eval.config.ts --reporter=verbose",
     "check:seal": "tsx scripts/seal-attack-check.ts",
     "test:smoke:headed": "playwright test --config=playwright.smoke.config.ts --headed",
     "seed:cafe-images": "tsx scripts/fetch-cafe-images.ts",

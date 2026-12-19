@@ -36,6 +36,11 @@ export const PRICING: Record<string, ModelCost> = {
   'gpt-5.4':                    { input_per_m_usd: 2.50,  output_per_m_usd: 15.00 },
   'gpt-5.4-mini':               { input_per_m_usd: 0.75,  output_per_m_usd: 4.50 },
   'text-embedding-3-small':     { input_per_m_usd: 0.02,  output_per_m_usd: 0 },
+  // BRAIN-SUBSTRATE-A P2 (20 Dec 2026): the gateway's backup provider (D1). Rate read that day from
+  // developers.openai.com/docs/pricing, Standard tier, short context (≤272K input): $1.00 in, $0.05
+  // cached in, $5.00 out. Above 272K the page lists $2.00 / $0.10 / $7.50 — not modelled here because
+  // no fallback call sends a prompt that long (plain path, single system + user turn).
+  'gpt-6.1-terra':              { input_per_m_usd: 1.00,  output_per_m_usd: 5.00,  cache_read_per_m_usd: 0.05 },
 
   // Perplexity Sonar — request fee tracked separately via search_per_1k_usd
   // (low context $5/1K; we use low context by default)

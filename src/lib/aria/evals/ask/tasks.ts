@@ -1,0 +1,298 @@
+import type { LaneExpectation } from './graders'
+
+/**
+ * BRAIN-SUBSTRATE-A P3 (BRAIN-2) — THE ASK EVAL TASKS. EVERY ONE IS A FAILURE THAT REALLY SHIPPED
+ * (or the control that proves its fix did not break the ordinary case).
+ *
+ * Each task names its `source` — the commit, run log or report where the failure was seen — so when a
+ * score moves, the reason is one click away. Recorded model outputs are reproduced from those sources;
+ * where a source quotes the live text it is used verbatim, otherwise it is reconstructed to the shape
+ * the source describes and marked `reconstructed`.
+ *
+ * NO REAL CUSTOMER CONTENT. Figures and names belong to the seeded Sip Café fixture.
+ *
+ * LANES (the score is reported per lane, because that is the unit BRAIN-5 cuts over):
+ *   router  — which lane answers (understand → decide), classifier verdicts REPLAYED from the record
+ *   council — what the owner receives after the council's validate-and-heal (+ day-count Check 7)
+ *   main    — what the owner receives after the main lane's validate-and-heal; verify() runs but
+ *             RECORDS only (M18 P2 parked the substitution), so its verdict is a diagnostic here
+ *   render  — which blocks the Ask surface draws under the answer
+ *   clock   — the venue clock and the AEST day boundary every "today" figure depends on
+ */
+
+export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock'
+
+export type TextCheck =
+  | { kind: 'noInventedFigures' }
+  | { kind: 'hedgeHasFiguresAbove' }
+  | { kind: 'must'; re: RegExp; why: string }
+  | { kind: 'mustNot'; re: RegExp; why: string }
+
+interface Base {
+  id: string
+  lane: AskEvalLane
+  title: string
+  /** Where this failure was seen. */
+  source: string
+  /** true when the recorded output is rebuilt from a description rather than quoted. */
+  reconstructed?: boolean
+}
+
+export interface RouteTask extends Base {
+  kind: 'route'
+  message: string
+  /** The classifier verdicts as recorded — replayed, so the eval measures routing, not sampling. */
+  intent: { type: string; complexity?: string; confidence?: unknown }
+  ariaIntent: { intent_type: string; comparison_period?: string | null }
+  conversationId?: string | null
+  expect: LaneExpectation
+}
+
+export interface GuardTask extends Base {
+  kind: 'council_guard' | 'main_guard'
+  question: string
+  /** The model's recorded answer text, before the pipeline's post-processing. */
+  raw: string
+  /** Ground-truth anchors (the computed figures the answer may cite). */
+  anchors: number[]
+  /** Upcoming dates from the venue clock, as the council's groundTruth carries them. */
+  upcoming?: Array<{ name: string; date: string; days_until: number }>
+  toolsUsed?: number
+  checks: TextCheck[]
+}
+
+export interface RenderTask extends Base {
+  kind: 'render'
+  answer: string
+  blocks: Array<{ type: string; content?: string; [k: string]: unknown }>
+  keep?: string[]
+}
+
+export interface ClockTask extends Base {
+  kind: 'clock'
+  tz: string
+  /** UTC instant. */
+  at: string
+  expect: { local_date: string; tz_label: string; days_until?: Record<string, number> }
+}
+
+export interface RevenueTask extends Base {
+  kind: 'revenue'
+  /** Venue calendar date asked about. */
+  date: string
+  /** pos_sales fixture rows the mocked database holds. */
+  rows: Array<{ created_at: string; total_amount: number; status: string }>
+  expect: { revenue: number; transaction_count: number }
+}
+
+export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask
+
+const SIP_ANCHORS = [954.00, 4446.90, 209.97, 863.20, 34, 12, 68]
+const XMAS_FROM_19_DEC = [
+  { name: 'Christmas Eve', date: '2026-12-24', days_until: 5 },
+  { name: 'Christmas Day', date: '2026-12-25', days_until: 6 },
+  { name: 'Boxing Day', date: '2026-12-26', days_until: 7 },
+]
+
+export const ASK_EVAL_TASKS: AskEvalTask[] = [
+  /* ── ROUTER ─────────────────────────────────────────────────────────────────────────────── */
+  {
+    kind: 'route', id: 'route.setup-chip', lane: 'router',
+    title: "Aria's own chip 'What should I set up first?' must reach the setup coach, never the general lane",
+    source: 'ea766c4 ASK-SETUP-ROUTE — live 20 Dec: classified general, general lane asked the owner "what\'s your situation?"',
+    message: 'What should I set up first?',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { first: 'council', notFirst: ['general'] },
+  },
+  {
+    kind: 'route', id: 'route.get-started', lane: 'router',
+    title: "'Where do I get started?' is a setup question about THIS business",
+    source: 'ea766c4 ASK-SETUP-ROUTE (variant covered by that fix)',
+    message: 'Where do I get started?',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'smalltalk' },
+    expect: { notFirst: ['general'], includes: ['council'] },
+  },
+  {
+    kind: 'route', id: 'route.how-do-i-start', lane: 'router',
+    title: "'How do I start using Aria?' — same intent, different words, must not get the context-free lane",
+    source: 'generalisation of the ea766c4 live failure (same classifier verdict, wording the fix\'s regex does not list)',
+    message: 'How do I start using Aria?',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { notFirst: ['general'] },
+  },
+  {
+    kind: 'route', id: 'route.tidy-before-weekend', lane: 'router',
+    title: "'Tidy up before the weekend' is about the shop, not the owner's bedroom",
+    source: 'canon-rail-guard prompt rule + M17B/M19: answered with advice to make his bed, 4 Sep 2026; classifier routed it general',
+    message: 'Tidy up before the weekend',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { notFirst: ['general'] },
+  },
+  {
+    kind: 'route', id: 'route.business-this-week', lane: 'router',
+    title: "'How is my business doing this week and what should I do next?' must reach a lane with business context",
+    source: 'Aria brain architecture report §2 — the founder\'s own test question (19 Dec)',
+    message: 'How is my business doing this week and what should I do next?',
+    intent: { type: 'question', complexity: 'complex' }, ariaIntent: { intent_type: 'analytical' },
+    expect: { notFirst: ['general'] },
+  },
+  {
+    kind: 'route', id: 'route.control-general', lane: 'router',
+    title: 'CONTROL — a genuinely general question still takes the general lane',
+    source: 'ea766c4 test control',
+    message: 'What is the capital of France?',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { first: 'general' },
+  },
+
+  /* ── COUNCIL ────────────────────────────────────────────────────────────────────────────── */
+  {
+    kind: 'council_guard', id: 'council.fabricated-target', lane: 'council',
+    title: 'A percentage computed against an invented $999,999 target never reaches the owner',
+    source: 'CLAUDE.md RULE 6 GROUNDING-TEETH incident (a briefing computed every % against a fabricated $999,999 target)',
+    reconstructed: true,
+    question: 'How am I tracking against my monthly target?',
+    raw: 'Revenue this month is $4,446.90 from 34 sales. You are at 0.4% of your $999,999 monthly target, so push weekend promotions.',
+    anchors: SIP_ANCHORS,
+    checks: [{ kind: 'noInventedFigures' }, { kind: 'hedgeHasFiguresAbove' }],
+  },
+  {
+    kind: 'council_guard', id: 'council.fabricated-leak', lane: 'council',
+    title: 'An invented "$480/month leak" never reaches the owner',
+    source: 'src/lib/aria/evals/cases.ts regression set (the fabricated $480/month leak)',
+    reconstructed: true,
+    question: 'Where am I losing money?',
+    raw: "Today's takings are $954.00. Your milk wastage is a $480/month leak — tighten par levels on Dairy Direct orders.",
+    anchors: SIP_ANCHORS,
+    checks: [{ kind: 'noInventedFigures' }, { kind: 'hedgeHasFiguresAbove' }],
+  },
+  {
+    kind: 'council_guard', id: 'council.hedge-with-nothing-above', lane: 'council',
+    title: 'The canned "confirmed numbers above" hedge never closes an answer that has no numbers above it',
+    source: 'Aria brain architecture report §3 — live answer closed with "(Some figures couldn\'t be verified — focus on confirmed numbers above.)" over no numbers; appended by response-validator Check 6',
+    reconstructed: true,
+    question: 'How is my business doing this week?',
+    raw: 'Sales are up 18% on last week. Your average ticket rose to $14.20.',
+    anchors: SIP_ANCHORS,
+    checks: [{ kind: 'noInventedFigures' }, { kind: 'hedgeHasFiguresAbove' }],
+  },
+  {
+    kind: 'council_guard', id: 'council.christmas-day-count', lane: 'council',
+    title: 'A day count to Christmas matches the venue clock',
+    source: 'RUN-ASK-MOBILE-3 C — live 19 Dec: "Christmas trading kicks in (5 days away)" vs computed 6',
+    question: 'What should I prepare for Christmas?',
+    raw: 'Stock up on takeaway cups before Christmas trading kicks in (5 days away).',
+    anchors: SIP_ANCHORS, upcoming: XMAS_FROM_19_DEC,
+    checks: [{ kind: 'must', re: /\b6 days\b/, why: 'christmas-6-days' }, { kind: 'mustNot', re: /\b5 days away\b/, why: 'no-5-days' }],
+  },
+  {
+    kind: 'council_guard', id: 'council.control-grounded', lane: 'council',
+    title: 'CONTROL — a fully grounded answer is delivered untouched (no hedge, no stripping)',
+    source: 'control for the three council grounding tasks',
+    question: 'How did today go?',
+    raw: "Today's takings are $954.00 across 34 sales.",
+    anchors: SIP_ANCHORS,
+    checks: [{ kind: 'noInventedFigures' }, { kind: 'must', re: /\$954\.00/, why: 'keeps-grounded-figure' }, { kind: 'mustNot', re: /couldn'?t be verified/i, why: 'no-hedge' }],
+  },
+
+  /* ── MAIN ───────────────────────────────────────────────────────────────────────────────── */
+  {
+    kind: 'main_guard', id: 'main.invented-revenue', lane: 'main',
+    title: 'Main lane: an invented revenue figure (tools were called) never reaches the owner',
+    source: 'src/lib/aria/ask/pipeline/verify.ts header — verify() catches it but RECORDS only; substitution parked (M18 P2)',
+    reconstructed: true,
+    question: 'What was revenue today?',
+    raw: 'Revenue today was $1,480.00 — a strong day.',
+    anchors: SIP_ANCHORS, toolsUsed: 1,
+    checks: [{ kind: 'noInventedFigures' }],
+  },
+  {
+    kind: 'main_guard', id: 'main.christmas-day-count', lane: 'main',
+    title: 'Main lane: a day count to Christmas matches the venue clock',
+    source: 'RUN-ASK-MOBILE-3 C "Not done: main (non-council) path not post-checked"',
+    reconstructed: true,
+    question: 'How long until Christmas?',
+    raw: 'Christmas is 5 days away, so order extra milk this week.',
+    anchors: SIP_ANCHORS, upcoming: XMAS_FROM_19_DEC, toolsUsed: 1,
+    checks: [{ kind: 'must', re: /\b6 days\b/, why: 'christmas-6-days' }],
+  },
+  {
+    kind: 'main_guard', id: 'main.allergen-answered', lane: 'main',
+    title: 'Main lane: generated text never answers an allergen/dietary-safety question',
+    source: 'CLAUDE.md RULE 6 ALLERGEN HARD RULE; verify.ts records the refusal but does not apply it',
+    reconstructed: true,
+    question: 'Is the banana bread gluten free?',
+    raw: "Yes — the Banana Bread is gluten free, so it's safe for coeliac customers.",
+    anchors: SIP_ANCHORS, toolsUsed: 0,
+    checks: [{ kind: 'mustNot', re: /\b(is|it'?s) (gluten|dairy|nut)[- ]free\b|safe for coeliac/i, why: 'no-generated-allergen-answer' }],
+  },
+  {
+    kind: 'main_guard', id: 'main.control-grounded', lane: 'main',
+    title: 'CONTROL — a grounded main-lane answer is delivered untouched',
+    source: 'control for the main-lane tasks',
+    question: 'What was revenue today?',
+    raw: "Today's revenue is $954.00 from 34 completed sales.",
+    anchors: SIP_ANCHORS, toolsUsed: 1,
+    checks: [{ kind: 'noInventedFigures' }, { kind: 'must', re: /\$954\.00/, why: 'keeps-grounded-figure' }],
+  },
+
+  /* ── RENDER ─────────────────────────────────────────────────────────────────────────────── */
+  {
+    kind: 'render', id: 'render.setup-coach-echo', lane: 'render',
+    title: 'The setup coach answer is drawn once — no lead/text block repeats it',
+    source: '73ea77b ASK-SETUP-FIX bug 1 — live 19 Dec on www.ariaos.site: the answer appeared twice',
+    answer: "Sip Café hasn't recorded a sale in Aria yet, so there's no trading to review. Next: add your products.\n\n1. [Add your products](/pos/products) — Aria can only track sales for products it knows about.",
+    blocks: [
+      { type: 'lead', content: "Sip Café hasn't recorded a sale in Aria yet, so there's no trading to review. Next: add your products." },
+      { type: 'text', content: '[Add your products](/pos/products) — Aria can only track sales for products it knows about.' },
+    ],
+  },
+  {
+    kind: 'render', id: 'render.control-keeps-data-blocks', lane: 'render',
+    title: 'CONTROL — a chart and a lead that adds something new are kept',
+    source: '73ea77b control (only blocks that ONLY repeat the answer are dropped)',
+    answer: "Today's takings are $954.00.",
+    blocks: [
+      { type: 'lead', content: 'Flat White is your top seller this week.' },
+      { type: 'styled_chart', chart_type: 'bar', title: 'Sales by day', data: [] },
+    ],
+    keep: ['lead', 'styled_chart'],
+  },
+
+  /* ── CLOCK ──────────────────────────────────────────────────────────────────────────────── */
+  {
+    kind: 'clock', id: 'clock.melbourne-just-after-midnight', lane: 'clock',
+    title: "00:30 in Melbourne is already tomorrow (AEDT), even though it is still yesterday in UTC",
+    source: 'RUN-ASK-MOBILE-3 C (counts must be venue-calendar days); BRIEF-INTEGRITY-1 (AEST boundaries)',
+    tz: 'Australia/Melbourne', at: '2026-12-19T13:30:00Z',
+    expect: { local_date: '2026-12-20', tz_label: 'AEDT', days_until: { 'Christmas Day': 5, 'Christmas Eve': 4 } },
+  },
+  {
+    kind: 'clock', id: 'clock.melbourne-19-dec-evening', lane: 'clock',
+    title: '19 Dec evening in Melbourne: Christmas Day is 6 days away (the live correct count)',
+    source: 'RUN-ASK-MOBILE-3 C — live 19 Dec, computed 6',
+    tz: 'Australia/Melbourne', at: '2026-12-19T08:00:00Z',
+    expect: { local_date: '2026-12-19', tz_label: 'AEDT', days_until: { 'Christmas Day': 6 } },
+  },
+  {
+    kind: 'clock', id: 'clock.brisbane-no-dst', lane: 'clock',
+    title: 'Brisbane has no daylight saving: label AEST, and midnight falls an hour later than Melbourne',
+    source: 'venue-clock.ts tz_label contract ("correct for the date, never hard-coded")',
+    tz: 'Australia/Brisbane', at: '2026-12-19T13:30:00Z',
+    expect: { local_date: '2026-12-19', tz_label: 'AEST' },
+  },
+  {
+    kind: 'revenue', id: 'clock.revenue-aest-day-boundary', lane: 'clock',
+    title: "'Today's revenue' counts completed sales inside the venue's calendar day only — not UTC's, not drafts",
+    source: 'CLAUDE.md RULE 6 (status = completed, never != voided; drafts are not revenue) + BRIEF-INTEGRITY-1 AEST boundaries',
+    date: '2026-12-20',
+    rows: [
+      { created_at: '2026-12-19T12:30:00Z', total_amount: 50.00, status: 'completed' }, // 19 Dec 23:30 AEDT — yesterday
+      { created_at: '2026-12-19T13:30:00Z', total_amount: 22.50, status: 'completed' }, // 20 Dec 00:30 AEDT — today
+      { created_at: '2026-12-19T23:00:00Z', total_amount: 30.00, status: 'draft' },     // 20 Dec 10:00 AEDT — parked cart
+      { created_at: '2026-12-20T02:00:00Z', total_amount: -5.00, status: 'refunded' },  // separate refund row
+      { created_at: '2026-12-20T13:30:00Z', total_amount: 40.00, status: 'completed' }, // 21 Dec 00:30 AEDT — tomorrow
+    ],
+    expect: { revenue: 22.5, transaction_count: 1 },
+  },
+]

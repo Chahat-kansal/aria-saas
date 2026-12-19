@@ -5,6 +5,7 @@ import { computeCostCentsWithCache } from '../cost'
 import type { AgentKey, AgentRole } from '../types'
 import { isAnthropicCircuitOpen, isAnthropicUnreachable, recordAnthropicFailure, recordAnthropicFallbackProvider, recordAnthropicSuccess, recordTotalOutage } from '../circuit-breaker'
 import { callGemini } from './gemini'
+import { callOpenAIFallback, isOpenAIFallbackConfigured } from './openai'
 import { OPUS_MODEL_ID, resolveCheapModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
 import { sendAlert } from '@/lib/monitoring/alert'
 import { rateLimit } from '@/lib/security/rate-limit'
@@ -170,7 +171,9 @@ async function recordAnswerPathDown(
   anthropicError: string,
   providerDown: boolean,
 ): Promise<void> {
-  const summary = `anthropic(${modelId}): ${anthropicError} | google fallback: failed`.slice(0, 500)
+  // BRAIN-SUBSTRATE-A P2 — name the OpenAI leg too when it was configured (and so was tried).
+  const openaiLeg = isOpenAIFallbackConfigured() ? ' | openai fallback: failed' : ''
+  const summary = `anthropic(${modelId}): ${anthropicError}${openaiLeg} | google fallback: failed`.slice(0, 500)
   console.error('[aria/anthropic] ANSWER PATH DOWN — primary and fallback both failed', { agentKey: params.agentKey, summary })
   try {
     const { error } = await supabaseAdmin.from('aria_ai_calls').insert({
@@ -225,12 +228,63 @@ async function tryGeminiFallback<T>(
   return { data, raw: g.raw, cost_cents: g.cost_cents, latency_ms: g.latency_ms, success: true, provider: 'google', stop_reason: null, input_tokens: 0, output_tokens: 0 }
 }
 
+type BackupResult<T> = { data: T; raw: string; cost_cents: number; latency_ms: number; success: boolean; provider: 'openai' | 'google' | 'none'; stop_reason: string | null; input_tokens: number; output_tokens: number }
+
+/**
+ * BRAIN-SUBSTRATE-A P2 (D1) — the OpenAI leg. Inert (returns `success:false`, no request, no row,
+ * no console line) when OPENAI_API_KEY is unset; see providers/openai.ts for the request and its facts.
+ */
+async function tryOpenAIFallback<T>(
+  params: CallParams,
+  fallback: T,
+  incidentId: string | undefined,
+): Promise<BackupResult<T>> {
+  const o = await callOpenAIFallback({
+    systemPrompt: params.systemPrompt,
+    userPrompt: params.userPrompt,
+    maxTokens: params.maxTokens,
+    businessId: params.businessId,
+    agentKey: params.agentKey,
+    role: params.role,
+    timeoutMs: params.timeoutMs,
+  })
+  if (!o.success) {
+    return { data: fallback, raw: '', cost_cents: o.cost_cents, latency_ms: o.latency_ms, success: false, provider: 'none', stop_reason: null, input_tokens: 0, output_tokens: 0 }
+  }
+  if (incidentId) void recordAnthropicFallbackProvider(incidentId, 'openai')
+  const data = parseLLMJsonOr<T>(o.raw, fallback, `aria/openai-fallback/${params.agentKey}`)
+  // The Responses API `status` is not Anthropic's stop_reason vocabulary; inventing a mapping would be
+  // worse than saying "not known here", which is what null means to the truncation rail.
+  return { data, raw: o.raw, cost_cents: o.cost_cents, latency_ms: o.latency_ms, success: true, provider: 'openai', stop_reason: null, input_tokens: o.input_tokens, output_tokens: o.output_tokens }
+}
+
+/**
+ * BRAIN-SUBSTRATE-A P2 (D1) — THE BACKUP ORDER. OpenAI first when it is configured (the founder's
+ * chosen backup; Gemini has been credit-depleted for weeks), then Gemini, unchanged. Gemini is NOT
+ * removed (RULE 0): with no OpenAI key this is exactly the previous Gemini-only behaviour, call for
+ * call. Each leg writes its own aria_ai_calls row with its own provider.
+ */
+async function tryBackupProviders<T>(
+  params: CallParams,
+  fallback: T,
+  incidentId: string | undefined,
+): Promise<BackupResult<T>> {
+  let spent = 0
+  if (isOpenAIFallbackConfigured()) {
+    const o = await tryOpenAIFallback(params, fallback, incidentId)
+    if (o.success) return o
+    spent += o.cost_cents
+  }
+  const g = await tryGeminiFallback(params, fallback, incidentId)
+  return { ...g, cost_cents: g.cost_cents + spent }
+}
+
 export async function callAnthropic<T = Record<string, unknown>>(
   params: CallParams,
   fallback: T,
 ): Promise<{
   data: T; raw: string; cost_cents: number; latency_ms: number; success: boolean
-  provider: 'anthropic' | 'google' | 'none'
+  provider: 'anthropic' | 'openai' | 'google' | 'none'
   /**
    * M13B PHASE 3 — WHY THE MODEL STOPPED, AND HOW MUCH IT WROTE. Returned rather than swallowed.
    *
@@ -262,10 +316,11 @@ export async function callAnthropic<T = Record<string, unknown>>(
 
   const circuit = await isAnthropicCircuitOpen()
   if (circuit.open) {
-    const g = await tryGeminiFallback(params, fallback, circuit.incidentId)
+    // BRAIN-SUBSTRATE-A P2 — OpenAI (when configured), then Gemini.
+    const g = await tryBackupProviders(params, fallback, circuit.incidentId)
     // MODEL-2 / never silent — the circuit says Anthropic is down AND the fallback failed.
     if (!g.success) await recordAnswerPathDown(params, modelId, 'anthropic circuit open', true)
-    return { ...g, latency_ms: Date.now() - t0, provider: (g.success ? 'google' : 'none') as 'google' | 'none' }
+    return { ...g, latency_ms: Date.now() - t0, provider: g.success ? g.provider : 'none' }
   }
 
   try {
@@ -378,9 +433,10 @@ export async function callAnthropic<T = Record<string, unknown>>(
   // doesn't surface as "no answer" while Gemini is healthy.
   if (!success) {
     const tripped = isAnthropicUnreachable(errorMessage) ? await recordAnthropicFailure(errorMessage ?? '') : { tripped: false, incidentId: undefined }
-    const g = await tryGeminiFallback(params, fallback, tripped.incidentId)
+    // BRAIN-SUBSTRATE-A P2 — OpenAI (when configured), then Gemini.
+    const g = await tryBackupProviders(params, fallback, tripped.incidentId)
     if (g.success) {
-      return { data: g.data, raw: g.raw, cost_cents: cost + g.cost_cents, latency_ms: Date.now() - t0, success: true, provider: 'google', stop_reason: null, input_tokens: inputTokens, output_tokens: outputTokens }
+      return { data: g.data, raw: g.raw, cost_cents: cost + g.cost_cents, latency_ms: Date.now() - t0, success: true, provider: g.provider, stop_reason: null, input_tokens: inputTokens, output_tokens: outputTokens }
     }
     // MODEL-2 / never silent — the primary AND the fallback both failed. Each wrote its own failure
     // row already; this writes the one row that says "the answer path returned nothing".
