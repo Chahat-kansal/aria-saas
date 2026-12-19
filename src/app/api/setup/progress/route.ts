@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag } from '@/lib/api/validate'
+import { readLifecycleCounts, type LifecycleCounts } from '@/lib/aria/business-lifecycle'
 
 // M21 — mark one setup task done/undone, or dismiss the guide. The handler keeps its own messages.
 const SetupProgressBody = z.object({
@@ -29,26 +30,25 @@ async function _GET(_req: Request) {
     .order('created_at', { ascending: true }).limit(1).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  // Cross-check real data to auto-complete tasks
-  const [
-    { count: productCount },
-    { count: saleCount },
-    { count: hoursCount },
-    { count: staffCount },
-    { data: progress },
-  ] = await Promise.all([
-    supabaseAdmin.from('pos_products').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).eq('is_active', true),
-    supabaseAdmin.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).eq('status', 'completed'),
-    supabaseAdmin.from('business_hours').select('id', { count: 'exact', head: true }).eq('business_id', biz.id),
-    supabaseAdmin.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', biz.id).eq('is_active', true),
-    supabaseAdmin.from('business_setup_progress').select('*').eq('business_id', biz.id).maybeSingle(),
-  ])
+  // Cross-check real data to auto-complete tasks.
+  // BRAIN-QUALITY-3 P1 — the counts come from the ONE lifecycle reader (business-lifecycle.ts), the
+  // same fact Aria's brain now reasons from, so the checklist and the brain cannot disagree. This
+  // also fixes the staff count: the inline query filtered staff_members by `is_active`, a column
+  // that table does not have; the error was discarded and "Invite a staff member" never ticked.
+  let counts: LifecycleCounts
+  try {
+    counts = await readLifecycleCounts(biz.id)
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
+  const { data: progress, error: progressErr } = await supabaseAdmin.from('business_setup_progress').select('*').eq('business_id', biz.id).maybeSingle()
+  if (progressErr) return NextResponse.json({ error: progressErr.message }, { status: 500 })
 
   const autoCompleted: TaskKey[] = []
-  if ((productCount ?? 0) > 0) autoCompleted.push('add_product')
-  if ((saleCount ?? 0) > 0) autoCompleted.push('test_sale')
-  if ((hoursCount ?? 0) > 0) autoCompleted.push('set_hours')
-  if ((staffCount ?? 0) > 0) autoCompleted.push('invite_staff')
+  if (counts.product_count > 0) autoCompleted.push('add_product')
+  if (counts.completed_sales_total > 0) autoCompleted.push('test_sale')
+  if (counts.hours_count > 0) autoCompleted.push('set_hours')
+  if (counts.staff_count > 0) autoCompleted.push('invite_staff')
   if (biz.google_business_url) autoCompleted.push('connect_google')
 
   const stored: TaskKey[] = progress?.completed_tasks ?? []

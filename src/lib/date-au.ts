@@ -289,3 +289,36 @@ export function hourOfDayAEST(iso: string, tz?: string | null): number {
 export function toAESTHourStart(ymd: string, hour: number, tz?: string | null): string {
   return wallToUtc(ymd, hour, 0, 0, resolveZone(tz)).toISOString();
 }
+
+// BRAIN-QUALITY-3 PHASE 2 — the zone's ABBREVIATION at an instant, DST-aware: "AEDT" for Melbourne
+// on 19 Dec, "AEST" on 19 Jul, "AEST" for Brisbane all year, "AWST" for Perth. Live bug this exists
+// for: Ask Aria told a Melbourne owner "Last sync: today at 05:01 AEST" in December — every prompt
+// label in the brain said "AEST" literally, so the model copied it. A label is a fact about the
+// zone and the date; it is computed here, once, never typed into a prompt. Falls back to a numeric
+// "UTC+11" form when the runtime has no short name for the zone.
+export function zoneAbbreviation(tz?: string | null, at: Date = new Date()): string {
+  const zone = resolveZone(tz);
+  try {
+    const name = new Intl.DateTimeFormat('en-AU', { timeZone: zone, timeZoneName: 'short' })
+      .formatToParts(at).find(p => p.type === 'timeZoneName')?.value;
+    if (name && !/^(GMT|UTC)[+-]/.test(name)) return name;
+  } catch { /* fall through to the numeric form */ }
+  const off = offsetMinutes(at, zone);
+  const sign = off >= 0 ? '+' : '-';
+  const h = Math.floor(Math.abs(off) / 60), m = Math.abs(off) % 60;
+  return `UTC${sign}${h}${m ? ':' + String(m).padStart(2, '0') : ''}`;
+}
+
+// Minutes ahead of UTC for a zone at an instant (600 AEST, 660 AEDT). Public wrapper over the
+// module's single offset implementation.
+export function zoneOffsetMinutes(tz?: string | null, at: Date = new Date()): number {
+  return offsetMinutes(at, resolveZone(tz));
+}
+
+// Whole calendar days from YYYY-MM-DD `a` to `b` (b − a). Pure calendar arithmetic — the sibling of
+// addDaysYmd — so "days until Christmas" is computed in code, never by a model.
+export function ymdDiffDays(a: string, b: string): number {
+  const da = Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10));
+  const db = Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10));
+  return Math.round((db - da) / 86_400_000);
+}
