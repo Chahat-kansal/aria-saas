@@ -6,6 +6,7 @@ import { segmentFigures, answerSurfaceInput, type ProvenanceInput, type FigureSe
 import { formatComputedAt } from '@/lib/aria/figure-receipt'
 import { stabiliseStreamingMarkdown } from '@/lib/aria/markdown-stream'
 import { toClipboardMarkdown } from '@/lib/aria/copy-markdown'
+import { linkifyAppPaths, isAppPath } from '@/lib/aria/answer-app-links'
 import { AriaArtifact } from '@/components/aria/AriaArtifact'
 import {
   parseAriaResponse, reportArtifactParseFailures, hasArtifact,
@@ -188,7 +189,8 @@ export default function AnswerMarkdown({
   }, [parsed])
 
   const source = useMemo(
-    () => stabiliseStreamingMarkdown(toClipboardMarkdown(text), Boolean(streaming)),
+    // ASK-MOBILE-3 (B) — "(/pos/products)" becomes a tappable "open Products" link, not raw prose.
+    () => stabiliseStreamingMarkdown(linkifyAppPaths(toClipboardMarkdown(text)), Boolean(streaming)),
     [text, streaming],
   )
 
@@ -228,10 +230,14 @@ export default function AnswerMarkdown({
           h3: ({ children, node }) => <h5>{wrap(children, node)}</h5>,
           table: ({ children }) => <div className="ax-tablewrap"><table>{children}</table></div>,
           pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-          a: ({ children, href }) => (
-            // Model-supplied links open in a new tab and cannot reach back into the app.
-            <a href={href} target="_blank" rel="noopener noreferrer nofollow">{children}</a>
-          ),
+          a: ({ children, href }) => isAppPath(href)
+            // ASK-MOBILE-3 (B) — a link to one of the app's own pages (allowlisted roots only, see
+            // answer-app-links.ts) navigates in place, like any other link inside the app.
+            ? <a href={href} className="ax-applink">{children}</a>
+            : (
+              // Model-supplied links open in a new tab and cannot reach back into the app.
+              <a href={href} target="_blank" rel="noopener noreferrer nofollow">{children}</a>
+            ),
         }}
       >{source}</ReactMarkdown>
     </div>

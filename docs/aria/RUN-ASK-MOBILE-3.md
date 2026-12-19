@@ -19,3 +19,18 @@ commits; tsc / vitest / canon-rail / eslint were run by hand before each.
 - Proof: SSR render of an action_list → titles present, colours `var(--blk-ink-hi, …)`.
   No headless Chromium in this env, so computed colour was NOT measured in a browser.
 - Mutation: restoring one literal → 1 red; dropping `--blk-ink-lo` from the CSS → 1 red.
+
+## B — Raw app paths in answer text
+- Fix: `src/lib/aria/answer-app-links.ts` `linkifyAppPaths()` rewrites ONLY a parenthesised bare
+  route under an app root taken from `PRODUCT_MAP` (dashboard / pos / staff) into
+  `([open <Feature>](/path))`; labels from `PRODUCT_MAP.feature`, else humanised last segment
+  ("Import data"). Skips existing markdown links, fenced + inline code, `/api`, `//host`, and any
+  bracket that is not a bare path (money/allergen text cannot match). Wired in
+  `AnswerMarkdown.tsx` before `stabiliseStreamingMarkdown`; the `a` renderer now navigates in place
+  for `isAppPath` hrefs (allowlisted) and keeps new-tab/noopener for everything else.
+- Chosen over "strip when a Do it action already links there": the blocks arrive separately from the
+  prose and matching their prompts to paths is guesswork; a link is useful either way.
+- Proof: SSR render — `<a href="/pos/products" class="ax-applink">open Products</a>` etc.; external
+  link still `target=_blank`; "$12.50 (/wk)" untouched.
+- Mutation: helper short-circuited → 2 red; wiring removed from AnswerMarkdown → 1 red.
+- Not done: links are plain `<a>` (full navigation), not next/link.
