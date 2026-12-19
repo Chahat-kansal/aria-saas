@@ -133,7 +133,7 @@ const deps: Deps = {
     // (strategies/main.ts); a refused answer never reaches the healer.
     let mainText: string | null = null
     if (!council) {
-      const g = guardMainAnswer({ text: t.raw, question: t.question, grounding: fixtureGrounding, shown: { data: t.shownData ?? [] }, upcoming: t.upcoming ?? [] })
+      const g = guardMainAnswer({ text: t.raw, question: t.question, grounding: fixtureGrounding, shown: { prose: [t.question], data: t.shownData ?? [] }, upcoming: t.upcoming ?? [] })
       if (g.refused) {
         const vr = g.verification
         return { text: g.text, verdict: 'applied: ' + g.refused + (vr.ran ? ' — ' + (vr.note ?? '').slice(0, 100) : '') }
@@ -186,8 +186,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 29
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 34
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

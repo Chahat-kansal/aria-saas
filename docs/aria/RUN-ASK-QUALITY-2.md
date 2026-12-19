@@ -2,8 +2,8 @@
 
 ## SUMMARY — read this first
 
-**Eval `npm run eval:ask`: 15/21 → 29/29** (8 new tasks, all from live failures or their controls; floor 29).
-7 phases, 7 commits, 0 parked, branch `ask-quality-2`, **not pushed** (coordinator merges + builds).
+**Eval `npm run eval:ask`: 15/21 → 34/34** (13 new tasks, all from live failures or their controls; floor 34).
+8 phases, 8 commits, 0 parked, branch `ask-quality-2`, **not pushed** (coordinator merges + builds).
 
 | phase | what | sha |
 |---|---|---|
@@ -14,13 +14,13 @@
 | P4 | no "focus on confirmed numbers above" when there are none — says what can't be verified + what to ask | 94c4a67 |
 | P5 | "Ask again" supersedes on every lane (20 saves); file-producing turns no longer stored twice | 3a9644a |
 | P6 | price changes / rosters can't execute on "yes" or Approve — saved as a plan (server-enforced); cancel scoped | bfc48f0 |
+| P8 | P1 no longer refuses good answers: computed figures (sums, ×, % change, shares, averages) count as grounded; "how many vegan muffins did I sell" is answered, safety questions still refused | (P8 commit) |
 
 **Three things to know**
-1. **The main lane now refuses rather than guesses.** A figure that appears nowhere the model was shown
-   (its context, history, tool results) replaces the WHOLE answer with the verifier's refusal — including
-   figures the model computed itself ("up 12%"). And the allergen rule fires on the question, whose regex
-   includes *vegan / vegetarian / halal / lactose*, so "how many vegan muffins did I sell?" now gets the
-   allergen refusal on the main lane. Both are the locked rules as written; narrowing them is your call.
+1. **The main lane refuses only what it truly can't stand behind.** A figure that appears nowhere the model
+   was shown AND cannot be computed from those figures replaces the answer with the verifier's refusal.
+   Computed figures (up 10.5%, 200 × $5) ship (P8). Allergen refusals fire on safety questions only;
+   sales/stock questions with a dietary word are answered, and unsure phrasings are still refused.
 2. **New owner-facing wording** (you asked for it; read it once): the P4 "nothing verified" reply, the P7
    setup-step reply ("Here's where to do that: [Add your products](/pos/products) — …"), the P6
    "saved as a plan — not executed" message. Everything else reuses existing copy.
@@ -278,3 +278,39 @@ writers: 4, all now business-scoped.
 execute a reviewed plan; changing that is authorisation design → founder). The "yes" turn is stored as
 "Save plan" (save-plan's existing user text). Not exercised through the UI.
 **Cost** — none. **Gates** — tsc 0 · vitest 3323 green · eslint 0 · canon rail pass · eval 29/29.
+
+---
+
+## PHASE 8 (added by the coordinator before merge) — P1 must not make Aria refuse good answers
+
+**(a) Derived figures are grounded.** Preflight search for an existing derived-number matcher:
+response-validator (Check 5/6), ground-guard, validate-summary, manager/review, aria/verifier,
+compute/provenance — **none exists**; every one matches anchors one-to-one. So the first one is written
+once, in the canonical verifier (`verifier.ts` → `isDerivedFigure`), beside `matchesAnyAnchor`:
+- two operands: a+b, |a−b|, a×b, a÷b, (a+b)/2; all operands: sum, mean; for a % figure: (a−b)/b×100
+  (either sign) and a/b×100 (share);
+- tolerance = half a unit of the last stated digit, or 0.05% of the value, whichever is larger (the
+  figure must round TO the derivation);
+- × and ÷ ignore operands below 2 (identity laundering); operands capped at 60.
+`GroundTruth.derivationOperands` (optional, additive) switches it on. Only `guardMainAnswer` passes it,
+so the spine's recorded verdict is unchanged. Operands are the anchor set, every tool-result number and
+the owner's own numbers. The context prose is deliberately excluded: its dates, ids and list sizes would
+make almost any figure derivable.
+**(b) Allergen precision.** New `isDietarySafetyQuestion()` replaces the bare `ALLERGEN_RE` test in RULE 5:
+- a SAFETY shape refuses, whatever else is asked: safe, contains, allergy, coeliac, ingredients,
+  "can someone eat", "is X gluten-free/vegan?", "which … vegan", suitable for;
+- otherwise a DATA shape is answered: how many, sold, sales, stock, on hand, units, best-selling, report;
+- neither refuses (safety first).
+This applies on every surface that uses the verifier. The KNOWN-GAP test (a bare "any nuts…" is not
+caught) is unchanged and still green; widening it remains a founder decision.
+**Eval** +5 main tasks: `derived-pct-ships`, `derived-multiply-ships`, `vegan-sales-count-ships`,
+`nut-allergy-still-refuses`, `invented-pct-still-refuses`. The existing `invented-revenue` still refuses.
+The harness passes the question as prose, as main.ts does. Floor 29 → **34** (34/34).
+**Mutation checks** —
+- derivation off → eval 32/34 (both derived tasks red), verifier.test 1 red;
+- RULE 5 back to the bare word → eval 33/34 (vegan task red), verifier.test 1 red;
+- the safety shape ignored → eval 33/34 (nut-allergy control red), verifier.test 1 red;
+- `isDerivedFigure` always true → eval 32/34 (invented-revenue + invented-pct red), verifier.test 3 red.
+**Tests** — verifier.test +17 cases (7 derived, 3 not-derived, operands-only switch, 7 refuse, 4 answer,
+verifyResponse both ways, no-dietary-word). Existing RULE 5 cases ("which items are vegan", etc.) still refuse.
+**Cost** — none. **Gates** — tsc 0 · vitest 3347 green · eslint 0 · canon rail pass · eval 34/34.

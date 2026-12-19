@@ -77,6 +77,8 @@ function judge(
   grounding: TurnGrounding,
   question: string,
   extraAnchors: readonly number[],
+  /** ASK-QUALITY-2 P8 — operands a stated figure may be derived from. Absent for `verifyAnswer()`. */
+  derivationOperands?: readonly number[],
 ): { verification: Verification; safeResponse: string | null } {
   const anchorSet = grounding.anchorSet
   const anchors = [...anchorSet.figures.map(f => f.value), ...extraAnchors]
@@ -88,7 +90,7 @@ function judge(
   const verdictOf = verifyResponse({
     response: text,
     question,
-    ground: { anchors, entities: {} },
+    ground: { anchors, entities: {}, ...(derivationOperands ? { derivationOperands: [...derivationOperands] } : {}) },
   })
 
   const figures = verdictOf.findings.filter(f => f.code === 'unverified_number')
@@ -234,8 +236,15 @@ export function guardMainAnswer(input: MainGuardInput): MainGuardOutcome {
   // A tool result's cents column is the same figure the model states in dollars.
   const withCents = extra.concat(extra.filter(n => Number.isInteger(n) && Math.abs(n) >= 100).map(n => n / 100))
 
+  // ASK-QUALITY-2 P8 — a figure DERIVED from the turn's real numbers (sum, difference, product,
+  // quotient, % change, share, average — verifier.ts `isDerivedFigure`) is grounded. Operands are the
+  // spine's anchors, every tool-result number and the owner's own numbers ("200 coffees at $5") — NOT
+  // the context prose, whose dates, ids and list sizes would make almost any figure derivable.
+  const operands: number[] = [...input.grounding.anchorSet.figures.map(f => f.value)]
+  for (const d of input.shown?.data ?? []) numbersInData(d, operands)
+  operands.push(...extractNumbers(input.question ?? ''))
   const text = input.text ?? ''
-  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, withCents)
+  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, withCents, operands)
   if (!verification.ran || verification.verdict !== 'refused' || !safeResponse) {
     // P2 — day counts are corrected on text that SHIPS; a refused text has none left to correct.
     const dc = reconcileDayCounts(text, [...(input.upcoming ?? [])])
