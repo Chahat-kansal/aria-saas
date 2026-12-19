@@ -110,3 +110,23 @@ Pages touched: `/profile`, `/profile/devices` (+ `PasskeyPanel`, `MfaPanel` — 
   does nothing. That is a "looks correct, does nothing" on a deletion path; wiring account deletion is a deletion/
   authorisation decision, not a sweep fix. Not touched.
 - **Gates:** scoped tsc 0 · vitest 440 / 3,687 green · eslint 0 · canon rail pass.
+
+## P4 — per-page browser tab titles via Next metadata
+
+- Root layout already had `title.template: '%s | Aria POS — AI for Australian Retail'`, but no owner page set a title
+  (they are all `'use client'`, which cannot export `metadata`), so every tab read "Aria POS — AI for Australian Retail".
+- **One map:** `src/lib/ui/page-titles.ts` — 102 routes → titles (from the sidebar labels, page `<h1>`s where the nav label
+  was odd, e.g. "Set your trading hours" → "Settings", "Invite a staff member" → "Staff"). **101 new pass-through
+  `layout.tsx` files** (one per page directory: `export const metadata = { title: PAGE_TITLES[route] }`, returns children)
+  + `metadata` added to the existing `dashboard/layout.tsx` for the home page. Result e.g. "Cash flow | Aria POS — AI for
+  Australian Retail". Covers `/profile` ("Account") and `/profile/devices`.
+- **Exempt, named in the map's header and the test:** `/dashboard/ask-aria/*` + `/dashboard/aria/*` (Ask/brain agent's
+  files — a layout there could collide with theirs), `staff/payroll*` + `staff/timesheets` (payroll agent), warehouse
+  (parked), `/dashboard/debug`; dynamic `[id]` pages inherit their parent's title. **Not done:** `/pos/*` (its layout sets a
+  fixed "AriaPOS — Point of Sale"; per-page POS titles are a separate small pass), `/businesses`.
+- **Test:** `src/lib/ui/page-titles.test.ts` — walks every page dir under dashboard + profile, asserts each non-exempt route has
+  a title and a layout exporting it; titles distinct; template intact. 105 tests. **Mutation:** removed
+  `dashboard/xero/layout.tsx` → **1 red**.
+- **Honest limit:** not checked in a running build (build skipped on instruction) — Next's own layout type check runs only in
+  `next build`. The layouts are the standard shape.
+- **Gates:** scoped tsc 0 (all 101 layouts are roots) · vitest 441 / 3,792 green · eslint 0 · canon rail pass.
