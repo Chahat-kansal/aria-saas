@@ -42,6 +42,7 @@ import { SETUP_OVERVIEW_RE } from '@/lib/aria/ask/strategies/answer-council'
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import type { NoticeRef } from '@/lib/aria/notice-context'
+import type { TalkStyle } from '@/lib/aria/talk-style'
 import { extractFeatures, firedFeatures, STRATEGIC_QUESTION_RE, MULTI_DOMAIN_TRIGGERS } from './features'
 import { render } from './render'
 import { ANCHOR_PLAN, emptyAnchorSet, loadAnchorSet } from './anchors'
@@ -77,6 +78,8 @@ export interface TurnInput {
   readonly clientMessages: Array<{ role: 'user' | 'assistant'; content: string }>
   readonly noticeRef: NoticeRef | null
   readonly branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number }
+  /** PARITY-2A P4 — the owner's chosen answer length. Absent/'normal' changes nothing. */
+  readonly talkStyle?: TalkStyle
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -459,6 +462,7 @@ export interface ParsedTurn {
   readonly clientMessages: Array<{ role: 'user' | 'assistant'; content: string }>
   readonly noticeRef: NoticeRef | null
   readonly branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number }
+  readonly talkStyle?: TalkStyle
 }
 
 /** What the route knows before it has read the body. */

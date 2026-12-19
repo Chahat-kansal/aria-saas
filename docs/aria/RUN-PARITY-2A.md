@@ -172,3 +172,46 @@ only) · vitest 386 / 3185 green · eslint 0 · canon rail pass · build not run
 - Choosing an older version does not make it the live branch (Claude does this); the note says new
   questions continue from the latest. Making a branch live needs a new server branch op — scoped out.
 - No browser render (no session).
+
+---
+
+## PHASE 4 — talk style: Short / Normal / Detailed, per user per device (brief P3)
+
+**Changes.**
+- `src/lib/aria/talk-style.ts` (new): `parseTalkStyle` (unknown/absent → `normal`), `talkStyleFact`
+  (ONE fact line, RULE 19 — states what the owner chose and why; says the grounding/safety rules
+  above still apply; **Normal returns `''`, so the prompt is byte-identical to before**),
+  `readTalkStyle` / `writeTalkStyle` (localStorage `aria.talkStyle.v1`, try/catch both ways).
+- Route: `talk_style` accepted on JSON and multipart, normalised by `parseTalkStyle` (an odd value is
+  Normal, never a refused turn) → `ParsedTurn.talkStyle` / `TurnInput.talkStyle` (optional).
+- `attach-accept.ts buildAskRequest`: a file turn carries `talk_style` too.
+- Lanes: `main.ts` (appended after every grounding block and the data-lookup brevity override, so it
+  shapes length and never outranks a rule), `general.ts` (system prompt), `answer-council.ts`
+  (council context).
+- `AskAriaTransition.tsx`: a three-way "How Aria talks to you" segmented control in the composer row
+  (`aria-pressed`), restored after mount; sent on every question. CSS: `.ax-seg` (4 rules).
+
+**Cost (RULE 11).** No new call, no model change. `npx tsx scripts/ai-cost-model.ts` baseline:
+**AI $1.0557/biz/day as-is**. Delta: ≤ ~100 input tokens per answered turn when Short/Detailed is
+on — ≈ 5.47 Sonnet calls × 100 × $3/MTok + 4.73 Haiku × 100 × $1/MTok ≈ **+$0.002/biz/day** at most;
+Normal = +$0. Output tokens under Detailed may rise — **unknown**, bounded by each call's existing
+`maxTokens` (not raised). No `ai-cost-model.json` entry changed: no new job.
+
+**Sibling sweep.** Answer-writing lanes that call a model: 4 (`main`, `general`, `answer-council`,
+`pending-action` post-execution council). 3 carry the fact; **`pending-action`'s post-action summary
+does not** (a confirmation receipt, not an answer to a question). `multi-domain` and `deliverable`
+call models through their own libraries — not carried; listed.
+
+**Test rewritten.** `ask/routing.test.ts` — the `model: 'haiku', systemPrompt: generalSystemPrompt`
+regex now allows a comment line between (the assertion — haiku hardcoded — is unchanged).
+
+**Mutation check.** Removed `+ talkStyleFact(input.talkStyle)` from `general.ts` →
+`talk-style.test.ts` **1 red** (the lane is RUN against a mocked gateway; the test reads the
+`systemPrompt` actually sent).
+
+**Gates.** tsc 0 · vitest 387 files green · eslint 0 errors · canon rail pass · build not run ·
+hook not run.
+
+**NOT done.** Classic does not send `talk_style` (default surface only); POS Ask neither. Not
+measured against real answers — whether Short/Detailed produce visibly different lengths needs
+`npm run check:live` or a human with a session.

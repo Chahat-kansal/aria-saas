@@ -38,6 +38,7 @@
 const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'send_sms_now'])
 
 import { makeTurnResult } from '../pipeline/types'
+import { talkStyleFact } from '@/lib/aria/talk-style'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -736,6 +737,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   if (features.isDataLookup) {
     systemPrompt += `\n\n### BREVITY OVERRIDE IS ACTIVE FOR THIS RESPONSE — this message is a direct DATA LOOKUP.\nTreat this EXACTLY as a BREVITY INTENT response (see the BREVITY INTENT block): output the requested name/figure plus AT MOST one short sentence of context, then STOP. The "2 paragraphs of narrative" rule and the "advisory mode is the default" rule are SUSPENDED for this response. ABSOLUTELY DO NOT add recommendations, "what this means", "next move", multi-step plans, or any re-engagement / outreach / campaign / loyalty / bundle / discount / "prime candidate" suggestions — the owner asked a factual question, NOT for advice. If they want advice they will ask. Lead with the answer and stop.`
   }
+
+  // PARITY-2A P4 — the owner's chosen answer length, AFTER every grounding/safety block and the
+  // lookup brevity override above, so it shapes length and never outranks a rule. '' when Normal.
+  systemPrompt += talkStyleFact(input.talkStyle)
 
   // 4. Add troubleshoot addendum if needed
   if (intent.type === 'troubleshoot' || intent.type === 'escalate') {

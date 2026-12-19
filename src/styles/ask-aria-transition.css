@@ -572,3 +572,9 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-versions .gh{padding:3px 9px}
 .ax-versions .gh:disabled{opacity:.35;cursor:default}
 .ax-older{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* PARITY-2A P4/P5 — compact segmented controls in the composer row (talk style; quick/think). */
+.ax-seg{display:inline-flex;align-items:center;border:1px solid rgba(16,24,40,.1);border-radius:999px;padding:2px;gap:2px}
+.ax-seg button{border:0;background:transparent;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--ink2);cursor:pointer}
+.ax-seg button.on{background:var(--blue-l);color:var(--blue-d);font-weight:600}
+.ax-seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}

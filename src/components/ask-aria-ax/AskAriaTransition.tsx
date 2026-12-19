@@ -35,6 +35,7 @@ import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachment
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
+import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
@@ -217,6 +218,10 @@ export default function AskAriaTransition() {
   const { send, cancel, retry, text, stage, error, isBusy, stageLabel } = useAriaStream()
   // PARITY-2A P3 — the earlier answers a regenerate hands to the answer that replaces them.
   const pendingAltsRef = useRef<Array<{ answer: Turn; tail: Turn[] }> | null>(null)
+  // PARITY-2A P4 — how Aria talks to this owner on THIS device. Read after mount (localStorage).
+  const [talkStyle, setTalkStyle] = useState<TalkStyle>('normal')
+  useEffect(() => { setTalkStyle(readTalkStyle()) }, [])
+  const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
@@ -340,6 +345,8 @@ export default function AskAriaTransition() {
     const result = await send({
       message: msg,
       conversation_id: conversationId,
+      // PARITY-2A P4 — additive; an older server ignores it and answers as Normal.
+      talk_style: talkStyle,
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       ...(branch && 'regenerate' in branch ? { regenerate: true } : {}),
       ...(branch && 'editLiveIndex' in branch ? { edit_live_index: branch.editLiveIndex } : {}),
@@ -408,7 +415,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -1546,6 +1553,19 @@ export default function AskAriaTransition() {
                 {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
                     picker — the real one from the old surface, backed by /api/aria/skills. */}
                 <button className="mode" onClick={() => setSkillsOpen(v => !v)}>💬 Skills ⌄</button>
+
+                {/* PARITY-2A P4 — "How Aria talks to me". Saved on this device; Normal changes nothing. */}
+                <span className="ax-seg" role="group" aria-label="How Aria talks to you">
+                  {TALK_STYLES.map(s => (
+                    <button
+                      key={s.id}
+                      className={talkStyle === s.id ? 'on' : ''}
+                      aria-pressed={talkStyle === s.id}
+                      title={s.id === 'short' ? 'Short answers — the headline and the one number' : s.id === 'detailed' ? 'Detailed answers — the working and the figures behind it' : 'Aria’s usual length'}
+                      onClick={() => chooseTalkStyle(s.id)}
+                    >{s.label}</button>
+                  ))}
+                </span>
 
                 {/* M11B PHASE 1 — DELEGATE. An explicit gesture: this is how the owner says "do
                     this" rather than "tell me about this". Nothing is inferred from the wording of
