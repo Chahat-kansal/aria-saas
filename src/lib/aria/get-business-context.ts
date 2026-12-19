@@ -164,7 +164,13 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       let labourCents = 0
       for (const t of ts) labourCents += Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0)))
       const labourDollars = Math.round(labourCents) / 100
-      const revenue = (salesRes.data ?? []).reduce((s, x) => s + Number((x as { total_amount?: number }).total_amount ?? 0), 0)
+      // Rolling-7-day completed takings for the labour % (pre-existing semantics, moved by
+      // ASK-LATENCY-1). TODO: move onto getRevenueForRange — it uses AEST calendar days, which would
+      // change this ratio, so that switch is its own decision, not a side effect of a latency sprint.
+      if (salesRes.error) throw salesRes.error
+      if (tsRes.error) throw tsRes.error
+      let revenue = 0
+      for (const x of (salesRes.data ?? []) as Array<{ total_amount?: number }>) revenue += Number(x.total_amount ?? 0)
       if (labourDollars <= 0 && revenue <= 0) return null
       const pct = revenue > 0 ? Math.round((labourDollars / revenue) * 1000) / 10 : null
       return {
