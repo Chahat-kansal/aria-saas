@@ -561,3 +561,8 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-export-note{display:flex;align-items:center;gap:10px;margin:6px 16px 0;padding:8px 12px;border-radius:10px;
   background:rgba(45,82,64,.06);color:var(--ink);font-size:12.5px}
 .ax-export-note button{margin-left:auto;border:0;background:transparent;color:var(--ink2);cursor:pointer}
+
+/* PARITY-2A P2 — the approve / edit / reject card reuses the contract's .prop family; only the
+   per-card footnote is new. */
+.ax-approval .ax-approval-note{font-size:12px;color:var(--ink3)}
+.ax-approval .li span:first-child{padding-right:12px}

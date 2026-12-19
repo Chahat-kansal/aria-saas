@@ -34,6 +34,8 @@ import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
+import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
+import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
  * ASK ARIA — ONE SCREEN, TWO STATES, AND NOW THE ROOMS.
@@ -103,6 +105,14 @@ interface Turn {
     /** M11B phase 4 — the report, generated from the step rows. */
     report?: string | null
   }
+  /**
+   * PARITY-2A P2 — an action Aria has STAGED and not run (`result.action` fork/preview). Live turns
+   * only: a reopened thread does not re-offer it, because the server-side pending action may have
+   * expired or been replaced, and a button for a thing that is gone is a fake control.
+   */
+  proposal?: ActionProposal
+  proposalState?: ApprovalState
+  proposalNote?: string | null
 }
 
 /** The rooms that survived phase 3. "Routines" is absent — see RUN-MS17.md. */
@@ -268,6 +278,11 @@ export default function AskAriaTransition() {
      * scoped to the business, so nothing sent from here has to be trusted.
      */
     noticeRef?: { id: string; source: 'aria_action' | 'deliverable' },
+    /**
+     * PARITY-2A P2 — what the owner's bubble says when it differs from what is sent. Approve sends
+     * the pending-action lane's `confirm`; the owner reads "Yes, go ahead." — classic's wording.
+     */
+    shownAs?: string,
   ) => {
     const msg = prompt.trim()
     // ASK-PARITY-1 P3 — a new question carries whatever is attached; a regenerate or an edit
@@ -281,7 +296,7 @@ export default function AskAriaTransition() {
     // S2 phase 5 — the thought has been sent, so it is no longer a draft.
     clearDraft(conversationId)
     if (files.length > 0) { setAttachedFiles([]); setAttachNote(null) }
-    setTurns(prev => [...prev, { role: 'user', text: userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
+    setTurns(prev => [...prev, { role: 'user', text: shownAs ?? userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
 
     const result = await send({
       message: msg,
@@ -291,11 +306,16 @@ export default function AskAriaTransition() {
       ...(branch && 'editLiveIndex' in branch ? { edit_live_index: branch.editLiveIndex } : {}),
     }, undefined, files)
 
+    // PARITY-2A P2 — a staged action, if this answer carries one. Only the newest card keeps its buttons.
+    const proposal = proposalFrom(result?.action)
     setTurns(prev => {
-      const updated = [...prev]
+      const updated = proposal
+        ? prev.map(t => (t.proposal && t.proposalState === 'pending' ? { ...t, proposalState: 'replaced' as const } : t))
+        : [...prev]
       const last = updated[updated.length - 1]
       if (last?.role === 'aria') {
         updated[updated.length - 1] = {
+          ...(proposal ? { proposal, proposalState: 'pending' as const, proposalNote: null } : {}),
           role: 'aria',
           text: stripDeliverableSentinels(String(result?.response ?? '')),
           streaming: false,
@@ -349,6 +369,49 @@ export default function AskAriaTransition() {
       setDegraded(null)
     }
   }, [attachedFiles, conversationId, isBusy, send])
+
+  /**
+   * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
+   * (lib/aria/action-approval.ts); the server keeps every gate. Approve is an ordinary turn through
+   * the same stream, so its result — done, refused, expired — arrives as Aria's own next answer.
+   */
+  const setProposal = useCallback((i: number, state: ApprovalState, note: string | null = null) => {
+    setTurns(prev => prev.map((t, k) => (k === i && t.proposal ? { ...t, proposalState: state, proposalNote: note } : t)))
+  }, [])
+  const approveProposal = useCallback((i: number) => {
+    if (isBusy) return
+    if (!conversationId) {
+      setProposal(i, 'error', 'This is not attached to a conversation yet, so it cannot be approved. Nothing has run.')
+      return
+    }
+    setProposal(i, 'approved')
+    const req = actionDecisionRequest('approve', conversationId)
+    void ask(String(req.body.message), undefined, undefined, 'Yes, go ahead.')
+  }, [ask, conversationId, isBusy, setProposal])
+  const rejectProposal = useCallback(async (i: number) => {
+    if (!conversationId) { setProposal(i, 'rejected'); return }
+    setProposal(i, 'working')
+    const req = actionDecisionRequest('reject', conversationId)
+    try {
+      const res = await fetch(req.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req.body) })
+      const j = await res.json().catch(() => ({})) as { status?: string; error?: string }
+      if (!res.ok || j.status !== 'cancelled') throw new Error(j.error ?? String(res.status))
+      setProposal(i, 'rejected')
+    } catch {
+      // Not cleared server-side, so it is still staged: say so, and keep the buttons.
+      setProposal(i, 'error', 'Could not cancel just now. It has NOT run — tap Reject again, or it expires on its own in 30 minutes.')
+    }
+  }, [conversationId, setProposal])
+  const editProposal = useCallback((i: number) => {
+    const t = turns[i]
+    if (!t?.proposal) return
+    setInput('Change it: ')
+    setProposal(i, 'pending', 'Say what to change — Aria will draft a new version for you to approve.')
+  }, [setProposal, turns])
+  const saveProposalAsPlan = useCallback((i: number) => {
+    setProposal(i, 'approved')
+    void ask('[ARIA_SAVE_PLAN]', undefined, undefined, 'Save it as a plan.')
+  }, [ask, setProposal])
 
   /**
    * ASK-PARITY-1 P3 — ATTACH, PASTE, DROP. All three go through one function, so the type check, the
@@ -1302,6 +1365,17 @@ export default function AskAriaTransition() {
                               <button key={f} className="ax-followup" onClick={() => void ask(f)}>{f}</button>
                             ))}
                           </div>
+                        )}
+                        {!t.streaming && t.proposal && (
+                          <ActionApprovalCard
+                            proposal={t.proposal}
+                            state={t.proposalState ?? 'pending'}
+                            note={t.proposalNote}
+                            onApprove={() => approveProposal(i)}
+                            onReject={() => void rejectProposal(i)}
+                            onEdit={() => editProposal(i)}
+                            onSavePlan={() => saveProposalAsPlan(i)}
+                          />
                         )}
                         {t.incomplete && (
                           <div className="ax-incomplete">

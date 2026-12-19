@@ -60,3 +60,60 @@ Not verified in a browser — no session here; the round trip is proven against 
 - Only `main.ts` passes `branchIntent` to `upsertConversation`. Every other lane ignores
   `regenerate`/`edit_live_index` and APPENDS — so "Ask again" on a council/general/inventory answer
   leaves the old answer live in the stored thread. Relevant to Phase 2.
+
+---
+
+## PHASE 2 — approve / edit / reject cards on the default surface (decision #12, added mid-run)
+
+Added by the coordinator after the founder approved decision #12. Phase numbering after this:
+brief P2 (regenerate + switcher) → **Phase 3**, brief P3 (talk style) → **Phase 4**, brief P4
+(Quick / Think) → **Phase 5**.
+
+**Premise checked.** The default surface DROPPED `result.action` entirely: `ask()` never read it,
+so a staged action (planner lane, `action: { action: 'fork', planned, propose_only }`) reached the
+owner as "Choose how to proceed:" with nothing to choose. `ProposalCard.tsx` exists in the folder
+but is rendered nowhere (0 importers) and posts to `/api/aria/ask/action intent=confirm` — NOT the
+path classic uses — and its Edit/Not-now only dismiss locally. It was not reused; left untouched.
+
+**The path classic uses, and therefore this phase uses** (the coordinator's instruction):
+approve → `POST /api/aria/ask {message:'confirm'}` (pending-action lane → executeAction →
+settleConfirmedAction, all server gates unchanged); reject → `POST /api/aria/ask/action
+{intent:'cancel'}` (clears `pending_action`). NB: this in-chat flow stages on
+`aria_conversations.pending_action`, not `aria_autopilot_actions` — no status is written by the
+client, so the CHECK on `aria_autopilot_actions.status` is not reachable from this phase.
+
+**Changes.**
+- `src/lib/aria/action-approval.ts` (new, pure): `proposalFrom`, `actionDecisionRequest`,
+  `actionMoneyLines` (dollar figures ONLY from the payload; % stays %; an unpriced invoice line makes
+  the total "Not known", never smaller; no figure → no line, never $0.00).
+- `src/components/ask-aria-ax/ActionApprovalCard.tsx` (new): contract `.prop` classes; Approve /
+  Edit / Reject; propose-only (price, roster) shows **Save as plan** and no Approve — classic's rule.
+- `AskAriaTransition.tsx`: reads `result.action`; only the newest card keeps buttons (older →
+  "Replaced"); `ask()` gains optional `shownAs` so Approve's bubble reads "Yes, go ahead." while the
+  lane receives `confirm`; a failed cancel keeps the buttons and says it has NOT run.
+- `ask-aria-transition.css`: 2 appended rules.
+
+**Sibling sweep.** Clients of `/api/aria/ask`: 4 (default, classic, `AriaFloatingPanel`,
+`pos/ask/page.tsx`). Classic handles actions (8 refs); **AriaFloatingPanel: 0, POS Ask: 0** — both
+still drop staged actions. Out of the declared surface; listed, not taken.
+
+**Mutation check.** Mapped `reject` to the approve request → `action-approval.test.ts` **1 red**
+("A REJECT NEVER EXECUTES"). Restored; green.
+
+**Gates.** tsc 0 · vitest 384 files / 3174 green · eslint 0 on changed files · canon rail pass ·
+build not run · hook not run.
+
+**NOT done.** No browser render (no session). Card is not re-offered on a reopened thread (the
+server pending action may be gone — a button for it would be a fake control). No component test
+(repo has no React testing library; vitest is `node`, `*.test.ts` only).
+
+**Discovered — security, needs a human (authorisation → PARK).**
+- `src/app/api/aria/ask/action/route.ts` `intent === 'cancel'`: `.update({pending_action:null…})
+  .eq('id', conversationId)` has **no `.eq('business_id', bid)`** and does not check the error.
+  It runs on the caller's RLS client (`supabase`, not admin), so RLS should contain it — but RULE 7
+  wants the scope in the query. Not changed (authorisation).
+- `propose_only` is checked **only in the client**: the pending-action lane hands a staged
+  `bulk_price_update` / `create_roster` to `executeAction` on any confirmation word, with no
+  propose-only test. The executor has its own gates (`DESTRUCTIVE_ACTION_TYPES`, the mass-confirm
+  re-stage) — whether they stop a typed "yes" on a small price change was **not traced** here.
+  Needs a look; not changed (money + authorisation).

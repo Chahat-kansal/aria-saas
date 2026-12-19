@@ -1,0 +1,79 @@
+'use client'
+import { actionMoneyLines, type ActionProposal } from '@/lib/aria/action-approval'
+
+/**
+ * PARITY-2A PHASE 2 — APPROVE / EDIT / REJECT, IN THE CONVERSATION (decision #12).
+ *
+ * The default surface previously DROPPED `result.action`: the planner staged an action server-side
+ * and the owner saw only "Choose how to proceed:" with nothing to choose. This card is the classic
+ * page's ActionPreviewCard + fork card, on this surface's own contract classes (.prop .ph .pb .ord
+ * .li .tt .pf .go .gh .done), with NO new approval path — see lib/aria/action-approval.ts.
+ *
+ * It decides nothing. The surface owns the requests; the server owns every gate. Nothing runs
+ * without the Approve tap, and a price or roster change (propose-only) has no Approve at all — the
+ * same rule classic applies.
+ */
+
+export type ApprovalState = 'pending' | 'working' | 'approved' | 'rejected' | 'replaced' | 'error'
+
+export interface ActionApprovalCardProps {
+  proposal: ActionProposal
+  state: ApprovalState
+  note?: string | null
+  onApprove: () => void
+  onReject: () => void
+  onEdit: () => void
+  onSavePlan: () => void
+}
+
+export default function ActionApprovalCard({ proposal, state, note, onApprove, onReject, onEdit, onSavePlan }: ActionApprovalCardProps) {
+  const { planned, proposeOnly } = proposal
+  const money = actionMoneyLines(planned)
+  const open = state === 'pending' || state === 'error'
+  const busy = state === 'working'
+  const head = state === 'approved' ? 'You approved this'
+    : state === 'rejected' ? 'Not done — you said no'
+    : state === 'replaced' ? 'Replaced by a newer proposal'
+    : planned.title
+
+  return (
+    <div className="prop ax-approval" role="group" aria-label={'Proposed action: ' + planned.title}>
+      <div className="ph">
+        <span className="d">✦</span>
+        <b>{head}</b>
+        {planned.risk && open && <em>{planned.risk} risk</em>}
+      </div>
+      {planned.description && <div className="pb">{planned.description}</div>}
+
+      <div className="ord">
+        <div className="oh">{open || busy ? '⚑ Nothing has run — waiting for you' : state === 'approved' ? '✓ Sent to Aria to carry out' : '✕ Nothing was changed'}</div>
+        {planned.preview.map((line, i) => (
+          <div className="li" key={'p' + i}><span>{line}</span><span /></div>
+        ))}
+        {money.map((m, i) => (
+          <div className="li" key={'m' + i}><span>{m.label}</span><span><b>{m.value}</b></span></div>
+        ))}
+        <div className="li">
+          <span>{planned.affected_count} item{planned.affected_count === 1 ? '' : 's'} affected</span>
+          <span>{planned.reversible ? 'Can be undone within 1 hour' : (planned.estimated_impact ?? '')}</span>
+        </div>
+      </div>
+
+      {(open || busy) && (
+        <div className="pf">
+          {proposeOnly ? (
+            <button className="go" onClick={onSavePlan} disabled={busy}>Save as plan</button>
+          ) : (
+            <button className="go" onClick={onApprove} disabled={busy}>{busy ? 'Working…' : 'Approve'}</button>
+          )}
+          <button className="gh" onClick={onEdit} disabled={busy}>Edit</button>
+          <button className="gh" onClick={onReject} disabled={busy}>Reject</button>
+        </div>
+      )}
+      {proposeOnly && (open || busy) && (
+        <div className="pb ax-approval-note">Price and roster changes are saved for review — they are never run from chat.</div>
+      )}
+      {note && <div className="pb errline" role="status">{note}</div>}
+    </div>
+  )
+}
