@@ -6,7 +6,28 @@ No DDL, no row/blob deletion. Supabase project `nxfzippunqvqsvkmwtjv` read with 
 
 ## SUMMARY (written last — see bottom of each phase for detail)
 
-_(filled in at the end of the run)_
+**6 phases, 6 commits, 0 parked phases, 0 pushes** (branch `fix-safety-1`; merge is the coordinator's).
+Gates on the final tree: tsc 0 · eslint (changed files) 0 · vitest 411 files / 3,407 tests · canon rail pass
+each commit. `npm run build` and the smoke suite were **not** run (build skipped by instruction; smoke needs a build).
+
+| phase | what | commit |
+|---|---|---|
+| 1 | Public website chat (both routes): prices/stock only from structured fields, rendered by code; allergen questions never reach the model | `9ae687e` |
+| 2 | `/api/pos/park` premise **false** (no AI there). Real one: `cart-line-actions` awaited a model mid-sale → `waitUntil` | `94525c4` |
+| 4 | Five `pos_audit_log` writers → canonical admin `writeAuditLog` (old inserts proven 42501-rejected) | `1ebbce7` |
+| 5 | AI-usage page: US$ not "A$", unknown/sub-cent calls shown; `/api/aria/usage` no ×1.55, no NULL-as-0 | `ad4c0df` |
+| 6 | Memory writer: non-existent `source` column (42703) + CHECK-rejected kinds (23514) → fixed, awaited, checked | `e8fe4cb` |
+| 3 | Owner documents (compliance, visa, weekly reports) → private bucket + owner-checked link; 21 other public uploads classified | last commit on `fix-safety-1` (P3) |
+
+**The three things to know**
+1. **URGENT — the in-store QR chat (`/api/public/instore/chat`) has the same price/stock defect as the website
+   chat and was not fixed here** (different domain; it streams, so it needs buffer-then-guard). The guard
+   module is ready to reuse. Also URGENT: `audit-checks/photo` has **no business-ownership check** on `audit_id`.
+2. **`pos_audit_log` has held 0 rows ever** and regex memories were never saved — both are fixed forward
+   only; nothing before today can be recovered.
+3. **Needs your yes:** invoice PDFs stay public (customers open them signed-out — needs an access-model
+   decision); 7 existing DB rows still point at public blobs (2 invoices, 5 deliverables) — not moved or
+   deleted; the private bucket must allow Word/HEIC before those compliance/visa uploads can be private.
 
 ---
 
@@ -204,3 +225,75 @@ other worktree/branch has changes to this file (`git diff main...<branch>` acros
 
 **NOTE** — every regex-triggered memory since this writer existed was lost (no backfill — forward only).
 The LLM extractor (`memory/extract.ts`) was unaffected, which is why the table still has 421 rows.
+
+**COMMIT** `e8fe4cb` — canon rail: pass.
+
+---
+
+## PHASE 3 — public Vercel Blob uploads → private storage (owner documents)
+
+**THE 25 SITES, CLASSIFIED BY WHO MUST BE ABLE TO OPEN THE FILE** (the deciding fact — an owner-only
+route would break any file a customer or a third-party service has to fetch, which RULE 0 forbids):
+
+| class | sites | decision |
+|---|---|---|
+| **Owner-only documents** | `compliance/upload`, `visa/upload`, `reports/weekly-generate`, `lib/reports/weekly-cron` | **FIXED — private** |
+| Invoices (customer opens them unauthenticated: `/invoice/[id]` page, invoice + wholesale emails) | `invoices/[id]/pdf`, `invoices/send` ×2 (pdf, html), `wholesale/orders/[id]/generate-invoice` ×2 | **PARKED — authorisation design.** The owner-checked pattern would lock the customer out. Needs a decision: a public-by-invoice-id route (same capability model as `/api/invoices/public/[id]` today) redirecting to a short-lived signed URL. Who-may-read is an authorisation change → RULE 20 PARK. |
+| Audit-check photos | `audit-checks/photo` | **PARKED — and an authz hole found:** POST and GET take any `audit_id` with **no business-ownership check** (GET returns any audit's photos to any signed-in user). That must be fixed first; there is also no business id to key a private path on. URGENT. |
+| Ask Aria chat attachments | `api/upload` (ChatWindow) | **PARKED** — the URL is handed on with the message; if a model or tool fetches it, a private link breaks the feature. Needs the consumer traced end to end. |
+| Intended-public media (posted to Instagram/TikTok, rendered by fal/Remotion, shown on community pages, customer display) | `community/upload-media`, `community/owner/media`, `community/members/avatar`, `reels/fal-webhook`, `reels/render`, `social/generate-video`, `social/upload-image`, `aria/influencer/generate`, `aria/studio` ×2, `aria/studio/influencer-video`, `aria/studio/upload`, `studio/generate-video`, `pos/media` | **NOT CHANGED — public by design.** Third parties must fetch these URLs. Making them private would break publishing (RULE 0). |
+
+Count: 4 fixed + 5 invoice + 1 audit + 1 chat + 14 media = **25**.
+
+**SCOPE (the 4 fixed)**
+- New `src/lib/storage/private-files.ts` — `storePrivateFile` → PRIVATE bucket `reports`; who may read is
+  encoded in the path (`<area>/b/<business_id>/…` or `<area>/u/<user_id>/…`); traversal-safe names; the
+  bucket's allowed MIME list mirrored from `storage.buckets` (read live).
+- New `src/app/api/files/private/[...path]/route.ts` — the deliverable-pdf pattern: signed-in user read
+  server-side; business scope requires `businesses.user_id = user` (the check the compliance upload route
+  already made); user scope requires the same user; then a **60-second** signed redirect, `no-store`;
+  everything else 404 (no probing).
+- `compliance/upload` + `visa/upload` — store privately; `document_url` / `file_url` hold the app path.
+  **A type the bucket refuses keeps the old public-blob behaviour** so no upload is lost (RULE 0).
+  compliance's `update` error is now checked (RULE 7). File names now carry item/client id + timestamp
+  (two items with the same file name no longer collide under one business path).
+- Weekly reports (route + cron) — private; the stored/emailed link is the **absolute** app URL (owner
+  must be signed in; the PDF is still attached to the email as before). The route's
+  `BLOB_READ_WRITE_TOKEN` 503 gate is gone with the blob upload it guarded.
+
+**PARKED — bucket config (not code):** the `reports` bucket allows pdf, png, jpeg, webp, html, csv, xlsx.
+Compliance and visa uploads of **Word (.doc/.docx), HEIC (iPhone photos), GIF, plain text** still go to a
+public blob until `allowed_mime_types` is widened. Exact change for the founder: add
+`application/msword`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+`image/heic`, `image/heif` (and any others wanted) to `storage.buckets.allowed_mime_types` where `id='reports'`.
+
+**PARKED — existing public blobs, needs founder yes (no move, no delete):** rows in the DB still pointing
+at public `blob.vercel-storage.com` URLs, counted live: `invoices.pdf_url` **2**, `aria_task_outputs.pdf_url`
+(legacy deliverables) **5**, `compliance_items.document_url` 0, `visa_documents.file_url` 0,
+`weekly_report_records.pdf_url` 0, `audit_item_photos.photo_url` 0. The Blob store itself was **not
+listed** (no Blob read token in this environment) — it may hold files no row references (e.g. weekly
+PDFs whose record insert failed, chat attachments). Listing it needs the Vercel dashboard or a token.
+
+**VERIFY**
+- `src/lib/storage/private-files.test.ts` (10): path round-trip, traversal/unknown-area/non-uuid rejected,
+  MIME mirror, upload goes to the private bucket and returns an app path (never a storage URL), refused
+  type not uploaded, failed upload is an error; source rails — weekly files have no public upload at all;
+  compliance/visa call `storePrivateFile` first and reach `access: 'public'` only via the refused-type branch.
+- `src/app/api/files/private/[...path]/route.test.ts` (4): owner → 302 to a `ttl=60` signed URL with
+  `private, no-store`; another business → 404; user scope only for that user; signed-out 401; `..` 404.
+- **Not exercised against real storage** — this environment has no service-role key, so no real upload or
+  signed URL was produced. Mechanism proven with fakes + the live bucket config (public=false, MIME list).
+  Founder check after merge: upload a PDF on /dashboard/compliance, click it (opens), copy the redirected
+  storage URL and open it after 60 s (expired), and open the app link signed out (401).
+
+**MUTATIONS** — each upload file reverted to `main` → **1/10 red** (×4); route ownership checks removed →
+**2/4 red**.
+
+**SWEEP** — `access: 'public'` in `src/`: 25 before → **23 after** (weekly ×2 removed; compliance + visa keep
+theirs only in the refused-type fallback). Classified above; counts match.
+
+**SMOKE (RULE 13 — a new auth-checked route)** — `npm run test:smoke` needs `next build && next start`;
+build was skipped by instruction, so **smoke was NOT run.** An owner-flow assertion for
+`/api/files/private` belongs in `tests/smoke/owner-flows.spec.ts` when it next runs.
+
+**GATES** — tsc 0 · eslint 0 · vitest **411 files / 3,407 tests**.

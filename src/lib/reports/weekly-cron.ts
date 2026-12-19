@@ -3,6 +3,7 @@ import { gatherWeeklyData, computeWeekStart } from './weekly-data'
 import { generateWeeklyNarrative, type BusinessRow } from './weekly-ai'
 import { generateWeeklyPDF } from './weekly-pdf'
 import { sendWeeklyReportEmail, saveWeeklyReportRecord } from './weekly-email'
+import { storePrivateFile, absoluteAppUrl } from '@/lib/storage/private-files'
 
 export async function runWeeklyReport(businessId: string): Promise<void> {
   const { data: biz } = await supabaseAdmin
@@ -58,16 +59,21 @@ export async function runWeeklyReport(businessId: string): Promise<void> {
   const narrative = await generateWeeklyNarrative(data, businessWithEmail)
   const pdfBuffer = await generateWeeklyPDF(data, narrative, businessWithEmail, weekStart)
 
+  // FIX-SAFETY-1 P3 — private bucket + owner-checked absolute link (was a public Vercel Blob). As
+  // before, a failed upload still sends the email (the PDF is attached) with no link.
   let pdfUrl: string | null = null
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    try {
-      const { put } = await import('@vercel/blob')
-      const filename = `aria-reports/weekly-${businessId}-${weekStart.toISOString().slice(0, 10)}.pdf`
-      const blob = await put(filename, pdfBuffer, { access: 'public', contentType: 'application/pdf' })
-      pdfUrl = blob.url
-    } catch (e) {
-      console.error(`[weekly-report] ${bizName}: blob upload failed:`, (e as Error).message)
-    }
+  try {
+    const stored = await storePrivateFile({
+      area: 'weekly-reports',
+      scope: { kind: 'business', id: businessId },
+      fileName: `weekly-${weekStart.toISOString().slice(0, 10)}.pdf`,
+      body: pdfBuffer,
+      contentType: 'application/pdf',
+    })
+    if (stored.ok) pdfUrl = absoluteAppUrl(stored.appPath)
+    else console.error(`[weekly-report] ${bizName}: private upload failed:`, stored.message)
+  } catch (e) {
+    console.error(`[weekly-report] ${bizName}: private upload threw:`, (e as Error).message)
   }
 
   const emailSent = await sendWeeklyReportEmail(businessWithEmail, narrative, data, weekStart, pdfBuffer, pdfUrl)
