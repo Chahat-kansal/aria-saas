@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
+import { waitUntil } from '@vercel/functions'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
@@ -44,8 +45,12 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     // non-fatal — table schema varies
   }
 
-  // Fire ariaObserve — non-fatal
-  try {
+  // Fire ariaObserve — non-fatal, and OFF the request path (FIX-SAFETY-1 P2).
+  // ariaObserve awaits a model call (ai-router ariaInsight) and then createDecision. This route runs
+  // mid-sale, on a cart line, and the sale path never awaits a network AI call (CLAUDE.md: "the sale
+  // path is sacred"). The observation still happens, unchanged — after the response, via waitUntil,
+  // the same pattern create-sale.ts uses for every post-sale job.
+  waitUntil((async () => { try {
     const { ariaObserve } = await import('@/lib/aria/brain')
     await ariaObserve({
       business_id: bid,
@@ -62,7 +67,7 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
       },
       triggered_by: userId,
     })
-  } catch (e) { console.error('[non-fatal]', e) }
+  } catch (e) { console.error('[non-fatal]', e) } })())
 
   return NextResponse.json({ ok: true })
 }

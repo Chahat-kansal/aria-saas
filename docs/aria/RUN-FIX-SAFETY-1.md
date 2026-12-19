@@ -50,3 +50,34 @@ _(filled in at the end of the run)_
 - **`/api/public/instore/chat`** (customer QR chat in store, 471 lines, **streams** tokens) puts `A$x.xx` and `(in stock)/(low stock)` into the prompt and tells the model to quote them. Because it streams, a post-hoc scrub cannot un-send tokens: the fix is buffer-then-guard (or stream only after the guard), which changes the customer-facing streaming behaviour — needs its own phase. `public-chat-guard.ts` is ready to be reused there.
 - **`/api/public/instore/recipe`** — model-generated recipe cards for customers; check for ingredient/allergen statements.
 - **`/api/public/menu/[business_id]/descriptions`** — model-written public menu descriptions; check for dietary claims.
+
+**COMMIT** `9ae687e` — canon rail `--base=main`: pass.
+
+---
+
+## PHASE 2 — the sale path never awaits a network AI call
+
+**PREMISE CONTRADICTED (code wins, standing table).** `/api/pos/park` makes **no** AI call: two DB
+statements, no `ariaObserve`, no trigger on `pos_parked_sales`. `/api/pos/sale` → `createSale` is also
+clean (all post-sale work is already `waitUntil`). Scope adjusted to what is actually true: the one
+route the terminal calls **during a sale** that awaited a model is **`/api/pos/cart-line-actions`**
+(cashier price override on a cart line) — it awaited `ariaObserve`, which awaits `ariaInsight`
+(a model call) and then `createDecision`.
+
+**SCOPE** — `cart-line-actions`: `ariaObserve` moved into `waitUntil` (the `create-sale.ts` pattern).
+The observation still runs, unchanged, after the response (RULE 0: feature kept, only the wait moved).
+
+**NOT-SCOPE** — the route's `pos_audit_log` insert (Phase 4); `display-suggestions` (see sweep).
+
+**VERIFY** — `src/app/api/pos/cart-line-actions/route.test.ts`: `ariaObserve` mocked as a model call
+that never returns; the route must answer 200 within 1 s, hand exactly one promise to `waitUntil`, and
+the observation must still run. **Mutation:** route reverted to `main` → **1 of 1 red** (`'hung'`).
+
+**SWEEP** — every POS route the terminal calls, grepped for an awaited model call
+(`ariaObserve|ariaInsight|messages.create|createDecision`): **2 hits.** `cart-line-actions` — fixed.
+`display-suggestions` — **left**: the model suggestion IS that feature's response, and the terminal
+calls it un-awaited on customer selection (`fetch(...).then(...)`), so no sale waits on it.
+Outside the terminal: `sales-history/[id]` (void), `cash-sessions/[id]`, `transfers/[id]/transition`
+also `await ariaObserve` — not the sale path, listed for a later sweep.
+
+**GATES** — tsc 0 · eslint 0 · vitest **406 files / 3,375 tests** · build skipped by instruction · hook n/a.
