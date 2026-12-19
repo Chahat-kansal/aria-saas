@@ -248,7 +248,11 @@ export async function getBusinessContext(businessId: string): Promise<string> {
         db.from('daily_reconciliations').select('recon_date, variance_amount, status').eq('business_id', businessId).order('recon_date', { ascending: false }).limit(1),
         db.from('expense_anomalies').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
       ])
-      const revenue = (salesR.data ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
+      // Rolling-30-day completed takings (pre-existing semantics, moved by ASK-LATENCY-1; see the
+      // labour section's note on switching to getRevenueForRange).
+      if (salesR.error) throw salesR.error
+      let revenue = 0
+      for (const r of (salesR.data ?? []) as Array<{ total_amount?: number | null }>) revenue += Number(r.total_amount ?? 0)
       if (revenue <= 0 && (expR.data ?? []).length === 0) return null
       const labour = (tsR.data ?? []).reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0) / 100
       let cogs = 0, opex = 0
