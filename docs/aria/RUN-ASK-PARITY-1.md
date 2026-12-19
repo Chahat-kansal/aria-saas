@@ -54,3 +54,38 @@ the client has nothing to restore. Fix is server-side (extend the stored message
 in the pipeline domain, not this sprint's.
 
 **NOT verified:** rendered in a browser — no session in this environment.
+
+---
+
+## PHASE 2 — BlockRenderer parity (delegation, not a third copy)
+
+**Changes.**
+- `src/lib/aria/block-delegation.ts` (new): explicit lists — 24 types the dashboard renderer draws,
+  9 it delegates (`styled_chart, spreadsheet, menu_list, recommendation_card, action_card, slides,
+  infographic, task_plan, proposal_card`). Unknown types are NOT delegated, so they keep the quiet
+  text fallback rather than the aria renderer's red "Unsupported block" chip.
+- `components/dashboard/BlockRenderer.tsx`: optional `theme` prop (default `'dark'` — unchanged for the
+  briefing card and classic); before the text fallback, delegated types render through
+  `components/aria/BlockRenderer` (lazy via next/dynamic, so recharts loads only when one appears).
+  This also upgrades classic and the briefing card: those 9 types were plain text there too.
+- `AskAriaTransition.tsx`: passes `theme="light"`.
+- `ask-aria-transition.css`: `.ax-surface .aria-blk-delegate.light` pins the aria renderer's token
+  vars to this surface's ink (no white-on-white).
+
+**Count correction.** The brief said 25/35. Measured: AskBlock has 33 types (`bar` is a chart
+sub-type, not a block); the dashboard renderer drew 24; the aria renderer 33 (+ `aria_share` is a
+postMessage event, not a block). 24 + 9 delegated = 33/33.
+
+**Drift guard.** `block-delegation.test.ts` parses ask-types.ts and both renderers: every AskBlock
+type must be native or delegated, the native list must be what the dashboard file handles, and the
+aria file must handle every delegated type.
+
+**Mutation — a check that failed to fail (the finding).** First version of the wiring assertion only
+located `delegatesToAriaRenderer(block.type)` in the source; short-circuiting the guard to
+`if (false && …)` left it GREEN. Strengthened to pin the bare guard + the `<AriaBlockRenderer
+blocks={[block]} …>` return; the same mutation now goes red (1 test). Second mutation (drop
+`proposal_card` from the delegated list) → coverage test red. Both restored.
+
+**NOT verified:** visual check of the 9 delegated blocks on the light surface — no browser session.
+The aria renderer has hard-coded dark colours in a few places (e.g. slide nav buttons on the
+slide's own dark background) which are self-contained; any others will need an eye in a browser.

@@ -526,3 +526,17 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-surface{--sugg-ink:var(--ink);--sugg-bg:#FFFFFF;--sugg-line:rgba(16,24,40,.12)}
 .ax-surface .ax-sugg:not(:disabled):hover{border-color:var(--blue-b)!important;color:var(--blue-d)!important}
 .ax-surface .ax-sugg .animate-pulse{background:rgba(16,24,40,.08)} /* loading bars were white/10 on white */
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════
+   ASK-PARITY-1 P2 — blocks the dashboard renderer delegates to components/aria/BlockRenderer
+   (slides, infographic, spreadsheet, proposal/recommendation/action cards, task plans, styled
+   charts, menu lists). That renderer reads the app's token vars; on this light surface they are
+   pinned to this surface's own ink so nothing renders white-on-white. Scoped to the wrapper only.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════ */
+.ax-surface .aria-blk-delegate.light{
+  --text-primary:var(--ink);--text-secondary:var(--ink2);--text-tertiary:var(--ink2);
+  --bg-surface:#FFFFFF;--bg-elevated:#FFFFFF;--divider:rgba(16,24,40,.10);--violet:#2D5240;
+  --border-default:rgba(16,24,40,.12);--color-border-tertiary:rgba(16,24,40,.10);
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F6F7F9;
+  color:var(--ink)
+}

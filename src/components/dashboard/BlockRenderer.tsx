@@ -5,17 +5,29 @@ import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { sanitizeHtml } from '@/lib/security/sanitize-html'
 import { SEALED_FRAME_SANDBOX, sealHtml } from '@/lib/security/sealed-frame'
+import dynamic from 'next/dynamic'
+import { delegatesToAriaRenderer } from '@/lib/aria/block-delegation'
+
+/**
+ * ASK-PARITY-1 P2 — the 9 block types this renderer never drew (slides, infographic, spreadsheet,
+ * proposal_card, task_plan, styled_chart, menu_list, recommendation_card, action_card) are drawn by
+ * the POS chat's renderer instead of falling to plain text. Lazy, so recharts only loads when one
+ * of those blocks actually appears. See lib/aria/block-delegation.ts.
+ */
+const AriaBlockRenderer = dynamic(() => import('@/components/aria/BlockRenderer').then(m => m.BlockRenderer), { ssr: false })
 
 interface Props {
   block: AskBlock
   onChoice?: (prompt: string) => void
+  /** ASK-PARITY-1 P2 — the host's canvas, passed to delegated blocks. Default dark (unchanged). */
+  theme?: 'light' | 'dark'
 }
 
 const G = '#7FB897', R = '#F87171', A = '#F59E0B', V = '#A78BFA', B = '#60A5FA'
 const trendIcon = (t?: string) => t === 'up' ? '↑' : t === 'down' ? '↓' : '—'
 const trendColor = (t?: string, c?: string) => c ?? (t === 'up' ? G : t === 'down' ? R : blockInk(0.35))
 
-export function BlockRenderer({ block, onChoice }: Props) {
+export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
   // S6 PHASE 1 — never draw a panel whose body is empty. The council header and its four role
   // labels used to render over nothing whenever the model returned prose instead of sections.
   // Shared with the route and the other renderer so "empty" cannot mean three different things.
@@ -584,6 +596,15 @@ export function BlockRenderer({ block, onChoice }: Props) {
             </div>
           ))}
         </div>
+      </div>
+    )
+  }
+
+  // ASK-PARITY-1 P2 — delegate the types the other renderer draws, BEFORE the text fallback.
+  if (delegatesToAriaRenderer(block.type)) {
+    return (
+      <div className={'aria-blk-delegate ' + theme}>
+        <AriaBlockRenderer blocks={[block]} onAction={onChoice} theme={theme} />
       </div>
     )
   }

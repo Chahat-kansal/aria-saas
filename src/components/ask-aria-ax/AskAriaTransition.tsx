@@ -1149,7 +1149,7 @@ export default function AskAriaTransition() {
                             not drawn: it printed the whole answer a second time, unformatted. */}
                         {dropBlocksEchoingAnswer(t.blocks, live).map((b, k) => (
                           <div key={'blk' + k} style={{ marginTop: 12 }}>
-                            <BlockRenderer block={b} onChoice={ask} />
+                            <BlockRenderer block={b} onChoice={ask} theme="light" />
                           </div>
                         ))}
                         {/* ASK-PARITY-1 P1 — the deliverable this turn built, through the SAME
