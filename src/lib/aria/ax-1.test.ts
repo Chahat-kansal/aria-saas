@@ -489,3 +489,14 @@ describe('phase 6 · the empty state and the zero rule', () => {
     expect(SURFACE).toMatch(/couldn’t be read/)
   })
 })
+
+// 19 Dec 2026 — founder rule: the owner control offers Suggest and Co-pilot only; 'auto' is refused.
+import { OWNER_SELECTABLE_MODES, isOwnerSelectable } from './autonomy'
+describe('owner may not switch Aria to acting on its own', () => {
+  it('auto is not owner-selectable; suggest and copilot are', () => {
+    expect(OWNER_SELECTABLE_MODES).toEqual(['suggest', 'copilot'])
+    expect(isOwnerSelectable('auto')).toBe(false)
+    expect(isOwnerSelectable('suggest')).toBe(true)
+    expect(isOwnerSelectable('copilot')).toBe(true)
+  })
+})

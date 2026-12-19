@@ -98,7 +98,7 @@ const ROOMS: Array<{ id: Room; label: string }> = [
 const MODES: Array<{ id: AutonomyMode; label: string }> = [
   { id: 'suggest', label: 'Suggest' },
   { id: 'copilot', label: 'Co-pilot' },
-  { id: 'auto', label: 'Auto' },
+  // 'auto' removed from the owner control 19 Dec 2026 — founder rule: Aria never acts on its own.
 ]
 
 /** The mockup's three dot styles, in order. Identity only — never an accent. */

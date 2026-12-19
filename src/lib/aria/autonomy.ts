@@ -41,6 +41,18 @@ export type AutonomyMode = 'suggest' | 'copilot' | 'auto'
 export const PERSISTABLE_MODES: readonly AutonomyMode[] = ['suggest', 'copilot', 'auto']
 
 /**
+ * The modes an OWNER may choose (founder rule, 17 Dec 2026, restated 19 Dec: "the main Aria … does not
+ * and cannot and should not be able to do anything automatically"). 'auto' stays a value the database
+ * accepts and the agents understand, but it is no longer offered or accepted from the owner control —
+ * in 'auto' the CLV agent texts customers and the flash agent executes interventions unprompted.
+ */
+export const OWNER_SELECTABLE_MODES: readonly AutonomyMode[] = ['suggest', 'copilot']
+
+export function isOwnerSelectable(mode: string): boolean {
+  return (OWNER_SELECTABLE_MODES as readonly string[]).includes(mode)
+}
+
+/**
  * How much rope each mode grants, least to most. Used to resolve a mixed per-agent state DOWN to
  * the least-permissive value; never up.
  */

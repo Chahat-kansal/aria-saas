@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { resolveAutonomy, isPersistable, MODE_EXPLANATION, PERSISTABLE_MODES } from '@/lib/aria/autonomy'
+import { resolveAutonomy, isPersistable, isOwnerSelectable, MODE_EXPLANATION, PERSISTABLE_MODES, OWNER_SELECTABLE_MODES } from '@/lib/aria/autonomy'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
@@ -35,7 +35,7 @@ async function _GET(_req: Request, _ctx: unknown, { businessId }: BusinessContex
   }
 
   const state = resolveAutonomy(data as Array<{ agent_type: string; mode: string | null; enabled: boolean | null }>)
-  return NextResponse.json({ ...state, explanations: MODE_EXPLANATION, modes: PERSISTABLE_MODES })
+  return NextResponse.json({ ...state, explanations: MODE_EXPLANATION, modes: OWNER_SELECTABLE_MODES })
 }
 
 async function _POST(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
@@ -47,6 +47,13 @@ async function _POST(req: Request, _ctx: unknown, { businessId }: BusinessContex
   if (!isPersistable(mode)) {
     return NextResponse.json(
       { error: 'unknown_mode', mode, accepted: PERSISTABLE_MODES },
+      { status: 400 },
+    )
+  }
+  if (!isOwnerSelectable(mode)) {
+    return NextResponse.json(
+      { error: 'mode_not_available', mode, accepted: OWNER_SELECTABLE_MODES,
+        message: 'Aria never acts on its own — every action waits for your approval.' },
       { status: 400 },
     )
   }
@@ -78,7 +85,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId }: BusinessContex
     .eq('business_id', businessId)
 
   const state = resolveAutonomy(data as Array<{ agent_type: string; mode: string | null; enabled: boolean | null }>)
-  return NextResponse.json({ ...state, explanations: MODE_EXPLANATION, modes: PERSISTABLE_MODES })
+  return NextResponse.json({ ...state, explanations: MODE_EXPLANATION, modes: OWNER_SELECTABLE_MODES })
 }
 
 export const GET = withBusinessContext('aria/autonomy:get', _GET)
