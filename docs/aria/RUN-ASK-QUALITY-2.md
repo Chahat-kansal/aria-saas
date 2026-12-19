@@ -1,5 +1,34 @@
 # RUN — ASK-QUALITY-2 (autonomous, founder not watching)
 
+## SUMMARY — read this first
+
+**Eval `npm run eval:ask`: 15/21 → 29/29** (8 new tasks, all from live failures or their controls; floor 29).
+7 phases, 7 commits, 0 parked, branch `ask-quality-2`, **not pushed** (coordinator merges + builds).
+
+| phase | what | sha |
+|---|---|---|
+| P1 | main lane: what verify() refuses (invented $, allergen answer) no longer ships — replaced before save | db29b50 |
+| P2 | main lane: wrong day counts ("Christmas is 5 days away") corrected from the venue clock | 8a5ffa8 |
+| P3 | "Tidy up before the weekend" / "How do I start using Aria?" no longer reach the context-free lane | 44b489d |
+| P7 | URGENT live bug: "How do I add my products?" → fake "Not a Supported Action" Approve card. Fixed both ends | b45fb50 |
+| P4 | no "focus on confirmed numbers above" when there are none — says what can't be verified + what to ask | 94c4a67 |
+| P5 | "Ask again" supersedes on every lane (20 saves); file-producing turns no longer stored twice | 3a9644a |
+| P6 | price changes / rosters can't execute on "yes" or Approve — saved as a plan (server-enforced); cancel scoped | bfc48f0 |
+
+**Three things to know**
+1. **The main lane now refuses rather than guesses.** A figure that appears nowhere the model was shown
+   (its context, history, tool results) replaces the WHOLE answer with the verifier's refusal — including
+   figures the model computed itself ("up 12%"). And the allergen rule fires on the question, whose regex
+   includes *vegan / vegetarian / halal / lactose*, so "how many vegan muffins did I sell?" now gets the
+   allergen refusal on the main lane. Both are the locked rules as written; narrowing them is your call.
+2. **New owner-facing wording** (you asked for it; read it once): the P4 "nothing verified" reply, the P7
+   setup-step reply ("Here's where to do that: [Add your products](/pos/products) — …"), the P6
+   "saved as a plan — not executed" message. Everything else reuses existing copy.
+3. **Nothing here was seen in a browser** (no session in this sandbox; `npm run build` not run — OOM).
+   Each phase is proven by the eval, unit tests and a mutation check. Cost: +$0.012/biz/day mid (P3
+   routing; AI as-is $1.1857 → $1.1977), everything else $0.
+
+
 Branch `ask-quality-2` (worktree `/home/claude/wt/quality-2`), from local `main` 4164869. **Not pushed** —
 the coordinator merges. No DDL. Founder direction (his words): *"fix all issues even aria's reply and
 briefing everything is dumb"* and *"nothing automatic — main Aria goes through a gate by me"*.
