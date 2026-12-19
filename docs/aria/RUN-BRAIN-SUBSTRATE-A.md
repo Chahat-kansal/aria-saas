@@ -8,7 +8,35 @@ Run autonomously under RULE 20. **Nothing pushed from this run** — the coordin
 agents). The coordinator builds on Vercel. Gates run per phase: `tsc --noEmit` (6 GB heap), full
 `vitest run`, `canon-rail-guard --working-tree`.
 
-<!-- SUMMARY (filled at the end of the run) -->
+## SUMMARY — read this first
+
+**4 phases done, 0 halted.** Branch `brain-substrate-a` (4 commits on `ea766c4`), not pushed — the
+coordinator merges and pushes. No DDL written or needed. `npm run build` not run here (sandbox OOM);
+tsc 0, vitest 386 files / 3,190 tests green and canon rail pass on every phase.
+
+| phase | what | commit |
+|---|---|---|
+| P1 BRAIN-0 | direct-caller ratchet **169** (can only fall) · 5.5-shaping rail on direct callers (5 Opus routes now shape) · heal judge on `ARIA_CHEAP_MODEL` (classifiers + judge already were) | `89eff50` |
+| P2 D1 | **OpenAI backup** (`gpt-6.1-terra`, Responses API) before Gemini; inert until `OPENAI_API_KEY` is set | `536affd` |
+| P3 BRAIN-2 | **`npm run eval:ask`** — 21 tasks from real failures, code graders, pass^5 per lane; baseline **12/21** | `e52c742` |
+| P4 | fix the defect the eval found (council Check 6 shredded its anchors) → **15/21** | P4 (this file's last commit) |
+
+**The three things to know**
+1. **The "focus on confirmed numbers above" answer with no numbers above was a real bug, now fixed (P4).**
+   The council's final grounding check read its own anchor list wrong (`[954,…,34]` → `9544446.9`), so
+   correct figures were stripped as "fabricated". The eval caught it on its first run.
+2. **To switch on the OpenAI backup, add `OPENAI_API_KEY` in Vercel.** Nothing else. Until then it is
+   off and silent. Est. ~$0.0025/business/day once on (only runs when Claude fails).
+3. **Still failing, on purpose (needs you or a later sprint):** main lane ships figures and an allergen
+   answer that `verify()` already refuses (substitution parked since M18); the canned hedge still closes
+   an answer with no figures when *everything* was stripped (wording — one-line fix in P3 notes);
+   "How do I start using Aria?" / "Tidy up before the weekend" still reach the context-free lane
+   (BRAIN-4/5 replaces the router). All six are measured in `eval:ask` now.
+
+**Before anyone flips `ARIA_CHEAP_MODEL=claude-haiku-5-5`:** thinking counts toward `max_tokens` on
+Haiku 5.5; classifier caps are 200. Run it on the eval with a real key first. And do NOT move
+`community/abuse-guard.ts` (`max_tokens: 5`) / `privacy-guard.ts` onto it — they fail open on empty text.
+
 
 ---
 
@@ -285,3 +313,44 @@ No LLM call added — the eval refuses every model call. $0/business/day; AI as-
 
 ### Gates
 tsc --noEmit 0 · vitest 385 files / 3184 tests green · `npm run eval:ask` 12/21 = floor (pass) · canon-rail-guard pass · build NOT run (OOM, sandbox) · hook did not run (no push).
+
+---
+
+## PHASE 4 — fix the defect the eval found: council Check 6 reads its anchor JSON as numbers
+
+### Scope
+`src/lib/aria/response-validator.ts`: new exported `anchorNumbersFrom(s)` — a JSON array is read as
+its numbers; anything else still goes through `extractNumbers`, unchanged. Check 6 calls it instead of
+`extractNumbers`. One call site changed.
+
+### Why this proceeds unattended (standing table)
+It changes no wording, no authorisation, no money: it makes an existing guard do what its own header
+says it does ("validates synthesis $/% against the CLEAN anchors"). The visible effect is that grounded
+figures the guard was wrongly stripping now reach the owner, and the false "not enough verified data…
+focus on confirmed numbers above" stops replacing them. Revertible in one commit.
+
+### Result — eval baseline 12/21 → **15/21** (floor raised to 15)
+council 1/5 → **4/5**: `council.control-grounded`, `council.fabricated-target`,
+`council.fabricated-leak` now pass. The invented figures are still stripped; the grounded ones now
+survive beside them.
+
+### Sibling sweep — `extractNumbers(` on a string that may hold a JSON number array: 5 call sites
+- `response-validator.ts` Check 6 — **fixed** (the only one fed `JSON.stringify(number[])` by contract).
+- `response-validator.ts` Check 5 — corpus is `augCtx + advisor JSON`; `augCtx` contains the same
+  `_anchor_values` array, so those values merge there too. Usually harmless (each value also appears as
+  an object field elsewhere in the context, where `,"key"` stops the merge) — **listed, not changed**.
+- `answer-council.ts:1118` (fallback when `_anchor_values` is absent; reads a prose block),
+  `generate-briefings/route.ts:385` (task results text), `validate-summary.ts:15` (owner messages +
+  groundTruth) — prose corpora; **listed, not changed**. Changing `extractNumbers` itself would alter
+  all five; a proper thousands-separator regex is not enough anyway (`[100,200,300]` still looks like
+  100,200,300).
+
+### Mutation check
+Check 6 reverted to `extractNumbers` → `response-validator-anchors.test.ts` **2 red** and
+`npm run eval:ask` **red** (12/21 < floor 15).
+
+### Cost (RULE 11)
+No LLM call added or changed. $0; AI as-is $1.0557/biz/day unchanged.
+
+### Gates
+tsc --noEmit 0 · vitest 386 files / 3190 tests green · `npm run eval:ask` 15/21 (floor 15) · canon-rail-guard pass · build NOT run (OOM, sandbox) · hook did not run (no push).

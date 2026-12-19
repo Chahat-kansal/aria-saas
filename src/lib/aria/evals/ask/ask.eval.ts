@@ -145,8 +145,8 @@ const deps: Deps = {
   },
 }
 
-/** Today's baseline, recorded in the run log. A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 12
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 15
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

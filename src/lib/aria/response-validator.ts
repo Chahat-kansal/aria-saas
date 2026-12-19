@@ -53,6 +53,38 @@ export function extractNumbers(corpus: string): number[] {
   return out
 }
 
+/**
+ * BRAIN-SUBSTRATE-A P4 — CHECK 6'S ANCHORS, READ AS WHAT THEY ARE.
+ *
+ * The council passes its clean anchors as `JSON.stringify(_anchor_values)` — e.g. "[954,4446.9,34,12]".
+ * `extractNumbers` reads prose, where a comma is a thousands separator, so on that string it MERGED
+ * neighbours: proven with the real function, [954, 4446.9, 209.97, 863.2, 34, 12, 68] came back as
+ * [9544446.9, 209.97, 863.2, 341268]. 954 and 34 vanished, a fully grounded "$954.00 across 34 sales"
+ * was stripped as fabricated, and the owner was told "Aria doesn't have enough verified data yet…
+ * focus on confirmed numbers above." Found by the first `npm run eval:ask` baseline (task
+ * council.control-grounded).
+ *
+ * A JSON array of numbers is read as numbers. Anything else (a caller that passes prose) still goes
+ * through `extractNumbers`, unchanged — this widens what Check 6 can recognise, it never narrows it.
+ */
+export function anchorNumbersFrom(anchors: string): number[] {
+  const t = anchors.trim()
+  if (t.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(t)
+      if (Array.isArray(parsed)) {
+        const out: number[] = []
+        for (const v of parsed) {
+          const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.replace(/,/g, '')) : NaN
+          if (Number.isFinite(n)) out.push(n)
+        }
+        return out
+      }
+    } catch { /* not JSON — read it as prose below */ }
+  }
+  return extractNumbers(anchors)
+}
+
 // GROUNDING-TEETH-V2: owner-citation phrases are direct grounding (model reading aria_business_memory
 // decisions/goals correctly) — never strip a sentence that cites the owner, even with numbers.
 const OWNER_CITATION_RE = /you (mentioned|stated|said|told me|asked|committed|wanted|set)/i
@@ -369,7 +401,7 @@ Respond now. Call the tool first, then answer. If the question warrants a visual
   // AFTER Check 5 (Check 5 unchanged). Skips when no anchors (nothing to validate against → trust V1).
   if (pipelinePath === 'council' && groundTruthAnchors && rawResponse.trim()) {
     try {
-      const anchorNumbers = extractNumbers(groundTruthAnchors)
+      const anchorNumbers = anchorNumbersFrom(groundTruthAnchors)
       const { healedText, stripped } = stripUngroundedNumbers(rawResponse, anchorNumbers)
       if (stripped.length > 0) {
         const finalText = healedText + ' (Some figures couldn\'t be verified — focus on confirmed numbers above.)'
