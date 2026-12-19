@@ -172,6 +172,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
     items: [
       { href: '/dashboard/settings/sharing', label: 'Sharing',           icon: ShareIcon,   section: 'Settings', fresh: true },
       { href: '/dashboard/settings/reports', label: 'Scheduled Reports', icon: CalendarIcon, section: 'Settings', fresh: true },
+      // PARITY-15A PHASE 4 — the AI usage page existed with no link to it from anywhere in the app.
+      { href: '/dashboard/settings/ai-usage', label: 'AI usage & spend', icon: TrendingUpIcon, section: 'Settings', fresh: true },
       { href: '/dashboard/xero',             label: 'Xero sync',         icon: FileTextIcon, section: 'Settings' },
     ],
   },

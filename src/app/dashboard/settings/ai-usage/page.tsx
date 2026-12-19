@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { UsageBreakdown } from '@/components/dashboard/UsageBreakdown'
 
 interface Usage {
   tier: string; budget_cents: number; sonnet_used_cents: number; total_this_month_cents: number; percent_used: number
@@ -93,6 +94,9 @@ export default function AiUsagePage() {
           </div>
         </div>
       )}
+
+      {/* PARITY-15A PHASE 4 — 7/30-day usage & spend by feature and model; unknown cost is "unknown", never 0 */}
+      <UsageBreakdown />
     </div>
   )
 }

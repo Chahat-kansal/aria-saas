@@ -85,3 +85,40 @@ _(filled in at the end of the run)_
 - **gates**: tsc 0 · vitest 384 / 3187 green · eslint 0 · canon rail pass · build NOT run · hook not run.
 - **NOT done**: no screen-reader run (no browser here) — wiring proven in source, not heard. `aria-busy` suppression is honoured by
   NVDA/JAWS/VoiceOver to differing degrees; owner/QA should listen once on a phone with VoiceOver.
+
+## PHASE 4 — usage & spend for the owner, by feature and model, 7/30 days
+
+- **files**: `src/lib/aria/usage-breakdown.ts` (new, pure), `src/lib/aria/usage-breakdown.test.ts` (new, 13 tests),
+  `src/app/api/aria/usage/breakdown/route.ts` (new, GET `?days=7|30`), `src/components/dashboard/UsageBreakdown.tsx` (new),
+  `src/app/dashboard/settings/ai-usage/page.tsx` (renders it, additive), `src/components/dashboard/Sidebar.tsx` (Settings → "AI usage & spend").
+- **door**: `withBusinessContext` (canon rail, owned + active business) → supabaseAdmin read filtered by that business_id; no business_id
+  parameter exists to forge. Pages past PostgREST's 1,000-row cap (to 20k) and reports `truncated` → UI says "at least". A failed read is
+  a 503 and the page says it could not read — never zeros.
+- **honesty rules**: NULL cost → "unknown" (never 0); all-unknown → total `null` → "unknown". 0¢ with tokens → "N calls under 1¢ each,
+  recorded as 0¢" (the column is INTEGER cents). Labelled **US$** — the column is US cents and no FX rate exists to convert honestly.
+- **live proof (Sip, real rows pulled via MCP, run through `summariseUsage`)** — 30 days: 629 calls, **US$1.19** + 1 unknown-cost call,
+  486 sub-cent calls; top: Pattern finding US$0.58, Aria council US$0.22, Answer quality checks US$0.15. Matches the DB's own
+  `count(*)=629, sum=119, nulls=1`. 7 days: 204 calls, US$0.36. No `undefined`/`NaN`/`null` text in any cell. **Rendered page not seen
+  in a browser** (no session here) — owner should open Settings → AI usage & spend at phone width.
+- **sweep**: owner-facing readers of `aria_ai_calls.cost_usd_cents`: 3 — this route; `/api/aria/usage` (0 consumers, NULL→0 —
+  left untouched, RULE 0); `/api/dashboard/ai-usage` (see URGENT-ish findings below — left untouched). Admin routes (2) out of domain.
+- **mutation**: (1) NULL cost coerced to 0 (the existing route's behaviour) → 2 red. (2) dropped `truncated = true` → 1 red. Restored.
+- **gates**: tsc 0 · vitest 385 / 3200 green · eslint 0 · canon rail pass · build NOT run · hook not run.
+- **cost**: no LLM call; one paged DB read per page view.
+
+### PARKED from phase 4 (each needs a human or DDL)
+1. **"By tag" / cost-centre tags (parity A18)** — `aria_ai_calls` has no tag column. DDL, PARKED. Shape for the founder to approve:
+   `alter table public.aria_ai_calls add column cost_tag text;` plus a partial index `(business_id, cost_tag, created_at) where cost_tag is not null` — and every writer would need to set it (that is the real work).
+2. **Sub-cent precision** — `cost_usd_cents integer` rounds every sub-cent call to 0; 486 of Sip's 629 calls in 30 days are recorded as
+   0¢ despite using tokens, so all spend totals in the product are floors. Fix is DDL (`cost_usd_micros bigint` or `numeric(12,4)`)
+   plus the writers. PARKED.
+3. **Existing `/api/dashboard/ai-usage` (top half of the same page)** — money display, so PARKED, not changed:
+   (a) it formats US cents as **"A$"** (`fmt` in `ai-usage/page.tsx`) — a US$1.19 month shows as A$1.19;
+   (b) its by-feature/daily read filters `.gt('cost_usd_cents', 0)`, so unknown-cost and sub-cent calls vanish rather than showing as unknown.
+   The new section below it is correct; the two halves of the page currently disagree on currency label. Recommend: relabel to US$ (or convert with a stored rate) — needs a decision.
+4. **`/api/aria/usage`** (0 consumers) counts NULL as 0 and multiplies by a hard-coded 1.55 for `total_aud`. Dead code with a wrong number; left alone (RULE 0), noted.
+
+### noticed (not this sprint's domain)
+- 10 calls to the retired `claude-sonnet-4-5-20250929` on 15–16 Dec (agents_council ×5 failed, council_synthesis ×1 failed, bas_compliance ×5
+  **logged success with 1,015 input tokens**) — all before MODEL-1 (17 Dec), none since. The bas_compliance "success" rows against a model
+  that 404'd since 30 Nov suggest that writer logs the *requested* model id, not the one that answered. Worth a look in a model-ledger pass.
