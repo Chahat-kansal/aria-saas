@@ -36,3 +36,16 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Not done: `bas_drafts` upsert's error is still unchecked (RULE 7) — behaviour change on a tax path, listed. Old Q4 FY2026
   drafts are not touched (forward-only).
 
+## P2 — Cash flow "healthy" with no data, 68%, raw markdown
+- `verdict.ts` (pure): no completed sales → `no_data` ("Not enough data yet…", links to `/pos/terminal` and integrations);
+  the green "healthy" fall-through is now "on estimated costs (68% of revenue)… add your real costs to confirm" or "on the
+  costs you entered…". The word *healthy* is gone. Card turns neutral grey with no data.
+- No `cash-commentary` LLM call when there are no sales (cost down; it was producing generic advice). Commentary that does
+  come back has its heading line dropped and markdown stripped.
+- Forecast/projected net show "—" with no sales. Generic "December typically spikes revenue" hidden with no sales history.
+- Real TZ bug fixed on the way: forecast days were keyed by `toISOString()` (UTC) + `getDay()` while actuals were AEST-keyed;
+  now `todayAEST()` + `addDaysYmd()`.
+- Mutation: removed the `salesCount === 0` branch → 1 red.
+- Not done: `/api/aria/cash-commentary` does not check that the caller owns `business_id` (RULE 7) — authorisation, PARKED for
+  the safety agent.
+
