@@ -4,7 +4,8 @@ export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { planAction, isConfirmation, isPlannableAction } from '@/lib/aria/ask/action-planner'
+import { planAction, isConfirmation, isPlannableAction, isProposeOnly } from '@/lib/aria/ask/action-planner'
+import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { settleConfirmedAction } from '@/lib/aria/ask/settle-confirmed-action'
@@ -63,19 +64,41 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     const parsedPending: PlannedAction = typeof rawPending === 'string'
       ? JSON.parse(rawPending) as PlannedAction
       : rawPending as PlannedAction
+    // ASK-QUALITY-2 P6 — a propose-only action (price change, roster) is never executed on confirm:
+    // it is saved as a plan through the existing save-plan path. `error` is set so the card cannot
+    // show "approved" (the M20 contract settleConfirmedAction already uses).
+    if (isProposeOnly(parsedPending)) {
+      const saved = await savePlanGate({ bid, userId, message: '[ARIA_SAVE_PLAN]', conversationId } as never)
+      const reply = saved ? String((saved.body as { response?: unknown }).response ?? '') : ''
+      return NextResponse.json({
+        status: 'saved_as_plan',
+        executed: false,
+        error: 'This change needs your review before it runs, so it was saved as a plan — not executed.',
+        response: reply,
+      })
+    }
     const result = await executeAction(parsedPending, bid, userId, conversationId, message)
 
     // M20 phase 2 — clears or re-stages the pending action and, when the action did NOT run, puts the
     // reason in a top-level `error` so the Approve card cannot show "approved". See the helper.
-    return NextResponse.json(await settleConfirmedAction(supabase, conversationId, parsedPending, result))
+    return NextResponse.json(await settleConfirmedAction(supabase, conversationId, parsedPending, result, bid))
   }
 
   if (intent === 'cancel') {
     if (conversationId) {
-      await supabase.from('aria_conversations').update({
+      // ASK-QUALITY-2 P6 — scoped to the caller's business in the query (RULE 7; RLS was the only
+      // fence) and the error is checked: a failed clear left the action live while the card said
+      // "cancelled", so a later "yes" could still run it.
+      const { error: cancelErr } = await supabase.from('aria_conversations').update({
         pending_action: null,
         pending_action_expires_at: null,
-      }).eq('id', conversationId)
+      }).eq('id', conversationId).eq('business_id', bid)
+      if (cancelErr) {
+        console.error('[aria/ask/action] cancel clear FAILED:', cancelErr.message, 'conv', conversationId)
+        // Status stays 200 (consumer test, RULE 20: the root app is an installable PWA, so a cached
+        // bundle may call this). Additive `error` — every Ask client already treats `error` as failure.
+        return NextResponse.json({ error: 'Could not cancel this action — please try again.', status: 'cancel_failed' })
+      }
     }
     return NextResponse.json({ status: 'cancelled' })
   }

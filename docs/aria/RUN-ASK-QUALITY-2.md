@@ -213,3 +213,39 @@ save reinstated → rail **1 red**.
 Not exercised through the UI (no session). The supersede logic itself (`conversation-branch.ts`) is
 unchanged and already tested (conversation-versions.test).
 **Cost** — none. **Gates** — tsc 0 · vitest 3317 green · eslint 0 · canon rail pass · eval 29/29.
+
+---
+
+## PHASE 6 — authorisation hardening (tightening only)
+
+**Changes**
+- `/api/aria/ask/action` **cancel**: `.eq('business_id', bid)` added and the error checked. On failure it
+  now says so (`{ error, status: 'cancel_failed' }`) instead of `{ status: 'cancelled' }` over a live
+  action. **Status stays 200** — consumer test (RULE 20): the root app ships a PWA manifest, so a cached
+  bundle may call this route; `error` is additive and every Ask client already treats it as failure.
+- **Propose-only enforced on the server.** `ask/action-planner.ts` exports `PROPOSE_ONLY_ACTION_TYPES`
+  (`bulk_price_update`, `create_roster` — the set the planner lane already used locally; now one source)
+  and `isProposeOnly()`. Both execute paths check it BEFORE `executeAction`:
+  - pending-action lane ("yes" in chat) → `savePlanGate` (the existing save-as-plan path: `aria_actions`
+    status `proposed`, pending_action cleared, "Plan saved: …" reply). Lane result `save_plan`.
+  - `/api/aria/ask/action` confirm (Approve card) → same save-plan path; returns `{ status:
+    'saved_as_plan', executed: false, error: '…saved as a plan — not executed.', response }` (200;
+    `error` set so ProposalCard cannot show "approved" — the M20 contract).
+- Siblings tightened in the same domain: pending-action lane's mass re-stage and post-execute clear,
+  save-plan's clear, and `settleConfirmedAction` (new optional `businessId`, route passes `bid`) — all now
+  `.eq('business_id', …)` in the query.
+**Tests rewritten (not deleted)** — silent-failures.test's fixture used `bulk_price_update` to exercise the
+mass-confirm and clear-after-execute paths; that type can no longer execute, so it uses `mark_products`
+(comment in file). settle-confirmed-action.test's route assertion now expects the `bid` argument.
+**New** `strategies/propose-only-gate.test.ts` — bulk_price_update and create_roster on "yes": saved as a plan
+(`aria_actions` row, status proposed), `executeAction` **never called**; control create_promotion executes;
+route: cancel scoped + error-checked; confirm gate precedes `executeAction`. settle test +1 (scoped writes).
+**Mutation** — lane gate disabled → propose-only-gate **2 red** (a propose-only action executed);
+cancel's business_id filter removed → **1 red**.
+**Sweep** — `executeAction(` callers: 3 — chat lane + action route (both gated); `lib/aria/works/run.ts`
+(Works plans, owner-run, a separate gate system) — listed, **not changed**. `pending_action: null`
+writers: 4, all now business-scoped.
+**Not done** — the executor itself is not taught propose-only (the Actions dashboard / Works may legitimately
+execute a reviewed plan; changing that is authorisation design → founder). The "yes" turn is stored as
+"Save plan" (save-plan's existing user text). Not exercised through the UI.
+**Cost** — none. **Gates** — tsc 0 · vitest 3323 green · eslint 0 · canon rail pass · eval 29/29.

@@ -65,7 +65,7 @@ export const savePlanGate: (input: TurnInput) => Promise<TurnResult | null> = as
       if (planInsertErr) console.error('[aria/ask] save-plan aria_actions INSERT failed:', planInsertErr.message)
       const { error: clearErr } = await supabaseAdmin.from('aria_conversations')
         .update({ pending_action: null, pending_action_expires_at: null })
-        .eq('id', conversationId)
+        .eq('id', conversationId).eq('business_id', bid) // ASK-QUALITY-2 P6 — scope in the query (RULE 7)
       // WALL 6 — a failed clear leaves the pending_action live, so the next "confirm" re-runs it.
       if (clearErr) console.error('[aria/ask] save-plan pending_action clear failed:', clearErr.message)
     }

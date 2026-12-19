@@ -17,7 +17,8 @@ import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { executeAction } from '@/lib/aria/ask/action-executor'
-import { isConfirmation } from '@/lib/aria/ask/action-planner'
+import { isConfirmation, isProposeOnly } from '@/lib/aria/ask/action-planner'
+import { savePlanGate } from './save-plan'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { runAriaCouncil, type CouncilOutput } from '@/lib/aria/answer-council'
 import { getBusinessContext } from '@/lib/aria/get-business-context'
@@ -62,6 +63,15 @@ export const pendingActionStrategy: StrategyFn = async ({ input, understanding, 
           ? JSON.parse(rawPending) as PlannedAction
           : rawPending as PlannedAction
 
+        // ASK-QUALITY-2 P6 — PROPOSE-ONLY IS ENFORCED HERE, NOT ONLY IN THE CLIENT. A staged price
+        // change or roster is never executed by a typed "yes": it takes the existing save-as-plan path
+        // (aria_actions, status 'proposed', pending_action cleared) — the founder's gate.
+        if (isProposeOnly(parsedPending)) {
+          console.warn('[aria/ask] confirmation on a propose-only action — saved as a plan, NOT executed:', parsedPending.type, 'conv', conversationId)
+          const saved = await savePlanGate({ ...input, message: '[ARIA_SAVE_PLAN]' })
+          if (saved) return saved
+        }
+
         const result = await executeAction(parsedPending, bid, userId, conversationId, message)
 
         // RC2/RC6: executor refused an unconfirmed mass mutation — re-stage WITH confirm_mass and ask the owner
@@ -72,7 +82,7 @@ export const pendingActionStrategy: StrategyFn = async ({ input, understanding, 
           const { error: massStageErr } = await supabase.from('aria_conversations').update({
             pending_action: massPending,
             pending_action_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
-          }).eq('id', conversationId)
+          }).eq('id', conversationId).eq('business_id', bid) // ASK-QUALITY-2 P6 — scoped in the query
           // WALL 6 — THIS IS THE INJECTION BACKSTOP'S OWN WRITE. If it is rejected, the owner is
           // asked to "reply confirm" against a re-stage that was never stored, and the second
           // confirmation the mass-mutation gate depends on can never arrive.
@@ -90,7 +100,7 @@ export const pendingActionStrategy: StrategyFn = async ({ input, understanding, 
 
         const { error: clearErr } = await supabase.from('aria_conversations').update({
           pending_action: null, pending_action_expires_at: null,
-        }).eq('id', conversationId)
+        }).eq('id', conversationId).eq('business_id', bid) // ASK-QUALITY-2 P6 — scoped in the query
         // WALL 6 — the action has ALREADY EXECUTED at this point. A failed clear leaves the
         // pending_action live, so the next "yes" re-runs a write that already happened.
         if (clearErr) console.error('[aria/ask] pending_action clear FAILED after execution:', clearErr.message)

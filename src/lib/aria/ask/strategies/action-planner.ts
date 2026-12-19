@@ -15,7 +15,7 @@
  */
 import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
-import { planAction, isPlannableAction } from '@/lib/aria/ask/action-planner'
+import { planAction, isPlannableAction, PROPOSE_ONLY_ACTION_TYPES } from '@/lib/aria/ask/action-planner'
 import { buildPlanContext, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 
 export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
@@ -23,7 +23,8 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
   const { features } = understanding
   // route.ts:655-656 — declared just above the lane and used only inside it, so it moves with it.
   // Actions that are too risky to execute immediately — propose-only (save plan, don't execute)
-  const PROPOSE_ONLY_TYPES = new Set(['bulk_price_update', 'create_roster'])
+  // ASK-QUALITY-2 P6 — now the shared set the server's execute paths also enforce.
+  const PROPOSE_ONLY_TYPES = PROPOSE_ONLY_ACTION_TYPES
   // Action-intent takes precedence over the data-lookup / coref / general lanes below. A strong create command
   // routes to the planner even if the classifier mislabels it analytical; the looser request keeps the guards.
   if (features.planTrigger) {

@@ -93,6 +93,18 @@ export function isPlannableAction(p: Partial<PlannedAction> | null | undefined):
   return true
 }
 
+/**
+ * ASK-QUALITY-2 P6 — ONE source for "propose-only" (was a local Set in strategies/action-planner.ts and
+ * enforced only by the client). Price changes and rosters are saved as a plan for the owner's review;
+ * a typed "yes" never executes them. Read by the planner lane (the card), the pending-action lane and
+ * `/api/aria/ask/action` confirm (the two server paths that execute).
+ */
+export const PROPOSE_ONLY_ACTION_TYPES: ReadonlySet<string> = new Set<ActionType>(['bulk_price_update', 'create_roster'])
+
+export function isProposeOnly(p: { type?: unknown } | null | undefined): boolean {
+  return !!p && typeof p.type === 'string' && PROPOSE_ONLY_ACTION_TYPES.has(p.type)
+}
+
 const CONFIRM_WORDS = ['yes', 'confirm', 'do it', 'go ahead', 'execute', 'proceed', 'yep', 'yeah', 'sure', 'ok']
 export function isConfirmation(message: string): boolean {
   const lower = message.toLowerCase().trim()
