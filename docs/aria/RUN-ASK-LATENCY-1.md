@@ -94,3 +94,42 @@ watchdog on `stage` frames (see item 3).
   1 red. Health value not passed → 2 red. Lib always recomputes → 1 red. Pre-brain reads made lazy → 1 red.
 - **gates:** tsc 0 · vitest 3092/3092 · canon rail pass · one-exit guard pass · eslint clean
 - **RULE 11:** no LLM call added or changed (fewer reads, same prompts).
+
+## Item 3 — progress to the client while the council works
+
+- **files:** `src/app/api/aria/ask/route.ts`, `src/lib/aria/ask/pipeline/run-turn.ts` (optional
+  `onStage` on the envelope/input), `src/lib/aria/ask/strategies/answer-council.ts`,
+  `src/lib/aria/answer-council.ts` (`pre.onStage`), `src/lib/aria/ask-sse.ts` (label passed as an
+  optional 2nd argument), `src/app/dashboard/ask-aria/classic/page.tsx`; tests
+  `src/app/api/aria/ask/stage-frames.test.ts`, `src/lib/aria/ask-sse.latency.test.ts` (new),
+  `council-latency.test.ts` (+1); `src/lib/aria/stop-generating.test.ts` (regex updated, see below).
+- **preflight — how the main lane streams:** the route already writes `stage` (`thinking`) then
+  `token` deltas then `done`. Only `main` ever emits tokens; the council emits nothing until `done`.
+- **change:** the council lane now emits three steps — `reading` "Looking at your sales, stock and
+  staff…" (immediately), `weighing` "Weighing it up from four angles…" (as the advisors start),
+  `writing` "Writing your answer…" (as the synthesis call starts). Same `stage` event type; `label`
+  is a new optional field.
+- **consumer test (cached PWA / old bundles):** both in-repo readers go through `readAriaSse`, which
+  reads `type` and ignores unknown fields; the AX hook's `onStage` ignores its argument and sets
+  'thinking'; the classic page passed no `onStage` at all. Additive only — no field removed, renamed
+  or widened. An old bundle sees three extra `stage` frames and treats each as a watchdog kick.
+- **found on the way — the stall watchdog:** `STREAM_STALL_MS` is 45 s. The classic page kicked it
+  only on `token` frames, and the AX hook only on `stage`/`token` — a ~42 s token-less council turn
+  ran within seconds of being aborted as "stalled". Every new stage frame resets it; the classic page
+  now kicks on stage frames and shows the label in place of "Thinking…".
+- **NOT done — streaming the synthesis text:** the synthesis returns JSON (`Return ONLY valid JSON`),
+  and its numbers are then stripped by `stripUngroundedNumbers` and healed by `validateAndHeal`.
+  Streaming its tokens would show the owner raw JSON, and figures GROUNDING-TEETH removes a moment
+  later. That needs the synthesis to write prose first and be verified per sentence — the BRAIN-4
+  work, not a quick win.
+- **NOT done — the live AX surface shows the label:** `useAriaStream.ts` is in
+  `src/components/ask-aria-ax/` (the other worker's domain). The frames arrive and kick its
+  watchdog; to show the words it needs `onStage: (_s, label) => { kick(); setStage('thinking'); if (label) setStatus(label) }`.
+- **test changed, not deleted:** `stop-generating.test.ts` matched the literal text `}, req.signal)`.
+  The call is now `}, req.signal, (stage…`; the regex is `/\}, req\.signal[,)]/` and the mutation
+  probe replaces `}, req.signal,` — same assertion (the request's signal is handed on), new text.
+- **mutation checks:** route drops `onStage` → 1 red. `readAriaSse` drops the label → 1 red.
+  Council lane stops emitting `reading` → 1 red.
+- **gates:** tsc 0 · vitest 3099/3099 · canon rail pass · one-exit guard pass · eslint clean (2
+  pre-existing warnings in classic/page.tsx, untouched lines)
+- **RULE 11:** no LLM call added or changed.

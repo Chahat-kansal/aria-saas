@@ -103,3 +103,16 @@ describe('ASK-LATENCY-1 item 2 — the council lane reads in parallel', () => {
     expect(pre?.healthSignals).toBeNull()
   })
 })
+
+describe('ASK-LATENCY-1 item 3 — the council lane reports its steps', () => {
+  it('emits reading, then weighing, and hands onStage to the council for the writing step', async () => {
+    const stages: Array<[string, string | undefined]> = []
+    const args = ARGS()
+    args.input.onStage = (s: string, l?: string) => stages.push([s, l])
+    await councilStrategy(args)
+    expect(stages.map(s => s[0])).toEqual(['reading', 'weighing'])
+    expect(stages.every(s => typeof s[1] === 'string' && s[1].length > 0)).toBe(true)
+    const pre = runAriaCouncil.mock.calls[0]?.[4] as { onStage?: unknown } | undefined
+    expect(pre?.onStage).toBe(args.input.onStage)
+  })
+})

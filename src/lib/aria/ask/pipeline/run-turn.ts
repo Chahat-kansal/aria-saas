@@ -77,6 +77,8 @@ export interface TurnInput {
   readonly noticeRef: NoticeRef | null
   readonly branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number }
   readonly onToken?: (t: string) => void
+  /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
+  readonly onStage?: (stage: string, label?: string) => void
   readonly signal?: AbortSignal
 }
 
@@ -458,6 +460,7 @@ export interface TurnEnvelope {
   readonly userId: string
   readonly supabase: SupabaseClient
   readonly onToken?: (t: string) => void
+  readonly onStage?: (stage: string, label?: string) => void
   readonly signal?: AbortSignal
 }
 

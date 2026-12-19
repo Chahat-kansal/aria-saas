@@ -798,7 +798,15 @@ export async function runAriaCouncil(
    * used as-is; null/absent computes it exactly as before, so the briefing, weekly report and the
    * other callers are unchanged.
    */
-  pre?: { healthSignals?: HealthSignals | null },
+  pre?: {
+    healthSignals?: HealthSignals | null
+    /**
+     * ASK-LATENCY-1 item 3 — progress for a streaming client. Called once, just before the synthesis
+     * call, so the owner sees the step change while the longest single wait runs. Optional; the
+     * other callers pass nothing and nothing is emitted.
+     */
+    onStage?: (stage: string, label?: string) => void
+  },
 ): Promise<CouncilOutput | null> {
   const start = Date.now()
 
@@ -1251,6 +1259,7 @@ ${conflictBlock ? conflictBlock + '\n' : ''}MODE: ${mode}
     quality,
   )
 
+  pre?.onStage?.('writing', 'Writing your answer…')
   try {
     const res = await callModel(
       {

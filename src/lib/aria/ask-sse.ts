@@ -13,7 +13,8 @@
 export interface AriaSseHandlers {
   /** Called with the FULL text so far — not the delta — so a caller can assign it straight to state. */
   onText?: (fullText: string) => void
-  onStage?: (stage: string) => void
+  /** ASK-LATENCY-1 item 3 — `label` is the owner-facing words for the step, when the server sends one. */
+  onStage?: (stage: string, label?: string) => void
 }
 
 /**
@@ -47,14 +48,14 @@ export async function readAriaSse<T extends { response?: string }>(
     for (const frame of frames) {
       const line = frame.split('\n').find(l => l.startsWith('data:'))
       if (!line) continue
-      let evt: { type?: string; text?: string; stage?: string; payload?: T; message?: string }
+      let evt: { type?: string; text?: string; stage?: string; label?: string; payload?: T; message?: string }
       try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
 
       if (evt.type === 'token' && typeof evt.text === 'string') {
         streamed += evt.text
         handlers.onText?.(streamed)
       } else if (evt.type === 'stage') {
-        handlers.onStage?.(evt.stage ?? '')
+        handlers.onStage?.(evt.stage ?? '', typeof evt.label === 'string' ? evt.label : undefined)
       } else if (evt.type === 'done' && evt.payload) {
         final = evt.payload
       } else if (evt.type === 'error') {

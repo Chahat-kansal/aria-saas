@@ -132,9 +132,10 @@ async function _POST(
   { supabase, userId, businessId }: BusinessContext,
   onToken?: (t: string) => void,
   signal?: AbortSignal,
+  onStage?: (stage: string, label?: string) => void,
 ) {
   return runTurn(
-    { req, bid: businessId, userId, supabase, onToken, signal },
+    { req, bid: businessId, userId, supabase, onToken, signal, onStage },
     {
       registry: STRATEGIES,
       // The order below is route.ts's order. It is load-bearing in two places and both are
@@ -180,7 +181,12 @@ const _STREAMING_POST = async (req: Request, routeCtx: unknown, biz: BusinessCon
       await writer.write(line({ type: 'stage', stage: 'thinking' }))
       const res = await _POST(req, routeCtx, biz, (t: string) => {
         void writer.write(line({ type: 'token', text: t }))
-      }, req.signal)
+      }, req.signal, (stage: string, label?: string) => {
+        // ASK-LATENCY-1 item 3 — ADDITIVE: same `stage` event type; `label` is a new optional field.
+        // Cached clients read `type` and ignore the rest (ask-sse.ts), and every frame resets their
+        // stall watchdog, which a token-less council turn used to run within seconds of tripping.
+        void writer.write(line(label ? { type: 'stage', stage, label } : { type: 'stage', stage }))
+      })
       const payload = await res.json().catch(() => ({ error: 'unreadable response' }))
       await writer.write(line({ type: 'done', payload }))
     } catch (e) {

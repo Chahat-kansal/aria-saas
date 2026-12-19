@@ -99,7 +99,10 @@ describe('the stop is propagated all the way into the provider', () => {
     // This is the link that was missing entirely before S1: the client aborted, and nothing
     // downstream ever heard about it.
     expect(ROUTE).toMatch(/signal\?: AbortSignal/)
-    expect(ROUTE).toMatch(/\}, req\.signal\)/)
+    // ASK-LATENCY-1 item 3 — the call gained a trailing `onStage` argument after `req.signal`, so the
+    // text is now `}, req.signal, (stage…` rather than `}, req.signal)`. What is asserted is
+    // unchanged: the request's signal is the argument handed on after the token sink.
+    expect(ROUTE).toMatch(/\}, req\.signal[,)]/)
     expect(ROUTE).toMatch(/onToken: tokenSink,\s*\n\s*signal,/)
   })
 
@@ -110,9 +113,9 @@ describe('the stop is propagated all the way into the provider', () => {
   })
 
   it('MUTATION PROBE — dropping req.signal at the route is detectable', () => {
-    const mutated = ROUTE.replace('}, req.signal)', '})')
+    const mutated = ROUTE.replace('}, req.signal,', '}, undefined,')
     expect(mutated).not.toBe(ROUTE)
-    expect(mutated).not.toMatch(/\}, req\.signal\)/)
+    expect(mutated).not.toMatch(/\}, req\.signal[,)]/)
   })
 })
 

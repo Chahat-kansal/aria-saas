@@ -95,6 +95,10 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
      * `anchorsDegraded`; on the rare "not enough data" exit they have run for nothing. One health-signal
      * computation now serves both the anchors and the council (passed in, not recomputed).
      */
+    // ASK-LATENCY-1 item 3 — tell a streaming client what is happening now. Additive `stage` frames
+    // (the label is a new optional field old bundles ignore — they read only `type`), and each one
+    // also resets the client's 45 s stall watchdog on a lane that streams no tokens.
+    input.onStage?.('reading', 'Looking at your sales, stock and staff…')
     try {
       const anchorsDegraded: string[] = []
       const healthP = computeHealthSignals(bid).catch(() => null)
@@ -526,7 +530,8 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       // story: three production rows share the title this bug was reported against, one per
       // business, so an unscoped lookup by id would be a cross-business read waiting to happen.
       const noticeBlock = await noticeP
-      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP })
+      input.onStage?.('weighing', 'Weighing it up from four angles…')
+      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP, onStage: input.onStage })
       // COUNCIL-PORT-1 Parts 6+7: run council synthesis through the HEAL-1/GROUND-1 validator.
       // Council brains make zero LLM tool calls — their grounding is the pre-fetched context
       // (getBusinessContext + facts packet). toolsUsed=1 when that context loaded (mirrors the

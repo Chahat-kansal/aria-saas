@@ -66,6 +66,8 @@ interface Message {
   role: 'user' | 'assistant'
   content: string
   streaming?: boolean
+  /** ASK-LATENCY-1 item 3 — what the server says it is doing, while no words have arrived yet. */
+  statusLabel?: string
   action?: MessageAction
   intent?: string
   timestamp: Date
@@ -719,6 +721,21 @@ export default function AskAriaPage() {
               const last = updated[updated.length - 1]
               if (last?.role === 'assistant' && last.streaming) {
                 updated[updated.length - 1] = { ...last, content: full }
+              }
+              return updated
+            })
+          },
+          // ASK-LATENCY-1 item 3 — a `stage` frame is a frame: it resets the stall watchdog (this
+          // surface used to kick only on tokens, so a token-less council turn of ~40 s ran within
+          // seconds of the 45 s STREAM_STALL_MS), and its label replaces "Thinking…" until words arrive.
+          onStage: (_stage, label) => {
+            kick()
+            if (!label) return
+            setMessages(prev => {
+              const updated = [...prev]
+              const last = updated[updated.length - 1]
+              if (last?.role === 'assistant' && last.streaming) {
+                updated[updated.length - 1] = { ...last, statusLabel: label }
               }
               return updated
             })
@@ -1380,7 +1397,14 @@ export default function AskAriaPage() {
                   fontFamily: T.body,
                 }}>
                   {m.streaming && !m.content
-                    ? councilThinking
+                    ? m.statusLabel
+                      ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: T.textMut }}>
+                          <span style={{ width: 12, height: 12, borderRadius: '50%', border: '1.5px solid ' + T.sage, borderTopColor: 'transparent', animation: 'spin 0.8s linear infinite', flexShrink: 0, display: 'inline-block' }} />
+                          <span style={{ fontSize: 14 }}>{m.statusLabel}</span>
+                        </span>
+                      )
+                    : councilThinking
                       ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '2px 0' }}>
                           {['Growth brain reading…', 'Risk brain checking…', 'Strategy brain weighing…', 'Synthesising…'].map((step, si) => (
