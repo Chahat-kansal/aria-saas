@@ -60,3 +60,28 @@ _(filled in at the end of the run)_
 - **gates**: tsc 0 · vitest 383 / 3176 green · eslint 0 · canon rail pass · build NOT run · hook not run.
 - **noticed**: `canon-rail-guard --working-tree` leaves files staged (it staged the worktree's `node_modules` symlink). Unstaged before each commit; nothing extra committed.
 - **NOT done**: no shortcut editing/customising (no store for it without DDL). Not exercised in a browser.
+
+## PHASE 3 — accessibility: live regions, focus management, focus rings, reduced motion
+
+- **files**: `src/lib/ui/motion-pref.ts` (new), `src/lib/ui/a11y-parity.test.ts` (new, 11 tests), `DashboardShell.tsx`, `ThreadsPanel.tsx`,
+  `AriaAvatarMount.tsx`, `KeyboardShortcuts.tsx` (switch), `AskAriaTransition.tsx` (**attributes only**: `role="log" aria-live="polite"
+  aria-relevant="additions" aria-busy={isBusy} aria-label` on the conversation; `aria-current` on the room tabs). `useAriaStream.ts` untouched.
+- **live regions**: the conversation is a polite log held `aria-busy` while streaming, so a reader announces the finished reply once
+  instead of every token (the stage label already had `aria-live`). Palette announces result count / "Aria is thinking…". Threads
+  search announces "Searching…", "Nothing matched", and errors (`role="alert"`).
+- **focus**: palette, shortcut sheet (with Tab kept inside), Threads panel (focus → search box, Esc closes unless renaming), and mobile
+  nav (focus in on open, back to ☰ on close; the closed off-screen panel is now `inert` — its links were reachable by Tab while invisible)
+  all return focus to the opener. Skip-to-main link added. ☰ carries `aria-expanded`/`aria-controls`.
+- **focus rings**: `.aria-shell :is(a, button, [role=button|option|menuitem|tab], [tabindex]…):focus-visible` → 2px sage ring; the Ask
+  welcome box (CSS `outline:0`, nothing in its place) gets a focus-within ring. Text boxes keep their existing focus styling.
+- **reduced motion**: OS `prefers-reduced-motion` now reduces every animation/transition under the shell (it only covered the Ask stylesheet
+  and the sidebar spring before). **Parity Q5 switch**: "Reduce motion" in the shortcut sheet (per device, localStorage) does the same
+  AND replaces the 3D avatar with a still label (no 18 MB model, no WebGL loop).
+- **decision (two implementations)**: the OS setting alone does NOT hide the avatar — that would change what every reduced-motion owner sees
+  today without them asking. The explicit switch does. Revertible in one line.
+- **sweep**: other avatar renderers — `AriaFloatingPanel.tsx`, `TalkToAria.tsx`, classic Ask page — **not** wired to the switch (outside the
+  surfaces named in scope; listed for a later pass). Classic Ask has 0 `aria-live` — not touched (legacy surface).
+- **mutation**: removed `aria-busy={isBusy}` → 1 red; removed the `inert` set → 1 red; disabled the avatar `still` branch → 1 red. All restored.
+- **gates**: tsc 0 · vitest 384 / 3187 green · eslint 0 · canon rail pass · build NOT run · hook not run.
+- **NOT done**: no screen-reader run (no browser here) — wiring proven in source, not heard. `aria-busy` suppression is honoured by
+  NVDA/JAWS/VoiceOver to differing degrees; owner/QA should listen once on a phone with VoiceOver.

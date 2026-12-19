@@ -1,6 +1,7 @@
 'use client'
 import { memo, useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
+import { readMotionPref, MOTION_PREF_EVENT } from '@/lib/ui/motion-pref'
 
 /**
  * MS16C PHASE 3 — THE REAL ARIA, MOUNTED INTO #ax-avatar.
@@ -55,6 +56,16 @@ export interface AriaAvatarMountProps {
 
 function AriaAvatarMountInner({ replyText, speaking }: AriaAvatarMountProps) {
   const [ready, setReady] = useState(false)
+  // PARITY-15A PHASE 3 (parity Q5) — the owner's "reduce motion" switch also turns the 3D avatar
+  // off: no 18 MB model download, no WebGL loop. Off by default; the OS setting alone does not
+  // hide her (see lib/ui/motion-pref.ts). Flips live when the switch changes.
+  const [still, setStill] = useState(false)
+  useEffect(() => {
+    const sync = () => setStill(readMotionPref())
+    sync()
+    window.addEventListener(MOTION_PREF_EVENT, sync)
+    return () => window.removeEventListener(MOTION_PREF_EVENT, sync)
+  }, [])
 
   useEffect(() => {
     // Effects run after first paint, so the surface is already on screen. Defer once more to idle
@@ -75,6 +86,7 @@ function AriaAvatarMountInner({ replyText, speaking }: AriaAvatarMountProps) {
     return () => { cancelled = true }
   }, [])
 
+  if (still) return <div className="fallback" role="img" aria-label="Aria (animation off)">Aria · animation off</div>
   if (!ready) return <div className="fallback">Waking Aria…</div>
   return <AriaTalkingHead mode={speaking ? 'talking' : 'idle'} replyText={replyText} />
 }

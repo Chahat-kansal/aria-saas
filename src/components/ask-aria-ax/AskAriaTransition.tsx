@@ -919,6 +919,7 @@ export default function AskAriaTransition() {
           <a
             key={r.id}
             className={room === r.id ? 'on' : undefined}
+            aria-current={room === r.id ? 'page' : undefined}
             role="button"
             tabIndex={0}
             onClick={() => enterRoom(r.id)}
@@ -1172,6 +1173,11 @@ export default function AskAriaTransition() {
             <div
               className="flow"
               ref={flowRef}
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions"
+              aria-busy={isBusy}
+              aria-label="Conversation with Aria"
               /**
                * M11 phase 1 — remember where in the thread the owner is reading, so a refresh
                * returns them to it rather than to the bottom. Per thread, this tab only, and never

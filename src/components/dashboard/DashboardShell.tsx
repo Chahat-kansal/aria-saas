@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { AriaAwarenessBar } from '@/components/aria/AriaAwarenessBar';
@@ -11,12 +11,36 @@ import { trialDaysRemaining } from '@/lib/plans/resolve-plan';
 import { SchedulePDFButton } from '@/components/dashboard/SchedulePDFButton';
 import HydrationBeacon from '@/components/HydrationBeacon';
 import { KeyboardShortcuts } from '@/components/dashboard/KeyboardShortcuts';
+import { applyMotionPref, readMotionPref, REDUCED_MOTION_CSS, FOCUS_RING_CSS } from '@/lib/ui/motion-pref';
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { business, loading, trialEndingSoon } = useBusinessContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const isAskAria = pathname?.startsWith('/dashboard/ask-aria') ?? false;
+  // PARITY-15A PHASE 3 — focus moves into the mobile nav when it opens and back to the button
+  // that opened it when it closes; while closed, its off-screen links are out of the tab order.
+  const mobileNavRef = useRef<HTMLDivElement>(null);
+  const hamburgerRef = useRef<HTMLButtonElement>(null);
+  const wasMobileOpen = useRef(false);
+
+  // PARITY-15A PHASE 3 — the owner's "reduce motion" switch, restored on every load of the shell
+  useEffect(() => { applyMotionPref(readMotionPref()); }, []);
+
+  useEffect(() => {
+    const panel = mobileNavRef.current;
+    if (panel) {
+      if (mobileOpen) panel.removeAttribute('inert');
+      else panel.setAttribute('inert', '');
+    }
+    if (mobileOpen) {
+      wasMobileOpen.current = true;
+      setTimeout(() => panel?.querySelector<HTMLElement>('a[href], button')?.focus(), 60);
+    } else if (wasMobileOpen.current) {
+      wasMobileOpen.current = false;
+      hamburgerRef.current?.focus();
+    }
+  }, [mobileOpen]);
 
   // Close sidebar on escape
   useEffect(() => {
@@ -50,7 +74,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   if (!business) return null;
 
   return (
-    <div className="flex h-screen bg-[#0f0f13] overflow-hidden">
+    <div className="aria-shell flex h-screen bg-[#0f0f13] overflow-hidden">
+      {/* PARITY-15A PHASE 3 — keyboard users can skip the sidebar */}
+      <a href="#main-content" className="aria-skip">Skip to main content</a>
       {/* MONITOR-1 — fires only once the REAL dashboard shell (past the
           loading skeleton above, with a real business loaded) has mounted. */}
       <HydrationBeacon path="/dashboard" />
@@ -59,7 +85,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         @media (prefers-reduced-motion: reduce){
           .an-spring-sidebar{transition:transform 200ms ease!important}
         }
-      ` }} />
+      ` + REDUCED_MOTION_CSS + FOCUS_RING_CSS }} />
       {/* Desktop sidebar — always visible */}
       <div className="hidden md:block flex-shrink-0">
         <Sidebar />
@@ -80,6 +106,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       />
       {/* Sidebar panel — AN-B spell 4 spring-sidebar: springy overshoot cubic-bezier */}
       <div
+        ref={mobileNavRef}
+        id="aria-mobile-nav"
+        aria-hidden={!mobileOpen}
         className="an-spring-sidebar fixed left-0 top-0 bottom-0 z-50 md:hidden"
         style={{
           transform: mobileOpen ? 'translateX(0)' : 'translateX(-100%)',
@@ -108,8 +137,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         >
           {/* Hamburger */}
           <button
+            ref={hamburgerRef}
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation"
+            aria-expanded={mobileOpen}
+            aria-controls="aria-mobile-nav"
             className="flex items-center justify-center rounded-lg transition-colors"
             style={{ width: 36, height: 36, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}
           >
@@ -171,7 +203,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {!isAskAria && <AriaAwarenessBar />}
         {/* SS Part 4 — trial expiry nudge (self-hides unless within 3 days; never blocks) */}
         {trialEndingSoon && <TrialBanner daysLeft={trialDaysRemaining(business.trial_ends_at)} isExpired={false} />}
-        <main className={`flex-1 relative overscroll-contain ${isAskAria ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <main id="main-content" tabIndex={-1} className={`flex-1 relative overscroll-contain ${isAskAria ? 'overflow-hidden' : 'overflow-y-auto'}`}>
           {children}
         </main>
         <AriaCommandBar />

@@ -5,6 +5,7 @@ import {
   SHORTCUTS, SHORTCUT_ROUTES, SHORTCUT_TARGETS, matchShortcut, type ShortcutAction,
 } from '@/lib/ui/shortcuts';
 import { OPEN_SHORTCUTS_EVENT } from '@/components/aria/AriaCommandBar';
+import { readMotionPref, writeMotionPref } from '@/lib/ui/motion-pref';
 
 /**
  * PARITY-15A PHASE 2 — `?` opens the shortcut sheet, and every key it lists works.
@@ -32,6 +33,9 @@ export function KeyboardShortcuts() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  // PARITY-15A PHASE 3 — the reduce-motion switch lives with the other "how the app behaves" keys
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => { if (open) setReduced(readMotionPref()); }, [open]);
 
   const go = useCallback((href: string) => {
     // the Ask surface restores state on mount only; a same-page push would change nothing visible
@@ -160,6 +164,25 @@ export function KeyboardShortcuts() {
             </dl>
           </section>
         ))}
+        <section className="px-5 py-3 border-t border-[rgba(255,255,255,0.07)]" aria-label="Motion">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p id="aria-motion-label" className="text-sm text-[rgba(255,255,255,0.85)]">Reduce motion</p>
+              <p className="text-[11px] text-[rgba(255,255,255,0.4)]">Stops animations and hides Aria’s 3D avatar on this device. Saves battery on a phone.</p>
+            </div>
+            <button
+              role="switch"
+              aria-checked={reduced}
+              aria-labelledby="aria-motion-label"
+              onClick={() => { const next = !reduced; writeMotionPref(next); setReduced(next); }}
+              className="relative flex-shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7FB897]"
+              style={{ width: 40, height: 22, background: reduced ? '#2D5240' : 'rgba(255,255,255,0.15)' }}
+            >
+              <span aria-hidden="true" className="absolute top-[3px] rounded-full bg-white"
+                style={{ width: 16, height: 16, left: reduced ? 21 : 3 }} />
+            </button>
+          </div>
+        </section>
         <p className="px-5 pb-4 pt-1 text-[11px] text-[rgba(255,255,255,0.35)]">
           “g d” means press g, then d. Single-key shortcuts are off while you are typing in a box.
         </p>

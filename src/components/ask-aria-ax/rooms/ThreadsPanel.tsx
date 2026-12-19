@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * Conversation history — list, open, rename, pin, delete, and search.
@@ -59,6 +59,23 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SearchResult[] | null>(null)
   const [searching, setSearching] = useState(false)
+  // PARITY-15A PHASE 3 — focus goes to the search box on open and back to the opener on close
+  const searchRef = useRef<HTMLInputElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (open) {
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        returnFocusRef.current = document.activeElement
+      }
+      const t = setTimeout(() => searchRef.current?.focus(), 30)
+      return () => clearTimeout(t)
+    }
+    if (returnFocusRef.current) {
+      const el = returnFocusRef.current
+      returnFocusRef.current = null
+      if (el.isConnected) el.focus()
+    }
+  }, [open])
 
   const load = useCallback(async () => {
     setError(null)
@@ -155,13 +172,22 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
   const showingSearch = results !== null
 
   return (
-    <div className="ax-threads" role="dialog" aria-label="Your threads">
+    <div
+      className="ax-threads"
+      role="dialog"
+      aria-label="Your threads"
+      onKeyDown={e => {
+        // Esc closes the panel — except while renaming, where Esc cancels the rename (handled below)
+        if (e.key === 'Escape' && !renaming) { e.preventDefault(); onClose() }
+      }}
+    >
       <div className="ax-threads-h">
         <b>Your threads</b>
         <button className="cb" onClick={onClose} aria-label="Close">✕</button>
       </div>
 
       <input
+        ref={searchRef}
         className="ax-thread-search"
         placeholder="Search your conversations…"
         value={query}
@@ -169,14 +195,14 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
         aria-label="Search your conversations"
       />
 
-      {error && <div className="ax-threads-note warn">{error}</div>}
+      {error && <div className="ax-threads-note warn" role="alert">{error}</div>}
 
       {/* ── search results ── */}
       {showingSearch && (
         <>
-          {searching && <div className="ax-threads-note">Searching…</div>}
+          {searching && <div className="ax-threads-note" role="status">Searching…</div>}
           {!searching && results.length === 0 && (
-            <div className="ax-threads-note">Nothing matched “{query.trim()}”.</div>
+            <div className="ax-threads-note" role="status">Nothing matched “{query.trim()}”.</div>
           )}
           {results.map(r => (
             <div className="ax-thread" key={'s' + r.id}>
