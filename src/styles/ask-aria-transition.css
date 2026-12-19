@@ -566,3 +566,9 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
    per-card footnote is new. */
 .ax-approval .ax-approval-note{font-size:12px;color:var(--ink3)}
 .ax-approval .li span:first-child{padding-right:12px}
+
+/* PARITY-2A P3 — the ‹ 1/2 › answer-version switcher and the "earlier answer" note. */
+.ax-versions{display:inline-flex;align-items:center;gap:4px;margin-left:4px;font-size:12px;color:var(--ink2)}
+.ax-versions .gh{padding:3px 9px}
+.ax-versions .gh:disabled{opacity:.35;cursor:default}
+.ax-older{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

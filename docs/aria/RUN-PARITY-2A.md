@@ -117,3 +117,58 @@ server pending action may be gone — a button for it would be a fake control). 
   propose-only test. The executor has its own gates (`DESTRUCTIVE_ACTION_TYPES`, the mass-confirm
   re-stage) — whether they stop a typed "yes" on a small price change was **not traced** here.
   Needs a look; not changed (money + authorisation).
+
+---
+
+## PHASE 3 — regenerate ANY answer, keep both, ‹ 1/2 › switcher (brief P2, default surface)
+
+**Changes.**
+- `src/lib/aria/answer-versions.ts` (new, pure): `planRegenerate` (last answer → server
+  `regenerate` branch; earlier answer → server `edit` branch at its own question, the same
+  supersede-never-delete path edits use), `visibleTurns`, `versionPosition`.
+- `AskAriaTransition.tsx`: "Ask again" on every answer directly preceded by a question (system
+  notes like "Action cancelled." have none, so they get no button); the old answer — and, for a
+  mid-thread regenerate, the turns that followed it — are kept on the new answer as `alts`;
+  ‹ k/n › switcher in the action row; an older version renders read-only with a "You're reading an
+  earlier answer… Back to latest" note; asking anything snaps back to latest first, so the screen
+  always matches the server's live thread. Replaces the last-turn-only `regenerate()` (S1 P2) with
+  identical server behaviour for the last answer.
+- **Display bug fixed in passing:** S1's `regenerate()` kept the question (`slice(0, lastUser + 1)`)
+  and `ask()` appended it again — every "Ask again" showed the question twice.
+- `src/lib/aria/conversation-branch.ts`: `earlierVersions` / `renderPathWithVersions` — READ the
+  superseded rows already kept, following `superseded_by`; only regenerations count (a superseded
+  question with different text is an edit, not a version). Its "DELIBERATELY NOT BUILT: branch UI"
+  header is struck through with the reason, not deleted.
+- `src/app/api/aria/ask/history/route.ts`: `renderPath` → `renderPathWithVersions` — **additive**
+  `earlier_versions` on regenerated answers; same messages, order and paging. Consumers (default,
+  classic, POS Ask, ThreadsPanel, thread-session) all ignore unknown keys — additive passes the
+  cached-PWA consumer test.
+- `openThread` rebuilds `alts` from `earlier_versions`, so the switcher survives a reopen.
+
+**Tests rewritten (standing table: assert the new behaviour, say why, never delete):**
+`conversation-branch.test.ts` ×2 (regenerate regex → planRegenerate; "no branch-navigation UI,
+deliberately" → "the switcher exists", with the reversal recorded in the test), `copy-markdown`
+(`copyAnswer(i` → `copyAnswer(ci`), `thread-refresh` (window 200 → 360 chars after openThread's type
+grew), `thread-store` (`renderPath(` → `renderPathWithVersions(`).
+
+**Sibling sweep.** Regenerate implementations: default (done), classic (`classic/page.tsx`
+last-only, untouched — default surface only per brief), POS Ask (none). `renderPath(` callers: 2
+(history → changed; search → unchanged, it needs no versions).
+
+**Mutation checks.** (1) keep the question in `keep` (the old bug) → answer-versions **2 red**;
+(2) drop the tail → **1 red**; (3) remove the "different question = edit" guard → conversation-versions
+**1 red**. All restored; green.
+
+**Gates.** tsc 0 (run after the code changes; the four test edits afterwards change string literals
+only) · vitest 386 / 3185 green · eslint 0 · canon rail pass · build not run · hook not run.
+
+**NOT done / limits, honestly.**
+- Server-side, only `main.ts` passes `branchIntent` to `upsertConversation` (found in P1). For
+  answers from any other lane (council, general, inventory, action planner…), "Ask again" APPENDS
+  a new question+answer in the stored thread instead of superseding. On screen it is correct; on a
+  reopen that thread will show the question twice and no switcher. Fix = pass `branchIntent` in the
+  other 20 call sites (pipeline domain, wide diff) — next sprint.
+- Live prod check: **0** superseded messages exist today, so the reopen path has never had data.
+- Choosing an older version does not make it the live branch (Claude does this); the note says new
+  questions continue from the latest. Making a branch live needs a new server branch op — scoped out.
+- No browser render (no session).

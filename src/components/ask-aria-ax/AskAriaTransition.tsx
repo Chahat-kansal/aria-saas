@@ -34,6 +34,7 @@ import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
+import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
@@ -113,6 +114,36 @@ interface Turn {
   proposal?: ActionProposal
   proposalState?: ApprovalState
   proposalNote?: string | null
+  /**
+   * PARITY-2A P3 — earlier answers to the SAME question (regenerations), oldest first, each with the
+   * turns that followed it on its own branch; and which one is on screen (null/undefined = latest).
+   * Viewing an older one is read-only and changes nothing server-side.
+   */
+  alts?: Array<{ answer: Turn; tail: Turn[] }>
+  showAlt?: number | null
+}
+
+/** PARITY-2A P3 — a stored earlier version (history route `earlier_versions`) → a renderable alt. */
+type StoredVersion = { content?: unknown; blocks?: unknown; followups?: unknown; provenance?: ProvenanceInput; downloads?: unknown; tail?: Array<{ role?: unknown; content?: unknown }> }
+function altsFromStored(v: unknown): Turn['alts'] {
+  if (!Array.isArray(v) || v.length === 0) return undefined
+  return (v as StoredVersion[]).map(x => {
+    const content = String(x.content ?? '')
+    return {
+      answer: {
+        role: 'aria' as const, streaming: false,
+        text: cleanStoredAssistantContent(content),
+        downloads: recoverStoredDownloads('assistant', content, x.downloads),
+        provenance: x.provenance,
+        ...storedTurnExtras(x),
+      },
+      tail: (Array.isArray(x.tail) ? x.tail : []).map(m => ({
+        role: (m.role === 'user' ? 'user' : 'aria') as 'user' | 'aria',
+        text: m.role === 'user' ? String(m.content ?? '') : cleanStoredAssistantContent(String(m.content ?? '')),
+        streaming: false,
+      })),
+    }
+  })
 }
 
 /** The rooms that survived phase 3. "Routines" is absent — see RUN-MS17.md. */
@@ -184,6 +215,8 @@ export default function AskAriaTransition() {
   const [approvingId, setApprovingId] = useState<string | null>(null)
 
   const { send, cancel, retry, text, stage, error, isBusy, stageLabel } = useAriaStream()
+  // PARITY-2A P3 — the earlier answers a regenerate hands to the answer that replaces them.
+  const pendingAltsRef = useRef<Array<{ answer: Turn; tail: Turn[] }> | null>(null)
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
@@ -285,6 +318,10 @@ export default function AskAriaTransition() {
     shownAs?: string,
   ) => {
     const msg = prompt.trim()
+    // PARITY-2A P3 — set by regenerateAt() just before this call; taken once, so it can never leak
+    // onto a later, unrelated answer.
+    const carriedAlts = pendingAltsRef.current
+    pendingAltsRef.current = null
     // ASK-PARITY-1 P3 — a new question carries whatever is attached; a regenerate or an edit
     // re-runs an earlier question and never picks up files meant for the next one.
     const files = branch ? [] : attachedFiles
@@ -296,7 +333,9 @@ export default function AskAriaTransition() {
     // S2 phase 5 — the thought has been sent, so it is no longer a draft.
     clearDraft(conversationId)
     if (files.length > 0) { setAttachedFiles([]); setAttachNote(null) }
-    setTurns(prev => [...prev, { role: 'user', text: shownAs ?? userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
+    // PARITY-2A P3 — asking always continues from the LATEST answers, so any older version on screen
+    // snaps back first; what is shown then matches what the server's thread actually holds.
+    setTurns(prev => [...prev.map(t => (t.showAlt != null ? { ...t, showAlt: null } : t)), { role: 'user', text: shownAs ?? userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
 
     const result = await send({
       message: msg,
@@ -316,6 +355,7 @@ export default function AskAriaTransition() {
       if (last?.role === 'aria') {
         updated[updated.length - 1] = {
           ...(proposal ? { proposal, proposalState: 'pending' as const, proposalNote: null } : {}),
+          ...(carriedAlts && carriedAlts.length > 0 ? { alts: carriedAlts, showAlt: null } : {}),
           role: 'aria',
           text: stripDeliverableSentinels(String(result?.response ?? '')),
           streaming: false,
@@ -582,15 +622,40 @@ export default function AskAriaTransition() {
    * kept; client-side the question is not repeated, and the new answer replaces the old one in the
    * rendered path only.
    */
-  const regenerate = useCallback(() => {
-    let lastUser = -1
-    for (let i = turns.length - 1; i >= 0; i--) if (turns[i]?.role === 'user') { lastUser = i; break }
-    if (lastUser === -1 || isBusy) return
-    const question = turns[lastUser]!.text
-    // drop only the RENDERED old answer; the stored one is superseded, not deleted
-    setTurns(prev => prev.slice(0, lastUser + 1))
-    void ask(question, { regenerate: true })
+  /**
+   * PARITY-2A P3 — REGENERATE ANY ANSWER, AND KEEP BOTH (‹ 1/2 ›).
+   *
+   * The last answer re-runs through the server's `regenerate` branch; an earlier one through the
+   * `edit` branch with the same question (everything after it is superseded server-side — never
+   * deleted — exactly as an edit does). Client-side the old answer and whatever followed it are kept
+   * on the new answer as `alts`, so the owner can flip back and read them.
+   *
+   * It REPLACES the last-turn-only `regenerate()` (S1 phase 2), whose behaviour it keeps exactly for
+   * the last answer: same `regenerate` branch, same route. ⚠️ And it fixes that version's display bug: that one kept the question (`slice(0, lastUser + 1)`)
+   * and then `ask()` appended it again, so every "Ask again" showed the question twice.
+   */
+  const regenerateAt = useCallback((i: number) => {
+    if (isBusy) return
+    const plan = planRegenerate(turns, i)
+    if (!plan) return
+    pendingAltsRef.current = plan.alts
+    setEditing(null)
+    // the question is re-added by ask(); the stored rows are superseded, not deleted
+    setTurns(plan.keep)
+    void ask(plan.question, plan.branch)
   }, [ask, isBusy, turns])
+
+  /** PARITY-2A P3 — flip which version of answer `i` is on screen (null = the latest). */
+  const showVersion = useCallback((i: number, v: number | null) => {
+    setTurns(prev => prev.map((t, k) => (k === i ? { ...t, showAlt: v } : t)))
+  }, [])
+
+  /**
+   * What is ON SCREEN: the turns, except that an answer showing an older version shows that
+   * version's own answer and the turns that followed it — read-only — instead of what follows now.
+   */
+  const displayTurns = useMemo(() => visibleTurns(turns), [turns])
+  const viewingOlder = displayTurns.some(d => d.readOnly)
 
   /**
    * S1 PHASE 3 — EDIT AND RE-RUN. Everything after the edited question is superseded server-side,
@@ -666,7 +731,7 @@ export default function AskAriaTransition() {
   }, [uploading])
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown }>) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>) => {
     setConversationId(id)
     // M11 phase 1 — the address bar now carries the open thread, so a refresh comes back here.
     syncThreadUrl(id)
@@ -688,6 +753,8 @@ export default function AskAriaTransition() {
       // PARITY-2A P1 — the charts and follow-up chips are now stored with the answer, so a reopened
       // thread shows them. Absent on answers stored before that (forward-only), which render as before.
       ...(m.role !== 'user' ? storedTurnExtras(m) : {}),
+      // PARITY-2A P3 — a regenerated answer reopens with its ‹ 1/2 › switcher.
+      ...(m.role !== 'user' && altsFromStored(m.earlier_versions) ? { alts: altsFromStored(m.earlier_versions), showAlt: null } : {}),
     })))
   }, [])
 
@@ -1245,12 +1312,14 @@ export default function AskAriaTransition() {
                */
               onScroll={e => { if (!isBusy) rememberScroll(conversationId, (e.target as HTMLDivElement).scrollTop) }}
             >
-              {turns.map((t, i) => {
+              {displayTurns.map(({ t, i, readOnly }, di) => {
+                // PARITY-2A P3 — a read-only row (an older version's branch) gets its own key and id.
+                const ci = readOnly ? -1 - di : i
                 const live = t.streaming ? text : t.text
                 if (t.role === 'user') {
                   const isEditing = editing?.index === i
                   return (
-                    <div className="m me" key={i}>
+                    <div className="m me" key={readOnly ? 'ro' + di : i}>
                       <div className="a" style={{ background: 'var(--tan)', color: '#4a3719' }}>You</div>
                       <div>
                         <div className="who">You</div>
@@ -1274,7 +1343,7 @@ export default function AskAriaTransition() {
                           <>
                             <div className="bub">{t.text}</div>
                             <div className="ax-msgacts">
-                              <button className="gh" onClick={() => setEditing({ index: i, text: t.text })}>Edit</button>
+                              {!readOnly && <button className="gh" onClick={() => setEditing({ index: i, text: t.text })}>Edit</button>}
                             </div>
                           </>
                         )}
@@ -1286,7 +1355,7 @@ export default function AskAriaTransition() {
                 // scrolls, restores and sits in the conversation it belongs to.
                 if (t.plan) {
                   return (
-                    <div key={i}>
+                    <div key={readOnly ? 'ro' + di : i}>
                       <div className="skill"><i>✦</i> <b>A plan</b> · nothing has run</div>
                       <div className="m">
                         <div className="a aria">A</div>
@@ -1310,7 +1379,7 @@ export default function AskAriaTransition() {
                   )
                 }
                 return (
-                  <div key={i}>
+                  <div key={readOnly ? 'ro' + di : i}>
                     {t.skill && (
                       <div className="skill"><i>✦</i> <b>{t.skill}</b> · checked your records</div>
                     )}
@@ -1329,7 +1398,7 @@ export default function AskAriaTransition() {
                             text={live}
                             streaming={t.streaming}
                             provenance={t.provenance}
-                            idPrefix={String(i)}
+                            idPrefix={String(ci)}
                             openSrc={openSrc}
                             onToggleSrc={setOpenSrc}
                           />
@@ -1366,7 +1435,7 @@ export default function AskAriaTransition() {
                             ))}
                           </div>
                         )}
-                        {!t.streaming && t.proposal && (
+                        {!t.streaming && !readOnly && t.proposal && (
                           <ActionApprovalCard
                             proposal={t.proposal}
                             state={t.proposalState ?? 'pending'}
@@ -1393,14 +1462,27 @@ export default function AskAriaTransition() {
                         {/* Migrated from the old surface's MessageActions: copy, and re-ask. */}
                         {!t.streaming && t.text && (
                           <div className="ax-msgacts">
-                            <button className="gh" onClick={() => void copyAnswer(i, t.text)}>
-                              {copied === i ? 'Copied' : 'Copy'}
+                            <button className="gh" onClick={() => void copyAnswer(ci, t.text)}>
+                              {copied === ci ? 'Copied' : 'Copy'}
                             </button>
-                            {i === turns.length - 1 && (
-                              <button className="gh" onClick={regenerate} disabled={isBusy}>
+                            {/* PARITY-2A P3 — any answer that directly answers a question can be asked
+                                again, not just the last; older versions stay one tap away. */}
+                            {!readOnly && i > 0 && turns[i - 1]?.role === 'user' && (
+                              <button className="gh" onClick={() => regenerateAt(i)} disabled={isBusy}>
                                 Ask again
                               </button>
                             )}
+                            {i >= 0 && versionPosition(t) && (() => {
+                              const { pos, n } = versionPosition(t)!
+                              const go = (p: number) => showVersion(i, p === n ? null : p - 1)
+                              return (
+                                <span className="ax-versions" role="group" aria-label="Answer versions">
+                                  <button className="gh" aria-label="Previous version" disabled={pos <= 1 || isBusy} onClick={() => go(pos - 1)}>‹</button>
+                                  <span aria-live="polite">{pos}/{n}</span>
+                                  <button className="gh" aria-label="Next version" disabled={pos >= n || isBusy} onClick={() => go(pos + 1)}>›</button>
+                                </span>
+                              )
+                            })()}
                           </div>
                         )}
                       </div>
@@ -1408,6 +1490,14 @@ export default function AskAriaTransition() {
                   </div>
                 )
               })}
+
+              {/* PARITY-2A P3 — say plainly what an older version is, and how to get back. */}
+              {viewingOlder && (
+                <div className="ax-incomplete ax-older" role="status">
+                  You’re reading an earlier answer. New questions continue from the latest one.{' '}
+                  <button className="gh" onClick={() => setTurns(prev => prev.map(x => (x.showAlt != null ? { ...x, showAlt: null } : x)))}>Back to latest</button>
+                </div>
+              )}
 
               {/* S1 PHASE 7 — A FAILURE THAT ENDS SOMEWHERE. Retry appears only when retrying can
                   actually help: offering it on an exhausted credit balance or a bad key would cost

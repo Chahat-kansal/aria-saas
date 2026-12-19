@@ -83,7 +83,9 @@ describe('phase 4 · copy is raw markdown, not rendered text', () => {
 describe('the surface copies the source, never the DOM', () => {
   it('writes the model text through toClipboardMarkdown', () => {
     expect(SURFACE).toMatch(/writeText\(toClipboardMarkdown\(body\)\)/)
-    expect(SURFACE).toMatch(/copyAnswer\(i, t\.text\)/)
+    // PARITY-2A P3 — the index is `ci` (the row's own index; read-only rows of an older version get
+    // their own), still the model's text, still through toClipboardMarkdown.
+    expect(SURFACE).toMatch(/copyAnswer\(ci, t\.text\)/)
   })
 
   it('never reads innerText or textContent to build a copy', () => {
