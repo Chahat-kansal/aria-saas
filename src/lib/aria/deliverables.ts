@@ -31,10 +31,87 @@ export interface DeliverableIntent {
   title: string
 }
 
+// ─── Honest failure (OUTPUT-URGENT-1 ITEM 3) ───────────────────────────────────
+// A deliverable that could not be produced is saved with status 'failed' (allowed by the live
+// aria_task_outputs_status_check: ready | generating | failed) and an error_message, with NO
+// render_html, and generateDeliverable() throws DeliverableFailedError. Every caller already treats
+// a throw as "no document": Ask Aria falls back to a text answer, background jobs are marked failed,
+// the scheduled-report cron sends nothing. Before this, "Draft next week's roster and order" was
+// saved weekly as a 'ready' scorecard titled "Request Outside System Scope" and emailed as a PDF.
+export class DeliverableFailedError extends Error {
+  readonly outputId: string | null
+  readonly reason: string
+  constructor(reason: string, outputId: string | null) {
+    super('Deliverable could not be produced: ' + reason)
+    this.name = 'DeliverableFailedError'
+    this.reason = reason
+    this.outputId = outputId
+  }
+}
+
+// The classifier has historically said "this is out of scope" only through the title it wrote
+// (live titles: "Request Outside System Scope", "Unable to Process Request", "Task Outside
+// Analytics System"). Kept as a backstop for the explicit out_of_scope kind.
+const OUT_OF_SCOPE_TITLE_RE = /\b(outside (of )?(the )?(system|analytics)( system)?( scope)?|out of scope|unable to (process|complete|fulfil|fulfill)|cannot (be )?(processed|fulfilled|completed)|not (a )?(supported|report view))\b/i
+
+export function deliverableOutOfScopeReason(intent: { deliverable?: string; title?: string } | null): string | null {
+  if (!intent) return null
+  if (intent.deliverable === 'out_of_scope') {
+    return (intent.title && intent.title.trim()) || 'This request is not something a report view can show.'
+  }
+  if (intent.title && OUT_OF_SCOPE_TITLE_RE.test(intent.title)) return intent.title.trim()
+  return null
+}
+
+async function saveFailedDeliverable(
+  businessId: string, conversationId: string | null, taskPrompt: string, title: string,
+  persistedKind: 'dashboard' | 'comparison' | 'ranked_list' | 'scorecard', reason: string,
+): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from('aria_task_outputs').insert({
+    business_id: businessId,
+    conversation_id: conversationId,
+    title: title.slice(0, 200) || 'Could not produce this',
+    task_prompt: taskPrompt,
+    output_kind: persistedKind,
+    render_html: null,
+    data_snapshot: {},
+    status: 'failed',
+    error_message: reason.slice(0, 1000),
+  }).select('id').single()
+  if (error || !data) {
+    console.error('[deliverables] failed-row insert failed:', error?.message ?? 'no id returned')
+    return null
+  }
+  return (data as { id: string }).id
+}
+
+// The tokens of a failed attempt were still spent — the ledger records them (success:false), with
+// the same pricing the success path uses.
+async function logDeliverableCall(
+  businessId: string, usage: DeliverableUsage, start: number, success: boolean, request: string, response: string,
+): Promise<void> {
+  const { error } = await supabaseAdmin.from('aria_ai_calls').insert({
+    business_id: businessId,
+    agent_key: 'deliverable',
+    provider: 'anthropic',
+    model_id: 'claude-haiku-4-5-20251001',
+    model_provider: 'anthropic',
+    role: 'analysis',
+    input_tokens: usage.input_tokens,
+    output_tokens: usage.output_tokens,
+    cost_usd_cents: computeCostCentsOrNull('claude-haiku-4-5-20251001', usage.input_tokens, usage.output_tokens),
+    latency_ms: Date.now() - start,
+    success,
+    request_summary: request.slice(0, 200),
+    response_summary: response.slice(0, 200),
+  })
+  if (error) console.error('[deliverables] aria_ai_calls insert failed:', error.message)
+}
+
 // ─── LLM intent extraction ────────────────────────────────────────────────────
 const INTENT_SYSTEM = `You are an intent classifier for a business analytics system. Given a user's question, return STRICT JSON only — no prose, no markdown, no explanation.
 
-Schema: {"deliverable":"dashboard|ranked_list|scorecard|comparison|trend|single_answer","subject":"customers|products|staff|days|hours|categories|payment_methods|revenue|margin|none","metric":"revenue|spend|units|count|margin_pct|avg_ticket|none","direction":"top|bottom","timeframe_days":30,"title":"<4-6 word human title>"}
+Schema: {"deliverable":"dashboard|ranked_list|scorecard|comparison|trend|single_answer|out_of_scope","subject":"customers|products|staff|days|hours|categories|payment_methods|revenue|margin|none","metric":"revenue|spend|units|count|margin_pct|avg_ticket|none","direction":"top|bottom","timeframe_days":30,"title":"<4-6 word human title>"}
 
 Rules:
 - deliverable: ranked_list=ranked table, dashboard=overview charts, scorecard=KPIs, comparison=period vs period, single_answer=one stat card
@@ -42,6 +119,7 @@ Rules:
 - metric: revenue=dollar sales, spend=customer spend, units=quantity, count=transaction count, margin_pct=profit margin%, avg_ticket=avg sale value
 - direction: top=highest first, bottom=lowest first (worst/slowest/least/stop selling = bottom)
 - timeframe_days: 7=week, 30=month, 90=quarter, 365=year; default 30
+- out_of_scope: these views only SHOW sales, customer, staff and stock figures. If the request asks to write, draft, order, roster, schedule, send or change something, or needs data these views do not have, return "deliverable":"out_of_scope" and put the plain reason in "title".
 
 Examples:
 "who are my best customers" -> {"deliverable":"ranked_list","subject":"customers","metric":"spend","direction":"top","timeframe_days":30,"title":"Top Customers by Spend"}
@@ -53,7 +131,8 @@ Examples:
 "which products should I stop selling" -> {"deliverable":"ranked_list","subject":"products","metric":"units","direction":"bottom","timeframe_days":30,"title":"Worst Selling Products"}
 "show me a dashboard" -> {"deliverable":"dashboard","subject":"none","metric":"none","direction":"top","timeframe_days":7,"title":"Business Overview Dashboard"}
 "how am I doing" -> {"deliverable":"scorecard","subject":"none","metric":"none","direction":"top","timeframe_days":7,"title":"Business Performance Scorecard"}
-"what is my average ticket" -> {"deliverable":"single_answer","subject":"revenue","metric":"avg_ticket","direction":"top","timeframe_days":7,"title":"Average Transaction Value"}`
+"what is my average ticket" -> {"deliverable":"single_answer","subject":"revenue","metric":"avg_ticket","direction":"top","timeframe_days":7,"title":"Average Transaction Value"}
+"draft next week's roster and order" -> {"deliverable":"out_of_scope","subject":"none","metric":"none","direction":"top","timeframe_days":7,"title":"Drafting a roster or stock order is not a report view"}`
 
 // LIVE-REPAIR-3 D6 — optional accumulator for the real token usage of the calls this file makes,
 // so generateDeliverable() can log it to aria_ai_calls instead of a placeholder.
@@ -782,16 +861,46 @@ export async function generateDeliverable(
   const resolvedDirection: RankDirection = intent?.direction ?? 'top'
   const resolvedTimeframe: number = intent?.timeframe_days ?? 30
 
+  // aria_task_outputs.output_kind CHECK only allows [dashboard, comparison, ranked_list, scorecard].
+  // We render two richer kinds (single_answer, trend) — persist them under their nearest valid bucket
+  // so they no longer fail the CHECK (single-answer KPI card → scorecard; trend chart → dashboard).
+  // render_html holds the true visualisation; the returned result.kind keeps the real kind.
+  const PERSIST_KIND: Record<DeliverableKind, 'dashboard' | 'comparison' | 'ranked_list' | 'scorecard'> = {
+    dashboard: 'dashboard', comparison: 'comparison', ranked_list: 'ranked_list',
+    scorecard: 'scorecard', single_answer: 'scorecard', trend: 'dashboard',
+  }
+  const persistedKind = PERSIST_KIND[resolvedKind] ?? 'dashboard'
+
+  // OUTPUT-URGENT-1 ITEM 3 — the classifier said this is not a report: record the failure honestly
+  // and produce no document.
+  const outOfScope = deliverableOutOfScopeReason(intent)
+  if (outOfScope) {
+    const failedId = await saveFailedDeliverable(businessId, conversationId, taskPrompt, outOfScope, persistedKind, 'out_of_scope: ' + outOfScope)
+    await logDeliverableCall(businessId, usage, start, false, 'deliverable/out_of_scope', outOfScope)
+    throw new DeliverableFailedError(outOfScope, failedId)
+  }
+
   // Step 3: Fetch data in parallel
   const needsRanked = resolvedKind === 'ranked_list'
   const needsSingle = resolvedKind === 'single_answer'
   const needsDash = !needsRanked && !needsSingle
 
-  const [dashData, rankedData, singleData] = await Promise.all([
-    needsDash ? fetchDashboardData(businessId) : Promise.resolve(null),
-    needsRanked ? fetchRankedData(businessId, resolvedSubject, resolvedMetric, resolvedDirection, resolvedTimeframe) : Promise.resolve(null),
-    needsSingle && intent ? fetchSingleAnswer(businessId, intent) : Promise.resolve(null),
-  ])
+  let dashData: Awaited<ReturnType<typeof fetchDashboardData>> | null
+  let rankedData: Awaited<ReturnType<typeof fetchRankedData>> | null
+  let singleData: Awaited<ReturnType<typeof fetchSingleAnswer>> | null
+  try {
+    ;[dashData, rankedData, singleData] = await Promise.all([
+      needsDash ? fetchDashboardData(businessId) : Promise.resolve(null),
+      needsRanked ? fetchRankedData(businessId, resolvedSubject, resolvedMetric, resolvedDirection, resolvedTimeframe) : Promise.resolve(null),
+      needsSingle && intent ? fetchSingleAnswer(businessId, intent) : Promise.resolve(null),
+    ])
+  } catch (e) {
+    // A failed read is a failed deliverable — never a document full of $0.00 (RULE 7).
+    const reason = 'data_read_failed: ' + (e as Error).message
+    const failedId = await saveFailedDeliverable(businessId, conversationId, taskPrompt, intent?.title ?? 'Could not read the figures', persistedKind, reason)
+    await logDeliverableCall(businessId, usage, start, false, 'deliverable/' + resolvedKind + '/data_read_failed', reason)
+    throw new DeliverableFailedError(reason, failedId)
+  }
 
   // Step 4: Title — from intent if available, else Haiku call
   let resolvedTitle = intent?.title && intent.title.length > 2 ? intent.title : ''
@@ -821,22 +930,21 @@ export async function generateDeliverable(
     html = generateDashboardHTML(dashData, resolvedTitle)
   }
 
+  // OUTPUT-URGENT-1 ITEM 3 — nothing renderable (e.g. single_answer with no intent): failed, not an
+  // empty 'ready' document.
+  if (!html) {
+    const reason = 'no_renderable_output: no view could be built for this request'
+    const failedId = await saveFailedDeliverable(businessId, conversationId, taskPrompt, resolvedTitle, persistedKind, reason)
+    await logDeliverableCall(businessId, usage, start, false, 'deliverable/' + resolvedKind + '/empty', resolvedTitle)
+    throw new DeliverableFailedError(reason, failedId)
+  }
+
   // Step 6: Persist output
   const snapshot = needsRanked
     ? { subject: resolvedSubject, metric: resolvedMetric, direction: resolvedDirection, rows: rankedData?.rows ?? [], emptyReason: rankedData?.emptyReason }
     : needsSingle
     ? { metric: resolvedMetric, ...singleData }
     : dashData as unknown as Record<string, unknown>
-
-  // aria_task_outputs.output_kind CHECK only allows [dashboard, comparison, ranked_list, scorecard].
-  // We render two richer kinds (single_answer, trend) — persist them under their nearest valid bucket
-  // so they no longer fail the CHECK (single-answer KPI card → scorecard; trend chart → dashboard).
-  // render_html holds the true visualisation; the returned result.kind keeps the real kind.
-  const PERSIST_KIND: Record<DeliverableKind, 'dashboard' | 'comparison' | 'ranked_list' | 'scorecard'> = {
-    dashboard: 'dashboard', comparison: 'comparison', ranked_list: 'ranked_list',
-    scorecard: 'scorecard', single_answer: 'scorecard', trend: 'dashboard',
-  }
-  const persistedKind = PERSIST_KIND[resolvedKind] ?? 'dashboard'
 
   const { data: inserted, error } = await supabaseAdmin.from('aria_task_outputs').insert({
     business_id: businessId,

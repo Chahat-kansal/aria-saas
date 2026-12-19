@@ -60,3 +60,32 @@ canon-rail-guard on the commit. **The build must be run on a bigger machine / CI
   listed for the next pass.
 - Test: `src/lib/aria/deliverables-grounding.test.ts` (5). Mutation: fabricated sparks + ×0.88
   baseline + neq filter restored → 3 red.
+
+## ITEM 3 — honest failure (no failure rendered as a finished document)
+
+- Live CHECK read: `aria_task_outputs_status_check` = `ready | generating | failed`;
+  `error_message` column exists. **No DDL needed.** Live state before: 49 rows, all `ready`; 10 of
+  them are "Draft next week's roster and order" titled "Request Outside System Scope" (5) /
+  "Unable to Process Request" (4) / "Task Outside Analytics System" (1). Historical rows NOT
+  backfilled (standing table: forward-only).
+- Intent prompt now has the fact it lacked (RULE 19): an explicit `out_of_scope` kind, what these
+  views can/cannot do, and the roster example. A title regex backstop catches the three live
+  out-of-scope titles when the model still picks a valid kind.
+- `generateDeliverable` now saves `status:'failed'`, `render_html:null`, `error_message` and throws
+  `DeliverableFailedError` for: out of scope, a failed data read (item 2's throws), and "nothing
+  renderable" (was saved as an empty `ready` row). Spent tokens are ledgered with `success:false`.
+  Callers all already treat a throw as "no document": Ask Aria falls back to text, background jobs
+  are marked failed (owner notified), the scheduled-report cron sends nothing.
+- `exportDeliverablePdf` refuses a non-`ready` row. `/api/aria/deliverables` list already filters
+  `status='ready'`, so failed rows never appear in "Made for you".
+- Cost (RULE 11): intent prompt +~150 input tokens. `scheduled_deliverable` 717→867 in
+  scripts/ai-cost-model.json; model output unchanged at 4 dp: AI as-is **$1.0557/biz/day**
+  (delta ≈ $0.00002/biz/day). The Ask-lane deliverable intent call has no cost-model entry
+  (pre-existing gap — listed).
+- Not done: share route (`/api/aria/task-outputs/[id]/share`) does not check status — the UI only
+  offers Share on ready rows; adding a refusal is a response-shape change, listed. If a deliverable
+  schedule ever fails, the cron leaves `last_sent_at` unset so a weekly schedule retries on its
+  next allowed day (no deliverable schedules exist live today — 1 schedule, `daily_summary`).
+- Tests: `deliverables-honest-failure.test.ts` (7), `deliverable-pdf.test.ts` +1; item-2 test
+  assertion rewritten (failure is now recorded as a `failed` row) with the reason in the file.
+  Mutation: out-of-scope throw, `!html` guard and PDF status guard disabled → 6 red.

@@ -135,7 +135,10 @@ describe('deliverables — no invented figures', () => {
     failTable = 'pos_sales'
     const { generateDeliverable } = await import('./deliverables')
     await expect(generateDeliverable('b1', null, 'scorecard', 'scorecard')).rejects.toThrow(/pos_sales read failed/)
-    expect(inserts).toHaveLength(0)
+    // Changed in OUTPUT-URGENT-1 item 3: the failure is now RECORDED (status 'failed', no html) —
+    // still never a 'ready' document.
+    expect(inserts.filter(r => r.status === 'ready')).toHaveLength(0)
+    expect(inserts.every(r => r.status === 'failed' && r.render_html === null)).toBe(true)
   })
 })
 

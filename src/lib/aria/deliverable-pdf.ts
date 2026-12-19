@@ -75,13 +75,17 @@ async function renderPdf(html: string): Promise<Buffer> {
 export async function exportDeliverablePdf(outputId: string, businessId: string): Promise<string> {
   const { data: output, error: readErr } = await supabaseAdmin
     .from('aria_task_outputs')
-    .select('id, title, render_html, pdf_url, business_id')
+    .select('id, title, render_html, pdf_url, business_id, status')
     .eq('id', outputId)
     .eq('business_id', businessId)
     .maybeSingle()
 
   if (readErr) throw new Error('Could not read deliverable: ' + readErr.message)
   if (!output) throw new Error('Deliverable not found or access denied')
+  // OUTPUT-URGENT-1 ITEM 3 — a failed deliverable is never printed as if it were a finished document.
+  if (output.status !== 'ready') {
+    throw new Error('This deliverable could not be produced, so there is no PDF to export')
+  }
 
   // Idempotent — return the existing link if already exported (legacy public URL or app path).
   if (output.pdf_url) return output.pdf_url as string

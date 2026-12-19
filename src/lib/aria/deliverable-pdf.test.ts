@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 // OUTPUT-URGENT-1 ITEM 1 — deliverable PDFs must never be written to a public location again.
 
-type Row = { id: string; business_id: string; pdf_url: string | null; render_html: string | null; title: string }
+type Row = { id: string; business_id: string; pdf_url: string | null; render_html: string | null; title: string; status: string }
 const state: {
   rows: Row[]
   uploads: Array<{ bucket: string; path: string; opts: unknown }>
@@ -66,8 +66,9 @@ const OTHER = '00000000-0000-0000-0000-000000000000'
 
 beforeEach(() => {
   state.rows = [
-    { id: 'out-new', business_id: BIZ, pdf_url: null, render_html: '<p>x</p>', title: 'T' },
-    { id: 'out-legacy', business_id: BIZ, pdf_url: 'https://abc.public.blob.vercel-storage.com/deliverables/out-legacy.pdf', render_html: '<p>x</p>', title: 'L' },
+    { id: 'out-new', business_id: BIZ, pdf_url: null, render_html: '<p>x</p>', title: 'T', status: 'ready' },
+    { id: 'out-legacy', business_id: BIZ, pdf_url: 'https://abc.public.blob.vercel-storage.com/deliverables/out-legacy.pdf', render_html: '<p>x</p>', title: 'L', status: 'ready' },
+    { id: 'out-failed', business_id: BIZ, pdf_url: null, render_html: null, title: 'Request Outside System Scope', status: 'failed' },
   ]
   state.uploads = []
   state.signed = []
@@ -103,6 +104,12 @@ describe('deliverable PDF privacy (OUTPUT-URGENT-1 item 1)', () => {
     const before = state.rows[1].pdf_url
     expect(await exportDeliverablePdf('out-legacy', BIZ)).toBe(before)
     expect(await signDeliverablePdfUrl('out-legacy', BIZ)).toBe(before)
+    expect(state.uploads).toHaveLength(0)
+  })
+
+  // OUTPUT-URGENT-1 ITEM 3 — a failed deliverable is never printed as a finished document.
+  it('refuses to export a failed deliverable', async () => {
+    await expect(exportDeliverablePdf('out-failed', BIZ)).rejects.toThrow(/could not be produced/)
     expect(state.uploads).toHaveLength(0)
   })
 
