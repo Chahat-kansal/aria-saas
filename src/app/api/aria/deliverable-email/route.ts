@@ -5,7 +5,7 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { exportDeliverablePdf } from '@/lib/aria/deliverable-pdf'
+import { readDeliverablePdf } from '@/lib/aria/deliverable-pdf'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -44,8 +44,9 @@ export async function POST(req: Request) {
 
   const start = Date.now()
   try {
-    // 1. Get or generate PDF (idempotent)
-    const pdfUrl = await exportDeliverablePdf(body.outputId, bid)
+    // 1. Get or generate PDF (idempotent). OUTPUT-URGENT-1 ITEM 1 — private now: the bytes are read
+    //    server-side from private storage instead of fetched from a public URL.
+    const pdfBytes = await readDeliverablePdf(body.outputId, bid)
 
     // 2. Fetch the output row for title
     const { data: output } = await supabaseAdmin
@@ -57,11 +58,8 @@ export async function POST(req: Request) {
     const title = (output as { title?: string } | null)?.title ?? 'Business Report'
     const subject = body.subject ?? ('Aria OS: ' + title)
 
-    // 3. Fetch PDF buffer from blob URL
-    const pdfRes = await fetch(pdfUrl)
-    if (!pdfRes.ok) throw new Error('Failed to fetch PDF for email attachment')
-    const pdfArrayBuffer = await pdfRes.arrayBuffer()
-    const b64 = Buffer.from(pdfArrayBuffer).toString('base64')
+    // 3. PDF bytes → attachment
+    const b64 = pdfBytes.toString('base64')
 
     // 4. Send via Resend — reuse template style from send-scheduled-reports
     const emailHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"></head>'

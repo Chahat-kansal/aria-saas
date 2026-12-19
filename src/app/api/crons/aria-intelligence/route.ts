@@ -10,7 +10,7 @@ import { sendDailySummaryReport } from '@/lib/aria/intelligence/email-report'
 import { checkConditionAlerts } from '@/lib/aria/intelligence/alerts'
 import { sendWeeklyLabourReport } from '@/lib/staff/reports'
 import { generateDeliverable } from '@/lib/aria/deliverables'
-import { exportDeliverablePdf } from '@/lib/aria/deliverable-pdf'
+import { readDeliverablePdf } from '@/lib/aria/deliverable-pdf'
 import type { DeliverableKind } from '@/lib/aria/deliverables'
 import { isDueByFrequency } from '@/lib/reports/schedule-due'
 
@@ -164,12 +164,12 @@ export async function GET(req: Request) {
         if (String(schedule.report_type) === 'deliverable' && schedule.deliverable_spec) {
           const spec = schedule.deliverable_spec as { task_prompt: string; output_kind: string }
           const delivResult = await generateDeliverable(businessId, null, spec.task_prompt, spec.output_kind as DeliverableKind)
-          const pdfUrl = await exportDeliverablePdf(delivResult.outputId, businessId)
+          // OUTPUT-URGENT-1 ITEM 1 — the PDF is private now; read its bytes server-side instead of
+          // fetching a public URL. Same attachment, same email.
+          const pdfBytes = await readDeliverablePdf(delivResult.outputId, businessId)
           const resendKey = process.env.RESEND_API_KEY
-          if (resendKey && pdfUrl) {
-            const pdfRes = await fetch(pdfUrl)
-            if (pdfRes.ok) {
-              const b64 = Buffer.from(await pdfRes.arrayBuffer()).toString('base64')
+          if (resendKey && pdfBytes.length > 0) {
+              const b64 = pdfBytes.toString('base64')
               const filename = delivResult.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) + '.pdf'
               const emailHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"></head>'
                 + '<body style="margin:0;padding:0;background:#f3f4f6;font-family:Inter,Arial,sans-serif">'
@@ -192,7 +192,6 @@ export async function GET(req: Request) {
                 }),
               })
               if (emailRes.ok) sent = true
-            }
           }
         }
         if (sent) {
