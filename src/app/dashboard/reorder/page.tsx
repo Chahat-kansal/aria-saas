@@ -197,6 +197,7 @@ export default function ReorderPage() {
         <div className="rounded-xl p-12 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
           <p className="font-semibold text-white mb-1">Not enough data yet</p>
           <p className="text-sm mb-2" style={{ color: '#6b7280' }}>{forecast.no_data_message}</p>
+          <a href="/pos/products" className="inline-block mt-2 text-sm font-semibold" style={{ color: '#7FB897' }}>Add products →</a>
         </div>
       )}
       {loading && !forecast && (
@@ -248,8 +249,14 @@ export default function ReorderPage() {
 
           {forecast.items.length === 0 ? (
             <div className="rounded-xl p-12 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <p className="text-white font-semibold mb-1">All items have sufficient stock</p>
-              <p className="text-sm" style={{ color: '#6b7280' }}>No orders needed based on current filters.</p>
+              {/* FIX-HONESTY-1 — was "All items have sufficient stock". An empty list only means no
+                  product matched the forecast's rules; it is not a stock check. */}
+              <p className="text-white font-semibold mb-1">No reorder suggestions right now</p>
+              <p className="text-sm" style={{ color: '#6b7280' }}>
+                Aria suggests orders for products that have a reorder point, or that are down to 5 or fewer. None match right now.
+                Make sure your products have stock levels and reorder points set.
+              </p>
+              <a href="/pos/products" className="inline-block mt-3 text-sm font-semibold" style={{ color: '#7FB897' }}>Check your products →</a>
             </div>
           ) : (
             <div>

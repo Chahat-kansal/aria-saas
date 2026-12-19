@@ -68,6 +68,17 @@ async function _POST(req: Request) {
 
   const upcomingHolidays = getUpcomingHolidays(60, 'VIC');
 
+  // FIX-HONESTY-1 — with zero products the page said "All items have sufficient stock — No orders
+  // needed". There are no items to be sufficient. The existing no_data branch on the page says so.
+  if (allItems.length === 0) {
+    return NextResponse.json({
+      items: [], upcoming_holidays: upcomingHolidays, ai_summary: null,
+      generated_at: new Date().toISOString(), cached: false,
+      no_data: true,
+      no_data_message: 'You have no products in Aria yet, so there is nothing to forecast. Add your products (with stock levels) and Aria will suggest what to reorder and when.',
+    });
+  }
+
   const limitedData = sales90.length < 5;
 
   // Use items with reorder points if available, otherwise all low-stock items

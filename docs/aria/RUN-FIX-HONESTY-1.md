@@ -97,3 +97,21 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - RetailDashboard "🎉 Your business looks healthy today" / "All clear today ✓" → neutral "No recommendations…"/"Nothing urgent".
 - Mutation: `hasHealthInputs` → always true → 1 red. The server pages are not rendered in a test (no session).
 
+## P7 — "Healthy / all clear / 🎉" with no data
+- **Variance — URGENT finding:** `calculateVariance()` (`lib/business-data.ts`) computes `opening = current + sold − recv`,
+  then `theoretical = opening + recv − sold` = `current`, so **variance is always 0 for every item, whatever the data**. The page
+  could only ever say "🎉 Your stock levels are accurate". Copy now says no variance can be shown without a stock count and links
+  `/dashboard/stocktake`; API message no longer claims sales match stock. **The algorithm is NOT fixed** (it needs a counted
+  baseline — design, not wording). PARKED, top of the list.
+- Reorder: API returns the page's existing `no_data` branch when there are zero products; the empty list now says what it
+  means ("no product matched the rules") instead of "All items have sufficient stock".
+- Profit leaks: GET adds `completed_sales_30d` (additive, null = unknown); 0 → "Not enough data yet"; otherwise "No profit
+  leaks found in your current data". Heading claims "identified these areas" only when there are leaks.
+- Intelligence: "✓ All clear" → "No signals right now" + why; resolution rate "—" for 0 of 0.
+- Churn: "Great retention! 🎉" removed; stat label "Customers tracked" was the count of customers away 30+ days → "Away 30+ days".
+- Winback: "All customers visited within N days" → "No customer on file has been away…" + link.
+- `ProWidgets` "✓ All clear" sibling. Sweep for 🎉/all clear/healthy: 6 more hits; 3 changed, 3 are event-based and true
+  (holiday name, SEO "fixes applied", warehouse lots — parked vertical).
+- Test: `false-all-clear.test.ts` source rail over 12 files (comments stripped). Mutation: reintroduced the winback string →
+  1 red. Honest limit: these empty states are JSX; the rail proves the words are gone, not the rendered page.
+

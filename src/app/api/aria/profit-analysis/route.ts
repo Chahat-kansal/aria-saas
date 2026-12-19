@@ -35,6 +35,15 @@ async function _GET(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+  // FIX-HONESTY-1 (additive) — how many completed sales the last 30 days hold, so the page can tell
+  // "no leaks found" apart from "nothing to analyse" (it showed 🎉 on a business with no sales).
+  // null when the count could not be read: unknown, never zero.
+  const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
+  const salesCountQ = await supabaseAdmin
+    .from('pos_sales').select('id', { count: 'exact', head: true })
+    .eq('business_id', business_id).eq('status', 'completed').gte('created_at', since30)
+  const completed_sales_30d = salesCountQ.error ? null : (salesCountQ.count ?? 0)
+
   const [{ data: leaks }, { data: history }] = await Promise.all([
     supabaseAdmin
       .from('profit_leaks')
@@ -50,7 +59,7 @@ async function _GET(req: Request) {
   ])
 
   const last_run_at = (history ?? [])[0]?.run_at ?? null
-  return NextResponse.json({ leaks: leaks ?? [], history: history ?? [], last_run_at })
+  return NextResponse.json({ leaks: leaks ?? [], history: history ?? [], last_run_at, completed_sales_30d })
 }
 
 async function _POST(_req: Request) {

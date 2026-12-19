@@ -252,7 +252,9 @@ export default function WinbackPage() {
               ) : customers.length === 0 ? (
                 <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 24, textAlign: 'center' }}>
                   <p style={{ fontWeight: 700, marginBottom: 4 }}>No lapsed customers</p>
-                  <p style={{ fontSize: 13, color: C.muted }}>All customers visited within {lapsedDays} days.</p>
+                  {/* FIX-HONESTY-1 — was "All customers visited within N days" with 0 customers on file. */}
+                  <p style={{ fontSize: 13, color: C.muted }}>No customer on file has been away longer than {lapsedDays} days. Aria can only see customers recorded at the till or in your customer list.</p>
+                  <a href="/dashboard/customers" style={{ display: 'inline-block', marginTop: 8, fontSize: 12, fontWeight: 600, color: C.violet, textDecoration: 'none' }}>See your customers →</a>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 420, overflowY: 'auto' }}>
