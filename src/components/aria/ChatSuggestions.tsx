@@ -38,11 +38,13 @@ export default function ChatSuggestions({ onSelect, disabled }: Props) {
           key={i}
           onClick={() => !disabled && onSelect(s)}
           disabled={disabled || loading}
-          className="text-left px-4 py-3 rounded-xl text-sm transition-all hover:border-[#7FB897] hover:text-white disabled:opacity-50"
+          className="ax-sugg text-left px-4 py-3 rounded-xl text-sm transition-all hover:border-[#7FB897] hover:text-white disabled:opacity-50"
+          // ASK-MOBILE-3 (E) — dark-canvas colours are the fallbacks (classic page unchanged); the
+          // light Ask Aria surface defines --sugg-* so the chips are ink on white, not grey on white.
           style={{
-            background: 'rgba(255,255,255,0.03)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            color: '#d1d5db',
+            background: 'var(--sugg-bg, rgba(255,255,255,0.03))',
+            border: '1px solid var(--sugg-line, rgba(255,255,255,0.08))',
+            color: 'var(--sugg-ink, #d1d5db)',
           }}
         >
           {loading ? (

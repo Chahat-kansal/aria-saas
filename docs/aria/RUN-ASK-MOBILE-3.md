@@ -66,3 +66,22 @@ commits; tsc / vitest / canon-rail / eslint were run by hand before each.
 - Gate note: full vitest showed 2 red in `stop-generating.test.ts` from the latency worker's
   UNCOMMITTED `src/app/api/aria/ask/route.ts` edits; the same suite on a clean worktree of HEAD + this
   change is green (73/73 for the touched + stop-generating tests). Not mine, not touched.
+
+## E — Suggested-question chips low contrast
+- Cause: `src/components/aria/ChatSuggestions.tsx` is dark-canvas styled (#d1d5db text, white-alpha
+  bg) and was migrated onto the light welcome screen: ~1.4:1.
+- Fix: chip colours read `--sugg-ink/-bg/-line` with the old values as fallbacks (classic page
+  unchanged); `.ax-surface` sets ink #101828 on #FFFFFF (≈17:1, also ≥4.5 on the lightest surface
+  stop #EFF3FF) with a hairline; hover goes blue; loading bars made visible on white.
+- Proof: WCAG contrast computed in `ask-mobile-layout.test.ts` from the sheet's own tokens; SSR
+  render shows the var() styles. Mutation: ink → --ink3 → 1 red.
+- Gates: full vitest on a clean worktree of HEAD + E = 372 files / 3095 tests green (main tree has
+  the latency worker's uncommitted edits, see D).
+
+## Summary
+5 items, 5 commits (A 524f5f3, B 498dbe8, C 648a86e, D 24478d1, E below), all local, not pushed.
+1. Root cause of A and E is the same: two dark-canvas components (BlockRenderer, ChatSuggestions)
+   were migrated onto the light Ask Aria surface. Both now theme via CSS vars with dark fallbacks.
+2. C's raw counts are now fact-lines + a deterministic post-check; council path only.
+3. Nothing was verified in a real browser (no Chromium here) — owner should look at 500px:
+   Priority actions text, "open Products" links, back pill under caption, chip contrast.
