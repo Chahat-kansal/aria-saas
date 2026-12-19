@@ -46,12 +46,11 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
   const [loading, setLoading] = useState(true)
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState(false)
-  // FIX-MOBILE-2 — "Take action →" never links back to the page it is on (see insight-link.ts).
-  const pathname = usePathname()
   // Tracks whether we've already done one auto-retry for a null insight.
   // FIX-HONESTY-1 — the auto-retry is no longer fired (one request per view); the ref is kept
   // because the Regenerate/Retry/refresh paths still reset it.
   const retriedRef = useRef(false)
+  // FIX-MOBILE-2 + FIX-HONESTY-1 — the page path, for self-link handling and the insight claim.
   const pathname = usePathname() ?? ''
   // FIX-HONESTY-1 — claim this page so the shell's AwarenessBar strip does not fetch and show the
   // same advice a second time. See lib/aria/aria-says-registry.ts.
