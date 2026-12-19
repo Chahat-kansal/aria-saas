@@ -159,6 +159,25 @@ function candidate(name: LaneName, reason: string, fired: readonly FeatureName[]
 }
 
 /**
+ * ASK-QUALITY-2 P3 — BUSINESS INTENT, READ FROM THE WORDS. The classifiers call "Tidy up before the
+ * weekend" (M17B; answered once with advice to make his bed) and "How do I start using Aria?" 'general',
+ * and the general lane has no business context. Three shapes, each needing a business anchor so a real
+ * general question ("What is the capital of France?", "How do I boil an egg?") matches none:
+ *   1. a chore verb + a trading moment ("tidy up before the weekend", "prep for the lunch rush")
+ *   2. the owner's own business noun ("my staff", "our menu", "the till")
+ *   3. Aria / the app + using it ("start using Aria", "how does Aria work")
+ * Biased on purpose: a general question misread as business costs a richer answer; a business
+ * question misread as general costs a context-free one.
+ */
+export const BUSINESS_INTENT_RE = new RegExp([
+  String.raw`\b(tidy|clean|clear|sort|organi[sz]e|prep|prepare|get ready|ready|restock|stock up|set ?up|wrap)(\s+(up|out|down))?\b[^.?!]{0,40}\b(before|ahead of|for)\b[^.?!]{0,20}\b(the\s+)?(weekend|tomorrow|tonight|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|rush|service|shift|close|closing|open|opening|trade|trading|christmas|boxing day|new year|easter|long weekend|holidays?|public holiday|lunch|breakfast|dinner|brunch)\b`,
+  String.raw`\b(my|our)\s+(shop|store|caf[eé]|venue|restaurant|bar|business|staff|team|roster|stock|inventory|menu|customers?|sales|takings|till|pos|suppliers?|products?|regulars|kitchen|floor|counter|shelves|stockroom|back ?room)\b`,
+  String.raw`\bthe\s+(shop|store|caf[eé]|venue|till|roster|stockroom|back ?room)\b`,
+  String.raw`\b(start|begin|get started|use|using|set ?up|learn)\b[^.?!]{0,30}\b(aria|this app|the app)\b`,
+  String.raw`\b(aria|this app)\b[^.?!]{0,20}\b(work|works|help me|do for me)\b`,
+].join('|'), 'i')
+
+/**
  * REPRODUCES `_POST`'s LANE SELECTION EXACTLY, IN THE SAME ORDER.
  *
  * Read this against route.ts top to bottom: every entry is the same condition at the same point in
@@ -215,9 +234,15 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // about THIS business: it skips the general lane and is offered to the council lane, whose setup
   // coach answers it from the lifecycle for $0 (and which runs the normal council otherwise).
   const setupOverview = SETUP_OVERVIEW_RE.test(u.message)
+  // ASK-QUALITY-2 P3 — the same approach, one step wider: a message about running THIS business (a
+  // chore before a trading moment, the owner's own shop/staff/stock, or using Aria itself) also skips
+  // the context-free lane even when a classifier says 'general'. It is NOT sent to the council — it
+  // falls through to whichever lane the rest of decide() picks (normally `main`, with full context and
+  // tools). Real general-knowledge questions match none of it and keep the general lane.
+  const businessIntent = BUSINESS_INTENT_RE.test(u.message)
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',

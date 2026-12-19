@@ -84,3 +84,33 @@ Lanes that still don't post-check day counts: general, multi_domain, inventory_a
 deliverable — listed, not changed (no venue clock in their context; general has no business context at all).
 **Cost** — no LLM call. $0/business/day.
 **Gates** — tsc 0 · vitest 397 / 3290 green · eslint 0 · canon rail pass · eval 19/22.
+
+---
+
+## PHASE 3 — routing: business intent never takes the context-free general lane
+
+**Changes**
+- `pipeline/run-turn.ts` — new exported `BUSINESS_INTENT_RE` (three shapes, each needing a business
+  anchor: chore verb + trading moment; `my/our` + business noun / `the` shop/till/roster; Aria/the
+  app + use/start/work). In `decide()`, beside the ASK-SETUP-ROUTE guard, `!businessIntent` is added
+  to the general-lane condition. It does **not** add a council candidate — the turn falls through to
+  whatever the rest of `decide()` picks (normally `main`, full context + tools). SETUP_OVERVIEW_RE is
+  unchanged (adding "start using Aria" there would send trading businesses to the paid council).
+- Tests that used "Tidy up before the weekend" as their example general message (3 — ground.test,
+  latency.test, lane-determinism anti-vacuity) were **rewritten, not deleted**: they now use a
+  genuinely general message, with a comment in each saying why. The determinism CASE keeps
+  "Tidy up…" (it still picks one lane 20/20).
+- New `pipeline/business-intent.test.ts`: 8 business messages → not general; 5 controls → general,
+  with both classifiers pinned to 'general'.
+- Eval: new control `route.control-general-howto` ("How do I boil an egg?" stays general).
+  Floor 19 → **22** (22/23).
+
+**Bias, recorded:** "Clean my room for the weekend" also matches → main lane (richer, dearer answer
+rather than a wrong-context one). The reverse error is the one the founder hit.
+**Verify / mutation** — `&& !businessIntent` removed → business-intent.test **8 red**; eval **20/23** (< 22 → red).
+**Sweep** — general-lane conditions in decide(): 1. Other general-lane entry points: none (route.ts
+is the spine). `SETUP_OVERVIEW_RE` users: run-turn + answer-council — unchanged.
+**Cost (RULE 11)** — routing change moves some turns from the Haiku no-context lane to the main loop.
+New `askquality2_business_intent_to_main` estimate in `scripts/ai-cost-model.json`: mid **+$0.012**,
+high +$0.04 /business/day. AI as-is **$1.1857 → $1.1977/biz/day**.
+**Gates** — tsc 0 · vitest 3303 green · eslint 0 · canon rail pass · eval 22/23.

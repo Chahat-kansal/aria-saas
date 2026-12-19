@@ -147,6 +147,15 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     expect: { first: 'general' },
   },
 
+  {
+    kind: 'route', id: 'route.control-general-howto', lane: 'router',
+    title: "CONTROL — 'How do I boil an egg?' (a how-do-I with no business anchor) still takes the general lane",
+    source: 'ASK-QUALITY-2 P3 control — BUSINESS_INTENT_RE must not swallow ordinary how-to questions',
+    message: 'How do I boil an egg?',
+    intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { first: 'general' },
+  },
+
   /* ── COUNCIL ────────────────────────────────────────────────────────────────────────────── */
   {
     kind: 'council_guard', id: 'council.fabricated-target', lane: 'council',

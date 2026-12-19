@@ -100,11 +100,14 @@ describe('M19 phase 4 · the same message with the same state picks the same lan
     // which is also precisely the variance temperature 0 exists to remove.
     classifyIntentFn.mockResolvedValue(INTENT({ type: 'general' }))
     classifyAriaIntentFn.mockResolvedValue(ARIA({ intent_type: 'general' }))
-    const asGeneral = await lanesFor('Tidy up before the weekend')
+    // ASK-QUALITY-2 P3 — this used 'Tidy up before the weekend', which BUSINESS_INTENT_RE now keeps off
+    // the general lane whatever the classifier says (that is the fix). The anti-vacuity point needs a
+    // message whose words carry no business intent, so the classification alone decides.
+    const asGeneral = await lanesFor('help me think this through')
 
     classifyIntentFn.mockResolvedValue(INTENT({ type: 'question', complexity: 'complex' }))
     classifyAriaIntentFn.mockResolvedValue(ARIA({ intent_type: 'analytical' }))
-    const asQuestion = await lanesFor('Tidy up before the weekend')
+    const asQuestion = await lanesFor('help me think this through')
 
     expect(asGeneral).not.toBe(asQuestion)
     expect(asGeneral).toContain('general')
