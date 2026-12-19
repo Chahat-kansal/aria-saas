@@ -89,3 +89,30 @@ blocks={[block]} …>` return; the same mutation now goes red (1 test). Second m
 **NOT verified:** visual check of the 9 delegated blocks on the light surface — no browser session.
 The aria renderer has hard-coded dark colours in a few places (e.g. slide nav buttons on the
 slide's own dark background) which are self-contained; any others will need an eye in a browser.
+
+---
+
+## PHASE 3 — attachments parity (attach · paste · drag-and-drop)
+
+**Changes.**
+- `src/lib/aria/attach-accept.ts` (new, tested): classic's accept string, the 5-file cap the route
+  enforces (`files.slice(0, 5)`), `isAttachable`, `mergeAttachments` (rejections REPORTED, never
+  silently dropped), classic's chip icon + user-bubble wording, and `buildAskRequest` — multipart
+  (`message`, `conversation_id`, `files`) with files, the JSON body exactly as before without.
+- `useAriaStream.ts`: `send(body, onDone?, files?)`; Retry resends the files too.
+- `AskAriaTransition.tsx`: 📎 now attaches up to 5 images/PDF/xlsx/xls/csv/txt/md/json to the NEXT
+  question (chips, removable); paste of files into either composer; drop anywhere on the surface
+  (file drags only — text drags untouched). Regenerate/edit never pick up attachments.
+  **The old 📎 receipt/invoice reader is kept (RULE 0)** as its own 🧾 button — same route, same summary.
+- classic/page.tsx: reads the same `ATTACH_ACCEPT` and `attachmentIcon` (was inline) — no behaviour change.
+- CSS: chips, the not-attached note, and a drop overlay.
+
+**Test rewritten:** `chat-errors.test.ts` asserted `return send(body, onDone)`; Retry now passes
+`lastFilesRef.current` too (reason written in the test).
+
+**Mutation.** (a) hook sends `JSON.stringify(body)` instead of `req.body` → ask-parity 1 red.
+(b) removed the 5-file cap → attach-accept 1 red. Both restored.
+
+**Not verified:** a real multipart turn end-to-end (needs a session + model credit). The route's
+multipart branch ignores `regenerate`/`edit_live_index`/`notice_ref` — irrelevant here because a
+files turn is always a plain append, recorded so nobody wires those together later by accident.

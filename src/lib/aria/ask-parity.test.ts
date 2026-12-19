@@ -38,3 +38,31 @@ describe('ASK-PARITY-1 P1 — deliverables and downloads reach the default surfa
     expect(route).toMatch(/\.eq\('business_id', bid\)\s*\n\s*\.eq\('id', id\)/)
   })
 })
+
+describe('ASK-PARITY-1 P3 — full attachments, paste and drop on the default surface', () => {
+  const s = read(SURFACE)
+  const hook = read('src/components/ask-aria-ax/useAriaStream.ts')
+
+  it('the stream hook sends files as multipart and Retry resends them', () => {
+    expect(hook).toMatch(/const req = buildAskRequest\(body, files\)/)
+    expect(hook).toMatch(/body: req\.body/)
+    expect(hook).toMatch(/return send\(body, onDone, lastFilesRef\.current\)/)
+  })
+
+  it('a question carries the attached files; regenerate/edit never do', () => {
+    expect(s).toMatch(/const files = branch \? \[\] : attachedFiles/)
+    expect(s).toMatch(/\}, undefined, files\)/)
+  })
+
+  it('attach button, paste and drop all feed the same addFiles', () => {
+    expect(s).toMatch(/accept=\{ATTACH_ACCEPT\}[\s\S]{0,120}onChange=\{e => \{ addFiles\(/)
+    expect((s.match(/onPaste=\{onPasteFiles\}/g) ?? []).length).toBe(2)
+    expect(s).toMatch(/onDrop=\{e => \{[\s\S]{0,240}addFiles\(Array\.from\(e\.dataTransfer\.files/)
+  })
+
+  it('the receipt reader is kept (RULE 0), and classic reads the same accept list', () => {
+    expect(s).toContain("fetch('/api/aria/ask/upload'")
+    expect(s).toContain('aria-label="Read a receipt or invoice"')
+    expect(read('src/app/dashboard/ask-aria/classic/page.tsx')).toContain('accept={ATTACH_ACCEPT}')
+  })
+})

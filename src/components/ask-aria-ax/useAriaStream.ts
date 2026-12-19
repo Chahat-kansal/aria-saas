@@ -5,6 +5,7 @@ import {
   classifyChatError, stalledError, STREAM_STALL_MS, type ChatError,
 } from '@/lib/aria/chat-errors'
 import { runWithStallWatchdog, StreamStalled } from '@/lib/aria/stream-watchdog'
+import { buildAskRequest } from '@/lib/aria/attach-accept'
 
 /**
  * MS16 PHASE 4 — the client half of streaming.
@@ -52,6 +53,8 @@ export function useAriaStream() {
   const stalledRef = useRef(false)
   // The last request body, so Retry can resend it verbatim.
   const lastBodyRef = useRef<Record<string, unknown> | null>(null)
+  // ASK-PARITY-1 P3 — the last turn's attachments, so Retry resends the files too.
+  const lastFilesRef = useRef<File[] | null>(null)
 
   /**
    * S1 PHASE 1 — STOP GENERATING.
@@ -69,10 +72,13 @@ export function useAriaStream() {
   const send = useCallback(async (
     body: Record<string, unknown>,
     onDone?: (r: AriaStreamResult) => void,
+    /** ASK-PARITY-1 P3 — chat attachments. Present → multipart, the classic page's request shape. */
+    files?: File[] | null,
   ): Promise<AriaStreamResult | null> => {
     const controller = new AbortController()
     abortRef.current = controller
     lastBodyRef.current = body
+    lastFilesRef.current = files && files.length > 0 ? files : null
     setText('')
     textRef.current = ''
     setError(null)
@@ -80,10 +86,11 @@ export function useAriaStream() {
     setStageLabel(null)
 
     try {
+      const req = buildAskRequest(body, files)
       const res = await fetch('/api/aria/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-        body: JSON.stringify(body),
+        headers: req.headers,
+        body: req.body,
         signal: controller.signal,
       })
 
@@ -152,7 +159,7 @@ export function useAriaStream() {
   const retry = useCallback(async (onDone?: (r: AriaStreamResult) => void) => {
     const body = lastBodyRef.current
     if (!body) return null
-    return send(body, onDone)
+    return send(body, onDone, lastFilesRef.current)
   }, [send])
 
   return {

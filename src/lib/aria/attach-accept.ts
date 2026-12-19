@@ -1,0 +1,71 @@
+/**
+ * ASK-PARITY-1 PHASE 3 — WHAT A CHAT ATTACHMENT MAY BE, IN ONE PLACE.
+ *
+ * The classic page sent images, PDFs, spreadsheets and text files to `/api/aria/ask` as multipart
+ * (parsed server-side by lib/aria/attachments.ts, 5 files max — ask/route.ts). The default surface
+ * only had a receipt reader. Both surfaces now read the accept list, the cap, the chip icon and the
+ * request shape from here, so they cannot drift (failure pattern #4). Client-safe: no server imports.
+ */
+
+/** The classic page's exact `accept` string. */
+export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.xlsx,.xls,.csv,.txt,.md,.json'
+
+/** ask/route.ts reads `files.slice(0, 5)`. More would be silently dropped server-side. */
+export const ATTACH_MAX = 5
+
+type FileLike = { name: string; type: string }
+
+const EXT_OK = /\.(xlsx|xls|csv|txt|md|json|pdf|png|jpe?g|webp|gif)$/i
+const MIME_OK = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel',
+  'text/csv', 'text/plain', 'text/markdown', 'application/json',
+])
+
+/** True when the server's parser has a branch for this file (by MIME type or extension). */
+export function isAttachable(f: FileLike): boolean {
+  return MIME_OK.has(f.type) || EXT_OK.test(f.name)
+}
+
+/**
+ * Add incoming files to what is already attached: unsupported types and anything past the cap are
+ * REPORTED, never silently dropped — the owner is told why a file did not attach.
+ */
+export function mergeAttachments<T extends FileLike>(prev: T[], incoming: T[], max = ATTACH_MAX): { files: T[]; rejected: string[] } {
+  const files = [...prev]
+  const rejected: string[] = []
+  for (const f of incoming) {
+    if (!isAttachable(f)) { rejected.push(f.name + ' (that file type can’t be read)'); continue }
+    if (files.length >= max) { rejected.push(f.name + ' (' + max + ' files at most)'); continue }
+    files.push(f)
+  }
+  return { files, rejected }
+}
+
+/** The classic page's chip icon rule. */
+export function attachmentIcon(f: FileLike): string {
+  return f.type.startsWith('image/') ? '🖼' : f.type === 'application/pdf' ? '📄' : /\.(xlsx|xls|csv)$/i.test(f.name) ? '📊' : '📎'
+}
+
+/** The user bubble for a turn that carried files — the classic page's wording. */
+export function userTextWithAttachments(msg: string, names: string[]): string {
+  return names.length > 0 ? `${msg}${msg ? '\n\n' : ''}📎 ${names.join(', ')}` : msg
+}
+
+/**
+ * The request for one turn. With files: multipart, the fields ask/route.ts's multipart branch reads
+ * (`message`, `conversation_id`, `files`). Without: the JSON body exactly as before.
+ * The Accept header asks for the stream either way; the route streams multipart turns too.
+ */
+export function buildAskRequest(body: Record<string, unknown>, files?: Array<Blob & { name?: string }> | null): { headers: Record<string, string>; body: FormData | string } {
+  if (!files || files.length === 0) {
+    return { headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(body) }
+  }
+  const fd = new FormData()
+  const message = typeof body.message === 'string' ? body.message : ''
+  fd.append('message', message || 'Please analyse the attached file(s).')
+  if (typeof body.conversation_id === 'string' && body.conversation_id) fd.append('conversation_id', body.conversation_id)
+  for (const f of files.slice(0, ATTACH_MAX)) fd.append('files', f, f.name)
+  // No Content-Type: the browser sets the multipart boundary itself.
+  return { headers: { Accept: 'text/event-stream' }, body: fd }
+}

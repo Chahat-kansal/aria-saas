@@ -22,6 +22,7 @@ import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { recoverStoredDownloads, cleanStoredAssistantContent } from '@/lib/aria/turn-outputs'
+import { ATTACH_ACCEPT, attachmentIcon } from '@/lib/aria/attach-accept'
 
 import { readAriaSse, isEventStream } from '@/lib/aria/ask-sse'
 import { classifyChatError } from '@/lib/aria/chat-errors'
@@ -1425,7 +1426,7 @@ export default function AskAriaPage() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.xlsx,.xls,.csv,.txt,.md,.json"
+            accept={ATTACH_ACCEPT}
             className="hidden"
             onChange={e => {
               const files = Array.from(e.target.files ?? []).slice(0, 5)
@@ -1447,7 +1448,7 @@ export default function AskAriaPage() {
             <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-2">
               {attachedFiles.map((f, i) => (
                 <div key={i} className="flex items-center gap-2 px-3 py-1.5 rounded-lg" style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid ' + T.borderMd, color: T.sage, fontSize: 12 }}>
-                  <span>{f.type.startsWith('image/') ? '🖼' : f.type === 'application/pdf' ? '📄' : f.name.match(/\.(xlsx|xls|csv)$/i) ? '📊' : '📎'}</span>
+                  <span>{attachmentIcon(f)}</span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>{f.name}</span>
                   <button onClick={() => setAttachedFiles(prev => prev.filter((_, idx) => idx !== i))} style={{ opacity: 0.6, cursor: 'pointer', background: 'none', border: 'none', color: 'inherit' }}>✕</button>
                 </div>

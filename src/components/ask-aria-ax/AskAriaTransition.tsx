@@ -29,6 +29,7 @@ import {
   recoverStoredDownloads, cleanStoredAssistantContent, type TurnDownload, type TurnDeliverable,
 } from '@/lib/aria/turn-outputs'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 
 /**
@@ -145,6 +146,11 @@ export default function AskAriaTransition() {
   const [threadsOpen, setThreadsOpen] = useState(false)
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
+  // ASK-PARITY-1 P3 — files riding on the NEXT question (classic's multipart path), and why any
+  // file did not attach. Separate from `uploading`, which is the receipt/invoice reader below.
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([])
+  const [attachNote, setAttachNote] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
   // Migrated from the old surface (page.tsx:534): the provider-degraded / total-outage notice.
   // It is set ONLY from what the route reports, never guessed.
   const [degraded, setDegraded] = useState<{ note: string; outage: boolean; provider?: string | null } | null>(null)
@@ -160,6 +166,7 @@ export default function AskAriaTransition() {
   const { send, cancel, retry, text, stage, error, isBusy, stageLabel } = useAriaStream()
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const chatFileInputRef = useRef<HTMLInputElement>(null)
 
   // ── live context ────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -253,14 +260,18 @@ export default function AskAriaTransition() {
     noticeRef?: { id: string; source: 'aria_action' | 'deliverable' },
   ) => {
     const msg = prompt.trim()
-    if (!msg || isBusy) return
+    // ASK-PARITY-1 P3 — a new question carries whatever is attached; a regenerate or an edit
+    // re-runs an earlier question and never picks up files meant for the next one.
+    const files = branch ? [] : attachedFiles
+    if ((!msg && files.length === 0) || isBusy) return
     setRoom('ask')            // asking always returns you to the conversation
     setWorking(true)          // enter WORKING — the transition runs
     setInput('')
     setWelcomeInput('')
     // S2 phase 5 — the thought has been sent, so it is no longer a draft.
     clearDraft(conversationId)
-    setTurns(prev => [...prev, { role: 'user', text: msg }, { role: 'aria', text: '', streaming: true }])
+    if (files.length > 0) { setAttachedFiles([]); setAttachNote(null) }
+    setTurns(prev => [...prev, { role: 'user', text: userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
 
     const result = await send({
       message: msg,
@@ -268,7 +279,7 @@ export default function AskAriaTransition() {
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       ...(branch && 'regenerate' in branch ? { regenerate: true } : {}),
       ...(branch && 'editLiveIndex' in branch ? { edit_live_index: branch.editLiveIndex } : {}),
-    })
+    }, undefined, files)
 
     setTurns(prev => {
       const updated = [...prev]
@@ -327,7 +338,30 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [conversationId, isBusy, send])
+  }, [attachedFiles, conversationId, isBusy, send])
+
+  /**
+   * ASK-PARITY-1 P3 — ATTACH, PASTE, DROP. All three go through one function, so the type check, the
+   * five-file cap and the "why didn't it attach" note behave the same whichever way a file arrives.
+   * Attaching opens the conversation so the chips are visible above the composer.
+   */
+  const addFiles = useCallback((incoming: File[]) => {
+    if (incoming.length === 0) return
+    setAttachedFiles(prev => {
+      const r = mergeAttachments(prev, incoming)
+      setAttachNote(r.rejected.length > 0 ? 'Not attached: ' + r.rejected.join('; ') : null)
+      return r.files
+    })
+    setRoom('ask')
+    setWorking(true)
+  }, [])
+
+  const onPasteFiles = useCallback((e: React.ClipboardEvent) => {
+    const files = Array.from(e.clipboardData?.files ?? [])
+    if (files.length === 0) return   // plain text paste is untouched
+    e.preventDefault()
+    addFiles(files)
+  }, [addFiles])
 
   /**
    * M11B PHASE 1 — DELEGATE A JOB.
@@ -802,7 +836,19 @@ export default function AskAriaTransition() {
   return (
     // THE SURFACE OWNS EVERYTHING. `work` lives here, not on <body>, and isolation:isolate in the
     // lifted sheet stops decoration escaping into the dashboard shell around it.
-    <div className={working ? 'ax-surface work' : 'ax-surface'}>
+    <div
+      className={(working ? 'ax-surface work' : 'ax-surface') + (dragging ? ' ax-dragging' : '')}
+      // ASK-PARITY-1 P3 — drop files anywhere on the surface. Only file drags are claimed; a text
+      // drag into the composer behaves as it always did.
+      onDragOver={e => { if (Array.from(e.dataTransfer?.types ?? []).includes('Files')) { e.preventDefault(); if (!dragging) setDragging(true) } }}
+      onDragLeave={e => { if (e.currentTarget === e.target) setDragging(false) }}
+      onDrop={e => {
+        if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return
+        e.preventDefault()
+        setDragging(false)
+        addFiles(Array.from(e.dataTransfer.files ?? []))
+      }}
+    >
       {/* ── decoration — position:absolute in the contract, so it cannot leave this box ── */}
       <div className="deco">
         <div className="streaks"><i /><i /></div>
@@ -952,6 +998,7 @@ export default function AskAriaTransition() {
               value={welcomeInput}
               onChange={e => setWelcomeInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void ask(welcomeInput) } }}
+              onPaste={onPasteFiles}
             />
             {/* Real voice, migrated from the old surface's VoiceInput. */}
             <VoiceInput onTranscript={t => setWelcomeInput(t)} disabled={isBusy} />
@@ -1222,6 +1269,19 @@ export default function AskAriaTransition() {
           )}
 
           <div className="write">
+            {/* ASK-PARITY-1 P3 — what rides on the next question, removable one by one. */}
+            {(attachedFiles.length > 0 || attachNote) && (
+              <div className="ax-attach">
+                {attachedFiles.map((f, i) => (
+                  <span className="ax-chip" key={f.name + i}>
+                    <span aria-hidden>{attachmentIcon(f)}</span>
+                    <span className="n">{f.name}</span>
+                    <button aria-label={'Remove ' + f.name} onClick={() => setAttachedFiles(prev => prev.filter((_, k) => k !== i))}>✕</button>
+                  </span>
+                ))}
+                {attachNote && <span className="ax-attach-note" role="status">{attachNote}</span>}
+              </div>
+            )}
             <div className="box">
               <textarea
                 rows={1}
@@ -1231,6 +1291,7 @@ export default function AskAriaTransition() {
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(input) }
                 }}
+                onPaste={onPasteFiles}
               />
               <div className="brow">
                 {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
@@ -1248,7 +1309,26 @@ export default function AskAriaTransition() {
                   style={{ opacity: (planning || isBusy || !input.trim()) ? 0.4 : 1 }}
                 >{planning ? '⏳ Planning…' : '🗂 Delegate'}</button>
 
-                {/* Real attach: same route and FormData shape as the old surface. */}
+                {/* ASK-PARITY-1 P3 — the CHAT attachment: images, PDFs, spreadsheets, text, up to five,
+                    sent with the next question to /api/aria/ask as multipart — the classic page's path. */}
+                <input
+                  ref={chatFileInputRef}
+                  type="file"
+                  multiple
+                  hidden
+                  accept={ATTACH_ACCEPT}
+                  onChange={e => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }}
+                />
+                <button
+                  className="cb"
+                  aria-label="Attach files"
+                  title="Attach images, PDFs, spreadsheets or text files — or paste or drop them here"
+                  disabled={isBusy}
+                  onClick={() => chatFileInputRef.current?.click()}
+                >📎</button>
+
+                {/* The receipt/invoice reader the 📎 used to be — kept (RULE 0), now named for what
+                    it does: same route (/api/aria/ask/upload), same FormData shape, same summary. */}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1257,10 +1337,11 @@ export default function AskAriaTransition() {
                 />
                 <button
                   className="cb"
-                  aria-label="Attach a file"
+                  aria-label="Read a receipt or invoice"
+                  title="Read a receipt or invoice photo"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                >📎</button>
+                >🧾</button>
 
                 <VoiceInput onTranscript={t => setInput(t)} disabled={isBusy} />
                 {/* S1 PHASE 1 — STOP GENERATING. While a turn is in flight the send button becomes
@@ -1269,7 +1350,7 @@ export default function AskAriaTransition() {
                 {isBusy ? (
                   <button className="send2 stop" onClick={cancel} aria-label="Stop generating">■</button>
                 ) : (
-                  <button className="send2" onClick={() => void ask(input)}>↑</button>
+                  <button className="send2" onClick={() => void ask(input)} aria-label="Send">↑</button>
                 )}
               </div>
             </div>

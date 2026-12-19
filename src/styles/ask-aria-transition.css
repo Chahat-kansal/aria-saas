@@ -540,3 +540,14 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
   --color-background-primary:#FFFFFF;--color-background-secondary:#F6F7F9;
   color:var(--ink)
 }
+
+/* ASK-PARITY-1 P3 — attachment chips above the composer, and the drop affordance. */
+.ax-attach{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.ax-chip{display:inline-flex;align-items:center;gap:6px;max-width:260px;padding:5px 8px 5px 10px;border-radius:10px;
+  background:#FFFFFF;border:1px solid rgba(16,24,40,.12);color:var(--ink);font-size:12px}
+.ax-chip .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ax-chip button{border:0;background:transparent;color:var(--ink2);cursor:pointer;font-size:12px;padding:0 2px}
+.ax-attach-note{font-size:12px;color:#B42318;align-self:center}
+.ax-surface.ax-dragging::after{content:'Drop files to attach';position:absolute;inset:12px;z-index:80;display:flex;
+  align-items:center;justify-content:center;border:2px dashed rgba(45,82,64,.45);border-radius:20px;
+  background:rgba(255,255,255,.72);color:#2D5240;font-size:15px;font-weight:500;pointer-events:none}

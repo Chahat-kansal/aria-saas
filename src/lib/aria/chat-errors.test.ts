@@ -99,7 +99,9 @@ describe('phase 7 · retry resends without retyping, and only when it can help',
   it('the hook keeps the last body and resends it verbatim', () => {
     expect(HOOK).toMatch(/lastBodyRef\.current = body/)
     expect(HOOK).toMatch(/const retry = useCallback/)
-    expect(HOOK).toMatch(/return send\(body, onDone\)/)
+    // ASK-PARITY-1 P3 — Retry now resends the last turn's attachments as well as its body; a retried
+    // question about a spreadsheet must still carry the spreadsheet.
+    expect(HOOK).toMatch(/return send\(body, onDone, lastFilesRef\.current\)/)
   })
 
   it('the surface offers Retry ONLY for retryable failures', () => {
