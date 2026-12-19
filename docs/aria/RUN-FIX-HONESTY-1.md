@@ -1,5 +1,21 @@
 # RUN-FIX-HONESTY-1 — wrong statements and false states (phone audit slice)
 
+## SUMMARY (read this if nothing else)
+
+**9 phases done, 0 halted.** Commits P1–P9 + this log commit on branch `fix-honesty-1` (base `00d978a`). Not pushed.
+Merges cleanly onto current `main` (checked with `git merge-tree` after `fix-safety-1` landed).
+
+The three things to know:
+1. **Two features could never have told the truth, whatever the data.** BAS used a hard-coded `FY = 2026`, so since 1 July
+   every draft — page, cron and compliance route — was built for Apr–Jun 2026 (fixed, P1). Stock **variance** is computed as
+   `current + sold − recv + recv − sold − current = 0` for every item, so the page could only ever say "your stock is accurate"
+   (copy made honest, P7; **the calculation itself is PARKED** — it needs a counted baseline).
+2. **The founder's test business has `industry = NULL`**, which routed it to the Tradie dashboard (pipeline, bookings, quotes).
+   A missing industry now gets the retail dashboard (P6). Worth setting the column on that account too (not done: data write).
+3. **The whole-repo `tsc` never completed here** (OOM on the shared box, five tries). Phases were gated by a scoped typecheck
+   of every changed file and its importers (0 errors, mutation-proven) plus the full vitest suite (green). **Run the full
+   `npx tsc --noEmit` and `npm run build` on the merged tree before pushing.**
+
 Branch `fix-honesty-1` from `main` @ `00d978a`, worktree `/home/claude/wt/fix-honesty`. **Not pushed** (coordinator merges).
 Input: `/home/claude/reports/Phone audit of every page.md` (66 rows). This run owns the WRONG STATEMENT / FALSE STATE items;
 the phone-layout / dead-link / loader slice, payroll and safety belong to other agents.
@@ -138,3 +154,91 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Share: the 5-day poster validity now says to reprint every 5 days (tokens.ts mints a 5-day token daily).
 - Mutation: reverted the reviews guard → 1 red.
 
+
+## Audit row → outcome (every WRONG STATEMENT / FALSE STATE row; other rows named with their owner)
+
+| Audit row | Outcome | Phase |
+|---|---|---|
+| BAS "Current Quarter" = Q4 FY2026 in December | FIXED (root cause: hard-coded FY) | P1 |
+| BAS accountant summary raw markdown | FIXED | P1 |
+| BAS ~15 s "Loading BAS data…" | other agent (loader) | — |
+| Cash flow "healthy" with $0 | FIXED | P2 |
+| Cash flow "estimated expenses (68%)" on no data | FIXED — no verdict without sales; 68% kept only as a labelled method when there are sales | P2 |
+| Cash flow raw `#` commentary | FIXED (and no LLM call on no data) | P2 |
+| Cash flow "+A$0 projected", "December typically spikes" | FIXED ("—"; seasonal line hidden with no history) | P2 |
+| Finance "LOW RISK" on all-$0 | FIXED | P3 |
+| Finance AI/external $0.00 vs AI usage A$0.58 | FIXED (line was never writable; now "not tracked", links AI usage) | P3 |
+| Finance P&L range ends on UTC date | FIXED (page + API, venue zone) | P3 |
+| Finance footer internals (table names) | FIXED | P3 |
+| Finance single $0 "pending" recon row | NOT CHANGED — `pending` is the stored truth | — |
+| Ask Aria "One thing stood out… Connected" | FIXED for setup stage | P4 |
+| Ask Aria light theme | other agent (layout) | — |
+| "Aria says" never finishes | FIXED (final state) | P5 |
+| Two LLM insights per view / duplicate advice | FIXED (one request; strip stands down) | P5 |
+| "Take action →" to the same page | FIXED in AriaSays + strip (overlap with dead-link slice) | P5 |
+| Parcel "Ask more" → topic=delivery | other agent (dead links) | — |
+| Dashboard: retail shop gets service widgets | FIXED (null industry → retail) | P6 |
+| Dashboard: Business health "A" vs "data needed" | FIXED | P6 |
+| Dashboard: "Revenue this month $0 — from connected records" | FIXED by routing (that card is on the Tradie dashboard only) | P6 |
+| Dashboard: two disagreeing greetings, "watching overnight", "there" | FIXED (server venue time, no claim, no "there") | P6 |
+| Variance "🎉 stock levels are accurate" | FIXED copy; **calculation always 0 — PARKED (URGENT)** | P7 |
+| Reorder "All items have sufficient stock" with 0 products | FIXED | P7 |
+| Reorder chip overflow, US date format | other agent (layout / browser-clock) | — |
+| Profit leaks 🎉 + "identified these areas" with no data | FIXED | P7 |
+| Profit leaks 10 s skeleton | other agent (loader) | — |
+| Intelligence "✓ All clear", "0% — 0 of 0" | FIXED | P7 |
+| Churn "Great retention! 🎉" with 0 customers; "Customers tracked" mislabel | FIXED | P7 |
+| Winback "All customers visited within 60 days" with 0 | FIXED | P7 |
+| Settings placeholders look like saved data | FIXED (+2 POS siblings) | P8 |
+| Audit log "Required by MARA Code of Conduct" | FIXED | P8 |
+| Scheduled reports raw cron + wrong "10 PM AEST" | FIXED (venue zone, DST, pinned to dispatcher) | P8 |
+| Scheduled reports list stuck "Loading…" | other agent (loader) | — |
+| AI usage A$ on USD figures | already FIXED on main by FIX-SAFETY-1 P5; duplicate dropped | — |
+| AI usage 25 s load, empty chart | other agent (loader/layout) | — |
+| Reviews "Response rate 0%" with 0 reviews | FIXED ("—") | P9 |
+| Staff "Labour ratio 0.0%" with $0 revenue | FIXED ("—") | P9 |
+| Staff free-text clock-in name, ISO dates | PARKED — clock-in identity is authorisation; dates are format | — |
+| Dynamic pricing "Annual gain A$0" | FIXED ("—" with no suggestions) | P9 |
+| In-store "Missed demand A$0" | FIXED ("—" with no conversations) | P9 |
+| In-store kiosk URL exposes UUID / differs from /share | PARKED — URL/identity change, not wording | — |
+| Inventory "Inventory value A$0" beside "can't value" | FIXED ("—" with no products) | P9 |
+| Competitors "Aria will start monitoring tomorrow" | FIXED | P9 |
+| Marketer "Grounded in your real stock" with 0 products | FIXED | P9 |
+| Shift reports "this week" vs "last 7 days" | FIXED | P9 |
+| Shift reports "No shift reports" vs dashboard "Register opened" | PARKED — two data sources disagree; needs a decision on which is the shift record | — |
+| Share: daily QR vs "print by the till" | FIXED (reprint every 5 days stated) | P9 |
+| Community "engagement 0%" | NOT FIXED — figure is computed in a shared analytics component this run did not trace; listed | — |
+| Marketing "Active automations 2" vs 0 SMS sent | PARKED — automations can be active with 0 sends; needs the automation table read before calling it wrong | — |
+| Orders / parcel-tracking insight text wrong ("connect supplier orders in Settings", parcels vs food delivery) | PARKED — model output from page-insight; fix belongs in that prompt's facts (RULE 19), not wording here | — |
+| Sidebar "All features unlocked" beside "Trial ends" / settings/businesses | PARKED — plan/entitlement statement (money); needs a decision on what a trial includes | — |
+| Online ordering "Share your menu link" with no link; "menu" for retail | PARKED — missing feature surface, not a wording fix | — |
+| Reels "Reading your sales data…" with no data, PLUS badge on starter | other agent owns /reels (layout) — listed for them | — |
+| Profile passkeys "coming soon" stub | PARKED — RULE 9 feature gap, not a wrong statement | — |
+| Profile/devices "Nothing to show yet" flash; bundles "(0)" before load | other agent (loader) | — |
+| SEO "yourcafe.com.au", custom-features café examples, invoices "services" tab | NOT FIXED — vertical-specific example copy; low risk, listed | — |
+| Weekly reports target "0" vs Settings blank | NOT FIXED — needs the column read to know which is right | — |
+| Every phone-layout / overflow / dead-link / POS-nav / floating-button row | other agent (phone-layout slice) | — |
+
+## PARKED — needs a human
+1. **URGENT — `calculateVariance()` is a tautology** (`src/lib/business-data.ts:275`): variance is 0 for every item regardless
+   of data. Needs a counted baseline (last stocktake) to compare against — a design decision.
+2. `bas_drafts` upsert error unchecked in `generateBasDraft` (RULE 7, tax path).
+3. `/api/aria/cash-commentary` does not verify the caller owns `business_id` (authorisation → safety slice).
+4. Founder test business `My Business` has `industry = NULL` — setting it is a data write, not done.
+5. `api/compliance/bas` `getPriorQuarter` / `getAuTaxCalendar` use the server clock (boundary-hours only).
+6. Old BAS drafts labelled Q4 FY2026 generated after 1 Jul 2026 contain whatever that query returned; not touched (forward-only).
+
+## Commits
+
+| phase | sha |
+|---|---|
+| P1: BAS "current quarter" from the venue calendar; plain-text accountant summary | `d71fd51` |
+| P2: cash flow says "not enough data" instead of "healthy" on zero sales; venue-dated forecast days | `50884cd` |
+| P3: finance — no LOW RISK on all-zero forecast, venue-date P&L range, honest external-cost line | `d3bd448` |
+| P4: Ask Aria welcome stops claiming "Connected" / "One thing stood out" in the setup stage | `54a8b83` |
+| P5: "Aria says" always reaches a final state; one insight request per page view; no self-links | `091e5c4` |
+| P6: dashboard — null industry gets the retail dashboard, no "A" health with no data, venue-time greetings | `461ba66` |
+| P7: variance, reorder, profit leaks, intelligence, churn, winback say "not enough data", not 🎉 | `b487a36` |
+| P8: settings — example placeholders look like examples, audit log drops MARA, report schedule in venue time | `e9d5df3` |
+| P9: — instead of invented zeros; no monitoring promise nothing keeps; honest copy on marketer, shift reports, share | `b636940` |
+| run log summary + audit table | this commit |
