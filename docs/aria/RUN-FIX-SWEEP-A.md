@@ -77,3 +77,21 @@ specs, not model prose about dates; listed, not changed.
 belongs inside `deliverables.ts` (before its insert). Listed.
 **Cost** — no LLM call; one cached `businesses.timezone` read per turn on these lanes.
 **Gates** — tsc 0 · vitest 440 / 3597 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 4 — planner: no plan → next lane, not a forced promotion question
+
+**Premise verified** — `strategies/action-planner.ts`: when `planAction()` returned null the lane stored and returned a fixed
+"what type of promotion (e.g. 10% off…) and when should it start?" for ANY planTrigger request (roster, stock, price).
+**Changes** — that exit now logs and returns `null` (DECLINE); the spine offers the next candidate (normally `main`).
+Nothing stored, nothing staged. The old block is described in a SUPERSEDED comment; header note updated.
+**Verify** — new `planner-null-fallthrough.test.ts`: null plan → lane returns null, `upsertConversation` never called, no
+pending_action write; CONTROL: a real plan still stages the fork card.
+**Mutation** — restored the old file → **1 red**.
+**Sweep** — other fixed promotion-specific fallbacks in Ask lanes: `grep "what type of promotion"` → 0 left. Planner
+DECLINE exits now: non-plannable (ASK-QUALITY-2 P7) and null (this).
+**Risk recorded** — the retired fallback's stated reason was the main model looping on clarifying questions. Main now has
+full business context + tools; not exercised live (no session). If a loop reappears, the fix belongs in main's prompt,
+not a promotion-only canned reply.
+**Gates** — tsc 0 · vitest 441 / 3599 green · eslint 0 · eval 34/34 · canon rail pass.
