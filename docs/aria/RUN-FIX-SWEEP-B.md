@@ -88,3 +88,25 @@ Every change is a class hook into the existing ≤640px rail (`m-stat-row`, `m-s
   traced this run). Not rendered in a browser at 390px — the classes are proven by the rail test, the visual result is not.
 - **Gates:** scoped tsc 0 · vitest 439 files / 3,653 green · eslint 0 errors (26 pre-existing warnings, none on changed lines
   of logic) · canon rail pass.
+
+## P3 — /profile: light theme → app dark palette; two red Sign-out buttons told apart
+
+Pages touched: `/profile`, `/profile/devices` (+ `PasskeyPanel`, `MfaPanel` — only used on /profile).
+
+- **Theme:** every light token mapped to the app's dark variables (`--bg-base`, `--bg-surface`, `--text-primary/secondary/
+  tertiary`, white-alpha borders); password button and links from blue to the design-system green (#2D5240 / #7FB897).
+  **Old colours are listed in a comment at the top of `profile/page.tsx`** (asked for). Kept: QR code `bg-white` (must stay
+  scannable), plan pill colours.
+- **Sign out:** both actions kept. "Sign out of this device" is a plain bordered button (tooltip says other devices stay
+  signed in). "Sign out everywhere…" is the red one and asks once more inline ("Sign out every device, including this one?
+  · Yes, sign out everywhere · Cancel") before calling `signOut({ scope: 'global' })`. The same handler as before runs; only a
+  confirm step was added in front of it. `DecisionSheet` copy that pointed at the old label updated to "Sign out everywhere".
+- **Page wider than the screen:** header now wraps (`flex-wrap gap-3`), page padding `p-4 sm:p-6` + `overflow-x-hidden`,
+  label/button rows get a gap. Not measured in a browser at 390px.
+- **RULE 7 on the way:** the businesses read discarded its `error` → an empty "Your Businesses" list. Now an error line.
+- **Test:** `src/app/profile/profile-theme.test.ts` — no light token in the four files (QR excepted); both sign-out calls
+  still present; distinct labels + confirm step. **Mutation:** restored `profile/page.tsx` from HEAD → **9 red**.
+- **FOUND, PARKED (deletion):** the Danger Zone **"Delete" button has no `onClick`** — typing DELETE enables a button that
+  does nothing. That is a "looks correct, does nothing" on a deletion path; wiring account deletion is a deletion/
+  authorisation decision, not a sweep fix. Not touched.
+- **Gates:** scoped tsc 0 · vitest 440 / 3,687 green · eslint 0 · canon rail pass.

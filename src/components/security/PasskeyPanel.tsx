@@ -1,4 +1,5 @@
 'use client'
+// FIX-SWEEP-B — moved to the app dark palette; old light colours are listed in src/app/profile/page.tsx.
 // AUTH-HARDEN-1 P2 — passkeys on /profile → Security. A passkey is the one sign-in a phishing page
 // cannot steal: it only works on ariaos.site, so a look-alike site gets nothing to replay.
 // Add: auth.registerPasskey() (needs this signed-in session). Remove: server route + fresh step-up.
@@ -9,7 +10,7 @@ import { STEPUP_HEADER } from '@/lib/auth/step-up-header'
 
 interface Pk { id: string; friendly_name?: string | null; created_at?: string; last_used_at?: string | null }
 
-const BTN = 'px-3 py-1.5 text-xs font-medium rounded-lg border border-[rgba(0,0,0,.1)] text-[rgba(26,26,22,.6)] hover:bg-[rgba(0,0,0,.04)] transition-colors disabled:opacity-50'
+const BTN = 'px-3 py-1.5 text-xs font-medium rounded-lg border border-[rgba(255,255,255,.1)] text-[var(--text-secondary,rgba(255,255,255,.6))] hover:bg-[rgba(255,255,255,.06)] transition-colors disabled:opacity-50'
 
 function fmt(d?: string | null): string {
   if (!d) return 'never'
@@ -59,26 +60,26 @@ export default function PasskeyPanel() {
   }
 
   return (
-    <div className="px-5 py-4 border-b border-[rgba(0,0,0,.06)]">
-      <div className="flex items-center justify-between">
+    <div className="px-5 py-4 border-b border-[rgba(255,255,255,.06)]">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-[#1a1a16]">Passkeys {items.length > 0
-            ? <span className="ml-1 text-[11px] font-semibold text-emerald-600">{items.length} ON</span>
-            : <span className="ml-1 text-[11px] font-semibold text-[rgba(26,26,22,.4)]">OFF</span>}</p>
-          <p className="text-xs text-[rgba(26,26,22,.4)] mt-0.5">
+          <p className="text-sm font-medium text-[var(--text-primary,#e8ede7)]">Passkeys {items.length > 0
+            ? <span className="ml-1 text-[11px] font-semibold text-emerald-400">{items.length} ON</span>
+            : <span className="ml-1 text-[11px] font-semibold text-[var(--text-tertiary,rgba(255,255,255,.4))]">OFF</span>}</p>
+          <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-0.5">
             Sign in with Face ID, fingerprint or your phone — no password to steal. Works only on ariaos.site.
           </p>
         </div>
         <button onClick={add} disabled={busy || !supported || !!unavailable} className={BTN}>Add passkey</button>
       </div>
 
-      {!supported && <p className="text-xs text-[rgba(26,26,22,.45)] mt-2">This browser cannot make passkeys. Try Safari, Chrome or Edge on an up-to-date device.</p>}
-      {unavailable && <p className="text-xs text-[rgba(26,26,22,.45)] mt-2">{unavailable}</p>}
+      {!supported && <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">This browser cannot make passkeys. Try Safari, Chrome or Edge on an up-to-date device.</p>}
+      {unavailable && <p className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-2">{unavailable}</p>}
 
       {items.length > 0 && (
         <ul className="mt-3 space-y-2">
           {items.map(pk => (
-            <li key={pk.id} className="flex items-center justify-between text-xs text-[rgba(26,26,22,.6)]">
+            <li key={pk.id} className="flex items-center justify-between text-xs text-[var(--text-secondary,rgba(255,255,255,.6))]">
               <span>{pk.friendly_name || 'Passkey'} · added {fmt(pk.created_at)} · last used {fmt(pk.last_used_at)}</span>
               <button onClick={() => remove(pk, null)} disabled={busy} className="text-red-500 hover:text-red-600 disabled:opacity-50">Remove</button>
             </li>
@@ -86,7 +87,7 @@ export default function PasskeyPanel() {
         </ul>
       )}
 
-      {msg && <p className={`text-xs mt-3 ${msg.ok ? 'text-emerald-600' : 'text-red-500'}`}>{msg.text}</p>}
+      {msg && <p className={`text-xs mt-3 ${msg.ok ? 'text-emerald-400' : 'text-red-500'}`}>{msg.text}</p>}
 
       {stepUpOpen && pendingRemove && (
         <StepUpSheet
