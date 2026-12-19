@@ -71,7 +71,8 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       const { getLoyaltyStats } = await import('./loyalty-intelligence')
       const s = await getLoyaltyStats(db, businessId)
       if (!s.configured) return { configured: false, note: 'Loyalty not configured.' }
-      const { data: lcfg } = await db.from('pos_loyalty_config').select('point_value_cents, program_type').eq('business_id', businessId).maybeSingle()
+      const { data: lcfg, error: lcfgErr } = await db.from('pos_loyalty_config').select('point_value_cents, program_type').eq('business_id', businessId).maybeSingle()
+      if (lcfgErr) console.error('[get-business-context] loyalty config read failed:', lcfgErr.message)
       const pvc = Number(lcfg?.point_value_cents ?? 1)
       return {
         configured: true,
@@ -92,13 +93,16 @@ export async function getBusinessContext(businessId: string): Promise<string> {
   // WIRE-2 — gift card liability (outstanding balances) so Aria surfaces the forgotten liability
   const giftCardsP = (async () => {
     try {
-      const { data: cards } = await db.from('pos_gift_cards')
+      const { data: cards, error: cardsErr } = await db.from('pos_gift_cards')
         .select('balance, is_active, voided_at, expires_at')
         .eq('business_id', businessId).eq('is_active', true)
+      if (cardsErr) throw cardsErr
       const rows = (cards ?? []) as Array<{ balance: number | null; voided_at: string | null; expires_at: string | null }>
       const live = rows.filter(c => !c.voided_at)
       if (live.length === 0) return { active_cards: 0, liability_dollars: 0, note: 'No active gift cards.' }
-      const liability = live.reduce((s, c) => s + Number(c.balance ?? 0), 0)
+      // Gift-card balances owed (a liability), not revenue.
+      let liability = 0
+      for (const c of live) liability += Number(c.balance ?? 0)
       return {
         active_cards: live.length,
         liability_dollars: Math.round(liability * 100) / 100,
@@ -292,9 +296,11 @@ export async function getBusinessContext(businessId: string): Promise<string> {
   const onlineOrderingP = (async () => {
     try {
       const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0)
-      const { data: orders } = await db.from('pos_online_orders')
+      const { data: orders, error: ordersErr } = await db.from('pos_online_orders')
         .select('status, total, created_at').eq('business_id', businessId).gte('created_at', dayStart.toISOString()).limit(2000)
-      const { data: settings } = await db.from('pos_online_settings').select('store_slug, accept_orders, enabled').eq('business_id', businessId).maybeSingle()
+      if (ordersErr) throw ordersErr
+      const { data: settings, error: settingsErr } = await db.from('pos_online_settings').select('store_slug, accept_orders, enabled').eq('business_id', businessId).maybeSingle()
+      if (settingsErr) throw settingsErr
       const rows = orders ?? []
       if (rows.length === 0 && !settings) return null
       const pending = rows.filter(o => o.status === 'pending').length
