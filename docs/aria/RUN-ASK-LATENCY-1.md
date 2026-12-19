@@ -133,3 +133,35 @@ watchdog on `stage` frames (see item 3).
 - **gates:** tsc 0 · vitest 3099/3099 · canon rail pass · one-exit guard pass · eslint clean (2
   pre-existing warnings in classic/page.tsx, untouched lines)
 - **RULE 11:** no LLM call added or changed.
+
+## Item 4 — a setup-stage business gets the setup coach, not the council
+
+- **files:** `src/lib/aria/ask/strategies/answer-council.ts` (`SETUP_OVERVIEW_RE`, `setupCoachAnswer`,
+  the early exit), `council-latency.test.ts` (+5)
+- **the measured case:** the founder's test business ("My Business", `324375ca…`) has **0 completed
+  sales** — `business_lifecycle.stage = 'setup'`. Its 20:00 turn still ran ~12 s of reads, four Haiku
+  advisors and a Haiku synthesis (~42 s) to say there is no trading yet.
+- **change:** for an OVERVIEW question (`SETUP_OVERVIEW_RE`: "how is my business/week…", "how am I
+  doing/tracking", "what should I do", "where do I start", "next steps", "analyse my business",
+  "business/weekly review/overview/health", "health check") the lane reads the cached lifecycle
+  (`getBusinessLifecycle`, 5-min cache, 8 parallel counts) and, if `stage === 'setup'`, answers
+  deterministically: the Daily Brief's existing `setupCoachBriefing()` sentence + each missing step
+  with its real page (markdown list in `response`; `lead` + up to 3 `action_card`s + a `text` tail in
+  `blocks`). No model call, `cost_usd_cents: 0`, `served_by: 'setup_coach'`, conversation saved,
+  one `aria_ai_calls` row (`council_setup_coach`, role/provider `other`).
+- **not widened:** any other strategic question from a setup business ("should I raise my coffee
+  prices?") still goes to the council, unchanged; 'early' and 'trading' are unchanged; a failed
+  lifecycle read falls through to the council (never a guessed stage).
+- **rendered output checked (VERIFICATION STANDARD):** ran the real `setupCoachAnswer` →
+  `makeTurnResult` → `verifyAnswer` → `render` on the real `buildSetupSteps` output: verdict `ok`
+  with and without a `0` anchor; JSON body has the sentence, six linked steps, no `undefined`/`null`/
+  sentinels. NOT checked in a browser — whether the AX renderer draws `action_card` buttons is the
+  UI worker's surface; the `response` text carries every link either way.
+- **expected:** that turn goes from ~42 s to classifiers (~1.5–2.7 s) + admission + one lifecycle
+  round trip — a few seconds, and no advisor spend.
+- **mutation check:** stage test forced false → 1 red.
+- **gates:** tsc 0 · vitest 3104/3104 · canon rail pass · one-exit guard pass · eslint clean
+- **RULE 11:** removes calls, adds none. Setup-stage overview turn: 5 Haiku calls → 0 (from the
+  20:00 turn's tokens: 4 advisors ≈ 18.6k in / 2.8k out + synthesis 10.6k in / 0.9k out ≈ **$0.048
+  saved per such turn**). `scripts/ai-cost-model.json` models a TRADING business, which this does not
+  touch: `npx tsx scripts/ai-cost-model.ts` → AI as-is **$1.0557/biz/day** (unchanged).

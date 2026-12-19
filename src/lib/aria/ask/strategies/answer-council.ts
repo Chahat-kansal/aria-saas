@@ -58,6 +58,39 @@ import { extractAndStoreMemories } from '@/lib/aria/memory/extract'
 import { summariseConversation } from '@/lib/aria/memory/summarize'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
+
+/**
+ * ASK-LATENCY-1 item 4 — "how is my business doing / what should I do next", in the owner's words.
+ * Only these overview questions take the setup-coach answer below; any other strategic question
+ * from a setup-stage business still goes to the council, unchanged.
+ */
+export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking)|what should (i|we) (do|focus on|work on)|where (do|should) (i|we) start|next steps?|analy[sz]e (my|the|our) (business|shop|store|week)|(business|weekly) (review|overview|health)|health check)\b/i
+
+/**
+ * ASK-LATENCY-1 item 4 — the setup coach's answer, as Ask Aria prose. The opening sentence is
+ * `setupCoachBriefing()` — the Daily Brief's existing wording, not new copy — followed by each
+ * missing step with its real page. Deterministic: no model call, no figure but the step count and
+ * the account age, both computed by `business-lifecycle.ts`.
+ */
+export function setupCoachAnswer(businessName: string | null, steps: SetupStep[], daysSinceCreated: number | null): { response: string; blocks: AskBlockType[] } {
+  const lead = setupCoachBriefing(businessName, steps, daysSinceCreated)
+  if (steps.length === 0) return { response: lead, blocks: [{ type: 'lead', content: lead }] }
+  const list = steps.map((st, i) => `${i + 1}. [${st.label}](${st.href}) — ${st.why}`).join('\n')
+  return {
+    response: `${lead}\n\n**Your next steps**\n${list}`,
+    blocks: [
+      { type: 'lead', content: lead },
+      ...steps.slice(0, 3).map((st, i): AskBlockType => ({
+        type: 'action_card', title: st.label, body: st.why,
+        buttons: [{ label: i === 0 ? 'Start here' : 'Open', href: st.href }],
+      })),
+      ...(steps.length > 3 ? [{ type: 'text' as const, content: steps.slice(3).map(st => `[${st.label}](${st.href}) — ${st.why}`).join('\n') }] : []),
+    ],
+  }
+}
 
 /**
  * M18 PHASE 3 — "the queries already reported this".
@@ -95,6 +128,57 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
      * `anchorsDegraded`; on the rare "not enough data" exit they have run for nothing. One health-signal
      * computation now serves both the anchors and the council (passed in, not recomputed).
      */
+    /**
+     * ⚠️ ASK-LATENCY-1 item 4 — A BUSINESS THAT HAS NEVER SOLD GETS THE SETUP COACH, NOT FIVE MODELS.
+     *
+     * Measured 19 Dec: "How is my business doing this week and what should I do next?" from a
+     * business with 0 completed sales ran the full council — ~12 s of reads, four Haiku advisors and
+     * a Haiku synthesis, ~42 s — to tell the owner there is no trading yet. `business_lifecycle.stage`
+     * already says so ('setup' = no completed sale ever), and the Daily Brief already answers that
+     * case deterministically (BRAIN-QUALITY-3 P3). For an overview question this lane now does the
+     * same: one cached lifecycle read, $0, the brief's own words plus the real pages.
+     *
+     * Only overview questions (SETUP_OVERVIEW_RE), only stage 'setup'. A failed lifecycle read
+     * falls through to the council exactly as before — never a guessed stage.
+     */
+    if (SETUP_OVERVIEW_RE.test(message)) {
+      try {
+        const tz = await resolveBusinessTimezone(bid)
+        const [lc, bizRow] = await Promise.all([
+          getBusinessLifecycle(bid, tz),
+          supabaseAdmin.from('businesses').select('trading_name, name').eq('id', bid).maybeSingle(),
+        ])
+        if (bizRow.error) console.error('[aria/ask] setup coach: business name unavailable:', bizRow.error.message)
+        if (lc.stage === 'setup') {
+          const b = bizRow.data as { trading_name?: string | null; name?: string | null } | null
+          const coach = setupCoachAnswer(b?.trading_name ?? b?.name ?? null, lc.next_steps, lc.days_since_created)
+          let savedConvId = conversationId
+          try { savedConvId = await upsertConversation(bid, userId, conversationId, message, coach.response, intent.type, ...provenanceTail(grounding)) }
+          catch (e) { console.error('[aria/ask] setup-coach conversation NOT saved:', (e as Error).message) }
+          void logAICallSafe({
+            business_id: bid, agent_key: 'council_setup_coach', role: 'other', provider: 'other', success: true,
+            request_summary: message.slice(0, 100),
+            response_summary: JSON.stringify({ stage: lc.stage, next_steps: lc.next_steps.map(st => st.key) }).slice(0, 200),
+            learning_signal: 'council_skipped_setup_stage',
+          })
+          return makeTurnResult('council', {
+            response: coach.response,
+            blocks: coach.blocks,
+            followups: [],
+            conversation_id: savedConvId ?? conversationId,
+            intent: intent.type, action: null, cost_usd_cents: 0, downloads: null, tool_calls: [],
+            used_council: false,
+            advisors_lost: [],
+            anchors_degraded: [],
+            provenance: null,
+            served_by: 'setup_coach',
+          })
+        }
+      } catch (e) {
+        console.error('[aria/ask] setup-stage check failed — answering with the council:', (e as Error).message)
+      }
+    }
+
     // ASK-LATENCY-1 item 3 — tell a streaming client what is happening now. Additive `stage` frames
     // (the label is a new optional field old bundles ignore — they read only `type`), and each one
     // also resets the client's 45 s stall watchdog on a lane that streams no tokens.

@@ -50,7 +50,11 @@ vi.mock('@/lib/supabase-admin', () => {
   return { supabaseAdmin: { from: (t: string) => make(t) } }
 })
 
-const { councilStrategy } = await import('./answer-council')
+const lifecycle = vi.fn(async (..._a: unknown[]) => ({ stage: 'trading', next_steps: [], days_since_created: 300 }) as unknown)
+vi.mock('@/lib/aria/business-lifecycle', () => ({ getBusinessLifecycle: (...a: unknown[]) => lifecycle(...a) }))
+vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Sydney' }))
+
+const { councilStrategy, SETUP_OVERVIEW_RE } = await import('./answer-council')
 
 const ARGS = () => ({
   input: {
@@ -114,5 +118,59 @@ describe('ASK-LATENCY-1 item 3 — the council lane reports its steps', () => {
     expect(stages.every(s => typeof s[1] === 'string' && s[1].length > 0)).toBe(true)
     const pre = runAriaCouncil.mock.calls[0]?.[4] as { onStage?: unknown } | undefined
     expect(pre?.onStage).toBe(args.input.onStage)
+  })
+})
+
+describe('ASK-LATENCY-1 item 4 — a setup-stage business gets the setup coach, not the council', () => {
+  const SETUP = {
+    stage: 'setup', days_since_created: 3,
+    next_steps: [
+      { key: 'add_products', label: 'Add your products', why: 'Aria can only track sales for products it knows about.', href: '/pos/products', done: false },
+      { key: 'first_sale', label: 'Ring up your first sale', why: 'Your first completed sale turns on revenue.', href: '/pos/terminal', done: false },
+    ],
+  }
+
+  it('answers an overview question with no model call, no context build, and the real pages', async () => {
+    lifecycle.mockResolvedValueOnce(SETUP)
+    getBusinessContext.mockClear()
+    const r = await councilStrategy(ARGS())
+    expect(runAriaCouncil).not.toHaveBeenCalled()
+    expect(getBusinessContext).not.toHaveBeenCalled()
+    const body = r?.body as Record<string, unknown>
+    expect(body.served_by).toBe('setup_coach')
+    expect(String(body.response)).toMatch(/hasn't recorded a sale in Aria yet/)
+    expect(String(body.response)).toContain('(/pos/products)')
+    expect(String(body.response)).not.toMatch(/undefined|null|\[DELIVERABLE/)
+    const blocks = body.blocks as Array<{ type: string; buttons?: Array<{ href: string }> }>
+    expect(blocks[0].type).toBe('lead')
+    expect(blocks.filter(b => b.type === 'action_card').map(b => b.buttons?.[0]?.href)).toEqual(['/pos/products', '/pos/terminal'])
+  })
+
+  it('a TRADING business asking the same question still gets the council', async () => {
+    getBusinessContext.mockClear()
+    const r = await councilStrategy(ARGS())
+    expect(runAriaCouncil).toHaveBeenCalledTimes(1)
+    expect((r?.body as Record<string, unknown>).used_council).toBe(true)
+  })
+
+  it('a setup business asking a NON-overview strategic question still gets the council', async () => {
+    lifecycle.mockResolvedValue(SETUP)
+    const args = ARGS()
+    args.input.message = 'should I raise my coffee prices?'
+    await councilStrategy(args)
+    expect(runAriaCouncil).toHaveBeenCalledTimes(1)
+    lifecycle.mockReset().mockResolvedValue({ stage: 'trading', next_steps: [], days_since_created: 300 })
+  })
+
+  it('a failed lifecycle read falls through to the council — never a guessed stage', async () => {
+    lifecycle.mockRejectedValueOnce(new Error('lifecycle read failed'))
+    await councilStrategy(ARGS())
+    expect(runAriaCouncil).toHaveBeenCalledTimes(1)
+  })
+
+  it('the overview matcher covers the founder\'s question and leaves pricing questions alone', () => {
+    expect(SETUP_OVERVIEW_RE.test('How is my business doing this week and what should I do next?')).toBe(true)
+    expect(SETUP_OVERVIEW_RE.test('how am I tracking')).toBe(true)
+    expect(SETUP_OVERVIEW_RE.test('should I raise my coffee prices?')).toBe(false)
   })
 })
