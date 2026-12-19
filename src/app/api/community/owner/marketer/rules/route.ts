@@ -58,7 +58,10 @@ async function _PUT(req: Request) {
   if (body.earliest_hour !== undefined) patch.earliest_hour = Math.max(0, Math.min(23, Number(body.earliest_hour) || 0))
   if (body.latest_hour !== undefined) patch.latest_hour = Math.max(0, Math.min(23, Number(body.latest_hour) || 0))
 
-  await supabaseAdmin.from('aria_marketing_autopost_rules').upsert(patch, { onConflict: 'business_id' })
+  // FIX-SWEEP-A P13 (RULE 7) — a rejected save used to report ok, so the owner believed autopost
+  // rules (limits, quiet hours) were in force when they were not.
+  const { error } = await supabaseAdmin.from('aria_marketing_autopost_rules').upsert(patch, { onConflict: 'business_id' })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

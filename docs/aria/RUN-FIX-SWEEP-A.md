@@ -318,3 +318,32 @@ pre-existing, preserved exactly; `getRevenueForRange`/`getRevenueSnapshot` still
 parameter) — this route now honours the venue zone directly; for Sip (Melbourne) the numbers are identical.
 **Gates** — tsc 0 · vitest 450 / 3656 green · eslint 0 errors (1 pre-existing `<img>` warning; the new
 unnecessary-dependency warning fixed) · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 13 — (coordinator add, sweep-b items 3+4) RULE 7: supplier-reorder, marketer, highlights, ad impressions, shift analysis
+
+**Premise verified** — every named file discarded at least one `{ error }`.
+**Changes**
+- `aria/supplier-reorder` — supplier / products / sales-velocity read errors → 500 (they read as "not found" / "no products"
+  / "nothing sold", producing a guessed draft order); supplier read now also `.eq('business_id', bid)` (was keyed on id
+  alone — tightening only); `aria_ai_calls` insert error logged (RULE 11 ledger).
+- `community/owner/highlights` — GET read error → 500; POST latest-story and display-order read errors → 500 (they saved an
+  empty highlight / put it first); DELETE error → 500 (check only — same delete, same scope).
+- `community/owner/marketer` — `rules` upsert error → 500 (owner was told autopost limits were saved when they were not);
+  `drafts` DELETE error → 500 (check only); `plan` GET error → 500, best-times reads log and keep their default fallback;
+  **`post-all`: if the "posted" mark fails the draft stays `approved` and the next post-all publishes it again** — the error is
+  now logged and reported per draft as additive `status_saved: false`; drafts read error → 500.
+- `pos/ad-impressions` (the ad-network's write path) — campaign read error → 500 (was 404); **impression insert error → 500
+  (was ok — advertiser counts silently short)**; GET read error → 500 (AdRotator already treats non-OK as no ads).
+  `pos/ad-campaigns` was already checked (LIVE-REPAIR-5) — 0 changes.
+- `aria/shift-analysis` — report/sales read errors → 500; `aria_ai_calls` insert error logged; and in the same lines, RULE 6:
+  completed sales only via `classifySale` (was `!== 'voided'`) and hourly buckets in the **venue's** clock hour (were UTC
+  hours handed to the model as if local — a 9 am Melbourne rush read as "22"). RULE 11: prompt content changed (correct
+  hours), not size — same model, same max_tokens, $/business/day unchanged.
+**Verify** — `src/app/api/rule7-sweep-a-b.test.ts` (13).
+**Mutation** — 8 route files restored to HEAD → **13 red**.
+**Listed, not changed** — supplier-reorder sizes orders from `pos_products.stock_quantity` (RULE 6: stock on hand is
+`pos_outlet_inventory.items_on_hand`) and counts sale items of every sale status; marketer best-times use server-clock
+`getDay()/getHours()` (UTC on Vercel).
+**Gates** — tsc 0 · vitest 451 / 3669 green · eslint 0 · eval 34/34 · canon rail pass.

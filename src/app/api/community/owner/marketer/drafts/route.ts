@@ -63,7 +63,9 @@ async function _DELETE(req: Request) {
   const { searchParams } = new URL(req.url)
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
-  await supabaseAdmin.from('aria_marketing_drafts').delete().eq('id', id).eq('business_id', bid)
+  // FIX-SWEEP-A P13 (RULE 7) — check only (same delete, same scope): a rejected delete reported ok.
+  const { error } = await supabaseAdmin.from('aria_marketing_drafts').delete().eq('id', id).eq('business_id', bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

@@ -27,26 +27,33 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const { supplier_id, lead_days } = parsed.data;
   if (!supplier_id) return NextResponse.json({ error: 'supplier_id required' }, { status: 400 });
 
-  const { data: supplier } = await supabase.from('pos_suppliers').select('id, name').eq('id', supplier_id).maybeSingle();
+  // FIX-SWEEP-A P13 (RULE 7) — every read's error is now checked: a failed read used to look like
+  // "not found" / "no products" / "no sales" and produced an empty or wrong draft order. The supplier
+  // read is also scoped to this business (it was keyed on id alone).
+  const { data: supplier, error: supErr } = await supabase.from('pos_suppliers').select('id, name').eq('id', supplier_id).eq('business_id', bid).maybeSingle();
+  if (supErr) return NextResponse.json({ error: supErr.message }, { status: 500 });
   if (!supplier) return NextResponse.json({ error: 'supplier not found' }, { status: 404 });
 
-  const { data: products } = await supabase.from('pos_products')
+  const { data: products, error: prodErr } = await supabase.from('pos_products')
     .select('id, name, stock_quantity, low_stock_threshold, cost_price, supplier_id')
     .eq('business_id', bid)
     .eq('supplier_id', supplier_id)
     .eq('track_stock', true)
     .limit(200);
+  if (prodErr) return NextResponse.json({ error: prodErr.message }, { status: 500 });
 
   const prods = (products ?? []) as Product[];
 
   // 30-day sales velocity per product
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const { data: sales } = await supabase.from('pos_sale_items')
+  const { data: sales, error: salesErr } = await supabase.from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
     .gte('pos_sales.created_at', since)
     .in('product_id', prods.map(p => p.id))
     .limit(5000);
+  // A failed velocity read would make every product look unsold → a draft of "stock low" guesses.
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
 
   const velocity: Record<string, number> = {};
   for (const r of (sales ?? []) as unknown as SaleItem[]) {
@@ -93,11 +100,13 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   waitUntil((async () => {
     try {
-      await supabaseAdmin.from('aria_ai_calls').insert({
+      const { error: logErr } = await supabaseAdmin.from('aria_ai_calls').insert({
         business_id: bid, agent_key: 'supplier_reorder', provider: 'anthropic',
         model_id: 'claude-haiku-4-5-20251001', role: 'reorder',
         input_tokens: inputTokens, output_tokens: outputTokens, success,
       });
+      // RULE 11 — an unlogged model call is invisible to the cost ledger; say so.
+      if (logErr) console.error('[supplier-reorder] aria_ai_calls row NOT written:', logErr.message);
     } catch (e) { console.error('[non-fatal]', e) }
   })());
 

@@ -22,10 +22,12 @@ async function resolveOwner(): Promise<{ bid: string } | { error: NextResponse }
 async function _GET() {
   const r = await resolveOwner()
   if ('error' in r) return r.error
-  const { data } = await supabaseAdmin.from('community_story_highlights')
+  const { data, error } = await supabaseAdmin.from('community_story_highlights')
     .select('id, title, cover_url, post_ids, display_order, created_at')
     .eq('business_id', r.bid)
     .order('display_order', { ascending: true }).order('created_at', { ascending: true })
+  // FIX-SWEEP-A P13 (RULE 7) — a failed read is not "no highlights".
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ highlights: data ?? [] })
 }
 
@@ -41,10 +43,12 @@ async function _POST(req: Request) {
 
   // "use latest story" (or no posts supplied) → auto-pick the most recent story post for this business.
   if (postIds.length === 0 || body.use_latest_story) {
-    const { data: latest } = await supabaseAdmin.from('community_posts')
+    const { data: latest, error: latestErr } = await supabaseAdmin.from('community_posts')
       .select('id, media_urls')
       .eq('business_id', r.bid).eq('is_story', true)
       .order('published_at', { ascending: false }).limit(1).maybeSingle()
+    // FIX-SWEEP-A P13 — a failed read used to save a highlight with no story in it.
+    if (latestErr) return NextResponse.json({ error: latestErr.message }, { status: 500 })
     if (latest) {
       postIds = [latest.id as string]
       if (!coverUrl) coverUrl = Array.isArray(latest.media_urls) ? ((latest.media_urls as string[])[0] ?? null) : null
@@ -52,8 +56,10 @@ async function _POST(req: Request) {
   }
 
   // Append after existing highlights.
-  const { data: last } = await supabaseAdmin.from('community_story_highlights')
+  const { data: last, error: lastErr } = await supabaseAdmin.from('community_story_highlights')
     .select('display_order').eq('business_id', r.bid).order('display_order', { ascending: false }).limit(1).maybeSingle()
+  // FIX-SWEEP-A P13 — a failed read used to put the new highlight first (order 0), not last.
+  if (lastErr) return NextResponse.json({ error: lastErr.message }, { status: 500 })
   const displayOrder = ((last?.display_order as number) ?? -1) + 1
 
   const { data, error } = await supabaseAdmin.from('community_story_highlights')
@@ -70,7 +76,9 @@ async function _DELETE(req: Request) {
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   // Scoped to the owner's business — cannot delete another business's highlight.
-  await supabaseAdmin.from('community_story_highlights').delete().eq('id', id).eq('business_id', r.bid)
+  // FIX-SWEEP-A P13 — check only (same delete, same scope): a rejected delete used to report ok.
+  const { error } = await supabaseAdmin.from('community_story_highlights').delete().eq('id', id).eq('business_id', r.bid)
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 

@@ -22,12 +22,23 @@ export async function POST(req: Request) {
     if (!campaign_id || !business_id) {
       return NextResponse.json({ error: 'campaign_id and business_id required' }, { status: 400 })
     }
-    const { data: campaign } = await supabaseAdmin.from('ad_campaigns')
+    // FIX-SWEEP-A P13 (RULE 7) — a failed read is a 500, not "campaign not found".
+    const { data: campaign, error: campErr } = await supabaseAdmin.from('ad_campaigns')
       .select('id').eq('id', campaign_id).eq('business_id', business_id).eq('status', 'active').maybeSingle()
+    if (campErr) {
+      console.error('[ad-impressions] campaign read failed:', campErr.message)
+      return NextResponse.json({ error: 'Internal error' }, { status: 500 })
+    }
     if (!campaign) {
       return NextResponse.json({ error: 'Campaign not found or not active' }, { status: 404 })
     }
-    await supabaseAdmin.from('ad_impressions').insert({ campaign_id, business_id })
+    // FIX-SWEEP-A P13 — impressions are what an advertiser is shown (and may be billed on); a
+    // rejected insert used to answer ok and silently under-count.
+    const { error: impErr } = await supabaseAdmin.from('ad_impressions').insert({ campaign_id, business_id })
+    if (impErr) {
+      console.error('[ad-impressions] impression NOT recorded:', impErr.message)
+      return NextResponse.json({ error: 'Internal error' }, { status: 500 })
+    }
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('[ad-impressions] error', err)
@@ -42,13 +53,18 @@ export async function GET(req: Request) {
     const business_id = searchParams.get('business_id')
     if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
     const today = new Date().toISOString().slice(0, 10)
-    const { data } = await supabaseAdmin.from('ad_campaigns')
+    const { data, error } = await supabaseAdmin.from('ad_campaigns')
       .select('id, ad_title, ad_body, ad_image_url, advertiser_name')
       .eq('business_id', business_id)
       .eq('status', 'active')
       .or(`start_date.is.null,start_date.lte.${today}`)
       .or(`end_date.is.null,end_date.gte.${today}`)
       .limit(10)
+    // FIX-SWEEP-A P13 — a failed read is not "no campaigns".
+    if (error) {
+      console.error('[ad-impressions GET] campaigns read failed:', error.message)
+      return NextResponse.json({ error: 'Internal error' }, { status: 500 })
+    }
     return NextResponse.json({ campaigns: data ?? [] })
   } catch (err) {
     console.error('[ad-impressions GET] error', err)
