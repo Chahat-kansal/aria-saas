@@ -104,6 +104,8 @@ export interface SandboxRunResult {
   outputs: SandboxOutputFile[]
   missingOutputs: string[]
   commands: SandboxCommandRecord[]
+  /** A VM was actually created (false when create itself failed — nothing to stop, cost unknown). */
+  created: boolean
   stopped: boolean
   wallMs: number
   cost: SandboxCostEstimate | null
@@ -182,7 +184,7 @@ export async function runSandboxJob(job: SandboxJob, deps: SandboxRunnerDeps = {
   const now = deps.now ?? Date.now
   const runId = randomUUID()
   const base: SandboxRunResult = {
-    runId, status: 'disabled', outputs: [], missingOutputs: [], commands: [], stopped: false, wallMs: 0, cost: null,
+    runId, status: 'disabled', outputs: [], missingOutputs: [], commands: [], created: false, stopped: false, wallMs: 0, cost: null,
   }
 
   if (!isSandboxEnabled(env)) return base
@@ -218,6 +220,7 @@ export async function runSandboxJob(job: SandboxJob, deps: SandboxRunnerDeps = {
 
   try {
     sandbox = await createSandbox(params)
+    result.created = true
 
     const deny = policyIsDenyAll(sandbox.networkPolicy)
     if (deny === false) throw new Error('Sandbox reported a network policy other than deny-all; aborting before any input is written')
@@ -303,7 +306,7 @@ export async function runSandboxJob(job: SandboxJob, deps: SandboxRunnerDeps = {
       network: JOB_NETWORK_POLICY, inputs: job.files.map((f) => f.name), commands: job.commands.map((c) => c.cmd),
     })),
     response_summary: clip(JSON.stringify({
-      status: result.status, stopped: result.stopped, outputs: result.outputs.map((o) => ({ name: o.name, bytes: o.bytes.length })),
+      status: result.status, created: result.created, stopped: result.stopped, outputs: result.outputs.map((o) => ({ name: o.name, bytes: o.bytes.length })),
       missing: result.missingOutputs,
       cost: result.cost
         ? { usdEstimate: Number(result.cost.usd.toFixed(6)), centsIsUpperBound: true, cpuMeasured: result.cost.cpuMeasured }

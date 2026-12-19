@@ -112,7 +112,7 @@ describe('runSandboxJob — guaranteed teardown', () => {
   it('stops on success', async () => {
     const f = fakeSandbox({ files: { 'a.pdf': Buffer.from('x') } })
     const r = await runSandboxJob(job(), { env: ON, createSandbox: f.createSandbox, log: async () => true })
-    expect(f.calls.stops).toBe(1); expect(r.stopped).toBe(true)
+    expect(f.calls.stops).toBe(1); expect(r.stopped).toBe(true); expect(r.created).toBe(true)
   })
   it('stops when a command exits non-zero, and later commands do not run', async () => {
     const f = fakeSandbox({ exitCodes: [2, 0] })
@@ -153,6 +153,7 @@ describe('runSandboxJob — every run logged with a cost', () => {
     expect(r.status).toBe('failed')
     expect(rows[0].success).toBe(false)
     expect(rows[0].cost_usd_cents).toBeNull()
+    expect(r.created).toBe(false); expect(r.stopped).toBe(false)
   })
   it('rejects unsafe jobs without creating a VM', async () => {
     const f = fakeSandbox()

@@ -3,9 +3,36 @@
 Branch `brain-7-sandbox` (worktree `/home/claude/wt/sandbox`), from `main` @ `4164869`.
 Autonomous run, 20 Dec 2026. **Not pushed** (coordinator merges). No DDL. No secrets added.
 
-## SUMMARY (written last — see bottom of file for the final version)
+## SUMMARY — for someone who has been away all day
 
-_In progress._
+**4 of 4 phases done, 0 parked. 4 commits on `brain-7-sandbox`, not pushed.** Everything is
+**inert** until `ARIA_SANDBOX=1`; production behaviour is unchanged.
+
+What exists now: a sealed Vercel Sandbox runner (`src/lib/sandbox/`) — one VM per business per
+job, network `deny-all` set at creation (DNS included), non-persistent, no secrets, always
+stopped, every run logged to `aria_ai_calls` with a cost estimate; a recipe + script that bakes
+Chromium, fonts (Inter/Fraunces/Noto), pptxgenjs/docx/exceljs/ECharts, Typst and pandas/matplotlib
+into a snapshot; ledger.json injection and private copy-out to the `reports` bucket served only via
+`/api/aria/sandbox-output/<runId>/<name>` (owner-checked, 60 s signed URL); an HTML→PDF+PNG render
+path and a live smoke script.
+
+**The three things the founder needs to know**
+1. **Nothing ran on a real Vercel Sandbox yet** (no Vercel credentials in this session). To switch
+   on: enable Sandbox on the Vercel team (Pro), `vercel link && vercel env pull`, run
+   `ARIA_SANDBOX=1 npx tsx scripts/sandbox-build-image.ts --yes`, set the printed
+   `ARIA_SANDBOX_SNAPSHOT_ID`, run `scripts/sandbox-smoke.ts`, and only then set `ARIA_SANDBOX=1`
+   on Vercel. Step-by-step: `docs/aria/SANDBOX-IMAGE.md`.
+2. **Cost is small:** ~$0.0016 per one-minute render (≤ $0.005 upper bound); build once ≈
+   $0.10–0.35; snapshot storage $0.08/GB-month (under $1/month expected). Pro usage draws on the
+   $20/month credit first. Rates read 19 Dec 2026.
+3. **Two follow-ups need a decision:** (a) the repo's `@vercel/sandbox` is 2.1.0 but Vercel's docs
+   are on v5, which drops the deprecated `runtime` in favour of Dockerfile images — upgrade is a
+   separate change; (b) the private `reports` bucket refuses `.pptx`/`.docx`, so decks and Word
+   files cannot be stored until its `allowed_mime_types` is widened (BRAIN-8).
+
+Gates at the end: full `tsc --noEmit` 0, vitest 402 files / 3,340 tests green, eslint clean, canon
+rail pass. `npm run build` not run (OOM per instruction). `npm run test:smoke` not run (needs a
+build) — the new route is 404 for everyone while disabled.
 
 ---
 
@@ -159,3 +186,49 @@ A smoke assertion in `tests/smoke/owner-flows.spec.ts` is outside this sprint's 
 listed for the coordinator.
 
 **gates** full vitest 401 files / 3,328 tests green · scoped tsc 0 · eslint clean · canon rail pass.
+
+## PHASE 4 — Render smoke path
+
+**files** `src/lib/sandbox/render.ts` (new), `render.test.ts` (new), `scripts/sandbox-smoke.ts`
+(new); `runner.ts` / `runner.test.ts` (+ additive `created` flag, P1 files, same sprint domain)
+
+- `renderHtmlInSandbox({ businessId, html, ledger?, options?, store? })` → writes `page.html`,
+  `render.json`, `ledger.json` (via P3) and a per-job `render.cjs` (not baked, so script changes need
+  no image rebuild); runs the kit's Chrome headless shell through puppeteer-core; **aborts every
+  request that is not data:/about:/file:** (defence on top of the VM's deny-all, and stops `load`
+  waiting on a dead network); exposes the ledger as a frozen, non-writable `window.ledger`; waits
+  for fonts; prints PDF + PNG. Result is `ok` only with `RENDER_OK`, `%PDF-` and the PNG signature.
+  `store: true` saves both via P3 and returns owner-checked app paths.
+- **Finding from a REAL Chrome run** (this box has `/usr/bin/google-chrome`; kit simulated at
+  `/vercel/sandbox/aria-kit` with the repo's puppeteer-core): the first version used
+  `page.evaluateOnNewDocument` to expose the ledger. **Chrome does not run it for `setContent`** —
+  the PNG rendered the heading but not the ledger figure, and every unit test was green (the fake
+  VM cannot see this). Fixed: `injectLedger()` puts the script first in `<head>`, escapes `<`;
+  it is a self-contained exported function serialised into the VM script, so the unit tests run
+  the same code the VM runs. Re-run: PNG and PDF both show "Revenue 7d: $1234.50"
+  (`pdftotext` confirmed), the external `<img>` was blocked without hanging.
+- `scripts/sandbox-smoke.ts` (coordinator, on Vercel or after `vercel env pull`): (1) render in a
+  deny-all VM, files to `/tmp/aria-sandbox-smoke/`; (2) a DNS lookup **and** an HTTPS fetch from
+  inside a VM must both fail (`NET_BLOCKED`); (3) both VMs stopped. ✓/✗/⊘, non-zero unless
+  something passed. `--store` also exercises the private bucket.
+- **Ran here without credentials:** disabled → `⊘ … nothing checked`, exit 2. Enabled →
+  `✗ … Could not get credentials from OIDC context` for both VM checks, `⊘ VM stopped — no VM was
+  created`, exit 1 (first version printed `✗ probe VM stopped — stopped=false` for a VM that never
+  existed; the additive `created` flag fixed that misleading line). **No real Vercel Sandbox VM was
+  created in this session.** The real path (Firecracker VM, deny-all enforcement, snapshot boot)
+  is proven only by the coordinator running the smoke.
+
+**mutation checks**
+| mutation | red |
+|---|---|
+| skip the `%PDF-` check | 1 of 53 |
+| skip the `RENDER_OK` check | 1 of 53 |
+| page requests `continue()` instead of `abort()` | 1 of 53 |
+| ledger JSON not `<`-escaped | 1 of 53 |
+| ledger not frozen | 1 of 53 |
+
+**sweep** other HTML→PDF renderers: `src/lib/aria/deliverable-pdf.ts` (@sparticuz in-function),
+`grep -rln "page.pdf(" src` → reported, not migrated (BRAIN-8 makes them adapters).
+
+**gates** full vitest 402 files / 3,340 tests green · **full `tsc --noEmit` = 0** (memory was free
+on this attempt) · eslint clean · canon rail pass · `npm run build` skipped per instruction.
