@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { loadJson } from '@/lib/ui/load-json'
 
 const ROLES = ['staff', 'cashier', 'manager', 'owner'] as const
 type Role = (typeof ROLES)[number]
@@ -74,14 +75,22 @@ export default function InventoryTeamPage() {
   const [roleVal, setRoleVal]   = useState<Role>('staff')
   const [roleBusy, setRoleBusy] = useState(false)
 
+  // FIX-MOBILE-2 — RULE 7: errors were swallowed by an empty catch and a hung request left
+  // "Loading…" on screen forever. Now loadJson (30 s timeout, non-OK = error) and the error is shown
+  // with a Retry button instead of an empty list or a permanent loader.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
     try {
-      const r = await fetch('/api/pos/staff')
-      const j = await r.json()
+      const j = await loadJson<{ staff?: InvStaff[] }>('/api/pos/staff', { what: 'your team list' })
       setStaff(j.staff ?? [])
-    } catch { /* ignore */ }
-    setLoading(false)
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load the team list.')
+      console.error('[inventory-team] load failed', e)
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -302,6 +311,11 @@ export default function InventoryTeamPage() {
 
       {loading ? (
         <p style={{ color: TS, fontSize: 13, padding: '20px 0' }}>Loading…</p>
+      ) : loadError ? (
+        <div role="alert" style={{ padding: '16px 18px', background: 'rgba(239,68,68,0.08)', borderRadius: 12, border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 13, color: '#fca5a5', flex: 1, minWidth: 200 }}>Couldn’t load your team: {loadError}</div>
+          <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid ' + DIV, background: GD, color: G, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+        </div>
       ) : staff.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '40px 24px', background: BGE, borderRadius: 12, border: '1px solid ' + DIV }}>
           <div style={{ fontSize: 13, color: TS }}>No inventory staff yet — add your first team member above.</div>

@@ -61,7 +61,10 @@ async function _GET() {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ staff: [] });
-  const { data } = await supabase.from('pos_staff').select('*').eq('business_id', bid).order('name');
+  const { data, error } = await supabase.from('pos_staff').select('*').eq('business_id', bid).order('name');
+  // FIX-MOBILE-2 — RULE 7: a failed read was returned as an empty team ({ staff: [] }), which the
+  // Inventory Team page showed as "No inventory staff yet". It now says it failed.
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // SEC-PIN-3 §1 — this list feeds dashboard/staff/inventory-team, so before today the plaintext PIN
   // of every staff member was sent to the owner's BROWSER on page load. has_pin carries the same
   // information the page derived from it, without the credential.
