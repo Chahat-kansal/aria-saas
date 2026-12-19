@@ -67,6 +67,7 @@ import { maybeWriteMemory } from '@/lib/aria/ask/memory-writer'
 import { extractAndStoreMemories, maybeWriteOutcome } from '@/lib/aria/memory/extract'
 import { summariseConversation } from '@/lib/aria/memory/summarize'
 import { validateAndHeal } from '@/lib/aria/response-validator'
+import { guardMainAnswer } from '../pipeline/verify'
 import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
 import { gateSignals } from '@/lib/aria/signal-gate'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
@@ -1226,6 +1227,23 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       `${t.name}(${JSON.stringify(t.input).slice(0, 80)})`
     ).join('; '))
   }
+  // ASK-QUALITY-2 P1 — what verify() refuses does not ship. Applied BEFORE the thread is saved and
+  // before the memory writers read it, so a refused figure is neither shown, stored nor remembered.
+  // Anchors = the spine's anchor set + every number the model was shown (its prompts, its history,
+  // the owner's own words, every tool result). See guardMainAnswer() in pipeline/verify.ts.
+  const mainGuard = guardMainAnswer({
+    text: cleanResponse,
+    question: message,
+    grounding,
+    shown: {
+      prose: [systemPrompt, effectiveSystemPrompt, message, typeof userPrompt === 'string' ? userPrompt : '', ...historyMessages.map(m => m.content)],
+      data: toolResult.tool_calls.map(t => t.result),
+    },
+  })
+  if (mainGuard.refused) {
+    console.warn('[aria/ask] main-lane answer refused by verify():', mainGuard.refused, mainGuard.verification.ran ? mainGuard.verification.note : '', 'business', bid)
+    cleanResponse = mainGuard.text
+  }
   const historyContent = cleanResponse
 
   // 6. Handle server-side actions
@@ -1335,17 +1353,21 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Extract rich blocks from the response if Aria included them
-  let richBlocks = extractBlocks(rawResponse)
+  // ASK-QUALITY-2 P1 — a refused answer carries none of the model's blocks (they are its figures too),
+  // and is not handed to validateAndHeal, whose heals work from the refused rawResponse.
+  let richBlocks = mainGuard.refused ? null : extractBlocks(rawResponse)
   // HEAL-1: validate and self-heal malformed/missing/wrong-type blocks
   // GROUND-1: toolsUsed lets Check 4 catch numeric answers produced with zero tool calls
-  const validated = await validateAndHeal({
-    userMessage: message,
-    blocks: richBlocks,
-    rawResponse,
-    pipelinePath: 'main',
-    businessId: bid,
-    toolsUsed: toolResult.tool_calls.length,
-  })
+  const validated: Awaited<ReturnType<typeof validateAndHeal>> = mainGuard.refused
+    ? { blocks: [], healed: false }
+    : await validateAndHeal({
+      userMessage: message,
+      blocks: richBlocks,
+      rawResponse,
+      pipelinePath: 'main',
+      businessId: bid,
+      toolsUsed: toolResult.tool_calls.length,
+    })
   if (validated.healed) richBlocks = validated.blocks
   // GROUND-1: a grounded re-answer replaces the ungrounded narrative text too
   if (validated.healed && validated.healedText) cleanResponse = validated.healedText

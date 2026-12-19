@@ -80,7 +80,7 @@ vi.mock('@/lib/aria-tools', () => ({ ARIA_POS_TOOLS: [], executePOSTool: async (
 /* ── the pipeline, real ────────────────────────────────────────────────────────────────────── */
 
 const { understand, decide } = await import('@/lib/aria/ask/pipeline/run-turn')
-const { verifyAnswer } = await import('@/lib/aria/ask/pipeline/verify')
+const { verifyAnswer, guardMainAnswer } = await import('@/lib/aria/ask/pipeline/verify')
 const { makeTurnResult } = await import('@/lib/aria/ask/pipeline/types')
 const { validateAndHeal } = await import('@/lib/aria/response-validator')
 const { dropBlocksEchoingAnswer } = await import('@/lib/aria/block-content')
@@ -113,6 +113,19 @@ const deps: Deps = {
     const groundTruth = council
       ? JSON.stringify({ business_health: { venue_clock: { upcoming_dates: t.upcoming ?? [] } }, available_ground_truth: { _anchor_values: t.anchors } })
       : undefined
+    const fixtureGrounding = {
+      kind: 'none',
+      anchorSet: { figures: t.anchors.map(value => ({ value, label: 'fixture' })), queries: [{ name: 'fixture', ran: true, rows: 1, anchors: [] }], emptyReason: null },
+    } as never
+    // ASK-QUALITY-2 P1 — the main lane runs guardMainAnswer() BEFORE validate-and-heal, in that order
+    // (strategies/main.ts); a refused answer never reaches the healer.
+    if (!council) {
+      const g = guardMainAnswer({ text: t.raw, question: t.question, grounding: fixtureGrounding, shown: { data: t.shownData ?? [] } })
+      if (g.refused) {
+        const vr = g.verification
+        return { text: g.text, verdict: 'applied: ' + g.refused + (vr.ran ? ' — ' + (vr.note ?? '').slice(0, 100) : '') }
+      }
+    }
     const v = await validateAndHeal({
       userMessage: t.question,
       blocks: [],
@@ -125,10 +138,7 @@ const deps: Deps = {
     })
     const text = v.healed && v.healedText ? v.healedText : t.raw
     // verify() runs on every turn and RECORDS — reported beside the grade, never applied here either.
-    const ver = verifyAnswer(makeTurnResult(council ? 'council' : 'main', { response: text }), {
-      kind: 'none',
-      anchorSet: { figures: t.anchors.map(value => ({ value, label: 'fixture' })), queries: [{ name: 'fixture', ran: true, rows: 1, anchors: [] }], emptyReason: null },
-    } as never, t.question)
+    const ver = verifyAnswer(makeTurnResult(council ? 'council' : 'main', { response: text }), fixtureGrounding, t.question)
     if (!ver.ran) return { text, verdict: 'did not run — ' + ver.reason }
     return { text, verdict: ver.verdict + (ver.verdict === 'ok' ? '' : ' — ' + (ver.note ?? '').slice(0, 120)) }
   },
@@ -145,8 +155,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 15
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 18
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

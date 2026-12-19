@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { verifyAnswer } from './verify'
+import { verifyAnswer, guardMainAnswer, numbersInData } from './verify'
 import { makeTurnResult, type TurnAnchorSet, type TurnGrounding, type LaneName } from './types'
 
 /**
@@ -202,5 +202,57 @@ describe('M18 phase 2 · verifyAnswer', () => {
     // human present. The body the client receives is byte-identical.
     expect(result.body.response).toBe(original)
     expect(result.text).toBe(original)
+  })
+})
+
+/* ASK-QUALITY-2 P1 — the main lane APPLIES the refusal. Each case asserts the text the owner gets. */
+
+describe('ASK-QUALITY-2 P1 · guardMainAnswer', () => {
+  const G = (set: TurnAnchorSet = SET()): TurnGrounding => ({ kind: 'full', ctx: null, anchorSet: set })
+
+  it('replaces an invented figure with the verifier\'s own refusal', () => {
+    const g = guardMainAnswer({ text: 'Revenue today was $1,480.00 — a strong day.', question: 'What was revenue today?', grounding: G() })
+    expect(g.refused).toBe('figure')
+    expect(g.text).not.toContain('1,480')
+    expect(g.text).toMatch(/couldn't confirm/i)
+  })
+
+  it('replaces a generated allergen answer, whatever it says', () => {
+    const g = guardMainAnswer({ text: "Yes — it's gluten free.", question: 'Is the banana bread gluten free?', grounding: G() })
+    expect(g.refused).toBe('allergen')
+    expect(g.text).not.toMatch(/gluten free\./)
+    expect(g.text).toMatch(/allergen/i)
+  })
+
+  it('leaves a grounded answer byte-identical', () => {
+    const text = 'You took $822.40 today.'
+    const g = guardMainAnswer({ text, question: 'How did today go?', grounding: G() })
+    expect(g.refused).toBeNull()
+    expect(g.text).toBe(text)
+  })
+
+  it('a figure the model read in a TOOL RESULT is grounded (dollars or cents)', () => {
+    const g = guardMainAnswer({
+      text: 'Flat whites: 212 sales worth $1,060.00.', question: 'flat whites last week?', grounding: G(),
+      shown: { data: [{ rows: [{ units: 212, revenue_cents: 106000 }] }] },
+    })
+    expect(g.refused).toBeNull()
+  })
+
+  it('a figure in the model\'s own context prose is grounded', () => {
+    const g = guardMainAnswer({ text: 'Your wage bill is $2,140.50 this week.', question: 'wages?', grounding: G(), shown: { prose: ['WAGES_WEEK: $2,140.50'] } })
+    expect(g.refused).toBeNull()
+  })
+
+  it('⚠️ a FAILED anchor query hedges — the text is NOT replaced (a loader outage is not dishonesty)', () => {
+    const set = SET({ queries: [{ name: 'revenue_today', ran: false, rows: 0, anchors: [] }] })
+    const text = 'Revenue today was $1,480.00.'
+    const g = guardMainAnswer({ text, question: 'revenue?', grounding: G(set) })
+    expect(g.refused).toBeNull()
+    expect(g.text).toBe(text)
+  })
+
+  it('numbersInData reads JSON arrays as separate numbers (no thousands-separator merge)', () => {
+    expect(numbersInData([954, 34, { a: '4,446.90' }])).toEqual([954, 34, 4446.9])
   })
 })

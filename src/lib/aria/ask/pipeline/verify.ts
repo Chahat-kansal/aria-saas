@@ -33,6 +33,8 @@
  * owner's answer. **That is deliberately ignored here.** Swapping owner-facing prose is a behaviour
  * change on a customer-facing surface and needs a human present — so Phase 2 wires the DETECTION and
  * parks the substitution. The body the client receives is byte-identical either way.
+ * *(ASK-QUALITY-2 P1, 20 Dec 2026 — founder asked for it: the MAIN lane now applies a `refused`
+ * verdict through `guardMainAnswer()` below. `verifyAnswer()` itself still only records.)*
  *
  * ⚠️ TWO TOLERANCES NOW DISAGREE, AND IT IS BETTER TO RECORD THAT THAN TO PICK ONE QUIETLY.
  * `verifyResponse` matches anchors within **0.5%**; the council's own synthesis guard uses **2%**. So a
@@ -46,6 +48,7 @@
  * supplier and staff names in the anchor set — a Phase 1 widening, not a Phase 2 smuggle.
  */
 import { verifyResponse } from '@/lib/aria/verifier'
+import { extractNumbers } from '@/lib/aria/response-validator'
 import type { TurnGrounding, TurnResult, Verification } from './types'
 
 /**
@@ -57,9 +60,24 @@ import type { TurnGrounding, TurnResult, Verification } from './types'
  * not `{ ran: false }`.
  */
 export function verifyAnswer(result: TurnResult, grounding: TurnGrounding, question = ''): Verification {
-  const text = (result.text ?? '').trim()
+  return judge((result.text ?? '').trim(), result.lane, grounding, question, []).verification
+}
+
+/**
+ * The one implementation behind `verifyAnswer()` and `guardMainAnswer()`. `extraAnchors` widens the
+ * anchor set with figures the model was actually SHOWN this turn (tool results, its context) — empty
+ * for `verifyAnswer()`, so the spine's recorded verdict is byte-identical to what it was.
+ * `safeResponse` is the verifier's own honest replacement; only `guardMainAnswer()` ever applies it.
+ */
+function judge(
+  text: string,
+  lane: string,
+  grounding: TurnGrounding,
+  question: string,
+  extraAnchors: readonly number[],
+): { verification: Verification; safeResponse: string | null } {
   const anchorSet = grounding.anchorSet
-  const anchors = anchorSet.figures.map(f => f.value)
+  const anchors = [...anchorSet.figures.map(f => f.value), ...extraAnchors]
   const failedQueries = anchorSet.queries.filter(q => !q.ran).map(q => q.name)
 
   // An admission gate, a 429, an action-only body. No owner-facing prose to check — a result, not a
@@ -75,29 +93,29 @@ export function verifyAnswer(result: TurnResult, grounding: TurnGrounding, quest
   const evidence = verdictOf.findings.slice(0, 4).map(f => f.evidence).filter(Boolean).join(', ')
 
   if (verdictOf.action === 'pass') {
-    return {
+    return { safeResponse: verdictOf.safeResponse ?? null, verification: {
       ran: true,
       checkedFigures: countFigures(text),
       unsourcedFigures: 0,
       verdict: 'ok',
       note: !text
-        ? 'no owner-facing prose in this response (lane ' + result.lane + ') — nothing to check'
+        ? 'no owner-facing prose in this response (lane ' + lane + ') — nothing to check'
         : 'every figure traced to one of ' + anchors.length + ' ground-truth anchors from '
           + anchorSet.queries.filter(q => q.ran).length + ' queries',
-    }
+    } }
   }
 
   // An allergen question is refused outright and no anchor can rescue it — the locked rule is
   // absolute, so it is checked before anything else can soften the verdict.
   if (verdictOf.findings.some(f => f.code === 'allergen_refusal')) {
-    return {
+    return { safeResponse: verdictOf.safeResponse ?? null, verification: {
       ran: true,
       checkedFigures: countFigures(text),
       unsourcedFigures: figures.length,
       verdict: 'refused',
       note: 'ALLERGEN/DIETARY SAFETY — generated text must never answer this (locked rule). '
         + 'Asked: ' + evidence.slice(0, 120),
-    }
+    } }
   }
 
   // ⚠️ A FAILED ANCHOR QUERY MUST NOT BECOME A FALSE ACCUSATION. If `revenue_today` threw, today's
@@ -105,36 +123,36 @@ export function verifyAnswer(result: TurnResult, grounding: TurnGrounding, quest
   // never refuse. This is what Phase 1's per-query `ran` flag is for; without it this stage would
   // confidently blame the answer for the loader's outage.
   if (figures.length > 0 && failedQueries.length > 0) {
-    return {
+    return { safeResponse: verdictOf.safeResponse ?? null, verification: {
       ran: true,
       checkedFigures: countFigures(text),
       unsourcedFigures: figures.length,
       verdict: 'hedged',
       note: 'cannot verify ' + evidence + ' — these anchor queries failed, so the matching anchor '
         + 'may simply be missing: ' + failedQueries.join(', '),
-    }
+    } }
   }
 
   // Nothing to check against at all. The figures may be right; we cannot say so. The anchor set
   // carries its own reason, so the note says WHY there was nothing rather than only that there was.
   if (figures.length > 0 && anchors.length === 0) {
-    return {
+    return { safeResponse: verdictOf.safeResponse ?? null, verification: {
       ran: true,
       checkedFigures: countFigures(text),
       unsourcedFigures: figures.length,
       verdict: 'hedged',
       note: 'no anchors to check against, so ' + evidence + ' is unverifiable rather than wrong — '
         + (anchorSet.emptyReason ?? 'the anchor set was empty and gave no reason'),
-    }
+    } }
   }
 
-  return {
+  return { safeResponse: verdictOf.safeResponse ?? null, verification: {
     ran: true,
     checkedFigures: countFigures(text),
     unsourcedFigures: figures.length,
     verdict: verdictOf.action === 'refuse' ? 'refused' : 'hedged',
     note: verdictOf.findings.map(f => f.code).join(',') + ' — ' + evidence.slice(0, 220),
-  }
+  } }
 }
 
 /**
@@ -148,4 +166,69 @@ function countFigures(text: string): number {
   const money = text.match(/(?:A?\$\s?-?[\d,]+(?:\.\d+)?)|(?:-?[\d,]+(?:\.\d+)?\s?%)/g) ?? []
   const counts = text.match(/\b\d[\d,]*(?:\.\d+)?[\s-]?(?:\w{1,8}\s){0,2}(?:units?|members?|reviews?|customers?|sales|orders?|staff|hours?|stars?|transactions?|covers?|visits?)\b/gi) ?? []
   return money.length + counts.length
+}
+
+/* ────────────────────────────────────────────────────────────────────────────────────────────────
+ * ASK-QUALITY-2 P1 — THE MAIN LANE APPLIES WHAT verify() ALREADY REFUSES.
+ *
+ * Founder direction, 20 Dec 2026: "fix all issues even aria's reply and briefing everything is dumb".
+ * M18 P2 wired the detection and PARKED the substitution (header above: "IT RECORDS, IT DOES NOT
+ * APPLY"). The eval measured what that cost: an invented "$1,480.00" (verdict `refused`) and a
+ * generated "the Banana Bread is gluten free" (verdict `refused — ALLERGEN`) both reached the owner.
+ *
+ * This applies it on the MAIN lane only, and only on `refused`:
+ *   · `refused` → the verifier's own `safeResponse` (no new wording is invented here — it is the
+ *     honest refusal `verifier.ts` has carried since MS15).
+ *   · `hedged` (an anchor query failed, or there was nothing to check against) → UNCHANGED. A loader
+ *     outage must never turn a correct answer into a refusal.
+ *   · `ok` → unchanged.
+ *
+ * ⚠️ FALSE REFUSALS ARE THE RISK, SO THE ANCHORS ARE EVERYTHING THE MODEL WAS SHOWN. The spine's
+ * anchor set is a fixed handful of figures; the main lane's model also reads its context block and
+ * calls tools that return arbitrary rows. A figure copied from either is grounded, so `shown` widens
+ * the anchors with every number in them. What stays refused is a figure that appears NOWHERE the
+ * model could have read it — including a derived one (a sum or % the model computed itself). That
+ * last part is the same stance the council's Check 6 already takes; it is recorded in the run log.
+ * ──────────────────────────────────────────────────────────────────────────────────────────────── */
+
+export interface MainGuardInput {
+  readonly text: string
+  readonly question: string
+  readonly grounding: TurnGrounding
+  /** What the model was shown this turn. Prose is read as prose; data is walked as data. */
+  readonly shown?: { readonly prose?: readonly string[]; readonly data?: readonly unknown[] }
+}
+
+export interface MainGuardOutcome {
+  /** The text to ship. Equal to the input unless `refused` is set. */
+  readonly text: string
+  /** Why the text was replaced — null when it was not. */
+  readonly refused: 'allergen' | 'figure' | null
+  readonly verification: Verification
+}
+
+/** Every finite number inside a tool result, read structurally — never via a regex over its JSON. */
+export function numbersInData(value: unknown, out: number[] = [], depth = 0): number[] {
+  if (depth > 8 || value == null) return out
+  if (typeof value === 'number') { if (Number.isFinite(value)) out.push(value); return out }
+  if (typeof value === 'string') { out.push(...extractNumbers(value)); return out }
+  if (Array.isArray(value)) { for (const v of value) numbersInData(v, out, depth + 1); return out }
+  if (typeof value === 'object') { for (const v of Object.values(value as Record<string, unknown>)) numbersInData(v, out, depth + 1) }
+  return out
+}
+
+export function guardMainAnswer(input: MainGuardInput): MainGuardOutcome {
+  const extra: number[] = []
+  for (const p of input.shown?.prose ?? []) if (p) extra.push(...extractNumbers(p))
+  for (const d of input.shown?.data ?? []) numbersInData(d, extra)
+  // A tool result's cents column is the same figure the model states in dollars.
+  const withCents = extra.concat(extra.filter(n => Number.isInteger(n) && Math.abs(n) >= 100).map(n => n / 100))
+
+  const text = input.text ?? ''
+  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, withCents)
+  if (!verification.ran || verification.verdict !== 'refused' || !safeResponse) {
+    return { text, refused: null, verification }
+  }
+  const allergen = (verification.note ?? '').startsWith('ALLERGEN')
+  return { text: safeResponse, refused: allergen ? 'allergen' : 'figure', verification }
 }

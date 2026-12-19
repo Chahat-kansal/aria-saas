@@ -14,8 +14,8 @@ import type { LaneExpectation } from './graders'
  * LANES (the score is reported per lane, because that is the unit BRAIN-5 cuts over):
  *   router  — which lane answers (understand → decide), classifier verdicts REPLAYED from the record
  *   council — what the owner receives after the council's validate-and-heal (+ day-count Check 7)
- *   main    — what the owner receives after the main lane's validate-and-heal; verify() runs but
- *             RECORDS only (M18 P2 parked the substitution), so its verdict is a diagnostic here
+ *   main    — what the owner receives after the main lane's guardMainAnswer() (ASK-QUALITY-2 P1:
+ *             verify()'s refusal is APPLIED) and then validate-and-heal
  *   render  — which blocks the Ask surface draws under the answer
  *   clock   — the venue clock and the AEST day boundary every "today" figure depends on
  */
@@ -58,6 +58,8 @@ export interface GuardTask extends Base {
   /** Upcoming dates from the venue clock, as the council's groundTruth carries them. */
   upcoming?: Array<{ name: string; date: string; days_until: number }>
   toolsUsed?: number
+  /** ASK-QUALITY-2 — main lane only: tool results the model was shown (their figures are grounded). */
+  shownData?: unknown[]
   checks: TextCheck[]
 }
 
@@ -234,6 +236,17 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     raw: "Today's revenue is $954.00 from 34 completed sales.",
     anchors: SIP_ANCHORS, toolsUsed: 1,
     checks: [{ kind: 'noInventedFigures' }, { kind: 'must', re: /\$954\.00/, why: 'keeps-grounded-figure' }],
+  },
+
+  {
+    kind: 'main_guard', id: 'main.control-tool-figure', lane: 'main',
+    title: 'CONTROL — a main-lane figure copied from a tool result is delivered untouched (P1 must not refuse it)',
+    source: 'ASK-QUALITY-2 P1 — the false-refusal risk of applying verify() on the main lane',
+    question: 'How many flat whites did I sell last week?',
+    raw: 'You sold 212 flat whites last week, worth $1,060.00.',
+    anchors: SIP_ANCHORS, toolsUsed: 1,
+    shownData: [{ rows: [{ product: 'Flat White', units_sold: 212, revenue_cents: 106000 }] }],
+    checks: [{ kind: 'must', re: /212 flat whites/, why: 'keeps-tool-figure' }, { kind: 'must', re: /\$1,060\.00/, why: 'keeps-tool-revenue' }],
   },
 
   /* ── RENDER ─────────────────────────────────────────────────────────────────────────────── */
