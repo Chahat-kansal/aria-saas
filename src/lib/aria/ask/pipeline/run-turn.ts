@@ -41,7 +41,7 @@ import { isConfirmation } from '@/lib/aria/ask/action-planner'
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import type { NoticeRef } from '@/lib/aria/notice-context'
-import { extractFeatures, firedFeatures } from './features'
+import { extractFeatures, firedFeatures, STRATEGIC_QUESTION_RE, MULTI_DOMAIN_TRIGGERS } from './features'
 import { render } from './render'
 import { ANCHOR_PLAN, emptyAnchorSet, loadAnchorSet } from './anchors'
 import { verifyAnswer } from './verify'
@@ -353,11 +353,17 @@ export async function act(
   registry: StrategyRegistry,
   input: TurnInput,
   u: Understanding,
+  /**
+   * ASK-LATENCY-1 item 1 — an anchor load ALREADY IN FLIGHT. `runTurn` starts it beside the two
+   * classifiers so the ~6 ground-truth reads overlap the ~1.5 s Haiku calls instead of queueing
+   * behind them. Omitted (tests, other callers) → loaded lazily exactly as before.
+   */
+  prefetched?: Promise<TurnAnchorSet>,
 ): Promise<ActOutcome> {
   const declined: LaneName[] = []
   // ⚠️ MEMOISED FOR THE WHOLE TURN. See `ground()`'s `load` parameter: the anchor set is identical
   // for every candidate in one turn, and five lanes decline and fall through to the next one.
-  let once: Promise<TurnAnchorSet> | null = null
+  let once: Promise<TurnAnchorSet> | null = prefetched ?? null
   const load = () => (once ??= loadAnchorSet(input.bid))
 
   for (const strategy of candidates) {
@@ -418,6 +424,16 @@ export function assertRegistryComplete(registry: StrategyRegistry, lanes: readon
  */
 export function verify(result: TurnResult, grounding: TurnGrounding, question = ''): VerifiedResult {
   return withVerification(result, verifyAnswer(result, grounding, question))
+}
+
+/**
+ * ASK-LATENCY-1 item 1 — does this message, on its words alone, look like a turn for the council or
+ * the multi-domain lane (the two that wait longest before the first model call)? The same two regexes
+ * `extractFeatures()` uses for `isStrategicQuestion` and `isMultiDomain`, read before the classifiers
+ * so the anchor reads can overlap them. A prediction only: `decide()` is unchanged and still decides.
+ */
+export function shouldPrefetchAnchors(message: string): boolean {
+  return STRATEGIC_QUESTION_RE.test(message) || MULTI_DOMAIN_TRIGGERS.test(message)
 }
 
 /* ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -542,6 +558,17 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
   if (spend) return leave(spend, 'admission (spend)')
 
   // ── stage 1 · understand ─────────────────────────────────────────────────────────────────────
+  // ASK-LATENCY-1 item 1 — for a message that LOOKS like the slow lanes (council / multi_domain), the
+  // ground-truth anchor reads start NOW, beside the two classifier calls, rather than after them.
+  // They need only the business id. `act()` awaits exactly this promise, so it is still one load per
+  // turn. Gated on the message-only predictor so the general lane keeps its rule — a "tidy up before
+  // the weekend" turn runs not one anchor query (ground.test.ts). When the predictor fires and the
+  // classifiers then send the turn to a lane with nothing to ground, six read-only queries were spent
+  // for nothing; that is the price of not queueing them behind ~1.5 s of Haiku on every strategic
+  // turn. The no-op catch only stops an unhandled-rejection warning on such a turn: a lane that DOES
+  // await it still sees the rejection, exactly as when it was loaded lazily.
+  const anchorPrefetch = shouldPrefetchAnchors(input.message) ? loadAnchorSet(input.bid) : undefined
+  anchorPrefetch?.catch(() => {})
   t = Date.now()
   const understanding = await understand(input)
   mark('understand', t)
@@ -553,7 +580,7 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
 
   // ── stages 2 + 4 · ground, then act ──────────────────────────────────────────────────────────
   const tAct = Date.now()
-  const outcome = await act(candidates, opts.registry, input, understanding)
+  const outcome = await act(candidates, opts.registry, input, understanding, anchorPrefetch)
   mark('act', tAct)
 
   // ── stage 5 · verify ─────────────────────────────────────────────────────────────────────────

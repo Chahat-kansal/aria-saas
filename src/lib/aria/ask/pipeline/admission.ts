@@ -69,9 +69,34 @@ export function admitBadRequest(message: string, attachmentCount: number): TurnR
  * ⚠️ These run AFTER the save-plan lane. See the header.
  */
 export async function admitSpend(bid: string): Promise<TurnResult | null> {
-  // route.ts:402-412 — Cost guard — check daily spend before allowing chat
+  /**
+   * ASK-LATENCY-1 item 1 — THE THREE READS START TOGETHER; THE VERDICTS ARE STILL READ IN ORDER.
+   *
+   * Measured 19 Dec (Vercel log, `stage_ms.admit_spend`): 1,059 ms and 3,060 ms, because the four
+   * reads behind these gates (plan tier → today's spend → per-minute count → today's ledger) ran one
+   * after another, each a round trip from the function region to the Sydney database. All four are
+   * read-only, so starting them at once changes nothing but the wait: the gates are still evaluated
+   * in route.ts order, the first refusal still wins, and a rejection is still raised at the point it
+   * was raised before (a promise is awaited where its sequential call used to be). The no-op catches
+   * only keep a gate that is never reached — because an earlier one refused — from logging an
+   * unhandled rejection.
+   */
   const { checkSpendAllowed } = await import('@/lib/aria/cost-guard')
-  const spendCheck = await checkSpendAllowed(bid, 'chat', 2) // ~$0.02 estimated
+  const rateLimit = parseInt(process.env.ARIA_RATE_LIMIT_PER_MIN ?? '20')
+  const oneMinuteAgo = new Date(Date.now() - 60 * 1000).toISOString()
+  const spendP = checkSpendAllowed(bid, 'chat', 2) // ~$0.02 estimated
+  const recentP = Promise.resolve(supabaseAdmin
+    .from('aria_ai_calls')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', bid)
+    .eq('agent_key', 'ask_aria')
+    .gte('created_at', oneMinuteAgo))
+  const ceilingP = checkCostCeiling(bid)
+  recentP.catch(() => {})
+  ceilingP.catch(() => {})
+
+  // route.ts:402-412 — Cost guard — check daily spend before allowing chat
+  const spendCheck = await spendP
   if (!spendCheck.allowed) {
     return makeTurnResult('cost_guard_blocked', {
       response: `⚠️ ${spendCheck.reason}\n\nUpgrade your plan or wait for daily reset.`,
@@ -82,14 +107,7 @@ export async function admitSpend(bid: string): Promise<TurnResult | null> {
   }
 
   // route.ts:414-428 — Rate limit: max requests per minute
-  const rateLimit = parseInt(process.env.ARIA_RATE_LIMIT_PER_MIN ?? '20')
-  const oneMinuteAgo = new Date(Date.now() - 60 * 1000).toISOString()
-  const { count: recentCount, error: recentErr } = await supabaseAdmin
-    .from('aria_ai_calls')
-    .select('id', { count: 'exact', head: true })
-    .eq('business_id', bid)
-    .eq('agent_key', 'ask_aria')
-    .gte('created_at', oneMinuteAgo)
+  const { count: recentCount, error: recentErr } = await recentP
   // WALL 6 — a failed COUNT returns null, which reads as "no calls this minute" and lets the
   // per-minute limit through. Non-fatal (the turn proceeds, as before) but no longer silent.
   if (recentErr) console.error('[aria/ask] per-minute rate-limit count failed:', recentErr.message)
@@ -102,7 +120,7 @@ export async function admitSpend(bid: string): Promise<TurnResult | null> {
   }
 
   // route.ts:430-440 — Daily cost ceiling
-  const costCheck = await checkCostCeiling(bid)
+  const costCheck = await ceilingP
   if (!costCheck.ok) {
     return makeTurnResult('cost_ceiling', {
       error: 'budget_exceeded',
