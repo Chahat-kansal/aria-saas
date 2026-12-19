@@ -63,3 +63,49 @@ Three things to know:
 
 **Test changed:** `council-latency.test.ts` asserted the old lead + `action_card` blocks; rewritten
 to assert `blocks: []` and the linked list in the response, with the reason in the file.
+
+## Bug 2 — "$0, not traced to your records"
+
+**Cause.** The setup coach returned `provenance: null` (and stored the turn with the council
+lane's grounding tail, which has no figures). `AnswerMarkdown` opts into TRUST-1's `markUntraced`,
+so with no anchors every `$` figure is `untraced` — including the "$0 day" sentence from
+`setupCoachBriefing()`, which is the lifecycle count (stage 'setup' = 0 completed `pos_sales` ever).
+
+**Changes**
+- `src/lib/aria/business-lifecycle.ts` — `BusinessLifecycle.counts_read_at?` (additive):
+  `getBusinessLifecycle` stamps the instant the counts were read; a cache hit keeps the original
+  stamp, so a receipt never claims a fresher read than happened. `deriveLifecycle` stays pure.
+- `src/lib/aria/ask/strategies/answer-council.ts` — `setupCoachProvenance(lc, response)` builds,
+  through the canonical `buildProvenance`, anchor `0` · label "No completed sale has ever been
+  recorded…" · receipt `{ source: 'pos_sales · status completed · count of all rows = 0 (none
+  ever)', window: 'all time', computedAt: counts_read_at, kind: 'money' }`. Null unless stage is
+  'setup', the count is not > 0, and the response actually states `$0`. No read time → anchor and
+  label only, no invented receipt. Sent as the turn's `provenance` AND stored with the turn (a
+  reopened thread does not flag it either).
+
+**Sibling sweep** — Ask strategies returning a literal `provenance: null`: 1 (this one, fixed).
+Other deterministic `$0` text (`/api/aria/briefing`, Daily Brief) renders through surfaces that do
+not opt into `markUntraced` — not affected. Lanes that omit provenance and state model figures are
+the verifier's domain, not this fix.
+
+**Mutation checks** (`council-latency.test.ts` + `business-lifecycle.test.ts`, 22 tests)
+- `provenance: coachProvenance` → `null` → 1 red (the renderer-level "every $ verified" test).
+- the `completed_sales_total > 0` guard loosened → 1 red.
+- `counts_read_at` stamp removed → 1 red.
+
+**Gates** — tsc 0 · vitest 375 files / 3118 tests green · eslint 0 · build: not run to completion
+in this environment (bug 1's attempt was SIGKILLed, OOM) · canon rail: see below.
+
+## Not done, and why
+- No server change to the three other lanes that send `[{ type: 'lead', content: <response> }]` —
+  the client echo filter covers them, and changing their payload touches cached-PWA consumers.
+- No `action_card` renderer added to `components/dashboard/BlockRenderer.tsx` — no lane sends one
+  now; a new block renderer is its own scope.
+- Not verified in a browser against the live site: needs a deploy. The owner should re-ask the
+  question on a setup-stage business and check (a) the answer appears once, (b) "$0" is
+  underlined-verified and its panel reads "pos_sales · status completed · count of all rows = 0".
+- `npm run build` not completed here (OOM). Must be confirmed before/at push.
+
+## Canon rail
+`npx tsx scripts/canon-rail-guard.ts --base=origin/main` after each commit: Pass, both times (73ea77b, 700eb93).
+Local commits only; not pushed, so the pre-push hook has not run.

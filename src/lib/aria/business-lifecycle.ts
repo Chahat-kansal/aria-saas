@@ -75,6 +75,12 @@ export interface BusinessLifecycle extends LifecycleCounts {
   setup_steps: SetupStep[]
   /** What more history will unlock — only meaningful in 'early'. */
   history_note: string | null
+  /**
+   * ASK-SETUP-FIX — ISO instant the counts above were read from the database. Set only by
+   * `getBusinessLifecycle` (the cached path keeps the ORIGINAL read time, so a receipt built from
+   * it never claims a fresher read than happened). Absent from the pure `deriveLifecycle`.
+   */
+  counts_read_at?: string
 }
 
 /** Pure stage rule. Exported so a test can pin every boundary. */
@@ -212,7 +218,8 @@ const _cache = new Map<string, { at: number; value: BusinessLifecycle }>()
 export async function getBusinessLifecycle(businessId: string, tz?: string | null): Promise<BusinessLifecycle> {
   const hit = _cache.get(businessId)
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value
-  const value = deriveLifecycle(await readLifecycleCounts(businessId, tz), tz)
+  const counts = await readLifecycleCounts(businessId, tz)
+  const value: BusinessLifecycle = { ...deriveLifecycle(counts, tz), counts_read_at: new Date().toISOString() }
   _cache.set(businessId, { at: Date.now(), value })
   return value
 }

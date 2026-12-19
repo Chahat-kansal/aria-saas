@@ -54,7 +54,8 @@ const lifecycle = vi.fn(async (..._a: unknown[]) => ({ stage: 'trading', next_st
 vi.mock('@/lib/aria/business-lifecycle', () => ({ getBusinessLifecycle: (...a: unknown[]) => lifecycle(...a) }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Sydney' }))
 
-const { councilStrategy, SETUP_OVERVIEW_RE } = await import('./answer-council')
+const { councilStrategy, SETUP_OVERVIEW_RE, setupCoachProvenance } = await import('./answer-council')
+const { segmentFigures, answerSurfaceInput } = await import('@/lib/aria/figure-provenance')
 
 const ARGS = () => ({
   input: {
@@ -148,6 +149,29 @@ describe('ASK-LATENCY-1 item 4 — a setup-stage business gets the setup coach, 
     expect(body.blocks).toEqual([])
     expect(String(body.response)).toContain('1. [Add your products](/pos/products)')
     expect(String(body.response)).toContain('2. [Ring up your first sale](/pos/terminal)')
+  })
+
+  it('ASK-SETUP-FIX bug 2 — the "$0" is traced to the lifecycle count, never flagged untraced', async () => {
+    lifecycle.mockResolvedValueOnce({ ...SETUP, completed_sales_total: 0, counts_read_at: '2026-12-19T11:00:00.000Z' })
+    const r = await councilStrategy(ARGS())
+    const body = r?.body as Record<string, unknown>
+    expect(String(body.response)).toContain('$0')
+    const prov = body.provenance as { anchors: number[]; receipts?: Record<string, { source: string; computedAt: string; kind: 'money' | 'count' | 'percent' }> }
+    expect(prov.anchors).toEqual([0])
+    expect(prov.receipts?.['0']).toMatchObject({ source: expect.stringMatching(/^pos_sales · status completed/), computedAt: '2026-12-19T11:00:00.000Z', kind: 'money' })
+    // What the /ax renderer does with it (markUntraced on, not streaming): every $ figure verified.
+    const figs = segmentFigures(String(body.response), answerSurfaceInput(prov, false)).filter(s => s.kind === 'figure' && s.text.includes('$'))
+    expect(figs.length).toBeGreaterThan(0)
+    expect(figs.every(f => f.tier === 'verified' && !!f.receipt)).toBe(true)
+  })
+
+  it('setupCoachProvenance vouches only for a setup-stage $0', () => {
+    expect(setupCoachProvenance({ stage: 'early', completed_sales_total: 3 }, 'a $0 day')).toBeNull()
+    expect(setupCoachProvenance({ stage: 'setup', completed_sales_total: 2 }, 'a $0 day')).toBeNull()
+    expect(setupCoachProvenance({ stage: 'setup', completed_sales_total: 0 }, 'Ring up your first sale.')).toBeNull()
+    expect(setupCoachProvenance({ stage: 'setup', completed_sales_total: 0 }, 'a $0.50 day')).toBeNull()
+    // No read time → the anchor and its label stand, but no receipt is invented.
+    expect(setupCoachProvenance({ stage: 'setup', completed_sales_total: 0 }, 'a $0 day')).toEqual({ anchors: [0], anchorLabels: { '0': expect.any(String) } })
   })
 
   it('a TRADING business asking the same question still gets the council', async () => {

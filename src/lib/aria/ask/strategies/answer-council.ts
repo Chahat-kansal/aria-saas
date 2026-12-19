@@ -44,7 +44,7 @@ import { buildFactsPacket } from '@/lib/aria/ask/facts-packet'
 import { runAriaCouncil } from '@/lib/aria/answer-council'
 import { validateAndHeal } from '@/lib/aria/response-validator'
 import { buildProvenance } from '@/lib/aria/figure-provenance'
-import { formatWindow, inclusiveEnd } from '@/lib/aria/figure-receipt'
+import { formatWindow, inclusiveEnd, type FigureReceipt } from '@/lib/aria/figure-receipt'
 import { computeHealthSignals } from '@/lib/aria/health-signals'
 import { computeGoalContext } from '@/lib/aria/goal-context'
 import { getOpenLoops } from '@/lib/aria/open-loops'
@@ -91,6 +91,36 @@ export function setupCoachAnswer(businessName: string | null, steps: SetupStep[]
     response: `${lead}\n\n**Your next steps**\n${list}`,
     blocks: [],
   }
+}
+
+/**
+ * ASK-SETUP-FIX bug 2 — THE SETUP COACH'S "$0" IS A COMPUTED FACT, SO IT CARRIES ITS RECEIPT.
+ *
+ * `setupCoachBriefing()` says "a $0 day is expected right now". That $0 is not a guess: stage
+ * 'setup' means `readLifecycleCounts()` counted `pos_sales` rows with `status = 'completed'` for
+ * this business, over all time, and found none. The answer shipped with `provenance: null`, so the
+ * TRUST-1 renderer (move 7) correctly flagged it "not traced to your records" — a true statement
+ * about the payload and a false one about the number. This builds the anchor from the lifecycle
+ * read itself, through the canonical `buildProvenance`, with the read's own timestamp.
+ *
+ * Null when the answer states no dollar figure (no steps left → no "$0" sentence) or the stage is
+ * not 'setup'. Never built from anything but the count the stage was derived from.
+ */
+export function setupCoachProvenance(
+  lc: { stage: string; completed_sales_total?: number; counts_read_at?: string },
+  response: string,
+): { anchors: number[]; anchorLabels: Record<string, string>; receipts?: Record<string, FigureReceipt> } | null {
+  if (lc.stage !== 'setup' || !/\$0(?![\d.,])/.test(response)) return null
+  // 'setup' is defined as completed_sales_total <= 0; a count that says otherwise is not vouched for.
+  if (typeof lc.completed_sales_total === 'number' && lc.completed_sales_total > 0) return null
+  const built = buildProvenance([{
+    value: 0,
+    label: 'No completed sale has ever been recorded in Aria for this business, so takings so far are $0.',
+    receipt: lc.counts_read_at
+      ? { source: 'pos_sales · status completed · count of all rows = 0 (none ever)', window: 'all time', computedAt: lc.counts_read_at, kind: 'money' }
+      : undefined,
+  }])
+  return built.anchors.length > 0 ? built : null
 }
 
 /**
@@ -153,8 +183,11 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
         if (lc.stage === 'setup') {
           const b = bizRow.data as { trading_name?: string | null; name?: string | null } | null
           const coach = setupCoachAnswer(b?.trading_name ?? b?.name ?? null, lc.next_steps, lc.days_since_created)
+          // ASK-SETUP-FIX bug 2 — the "$0" is the lifecycle count, so it travels with its receipt, to
+          // the client AND into the stored turn (a reopened thread must not flag it either).
+          const coachProvenance = setupCoachProvenance(lc, coach.response)
           let savedConvId = conversationId
-          try { savedConvId = await upsertConversation(bid, userId, conversationId, message, coach.response, intent.type, ...provenanceTail(grounding)) }
+          try { savedConvId = await upsertConversation(bid, userId, conversationId, message, coach.response, intent.type, undefined, undefined, undefined, coachProvenance ?? provenanceTail(grounding)[3]) }
           catch (e) { console.error('[aria/ask] setup-coach conversation NOT saved:', (e as Error).message) }
           void logAICallSafe({
             business_id: bid, agent_key: 'council_setup_coach', role: 'other', provider: 'other', success: true,
@@ -171,7 +204,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
             used_council: false,
             advisors_lost: [],
             anchors_degraded: [],
-            provenance: null,
+            provenance: coachProvenance,
             served_by: 'setup_coach',
           })
         }

@@ -84,3 +84,24 @@ describe('readLifecycleCounts', () => {
     expect(c.weekly_target_set).toBe(false)
   })
 })
+
+// ASK-SETUP-FIX bug 2 — the setup coach's "$0" receipt uses this instant, so it must be the time the
+// counts were READ, and a cache hit must not refresh it.
+describe('getBusinessLifecycle — counts_read_at', () => {
+  it('stamps the read time once; the cached value keeps the original stamp', async () => {
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    vi.doMock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeDb({ businesses: { data: { created_at: '2026-12-13T02:00:00Z' } } }) }))
+    const mod = await import('./business-lifecycle')
+    mod._clearLifecycleCache()
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-19T11:00:00Z'))
+    try {
+      const a = await mod.getBusinessLifecycle('b-read-at', 'Australia/Melbourne')
+      expect(a.stage).toBe('setup')
+      expect(a.counts_read_at).toBe('2026-12-19T11:00:00.000Z')
+      vi.setSystemTime(new Date('2026-12-19T11:02:00Z'))
+      const b = await mod.getBusinessLifecycle('b-read-at', 'Australia/Melbourne')
+      expect(b.counts_read_at).toBe('2026-12-19T11:00:00.000Z')
+    } finally { vi.useRealTimers(); vi.doUnmock('@/lib/supabase-admin') }
+  })
+})
