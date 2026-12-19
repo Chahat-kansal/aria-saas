@@ -3,6 +3,7 @@
 // Values are unchanged. ⚠ They already disagree with roster.ts/payroll.ts on Sunday (1.50 / 1.75
 // here vs 2.00 there) — recorded in docs/aria/RUN-MB1.md, deliberately not reconciled (money).
 // Nothing here is a statement of award compliance (decision #3, M165 open).
+import { auPublicHolidayDates } from '@/lib/au-public-holidays'
 
 // AU Fair Work penalty multipliers (General Retail Industry Award + Hospitality Award)
 export const AU_AWARD_RATES = {
@@ -28,9 +29,10 @@ export const AU_AWARD_RATES = {
   },
 }
 
-// AU public holidays 2025-2026 (national + VIC)
-export const PUBLIC_HOLIDAYS = [
-  '2025-12-25','2025-12-26','2026-01-01','2026-01-26','2026-03-09',
-  '2026-04-03','2026-04-04','2026-04-05','2026-04-06','2026-04-25',
-  '2026-06-01','2026-11-03','2026-12-25','2026-12-26',
-]
+// AU public holidays — VIC, whole-day, statewide. FIX-MONEY-1: this was a hand-typed 2025–2026 list
+// that ended on 2026-12-26 and carried '2026-06-01' (WA Day / ACT Reconciliation Day — not a VIC
+// holiday) while missing VIC's real King's Birthday (2026-06-08), AFL Grand Final eve (2026-09-25)
+// and the 2026-12-28 Boxing Day substitute. It now reads the ONE official-source table in
+// src/lib/au-public-holidays.ts. Its end is not "no more holidays": use isAuPublicHoliday() there,
+// which answers null (unknown) past the table's coverage.
+export const PUBLIC_HOLIDAYS: string[] = auPublicHolidayDates('VIC')

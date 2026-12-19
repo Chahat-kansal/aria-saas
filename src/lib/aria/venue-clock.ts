@@ -1,6 +1,7 @@
 import { businessNow, zoneAbbreviation, zoneOffsetMinutes, addDaysYmd, ymdDiffDays } from '@/lib/date-au'
 import { greetingForHour, type Greeting } from '@/lib/greeting'
 import { AU_HOLIDAYS_2026 } from '@/lib/external-apis'
+import { auPublicHolidaysFor, normaliseAuState } from '@/lib/au-public-holidays'
 
 // BRAIN-QUALITY-3 PHASE 2 — THE VENUE CLOCK, as a FACT for prompts.
 //
@@ -56,6 +57,14 @@ export function upcomingOccasions(today: string, state = 'VIC', horizonDays = 21
   for (const y of [year, year + 1]) for (const o of FIXED_OCCASIONS) add(o.name, `${y}-${o.md}`)
   for (const h of AU_HOLIDAYS_2026) {
     if (h.states.includes('ALL') || h.states.includes(state)) add(h.name, h.date)
+  }
+  // FIX-MONEY-1 — the official per-state public holidays (2026–2027 every state, 2028 VIC), so the
+  // venue clock no longer goes blind on substitute days, Easter and state holidays after 2026. A
+  // date already named above is not repeated under a second spelling (ANZAC/Anzac, Queen's/King's).
+  const st = normaliseAuState(state)
+  if (st) {
+    const taken = new Set(out.map(o => o.date))
+    for (const h of auPublicHolidaysFor(st)) if (!taken.has(h.date)) add(h.name, h.date)
   }
   return out.sort((a, b) => a.days_until - b.days_until || a.name.localeCompare(b.name))
 }
