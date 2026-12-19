@@ -70,3 +70,16 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Greeting was already venue-time (BQ3 P4); the audit's "Morning" at 05:30 Melbourne was correct.
 - Mutation: setup branch disabled → 1 red. The light-theme switch is the layout agent's.
 
+## P5 — "Aria says" never finishing, two LLM insights per view, duplicate advice
+- `{insight:null, no_data:false}` had no final state ("Give me a moment, I'm thinking…" forever). `ariaSaysView()` makes it
+  final: "Aria has nothing to add on this page right now." + Regenerate.
+- The automatic second, fresh (paid) request for a null insight is **retired** (the instruction was one request per view);
+  Regenerate still forces a fresh call. Recorded as a deliberate behaviour change, not a removal of a capability.
+- `aria-says-registry.ts`: a mounted card claims its pathname; the shell's AwarenessBar waits 400 ms, stands down if claimed
+  (no request, no render), and hides if a card claims later. One page view = one insight request where a card exists; the
+  strip still serves pages without a card.
+- "Take action →" / strip "→" hidden when the link is the page you are on (`isSelfLink`). **Overlap:** dead links are the
+  other agent's slice — this touches only those two components.
+- Sweep: page-insight callers = 3 (`AriaSays`, `AriaAwarenessBar`, `POSAriaInsight` — POS, outside the shell, unaffected).
+- Mutation: `'nothing'`→`'loading'` and self-link → false → 2 red. Not exercised in a browser.
+
