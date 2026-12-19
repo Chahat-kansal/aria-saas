@@ -10,6 +10,7 @@ import TrialBanner from '@/components/dashboard/TrialBanner';
 import { trialDaysRemaining } from '@/lib/plans/resolve-plan';
 import { SchedulePDFButton } from '@/components/dashboard/SchedulePDFButton';
 import HydrationBeacon from '@/components/HydrationBeacon';
+import { KeyboardShortcuts } from '@/components/dashboard/KeyboardShortcuts';
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { business, loading, trialEndingSoon } = useBusinessContext();
@@ -174,6 +175,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <AriaCommandBar />
+        {/* PARITY-15A PHASE 2 — `?` opens the shortcut sheet; the keys it lists are handled here */}
+        <KeyboardShortcuts />
       </div>
     </div>
   );

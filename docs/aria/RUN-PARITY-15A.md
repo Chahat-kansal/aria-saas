@@ -43,3 +43,20 @@ _(filled in at the end of the run)_
 - **cost**: no new LLM call. "Ask Aria: …" and "Continue" send one ordinary Ask turn only when the owner taps them (existing `?q=` path).
 - **NOT done**: the POS palettes (out of domain). Not exercised in a browser — no session in this sandbox; owner should check ⌘K → type
   a word from an old thread → Enter opens it, and the 🔍 button on a phone.
+
+## PHASE 2 — keyboard shortcut sheet (`?`), and every key it lists works
+
+- **files**: `src/lib/ui/shortcuts.ts` (new — ONE registry + pure `matchShortcut`), `src/lib/ui/shortcuts.test.ts` (new, 10 tests),
+  `src/components/dashboard/KeyboardShortcuts.tsx` (new — handler + sheet), `DashboardShell.tsx` (mounts it),
+  `AskAriaTransition.tsx` (**attributes only**: `data-shortcut="composer"` ×2, `data-shortcut="new-chat"`, `aria-label` on both message boxes).
+- **keys handled here**: `?` sheet · ⌘/Ctrl+/ new chat (clicks the surface's own New chat button when on Ask, else opens Ask) ·
+  `/` jump to the message box (Ask only; elsewhere `/` is left to the browser) · `g d` / `g a` / `g u` dashboard / Ask / AI usage.
+  **Keys listed but owned elsewhere** (pre-existing): ⌘K, `[`, Esc, Enter, Shift+Enter, ⌘/Ctrl+Enter (approve proposal).
+  Single keys never fire while typing. Phones: type "shortcuts" (or "?") in the palette → "Keyboard shortcuts" row.
+- **the anti-decoration test**: every sheet entry is either matched by `matchShortcut` AND has a `case` in the component, or names an
+  owner file that the test reads for the exact key check — so a removed handler turns the suite red instead of leaving a lying sheet.
+- **sweep**: other global keydown listeners in dashboard/aria/ask: 4 (DashboardShell Esc, Sidebar `[`, AriaCommandBar ⌘K/Esc, ProposalCard ⌘↵) — no collisions with `?`, `/`, `g`, ⌘/. `BlockRenderer.tsx:346` listener checked: unrelated. Studio's ⌘Z is page-scoped.
+- **mutation**: (1) deleted the `go-usage` case → 1 red. (2) `?` → `¿` in the matcher → 1 red. (3) Sidebar `[` → `]` → 1 red (owner proof). All restored.
+- **gates**: tsc 0 · vitest 383 / 3176 green · eslint 0 · canon rail pass · build NOT run · hook not run.
+- **noticed**: `canon-rail-guard --working-tree` leaves files staged (it staged the worktree's `node_modules` symlink). Unstaged before each commit; nothing extra committed.
+- **NOT done**: no shortcut editing/customising (no store for it without DDL). Not exercised in a browser.

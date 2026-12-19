@@ -931,7 +931,7 @@ export default function AskAriaTransition() {
           </a>
         ))}
       </nav>
-      <button className="newbtn" onClick={newChat}>New chat</button>
+      <button className="newbtn" onClick={newChat} data-shortcut="new-chat">New chat</button>
 
       {/* Migrated: the provider-degraded / outage notice. Red for a total outage, amber for
           backup intelligence. Shown only when the route said so. */}
@@ -1047,6 +1047,8 @@ export default function AskAriaTransition() {
           <div className="bigask">
             <input
               placeholder="Ask Aria anything, or tell her to do it…"
+              aria-label="Ask Aria anything, or tell her to do it"
+              data-shortcut="composer"
               value={welcomeInput}
               onChange={e => setWelcomeInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void ask(welcomeInput) } }}
@@ -1367,6 +1369,8 @@ export default function AskAriaTransition() {
               <textarea
                 rows={1}
                 placeholder="Ask Aria anything…"
+                aria-label="Message Aria"
+                data-shortcut="composer"
                 value={input}
                 onChange={e => { setInput(e.target.value); writeDraft(conversationId, e.target.value) }}
                 onKeyDown={e => {
