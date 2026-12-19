@@ -33,6 +33,7 @@ import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtml
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
+import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 
 /**
  * ASK ARIA — ONE SCREEN, TWO STATES, AND NOW THE ROOMS.
@@ -602,7 +603,7 @@ export default function AskAriaTransition() {
   }, [uploading])
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput; downloads?: unknown }>) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown }>) => {
     setConversationId(id)
     // M11 phase 1 — the address bar now carries the open thread, so a refresh comes back here.
     syncThreadUrl(id)
@@ -621,6 +622,9 @@ export default function AskAriaTransition() {
       // the persistence: the tier would exist in the database and vanish on the way to the screen,
       // which is indistinguishable from never having stored it.
       provenance: m.provenance,
+      // PARITY-2A P1 — the charts and follow-up chips are now stored with the answer, so a reopened
+      // thread shows them. Absent on answers stored before that (forward-only), which render as before.
+      ...(m.role !== 'user' ? storedTurnExtras(m) : {}),
     })))
   }, [])
 

@@ -22,6 +22,7 @@ import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { recoverStoredDownloads, cleanStoredAssistantContent } from '@/lib/aria/turn-outputs'
+import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { ATTACH_ACCEPT, attachmentIcon } from '@/lib/aria/attach-accept'
 
 import { readAriaSse, isEventStream } from '@/lib/aria/ask-sse'
@@ -442,7 +443,7 @@ export default function AskAriaPage() {
     try {
       const res = await fetch(`/api/aria/ask/history?id=${id}&messages=true`)
       if (!res.ok) return
-      const data = await res.json() as { conversation: { id: string; title: string; messages: Array<{ role: string; content: string; downloads?: Array<{ filename: string; download_url: string; rows: number; format: string }> }> } | null }
+      const data = await res.json() as { conversation: { id: string; title: string; messages: Array<{ role: string; content: string; downloads?: Array<{ filename: string; download_url: string; rows: number; format: string }>; blocks?: unknown; followups?: unknown }> } | null }
       if (!data.conversation) return
       const msgs = (data.conversation.messages ?? []).map((m, i) => {
         // ASK-PARITY-1 P1 — the recovery and cleanup moved to lib/aria/turn-outputs.ts (shared with the
@@ -454,6 +455,8 @@ export default function AskAriaPage() {
           role: m.role as 'user' | 'assistant',
           content: cleanContent,
           downloads: downloads.length > 0 ? downloads : undefined,
+          // PARITY-2A P1 — the stored charts and follow-up chips, restored with the answer.
+          ...(m.role === 'assistant' ? storedTurnExtras(m) : {}),
           ts: new Date().toISOString(),
           timestamp: new Date(),
         }

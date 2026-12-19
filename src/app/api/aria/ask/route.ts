@@ -30,6 +30,7 @@ import { STRATEGIES } from '@/lib/aria/ask/strategies'
 import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pipeline/admission'
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
+import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 
@@ -147,6 +148,8 @@ async function _POST(
       savePlanGate,                                                      // route.ts:372
       spendGates: admitSpend,                                            // route.ts:403–440
       onRecord: recordTurn,
+      // PARITY-2A P1 — blocks + follow-ups stored with the answer, so a reopened thread keeps them.
+      persistExtras: attachTurnExtras,
     },
   )
 }

@@ -534,3 +534,40 @@ describe('ASK-SETUP-ROUTE — Aria\'s own setup chip reaches the setup coach, no
     expect(decide(u, INPUT({ message: msg }))[0]!.name).toBe('general')
   })
 })
+
+describe('PARITY-2A P1 · the spine hands every answered turn its extras to store', () => {
+  it('calls persistExtras with the lane result and the turn start, BEFORE render', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const order: string[] = []
+    const persistExtras = vi.fn(async () => { order.push('persist') })
+    const body = { response: 'answer', conversation_id: 'c1', blocks: [{ type: 'text', text: 'x' }], followups: ['next?'] }
+    const t = new Date().toISOString()
+    const res = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', body) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      persistExtras,
+      onRecord: () => order.push('record'),
+    })
+    expect(res.status).toBe(200)
+    expect(persistExtras).toHaveBeenCalledTimes(1)
+    const [bid, result, started] = persistExtras.mock.calls[0] as unknown as [string, { followups: string[]; conversationId: string }, string]
+    expect(bid).toBe('b1')
+    expect(result.followups).toEqual(['next?'])
+    expect(result.conversationId).toBe('c1')
+    expect(Date.parse(started)).toBeGreaterThanOrEqual(Date.parse(t))
+    expect(order).toEqual(['persist', 'record'])
+  })
+
+  it('a failing store never costs the owner the answer', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const res = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', { response: 'ok', conversation_id: 'c1', followups: ['a'] }) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      persistExtras: async () => { throw new Error('db down') },
+    })
+    expect(res.status).toBe(200)
+    expect((await res.json()).response).toBe('ok')
+  })
+})

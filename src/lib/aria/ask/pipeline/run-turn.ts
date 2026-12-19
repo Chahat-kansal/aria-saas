@@ -508,6 +508,15 @@ export interface RunTurnOptions {
   readonly savePlanGate?: (input: TurnInput) => Promise<TurnResult | null>
   readonly spendGates?: (bid: string) => Promise<TurnResult | null>
   readonly onRecord?: (record: TurnRecord) => void
+  /**
+   * PARITY-2A PHASE 1 — store the turn's blocks and follow-ups with the answer the lane just saved,
+   * so a reopened thread shows its charts and chips. Supplied by the route (`attachTurnExtras`), the
+   * same way `onRecord` is, so the spine stays free of a database import in its own tests. AWAITED
+   * before render on purpose: the owner's next question does a read-modify-write of the same JSONB
+   * array, and a write still in flight when it lands would lose one of the two.
+   * Answered turns only — an admission gate stores no answer, so there is nothing to attach to.
+   */
+  readonly persistExtras?: (bid: string, result: TurnResult, turnStartedIso: string) => Promise<unknown>
 }
 
 /** The spine. The only function the route calls, and the only path to `render()`. */
@@ -598,6 +607,18 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
   const tVerify = Date.now()
   const verified = verify(outcome.result, outcome.grounding, input.message)
   mark('verify', tVerify)
+
+  // ── PARITY-2A P1 · the answer's charts and chips go into the stored thread ─────────────────
+  if (opts.persistExtras && (outcome.result.blocks?.length || outcome.result.followups?.length)) {
+    const tPersist = Date.now()
+    try {
+      await opts.persistExtras(envelope.bid, outcome.result, new Date(t0).toISOString())
+    } catch (e) {
+      // Non-fatal, never silent: the answer still renders; only the reopen loses its charts.
+      console.error('[aria/ask] persist extras failed:', (e as Error).message)
+    }
+    mark('persist_extras', tPersist)
+  }
 
   // ⚠️ `outcome.grounding`, NOT A SECOND `ground()` CALL. See ActOutcome.grounding — re-grounding here
   // would double every ground-truth query on every answered turn now that the stage has a body.
