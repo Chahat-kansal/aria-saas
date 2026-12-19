@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { hasHealthInputs } from '@/lib/aria/health-inputs';
 
 async function getBid(
   supabase: ReturnType<typeof createServerSupabaseClient>,
@@ -90,6 +91,29 @@ export const GET = withErrorCapture('aria/business-health-quick', async (req: Re
       (async () => { try { const r = await supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', sevenDaysAgo); return { data: r.data as SaleRow[] | null, error: r.error }; } catch { return emptyData<SaleRow>(); } })(),
       (async () => { try { const r = await supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', fourteenDaysAgo).lt('created_at', sevenDaysAgo); return { data: r.data as SaleRow[] | null, error: r.error }; } catch { return emptyData<SaleRow>(); } })(),
     ]);
+
+  // FIX-HONESTY-1 — every check below can only SUBTRACT from 100, so a business with no products,
+  // no customers and no sales scored a perfect "A" while the dashboard beside it said "Connect
+  // sales… to calculate business health". No inputs is not health; it is unknown. Additive fields:
+  // grade/score are null and insufficient_data is true (the only consumer, the sidebar, already
+  // skips a missing grade). The live check is a business that has anything to measure.
+  const hasAnything = hasHealthInputs({
+    products: (stockResult.data as StockRow[] | null)?.length ?? 0,
+    customers: (customersResult.data as CustomerRow[] | null)?.length ?? 0,
+    salesThisWeek: (currentSalesResult.data as SaleRow[] | null)?.length ?? 0,
+    salesLastWeek: (previousSalesResult.data as SaleRow[] | null)?.length ?? 0,
+    unansweredReviews: unansweredCount,
+    expiringStaff: expiringStaffCount,
+  });
+  if (!hasAnything) {
+    return NextResponse.json({
+      score: null,
+      grade: null,
+      issues: [],
+      insufficient_data: true,
+      generated_at: now.toISOString(),
+    });
+  }
 
   // --- Check 1: Out-of-stock products (deduct 10 each, max -30) ---
   if (!stockResult.error && stockResult.data) {

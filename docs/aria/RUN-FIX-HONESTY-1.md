@@ -83,3 +83,17 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Sweep: page-insight callers = 3 (`AriaSays`, `AriaAwarenessBar`, `POSAriaInsight` — POS, outside the shell, unaffected).
 - Mutation: `'nothing'`→`'loading'` and self-link → false → 2 red. Not exercised in a browser.
 
+## P6 — Retail shop shown service widgets; Business health "A"; disagreeing greetings
+- **Cause found live:** the founder account's business ("My Business", created 13 Dec) has `industry = NULL`;
+  `business.industry ?? 'professional'` sent it to the **Tradie/Professional** dashboard (pipeline, bookings, quotes). Default
+  is now `'retail'`, matching the existing "any other industry → RetailDashboard" fallback and Aria's verticals.
+- Health: every check only subtracts from 100, so an empty business scored "A". `hasHealthInputs()`; with nothing to grade the
+  route returns `grade:null, score:null, insufficient_data:true` (one consumer, the sidebar, already skips a null grade — a
+  cached old bundle is safe). Sidebar shows "Business health · needs data".
+- Greetings: five server copies of `now.getHours()` (UTC on Vercel) → `currentGreeting(business.timezone)`; RetailDashboard
+  takes the server greeting as a prop (browser clock only as fallback). `AriaChat` could never say "evening" and claimed
+  "I've been watching your business overnight" — now the same greeting, no surveillance claim. Missing owner name drops the
+  clause instead of "there".
+- RetailDashboard "🎉 Your business looks healthy today" / "All clear today ✓" → neutral "No recommendations…"/"Nothing urgent".
+- Mutation: `hasHealthInputs` → always true → 1 red. The server pages are not rendered in a test (no session).
+
