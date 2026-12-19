@@ -17,6 +17,14 @@ import { runOrchestrator } from '@/lib/aria/agents/orchestrator'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { pickCanonicalBriefing } from '@/lib/aria/briefing-guard'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
+import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
+import { shapeBriefingRecs, setupCoachRecs, setupCoachBriefing } from '@/lib/aria/briefing-recs'
+
+// BRAIN-QUALITY-3 — which card colour/icon family each setup step belongs to in the modal.
+const SETUP_CATEGORY: Record<SetupStep['key'], BriefingRec['category']> = {
+  add_products: 'stock', import_history: 'revenue', connect_pos: 'revenue', first_sale: 'revenue',
+  add_staff: 'compliance', set_weekly_target: 'revenue', set_hours: 'customers',
+}
 
 // ── Briefing recommendation builder ───────────────────────────────────────────
 // Maps the council's structured brain outputs into the modal's Recommendation type.
@@ -130,6 +138,34 @@ async function _GET(req: Request) {
     .maybeSingle();
 
   if (!business) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+  // ── BRAIN-QUALITY-3 — a business that has never recorded a sale gets its SETUP PLAN, not a council.
+  // Live 19 Dec: the council, handed $0 and no lifecycle fact, produced four near-identical "URGENT:
+  // verify whether the shop was open" cards for an owner six days into setup. With no trading there is
+  // nothing for four advisors to analyse; the honest brief is the concrete missing steps, each linking
+  // to the page that does it. Deterministic, no model call ($0). Additive response fields: setup_mode,
+  // stage. Any lifecycle-read failure falls through to the normal path (never guesses "new").
+  try {
+    const lc = await getBusinessLifecycle(businessId, business.timezone)
+    if (lc.stage === 'setup') {
+      const recommendations: BriefingRec[] = setupCoachRecs(lc.next_steps).map((r, i) => ({
+        id: r.id, priority: r.priority, category: SETUP_CATEGORY[lc.next_steps[i].key],
+        title: r.title, description: r.description,
+        action_label: r.label, action_type: 'navigate', action_payload: { href: r.href },
+        metric: '', metric_label: '', trend: null,
+      }))
+      return NextResponse.json({
+        briefing: setupCoachBriefing(business.trading_name ?? business.name ?? null, lc.next_steps, lc.days_since_created),
+        recommendations,
+        ask_blocks: [],
+        council_mode: false,
+        setup_mode: true,
+        stage: lc.stage,
+      })
+    }
+  } catch (e) {
+    console.error('[briefing] lifecycle read failed — continuing with the normal briefing:', (e as Error).message)
+  }
 
   // ── Cache gate: serve today's pre-generated aria_daily_briefings content
   //    rather than running the full council on every page load.
@@ -266,7 +302,8 @@ Audit checks (last 48h): ${(() => { const aa = (recentAudits || []) as Array<{fa
         console.error('[orchestrator] failed:', (e as Error).message)
       )
     }
-    const recommendations = buildBriefingRecs(council)
+    // BRAIN-QUALITY-3 — server-side backstop: no near-duplicates, badge agrees with wording, no internal tokens.
+    const recommendations = shapeBriefingRecs(buildBriefingRecs(council))
     return NextResponse.json({
       briefing: council.final_briefing,
       recommendations,
