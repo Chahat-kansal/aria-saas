@@ -104,6 +104,8 @@ const MODES: Array<{ id: AutonomyMode; label: string }> = [
 /** The mockup's three dot styles, in order. Identity only — never an accent. */
 const DOT_CLASS = ['p', 'p b', 'p c']
 
+const GREETING_WORD: Record<'morning' | 'afternoon' | 'evening', string> = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' }
+
 function greeting(d: Date): string {
   const h = d.getHours()
   if (h < 12) return 'Morning'
@@ -706,7 +708,10 @@ export default function AskAriaTransition() {
     // "Evening, Chahat." — the contract greets by name. A missing name drops the clause entirely
     // rather than substituting "there": a wrong or generic name reads worse than none.
     const name = ctx?.ownerName?.trim()
-    const lead = greeting(new Date()) + (name ? ', ' + name + '.' : '.')
+    // BRAIN-QUALITY-3 P4 — the venue's greeting from the server (computed in the business's zone).
+    // The browser clock is only the fallback for an older payload: it said "Morning." at 18:45 in
+    // Sydney because the browser ran UTC.
+    const lead = (ctx?.greeting ? GREETING_WORD[ctx.greeting] : greeting(new Date())) + (name ? ', ' + name + '.' : '.')
     if (ctxUnreadable) return { lead: 'I can’t see your business right now.', em: '' }
     if (ctxLoading) return { lead, em: 'Having a look…' }
     if (noticed.length === 0) return { lead, em: 'Nothing needs you.' }
@@ -731,7 +736,7 @@ export default function AskAriaTransition() {
       ? head.replace(/\.$/, '') + ' — ' + decisions + ' need a decision.'
       : head
     return { lead, em }
-  }, [ctx?.ownerName, ctx?.noticedTotal, ctx?.awaitingTotal, ctxLoading, ctxUnreadable, noticed.length])
+  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctxLoading, ctxUnreadable, noticed.length])
 
   const revenue = ctx?.today.find(f => f.label === 'Revenue today')
   /**

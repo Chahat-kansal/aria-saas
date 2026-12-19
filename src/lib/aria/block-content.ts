@@ -135,3 +135,19 @@ export function dropContentFreeBlocks(blocks: AskBlock[] | null | undefined): As
   if (!Array.isArray(blocks)) return []
   return blocks.filter(b => !isContentFreeBlock(b))
 }
+
+// BRAIN-QUALITY-3 P4 — the council's internal lane names ("growth", "risk", "strategy", "context")
+// were rendered to the owner verbatim, uppercase, under a "Council read" header. They are routing
+// labels, not owner language. Mapped here, once, for both renderers; an unknown role gets a neutral
+// label rather than its raw key.
+export const ADVISOR_ROLE_LABEL: Record<string, string> = {
+  growth: 'Opportunity',
+  risk: 'Watch out',
+  strategy: 'Next move',
+  context: 'Around you',
+}
+export function advisorRoleLabel(role: string | null | undefined): string {
+  return ADVISOR_ROLE_LABEL[String(role ?? '').toLowerCase()] ?? 'Aria'
+}
+/** The header over the readouts. */
+export const ADVISOR_READOUT_HEADER = "Aria's read"

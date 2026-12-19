@@ -3,6 +3,8 @@ import { parseLLMJsonOr } from '@/lib/ai-json'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildAskAriaContext } from './business-context'
 import { getOpenLoops } from '../open-loops'
+import { getBusinessLifecycle, type BusinessLifecycle } from '../business-lifecycle'
+import { shapeChips, stageChips, MAX_CHIP_CHARS } from './chip-text'
 
 /**
  * S4 PHASE 4 — how long the owner may be kept waiting for four suggested questions.
@@ -26,7 +28,8 @@ export function withBudget<T>(ms: number, work: Promise<T>): Promise<T | typeof 
   })
 }
 
-const FALLBACK_SUGGESTIONS = [
+// BRAIN-QUALITY-3 P4 — every entry here is ≤ MAX_CHIP_CHARS; chip-text.test.ts pins that.
+export const FALLBACK_SUGGESTIONS = [
   "Where am I losing the most money right now?",
   "Which products should I reorder this week?",
   "How does my revenue compare to last week?",
@@ -40,19 +43,41 @@ async function openLoopSuggestion(businessId: string): Promise<string | null> {
     const loops = await getOpenLoops(businessId)
     const ready = loops.filter(l => l.outcome_status === 'ready_to_review')
     if (ready.length === 0) return null
-    const title = ready[0].title.replace(/["“”]/g, '').slice(0, 80)
-    return `How did "${title}" work out?`
+    // BRAIN-QUALITY-3 P4 — the chip must fit MAX_CHIP_CHARS; trimmed at a word with an ellipsis.
+    const room = MAX_CHIP_CHARS - 'How did "" go?'.length
+    let title = ready[0].title.replace(/["“”]/g, '').trim()
+    if (title.length > room) title = title.slice(0, room - 1).replace(/\s+\S*$/, '') + '…'
+    return `How did "${title}" go?`
   } catch { return null }
 }
 
-function mergeOpenLoop(list: string[], q: string | null): string[] {
-  if (!q) return list.slice(0, 4)
-  const deduped = list.filter(s => s.toLowerCase() !== q.toLowerCase())
+function mergeOpenLoop(list: string[], q: string | null, fallback: string[] = FALLBACK_SUGGESTIONS): string[] {
+  // BRAIN-QUALITY-3 P4 — every list (generated, cached, fallback) passes the chip rule: ≤60 chars,
+  // plain, no internal tokens. A too-long generated chip is replaced from the stage-grounded fallback.
+  const shaped = shapeChips(list, fallback)
+  if (!q) return shaped
+  const deduped = shaped.filter(s => s.toLowerCase() !== q.toLowerCase())
   return [q, ...deduped].slice(0, 4)
+}
+
+/** The lifecycle, or null when it cannot be read (then nothing stage-specific is claimed). */
+async function lifecycleOrNull(businessId: string): Promise<BusinessLifecycle | null> {
+  try { return await getBusinessLifecycle(businessId) } catch (e) {
+    console.error('[suggestions] lifecycle read failed:', (e as Error).message)
+    return null
+  }
 }
 
 export async function generateSuggestions(businessId: string): Promise<string[]> {
   const openLoopQ = await openLoopSuggestion(businessId)
+
+  // BRAIN-QUALITY-3 P4 — a business in SETUP has no trading to ask about. Its chips are its next
+  // setup steps, deterministic, no model call ($0), never cached (they change as steps complete).
+  // Live 19 Dec: this business got "Why is my revenue $0.00 today and this entire week? Should I
+  // investigate if there's a technical issue…" — a question its own data could never answer.
+  const lc = await lifecycleOrNull(businessId)
+  const stageFallback = lc ? [...stageChips(lc), ...FALLBACK_SUGGESTIONS] : FALLBACK_SUGGESTIONS
+  if (lc?.stage === 'setup') return mergeOpenLoop(stageChips(lc), openLoopQ, stageFallback)
 
   // Check cache first (valid for 4 hours)
   const { data: cached } = await supabaseAdmin
@@ -64,7 +89,7 @@ export async function generateSuggestions(businessId: string): Promise<string[]>
     .maybeSingle()
 
   if (cached && new Date(String(cached.expires_at)).getTime() > Date.now()) {
-    return mergeOpenLoop((cached.suggestions as string[]).slice(0, 4), openLoopQ)
+    return mergeOpenLoop((cached.suggestions as string[]).slice(0, 4), openLoopQ, stageFallback)
   }
 
   try {
@@ -84,9 +109,9 @@ Revenue today: $${((ctx.revenue_today_cents) / 100).toFixed(2)}
 Revenue this week: $${((ctx.revenue_week_cents) / 100).toFixed(2)}
 Low stock items: ${ctx.low_stock_items.length}
 Open tickets: ${ctx.open_support_tickets}
-Pending recommendations: ${ctx.pending_aria_actions}
+Pending recommendations: ${ctx.pending_aria_actions}${lc ? `\nStage: ${lc.stage_fact}${lc.history_note ? ' ' + lc.history_note : ''}` : ''}
 
-Generate 4 highly specific, actionable questions this business owner should ask their AI advisor RIGHT NOW. Focus on their actual situation — use the numbers above. Return JSON: {"suggestions":["...","...","...","..."]}`
+Generate 4 questions this owner would tap to ask their AI advisor right now, about their actual situation. Each at most ${MAX_CHIP_CHARS} characters, one short plain question, no figures. Return JSON: {"suggestions":["...","...","...","..."]}`
 
     const result = await withBudget(budgetMs, callAnthropic<{ suggestions?: string[] }>(
       {
@@ -112,7 +137,7 @@ Generate 4 highly specific, actionable questions this business owner should ask 
     // waiting, and — critically — do NOT treat it as generated (see the cache guard below).
     if (result === TIMED_OUT) {
       console.error('[suggestions] generation exceeded ' + budgetMs + 'ms — serving the generic set')
-      return mergeOpenLoop(FALLBACK_SUGGESTIONS, openLoopQ)
+      return mergeOpenLoop(stageFallback, openLoopQ, stageFallback)
     }
 
     const parsed = parseLLMJsonOr<{ suggestions?: string[] }>(result.raw, {}, 'suggestions/generate')
@@ -123,17 +148,18 @@ Generate 4 highly specific, actionable questions this business owner should ask 
     const generated = Array.isArray(parsed.suggestions) && parsed.suggestions.length > 0
     if (!generated) {
       console.error('[suggestions] model returned no parseable suggestions — serving the generic set, NOT caching it')
-      return mergeOpenLoop(FALLBACK_SUGGESTIONS, openLoopQ)
+      return mergeOpenLoop(stageFallback, openLoopQ, stageFallback)
     }
-    const suggestions = parsed.suggestions!.slice(0, 4)
+    // BRAIN-QUALITY-3 P4 — cache only chips that pass the rule; topped up from the stage fallback.
+    const suggestions = shapeChips(parsed.suggestions, stageFallback)
 
     // Cache the LLM-generated set (without the open loop — that is merged fresh each call so a
     // just-executed action surfaces without waiting for the 4h cache to expire)
     void (async () => { try { await supabaseAdmin.from('aria_suggestions').insert({ business_id: businessId, suggestions, expires_at: new Date(Date.now() + 4 * 3600_000).toISOString() }) } catch (e) { console.error('[suggestions] cache write failed:', e) } })()
 
-    return mergeOpenLoop(suggestions, openLoopQ)
+    return mergeOpenLoop(suggestions, openLoopQ, stageFallback)
   } catch (e) {
     console.error('[suggestions] generation failed, using fallback:', e)
-    return mergeOpenLoop(FALLBACK_SUGGESTIONS, openLoopQ)
+    return mergeOpenLoop(stageFallback, openLoopQ, stageFallback)
   }
 }

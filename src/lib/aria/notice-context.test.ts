@@ -92,8 +92,9 @@ describe('S8 phase 3 · every deep link carries the reference, and the lookup is
     expect(strip(read('src/lib/aria/ax-context-types.ts'))).toMatch(/source\?: 'aria_action' \| 'computed'/)
     const ctx = strip(read('src/lib/aria/ax-context.ts'))
     expect(ctx).toContain("source: 'aria_action' as const")
-    // the two derived notices have no row and say so
-    expect((ctx.match(/source: 'computed' as const/g) ?? []).length).toBe(2)
+    // the derived notices have no row and say so. BRAIN-QUALITY-3 P4 added a third (the next setup
+    // step, shown instead of the zero-till notice for a business that has never sold) — count 2 → 3.
+    expect((ctx.match(/source: 'computed' as const/g) ?? []).length).toBe(3)
   })
 
   it('ALL THREE deep-link sites pass a reference — the sibling sweep found three, not one', () => {

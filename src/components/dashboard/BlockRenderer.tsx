@@ -1,5 +1,5 @@
 'use client'
-import { isContentFreeBlock } from '@/lib/aria/block-content'
+import { isContentFreeBlock, advisorRoleLabel, ADVISOR_READOUT_HEADER } from '@/lib/aria/block-content'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { sanitizeHtml } from '@/lib/security/sanitize-html'
 import { SEALED_FRAME_SANDBOX, sealHtml } from '@/lib/security/sealed-frame'
@@ -93,7 +93,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
   if (block.type === 'brain_readouts') return (
     <div style={{ borderRadius: 12, border: '0.5px solid rgba(255,255,255,0.09)', marginBottom: 12, overflow: 'hidden' }}>
       <div style={{ padding: '7px 12px', background: 'rgba(167,139,250,0.07)', borderBottom: '0.5px solid rgba(255,255,255,0.06)', fontSize: 9, fontWeight: 600, color: V, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-        Council read
+        {ADVISOR_READOUT_HEADER}
       </div>
       <div style={{ padding: 12 }}>
         {(block.items ?? []).map((item, i) => {
@@ -102,7 +102,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
             <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 0', borderBottom: i < block.items?.length - 1 ? '0.5px solid rgba(255,255,255,0.05)' : 'none' }}>
               <div style={{ width: 24, height: 24, borderRadius: 7, background: `${c}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, flexShrink: 0 }}>{item.icon}</div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 8, fontWeight: 600, color: c, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{item.role}</div>
+                <div style={{ fontSize: 8, fontWeight: 600, color: c, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{advisorRoleLabel(item.role)}</div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.55 }}>{item.text}</div>
               </div>
             </div>
@@ -120,7 +120,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
       <div style={{ padding: 12 }}>
         <div style={{ fontSize: 13, fontWeight: 500, color: 'rgba(255,255,255,0.9)', marginBottom: 10 }}>{block.question}</div>
         <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-          {[{label:'Growth',text:block.growth,color:G},{label:'Risk',text:block.risk,color:R}].map((b,i) => (
+          {[{label:advisorRoleLabel('growth'),text:block.growth,color:G},{label:advisorRoleLabel('risk'),text:block.risk,color:R}].map((b,i) => (
             <div key={i} style={{ flex: 1, padding: '8px 10px', borderRadius: 8, background: `${b.color}08`, border: `0.5px solid ${b.color}28` }}>
               <div style={{ fontSize: 8, fontWeight: 600, color: b.color, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{b.label}</div>
               <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5 }}>{b.text}</div>
@@ -128,7 +128,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
           ))}
         </div>
         <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(167,139,250,0.06)', border: '0.5px solid rgba(167,139,250,0.18)', marginBottom: 10 }}>
-          <div style={{ fontSize: 8, fontWeight: 600, color: V, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>Strategy</div>
+          <div style={{ fontSize: 8, fontWeight: 600, color: V, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 3 }}>{advisorRoleLabel('strategy')}</div>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5 }}>{block.strategy}</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>

@@ -27,7 +27,8 @@ import { stripUngroundedNumbers, extractNumbers } from './response-validator'
 import { logAICallSafe } from './log-ai-call'
 import { buildSkillInjection, type EnabledSkill } from './industry-skills'
 import { detectCouncilConflicts, formatConflictsForSynthesis } from './council-conflicts'
-import { computeHealthSignals } from './health-signals'
+import { computeHealthSignals, lifecycleClockFacts } from './health-signals'
+import { shapeChips } from './ask/chip-text'
 
 // Lazy (see supabase-lazy.ts) — module-scope createClient() crashes Next's
 // build-time page-data collection if env vars aren't readable there.
@@ -574,7 +575,7 @@ The single most important finding with the number. Why it matters. The one thing
 Australian English. Never start with "I". Warm but direct. No padding.
 
 Return ONLY valid JSON:
-{"final_briefing":"...2-3 sentences...","ask_blocks":[...only the blocks that fit...],"ask_followups":["specific follow-up 1?","specific follow-up 2?","specific follow-up 3?"]}`
+{"final_briefing":"...2-3 sentences...","ask_blocks":[...only the blocks that fit...],"ask_followups":["short follow-up, max 60 chars?","…","…"]}`
 
 const SYNTHESIS_PROMPT = `You are Aria — the final voice after 4 specialist brains have analysed this business.
 
@@ -649,7 +650,7 @@ BLOCK SELECTION RULES — FORMAT BY ANSWER SHAPE (mandatory):
 final_briefing is what Aria SPEAKS — 2-3 short sentences (40-80 words). The key finding + why it matters + the one thing to do. Australian English. Never start with "I". Warm but direct.
 
 Return ONLY valid JSON:
-{"final_briefing":"...2-3 sentences...","ask_blocks":[...only blocks that fit the question...],"ask_followups":["follow-up 1?","follow-up 2?","follow-up 3?"]}`
+{"final_briefing":"...2-3 sentences...","ask_blocks":[...only blocks that fit the question...],"ask_followups":["short follow-up, max 60 chars?","…","…"]}`
 
 // ── Council Cache ──────────────────────────────────────────────────
 const STOP_WORDS = new Set(['a','an','the','is','are','was','were','be','been','being','have','has','had','do','does','did','will','would','could','should','may','might','shall','can','need','dare','ought','used','my','your','our','their','its','this','that','these','those','i','we','you','he','she','they','it','me','us','him','her','them','and','or','but','for','so','yet','nor','at','by','in','of','on','to','up','with','from','into','about'])
@@ -778,6 +779,13 @@ function classifyQuestionComplexity(question: string, mode: string): {
 }
 
 // ── Main Export ────────────────────────────────────────────────────
+// ── BRAIN-QUALITY-3 — the two facts the brain was missing ──────────────────────────────────────
+// RULE 19: the 19 Dec answers interrogated a brand-new owner ("was the shop open today?") and did
+// date arithmetic wrong ("4 days before Christmas" on the 19th; "05:01 AEST" in December). Neither is
+// fixed by a prohibition. Both are fixed by stating the facts, computed in code, where every advisor
+// and the synthesis read them: the lifecycle stage + the concrete next steps, and the venue clock.
+const LIFECYCLE_CLOCK_NOTE = 'business_lifecycle.stage is computed from the till: setup = no completed sale has ever been recorded (a $0 figure is expected, there is nothing to diagnose, and next_steps are the concrete things to do, each with its real page); early = too little history for trends (history_note says what more history unlocks); trading = normal analysis. venue_clock is the venue\'s own local date, time, zone label and days-until for upcoming dates; pos_health.*_local are timestamps already converted to that clock.'
+
 export async function runAriaCouncil(
   businessContext: string,
   businessId: string,
@@ -908,7 +916,7 @@ export async function runAriaCouncil(
       // WEEK-1-EXTEND: surface the calendar-week figure — without this line the only weekly
       // dollar figure the synthesis sees is rolling revenue_7d, which it mislabels "this week"
       if (weekTracking.current_week_revenue != null) {
-        lines.push(`  current_week_revenue = ${Number(weekTracking.current_week_revenue).toFixed(2)}  ← "THIS WEEK" (calendar week, Mon 00:00 AEST → now). USE THIS for "this week" / "how am I doing this week" — NEVER revenue_7d`)
+        lines.push(`  current_week_revenue = ${Number(weekTracking.current_week_revenue).toFixed(2)}  ← "THIS WEEK" (calendar week, Mon 00:00 ${healthSignals?.venue_clock?.tz_label ?? 'venue time'} → now). USE THIS for "this week" / "how am I doing this week" — NEVER revenue_7d`)
       }
       if (weekTracking.same_week_last_month_revenue != null) {
         lines.push(`  same_week_last_month_revenue = ${Number(weekTracking.same_week_last_month_revenue).toFixed(2)}  ← USE THIS (not revenue_30d) when owner asks "same week last month"`)
@@ -993,7 +1001,7 @@ export async function runAriaCouncil(
       cleanCtxObj.available_ground_truth = {
         ...existingAgt,
         business_health: healthSignals,
-        diagnostic_facts_note: 'business_health describes verifiable system state (POS health, day-of-week baseline, data freshness). known_unknowns lists what CANNOT be verified — ask the owner about those rather than asserting them. Any asserted cause (e.g. "POS broken", "trading has collapsed") must be consistent with pos_health.status — INSUFFICIENT_SAMPLE means too little data to call it a failure, not evidence of one.',
+        diagnostic_facts_note: 'business_health describes verifiable system state (POS health, day-of-week baseline, data freshness). known_unknowns lists what CANNOT be verified — ask the owner about those rather than asserting them. Any asserted cause (e.g. "POS broken", "trading has collapsed") must be consistent with pos_health.status — INSUFFICIENT_SAMPLE means too little data to call it a failure, not evidence of one. ' + LIFECYCLE_CLOCK_NOTE,
       }
     }
     cleanContextStr = JSON.stringify(cleanCtxObj)
@@ -1002,6 +1010,7 @@ export async function runAriaCouncil(
   // HEALTH-SIGNALS-1 Part 3: ONE neutral fact-pointer (not a phrasing rule) — points advisors at the
   // diagnostic facts already present in the data so a cause assertion stays consistent with system state.
   const diagnosticPointer = 'DIAGNOSTIC_FACTS: The system state is in business_health (within available_ground_truth). Reason from these facts. If you assert a cause (e.g. "POS broken"), it must be consistent with pos_health.status. known_unknowns lists what cannot be verified — ask the owner rather than asserting.'
+    + (healthSignals ? '\n' + lifecycleClockFacts(healthSignals) : '')
   const userPrompt = [verifiedFiguresBlock, learningContext, summaryBlock, memoryBlock, qualityCtx, diagnosticPointer, 'Business data:\n' + cleanContextStr]
     .filter(Boolean)
     .join('\n\n')
@@ -1352,7 +1361,8 @@ ${conflictBlock ? conflictBlock + '\n' : ''}MODE: ${mode}
         }
         return true
       }) : undefined,
-      ask_followups: mode === 'ask_aria' && Array.isArray(parsed.ask_followups) ? parsed.ask_followups as string[] : undefined,
+      // BRAIN-QUALITY-3 P4 — follow-up chips pass the chip rule (≤60 chars, plain, no internal tokens).
+      ask_followups: mode === 'ask_aria' && Array.isArray(parsed.ask_followups) ? shapeChips(parsed.ask_followups, [], 3) : undefined,
       advisors_lost: advisorsLost,
       raw_brain_outputs: brains,
       context_brain_output: ctxOutput ?? null,

@@ -1,5 +1,5 @@
 'use client'
-import { isContentFreeBlock } from '@/lib/aria/block-content'
+import { isContentFreeBlock, advisorRoleLabel } from '@/lib/aria/block-content'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, AreaChart, Area, PieChart, Pie, Legend } from 'recharts'
 import { useEffect, useRef, useState } from 'react'
 import type { AskBlock } from '@/lib/aria/ask-types'
@@ -524,7 +524,7 @@ function OneBlock({ block, onAction, theme = 'dark' }: { block: AskBlock; onActi
             <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 10, background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderLeft: '3px solid ' + (ROLE_COLOR[it.role] ?? 'var(--violet)') }}>
               <span style={{ fontSize: 16, flexShrink: 0 }} aria-hidden>{it.icon}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: ROLE_COLOR[it.role] ?? 'var(--violet)', marginBottom: 2 }}>{it.role}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: ROLE_COLOR[it.role] ?? 'var(--violet)', marginBottom: 2 }}>{advisorRoleLabel(it.role)}</div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>{it.text}</div>
               </div>
             </div>
@@ -537,7 +537,7 @@ function OneBlock({ block, onAction, theme = 'dark' }: { block: AskBlock; onActi
         <div style={{ background: 'var(--bg-elevated)', borderRadius: 12, padding: '16px', border: '1px solid var(--divider)' }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>{block.question}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 14 }}>
-            {([['Growth', block.growth, '#00B140'], ['Risk', block.risk, '#F87171'], ['Strategy', block.strategy, 'var(--violet)']] as [string, string, string][]).map(([label, text, col]) => (
+            {([[advisorRoleLabel('growth'), block.growth, '#00B140'], [advisorRoleLabel('risk'), block.risk, '#F87171'], [advisorRoleLabel('strategy'), block.strategy, 'var(--violet)']] as [string, string, string][]).map(([label, text, col]) => (
               <div key={label} style={{ borderRadius: 10, padding: '10px 12px', background: 'var(--bg-surface)', border: '1px solid var(--divider)' }}>
                 <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: col, marginBottom: 4 }}>{label}</div>
                 <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{text}</div>

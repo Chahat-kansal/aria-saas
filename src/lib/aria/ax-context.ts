@@ -2,6 +2,9 @@ import { truncateAtWord } from '@/lib/aria/thread-title'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
 import { todayAEST } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { getBusinessLifecycle, type BusinessLifecycle } from '@/lib/aria/business-lifecycle'
+import { currentGreeting } from '@/lib/greeting'
 
 /**
  * MS16 PHASE 6 — the context panel and the empty state, from live data only.
@@ -38,6 +41,14 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   const didToday: Array<{ text: string; at: string | null }> = []
   const noticed: AxNotice[] = []
 
+  // BRAIN-QUALITY-3 P4 — the venue's zone decides "today" and the greeting; the lifecycle decides
+  // whether a $0 till is news. Both read failures are stated in the log and degrade to the old path.
+  const tz = await resolveBusinessTimezone(businessId)
+  let lifecycle: BusinessLifecycle | null = null
+  try { lifecycle = await getBusinessLifecycle(businessId, tz) } catch (e) {
+    console.error('[ax-context] lifecycle failed:', (e as Error).message)
+  }
+
   // ── WHO ARIA IS TALKING TO ────────────────────────────────────────────────────────────────────
   // The contract greets by name ("Evening, Chahat."). A missing name drops the comma-clause rather
   // than substituting "there" or the business name — a wrong name is worse than no name.
@@ -61,7 +72,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // Through the ONE canonical snapshot (RULE 6) rather than a fresh pos_sales query, so this panel
   // cannot disagree with every other revenue figure in the product.
   try {
-    const snap = await getRevenueSnapshot(businessId, todayAEST())
+    const snap = await getRevenueSnapshot(businessId, todayAEST(tz))
     today.push({ label: 'Revenue today', value: snap.revenue, format: 'currency', provenance: 'measured' })
     today.push({ label: 'Sales today', value: snap.transaction_count, format: 'count', provenance: 'measured' })
   } catch (e) {
@@ -149,7 +160,19 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   noticed.push(...awaiting.map(a => ({ ...a, rank: a.rank + 5 })))
 
   const revenueToday = today.find(f => f.label === 'Revenue today')
-  if (revenueToday?.provenance === 'measured' && revenueToday.value === 0) {
+  if (lifecycle?.stage === 'setup') {
+    // BRAIN-QUALITY-3 P4 — never sold: the zero till is not news, the next setup step is.
+    const next = lifecycle.next_steps[0]
+    if (next) {
+      noticed.push({
+        id: 'setup-next-step',
+        source: 'computed' as const,
+        title: next.label,
+        subtitle: next.why,
+        tone: 'green', prompt: 'What should I set up first?', rank: 75,
+      })
+    }
+  } else if (revenueToday?.provenance === 'measured' && revenueToday.value === 0) {
     noticed.push({
       id: 'no-sales-today',
       source: 'computed' as const,
@@ -234,5 +257,10 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // pattern #4 counted six). This payload was already built for exactly one business; saying which
   // one costs nothing and duplicates nothing. Purely additive: the one consumer is
   // AskAriaTransition, in this repo, and no field was removed, renamed or retyped.
-  return { businessId, ownerName, businessName, awaitingTotal, noticedTotal, today, awaiting, didToday, tags, noticed, quiet: noticed.length === 0 }
+  return {
+    businessId, ownerName, businessName, awaitingTotal, noticedTotal, today, awaiting, didToday, tags, noticed,
+    quiet: noticed.length === 0,
+    greeting: currentGreeting(tz),
+    stage: lifecycle?.stage ?? null,
+  }
 }

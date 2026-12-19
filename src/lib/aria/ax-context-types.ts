@@ -68,6 +68,14 @@ export interface AxContext {
   noticed: AxNotice[]
   /** True when there is genuinely nothing to say — the panel says so plainly. */
   quiet: boolean
+  /**
+   * BRAIN-QUALITY-3 P4 — the greeting, computed SERVER-side in the VENUE's timezone. The surface used
+   * the browser clock: an owner in Sydney at 18:45 was told "Morning." because the browser ran UTC.
+   * Optional so an older cached payload still renders (the surface falls back to its own clock).
+   */
+  greeting?: 'morning' | 'afternoon' | 'evening'
+  /** BRAIN-QUALITY-3 P4 — the business-lifecycle stage; null when it could not be read. */
+  stage?: 'setup' | 'early' | 'trading' | null
 }
 
 /**
