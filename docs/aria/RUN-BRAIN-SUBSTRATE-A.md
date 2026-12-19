@@ -84,3 +84,77 @@ real key on the eval set (Phase 3) before flipping.
 
 ### Gates
 tsc --noEmit 0 · vitest 383 files / 3169 tests green · canon-rail-guard --working-tree pass (after rewording two comments/strings in the new files that its SDK-constructor regex matched as text) · build NOT run (OOM, sandbox) · hook did not run (no push).
+
+---
+
+## PHASE 2 — D1: OpenAI backup provider beside Gemini (added mid-run by coordinator; founder chose OpenAI)
+
+### Scope
+On the gateway's plain path (`callAnthropic` in `providers/anthropic.ts`, which `callModel()` wraps),
+when Anthropic fails **or** its circuit is open: **OpenAI first (only if `OPENAI_API_KEY` is set),
+then Gemini, unchanged**. Gemini not removed (RULE 0). No key → byte-for-byte the previous
+Gemini-only behaviour: no request, no ledger row, no console line.
+
+### Facts read live, 20 Dec 2026 (not memory)
+- Pricing — developers.openai.com/docs/pricing: `gpt-6.1-terra` $1.00 in / $0.05 cached / $5.00 out
+  per MTok (≤272K input); long context $2.00 / $0.10 / $7.50 (not modelled). Added to
+  `src/lib/aria/cost.ts` PRICING with the read date.
+- Model page (docs/models/gpt-6.1-terra): lists `v1/responses`; "Tool calling requires the
+  Responses API"; `reasoning.effort` none…max, default `medium`.
+- Responses API reference: `output[]` message items with `output_text` parts; `usage.input_tokens`,
+  `input_tokens_details.cached_tokens`, `output_tokens`.
+- **Unverified:** whether `temperature` is accepted by gpt-6.1-terra (not documented on the model
+  page) — so it is NOT sent. And no live call was made (no key in this sandbox).
+
+### Decisions (standing table: two plausible implementations → preserve behaviour, log both)
+- **Order OpenAI → Gemini** rather than Gemini → OpenAI. With no key both are identical. With a key,
+  the founder named OpenAI the backup, and Gemini has been 402 credit-depleted for weeks, so trying
+  it first would add a guaranteed-failing call and its latency to every outage turn.
+- **`reasoning: {effort:'none'}`** — the calls being replaced run without thinking, and reasoning
+  tokens would come out of the caller's cap (classifiers use 200).
+- **Temperature not forwarded** (see unverified above). The classifiers' temperature-0 pin does not
+  carry onto this leg. Recorded, not hidden.
+- **Plain path only.** The tool loop has never had a cross-provider fallback (Gemini neither); its
+  callers run their own degraded grounded answer. Extending it needs the Responses tool schema —
+  its own phase.
+- Empty OpenAI text = failure (falls through to Gemini), never an empty success.
+- Ledger: OpenAI leg writes its own `aria_ai_calls` row, `provider:'openai'` (in the live
+  `aria_ai_calls_provider_check` list — read via Supabase MCP), `model_id:'gpt-6.1-terra'`,
+  `request_summary:'fallback:anthropic_failed'`, priced cost; the Anthropic failure row is still
+  written. `aria_provider_incidents.fallback_provider_used` records `openai` (no CHECK on that table).
+- `model_supply_down` summary now names the OpenAI leg when it was configured. The founder alert
+  title text is **unchanged** (wording is PARK-class).
+- `provider` union widened to include `'openai'` in provider, gateway and `grounded.ts`. Consumer
+  sweep: 4 comparisons in the repo, all against `'none'` — none break.
+
+### Files
+`src/lib/aria/providers/openai.ts` (+`callOpenAIFallback`, `isOpenAIFallbackConfigured`,
+`textOfResponsesOutput`), `src/lib/aria/providers/anthropic.ts` (+`tryOpenAIFallback`,
+`tryBackupProviders`; both fallback sites switched to it), `src/lib/aria/cost.ts` (+price),
+`src/lib/ai/gateway.ts` + `src/lib/aria/grounded.ts` (union), `scripts/ai-cost-model.json`
+(+`openai_fallback_d1` estimate, `includeInProjection:false` because inert until the key exists),
+`src/lib/aria/providers/openai-fallback.test.ts` (new, 8 tests, `fetch` stubbed).
+
+### Sibling sweep
+Direct `callGemini(` callers outside the provider: **8** (daily-briefing-submit, pos/menu-extract,
+ai-router, anomaly-synth, agents.ts, aria-intent, intent, document-vision). The two classifiers'
+Gemini call runs only after `callAnthropic` (which now tries OpenAI) returns empty — covered. The
+other 6 are their own direct-Gemini paths and are **listed, not changed** (outside the gateway; each
+would be its own migration onto `callModel`).
+
+### Mutation checks (all red, then restored)
+1. Key guard removed from `callOpenAIFallback` + configured-check bypassed → **1 red** (no-key run fetched).
+2. Failure path reverted to Gemini-only → **4 red**.
+3. Text read as `output[0]…` instead of by type → **3 red** (reasoning item first).
+4. Empty-text-is-failure removed → **1 red**.
+
+### Cost (RULE 11)
+AI as-is **$1.0557/biz/day, unchanged** — inert without the key. Once the key is set: est. ~$0.0025
+mid / $0.16 high per business per day (estimate; basis in `ai-cost-model.json`).
+
+### For the founder
+Add `OPENAI_API_KEY` in Vercel (Production) to switch it on. Nothing else to change. Watch
+`select * from aria_ai_calls where provider = 'openai'` after the next Claude hiccup.
+
+### Gates
+tsc --noEmit 0 · vitest 384 files / 3177 tests green · canon-rail-guard --working-tree pass · build NOT run (OOM, sandbox) · hook did not run (no push).
