@@ -1,6 +1,51 @@
 # RUN-FIX-SWEEP-B — follow-up sweep after FIX-MOBILE-2 / FIX-HONESTY-1
 
-_Summary is written at the end of the run (top of file)._
+## SUMMARY (read this if nothing else)
+
+**7 phases done (6 asked + 1 added mid-run by the coordinator), 0 parked as phases, 0 halted.** Branch `fix-sweep-b`
+(base `main` @ `8459a98`), 7 commits + this log commit. **Not pushed** (coordinator merges). 194 files, +2.5k/−0.4k lines;
+101 of the files are 11-line title layouts.
+
+| phase | sha | what |
+|---|---|---|
+| P1 loaders | `99154eb` | community profile, marketer, ad network, shift reports: error + Retry instead of fake empty / A$0 / endless Loading |
+| P2 phone layout | `592a48c` | social + locations + 43 grids / 29 tables on 30+ unaudited pages; social's two tab bars kept but labelled as levels |
+| P3 profile | `9b88373` | /profile + devices + passkey/MFA panels on the dark palette (old colours in a comment); "this device" vs "everywhere" sign-out |
+| P4 tab titles | `cd445e4` | 102 routes get their own browser tab title via Next metadata (one map, rail test) |
+| P5 honesty | `57ef76c` | 34 model-text surfaces rendered as plain text; 7 fixed "AEST" claims → real dispatcher times; unknown → "—" (locations, wholesale) |
+| P6 passkeys | `dab2ee3` | no disabled "Add passkey" stub; "available once switched on for Aria" + real Try again |
+| P7 dashboard (coordinator) | `5683e1f` | date heading from the same venue clock as the greeting; council briefing card always ends (no-data / error) |
+
+**The three things to know:**
+1. **Two "looks correct, does nothing" finds, PARKED:** the /profile **Danger Zone "Delete" button has no `onClick`** (typing
+   DELETE enables a button that does nothing — deletion decision, not touched); and the **scheduled-report hour picker is not
+   honoured** — the hour is stored as fixed UTC+10 but the sender runs once a day from the 20:00 UTC dispatcher, so a "3 pm"
+   report goes out next morning. The copy now says so; making the hour real is a cron/API change.
+2. **The Xero page promised auto-sync "at 1am AEST"; the job runs at 01:00 UTC — midday in Australia.** Copy now computed
+   from a constant pinned (by test) to the dispatcher. Same treatment for the council (7 am AEDT in summer, not "6am AEST")
+   and the weekly report.
+3. **Revenue-window bugs seen, not fixed (money → PARK):** the dashboard's 7-day revenue chart and pulse bucket by **UTC** day
+   with `status !== 'voided'`, and /dashboard/locations sums revenue with `!== 'voided'` (RULE 6 says `= 'completed'`).
+
+**Gates:** whole-repo `npx tsc --noEmit` **exit 0** at the end of the run (first attempt was kernel-killed while another
+agent's tsc ran; each phase used a mutation-proven scoped tsc). vitest **445 files / 3,854 tests green** after P7. eslint 0
+errors on every changed file. canon-rail-guard pass before every commit. `npm run build` skipped on instruction; nothing
+pushed, so the pre-push hook did not run. No DDL, no production writes, no LLM call added (P7 removes an automatic one).
+**Nothing was looked at in a browser** — every UI claim is proven by source rails / pure-function tests, not rendered.
+
+**Every page touched:** /dashboard (home), ad-network, agents, autopilot, bas, bookings, bundles, cash-flow (+BankTab),
+cash-up, churn, community, community/marketer, community/profile, competitors, compliance, customer-tabs, customers/[id],
+daily-briefing, delivery, gift-cards, in-store, inventory, invoices, locations, loyalty, marketing, missed-demand, orders,
+parcel-tracking, pos, pos/customers, pos/loyalty, pos/modifiers, profit-leaks, promotions, quote-builder, receipt-scan,
+recipes, reorder, reviews, seo, settings/reports, shift-reports, slow-day, social, social/calendar, staff/leave, stocktake,
+studio, supplier-import, system-health, timed-prices, variance, weekly-reports, wholesale, wholesale/[id],
+wholesale/[id]/review, wholesale/new, winback, xero, /profile, /profile/devices — plus a title layout on every page dir in
+`page-titles.ts`. Components: AriaBriefingCard, ContentCalendar, CommunityAnalytics, DecisionSheet, FirstInsightBanner,
+LoyaltyExtensions, MfaPanel, MorningCommandCentre, PasskeyPanel, ProWidgets, Prompt55Extensions, RecipeInsightsTab,
+RetailDashboard, SchedulePDFButton.
+
+**Stayed out of:** Ask Aria / brain / API routes (another agent), payroll / timesheets / staff pay history (payroll agent),
+warehouse (parked), the 5 protected files.
 
 Branch `fix-sweep-b` from `main` @ `8459a98`, worktree `/home/claude/wt/sweep-b`. **Not pushed** (coordinator merges).
 Inputs: `docs/aria/RUN-FIX-MOBILE-2.md` and `docs/aria/RUN-FIX-HONESTY-1.md` (their "listed for a later sweep" / parked
@@ -223,3 +268,12 @@ Pages touched: `/dashboard` (server page + `RetailDashboard` + `AriaBriefingCard
   card) — listed.
 - **Not checked in a browser** (no session). The no-sales state is proven by the state function + source rail, not rendered.
 - **Gates:** scoped tsc 0 · vitest 445 / 3,854 green · eslint 0 · canon rail pass.
+
+## End of run
+
+- Whole-repo `NODE_OPTIONS=--max-old-space-size=6144 npx tsc --noEmit` on the final tree: **TSC_EXIT=0**.
+- PARKED / listed for others, collected: profile Delete button (deletion) · scheduled-report hour not honoured (cron/API) ·
+  `/api/aria/supplier-reorder` discards Supabase errors (API) · locations + dashboard revenue windows (`!== 'voided'`, UTC days;
+  money) · POS per-page titles · social connected-account cards' empty first paint · write actions on marketer / ad-network /
+  community highlights / shift analysis that still discard errors (writes, not loaders) · Supabase passkey setting (founder,
+  dashboard) · AriaBriefingCard's small header date is the browser date.
