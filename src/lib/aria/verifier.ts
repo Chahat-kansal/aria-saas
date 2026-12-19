@@ -143,7 +143,9 @@ export function isDerivedFigure(value: number, operands: number[], opts: { perce
 // \ballergen\b, which does NOT match "allergens" (no word boundary between n and s) — the
 // single most common phrasing of the question walked straight through the locked rule. A
 // safety rule with a near-miss in its pattern is worse than none, because it reads as covered.
-const ALLERGEN_RE = /\b(allergens?|allerg(?:y|ies|ic)|gluten[- ]?free|coeliacs?|celiacs?|nut[- ]?free|peanuts?|dairy[- ]?free|lactose|vegan|vegetarian|halal|kosher|anaphyla\w*|intoleran\w*|contains? (?:nuts|dairy|gluten|soy|egg|shellfish))\b/i
+// FIX-SAFETY-1 — exported (unchanged) so the public website chat guard uses THIS pattern rather than
+// a second copy of it (RULE 16 #4). public-chat-guard.ts adds customer phrasings on top of it.
+export const ALLERGEN_RE = /\b(allergens?|allerg(?:y|ies|ic)|gluten[- ]?free|coeliacs?|celiacs?|nut[- ]?free|peanuts?|dairy[- ]?free|lactose|vegan|vegetarian|halal|kosher|anaphyla\w*|intoleran\w*|contains? (?:nuts|dairy|gluten|soy|egg|shellfish))\b/i
 
 /** Phrases that state a margin, which is only as trustworthy as the cost beneath it. */
 const MARGIN_RE = /\b(margin|markup|gross profit|GP)\b/i
