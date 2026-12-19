@@ -242,7 +242,8 @@ export default function ProductsPage() {
             <h1 style={{ fontSize: 20, fontWeight: 700, color: C.text, marginBottom: 2 }}>Products</h1>
             <p style={{ fontSize: 12, color: C.muted }}>{products.length} total · {products.filter(p => p.is_active).length} active</p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* FIX-MOBILE-2 — `m-wrap`: the action buttons wrap on a phone instead of running off-screen. */}
+          <div className="m-wrap" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={() => fileRef.current?.click()}
               style={{ padding: '8px 16px', borderRadius: 9, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               Import CSV
@@ -280,8 +281,11 @@ export default function ProductsPage() {
 
         {/* Filters */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+          {/* FIX-MOBILE-2 — full width on a phone; surface-coloured so the dark theme's light text is readable
+              (it was light text on a fixed white box). */}
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, SKU, barcode…"
-            style={{ ...iCls, width: 240, flex: 'none' }} />
+            className="m-full"
+            style={{ ...iCls, width: 240, flex: 'none', background: 'var(--bg-input, var(--bg-surface))' }} />
           <select value={filterCat} onChange={e => setFilterCat(e.target.value)}
             style={{ ...iCls, width: 'auto', flex: 'none', background: C.card }}>
             <option value="">All Categories</option>
@@ -314,7 +318,8 @@ export default function ProductsPage() {
         </div>
 
         {/* Table */}
-        <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
+        {/* FIX-MOBILE-2 — `m-table-scroll`: on a phone the table scrolls inside its card (Price / Actions were cut off). */}
+        <div className="m-table-scroll" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#FAFAFA', borderBottom: `1px solid ${C.border}` }}>

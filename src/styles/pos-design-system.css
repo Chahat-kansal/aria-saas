@@ -832,3 +832,27 @@ html[data-theme="light"] .pos-shell [style*="colorScheme: dark"],
 html[data-theme="light"] .pos-shell [style*="isolation: isolate"] {
   color-scheme: dark;
 }
+
+/* FIX-MOBILE-2 (20 Dec 2026) — phone-only POS navigation bar (POSShell); hidden on tablet/desktop. */
+.pos-mobile-topbar { display: none; }
+@media (max-width: 767px) {
+  .pos-mobile-topbar { display: flex; }
+}
+
+/* FIX-MOBILE-2 — the terminal's "Mobile device detected" banner was position:fixed over the POS
+   header, hiding Refund / Owner / Close reg. It now sits in the page flow (pushing the header down)
+   and uses the deep forest green so its white title text is readable (was white on sage). */
+.pos-mobile-banner {
+  position: relative !important;
+  background: #2D5240 !important;
+}
+@media (max-width: 767px) {
+  /* The 🧠 Aria Brain button sat on the POS bottom bar on phones; park it mid-right instead. */
+  body:has(.pos-shell) .aria-fab-brain {
+    top: 45% !important; bottom: auto !important;
+    width: 36px !important; height: 36px !important; font-size: 16px !important; right: 8px !important;
+  }
+  body:has(.pos-shell) .aria-brain-drawer {
+    top: 12% !important; bottom: auto !important;
+  }
+}
