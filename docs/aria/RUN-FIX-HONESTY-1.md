@@ -115,3 +115,14 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Test: `false-all-clear.test.ts` source rail over 12 files (comments stripped). Mutation: reintroduced the winback string →
   1 red. Honest limit: these empty states are JSX; the rail proves the words are gone, not the rendered page.
 
+## P8 — Settings placeholders, MARA, scheduled-report cron label
+- Placeholders prefixed "e.g." and drawn faint/italic via a scoped `::placeholder` rule; Google's documentation Place ID
+  replaced with "e.g. ChIJ… (copy it from Google)". Siblings in `/pos/settings` (ABN) and `/pos/outlets` (address) prefixed too.
+- Audit log: "Required by MARA Code of Conduct" (migration agents) and "all data access" removed → "A record of changes and
+  account activity in Aria…".
+- Report schedule: the job really runs from dispatcher `h22` (22:00 UTC) gated `onUTCDay(0)`. New `describeUtcCron()` renders
+  the NEXT run in the venue zone with the DST-correct label: "Sent Mondays at 9:00 am AEDT." (8:00 am AEST in winter, 6:00 am
+  AWST in Perth). `WEEKLY_REPORT_UTC_CRON` is pinned by a test to the dispatcher entry. Unparseable shapes → null, not a guess.
+- Mutation: dropped the weekday match → 2 red; reintroduced MARA → 1 red.
+- Not done: the reports list stuck on "Loading…" is the loader slice.
+

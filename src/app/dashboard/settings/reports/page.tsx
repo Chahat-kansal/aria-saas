@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { describeUtcCron, WEEKLY_REPORT_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 interface Recipient { name: string; email: string }
 interface ScheduledReport {
@@ -140,7 +141,13 @@ export default function ScheduledReportsPage() {
             Choose which metrics appear in your Monday morning weekly report email.
             {reportEmail && <span style={{ color: 'rgba(255,255,255,0.35)', marginLeft: 6 }}>Sending to: {reportEmail}</span>}
           </p>
-          <p style={{ fontSize: 11, color: 'rgba(127,184,151,0.7)', marginTop: 4 }}>Cron: every Monday at 10 PM AEST (0 22 * * 0)</p>
+          {/* FIX-HONESTY-1 — was "Cron: every Monday at 10 PM AEST (0 22 * * 0)": raw cron, and wrong.
+              The job runs from the 22:00 UTC dispatcher on UTC Sunday (cron/dispatch/h22, onUTCDay(0)),
+              which is Monday morning in Australia. Said in the venue's clock, DST included. */}
+          {(() => {
+            const d = describeUtcCron(WEEKLY_REPORT_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)
+            return d ? <p style={{ fontSize: 11, color: 'rgba(127,184,151,0.7)', marginTop: 4 }}>Sent {d.text}.</p> : null
+          })()}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8, marginBottom: 16 }}>
           {ALL_KPIS.map(kpi => {

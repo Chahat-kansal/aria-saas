@@ -163,7 +163,7 @@ export default function OutletsPage() {
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:12}}>
                 {[
                   {label:'Location name *',key:'name',placeholder:'e.g. CBD Store, Westfield'},
-                  {label:'Address',key:'address',placeholder:'123 Collins St, Melbourne'},
+                  {label:'Address',key:'address',placeholder:'e.g. 123 Collins St, Melbourne'},
                   {label:'Phone',key:'phone',placeholder:'+61 3 XXXX XXXX'},
                 ].map(f => (
                   <div key={f.key}>
