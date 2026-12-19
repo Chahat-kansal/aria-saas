@@ -160,7 +160,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
         db.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', since7).eq('status', 'completed').limit(5000),
       ])
       const ts = (tsRes.data ?? []) as Array<{ hours_worked: number | null; total_pay_cents: number | null; pay_rate_cents: number | null }>
-      const labourCents = ts.reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0)
+      // Wages paid (labour cost), not revenue.
+      let labourCents = 0
+      for (const t of ts) labourCents += Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0)))
       const labourDollars = Math.round(labourCents) / 100
       const revenue = (salesRes.data ?? []).reduce((s, x) => s + Number((x as { total_amount?: number }).total_amount ?? 0), 0)
       if (labourDollars <= 0 && revenue <= 0) return null
