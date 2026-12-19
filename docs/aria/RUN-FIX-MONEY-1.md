@@ -4,7 +4,35 @@
 
 ## SUMMARY
 
-_(written at end of run)_
+**7 phases done · 0 phases parked · 7 commits on `fix-money-1` (NOT pushed, NOT merged).**
+`6c92824` P1 holidays · `dc4f882` P2 award table · `9bfd29f` P3 approval uuid · `1b652c8` P4 bank/ABA ·
+`0a3c27f` P5 forecast headcount · `84f1496` P6 roster link · `f1309e0` P7 TS-DEFECT-1.
+Final tree: vitest **403+ files / 3,367 tests green**; canon rail pass on every commit; eslint 0 on
+every changed file. **Full-project `tsc` could not run on this box** (heap > 4 GB, OOM-killed at
+6 GB while other agents share 8 GB). Every phase passed a scoped tsc instead (changed files + all
+they import, ~1,260 files). **Run full `npx tsc --noEmit` and `npm run build` before merging.**
+
+**The three things to know**
+1. **Sunday pay goes down.** Roster and payroll paid Sunday at 2.00×; both now read the award table:
+   **1.50× retail, 1.75× hospitality** (chosen by `businesses.industry`). The table's values were
+   never verified against current Fair Work pay guides — hospitality's 1.75 looks like the *casual*
+   rate, and the table has no casual/permanent split. That is your call (PARKED P2-a). Payroll also
+   now uses the venue's timezone (a 9 am Melbourne Sunday was being paid as Saturday) and the real
+   state holidays (it had no Easter, no King's Birthday, and paid Melbourne Cup everywhere).
+2. **The ABA bank file now refuses to generate** — for every business — with a plain sentence,
+   because there is nowhere to store the business's own BSB/account (it was writing 000-000 /
+   000000000). Needs DDL: PARKED P4-a has the columns. Payroll approval also never worked (email
+   into a uuid → 500 every time; 0 runs exist, so nothing historical is affected) — fixed.
+3. **Holidays now run to 2027 for every state and 2028 for VIC**, from Fair Work / business.vic.gov.au;
+   past that they answer *unknown* and the payroll page warns before approval. Fair Work has not
+   published 2028 for the other states yet — re-run this when it does. Worth a five-minute
+   human spot-check of the 2027 table against the Fair Work page (read via a summariser).
+
+**Parked**: P2-a award values (money) · P4-a business bank columns (DDL) · P4-b members PATCH ignores
+`tax_free_threshold` (the payroll page's tax-free checkbox has never saved) · P5 early-finish SMS says
+"17pm" (wording). **Correction for CLAUDE.md**: TS-DEFECT-1 lists three `aria_autopilot_actions`
+writers; two of them write `aria_actions` (no CHECK, `completed` valid there) — only the campaigns
+cron was broken.
 
 ---
 
