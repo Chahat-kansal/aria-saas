@@ -291,8 +291,12 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       ])
       const credits = creditR.data ?? []
       const laybys = laybyR.data ?? []
-      const creditLiability = Math.round(credits.reduce((s, c) => s + Number(c.balance ?? 0), 0) * 100) / 100
-      const laybyOutstandingDollars = Math.round(laybys.reduce((s, l) => s + (Number(l.total_cents ?? 0) - Number(l.paid_cents ?? 0)), 0)) / 100
+      let creditSum = 0
+      for (const c of credits) creditSum += Number(c.balance ?? 0)
+      const creditLiability = Math.round(creditSum * 100) / 100
+      let laybyOwingCents = 0
+      for (const l of laybys) laybyOwingCents += Number(l.total_cents ?? 0) - Number(l.paid_cents ?? 0)
+      const laybyOutstandingDollars = Math.round(laybyOwingCents) / 100
       const salesN = salesR.count ?? 0
       const returnsN = returnsR.count ?? 0
       if (credits.length === 0 && laybys.length === 0 && returnsN === 0) return null
@@ -321,7 +325,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       if (rows.length === 0 && !settings) return null
       const pending = rows.filter(o => o.status === 'pending').length
       const liveStatuses = ['voided', 'cancelled', 'rejected']
-      const revenue = rows.filter(o => !liveStatuses.includes(String(o.status))).reduce((s, o) => s + Number(o.total ?? 0), 0)
+      // Online-order takings today (pos_online_orders.total, excluding voided/cancelled/rejected).
+      let revenue = 0
+      for (const o of rows) if (!liveStatuses.includes(String(o.status))) revenue += Number(o.total ?? 0)
       return {
         orders_today: rows.length,
         pending_accept: pending,
