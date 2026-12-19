@@ -5,7 +5,42 @@ Gates per phase: tsc 0 · vitest green · eslint (changed files) 0 · `npm run e
 `npm run build` skipped per sprint instruction. Baseline eval: 34/34.
 
 ## SUMMARY
-_(filled at the end)_
+
+**13 phases done, 0 parked as phases, 13 commits** on `fix-sweep-a` (not pushed — the coordinator merges). Items 1–11 from
+the sprint plus the coordinator's four sweep-b additions (phases 12–13). Every phase: tsc 0 · vitest green (final 451 files /
+3669 tests) · eslint 0 errors · eval:ask 34/34 (floor held all run) · canon rail pass · a mutation check that went red.
+`npm run build` skipped per instruction. No DDL, no row writes, no deletes, no backfills; live DB used read-only.
+
+**The three things the founder most needs to know**
+1. **URGENT, found in phase 10, NOT fixed (parked):** three code paths select columns that do not exist on `businesses`
+   (`latitude`/`longitude`/`state`; the real ones are `lat`/`lng`/`business_state`). The **daily-briefing route 404s for every
+   owner**, the **labour-optimisation agent never produces anything**, and **first-insight always returns null**. One-line fixes
+   each, but each brings a dead model-calling path back to life, so it needs a cost line and a yes. Also: **0 of 6 businesses
+   have lat/lng**, so weather-based features cannot run until onboarding stores coordinates.
+2. **Money-adjacent truth fixes:** the BAS draft save, account deletion, ad impressions and marketer post-all no longer report
+   success when the database refused (post-all could have published the same post twice; deletion could leave a login alive).
+   The spend-limit message said "resets at midnight AEST" — it actually resets at UTC midnight (11 am AEDT); it now says so.
+3. **Dashboard numbers moved to the venue's day:** the 7-day chart, the pulse, the live ticker and the POS dashboard counted by
+   UTC day (in summer every sale before 11 am landed on yesterday) and two counted drafts/open tabs as revenue. The POS
+   dashboard's chart had drawn every bar as $0 (wrong key). All now come from one venue-day series via `/api/pos/reports`.
+
+| phase | item | commit |
+|---|---|---|
+| 1 | cash-commentary ownership check | cfad765 |
+| 2 | Ask honours `?topic=` (prefill, not send) | dd8f454 |
+| 3 | day-count check on 5 more lanes | 9071a81 |
+| 4 | planner null plan → next lane | 9949dc4 |
+| 5 | propose-only in Works + executor | 4d43d44 |
+| 6 | staged-action card in floating panel + POS Ask | 5d08374 |
+| 7 | BAS save error + compliance venue clock | b6eb08f |
+| 8 | RULE 7 × 5 routes | 19439da |
+| 9 | 3 POS routes: ariaObserve → waitUntil | b976f58 |
+| 10 | waste agent columns; outcome-learning RULE 6 | a5a13cb |
+| 11 | computed zone labels; true spend-reset time | 15b6845 |
+| 12 | dashboard chart/pulse/locations on venue days + rail | 75375a5 |
+| 13 | RULE 7: supplier-reorder, marketer, highlights, ads, shift | aa39902 |
+
+Not exercised in a browser or against a live model anywhere (no session in this environment); each phase says what its proof is.
 
 ---
 
