@@ -1,11 +1,27 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { moreSprings } from '@/lib/motion';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
+import {
+  prepareBriefingRecs, decideBriefingMount, briefingStorageKeys, parseBriefingCache,
+  serializeBriefingCache, BRIEFING_CLIENT_TIMEOUT_MS,
+} from '@/lib/aria/briefing-display';
+
+// MOBILE-CHECK-2 F1 — localStorage can throw (Safari private mode, quota, disabled storage).
+// None of the new day-cache keys may ever break the dashboard, so every access goes through these.
+function lsGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function lsSet(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* storage unavailable — cache is best-effort */ }
+}
+function lsRemove(key: string): void {
+  try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
+}
 
 interface Recommendation {
   id: string;
@@ -92,6 +108,11 @@ export function DailyBriefingModal() {
   const [recs, setRecs] = useState<Recommendation[]>([]);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [hasLiveData, setHasLiveData] = useState(false);
+  // MOBILE-CHECK-2 F1 — the loading state is now a small dismissible pill (mobile) / closable
+  // corner card (desktop); a slow load times out client-side instead of holding the screen.
+  const [loadingHidden, setLoadingHidden] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   // LOCAL date (YYYY-MM-DD) — UTC caused dismissals to persist across
   // the user's local day in AU timezones until UTC midnight rolled over.
@@ -103,23 +124,73 @@ export function DailyBriefingModal() {
     return `${yyyy}-${mm}-${dd}`;
   })();
 
-  const load = useCallback(async () => {
+  // `force` = the owner asked (header "Briefing" button / showAriaBriefing): always a fresh load.
+  // Without it (mount / navigation) the sheet auto-opens at most once per local day per business
+  // and reuses that day's cached recs — MOBILE-CHECK-2 F1 (b): it used to re-fetch, and possibly
+  // re-run the AI fallback, on every dashboard navigation.
+  const load = useCallback(async (opts?: { force?: boolean }) => {
     if (!business?.id) return;
     if (authFailed) return;  // session expired — don't hammer API
+    const force = opts?.force === true;
+    const keys = briefingStorageKeys(business.id, today);
 
     // Respect localStorage dismiss for today only — never auto-dismiss for other reasons
-    const lsKey = `aria_briefing_dismissed_${today}`;
-    if (localStorage.getItem(lsKey)) {
+    const lsKey = keys.dismissed;
+    if (lsGet(lsKey)) {
       setHasUserDismissedBriefing(true);
       return;
     }
 
+    if (!force) {
+      const cached = parseBriefingCache<Recommendation>(lsGet(keys.cache));
+      const remindRaw = lsGet(keys.remindAt);
+      const remindAtMs = remindRaw ? Number(remindRaw) : null;
+      const decision = decideBriefingMount({
+        dismissedToday: false,
+        autoOpenedToday: lsGet(keys.autoOpened) === '1',
+        hasCache: cached !== null,
+        remindAtMs: remindAtMs !== null && Number.isFinite(remindAtMs) ? remindAtMs : null,
+        nowMs: Date.now(),
+      });
+      if (decision === 'skip') return;
+      if (decision === 'show-cache' && cached) {
+        lsRemove(keys.remindAt);
+        lsSet(keys.autoOpened, '1');
+        setRecs(cached.recs);
+        setHasLiveData(cached.hasLiveData);
+        setIsBriefingOpen(true);
+        return;
+      }
+    }
+
+    // One load at a time; a forced load supersedes an in-flight automatic one.
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    let didTimeOut = false;
+    const timer = setTimeout(() => { didTimeOut = true; ctrl.abort(); }, BRIEFING_CLIENT_TIMEOUT_MS);
+    // Whatever happens next, this counts as today's automatic attempt — later navigations must
+    // not re-fetch (or re-run the AI fallback) because a previous attempt was slow or closed.
+    lsSet(keys.autoOpened, '1');
+
+    // Every successful path ends here: tidy the recs for display, cache them for the day, open.
+    const finish = (raw: Recommendation[], live: boolean) => {
+      const prepared = prepareBriefingRecs(raw);
+      lsSet(keys.cache, serializeBriefingCache({ recs: prepared, hasLiveData: live }));
+      setRecs(prepared);
+      setHasLiveData(live);
+      setTimeout(() => setIsBriefingOpen(true), 800);
+      setIsBriefingLoading(false);
+    };
+
+    setLoadingHidden(false);
+    setTimedOut(false);
     setIsBriefingLoading(true);
     setBriefingError(false);
 
     try {
       // Primary: council briefing — the 4-brain AI system
-      const councilRes = await fetch('/api/aria/briefing?businessId=' + business.id);
+      const councilRes = await fetch('/api/aria/briefing?businessId=' + business.id, { signal: ctrl.signal });
 
       if (councilRes.status === 401 || councilRes.status === 429) {
         setAuthFailed(true);
@@ -132,10 +203,7 @@ export function DailyBriefingModal() {
         if (councilData?.briefing || councilData?.recommendations?.length) {
           // If council returned structured recommendations, use them directly
           if (Array.isArray(councilData.recommendations) && councilData.recommendations.length > 0) {
-            setRecs(councilData.recommendations.filter((r: Recommendation) => r.title?.trim() && r.description?.trim()));
-            setHasLiveData(true);
-            setTimeout(() => setIsBriefingOpen(true), 800);
-            setIsBriefingLoading(false);
+            finish(councilData.recommendations.filter((r: Recommendation) => r.title?.trim() && r.description?.trim()), true);
             return;
           }
           // Council returned a text briefing — parse into multiple insight cards
@@ -193,10 +261,7 @@ export function DailyBriefingModal() {
               });
             }
 
-            setRecs(parsed.filter((r: Recommendation) => r.title.trim() && r.description.trim()));
-            setHasLiveData(true);
-            setTimeout(() => setIsBriefingOpen(true), 800);
-            setIsBriefingLoading(false);
+            finish(parsed.filter((r: Recommendation) => r.title.trim() && r.description.trim()), true);
             return;
           }
         }
@@ -207,6 +272,7 @@ export function DailyBriefingModal() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, force_refresh: true }),
+        signal: ctrl.signal,
       });
 
       if (res.status === 401 || res.status === 429) {
@@ -217,10 +283,7 @@ export function DailyBriefingModal() {
 
       if (!res.ok) {
         // Legacy route failed — show empty state instead of error
-        setRecs([]);
-        setHasLiveData(false);
-        setTimeout(() => setIsBriefingOpen(true), 800);
-        setIsBriefingLoading(false);
+        finish([], false);
         return;
       }
 
@@ -248,14 +311,23 @@ export function DailyBriefingModal() {
         (r: Recommendation) => r.title?.trim() && r.description?.trim()
       );
 
-      setRecs(validRecs);
-      setHasLiveData(validRecs.length > 0);
-      setTimeout(() => setIsBriefingOpen(true), 800);
+      finish(validRecs, validRecs.length > 0);
+      return;
     } catch {
+      if (ctrl.signal.aborted) {
+        // Timed out (show the "ready via the Briefing button" pill, never the sheet) or the owner
+        // closed the loading pill / a newer load superseded this one (show nothing).
+        if (abortRef.current === ctrl) setIsBriefingLoading(false);
+        if (didTimeOut) setTimedOut(true);
+        return;
+      }
       // Never show error — open with empty state instead
       setRecs([]);
       setHasLiveData(false);
       setTimeout(() => setIsBriefingOpen(true), 800);
+    } finally {
+      // Every exit — success, 401/429, dismissed/remind-at early returns, error — stops the timer.
+      clearTimeout(timer);
     }
 
     setIsBriefingLoading(false);
@@ -263,13 +335,30 @@ export function DailyBriefingModal() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Abort an in-flight load if the layout unmounts (sign-out, leaving the dashboard).
+  useEffect(() => () => { abortRef.current?.abort(); }, []);
+
+  // The timed-out pill is informational — let it go on its own after a while.
+  useEffect(() => {
+    if (!timedOut) return;
+    const t = setTimeout(() => setTimedOut(false), 12_000);
+    return () => clearTimeout(t);
+  }, [timedOut]);
+
+  // Owner closed the loading pill / card: stop waiting, show nothing.
+  function cancelLoading() {
+    abortRef.current?.abort();
+    setLoadingHidden(true);
+    setIsBriefingLoading(false);
+  }
+
   // Listen for manual trigger from header button
   useEffect(() => {
     const handler = () => {
       setHasUserDismissedBriefing(false);
       setIsBriefingOpen(false);
       // Brief delay so React commits the closed state before reopening
-      setTimeout(() => { load(); }, 100);
+      setTimeout(() => { load({ force: true }); }, 100);
     };
     window.addEventListener('aria:show-briefing', handler);
     return () => window.removeEventListener('aria:show-briefing', handler);
@@ -291,6 +380,9 @@ export function DailyBriefingModal() {
   async function remindLater() {
     setIsBriefingOpen(false);
     if (!business?.id) return;
+    // MOBILE-CHECK-2 F1 — the sheet no longer re-fetches on every navigation, so the reminder is
+    // also kept locally: the first navigation after this time reopens today's cached brief.
+    lsSet(briefingStorageKeys(business.id, today).remindAt, String(Date.now() + 2 * 60 * 60 * 1000));
     await fetch('/api/aria/daily-briefing', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -325,21 +417,59 @@ export function DailyBriefingModal() {
 
   return (
     <AnimatePresence>
-      {/* Loading skeleton — appears after 1s delay to avoid flash on fast connections */}
-      {isBriefingLoading && (
+      {/* MOBILE-CHECK-2 F1 — mobile loading state: a small dismissible pill, bottom-left, clear of
+          the floating Aria button (bottom-right). It used to be a half-screen skeleton sheet with no
+          way to close it, for up to a minute. Appears after 1s to avoid a flash on fast loads. */}
+      {isBriefingLoading && !loadingHidden && (
+        <motion.div
+          key="loading-pill"
+          role="status"
+          className="md:hidden fixed z-50 left-4 right-[88px] bottom-[calc(24px+env(safe-area-inset-bottom))]
+            flex items-center gap-2 pl-3 pr-1 py-1.5 rounded-full bg-[#13131a] border border-[rgba(255,255,255,0.1)] shadow-2xl"
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 20, opacity: 0 }}
+          transition={{ ...moreSprings.sheet, delay: 1 }}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[#1D9E75] animate-pulse flex-shrink-0" />
+          <span className="flex-1 min-w-0 truncate text-[12px] text-[rgba(255,255,255,0.75)]">Preparing your brief…</span>
+          <button
+            onClick={cancelLoading}
+            className="w-8 h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.45)] hover:text-white flex-shrink-0"
+            aria-label="Hide briefing"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </motion.div>
+      )}
+
+      {/* Desktop loading skeleton — corner card, now with a close. Appears after 1s delay to avoid flash on fast connections */}
+      {isBriefingLoading && !loadingHidden && (
         <motion.div
           key="skeleton"
-          className="fixed z-50 bg-[#13131a] border border-[rgba(255,255,255,0.08)] shadow-2xl
-            bottom-0 left-0 right-0 rounded-t-2xl
+          className="hidden md:block fixed z-50 bg-[#13131a] border border-[rgba(255,255,255,0.08)] shadow-2xl
             md:bottom-6 md:right-6 md:left-auto md:w-[420px] md:rounded-2xl"
           initial={{ y: 60, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 60, opacity: 0 }}
           transition={{ ...moreSprings.sheet, delay: 1 }}
         >
-          <div className="px-5 pt-5 pb-4 border-b border-[rgba(255,255,255,0.06)]">
-            <div className="h-3 bg-[rgba(255,255,255,0.06)] rounded w-32 mb-2 animate-pulse" />
-            <div className="h-4 bg-[rgba(255,255,255,0.08)] rounded w-48 animate-pulse" />
+          <div className="px-5 pt-5 pb-4 border-b border-[rgba(255,255,255,0.06)] flex items-start justify-between gap-3">
+            <div>
+              <div className="h-3 bg-[rgba(255,255,255,0.06)] rounded w-32 mb-2 animate-pulse" />
+              <div className="h-4 bg-[rgba(255,255,255,0.08)] rounded w-48 animate-pulse" />
+            </div>
+            <button
+              onClick={cancelLoading}
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-[rgba(255,255,255,0.3)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors flex-shrink-0"
+              aria-label="Hide briefing"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
           </div>
           <div className="px-4 py-3 space-y-2.5">
             <SkeletonCard /><SkeletonCard /><SkeletonCard />
@@ -347,10 +477,41 @@ export function DailyBriefingModal() {
         </motion.div>
       )}
 
+      {/* Client timeout — never a sheet; a pill that says where the brief will be. */}
+      {timedOut && !isBriefingLoading && !isBriefingOpen && (
+        <motion.div
+          key="timeout-pill"
+          role="status"
+          className="fixed z-50 left-4 right-[88px] bottom-[calc(24px+env(safe-area-inset-bottom))]
+            md:left-auto md:right-6 md:bottom-6 md:w-[420px]
+            flex items-center gap-2 pl-3 pr-1 py-1.5 rounded-2xl bg-[#13131a] border border-[rgba(255,255,255,0.1)] shadow-2xl"
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 20, opacity: 0 }}
+          transition={moreSprings.sheet}
+        >
+          <span className="flex-1 min-w-0 text-[12px] leading-snug text-[rgba(255,255,255,0.75)]">
+            Your brief is taking longer than usual — it&apos;ll be ready from the Briefing button.
+          </span>
+          <button
+            onClick={() => setTimedOut(false)}
+            className="w-8 h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.45)] hover:text-white flex-shrink-0"
+            aria-label="Close"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </motion.div>
+      )}
+
       {isBriefingOpen && !isBriefingLoading && (
         <motion.div
           key="modal"
-          className="fixed z-50 bg-[#13131a] border border-[rgba(255,255,255,0.08)] shadow-2xl overflow-hidden
+          // MOBILE-CHECK-2 F1 (7) — z-[1300] on phones puts the sheet (and its backdrop) above the
+          // 🧠 AriaBrainPanel trigger (z 1200, bottom:180) that sat over the card list; the Aria
+          // button (z 9999) stays on top and the footer padding below keeps it off the buttons.
+          className="fixed z-[1300] md:z-50 bg-[#13131a] border border-[rgba(255,255,255,0.08)] shadow-2xl overflow-hidden
             bottom-0 left-0 right-0 rounded-t-2xl
             md:bottom-6 md:right-6 md:left-auto md:w-[420px] md:rounded-2xl md:max-h-[85vh]"
           initial={{ y: 60, opacity: 0 }}
@@ -400,7 +561,7 @@ export function DailyBriefingModal() {
               <p className="text-sm font-semibold text-white mb-1">Couldn&apos;t load today&apos;s insights</p>
               <p className="text-xs text-[rgba(255,255,255,0.4)] mb-4">Aria couldn&apos;t connect to your business data right now.</p>
               <button
-                onClick={() => { setBriefingError(false); setIsBriefingLoading(true); load(); }}
+                onClick={() => { setBriefingError(false); setIsBriefingLoading(true); load({ force: true }); }}
                 className="text-xs font-medium text-[#1D9E75] hover:underline"
               >
                 Retry
@@ -453,7 +614,7 @@ export function DailyBriefingModal() {
               <p className="px-5 pt-3 pb-1 text-[11px] text-[rgba(255,255,255,0.4)]">
                 Here&apos;s what I noticed about {business?.name}
               </p>
-              <div className="overflow-y-auto max-h-[72vh] md:max-h-[calc(100vh-200px)] px-3 py-2 space-y-2">
+              <div className="overflow-y-auto max-h-[calc(100dvh-380px)] md:max-h-[calc(100vh-200px)] px-3 py-2 space-y-2">
                 {sorted.map(rec => (
                   <div key={rec.id}
                     className="bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.07)] rounded-xl overflow-hidden flex">
@@ -500,7 +661,10 @@ export function DailyBriefingModal() {
 
           {/* Footer — always shown */}
           {!briefingError && (
-            <div className="px-4 py-3 border-t border-[rgba(255,255,255,0.06)]">
+            // MOBILE-CHECK-2 F1 (7) — on phones the floating Aria button (bottom-right, 52px at
+            // bottom:24) sat on top of "Dismiss for today". The bottom padding lifts the footer
+            // clear of it (and of the iOS home indicator); desktop keeps its original padding.
+            <div className="px-4 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))] md:py-3 border-t border-[rgba(255,255,255,0.06)]">
               {sorted.length > 0 && (
                 <Link
                   href="/dashboard/ask-aria?q=Give+me+the+full+detailed+daily+briefing+for+today+including+all+insights+recommendations+and+actions"
