@@ -8,6 +8,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { limit } from '@/lib/rate-limit'
 import { createDecision } from '@/lib/decisions/createDecision'
+import {
+  type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
+  isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
+} from '@/lib/aria/public-chat-guard'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -91,22 +95,41 @@ export async function POST(req: Request) {
       .eq('id', businessId)
       .maybeSingle()
 
-    // ── Load products with real stock status ──────────────────────────────
+    // ── Load products (structured fields) ─────────────────────────────────
+    // FIX-SAFETY-1 — prices, stock and allergen fields are read here but NO LONGER go into the
+    // model's prompt. They reach the visitor only through public-chat-guard.ts, rendered by code
+    // (RULE 6 hard rule). The model sees names and descriptions so it can still talk about them.
     let productContext = ''
-    const { data: products } = await supabaseAdmin
+    const { data: products, error: productsErr } = await supabaseAdmin
       .from('pos_products')
-      .select('name, price, stock_quantity, is_active, description')
+      .select('name, price, stock_quantity, track_stock, is_active, description, allergens, is_gluten_free, is_vegan, is_vegetarian')
       .eq('business_id', businessId)
       .eq('is_active', true)
+      .is('deleted_at', null)
       .order('name')
       .limit(40)
+    if (productsErr) console.error('[public/widget/chat] product read failed — facts will say "ask staff":', productsErr.message)
+    type ProductRow = {
+      name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null
+      description?: string | null; allergens: string[] | null
+      is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null
+    }
+    const catalogue: PublicCatalogueItem[] = ((products ?? []) as ProductRow[]).map(p => ({
+      name: p.name,
+      kind: 'product',
+      // pos_products.price is DOLLARS (RULE 6); the guard works in cents.
+      priceCents: p.price === null || p.price === undefined ? null : Math.round(Number(p.price) * 100),
+      stock: p.track_stock === false || p.stock_quantity === null || p.stock_quantity === undefined ? null : Number(p.stock_quantity),
+      allergens: p.allergens,
+      isGlutenFree: p.is_gluten_free,
+      isVegan: p.is_vegan,
+      isVegetarian: p.is_vegetarian,
+    }))
+    const policy = policyFromConfig(config)
     if (products?.length) {
-      productContext = products.map((p: { name: string; price: number | null; stock_quantity: number | null; description?: string | null }) => {
-        const qty = Number(p.stock_quantity ?? 0)
-        const stockNote = qty === 0 ? ' (currently unavailable)' : qty <= 5 ? ' (low stock)' : ' (in stock)'
-        const priceBit = config.show_prices ? ' — A$' + (Number(p.price) || 0).toFixed(2) : ''
+      productContext = (products as ProductRow[]).map(p => {
         const descBit = p.description ? ' — ' + String(p.description).slice(0, 80) : ''
-        return p.name + priceBit + descBit + stockNote
+        return p.name + descBit
       }).join('\n')
     }
 
@@ -162,8 +185,8 @@ export async function POST(req: Request) {
       biz?.phone ? 'Phone: ' + biz.phone : '',
       biz?.email ? 'Email: ' + biz.email : '',
       biz?.google_average_rating ? 'Google rating: ' + biz.google_average_rating + '★ (' + (biz.google_total_reviews ?? 0) + ' reviews)' : '',
-      productContext ? 'Products available (with real-time stock):\n' + productContext : '',
-      productContext ? 'If a visitor asks about an unavailable product, tell them it is currently out of stock and offer to notify them or suggest an alternative.' : '',
+      productContext ? 'Products we sell (names only):\n' + productContext : '',
+      PUBLIC_CHAT_FIGURES_NOTE,
       topSellersContext,
       memberContext,
       'PRIVACY: Never invent loyalty points, tiers, or benefits. Only state membership data when MEMBER LOOKUP is provided above. Never reveal data about other customers.',
@@ -197,6 +220,32 @@ export async function POST(req: Request) {
           (config.escalation_email ? 'Email: ' + config.escalation_email : ''))
         : '',
     ].filter(Boolean).join('\n')
+
+    // ── FIX-SAFETY-1 — allergen / dietary-safety questions never reach the model ─────────────
+    // RULE 6 hard rule: the answer is structured owner fields + "please ask staff", written by code.
+    if (isDietarySafetyQuestion(message)) {
+      const dietaryReply = renderDietaryAnswer({
+        message,
+        catalogue,
+        faqs: Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>) : [],
+        contactPhone: (config.escalation_phone as string | null) || biz?.phone || null,
+      })
+      const dietaryMessages = [...history, { role: 'user', content: message }, { role: 'assistant', content: dietaryReply }]
+      let dietaryConvId = conversation_id ?? null
+      if (dietaryConvId) {
+        const { error: convErr } = await supabaseAdmin.from('widget_conversations').update({
+          messages: dietaryMessages, updated_at: new Date().toISOString(),
+        }).eq('id', dietaryConvId)
+        if (convErr) console.error('[public/widget/chat] conversation save failed:', convErr.message)
+      } else {
+        const { data: newConv, error: convErr } = await supabaseAdmin.from('widget_conversations').insert({
+          business_id: businessId, visitor_id: visitor_id ?? 'anonymous', messages: dietaryMessages,
+        }).select('id').maybeSingle()
+        if (convErr) console.error('[public/widget/chat] conversation save failed:', convErr.message)
+        dietaryConvId = newConv?.id ?? null
+      }
+      return NextResponse.json({ reply: dietaryReply, conversation_id: dietaryConvId, booking_created: false, booking_id: null })
+    }
 
     // ── Build message history for Claude ──────────────────────────────────
     const msgs: Message[] = [
@@ -322,7 +371,22 @@ export async function POST(req: Request) {
     }
 
     // ── Strip JSON block from visible reply ───────────────────────────────
-    const visibleReply = replyText.replace(/```json[\s\S]*?```/g, '').trim() + (slotFullMessage || '')
+    // FIX-SAFETY-1 — then remove any price / stock / dietary sentence the model wrote and attach the
+    // exact catalogue values, rendered by code. Owner-authored settings text is the only source of a
+    // figure the model may quote back (e.g. a delivery fee in the owner's own policy).
+    const ownerText = [
+      config.services, config.delivery_policy, config.returns_policy, config.age_restricted_policy,
+      config.custom_rules, config.guardrails, config.escalation_message,
+      ...(Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>).map(f => (f?.q ?? '') + ' ' + (f?.a ?? '')) : []),
+    ].filter(Boolean).join('\n')
+    const guarded = guardPublicReply({
+      message,
+      modelReply: replyText.replace(/```json[\s\S]*?```/g, '').trim(),
+      catalogue,
+      policy,
+      ownerText,
+    })
+    const visibleReply = guarded.reply + (slotFullMessage || '')
 
     return NextResponse.json({
       reply: visibleReply,
