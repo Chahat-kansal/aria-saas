@@ -514,3 +514,10 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-surface{--blk-ink-hi:var(--ink);--blk-ink-mid:var(--ink2);--blk-ink-lo:var(--ink2)}
 /* ASK-MOBILE-3 (B) — in-app page links written by Aria ("open Products"). */
 .ax-md a.ax-applink{font-weight:500;text-underline-offset:3px;white-space:nowrap}
+/* ASK-MOBILE-3 (D) — at phone widths the floating "← Back to welcome" pill (bottom-left) sat on top
+   of the centred "Connected records only …" caption. Below 760px the composer reserves a strip
+   under the caption and the pill sits centred in it, so the two never share a line. */
+@media(max-width:760px){
+  .ax-surface.work .write{padding-bottom:56px}
+  .back{bottom:10px;left:50%;transform:translateX(-50%);padding:8px 16px;font-size:13px;white-space:nowrap}
+}

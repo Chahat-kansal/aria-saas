@@ -55,3 +55,14 @@ commits; tsc / vitest / canon-rail / eslint were run by hand before each.
   (unchanged at 4 dp).
 - Not done: main (non-council) path not post-checked — its rawResponse still carries `<json_blocks>`,
   so swapping healedText there is unsafe without a separate change in main.ts.
+
+## D — "← Back to welcome" pill over the composer caption
+- Fix (CSS append, `src/styles/ask-aria-transition.css`): below 760px the composer `.write` reserves
+  a 56px strip under the caption and the pill sits centred in it (bottom 10px, smaller padding).
+  Desktop unchanged. Nothing removed.
+- Proof: `src/lib/aria/ask-mobile-layout.test.ts` checks geometry from the sheet's own numbers
+  (pill top 44px < caption bottom 78px from the surface edge). No browser here — not pixel-measured.
+- Mutation: strip back to 18px → 1 red.
+- Gate note: full vitest showed 2 red in `stop-generating.test.ts` from the latency worker's
+  UNCOMMITTED `src/app/api/aria/ask/route.ts` edits; the same suite on a clean worktree of HEAD + this
+  change is green (73/73 for the touched + stop-generating tests). Not mine, not touched.
