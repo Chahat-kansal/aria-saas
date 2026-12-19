@@ -510,3 +510,27 @@ describe('M17B phase 2 · runTurn — the whole order, in one place', () => {
     expect(rec.reason).toMatch(/before the classifiers ran/)
   })
 })
+
+describe('ASK-SETUP-ROUTE — Aria\'s own setup chip reaches the setup coach, not the general lane', () => {
+  // Seen live 20 Dec: the chip "What should I set up first?" was classified 'general', the general
+  // lane answered with no business context, and Aria asked the owner "What's your situation?".
+  it('"What should I set up first?" classified general → council (setup coach), never general', async () => {
+    const msg = 'What should I set up first?'
+    const u = await understandingFor(msg, INTENT({ type: 'general' }), ARIA({ intent_type: 'general' }))
+    const lanes = decide(u, INPUT({ message: msg })).map(s => s.name)
+    expect(lanes).not.toContain('general')
+    expect(lanes[0]).toBe('council')
+  })
+
+  it('"where do I get started" also counts as a setup overview', async () => {
+    const msg = 'Where do I get started?'
+    const u = await understandingFor(msg, INTENT({ type: 'general' }), ARIA({ intent_type: 'smalltalk' }))
+    expect(decide(u, INPUT({ message: msg })).map(s => s.name)).toContain('council')
+  })
+
+  it('an ordinary general question still takes the general lane', async () => {
+    const msg = 'What is the capital of France?'
+    const u = await understandingFor(msg, INTENT({ type: 'general' }), ARIA({ intent_type: 'general' }))
+    expect(decide(u, INPUT({ message: msg }))[0]!.name).toBe('general')
+  })
+})

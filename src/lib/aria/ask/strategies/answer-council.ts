@@ -67,7 +67,7 @@ import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
  * Only these overview questions take the setup-coach answer below; any other strategic question
  * from a setup-stage business still goes to the council, unchanged.
  */
-export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking)|what should (i|we) (do|focus on|work on)|where (do|should) (i|we) start|next steps?|analy[sz]e (my|the|our) (business|shop|store|week)|(business|weekly) (review|overview|health)|health check)\b/i
+export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking)|what should (i|we) (do|focus on|work on|set ?up)|(where|how) (do|should) (i|we) (get started|begin)|where (do|should) (i|we) start|next steps?|analy[sz]e (my|the|our) (business|shop|store|week)|(business|weekly) (review|overview|health)|health check)\b/i
 
 /**
  * ASK-LATENCY-1 item 4 — the setup coach's answer, as Ask Aria prose. The opening sentence is

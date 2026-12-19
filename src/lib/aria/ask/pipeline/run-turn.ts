@@ -38,6 +38,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { classifyIntent, detectOutputFormat } from '@/lib/aria/ask/intent'
 import { classifyAriaIntent } from '@/lib/aria/ask/aria-intent'
 import { isConfirmation } from '@/lib/aria/ask/action-planner'
+import { SETUP_OVERVIEW_RE } from '@/lib/aria/ask/strategies/answer-council'
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import type { NoticeRef } from '@/lib/aria/notice-context'
@@ -202,8 +203,15 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
     out.push(candidate('nav_fastpath', 'NAV_FASTPATH=1 && NAV_PATTERN', fired))
   }
 
+  // ASK-SETUP-ROUTE — "What should I set up first?" is Aria's OWN setup chip (chip-text.ts), yet the
+  // intent classifier calls it 'general', so the general lane answered it with no business context
+  // and asked the owner "what's your situation?" (seen live 20 Dec). An overview/setup question is
+  // about THIS business: it skips the general lane and is offered to the council lane, whose setup
+  // coach answers it from the lifecycle for $0 (and which runs the normal council otherwise).
+  const setupOverview = SETUP_OVERVIEW_RE.test(u.message)
+
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup
+  if (!f.isCoreferentialFollowup && !setupOverview
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',
@@ -230,10 +238,10 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
 
   // route.ts:1091 — THE COUNCIL GATE. Falls through to the main loop when the council fails or
   // returns no briefing.
-  if (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical')) {
+  if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical'))) {
     out.push(candidate(
       'council',
-      f.isStrategicQuestion ? 'isStrategicQuestion' : 'ariaIntent=analytical',
+      setupOverview ? 'SETUP_OVERVIEW_RE' : f.isStrategicQuestion ? 'isStrategicQuestion' : 'ariaIntent=analytical',
       fired,
     ))
   }
