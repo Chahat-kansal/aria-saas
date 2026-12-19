@@ -1,5 +1,37 @@
 # RUN — ASK-LATENCY-1 (19 Dec 2026)
 
+## SUMMARY — read this first
+
+**4 commits, 1 item skipped as already done, 0 parked. Local only — NOT pushed.**
+
+| item | result |
+|---|---|
+| 1 pre-lane overlap | spend-gate reads together (were 1.1–3.1 s serial); anchor set prefetched beside the classifiers. Classifiers were ALREADY parallel; "skip the second" declined (changes routing — M19). |
+| 2 context build | getBusinessContext ~11 serial rounds → ~3; council lane starts context + 18 anchors + history + notice at once; computeHealthSignals once per turn (was twice); council reads start before its cache check. |
+| 3 progress stream | council lane now sends `reading → weighing → writing` stage frames with owner words, from the moment the lane starts. Additive. Synthesis text NOT streamed (it is JSON, and its numbers are grounding-stripped after). |
+| 4 setup stage | 0-sale business + overview question → deterministic setup coach, $0, no council. **This is the founder's test business** — its ~42 s turn becomes a few seconds. |
+| 5 memory extraction | **already off the response path** on both lanes (fire-and-forget). Skipped. |
+
+**The three things to know:**
+1. **The real cause under the 12 s is geography.** The function runs in **cle1 (Cleveland)**; the
+   database is in **ap-southeast-2 (Sydney)**. Every sequential read crosses the Pacific. This sprint
+   removes most of the *sequential* reads; moving the function region to `syd1` (Vercel project
+   setting or `vercel.json` `"regions"`) would cut every remaining DB round trip and add ~one trip to
+   each Anthropic call. NOT changed here — it is an infra decision for every function, not this route.
+2. **The live surface (AX) will not SHOW the new progress words until `useAriaStream.ts` passes the
+   label** — that file is the UI worker's. The frames already arrive and already keep its 45 s stall
+   watchdog alive (a ~42 s token-less council turn was running within seconds of tripping it).
+3. **Not measured live yet.** All before-numbers are from production logs; all after-numbers are
+   code-level (order-of-events tests, fake round trips). Expected trading-business council turn:
+   ~37–42 s → roughly advisors + synthesis (~20 s) + a few seconds of reads. Re-measure with the same
+   question after deploy: Vercel log `[ask-aria] turn` → `stage_ms`.
+
+**Gates:** tsc 0 · vitest green on every commit (final 3104/3104) · canon rail pass · one-exit guard
+pass · eslint clean. **`npm run build` NOT run to completion here** — the build worker was SIGKILLed
+for memory in this shared sandbox (not a compile error; tsc is 0). Pre-push hook not run (no push).
+
+---
+
 Ask Aria took ~40 s for "How is my business doing this week and what should I do next?". Goal: cut
 time-to-first-useful-text and total time without the re-architecture (no new providers, no DDL, no
 model change).
@@ -165,3 +197,12 @@ watchdog on `stage` frames (see item 3).
   20:00 turn's tokens: 4 advisors ≈ 18.6k in / 2.8k out + synthesis 10.6k in / 0.9k out ≈ **$0.048
   saved per such turn**). `scripts/ai-cost-model.json` models a TRADING business, which this does not
   touch: `npx tsx scripts/ai-cost-model.ts` → AI as-is **$1.0557/biz/day** (unchanged).
+
+## Item 5 — memory extraction off the response path: ALREADY DONE, skipped
+
+`extractAndStoreMemories(...)` and `summariseConversation(...)` are fire-and-forget on both lanes
+(`strategies/answer-council.ts`, `strategies/main.ts`: `.catch(() => {})`, never awaited). The
+`memory_extractor` row at 18:47:26 landed 28 s AFTER the turn's router row (18:46:58) — it was not on
+the path. **Finding, not fixed:** because it is not wrapped in `waitUntil` (`@vercel/functions`,
+already used in main.ts and background-task.ts), the platform may freeze the function after the
+response and run it late or not at all; that is a reliability question (memories lost), not latency.
