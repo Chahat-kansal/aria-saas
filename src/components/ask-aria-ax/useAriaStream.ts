@@ -44,6 +44,7 @@ export function useAriaStream() {
   const [text, setText] = useState('')
   const [stage, setStage] = useState<AriaStage>('idle')
   const [error, setError] = useState<ChatError | null>(null)
+  const [stageLabel, setStageLabel] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   // Mirrors `text` for the abort path: state is not readable synchronously inside the catch.
   const textRef = useRef('')
@@ -76,6 +77,7 @@ export function useAriaStream() {
     textRef.current = ''
     setError(null)
     setStage('thinking')
+    setStageLabel(null)
 
     try {
       const res = await fetch('/api/aria/ask', {
@@ -115,7 +117,7 @@ export function useAriaStream() {
       try {
         result = await runWithStallWatchdog(controller, kick => readAriaSse<AriaStreamResult>(res, {
           onText: (full) => { kick(); setStage('streaming'); setText(full); textRef.current = full },
-          onStage: () => { kick(); setStage('thinking') },
+          onStage: (_s, label) => { kick(); setStage('thinking'); if (label) setStageLabel(label) },
         }))
       } catch (e) {
         if (e instanceof StreamStalled) stalledRef.current = true
@@ -155,6 +157,8 @@ export function useAriaStream() {
 
   return {
     send, cancel, retry, text, stage, error,
+    // ASK-LATENCY-1 — the server's progress words for the council lane ("Looking at your sales…").
+    stageLabel,
     isBusy: stage === 'thinking' || stage === 'streaming',
   }
 }

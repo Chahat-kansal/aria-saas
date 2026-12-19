@@ -142,7 +142,7 @@ export default function AskAriaTransition() {
   // screen and only the one being approved should show as busy.
   const [approvingId, setApprovingId] = useState<string | null>(null)
 
-  const { send, cancel, retry, text, stage, error, isBusy } = useAriaStream()
+  const { send, cancel, retry, text, stage, error, isBusy, stageLabel } = useAriaStream()
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -695,7 +695,7 @@ export default function AskAriaTransition() {
 
   // ── what the status pill says. Real state, never a timer. ───────────────────────────────────
   const doing = isBusy
-    ? (stage === 'streaming' ? 'Writing' : 'Reading your till')
+    ? (stage === 'streaming' ? 'Writing' : (stageLabel ?? 'Reading your till'))
     // S6 PHASE 5 — was 'Watching your till', which sat directly above "Takings today A$0.00".
     // Aria does not watch anything continuously: it reads the business on load and when asked.
     // 'Connected' is the true version of that and claims no surveillance it isn't doing. The till's
@@ -1089,6 +1089,9 @@ export default function AskAriaTransition() {
                             openSrc={openSrc}
                             onToggleSrc={setOpenSrc}
                           />
+                          {t.streaming && !live && stage === 'thinking' && stageLabel && (
+                            <span className="stage-label" aria-live="polite" style={{ opacity: 0.7, fontSize: '0.92em' }}>{stageLabel}</span>
+                          )}
                           {t.streaming && <span className="cursor" />}
                         </div>
                         {/* Migrated: charts, tables and KPI blocks render through the existing
