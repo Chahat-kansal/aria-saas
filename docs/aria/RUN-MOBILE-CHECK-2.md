@@ -5,7 +5,19 @@ real owner account, business "My Business", no sales data). Local commits only �
 
 ## Summary
 
-_(filled in at the end of the run)_
+4 of 4 fixes done, 0 parked, 4 local commits (c486af4 F1 · 368c177 F2 · c297d63 F3 · F4 = this
+commit). Not pushed (coordinator instruction). `npm run build` NOT run (sandbox memory: an OOM kill
+already happened during vitest; tsc 0 + full vitest green on every commit).
+
+Three things to know:
+1. **Briefing sheet** now auto-opens at most once a day per business and reuses a day cache; its
+   loading state is a small closable pill on phones; a 25 s timeout never leaves a sheet up; duplicate
+   / mis-buttoned / token-leaking cards are cleaned client-side. The *server* still generates them
+   that way — four server changes are listed under F1 for a follow-up.
+2. **Ops alerts** (`system_health`, 7 pending rows incl. "Briefing pipeline stalled") are now hidden
+   from all 8 owner read sites — including Ask Aria's answer context. **No admin surface lists them
+   yet** (decision needed).
+3. Nothing here was verified in a browser at 500 px — please re-check on the phone.
 
 ---
 
@@ -136,3 +148,34 @@ no industry sidebar list, so they appear once). The runtime helper also covers a
 **Gates:** tsc 0 · eslint clean · canon rail pass · full vitest 355 files / 3008 tests green.
 
 **NOT done:** not checked in a browser. Labels, order and icons unchanged.
+
+---
+
+## F4 — Weather said twice in "Today's business plan"
+
+**Source:** `src/app/api/aria/business-brain/route.ts` (daily mode) prefixes the summary with
+`It's ${temp}°C and ${condition} in ${city} today — ${business_impact}`, and
+`get-weather-context.ts computeBusinessImpact()`'s mild-day fallback is itself
+"Mild conditions today (19°C, cloudy) — no significant weather impact expected." (its hot-day line
+also repeats the temperature). Rendered by `MorningCommandCentre.tsx` (`data.summary`).
+
+**Fix:** new pure `src/lib/aria/weather-opener.ts` `composeWeatherOpener()` — same opener, but the
+impact has any restatement of the reading stripped (`Mild conditions[ today] (…) — ` prefix and
+`(NN°C)` parentheticals). Live case now reads: "It's 19°C and cloudy in Melbourne today — no
+significant weather impact expected." Route uses it in place of the inline template literal;
+response shape unchanged (`summary` string). `computeBusinessImpact()` and `signals/weather.ts` text
+untouched.
+
+**Sibling sweep:** `business_impact` consumers — 1 (this route). "Mild conditions" composers — 3
+(`get-weather-context.ts`, `signals/weather.ts`, `pos-chat` prompt label): only the first is ever
+prefixed by an opener; the helper also handles the `signals/weather.ts` wording. 0 other openers.
+
+**Mutation check:** removed the mild-prefix strip → **2 red**; restored → 6/6.
+
+**Gates:** tsc 0 · eslint clean · canon rail pass · full vitest 357 files / 3022 tests green (the
+sandbox OOM-killed one process during this run; the suite still reported all green).
+
+**NOT done:** the hot-day case reads "— Hot day — cold drinks…" (temperature no longer repeated,
+two dashes remain); left as is rather than rewriting weather advice wording. Note for a later
+sprint (GROUNDING-TEETH): `computeBusinessImpact()` / `signals/weather.ts` assert unmeasured figures
+("foot traffic down 20–40%", "reduce production by 20%") — not touched here.

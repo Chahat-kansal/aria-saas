@@ -23,6 +23,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { ariaInvoke } from '@/lib/aria/invoke';
 import { z } from 'zod';
 import { validateOptionalBody, zFlag } from '@/lib/api/validate';
+import { composeWeatherOpener } from '@/lib/aria/weather-opener';
 
 // M21 — which business and which brain mode. The handler guards each field itself and keeps its
 // own messages; `context` is whatever object the caller hands on to explain / chat.
@@ -203,10 +204,11 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
     const saved_actions: unknown[] = [];
 
     // Prepend live weather opener to daily briefing summary
+    // MOBILE-CHECK-2 F4 — composeWeatherOpener says the reading once (the mild-day impact line
+    // used to restate "Mild conditions today (19°C, cloudy)" right after this opener).
     let weatherPrefix = ''
     if (mode === 'daily' && weatherCtx) {
-      const w = weatherCtx
-      weatherPrefix = `It's ${w.today.temp_c}°C and ${w.today.condition} in ${w.location.split(',')[0]} today — ${w.business_impact} `
+      weatherPrefix = composeWeatherOpener(weatherCtx)
     }
 
     const result = {
