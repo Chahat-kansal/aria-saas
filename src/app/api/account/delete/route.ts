@@ -37,7 +37,9 @@ async function _DELETE(req: Request) {
   const businessIds = (deletedIds as string[] | null) ?? []
 
   // SEC-4 Part 5 — record the deletion (business_id null so the audit row survives the cascade)
-  await supabaseAdmin.from('deletion_audit_log').insert({
+  // FIX-SWEEP-A P8 (RULE 7) — CHECK ONLY. Nothing about WHAT is deleted changed; the two writes below
+  // now have their errors read instead of discarded.
+  const { error: auditErr } = await supabaseAdmin.from('deletion_audit_log').insert({
     table_name: 'businesses',
     row_id: null,
     action: 'account_delete',
@@ -47,8 +49,19 @@ async function _DELETE(req: Request) {
     reason: 'owner_requested_account_deletion',
     performed_at: new Date().toISOString(),
   })
+  if (auditErr) console.error('[account/delete] deletion audit row NOT written for user', user.id, auditErr.message)
 
-  await supabaseAdmin.auth.admin.deleteUser(user.id)
+  // This used to report { deleted: true } even when the login itself was not removed, leaving an
+  // account that can still sign in to nothing. The data purge above has already happened; say so,
+  // and a retry (same request) is safe — the purge finds nothing left and the login removal is retried.
+  const { error: authDelErr } = await supabaseAdmin.auth.admin.deleteUser(user.id)
+  if (authDelErr) {
+    console.error('[account/delete] auth user NOT removed for', user.id, authDelErr.message)
+    return NextResponse.json({
+      error: 'Your business data was deleted, but your login could not be removed. Please try again, or contact support.',
+      data_deleted: true,
+    }, { status: 500 })
+  }
 
   return NextResponse.json({ deleted: true })
 }

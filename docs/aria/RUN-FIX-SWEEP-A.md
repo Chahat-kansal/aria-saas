@@ -179,3 +179,33 @@ days. `bas-draft-save.test.ts` (3): rejected save throws; success returns; prior
 `BasAgent.run()` (`getCurrentQuarter()` with no tz) — Melbourne default, not per-venue; listed, not changed (outside the
 item's named files). Other discarded writes in bas-agent: 0 left in `generateBasDraft`.
 **Gates** — tsc 0 · vitest 445 / 3620 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 8 — RULE 7 error-discard sweep (5 routes)
+
+**Premise verified** — each named route had at least one discarded `{ error }`; several turned a failure into an empty or
+successful answer.
+**Changes**
+- `account/export` — rate-limit read error → 500 (it used to skip the one-per-hour limit); businesses read error → 500
+  (used to export an empty file); any of the 4 table reads failing → 500 naming the table in the log (used to ship a file
+  with a silent hole); audit insert error → logged loudly, export still returned (it also feeds the rate limit — noted).
+- `account/delete` — **check only; what is deleted is unchanged** (purge RPC untouched). Audit insert error → logged.
+  `auth.admin.deleteUser` error → 500 `{ error, data_deleted: true }` instead of `{ deleted: true }` with a login still
+  live. Retry is safe: `purge_account_data()` (read live, read-only) returns `[]` when no businesses remain. The settings
+  page already shows `d.error` on non-OK.
+- `pos/customers/[id]` — GET: sales/loyalty history read errors → 500 (used to say "no purchases"). DELETE: read error → 500
+  (used to be 404). Audit insert: `.catch` only saw throws; the returned `{ error }` is now logged.
+- `pos/parcel-tracking` — `getBid` read errors throw (→ 500 via withErrorCapture; used to list 0 parcels); GET list error →
+  500; PATCH existing read `.single()` → `.maybeSingle()` + error → 500 (was 404); delivered activity insert's error logged
+  (still not awaited).
+- `cron/causal-analysis` — subscriptions read error → 500 (used to report a clean run over 0 businesses); events read error
+  → recorded per business; `intelligence_events` update and `aria_business_memory` insert errors → recorded, and
+  `events_analysed` / `patterns_written` count only what was stored.
+**Verify** — `src/app/api/rule7-sweep-a.test.ts` (12) — one failing read/write per case, plus an export CONTROL.
+**Mutation** — all five routes restored to HEAD → **11 red**, control green.
+**Sweep (listed, not changed — outside the named routes)** — `pos/customers/[id]` GET history uses `.neq('status','voided')`
+(purchase history, not revenue; RULE 6 notes drafts/refunds) · parcel PATCH update keyed on `id` only (existing row is
+business-verified first) · parcel `getBid` trusts `user_active_business` without re-checking ownership (authz → listed) ·
+`cron/bas-monitor` per-business `catch {}` swallows silently.
+**Gates** — tsc 0 · vitest 446 / 3632 green · eslint 0 · eval 34/34 · canon rail pass.

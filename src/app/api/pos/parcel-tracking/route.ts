@@ -48,9 +48,13 @@ const ParcelDeleteBody = z.object({
 }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
+  // FIX-SWEEP-A P8 (RULE 7) — a failed read used to fall through to "no business" → an empty list.
+  // It now throws, and withErrorCapture answers 500.
+  const { data: a, error: aErr } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
+  if (aErr) throw new Error('active business read failed: ' + aErr.message)
   if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
+  const { data, error } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
+  if (error) throw new Error('business read failed: ' + error.message)
   return data?.id ?? null
 }
 
@@ -301,7 +305,9 @@ async function _GET(req: Request) {
   else if (status === 'delivered') q = q.eq('status', 'delivered')
   if (search) q = q.or(`tracking_number.ilike.%${search}%,recipient_name.ilike.%${search}%,order_reference.ilike.%${search}%,label.ilike.%${search}%`)
 
-  const { data } = await q
+  const { data, error } = await q
+  // FIX-SWEEP-A P8 — a failed read is not "no parcels".
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ parcels: data ?? [] })
 }
 
@@ -382,8 +388,10 @@ async function _PATCH(req: Request, _context: unknown, { userId, businessId: bid
   const body = parsed.data
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const { data: existing } = await supabaseAdmin.from('pos_parcel_tracking')
-    .select('*').eq('id', body.id).eq('business_id', bid).single()
+  // FIX-SWEEP-A P8 — .maybeSingle() + the error read: a failed read is a 500, not a 404.
+  const { data: existing, error: readErr } = await supabaseAdmin.from('pos_parcel_tracking')
+    .select('*').eq('id', body.id).eq('business_id', bid).maybeSingle()
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
@@ -436,11 +444,14 @@ async function _PATCH(req: Request, _context: unknown, { userId, businessId: bid
 
       // Log to activity when delivered
       if (liveData.status === 'delivered' && existing.status !== 'delivered') {
-        void supabaseAdmin.from('audit_logs').insert({
+        // FIX-SWEEP-A P8 — still not awaited (activity log, off the request), but its error is read.
+        void Promise.resolve(supabaseAdmin.from('audit_logs').insert({
           business_id: bid, entity: 'parcel_tracking', entity_id: body.id,
           action: 'delivered', user_id: userId,
           details: { tracking_number: existing.tracking_number, carrier: existing.carrier_name },
-        })
+        })).then(({ error: logErr }) => {
+          if (logErr) console.error('[parcel-tracking] delivered activity row NOT written for', body.id, logErr.message)
+        }).catch((e: unknown) => console.error('[parcel-tracking] delivered activity insert threw:', (e as Error)?.message))
       }
     } else {
       updates.last_checked_at = new Date().toISOString()
