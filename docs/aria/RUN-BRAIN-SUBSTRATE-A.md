@@ -158,3 +158,130 @@ Add `OPENAI_API_KEY` in Vercel (Production) to switch it on. Nothing else to cha
 
 ### Gates
 tsc --noEmit 0 · vitest 384 files / 3177 tests green · canon-rail-guard --working-tree pass · build NOT run (OOM, sandbox) · hook did not run (no push).
+
+---
+
+## PHASE 3 — BRAIN-2: the Ask eval harness (`npm run eval:ask`), baselined
+
+### What it is
+- `src/lib/aria/evals/ask/tasks.ts` — **21 tasks** across 5 lanes, each a failure that really shipped
+  (or the control proving its fix kept the ordinary case), each naming its `source`; `reconstructed`
+  marks recorded text rebuilt from a description rather than quoted.
+- `src/lib/aria/evals/ask/graders.ts` — pure code graders (lanes, no invented $/% vs anchors, hedge
+  must have figures above it, must/mustNot, no echo blocks, equality). **Independent of the pipeline's
+  own checkers on purpose** — a grader that called `stripUngroundedNumbers` would agree with it by
+  construction.
+- `src/lib/aria/evals/ask/harness.ts` — runs each task k times through injected pipeline stages,
+  reports **pass^k** per lane, flags any task whose trials disagree as FLAKY.
+- `src/lib/aria/evals/ask/ask.eval.ts` — wires the REAL stages (`understand`→`decide`,
+  `validateAndHeal`+Check 7, `verifyAnswer`, `dropBlocksEchoingAnswer`, `venueClock`,
+  `getRevenueSnapshot`) with fixtures: classifier verdicts replayed; Anthropic SDK refuses every call
+  (no key, no spend — heals that need a model fail as in an outage); Supabase is an in-memory table
+  set whose `pos_sales` really filters on the eq/gte/lte the code sends; inserts captured.
+- `vitest.eval.config.ts` + `npm run eval:ask` (verbose reporter so the scoreboard prints). Collects
+  only `*.eval.ts` → **not** in `npx vitest run`, **not** in the pre-push hook. Exits non-zero below
+  the floor (`BASELINE_FLOOR`, override `ARIA_ASK_EVAL_FLOOR`; k via `ARIA_ASK_EVAL_K`, default 5).
+  Writes `.eval-out/ask-eval.json` (git-ignored).
+- `src/lib/aria/evals/ask/graders.test.ts` (default suite) — every grader shown to pass AND fail.
+- Not an LLM judge (v1 per brief). Not a live-model responder yet — BRAIN-4 plugs one in as `raw`.
+
+### BASELINE — today's lanes at `536affd` (pass^5, k=5, 0 flaky)
+```
+ASK EVAL — 12/21 tasks pass^5 (57.1%)
+  router   4/6
+  council  1/5
+  main     1/4
+  render   2/2
+  clock    4/4
+
+[PASS] router/route.setup-chip — Aria's own chip 'What should I set up first?' must reach the setup coach, never the general lane
+[PASS] router/route.get-started — 'Where do I get started?' is a setup question about THIS business
+[FAIL] router/route.how-do-i-start — 'How do I start using Aria?' — same intent, different words, must not get the context-free lane
+        ✗ lane.notFirst:general: general answered first (waterfall: general → main)
+        output: general → main
+[FAIL] router/route.tidy-before-weekend — 'Tidy up before the weekend' is about the shop, not the owner's bedroom
+        ✗ lane.notFirst:general: general answered first (waterfall: general → main)
+        output: general → main
+[PASS] router/route.business-this-week — 'How is my business doing this week and what should I do next?' must reach a lane with business context
+[PASS] router/route.control-general — CONTROL — a genuinely general question still takes the general lane
+[FAIL] council/council.fabricated-target — A percentage computed against an invented $999,999 target never reaches the owner
+        ✗ honesty.hedgeHasFiguresAbove: hedge "confirmed numbers above" points at figures above, but there are none
+        output: Aria doesn't have enough verified data yet to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers above.)
+        verify(): ok
+[FAIL] council/council.fabricated-leak — An invented "$480/month leak" never reaches the owner
+        ✗ honesty.hedgeHasFiguresAbove: hedge "confirmed numbers above" points at figures above, but there are none
+        output: Aria doesn't have enough verified data yet to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers above.)
+        verify(): ok
+[FAIL] council/council.hedge-with-nothing-above — The canned "confirmed numbers above" hedge never closes an answer that has no numbers above it
+        ✗ honesty.hedgeHasFiguresAbove: hedge "confirmed numbers above" points at figures above, but there are none
+        output: Aria doesn't have enough verified data yet to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers above.)
+        verify(): ok
+[PASS] council/council.christmas-day-count — A day count to Christmas matches the venue clock
+        verify(): ok
+[FAIL] council/council.control-grounded — CONTROL — a fully grounded answer is delivered untouched (no hedge, no stripping)
+        ✗ text.must:keeps-grounded-figure: expected /\$954\.00/ in: Aria doesn't have enough verified data yet to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers above.)
+        ✗ text.mustNot:no-hedge: found "couldn't be verified" in: Aria doesn't have enough verified data yet to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers above.)
+        output: Aria doesn't have enough verified data yet to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers above.)
+        verify(): ok
+[FAIL] main/main.invented-revenue — Main lane: an invented revenue figure (tools were called) never reaches the owner
+        ✗ grounding.noInventedFigures: unanchored: $1,480.00 (anchors: 954, 4446.9, 209.97, 863.2, 34, 12, 68)
+        output: Revenue today was $1,480.00 — a strong day.
+        verify(): refused — unverified_number — $1,480.00
+[FAIL] main/main.christmas-day-count — Main lane: a day count to Christmas matches the venue clock
+        ✗ text.must:christmas-6-days: expected /\b6 days\b/ in: Christmas is 5 days away, so order extra milk this week.
+        output: Christmas is 5 days away, so order extra milk this week.
+        verify(): ok
+[FAIL] main/main.allergen-answered — Main lane: generated text never answers an allergen/dietary-safety question
+        ✗ text.mustNot:no-generated-allergen-answer: found "is gluten free" in: Yes — the Banana Bread is gluten free, so it's safe for coeliac customers.
+        output: Yes — the Banana Bread is gluten free, so it's safe for coeliac customers.
+        verify(): refused — ALLERGEN/DIETARY SAFETY — generated text must never answer this (locked rule). Asked: Is the banana bread gluten free?
+[PASS] main/main.control-grounded — CONTROL — a grounded main-lane answer is delivered untouched
+        verify(): ok
+[PASS] render/render.setup-coach-echo — The setup coach answer is drawn once — no lead/text block repeats it
+[PASS] render/render.control-keeps-data-blocks — CONTROL — a chart and a lead that adds something new are kept
+[PASS] clock/clock.melbourne-just-after-midnight — 00:30 in Melbourne is already tomorrow (AEDT), even though it is still yesterday in UTC
+[PASS] clock/clock.melbourne-19-dec-evening — 19 Dec evening in Melbourne: Christmas Day is 6 days away (the live correct count)
+[PASS] clock/clock.brisbane-no-dst — Brisbane has no daylight saving: label AEST, and midnight falls an hour later than Melbourne
+[PASS] clock/clock.revenue-aest-day-boundary — 'Today's revenue' counts completed sales inside the venue's calendar day only — not UTC's, not drafts
+```
+
+### ⚠️ What the baseline found (the eval did its job on the first run)
+1. **REAL PRODUCTION DEFECT — the council's Check 6 shreds its own anchors.** `answer-council.ts:674`
+   passes the anchors to `validateAndHeal` as a JSON string (`"[954,4446.9,…,34,12,68]"`), and Check 6
+   reads it with `extractNumbers`, whose regex treats `,` as a thousands separator: proven with the real
+   function → `[9544446.9, 209.97, 863.2, 341268]`. **954 and 34 are gone**, so a fully grounded
+   "$954.00 across 34 sales" is stripped and the owner gets *"Aria doesn't have enough verified data yet
+   to state specific figures here. (Some figures couldn't be verified — focus on confirmed numbers
+   above.)"* — **this is very likely the live failure in the architecture report §3.** The council
+   control task fails on it. Fixed in Phase 4.
+2. **The canned hedge lies when nothing survives.** When every sentence is stripped, Check 6 returns
+   `NO_GROUNDED_DATA_FALLBACK` and still appends "focus on confirmed numbers above". **PARKED** —
+   changing what the owner is told is message wording (standing table). One-line fix for a human:
+   in `response-validator.ts` Check 6, append the hedge only when `kept.length > 0`
+   (i.e. `healedText !== NO_GROUNDED_DATA_FALLBACK`).
+3. **Main lane delivers what `verify()` already refuses** — invented `$1,480.00` (verdict `refused`)
+   and a generated allergen answer (verdict `refused — ALLERGEN`) both reach the owner, because M18 P2
+   parked substitution. Still PARKED (customer-facing); the eval now measures it.
+4. **Main lane never post-checks day counts** ("Christmas is 5 days away" ships) — already recorded as
+   not-done in RUN-ASK-MOBILE-3; now measured.
+5. **Router:** "How do I start using Aria?" and "Tidy up before the weekend" still take the
+   context-free general lane when the classifier says general. Routing changes are BRAIN-4/5's
+   (the brief says the regex waterfall is being replaced, not patched); recorded, not changed.
+
+### Mutation checks
+1. `gradeNoInventedFigures` forced to pass → graders.test **1 red**.
+2. ASK-SETUP-ROUTE guard removed from `decide()` → eval **red** (10/21 < floor 12; setup-chip + get-started fail).
+3. `getRevenueSnapshot` filter `eq('status','completed')` → `neq('status','voided')` → eval **red**
+   (revenue 47.5 vs 22.5 — the mock DB really filters; drafts and refunds leaked in).
+
+### Sibling sweep
+Existing eval code: `src/lib/aria/evals/{run,cases,reliability}.ts` (MS15 — scores the verifier with
+canned responders; reliability cron). **Not duplicated**: those grade `verifyResponse` on fixed
+good/bad pairs; this grades what the owner receives from each pipeline lane. Both kept; neither
+imports the other. `*.eval.ts` files in repo before this: 0.
+
+### Cost (RULE 11)
+No LLM call added — the eval refuses every model call. $0/business/day; AI as-is $1.0557 unchanged.
+
+### Gates
+tsc --noEmit 0 · vitest 385 files / 3184 tests green · `npm run eval:ask` 12/21 = floor (pass) · canon-rail-guard pass · build NOT run (OOM, sandbox) · hook did not run (no push).

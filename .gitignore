@@ -55,3 +55,6 @@ scripts/out/
 # Never committed: they carry seeded customer data, screenshots and full page HTML.
 /ci-report-e2e-current/
 /ci-report-smoke-current/
+
+# BRAIN-SUBSTRATE-A P3 — npm run eval:ask writes its JSON report here
+.eval-out/
