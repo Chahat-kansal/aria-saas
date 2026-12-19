@@ -2,14 +2,14 @@
 import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import AriaFloatingPanel from './AriaFloatingPanel'
+import { showFloatingAria } from '@/lib/ui/floating-aria-visibility'
 
 export default function AriaFloatingButton() {
   const pathname = usePathname() ?? ''
   const [isOpen, setIsOpen] = useState(false)
 
-  // Hide on unauthenticated / public pages — only show inside the product
-  const EXCLUDED = ['/pos', '/', '/login', '/signup', '/staff/login', '/staff/accept-invite', '/staff/reset-password', '/dashboard/ask-aria']
-  if (EXCLUDED.some(p => pathname === p || pathname.startsWith(p + '/'))) return null
+  // Hide on unauthenticated / public pages — only show inside the product (rules + tests in floating-aria-visibility.ts)
+  if (!showFloatingAria(pathname)) return null
 
   return (
     <>

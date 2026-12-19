@@ -67,10 +67,24 @@ export function PIcon({ name, size = 20, stroke = P.ink, sw = 1.8 }: { name: str
 }
 
 // ───────────────────────── status bar ─────────────────────────
+// MOBILE-CHECK-1: the time was rendered on the server (UTC) and again on the phone (local), so
+// React threw hydration errors #418/#423/#425 on every load. It is now set after mount and ticks.
+function useClock(): string {
+  const [now, setNow] = React.useState<string>('')
+  React.useEffect(() => {
+    const tick = () => setNow(new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false }))
+    tick()
+    const id = window.setInterval(tick, 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+  return now
+}
+
 export function PipelStatusBar({ right }: { right?: string }) {
+  const now = useClock()
   return (
     <div style={{ height: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', fontSize: 13.5, fontWeight: 700 }}>
-      <span>{new Date().toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+      <span suppressHydrationWarning style={{ minWidth: 40 }}>{now}</span>
       <span style={{ fontSize: 11, color: P.muted, fontWeight: 600 }}>{right ?? 'PWA'}</span>
     </div>
   )

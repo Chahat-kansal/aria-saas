@@ -1,6 +1,7 @@
 'use client'
 import React, { Suspense, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import { WebGLSafe } from '@/components/webgl/WebGLSafe'
 import type { BottleSlug } from '@/lib/bottleSlug'
 
 export type { BottleSlug }
@@ -220,6 +221,7 @@ const BottleViewer3D = dynamic<BottleViewerProps>(
               }}
             />
 
+            <WebGLSafe fallback={null}>
             <Canvas
               camera={{ position: [0, 0.3, 3.8], fov: 40 }}
               style={{ width: '100%', height: '100%' }}
@@ -232,6 +234,7 @@ const BottleViewer3D = dynamic<BottleViewerProps>(
                 isDraggingRef={isDraggingRef}
               />
             </Canvas>
+            </WebGLSafe>
 
             <LabelOverlay label={label} labelUrl={labelUrl} size={size} />
 

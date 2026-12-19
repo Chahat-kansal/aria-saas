@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useEffect } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { WebGLSafe, AriaOrbFallback } from '@/components/webgl/WebGLSafe';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -496,6 +497,7 @@ export default function AriaTalkingHead({
   mode?: string; replyText?: string; mood?: string; gesture?: string
 }) {
   return (
+    <WebGLSafe fallback={<AriaOrbFallback />}>
     <Canvas
       camera={{ position: [0, 1.1, 1.8], fov: 30 }}
       style={{ width: '100%', height: '100%', background: 'transparent' }}
@@ -519,5 +521,6 @@ export default function AriaTalkingHead({
       <directionalLight position={[1, 2, 2]} intensity={1.0} />
       <AvatarScene replyText={replyText} mood={mood} gesture={gesture} />
     </Canvas>
+    </WebGLSafe>
   );
 }

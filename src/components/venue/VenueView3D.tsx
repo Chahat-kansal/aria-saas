@@ -42,6 +42,7 @@
  */
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { WebGLSafe } from '@/components/webgl/WebGLSafe'
 
 // VENUE-VIEW-1 — the pure rules live in venue-rules.ts so they can be unit-tested (see that
 // file's header for why a .tsx could not be). Re-exported below: importers see one module.
@@ -673,6 +674,7 @@ const VenueScene = dynamic<SceneProps>(
       function VenueCanvas(props: SceneProps) {
         return (
           // ⚠️ Explicit 100% — without it the canvas renders at the 300×150 default (pre-flight 10).
+          <WebGLSafe fallback={<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#5b6b62', fontSize: 14, padding: 16, textAlign: 'center' }}>The 3D floor view isn&apos;t available on this device.</div>}>
           <Canvas
             style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
             dpr={[1, 2]}
@@ -685,6 +687,7 @@ const VenueScene = dynamic<SceneProps>(
           >
             <Scene {...props} />
           </Canvas>
+          </WebGLSafe>
         )
       }
 
