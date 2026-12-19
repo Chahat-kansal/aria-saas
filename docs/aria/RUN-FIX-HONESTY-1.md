@@ -61,3 +61,12 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - "No anomalies ✓" only when there were expenses to check.
 - Mutation: `forecastHasData` → always true → 1 red.
 
+## P4 — Ask Aria "One thing stood out… Connected to your till, stock and people"
+- In the `setup` stage (server-computed lifecycle) the one "notice" is the next setup step, not a finding. New pure
+  `welcomeCopy(stage, revenue)`: setup → pill "Not set up yet", headline "Let's get you set up.", tagline "Nothing is connected
+  yet…". Early/trading stages unchanged.
+- `honest-copy.test.ts` asserted the old strings in the surface file; rewritten (not deleted) to assert the surface routes
+  through `welcomeCopy` and the strings live in the module; its mutation probe now mutates the module. Reason written in-file.
+- Greeting was already venue-time (BQ3 P4); the audit's "Morning" at 05:30 Melbourne was correct.
+- Mutation: setup branch disabled → 1 red. The light-theme switch is the layout agent's.
+
