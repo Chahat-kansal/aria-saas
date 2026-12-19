@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
-import { toAESTStart, toAESTEnd, businessToday } from '@/lib/date-au'
+import { toAESTStart, toAESTEnd, businessToday, addDaysYmd } from '@/lib/date-au'
 
 // ATO quarter definitions
 export interface BasQuarter {
@@ -33,6 +33,12 @@ export function quarterForYmd(ymd: string): BasQuarter {
   if (month >= 10) return quarters[1]
   if (month <= 3) return quarters[2]
   return quarters[3]
+}
+
+/** FIX-SWEEP-A P7 — the quarter before `q`: the quarter containing the day before it starts. */
+export function priorQuarter(q: BasQuarter): BasQuarter {
+  const start = q.period_start.toISOString().slice(0, 10)
+  return quarterForYmd(addDaysYmd(start, -1))
 }
 
 /** The quarter the venue is in right now (local calendar date in `tz`, Melbourne by default). */
@@ -275,7 +281,11 @@ export class BasAgent extends BaseAgent {
     } catch (e) { console.error('[non-fatal]', e) }
 
     // STEP 12: Upsert bas_drafts
-    await supabaseAdmin
+    // FIX-SWEEP-A P7 (RULE 7) — the write's error used to be discarded, so a rejected save still
+    // returned a payable figure (and run() still filed a "draft prepared" decision) for a draft that
+    // was never stored. It now throws: run() records it in its errors, the draft route answers 500,
+    // and the cron's per-business catch skips that business.
+    const { error: draftErr } = await supabaseAdmin
       .from('bas_drafts')
       .upsert({
         business_id,
@@ -298,6 +308,7 @@ export class BasAgent extends BaseAgent {
         handover_summary: handoverSummary,
         handover_generated_at: handoverSummary ? new Date().toISOString() : null,
       }, { onConflict: 'business_id,period_start' })
+    if (draftErr) throw new Error('bas_drafts save failed: ' + draftErr.message)
 
     return { totalPayable, dueDate, quarter: q, superRatePct }
   }

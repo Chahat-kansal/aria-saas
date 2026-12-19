@@ -155,3 +155,27 @@ re-show a still-pending card (history rows carry no `action`). The floating pane
 is visible only as the card's "You approved this" + Aria's spoken result.
 **Gates** — tsc 0 · vitest 443 / 3614 green · eslint 0 errors (3 pre-existing `<img>` warnings in pos/ask) · eval 34/34 ·
 canon rail pass.
+
+---
+
+## PHASE 7 — BAS: draft save checked; /api/compliance/bas on the venue clock
+
+**Premise verified** — `bas-agent.ts` `generateBasDraft` STEP 12 `await supabaseAdmin.from('bas_drafts').upsert(…)` with the
+result discarded → a rejected save still returned `totalPayable` and `run()` still filed "BAS draft prepared". Route:
+`getPriorQuarter()` and `getAuTaxCalendar()` used `new Date()` / `getMonth()` / `new Date(y,m,d)` (server clock; Vercel = UTC);
+`days_until_due` = ms diff against UTC midnight. (`getCurrentQuarter()` was already venue-clock, Melbourne default, but the
+route ignored the business's own zone.) Live: `businesses.timezone` exists (information_schema, read-only).
+**Changes** — `bas-agent.ts`: upsert error checked → throws `bas_drafts save failed: …` (run() records it; draft route →
+500 via withErrorCapture; cron's per-business catch skips that business). New pure `priorQuarter(q)`.
+`compliance/bas/route.ts`: selects `timezone` with the owned-business read; `today = businessToday(tz)`,
+`q = getCurrentQuarter(now, tz)`, `pq = priorQuarter(q)`, `days_until_due = ymdDiffDays(today, due)`, tax calendar dates
+built as venue YYYY-MM-DD with `ymdDiffDays`. Response shape unchanged (same fields, same types).
+**Verify** — `compliance/bas/route.test.ts` (3; process clock pinned to UTC like Vercel — **this box runs in
+Australia/Melbourne, which hid the bug: the first version of the prior-quarter test passed on the old code; recorded and
+fixed**): 31 Dec 14:30 UTC = 1 Jan AEDT → Q3 FY2027, due in 117 days; prior read = 2026-10-01; tax calendar 28 Jan = 27
+days. `bas-draft-save.test.ts` (3): rejected save throws; success returns; priorQuarter across the FY boundary.
+**Mutation** — throw removed → **1 red**; route restored to HEAD → **3 red** (after the TZ pin; 2 red before it).
+**Sweep** — other server-clock BAS date math: `cron/bas-monitor` (`getCurrentQuarter()` with no tz, ms-diff day counts) and
+`BasAgent.run()` (`getCurrentQuarter()` with no tz) — Melbourne default, not per-venue; listed, not changed (outside the
+item's named files). Other discarded writes in bas-agent: 0 left in `generateBasDraft`.
+**Gates** — tsc 0 · vitest 445 / 3620 green · eslint 0 · eval 34/34 · canon rail pass.

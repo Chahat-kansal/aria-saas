@@ -4,25 +4,18 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getCurrentQuarter } from '@/lib/agents/bas-agent'
+import { getCurrentQuarter, priorQuarter } from '@/lib/agents/bas-agent'
+import { businessToday, ymdDiffDays } from '@/lib/date-au'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
-function getPriorQuarter() {
-  const now = new Date()
-  // Go back 3 months to get prior quarter's midpoint, then call getCurrentQuarter logic
-  const priorMid = new Date(now.getFullYear(), now.getMonth() - 3, 15)
-  const FY = priorMid.getFullYear()
-  const FY1 = FY + 1
-  const m = priorMid.getMonth()
-  if (m >= 6 && m <= 8)  return { quarter: 'Q1 FY' + FY1, period_start: new Date(FY + '-07-01'),  period_end: new Date(FY + '-09-30'),  due_date: new Date(FY + '-10-28') }
-  if (m >= 9 && m <= 11) return { quarter: 'Q2 FY' + FY1, period_start: new Date(FY + '-10-01'),  period_end: new Date(FY + '-12-31'),  due_date: new Date(FY1 + '-02-28') }
-  if (m >= 0 && m <= 2)  return { quarter: 'Q3 FY' + FY,  period_start: new Date(FY + '-01-01'),  period_end: new Date(FY + '-03-31'),  due_date: new Date(FY + '-04-28') }
-  return                          { quarter: 'Q4 FY' + FY,  period_start: new Date(FY + '-04-01'),  period_end: new Date(FY + '-06-30'),  due_date: new Date(FY + '-07-28') }
-}
+// FIX-SWEEP-A P7 — SUPERSEDED: a local getPriorQuarter() read the SERVER clock (`new Date()`,
+// `getMonth()` in UTC on Vercel), so in the first hours of a new quarter in Australia it answered the
+// quarter before last. The prior quarter is now `priorQuarter(q)` (bas-agent.ts) of the venue's quarter.
 
-function getAuTaxCalendar(): Array<{ label: string; type: string; date: string; days_until: number }> {
-  const now = new Date()
+// FIX-SWEEP-A P7 — dates and day counts on the venue's calendar (`today` = its local YYYY-MM-DD), not
+// the server's: `new Date(yr, m, d)` is midnight UTC on Vercel, so counts were off by up to a day.
+function getAuTaxCalendar(today: string): Array<{ label: string; type: string; date: string; days_until: number }> {
   const DATES: Array<{ label: string; type: string; month: number; day: number }> = [
     { label: 'BAS/PAYG Q2 due',   type: 'bas',   month: 1,  day: 28 },
     { label: 'Super Q3 due',       type: 'super', month: 0,  day: 28 },
@@ -35,12 +28,12 @@ function getAuTaxCalendar(): Array<{ label: string; type: string; date: string; 
   ]
   const upcoming: Array<{ label: string; type: string; date: string; days_until: number }> = []
   for (let yearOffset = 0; yearOffset <= 1; yearOffset++) {
-    const yr = now.getFullYear() + yearOffset
+    const yr = Number(today.slice(0, 4)) + yearOffset
     for (const d of DATES) {
-      const dt = new Date(yr, d.month, d.day)
-      const days = Math.ceil((dt.getTime() - now.getTime()) / 86400000)
+      const date = `${yr}-${String(d.month + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`
+      const days = ymdDiffDays(today, date)
       if (days >= -7) {
-        upcoming.push({ label: d.label, type: d.type, date: dt.toISOString().slice(0, 10), days_until: days })
+        upcoming.push({ label: d.label, type: d.type, date, days_until: days })
       }
     }
   }
@@ -58,14 +51,18 @@ async function _GET(req: Request) {
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses')
-    .select('id, name, gst_registered_from')
+    .select('id, name, gst_registered_from, timezone')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const q = getCurrentQuarter()
-  const pq = getPriorQuarter()
+  // FIX-SWEEP-A P7 — the venue's clock (businesses.timezone; date-au falls back to Melbourne), not the
+  // server's. The same `getCurrentQuarter(at, tz)` the BAS draft route already uses.
+  const tz = (biz as { timezone?: string | null }).timezone ?? null
   const now = new Date()
-  const daysUntilDue = Math.ceil((q.due_date.getTime() - now.getTime()) / 86400000)
+  const today = businessToday(tz, now)
+  const q = getCurrentQuarter(now, tz)
+  const pq = priorQuarter(q)
+  const daysUntilDue = ymdDiffDays(today, q.due_date.toISOString().slice(0, 10))
 
   // Fetch current quarter BAS draft (populated by bas-agent cron)
   const { data: draft } = await supabaseAdmin
@@ -153,7 +150,7 @@ async function _GET(req: Request) {
     total_expenses: +totalExpenses.toFixed(2),
     gst_on_expenses: gstOnExpenses,
     prior_gst: priorDraft?.field_1a_gst_on_sales ?? null,
-    tax_calendar: getAuTaxCalendar(),
+    tax_calendar: getAuTaxCalendar(today),
   })
 }
 
