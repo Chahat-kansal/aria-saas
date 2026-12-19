@@ -233,7 +233,9 @@ describe('M11 phase 1 · THE RAIL — the surface actually carries the identity'
     expect((c.match(/syncThreadUrl\(/g) ?? []).length).toBeGreaterThanOrEqual(4)
     expect(c).toMatch(/adoptDraft\(result\.conversation_id\)[\s\S]{0,220}syncThreadUrl\(result\.conversation_id\)/)
     expect(c).toMatch(/const newChat = useCallback\(\(\) => \{[\s\S]{0,220}syncThreadUrl\(null\)/)
-    expect(c).toMatch(/const openThread = useCallback\([\s\S]{0,200}syncThreadUrl\(id\)/)
+    // PARITY-2A P1/P3 widened openThread's message type (blocks, followups, earlier_versions), so the
+    // window to the first statement grew; the assertion is unchanged in meaning.
+    expect(c).toMatch(/const openThread = useCallback\([\s\S]{0,360}syncThreadUrl\(id\)/)
   })
 
   it('the reload restore exists, enters WORKING, and reuses openThread', () => {

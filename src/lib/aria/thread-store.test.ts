@@ -115,6 +115,9 @@ describe('S2B phase 1 · the thread list', () => {
   it('paging counts only what the owner can SEE — superseded turns are filtered first', () => {
     // S1 phases 2-3 leave superseded branches in the array on purpose. Paging over them would
     // return windows full of messages that never render.
-    expect(code(HISTORY_ROUTE)).toMatch(/renderPath\(/)
+    // PARITY-2A P3 — the route now calls renderPathWithVersions(), which IS renderPath() plus an
+    // additive `earlier_versions` on regenerated answers (same length, same order — tested in
+    // conversation-versions.test.ts). Superseded rows are still filtered before paging.
+    expect(code(HISTORY_ROUTE)).toMatch(/renderPathWithVersions\(/)
   })
 })

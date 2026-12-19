@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { renderPath, type ThreadMessage } from '@/lib/aria/conversation-branch'
+import { renderPathWithVersions, type ThreadMessage } from '@/lib/aria/conversation-branch'
 
 /**
  * S2B PHASES 1 & 2 — the thread list, and restoring one.
@@ -64,7 +64,9 @@ async function _GET(req: Request) {
      * Superseded turns (S1 phases 2-3) are filtered out first, so paging counts what the owner can
      * actually see rather than including branches they will never be shown.
      */
-    const all = renderPath(
+    // PARITY-2A P3 — same live path, plus an additive `earlier_versions` on a regenerated answer so
+    // the ‹ 1/2 › switcher survives a reopen. Superseded rows are still never returned as messages.
+    const all = renderPathWithVersions(
       (Array.isArray(data.messages) ? data.messages : []) as ThreadMessage[],
     )
     const offset = Math.max(0, Number(url.searchParams.get('msg_offset') ?? 0) || 0)

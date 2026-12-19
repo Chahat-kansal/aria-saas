@@ -65,6 +65,9 @@ export function buildAskRequest(body: Record<string, unknown>, files?: Array<Blo
   const message = typeof body.message === 'string' ? body.message : ''
   fd.append('message', message || 'Please analyse the attached file(s).')
   if (typeof body.conversation_id === 'string' && body.conversation_id) fd.append('conversation_id', body.conversation_id)
+  // PARITY-2A — the owner's per-device answer settings ride on a file turn too.
+  if (typeof body.talk_style === 'string') fd.append('talk_style', body.talk_style)
+  if (typeof body.depth === 'string') fd.append('depth', body.depth)
   for (const f of files.slice(0, ATTACH_MAX)) fd.append('files', f, f.name)
   // No Content-Type: the browser sets the multipart boundary itself.
   return { headers: { Accept: 'text/event-stream' }, body: fd }

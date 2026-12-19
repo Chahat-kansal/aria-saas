@@ -534,3 +534,65 @@ describe('ASK-SETUP-ROUTE — Aria\'s own setup chip reaches the setup coach, no
     expect(decide(u, INPUT({ message: msg }))[0]!.name).toBe('general')
   })
 })
+
+describe('PARITY-2A P1 · the spine hands every answered turn its extras to store', () => {
+  it('calls persistExtras with the lane result and the turn start, BEFORE render', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const order: string[] = []
+    const persistExtras = vi.fn(async () => { order.push('persist') })
+    const body = { response: 'answer', conversation_id: 'c1', blocks: [{ type: 'text', text: 'x' }], followups: ['next?'] }
+    const t = new Date().toISOString()
+    const res = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', body) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      persistExtras,
+      onRecord: () => order.push('record'),
+    })
+    expect(res.status).toBe(200)
+    expect(persistExtras).toHaveBeenCalledTimes(1)
+    const [bid, result, started] = persistExtras.mock.calls[0] as unknown as [string, { followups: string[]; conversationId: string }, string]
+    expect(bid).toBe('b1')
+    expect(result.followups).toEqual(['next?'])
+    expect(result.conversationId).toBe('c1')
+    expect(Date.parse(started)).toBeGreaterThanOrEqual(Date.parse(t))
+    expect(order).toEqual(['persist', 'record'])
+  })
+
+  it('a failing store never costs the owner the answer', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const res = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', { response: 'ok', conversation_id: 'c1', followups: ['a'] }) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      persistExtras: async () => { throw new Error('db down') },
+    })
+    expect(res.status).toBe(200)
+    expect((await res.json()).response).toBe('ok')
+  })
+})
+
+describe('PARITY-2A P5 · "Think it through" opens the EXISTING council gate; Quick changes nothing', () => {
+  const Q = 'tell me about thursday staffing'
+  it('Quick (absent depth) → the candidate list is exactly what it was', async () => {
+    const u = await understandingFor(Q)
+    const before = decide(u, INPUT({ message: Q })).map(x => x.name)
+    const quick = decide(u, INPUT({ message: Q, depth: 'quick' })).map(x => x.name)
+    expect(quick).toEqual(before)
+  })
+  it('Think → a plain business question is offered to the council, before main, and says why', async () => {
+    const u = await understandingFor(Q, INTENT({ type: 'question', complexity: 'simple' }), ARIA({ intent_type: 'operational' as never }))
+    const quick = decide(u, INPUT({ message: Q })).map(x => x.name)
+    expect(quick).not.toContain('council')                  // the premise: Quick never offered it
+    const think = decide(u, INPUT({ message: Q, depth: 'think' }))
+    const names = think.map(x => x.name)
+    expect(names).toContain('council')
+    expect(names.indexOf('council')).toBeLessThan(names.indexOf('main'))
+    expect(think.find(x => x.name === 'council')!.reason).toMatch(/depth=think/)
+  })
+  it('Think never sends a plain data lookup to the council', async () => {
+    const msg = 'who is my best customer'
+    const u = await understandingFor(msg)
+    expect(decide(u, INPUT({ message: msg, depth: 'think' })).map(x => x.name)).not.toContain('council')
+  })
+})

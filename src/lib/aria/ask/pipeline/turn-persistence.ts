@@ -22,7 +22,8 @@ import {
   buildTitlePrompt, sanitiseTitle, fallbackTitle, shouldGenerateTitle,
 } from '@/lib/aria/thread-title'
 import { buildProvenance } from '@/lib/aria/figure-provenance'
-import type { TurnGrounding, TurnProvenance } from './types'
+import type { TurnGrounding, TurnProvenance, TurnResult } from './types'
+import type { AskBlock } from '@/lib/aria/ask-types'
 
 /* ── route.ts:72–105 ──────────────────────────────────────────────────────────────────────── */
 
@@ -302,4 +303,122 @@ export async function upsertConversation(
   }
   console.log('[upsertConversation] INSERTED:', created?.id)
   return (created as { id: string }).id
+}
+
+/* ── PARITY-2A PHASE 1 — BLOCKS AND FOLLOW-UPS ARE STORED WITH THE ANSWER ─────────────────────────
+ *
+ * MEASURED BEFORE THIS PHASE (live, 20 Dec 2026): 920 stored assistant messages, **0** with
+ * `blocks`, **0** with `followups`. `upsertConversation` writes content, downloads, incomplete and
+ * provenance; no lane ever passed charts or chips to it, so a reopened thread could not show them on
+ * EITHER surface — the client had nothing to restore (RUN-ASK-PARITY-1, "Discovered").
+ *
+ * ⚠️ WHY ONE STEP IN THE SPINE AND NOT 22 CALL SITES. Blocks and follow-ups are produced by the lanes
+ * AFTER they persist (main.ts extracts and self-heals blocks after its `upsertConversation`), and
+ * there are 22 call sites. Threading two more positional arguments through all of them would be the
+ * same 22-site refactor `provenanceTail` exists to avoid — and every lane added later would be one
+ * more place to forget. `TurnResult` already projects `blocks` and `followups` out of every lane's
+ * body (types.ts `makeTurnResult`), so the spine can attach them once, for every lane, after `act()`.
+ *
+ * ⚠️ WHICH MESSAGE. The last LIVE assistant message whose `ts` is at or after the turn started. Every
+ * lane's `upsertConversation` stamps `ts` during the turn, so a message older than the turn is by
+ * definition not this turn's answer — that is what stops a chart from a lane that persisted nothing
+ * (a gate, a failure) being pinned onto the PREVIOUS answer. Content equality was rejected as the
+ * key: main.ts stores `historyContent`, which is not the `response` the client receives.
+ *
+ * NO DDL: `aria_conversations.messages` is JSONB (verified live via information_schema, 20 Dec 2026).
+ * Forward-only — historical rows are not backfilled (STANDING DECISION TABLE).
+ */
+
+/** A stored chart/table set larger than this is not written: the row is re-sent on every reopen. */
+export const MAX_STORED_BLOCKS_BYTES = 96_000
+/** The surfaces render three; a few more are kept so a future surface can choose. */
+export const MAX_STORED_FOLLOWUPS = 6
+
+export interface TurnExtras {
+  blocks?: AskBlock[]
+  followups?: string[]
+}
+
+/** What is worth storing from a turn, or null when there is nothing. Pure. */
+export function extrasOf(result: Pick<TurnResult, 'blocks' | 'followups'>): TurnExtras | null {
+  const out: TurnExtras = {}
+  const blocks = Array.isArray(result.blocks) ? result.blocks.filter(b => b && typeof b === 'object') : []
+  if (blocks.length > 0) {
+    // A size cap, not a silent drop: attachTurnExtras logs that the blocks were too large to keep.
+    if (JSON.stringify(blocks).length <= MAX_STORED_BLOCKS_BYTES) out.blocks = blocks
+  }
+  const followups = Array.isArray(result.followups)
+    ? result.followups.filter((f): f is string => typeof f === 'string' && f.trim().length > 0).slice(0, MAX_STORED_FOLLOWUPS)
+    : []
+  if (followups.length > 0) out.followups = followups
+  return out.blocks || out.followups ? out : null
+}
+
+/**
+ * Pure: the thread with this turn's extras attached to this turn's answer, or null when this turn
+ * stored no answer (nothing to attach to — never the previous one). An answer that already carries
+ * extras is left alone: the first write wins and nothing is overwritten.
+ */
+export function withTurnExtras(
+  messages: ThreadMessage[],
+  extras: TurnExtras,
+  turnStartedIso: string,
+): { messages: ThreadMessage[]; index: number } | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!
+    if (m.role !== 'assistant' || m.superseded_at) continue
+    if (typeof m.ts !== 'string' || m.ts < turnStartedIso) return null
+    if (m.blocks !== undefined || m.followups !== undefined) return null
+    const next = messages.slice()
+    next[i] = { ...m, ...extras }
+    return { messages: next, index: i }
+  }
+  return null
+}
+
+export type AttachOutcome = 'attached' | 'nothing_to_store' | 'too_large' | 'no_answer_this_turn' | 'failed'
+
+/**
+ * Attach this turn's blocks and follow-ups to the answer it stored. NEVER throws — a failure here
+ * must not cost the owner the answer they are waiting for — but it is never silent either (WALL 6):
+ * every failure is logged with its reason.
+ */
+export async function attachTurnExtras(
+  businessId: string,
+  result: Pick<TurnResult, 'blocks' | 'followups' | 'conversationId'>,
+  turnStartedIso: string,
+): Promise<AttachOutcome> {
+  const conversationId = result.conversationId
+  const extras = extrasOf(result)
+  if (!extras) {
+    if (Array.isArray(result.blocks) && result.blocks.length > 0) {
+      console.warn('[attachTurnExtras] blocks too large to store:', JSON.stringify(result.blocks).length, 'bytes')
+      return 'too_large'
+    }
+    return 'nothing_to_store'
+  }
+  if (!conversationId) return 'no_answer_this_turn'
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('aria_conversations')
+      .select('messages')
+      .eq('id', conversationId)
+      .eq('business_id', businessId)
+      .maybeSingle()
+    if (error) { console.error('[attachTurnExtras] read failed:', error.message); return 'failed' }
+    const msgs = (Array.isArray((data as { messages?: unknown } | null)?.messages)
+      ? (data as { messages: ThreadMessage[] }).messages : []) as ThreadMessage[]
+    const patched = withTurnExtras(msgs, extras, turnStartedIso)
+    if (!patched) return 'no_answer_this_turn'
+    const { error: upErr } = await supabaseAdmin
+      .from('aria_conversations')
+      .update({ messages: patched.messages })
+      .eq('id', conversationId)
+      .eq('business_id', businessId)
+    if (upErr) { console.error('[attachTurnExtras] write failed:', upErr.message); return 'failed' }
+    return 'attached'
+  } catch (e) {
+    console.error('[attachTurnExtras] failed:', (e as Error).message)
+    return 'failed'
+  }
 }

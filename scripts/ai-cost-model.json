@@ -138,7 +138,18 @@
       "usdPerBusinessPerDayHigh": 0.13,
       "basis": "Owner-triggered only. Per call ~450 system + ~500 content input tokens, <=400 output (mid ~120) at Haiku 4.5 $1/$5 per MTok (the rate recorded for reliability_eval, read 19 Dec 2026) = ~0.0016 USD mid, 0.0029 max. Mid assumes ~0.8 checks/business/day reach the model after the rules short-circuit; High = the route rate limit 30/hour for ~1.5 hours at max per-call cost. Replace with aria_ai_calls where agent_key='scam_check' once used."
     },
-    {"key": "openai_fallback_d1", "label": "BRAIN-SUBSTRATE-A P2 — OpenAI backup (gpt-6.1-terra) on the gateway plain path, only when Anthropic fails", "source": "estimate", "includeInProjection": false, "usdPerBusinessPerDayLow": 0, "usdPerBusinessPerDayMid": 0.0025, "usdPerBusinessPerDayHigh": 0.16, "basis": "INERT until OPENAI_API_KEY is set in Vercel: no key = no call = $0, which is why includeInProjection is false (the projection also books every estimatedComponent as provider 'anthropic', which this is not). Once the key is set it runs ONLY when a Claude plain-path call fails. Per call ~2,000 in / 400 out at $1.00/$5.00 per MTok (developers.openai.com/docs/pricing, read 20 Dec 2026) = ~$0.004. Mid: 19 failed Claude calls in the 30 days to 19 Dec (MODEL-2 measurement, one business) = ~0.63/day x $0.004 = ~$0.0025. High: a full-day Claude outage with ~40 plain-path calls = ~$0.16. Volumes are estimates, not measurements; replace from aria_ai_calls where provider='openai' once it runs."}
+    {"key": "openai_fallback_d1", "label": "BRAIN-SUBSTRATE-A P2 — OpenAI backup (gpt-6.1-terra) on the gateway plain path, only when Anthropic fails", "source": "estimate", "includeInProjection": false, "usdPerBusinessPerDayLow": 0, "usdPerBusinessPerDayMid": 0.0025, "usdPerBusinessPerDayHigh": 0.16, "basis": "INERT until OPENAI_API_KEY is set in Vercel: no key = no call = $0, which is why includeInProjection is false (the projection also books every estimatedComponent as provider 'anthropic', which this is not). Once the key is set it runs ONLY when a Claude plain-path call fails. Per call ~2,000 in / 400 out at $1.00/$5.00 per MTok (developers.openai.com/docs/pricing, read 20 Dec 2026) = ~$0.004. Mid: 19 failed Claude calls in the 30 days to 19 Dec (MODEL-2 measurement, one business) = ~0.63/day x $0.004 = ~$0.0025. High: a full-day Claude outage with ~40 plain-path calls = ~$0.16. Volumes are estimates, not measurements; replace from aria_ai_calls where provider='openai' once it runs."},
+    {
+      "key": "parity2a_think_mode",
+      "label": "PARITY-2A P5 — 'Think it through' (owner switch; opens the existing council lane / Sonnet + extended thinking on the main loop)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.13,
+      "usdPerBusinessPerDayHigh": 0.33,
+      "basis": "INCREMENTAL, owner-initiated only, off by default (Quick = $0 change, every routing decision byte-identical). Per Think turn, from this file's own measured shapes: a council turn = 4 haiku sub-agents (~4,900 in / 950 out each, ≈$0.039) + synthesis (sonnet 10,703 in / 817 out ≈ $0.044, or haiku ≈ $0.017) ≈ $0.056–0.083, vs a Quick main-loop turn ≈ $0.013 (ask_aria_haiku / ask_aria_sonnet shapes) → delta ≈ $0.04–0.07. A main-loop Think turn adds Sonnet over Haiku (≈ $0 at these shapes) plus extended thinking up to the existing 4,000-token budget at $15/MTok ≤ $0.06. Assumed Think turns per business per day: low 0, mid 2, high 5 (× ≈$0.065). Not measured — replace with aria_ai_calls once owners use the switch. The monthly Sonnet budget cap still applies (Think never escalates past it).",
+      "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok). The 4,000 thinking budget is a ceiling, not a typical spend."
+    }
   ],
   "nonAiCosts": [
     {

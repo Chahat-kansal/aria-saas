@@ -561,3 +561,20 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-export-note{display:flex;align-items:center;gap:10px;margin:6px 16px 0;padding:8px 12px;border-radius:10px;
   background:rgba(45,82,64,.06);color:var(--ink);font-size:12.5px}
 .ax-export-note button{margin-left:auto;border:0;background:transparent;color:var(--ink2);cursor:pointer}
+
+/* PARITY-2A P2 — the approve / edit / reject card reuses the contract's .prop family; only the
+   per-card footnote is new. */
+.ax-approval .ax-approval-note{font-size:12px;color:var(--ink3)}
+.ax-approval .li span:first-child{padding-right:12px}
+
+/* PARITY-2A P3 — the ‹ 1/2 › answer-version switcher and the "earlier answer" note. */
+.ax-versions{display:inline-flex;align-items:center;gap:4px;margin-left:4px;font-size:12px;color:var(--ink2)}
+.ax-versions .gh{padding:3px 9px}
+.ax-versions .gh:disabled{opacity:.35;cursor:default}
+.ax-older{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* PARITY-2A P4/P5 — compact segmented controls in the composer row (talk style; quick/think). */
+.ax-seg{display:inline-flex;align-items:center;border:1px solid rgba(16,24,40,.1);border-radius:999px;padding:2px;gap:2px}
+.ax-seg button{border:0;background:transparent;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--ink2);cursor:pointer}
+.ax-seg button.on{background:var(--blue-l);color:var(--blue-d);font-weight:600}
+.ax-seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}

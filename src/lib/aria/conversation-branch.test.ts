@@ -200,7 +200,12 @@ describe('the route persists branches instead of overwriting', () => {
 describe('the surface asks for the right branch', () => {
   it('regenerate no longer throws the old answer away', () => {
     // MS17 shipped `turns.slice(0, lastUser)`, which discarded it. That is what phase 2 forbids.
-    expect(SURFACE).toMatch(/ask\(question, \{ regenerate: true \}\)/)
+    // PARITY-2A P3 — rewritten, not deleted: regenerate now goes through planRegenerate(), which
+    // keeps the old answer as a version (answer-versions.test.ts proves it by running it) and sends
+    // the server's own branch — `regenerate` for the last answer, `edit` at its question otherwise.
+    expect(SURFACE).toMatch(/const plan = planRegenerate\(turns, i\)/)
+    expect(SURFACE).toMatch(/pendingAltsRef\.current = plan\.alts/)
+    expect(SURFACE).toMatch(/void ask\(plan\.question, plan\.branch\)/)
     expect(SURFACE).not.toMatch(/setTurns\(turns\.slice\(0, lastUser\)\)/)
   })
 
@@ -209,9 +214,13 @@ describe('the surface asks for the right branch', () => {
     expect(SURFACE).toMatch(/edit_live_index: branch\.editLiveIndex/)
   })
 
-  it('there is no branch-navigation UI, deliberately', () => {
-    // A cafe owner will never compare generations side by side.
+  it('the ‹ 1/2 › version switcher exists (PARITY-2A P3 — supersedes "no branch UI, deliberately")', () => {
+    // WAS: "there is no branch-navigation UI, deliberately — a café owner will never compare
+    // generations side by side". Reversed 20 Dec 2026 by the parity brief (report rows A4–A6): the
+    // switcher is now a requirement. Viewing an old version is read-only; nothing is un-superseded.
     const code = SURFACE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-    expect(code).not.toMatch(/branchNav|previousBranch|nextBranch|versionPicker/i)
+    expect(code).toMatch(/versionPosition\(t\)/)
+    expect(code).toMatch(/aria-label="Previous version"/)
+    expect(code).toMatch(/aria-label="Next version"/)
   })
 })

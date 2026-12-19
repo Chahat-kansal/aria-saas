@@ -18,6 +18,7 @@ import type { StrategyFn } from '../pipeline/run-turn'
 import { callModel } from '@/lib/ai/gateway'
 import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
 import { assembleAriaPrompt } from '@/lib/aria/prompt/assemble'
+import { talkStyleFact } from '@/lib/aria/talk-style'
 import { loadAnswerHistory, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 
 export const generalStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
@@ -92,7 +93,8 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
     // so this call cannot become one of the unlogged ones.
     const generalResult = await callModel({
       model: 'haiku',
-      systemPrompt: generalSystemPrompt,
+      // PARITY-2A P4 — the owner's answer length, one fact line; '' (no change) when Normal.
+      systemPrompt: generalSystemPrompt + talkStyleFact(input.talkStyle),
       userPrompt: message,
       priorMessages: generalPrior,
       tools: generalTools,

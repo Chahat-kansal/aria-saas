@@ -33,7 +33,9 @@ describe('M12 phase 5 · what actually chose the model', () => {
     expect(routerAt).toBeGreaterThan(-1)
     // The lane is upstream of the router. Nothing it does can be a routing decision.
     expect(laneAt).toBeLessThan(routerAt)
-    expect(ROUTE).toMatch(/model: 'haiku',\s*\n\s*systemPrompt: generalSystemPrompt/)
+    // PARITY-2A P4 — a comment line and `+ talkStyleFact(...)` now sit between the two; the model is
+    // still hardcoded haiku, which is what this asserts.
+    expect(ROUTE).toMatch(/model: 'haiku',\s*\n(?:\s*\/\/.*\n)*\s*systemPrompt: generalSystemPrompt/)
   })
 
   it('the router itself defaults to haiku and escapes to sonnet only on signals', () => {
