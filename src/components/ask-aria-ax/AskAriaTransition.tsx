@@ -29,6 +29,7 @@ import {
   recoverStoredDownloads, cleanStoredAssistantContent, type TurnDownload, type TurnDeliverable,
 } from '@/lib/aria/turn-outputs'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 
@@ -151,6 +152,10 @@ export default function AskAriaTransition() {
   const [attachedFiles, setAttachedFiles] = useState<File[]>([])
   const [attachNote, setAttachNote] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  // ASK-PARITY-1 P5 — read-aloud mute, per device. `silenced` is the reply that settled while muted,
+  // so unmuting never reads out an answer the owner has already read.
+  const [muted, setMuted] = useState(false)
+  const [silenced, setSilenced] = useState('')
   // Migrated from the old surface (page.tsx:534): the provider-degraded / total-outage notice.
   // It is set ONLY from what the route reports, never guessed.
   const [degraded, setDegraded] = useState<{ note: string; outage: boolean; provider?: string | null } | null>(null)
@@ -776,6 +781,21 @@ export default function AskAriaTransition() {
     return ''
   }, [turns])
 
+  // ASK-PARITY-1 P5 — restore the device's choice after mount (localStorage is not readable on the server).
+  useEffect(() => { setMuted(readAvatarMuted()) }, [])
+  useEffect(() => { if (muted) setSilenced(settledReply) }, [muted, settledReply])
+  const toggleMute = useCallback(() => {
+    setMuted(prev => {
+      const next = !prev
+      writeAvatarMuted(next)
+      // Muting stops a sentence already being spoken, not just the next one. Lazy, so the voice
+      // bridge stays out of this surface's first bundle.
+      if (next) void import('@/lib/aria/headTTSBridge').then(m => m.stopAriaSpeech()).catch(() => { /* nothing playing */ })
+      return next
+    })
+  }, [])
+  const avatarText = avatarSpeechText(settledReply, muted, silenced)
+
   // ── what the status pill says. Real state, never a timer. ───────────────────────────────────
   const doing = isBusy
     ? (stage === 'streaming' ? 'Writing' : (stageLabel ?? 'Reading your till'))
@@ -904,7 +924,7 @@ export default function AskAriaTransition() {
           <div className="orbit">
             <div className="corona" />
             <div className="figure" id="ax-avatar">
-              <AriaAvatarMount replyText={settledReply} speaking={isBusy} />
+              <AriaAvatarMount replyText={avatarText} speaking={isBusy} />
             </div>
           </div>
 
@@ -1068,6 +1088,13 @@ export default function AskAriaTransition() {
               {/* The share button is GONE. There is no thread-share route — only
                   /api/aria/task-outputs/[id]/share, which shares an OUTPUT, not a conversation.
                   A button that cannot share is worse than no button. */}
+              {/* ASK-PARITY-1 P5 — read-aloud on/off, remembered on this device. */}
+              <button
+                aria-label={muted ? 'Turn read-aloud on' : 'Mute read-aloud'}
+                aria-pressed={muted}
+                title={muted ? 'Aria won’t read answers aloud on this device' : 'Aria reads answers aloud — click to mute'}
+                onClick={toggleMute}
+              >{muted ? '🔇' : '🔊'}</button>
               <button aria-label="Your threads" onClick={() => setThreadsOpen(v => !v)}>⋯</button>
             </div>
           </div>

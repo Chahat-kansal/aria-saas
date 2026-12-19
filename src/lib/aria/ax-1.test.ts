@@ -225,13 +225,16 @@ describe('phase 3 (16C) . the real Aria, and no placeholder face', () => {
 
   it('CANNOT re-render per streamed token', () => {
     expect(code(MOUNT)).toMatch(/memo\(/)
-    expect(code(SURFACE)).toMatch(/replyText=\{settledReply\}/)
+    // ASK-PARITY-1 P5 — the avatar now gets `avatarText`, the mute filter applied to the SETTLED
+    // reply. Still never the stream: avatarText is derived from settledReply and nothing else.
+    expect(code(SURFACE)).toMatch(/replyText=\{avatarText\}/)
+    expect(code(SURFACE)).toMatch(/const avatarText = avatarSpeechText\(settledReply,/)
     expect(code(SURFACE)).not.toMatch(/replyText=\{text\}/)
     expect(code(SURFACE)).toMatch(/!t\.streaming/)
   })
 
   it('MUTATION PROBE -- feeding it the live stream is caught', () => {
-    const mutated = SURFACE.replace('replyText={settledReply}', 'replyText={text}')
+    const mutated = SURFACE.replace('replyText={avatarText}', 'replyText={text}')
     expect(mutated).not.toBe(SURFACE)
     expect(code(mutated)).toMatch(/replyText=\{text\}/)
   })

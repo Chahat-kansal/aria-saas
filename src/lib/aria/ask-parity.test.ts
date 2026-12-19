@@ -66,3 +66,16 @@ describe('ASK-PARITY-1 P3 — full attachments, paste and drop on the default su
     expect(read('src/app/dashboard/ask-aria/classic/page.tsx')).toContain('accept={ATTACH_ACCEPT}')
   })
 })
+
+describe('ASK-PARITY-1 P5 — read-aloud mute', () => {
+  const s = read(SURFACE)
+  it('the avatar is handed the mute-filtered text, never the raw settled reply', () => {
+    expect(s).toContain('<AriaAvatarMount replyText={avatarText} speaking={isBusy} />')
+    expect(s).toMatch(/const avatarText = avatarSpeechText\(settledReply, muted, silenced\)/)
+  })
+  it('the toggle persists and stops speech already playing', () => {
+    expect(s).toMatch(/writeAvatarMuted\(next\)/)
+    expect(s).toMatch(/m\.stopAriaSpeech\(\)/)
+    expect(s).toMatch(/onClick=\{toggleMute\}/)
+  })
+})
