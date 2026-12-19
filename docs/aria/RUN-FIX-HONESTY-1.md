@@ -49,3 +49,15 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Not done: `/api/aria/cash-commentary` does not check that the caller owns `business_id` (RULE 7) — authorisation, PARKED for
   the safety agent.
 
+## P3 — Finance "LOW RISK" on $0, AI cost $0 vs usage, UTC date range, internals in footer
+- `forecastHasData()`: an all-zero forecast row shows "Not enough data yet…" instead of the risk pill. `risk_level`'s CHECK
+  has no `unknown`, so the agent keeps `low` and its **reason** now says "Not enough data: no completed sales, timesheets or
+  expenses in the last 4 weeks" (also read by `/dashboard/agents`).
+- P&L range: page default `todayAEST()`; API defaults and day bounds now `todayAEST/toAESTStart/toAESTEnd` with the business
+  timezone (were UTC midnight — a 9am Melbourne sale fell on the previous day).
+- "AI / external costs $0.00": `aria_external_costs` has **no writer anywhere in src** — the line could never be non-zero.
+  Renamed "External service costs", shown "—" / "not tracked yet" when no rows (additive `external_costs_tracked`). Footer no
+  longer prints table names; it links Settings › AI usage and says Aria's own usage is not part of the P&L.
+- "No anomalies ✓" only when there were expenses to check.
+- Mutation: `forecastHasData` → always true → 1 red.
+

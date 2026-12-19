@@ -406,7 +406,13 @@ export class ReconciliationAgent extends BaseAgent {
     const closing_cash_position = Math.round((opening_cash_position + net) * 100) / 100
 
     let risk_level: 'low' | 'medium' | 'high' = 'low'
-    let risk_reason = 'Projected inflows cover the week\'s outflows.'
+    // FIX-HONESTY-1 — with no sales, wages or costs at all, "inflows cover outflows" is 0 ≥ 0, not a
+    // finding. risk_level's CHECK has no 'unknown', so the level stays 'low' and the REASON says the
+    // truth; the Finance page recognises the all-zero row and shows "not enough data" instead.
+    const noInputs = rev28 === 0 && predicted_payroll === 0 && supplier === 0 && rentUtil === 0 && otherFixed === 0
+    let risk_reason = noInputs
+      ? 'Not enough data: no completed sales, timesheets or expenses in the last 4 weeks.'
+      : 'Projected inflows cover the week\'s outflows.'
     const actions: Array<{ label: string }> = []
     if (closing_cash_position < 0) {
       risk_level = 'high'; risk_reason = `Projected closing cash $${closing_cash_position.toFixed(0)} is negative — outflows ($${outflow.toFixed(0)}) exceed inflows ($${predicted_pos_revenue.toFixed(0)}).`
