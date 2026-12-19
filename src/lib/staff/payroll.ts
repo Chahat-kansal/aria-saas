@@ -144,6 +144,15 @@ export function applyPenaltyRates(
   })
 }
 
+/** A staff member's account number, from either column (no schema change — FIX-MONEY-1 P4). */
+export function staffAccountNumber(m: { bank_account_number?: string | null; bank_account?: string | null } | null | undefined): string | null {
+  for (const v of [m?.bank_account_number, m?.bank_account]) {
+    const t = String(v ?? '').trim()
+    if (t) return t
+  }
+  return null
+}
+
 // ─── Build Payroll Run ─────────────────────────────────────────────────────
 export async function buildPayrollRun(
   businessId: string,
@@ -162,7 +171,7 @@ export async function buildPayrollRun(
 
   const { data: members } = await supabaseAdmin
     .from('staff_members')
-    .select('id, first_name, last_name, position, employment_type, pay_frequency, superannuation_rate, pay_rate_cents, tax_free_threshold, ytd_gross_cents, bank_bsb, bank_account, bank_account_name')
+    .select('id, first_name, last_name, position, employment_type, pay_frequency, superannuation_rate, pay_rate_cents, tax_free_threshold, ytd_gross_cents, bank_bsb, bank_account, bank_account_number, bank_account_name')
     .in('id', memberIds.length ? memberIds : ['00000000-0000-0000-0000-000000000000'])
 
   const memberMap = new Map((members ?? []).map(m => [String(m.id), m]))
@@ -219,7 +228,10 @@ export async function buildPayrollRun(
       timesheet_ids: agg.timesheet_ids,
       ytd_gross_cents: ytdGross + grossCents,
       bank_bsb: member?.bank_bsb ?? null,
-      bank_account: member?.bank_account ?? null,
+      // FIX-MONEY-1 P4 — the staff profile and members PATCH write bank_account_number; this read
+      // only bank_account, so a number entered on the profile never reached the ABA file. Both are
+      // read: bank_account_number first (the column the UI edits), bank_account as the fallback.
+      bank_account: staffAccountNumber(member),
       bank_account_name: member?.bank_account_name ?? (member ? `${member.first_name} ${member.last_name}` : null),
       tax_free_threshold: taxFree,
     })
@@ -305,14 +317,34 @@ export async function savePayrollRun(
 }
 
 // ─── Generate ABA File (Australian Banking Association) ───────────────────
+/**
+ * FIX-MONEY-1 P4 — why an ABA file cannot be generated for this business, or null when it can.
+ * The header and every trace record name the business's own BSB and account (the account the
+ * payments come from). They used to default to '000-000' / '000000000' — a fake account a bank
+ * would reject at best. No business bank account is recorded anywhere in the schema today
+ * (businesses has no bank columns), so this refuses until one is.
+ */
+export function abaBusinessAccountProblem(business: { bank_bsb?: string | null; bank_account?: string | null } | null | undefined): string | null {
+  const bsb = String(business?.bank_bsb ?? '').replace(/[\s-]/g, '')
+  const acct = String(business?.bank_account ?? '').replace(/\s/g, '')
+  if (!bsb || !acct) {
+    return "Can't create the bank file: your business's own bank account (BSB and account number) isn't recorded in Aria yet. The bank file must name the account the pay comes from — Aria will not put a placeholder account in it."
+  }
+  if (!/^\d{6}$/.test(bsb)) return "Can't create the bank file: the business BSB must be 6 digits."
+  if (!/^\d{1,9}$/.test(acct)) return "Can't create the bank file: the business account number must be 1–9 digits."
+  return null
+}
+
 export function generateABA(
   lines: PayrollLineItem[],
-  business: { name: string; abn?: string; bank_bsb?: string; bank_account?: string },
+  business: { name: string; abn?: string; bank_bsb?: string | null; bank_account?: string | null },
   periodEnd: string,
   description: string = 'PAYROLL',
 ): string {
-  const bsb = (business.bank_bsb ?? '000-000').replace('-', '')
-  const account = (business.bank_account ?? '000000000').padStart(9, '0')
+  const problem = abaBusinessAccountProblem(business)
+  if (problem) throw new Error(problem)
+  const bsb = String(business.bank_bsb).replace(/[\s-]/g, '')
+  const account = String(business.bank_account).replace(/\s/g, '').padStart(9, '0')
   const businessName = business.name.toUpperCase().slice(0, 26).padEnd(26, ' ')
   const date = new Date(periodEnd).toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '')
   const desc = description.toUpperCase().slice(0, 12).padEnd(12, ' ')

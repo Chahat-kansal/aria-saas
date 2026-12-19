@@ -36,7 +36,7 @@ export default function PayrollPage() {
   })
   const [expanded, setExpanded] = useState<string | null>(null)
   const [tab, setTab] = useState<'runs' | 'settings'>('runs')
-  const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; bank_bsb: string | null; bank_account: string | null; bank_account_name: string | null; tax_free_threshold: boolean }>>([])
+  const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; bank_bsb: string | null; bank_account: string | null; bank_account_number?: string | null; bank_account_name: string | null; tax_free_threshold: boolean }>>([])
   const [savingStaff, setSavingStaff] = useState<string | null>(null)
   const [bankEdits, setBankEdits] = useState<Record<string, { bsb: string; account: string; account_name: string; tax_free: boolean }>>({})
 
@@ -56,7 +56,7 @@ export default function PayrollPage() {
         setStaffList(d.members ?? [])
         const edits: typeof bankEdits = {}
         for (const m of d.members ?? []) {
-          edits[m.id] = { bsb: m.bank_bsb ?? '', account: m.bank_account ?? '', account_name: m.bank_account_name ?? `${m.first_name} ${m.last_name}`, tax_free: m.tax_free_threshold !== false }
+          edits[m.id] = { bsb: m.bank_bsb ?? '', account: m.bank_account_number ?? m.bank_account ?? '', account_name: m.bank_account_name ?? `${m.first_name} ${m.last_name}`, tax_free: m.tax_free_threshold !== false }
         }
         setBankEdits(edits)
       })
@@ -102,10 +102,23 @@ export default function PayrollPage() {
     const e = bankEdits[staffId]
     if (!e) return
     setSavingStaff(staffId)
-    await stepUpFetch(`/api/staff/members/${staffId}`, {
+    // FIX-MONEY-1 P4 — this sent `bank_account`, which PATCH /api/staff/members/[id] does not write
+    // (it writes bank_account_number), so the account number was silently dropped while the BSB was
+    // saved. And because the members list does not return bank fields, the form starts empty and
+    // `e.bsb || null` overwrote an existing BSB with null. Now: the column the route writes, and only
+    // the fields the owner actually filled in (clearing stays on the staff profile page).
+    const patch: Record<string, unknown> = { tax_free_threshold: e.tax_free }
+    if (e.bsb.trim()) patch.bank_bsb = e.bsb.trim()
+    if (e.account.trim()) patch.bank_account_number = e.account.trim()
+    if (e.account_name.trim()) patch.bank_account_name = e.account_name.trim()
+    const res = await stepUpFetch(`/api/staff/members/${staffId}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bank_bsb: e.bsb || null, bank_account: e.account || null, bank_account_name: e.account_name || null, tax_free_threshold: e.tax_free }),
+      body: JSON.stringify(patch),
     })
+    if (!res.ok) {
+      const j = await res.json().catch(() => null) as { error?: string } | null
+      alert(j?.error ?? `Saving bank details failed (${res.status})`)
+    }
     setSavingStaff(null)
   }
 

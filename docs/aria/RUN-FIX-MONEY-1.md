@@ -151,3 +151,55 @@ the sprint instruction.
   fake rejects a non-uuid the same way the column does; the column's behaviour itself is proven by
   the `explain` above.
 - **gates**: scoped tsc 0 · eslint 0 · vitest staff 92 green.
+
+---
+
+## PHASE 4 — staff bank account read from both columns; ABA never carries a fake business account
+
+- **files**: `src/lib/staff/payroll.ts` (`staffAccountNumber`, `abaBusinessAccountProblem`,
+  `generateABA` refuses), `src/app/api/staff/payroll/aba/route.ts`,
+  `src/app/dashboard/staff/payroll/page.tsx`, tests `src/lib/staff/payroll-bank.test.ts`,
+  `src/app/api/staff/payroll/aba/refuse-fake-account.test.ts` (new)
+- **premise, live**: staff profile (`dashboard/staff/[id]`) and `PATCH /api/staff/members/[id]` write
+  `bank_account_number`; `buildPayrollRun` read only `bank_account`. 6 staff, 0 with either set —
+  no run was ever affected. `businesses` has **no bank columns at all**; the ABA route selected
+  `bank_bsb, bank_account` from it, the read errored unchecked, `biz` became `{ name: 'Business' }`
+  (the real name was lost too) and the header + every trace record got `000-000` / `000000000`.
+- **fix**
+  - Payroll snapshot `bank_account` = `bank_account_number` first, then `bank_account` (trimmed;
+    empty → null). The line-item key is unchanged, so `pay-safe.ts` screening and the page's
+    "has banking" check read the same field.
+  - `generateABA` throws instead of defaulting; `abaBusinessAccountProblem` names why. The route
+    selects only real columns (`name, abn`), checks the error, and — since no business account is
+    stored anywhere — answers **409, plain text** ("Can't create the bank file: your business's own
+    bank account (BSB and account number) isn't recorded in Aria yet…"). The page opens this route
+    with `window.open`, so the owner reads the sentence. `aba_generated_at` is no longer stamped on
+    a refusal, and its write error is now checked.
+  - Sibling, same flow: the payroll page's "Save" for staff banking sent `bank_account`, which the
+    members PATCH route does not write → the account number was silently dropped while the BSB
+    saved; and because `GET /api/staff/members` returns no bank fields, the form started empty and
+    `e.bsb || null` could overwrite a stored BSB with null. Now sends `bank_account_number`, only
+    the fields the owner filled, and alerts the server's error.
+- **PARKED P4-a (DDL — founder/Claude-in-chat)**: a home for the business's own account, e.g.
+  ```sql
+  alter table public.businesses
+    add column payroll_bank_bsb text,
+    add column payroll_bank_account text,
+    add column payroll_bank_account_name text,
+    add column payroll_apca_user_id text;   -- APCA/DE user id the bank issues for ABA uploads
+  ```
+  (names illustrative — not applied, not committed as a migration). Until then the ABA file is
+  refused for every business. When it lands: select those columns in the ABA route into
+  `business.bank_bsb / bank_account` (one line), and add a settings field behind step-up.
+- **PARKED P4-b**: `PATCH /api/staff/members/[id]` silently ignores `tax_free_threshold` (not in its
+  field lists) — the payroll page's tax-free checkbox has never saved. Tax/personal data; changing
+  what that route writes is a decision, not a sweep.
+- **sweep**: readers of `staff_members.bank_account` / `bank_account_number`: 9 sites — payroll.ts
+  (fixed), payroll page (fixed), staff/[id] + members/[id] routes and sensitive-change.ts (already
+  handle both), staff route field lists (both present), pay-safe.ts (reads the snapshot key). Writers
+  of `businesses.bank_*`: 0 (the column never existed).
+- **mutation**: (a) `staffAccountNumber` reads only `bank_account` → 2 red; (b) `'000-000'`
+  default restored in `generateABA` → 1 red; (c) ABA route reverted → its test red. Restored, green.
+- **gates**: scoped tsc 0 · eslint 0 · vitest (staff + security) 232 green.
+- **not done**: the ABA header's other fields (APCA user id, BSB formatted `999-999`, field widths)
+  were not audited against the CEMTEX spec — the refusal means no file is produced today anyway.
