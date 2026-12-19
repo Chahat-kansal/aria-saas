@@ -17,6 +17,7 @@ import { segmentFigures } from '@/lib/aria/figure-provenance'
 import { advisorShortfallNote } from '@/lib/aria/council-advisors'
 import { toClipboardMarkdown } from '@/lib/aria/copy-markdown'
 import { readDraft, writeDraft, clearDraft, adoptDraft } from '@/lib/aria/draft-store'
+import { topicPrompt } from '@/lib/aria/ask-topic'
 import { readThreadId, syncThreadUrl, restoreThread, rememberScroll, recallScroll } from '@/lib/aria/thread-session'
 import PlanCard from './PlanCard'
 import { rehydratePlan, type PlanResult, type StoredPlanRow, type StoredStepRow } from '@/lib/aria/works/plan-shape'
@@ -832,6 +833,24 @@ export default function AskAriaTransition() {
     autoSentRef.current = true
     void ask(q)
   }, [ask])
+
+  /**
+   * FIX-SWEEP-A PHASE 2 — `?topic=` (every AriaSays "Ask more"). Fills the composer with a starting
+   * question about that page; it is NOT sent — the owner did not type it (see lib/aria/ask-topic).
+   * Declared after the draft-restore effect so it runs after it, and it never stomps a real draft,
+   * a thread URL, or a `?q=` that is already being asked. Fires once.
+   */
+  const topicAppliedRef = useRef(false)
+  useEffect(() => {
+    if (topicAppliedRef.current) return
+    if (typeof window === 'undefined') return
+    topicAppliedRef.current = true
+    const params = new URLSearchParams(window.location.search)
+    if (readThreadId(window.location.search) || (params.get('q') ?? '').trim()) return
+    const prompt = topicPrompt(params.get('topic'))
+    if (!prompt || readDraft(null).trim()) return
+    setInput(prompt)
+  }, [])
 
   /**
    * M11 PHASE 1 — A REFRESH MUST NOT LOSE THE CONVERSATION.
