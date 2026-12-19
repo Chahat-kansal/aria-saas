@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import ShiftCard from './ShiftCard'
 
@@ -77,7 +78,9 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
           {staff.length === 0 ? (
             <tr>
               <td colSpan={weekDays.length + 1} className="px-3 py-8 text-center text-sm" style={{ color: 'rgba(255,255,255,0.3)' }}>
-                No active staff found. Add staff members first.
+                {/* FIX-MONEY-1 P6 — the empty state told the owner what to do but gave no way to do it. */}
+                No active staff found.{' '}
+                <Link href="/dashboard/staff" style={{ color: '#7FB897', textDecoration: 'underline' }}>Add staff members first.</Link>
               </td>
             </tr>
           ) : staff.map((sm, rowIdx) => {

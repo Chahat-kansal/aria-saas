@@ -233,3 +233,20 @@ the sprint instruction.
   so its cron path is unproven end to end). No production write was made to test it.
 - **discovered (not money, not changed)**: the early-finish SMS text says `block.start_hour + 'pm'`
   with 24-hour values ("17pm"); in auto mode it is sent to staff. Message wording → PARK for review.
+
+---
+
+## PHASE 6 — roster empty state links to the staff page
+
+- **files**: `src/components/staff/RosterGrid.tsx`, `src/components/staff/roster-grid-empty.test.ts` (new)
+- **premise, live**: TRUE — `RosterGrid.tsx` rendered "No active staff found. Add staff members
+  first." as plain text. `/dashboard/staff` exists (`src/app/dashboard/staff/page.tsx`).
+- **fix**: "Add staff members first." is now a `next/link` to `/dashboard/staff` (sage `#7FB897`).
+- **verify — rendered, not source**: this repo's vitest cannot parse `.tsx` (`jsx: preserve`), so
+  the test compiles the real component with esbuild (react/next external), renders it with
+  `renderToStaticMarkup`, and asserts `<a href="/dashboard/staff">Add staff members first.</a>` and
+  no `undefined`/`NaN`. Not checked in a browser.
+- **sweep**: "Add/Create … first" empty states across components/dashboard: 10 hits; all others
+  already link/button, or are in warehouse (parked). 0 further changes.
+- **mutation**: link removed → test red. Restored, green.
+- **gates**: scoped tsc 0 · eslint 0 · vitest green.
