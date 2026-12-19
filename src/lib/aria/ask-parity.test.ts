@@ -79,3 +79,18 @@ describe('ASK-PARITY-1 P5 — read-aloud mute', () => {
     expect(s).toMatch(/onClick=\{toggleMute\}/)
   })
 })
+
+describe('ASK-PARITY-1 P6 — export a conversation', () => {
+  const s = read(SURFACE)
+  it('three real exports, built from the rendered turns', () => {
+    expect(s).toMatch(/onClick=\{\(\) => exportThread\('md'\)\}/)
+    expect(s).toMatch(/onClick=\{\(\) => exportThread\('html'\)\}/)
+    expect(s).toMatch(/onClick=\{\(\) => exportThread\('print'\)\}/)
+    expect(s).toMatch(/saveTextFile\(exportFilename\(title, 'md'\), 'text\/markdown;charset=utf-8', threadToMarkdown\(input\)\)/)
+    expect(s).toMatch(/turns: turns\.filter\(t => !t\.streaming && !t\.plan\)/)
+  })
+  it('a blocked print window is said, not swallowed', () => {
+    expect(s).toMatch(/printHtmlDocument\(html\)\s*\n?\s*\?/)
+    expect(s).toContain('Your browser blocked the print window')
+  })
+})

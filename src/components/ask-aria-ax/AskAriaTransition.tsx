@@ -29,6 +29,7 @@ import {
   recoverStoredDownloads, cleanStoredAssistantContent, type TurnDownload, type TurnDeliverable,
 } from '@/lib/aria/turn-outputs'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
@@ -156,6 +157,9 @@ export default function AskAriaTransition() {
   // so unmuting never reads out an answer the owner has already read.
   const [muted, setMuted] = useState(false)
   const [silenced, setSilenced] = useState('')
+  // ASK-PARITY-1 P6 — the export menu, and what happened when it was used.
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportNote, setExportNote] = useState<string | null>(null)
   // Migrated from the old surface (page.tsx:534): the provider-degraded / total-outage notice.
   // It is set ONLY from what the route reports, never guessed.
   const [degraded, setDegraded] = useState<{ note: string; outage: boolean; provider?: string | null } | null>(null)
@@ -796,6 +800,34 @@ export default function AskAriaTransition() {
   }, [])
   const avatarText = avatarSpeechText(settledReply, muted, silenced)
 
+  /**
+   * ASK-PARITY-1 P6 — EXPORT THE THREAD that is on screen (the rendered path; superseded answers
+   * are not in it). Plans are not exported yet — they are cards, not text — and are counted in the
+   * note rather than silently dropped.
+   */
+  const exportThread = useCallback((kind: 'md' | 'html' | 'print') => {
+    setExportOpen(false)
+    const first = turns.find(t => t.role === 'user')?.text
+    const title = first ? fallbackTitle(first) : 'Ask Aria conversation'
+    const input: ThreadExportInput = {
+      title,
+      businessName: ctx?.businessName ?? null,
+      exportedAt: new Date(),
+      turns: turns.filter(t => !t.streaming && !t.plan).map(t => ({
+        role: t.role, text: t.text, downloads: t.downloads,
+        deliverableTitle: t.deliverable?.title ?? null, incomplete: t.incomplete,
+      })),
+    }
+    const plans = turns.filter(t => t.plan).length
+    const planNote = plans > 0 ? ' ' + plans + (plans === 1 ? ' plan isn’t' : ' plans aren’t') + ' included yet.' : ''
+    if (kind === 'md') { saveTextFile(exportFilename(title, 'md'), 'text/markdown;charset=utf-8', threadToMarkdown(input)); setExportNote('Saved as Markdown.' + planNote); return }
+    const html = threadToHtml(input)
+    if (kind === 'html') { saveTextFile(exportFilename(title, 'html'), 'text/html;charset=utf-8', html); setExportNote('Saved as a document.' + planNote); return }
+    setExportNote(printHtmlDocument(html)
+      ? 'Opened for printing — choose “Save as PDF” to keep a PDF.' + planNote
+      : 'Your browser blocked the print window. Allow pop-ups for this site, or save it as a document instead.')
+  }, [ctx?.businessName, turns])
+
   // ── what the status pill says. Real state, never a timer. ───────────────────────────────────
   const doing = isBusy
     ? (stage === 'streaming' ? 'Writing' : (stageLabel ?? 'Reading your till'))
@@ -1095,9 +1127,31 @@ export default function AskAriaTransition() {
                 title={muted ? 'Aria won’t read answers aloud on this device' : 'Aria reads answers aloud — click to mute'}
                 onClick={toggleMute}
               >{muted ? '🔇' : '🔊'}</button>
+              {/* ASK-PARITY-1 P6 — export this conversation. Real files, built from what is on screen. */}
+              <button
+                aria-label="Export this conversation"
+                aria-expanded={exportOpen}
+                title="Export this conversation"
+                disabled={!turns.some(t => t.role === 'aria' && !t.streaming)}
+                onClick={() => setExportOpen(v => !v)}
+              >⤓</button>
               <button aria-label="Your threads" onClick={() => setThreadsOpen(v => !v)}>⋯</button>
+              {exportOpen && (
+                <div className="ax-export" role="menu">
+                  <button role="menuitem" onClick={() => exportThread('md')}>Markdown (.md)</button>
+                  <button role="menuitem" onClick={() => exportThread('html')}>Document (.html)</button>
+                  <button role="menuitem" onClick={() => exportThread('print')}>Print or save as PDF</button>
+                </div>
+              )}
             </div>
           </div>
+
+          {exportNote && (
+            <div className="ax-export-note" role="status">
+              {exportNote}
+              <button aria-label="Dismiss" onClick={() => setExportNote(null)}>✕</button>
+            </div>
+          )}
 
           {room === 'awaiting' && (
             // ONE .ax-room. The audit log goes INSIDE the room as a child rather than beside it in

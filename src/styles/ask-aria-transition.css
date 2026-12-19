@@ -551,3 +551,13 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-surface.ax-dragging::after{content:'Drop files to attach';position:absolute;inset:12px;z-index:80;display:flex;
   align-items:center;justify-content:center;border:2px dashed rgba(45,82,64,.45);border-radius:20px;
   background:rgba(255,255,255,.72);color:#2D5240;font-size:15px;font-weight:500;pointer-events:none}
+
+/* ASK-PARITY-1 P6 — the export menu and its result line. */
+.ax-surface .th .r{position:relative}
+.ax-export{position:absolute;top:calc(100% + 6px);right:0;z-index:40;min-width:200px;padding:6px;border-radius:12px;
+  background:#FFFFFF;border:1px solid rgba(16,24,40,.10);box-shadow:0 12px 32px rgba(16,24,40,.12);display:flex;flex-direction:column}
+.th .r .ax-export button{all:unset;cursor:pointer;width:auto;height:auto;display:block;padding:9px 12px;border-radius:8px;font-size:13px;color:var(--ink)}
+.th .r .ax-export button:hover,.th .r .ax-export button:focus-visible{background:rgba(45,82,64,.08)}
+.ax-export-note{display:flex;align-items:center;gap:10px;margin:6px 16px 0;padding:8px 12px;border-radius:10px;
+  background:rgba(45,82,64,.06);color:var(--ink);font-size:12.5px}
+.ax-export-note button{margin-left:auto;border:0;background:transparent;color:var(--ink2);cursor:pointer}

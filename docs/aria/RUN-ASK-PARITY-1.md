@@ -5,10 +5,25 @@ This sprint is the first slice: PORT the classic page's capabilities onto the de
 (`/dashboard/ask-aria` → `AskAriaTransition.tsx`), reusing the classic page's components and helpers.
 Commits are LOCAL only (not pushed) — per the dispatching instruction.
 
-## Summary (updated as phases land)
+## Summary
 
 | phase | state | commit |
 |---|---|---|
+| P1 deliverables + downloads (live + reopened) | done | 6384c85 |
+| P2 BlockRenderer parity (9 types delegated, 33/33) | done | 31bfbc1 |
+| P3 attachments + paste + drag-drop | done | c01948e |
+| P4 thumbs up/down | **PARKED — needs a table** (DDL below) | — |
+| P5 read-aloud mute | done | b84f858 |
+| P6 export thread (.md / .html / print→PDF) | done | (P6 commit) |
+
+**Three things to know.**
+1. Answers no longer lose their outputs on the default surface: reports, spreadsheets, posters and
+   deliverables render live AND after reopening a thread. But the server never stored `blocks` or
+   `followups`, so charts/chips on a reopened thread are gone on BOTH surfaces — a pipeline fix.
+2. Feedback (thumbs) needs `aria_message_feedback` — exact SQL in P4. The index's "M1 ✅ incl.
+   feedback" was never true.
+3. Nothing was checked in a browser. Every phase is proven at the logic + wiring level (tests,
+   mutation-checked); visual and audio checks are listed per phase.
 
 ## NOT-SCOPE, recorded
 - Approve/reject buttons for proposed actions (`action` payload) — founder gating decision #12 is
@@ -178,3 +193,40 @@ the no-replay guard → avatar-mute 1 red. Both restored.
 
 **Not verified:** audio actually stops in a browser (needs a session with HeadTTS/Kokoro loaded).
 The toggle lives in the WORKING header; the welcome state has no reply to speak.
+
+---
+
+## PHASE 6 — export a conversation
+
+**Changes.** `src/lib/aria/thread-export.ts` (new, tested): `threadToMarkdown` (answers through
+`toClipboardMarkdown`, the per-answer Copy's normaliser, so tables stay tables), `threadToHtml`
+(standalone, A4 print rules, Aria type/palette; every string HTML-escaped, only http(s) links
+written), `exportFilename`, `saveTextFile`, `printHtmlDocument` (returns false on a popup block).
+`AskAriaTransition.tsx`: ⤓ in the conversation header → Markdown (.md) · Document (.html) ·
+Print or save as PDF; a status line says what happened, including a blocked print window.
+Exports the RENDERED path (superseded answers excluded); plan cards are not exported yet and the
+note says how many were left out.
+
+**Reuse check.** `ask/files.ts`'s export path is table-shaped (sales/inventory/… rows → csv/xml/html)
+and server-side; its `toPdf` is an HTML table, not a PDF. Nothing thread-shaped to reuse beyond the
+escaping pattern. **Real PDF NOT built:** `deliverable-pdf.ts` renders an `aria_task_outputs` row by
+id with a private `renderPdf`; a thread PDF needs a new route + (optionally) storage. Recorded as
+follow-up; browser "Save as PDF" from the print-ready document covers it today.
+
+**Mutation.** (a) `safeHref` allowing any scheme → thread-export 1 red (javascript: link written).
+(b) export includes streaming turns → ask-parity 1 red. Both restored.
+
+**Not verified:** the downloads/print window in a real browser.
+
+---
+
+## GATES — final tree
+
+- `tsc --noEmit` (6 GB heap): 0 errors · full `vitest run`: 381 files / 3151 tests green · eslint on
+  every changed file: 0 errors (1 pre-existing warning in classic, untouched) · canon rail: pass after each commit.
+- **`npm run build`: NOT green in this environment — and not because of the code.** Twice (6 GB and
+  4 GB heaps) webpack reported `✓ Compiled successfully`, then the build worker was SIGKILLed by
+  the kernel (8 GB box, no swap) during Next's "Linting and checking validity of types" step. That
+  step is the same tsc + eslint run separately above, both clean. A real `npm run build` must be run
+  on a machine with more memory (or in Vercel) before these commits are pushed.
+- Commits are local; nothing was pushed (per the dispatching instruction). The pre-push hook has not run.
