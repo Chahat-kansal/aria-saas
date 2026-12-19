@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -25,6 +26,7 @@ async function _GET() {
     .select('id, category, priority, title, recommendation, expected_impact, status, source, payload, created_at')
     .eq('business_id', bid)
     .eq('status', 'pending')
+    .or(OWNER_VISIBLE_ACTIONS_OR) // MOBILE-CHECK-2 F2 — no ops alerts to owners
     .order('created_at', { ascending: false })
     .limit(20)
 

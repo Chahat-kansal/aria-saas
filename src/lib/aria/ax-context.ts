@@ -30,6 +30,7 @@ export type { AxProvenance, AxFigure, AxNotice, AxContext } from './ax-context-t
 export { formatAxFigure } from './ax-context-types'
 
 import type { AxFigure, AxNotice, AxContext } from './ax-context-types'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 export async function buildAxContext(businessId: string): Promise<AxContext> {
   const today: AxFigure[] = []
@@ -83,6 +84,8 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
       .select('id', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .eq('status', 'pending')
+      // MOBILE-CHECK-2 F2 — ops/wiring alerts are not owner decisions (ops-alerts.ts).
+      .or(OWNER_VISIBLE_ACTIONS_OR)
     if (error) throw new Error(error.message)
     awaitingTotal = count ?? 0
   } catch (e) {
@@ -95,6 +98,8 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
       .select('id, title, recommendation, priority, created_at')
       .eq('business_id', businessId)
       .eq('status', 'pending')
+      // MOBILE-CHECK-2 F2 — "Briefing pipeline stalled…" reached the owner here (ops-alerts.ts).
+      .or(OWNER_VISIBLE_ACTIONS_OR)
       .order('created_at', { ascending: false })
       .limit(6)
     if (error) throw new Error(error.message)

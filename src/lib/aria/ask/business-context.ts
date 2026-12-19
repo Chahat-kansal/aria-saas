@@ -12,6 +12,7 @@ import { expiryGroundTruth } from '@/lib/inventory/fresh'
 import { replenishmentGroundTruth } from '@/lib/inventory/replenishment-agent'
 import { exceptionGroundTruth } from '@/lib/inventory/exception-agent'
 import { normalizePlan } from '@/lib/plans/resolve-plan'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 export interface ConversationSummary {
   id: string
@@ -169,7 +170,7 @@ export async function buildAskAriaContext(
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
     // Fetch top pending items + count for self-state grounding (canonical recommendations table)
-    supabaseAdmin.from('aria_actions').select('id, title, category, priority, recommendation, expected_impact, created_at', { count: 'exact' }).eq('business_id', businessId).eq('status', 'pending').order('created_at', { ascending: false }).limit(10),
+    supabaseAdmin.from('aria_actions').select('id, title, category, priority, recommendation, expected_impact, created_at', { count: 'exact' }).eq('business_id', businessId).eq('status', 'pending').or(OWNER_VISIBLE_ACTIONS_OR /* MOBILE-CHECK-2 F2 */).order('created_at', { ascending: false }).limit(10),
     conversationId
       ? supabaseAdmin.from('aria_conversations').select('messages').eq('id', conversationId).eq('business_id', businessId).maybeSingle()
       : Promise.resolve({ data: null }),

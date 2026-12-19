@@ -6,6 +6,7 @@ import { getWeatherContext } from './get-weather-context'
 import { CANONICAL_COLS } from './schema-registry'
 import { getEffectivePlan } from '@/lib/plans/resolve-plan'
 import { computeGoalContext } from '@/lib/aria/goal-context'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 export async function getBusinessContext(businessId: string): Promise<string> {
   const supabase = createServerSupabaseClient()
@@ -124,6 +125,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       .select('id, title, category, priority, recommendation, expected_impact, created_at', { count: 'exact' })
       .eq('business_id', businessId)
       .eq('status', 'pending')
+      .or(OWNER_VISIBLE_ACTIONS_OR) // MOBILE-CHECK-2 F2 — no ops alerts to owners
       .order('created_at', { ascending: false })
       .limit(10),
     // WEEK-1: "this week" = calendar week (Monday 00:00 AEST → now) for week_tracking / on-track checks

@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ariaInvoke } from '@/lib/aria/invoke'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -97,6 +98,7 @@ async function _GET(_req: Request) {
     .from('aria_actions')
     .select('title, recommendation')
     .eq('business_id', bid).eq('status', 'pending')
+    .or(OWNER_VISIBLE_ACTIONS_OR) // MOBILE-CHECK-2 F2 — no ops alerts to owners
     .order('created_at', { ascending: false })
     .limit(1).maybeSingle()
 

@@ -3,6 +3,7 @@ import { geocodeAddress } from './signals/geocode'
 import { fetchWeather } from './signals/weather'
 import type { BusinessContext, ProductContext } from './types'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 const VELOCITY_WINDOW_DAYS = 28
 
@@ -34,7 +35,7 @@ export async function buildBusinessContext(
 
   const [salesQ, obsQ] = await Promise.all([
     supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).neq('status', 'voided').gte('created_at', cutoff),
-    supabase.from('aria_actions').select('category, source, payload, created_at, status, title, reason').eq('business_id', businessId).gte('created_at', obsCutoff).order('created_at', { ascending: false }).limit(30),
+    supabase.from('aria_actions').select('category, source, payload, created_at, status, title, reason').eq('business_id', businessId).or(OWNER_VISIBLE_ACTIONS_OR /* MOBILE-CHECK-2 F2 */).gte('created_at', obsCutoff).order('created_at', { ascending: false }).limit(30),
   ])
 
   const salesArr = salesQ.data ?? []

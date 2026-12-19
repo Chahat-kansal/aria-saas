@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 // M21 — the body as MorningCommandCentre sends it. Every field stays optional here because the
 // handler below already answers for a missing one with its own message.
@@ -47,6 +48,7 @@ async function _GET(req: Request) {
     .from('aria_actions')
     .select('*')
     .eq('business_id', businessId)
+    .or(OWNER_VISIBLE_ACTIONS_OR) // MOBILE-CHECK-2 F2 — no ops alerts to owners
     .order('created_at', { ascending: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

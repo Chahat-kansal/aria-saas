@@ -58,3 +58,51 @@ full vitest 350 files / 2967 tests green · hook: n/a (not pushed).
      (`answer-council.ts` ~L996/L1004); the brief text should be told to phrase these for owners.
   4. The legacy POST `/api/aria/daily-briefing` with `force_refresh:true` is a fallback that runs
      an AI call from a client mount; consider a server-side once-per-day guard too.
+
+---
+
+## F2 — Ops alert shown to the owner in Ask Aria
+
+**Source:** `src/app/api/cron/aria-health-monitor/route.ts` `buildRedTitle()` — the wiring monitor
+upserts every RED per-business check into `aria_actions` (category `system_health`, source
+`cron:aria-health-monitor`), the same table every owner surface reads "pending decisions" from.
+
+**Preflight — how alerts are scoped (production, 19 Dec 2026):** 97 `system_health` rows, all from
+that one source (7 pending / 86 expired / 4 dismissed) across 5 checks: `briefing_table_writes_24h`
+(31), `pending_aria_actions` (48), `headless_sales` (9), `payments_coverage_pct` (5),
+`total_amount_drift` (4). All recommendations are engineering instructions. `aria_actions.category`
+is nullable (0 nulls of 546). No other source in `aria_actions` is an ops source. System-level
+(business_id null) RED checks go to `support_tickets` → `/admin/support`; there is **no admin
+surface that lists the per-business `system_health` rows** — they remain in `aria_actions` and
+`aria_wiring_health_checks`.
+
+**Fix:** new canonical `src/lib/aria/ops-alerts.ts` (`OPS_ALERT_CATEGORIES`, `isOpsAlert()`,
+`OWNER_VISIBLE_ACTIONS_OR = 'category.is.null,category.not.in.(system_health)'` — keeps NULL
+explicitly). Applied as `.or(OWNER_VISIBLE_ACTIONS_OR)` to the 8 owner-facing read sites (7 files):
+`ax-context.ts` (Awaiting-you notices + badge count), `/api/aria/live-intelligence`,
+`/api/aria/pending-insights`, `/api/aria/actions` GET, `ask/business-context.ts`, `aria/context.ts`,
+`get-business-context.ts` (the last three feed Ask Aria's answer context, so Aria would otherwise
+still talk about the stalled pipeline). The writer is unchanged.
+
+**Proof against production (SQL equivalent of the filter):** pending rows 38 → owner-visible 31;
+"Briefing pipeline stalled…" rows visible after filter: **0**.
+
+**Sibling sweep:** `from('aria_actions')` reads across `src` — 8 owner reads with no category/source
+scope (all fixed); by-id reads (`actions/[id]`, `insights/[id]/*`, notice lookup), writers, and
+category-scoped reads (`workforce-insights` = staff/workforce_brain, `signal-runner`, `open-loops`/
+`event-emitter` = executed only) left alone. Client-side `aria_actions` reads: 0. Other ops-alert
+text in code ("Check the … cron", "[Wiring]", "pipeline stalled"): 0 outside the monitor and
+comments. **Sibling ops alerts reaching owners: 1 source / 5 check types / 7 currently pending rows
+— all now hidden.**
+
+**Mutation check:** removed the `.or()` from ax-context's notice list and emptied
+`OPS_ALERT_CATEGORIES` → **3 tests red**; restored → 10/10. (The rail half is a presence check;
+the semantics are proven by the pure tests + the production SQL count above.)
+
+**Gates:** tsc 0 · eslint clean · canon rail pass · full vitest 352 files / 2987 tests green.
+
+**NOT done, and why:** no admin/ops surface was built for per-business `system_health` rows (out of
+scope; would be new UI). Suggest `/admin` lists `aria_wiring_health_checks` reds, or the monitor
+opens a `support_tickets` row per business as it already does for system-level checks — that is a
+writer change and was not made. Response shape of `/api/aria/actions` and `/pending-insights` is
+unchanged (fewer rows, same fields).
