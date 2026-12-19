@@ -1,5 +1,6 @@
 'use client'
 import { isContentFreeBlock, advisorRoleLabel } from '@/lib/aria/block-content'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, AreaChart, Area, PieChart, Pie, Legend } from 'recharts'
 import { useEffect, useRef, useState } from 'react'
 import type { AskBlock } from '@/lib/aria/ask-types'
@@ -457,10 +458,10 @@ function OneBlock({ block, onAction, theme = 'dark' }: { block: AskBlock; onActi
 
   switch (block.type) {
     case 'lead':
-      return <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.6, margin: 0 }}>{block.content}</p>
+      return <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.6, margin: 0 }}>{markdownToPlainLines(block.content ?? '')}</p>
 
     case 'text':
-      return <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.7, whiteSpace: 'pre-wrap', margin: 0 }}>{block.content}</p>
+      return <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.7, whiteSpace: 'pre-wrap', margin: 0 }}>{markdownToPlainLines(block.content ?? '')}</p>
 
     case 'chart': {
       const data = block.labels.map((label, i) => ({ label, value: block.values[i] ?? 0 }))

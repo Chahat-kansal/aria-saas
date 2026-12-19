@@ -1,6 +1,7 @@
 'use client'
 import { isContentFreeBlock, advisorRoleLabel, ADVISOR_READOUT_HEADER } from '@/lib/aria/block-content'
 import { blockInk } from '@/lib/aria/block-ink'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { sanitizeHtml } from '@/lib/security/sanitize-html'
 import { SEALED_FRAME_SANDBOX, sealHtml } from '@/lib/security/sealed-frame'
@@ -26,13 +27,14 @@ export function BlockRenderer({ block, onChoice }: Props) {
 
   if (block.type === 'lead') return (
     <div style={{ fontSize: 14, fontWeight: 500, color: blockInk(0.94), lineHeight: 1.65, marginBottom: 10 }}>
-      {block.content}
+      {/* ASK-SETUP-FIX — plain-text blocks never print markdown syntax ("[label](/href)" was shown raw). */}
+      {markdownToPlainLines(block.content ?? '')}
     </div>
   )
 
   if (block.type === 'text') return (
     <div style={{ fontSize: 13, lineHeight: 1.72, color: blockInk(0.78), marginBottom: 10 }}>
-      {(block.content ?? '').split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
+      {markdownToPlainLines(block.content ?? '').split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
     </div>
   )
 
@@ -594,7 +596,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
   if (!fallbackText) return null
   return (
     <div style={{ fontSize: 13, lineHeight: 1.72, color: blockInk(0.78), marginBottom: 10 }}>
-      {fallbackText.split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
+      {markdownToPlainLines(fallbackText).split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
     </div>
   )
   } catch (e) {
@@ -603,7 +605,7 @@ export function BlockRenderer({ block, onChoice }: Props) {
     if (!fb) return null
     return (
       <div style={{ fontSize: 13, lineHeight: 1.72, color: blockInk(0.78), marginBottom: 10 }}>
-        {fb.split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
+        {markdownToPlainLines(fb).split('\n').map((line, i) => <p key={i} style={{ margin: '0 0 6px' }}>{line}</p>)}
       </div>
     )
   }

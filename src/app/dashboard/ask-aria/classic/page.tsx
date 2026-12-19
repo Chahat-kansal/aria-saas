@@ -18,6 +18,7 @@ import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import type { DocumentReadResult } from '@/lib/aria/intelligence/document-vision'
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
+import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton'
 
 import { readAriaSse, isEventStream } from '@/lib/aria/ask-sse'
@@ -1430,7 +1431,8 @@ export default function AskAriaPage() {
                               <AriaMarkdown text={m.content} />
                             </div>
                           )}
-                          {m.blocks.map((block, bi) => (
+                          {/* ASK-SETUP-FIX — a lead/text block that only repeats m.content is not drawn twice. */}
+                          {dropBlocksEchoingAnswer(m.blocks, m.content).map((block, bi) => (
                             <div key={bi} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '1px 0', marginTop: 6 }}>
                               <BlockRenderer block={block} onChoice={(prompt) => { send(prompt) }} />
                             </div>

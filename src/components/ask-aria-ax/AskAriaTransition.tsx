@@ -23,6 +23,7 @@ import { rehydratePlan, type PlanResult, type StoredPlanRow, type StoredStepRow 
 import { formatAxFigure, type AxContext } from '@/lib/aria/ax-context-types'
 import type { AutonomyMode, AutonomyState } from '@/lib/aria/autonomy'
 import type { AskBlock } from '@/lib/aria/ask-types'
+import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
 
 /**
  * ASK ARIA — ONE SCREEN, TWO STATES, AND NOW THE ROOMS.
@@ -1095,8 +1096,10 @@ export default function AskAriaTransition() {
                           {t.streaming && <span className="cursor" />}
                         </div>
                         {/* Migrated: charts, tables and KPI blocks render through the existing
-                            BlockRenderer rather than a second implementation. */}
-                        {(t.blocks ?? []).map((b, k) => (
+                            BlockRenderer rather than a second implementation.
+                            ASK-SETUP-FIX — a lead/text block that only repeats the answer above is
+                            not drawn: it printed the whole answer a second time, unformatted. */}
+                        {dropBlocksEchoingAnswer(t.blocks, live).map((b, k) => (
                           <div key={'blk' + k} style={{ marginTop: 12 }}>
                             <BlockRenderer block={b} onChoice={ask} />
                           </div>

@@ -141,9 +141,13 @@ describe('ASK-LATENCY-1 item 4 — a setup-stage business gets the setup coach, 
     expect(String(body.response)).toMatch(/hasn't recorded a sale in Aria yet/)
     expect(String(body.response)).toContain('(/pos/products)')
     expect(String(body.response)).not.toMatch(/undefined|null|\[DELIVERABLE/)
-    const blocks = body.blocks as Array<{ type: string; buttons?: Array<{ href: string }> }>
-    expect(blocks[0].type).toBe('lead')
-    expect(blocks.filter(b => b.type === 'action_card').map(b => b.buttons?.[0]?.href)).toEqual(['/pos/products', '/pos/terminal'])
+    // ASK-SETUP-FIX — this used to assert a lead + action_card blocks. Those blocks rendered the
+    // answer a SECOND time under the markdown (live, 19 Dec), with the step links as raw
+    // "[label](/href)" text. The answer now renders once: the response carries every step's real
+    // page as a markdown link, and no block repeats it.
+    expect(body.blocks).toEqual([])
+    expect(String(body.response)).toContain('1. [Add your products](/pos/products)')
+    expect(String(body.response)).toContain('2. [Ring up your first sale](/pos/terminal)')
   })
 
   it('a TRADING business asking the same question still gets the council', async () => {

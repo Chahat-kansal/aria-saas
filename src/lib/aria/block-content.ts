@@ -1,4 +1,5 @@
 import type { AskBlock } from './ask-types'
+import { markdownToPlainLines } from './markdown-lite'
 
 /**
  * S6 PHASE 1 — A HEADING WITH NOTHING UNDER IT IS A FAKE CONTROL.
@@ -134,6 +135,38 @@ export function isContentFreeBlock(block: AskBlock | null | undefined): boolean 
 export function dropContentFreeBlocks(blocks: AskBlock[] | null | undefined): AskBlock[] {
   if (!Array.isArray(blocks)) return []
   return blocks.filter(b => !isContentFreeBlock(b))
+}
+
+/**
+ * ASK-SETUP-FIX — A BLOCK THAT REPEATS THE ANSWER IS THE ANSWER TWICE.
+ *
+ * Every Ask surface draws the answer's markdown AND its blocks (AskAriaTransition.tsx, the classic
+ * page). A `lead` or `text` block whose words are already in the answer therefore prints the
+ * answer a second time, as unformatted prose under the formatted one. Live, 19 Dec: the setup
+ * coach's lead paragraph, then its steps again with `[label](/href)` shown raw. Four lanes built
+ * such a block from their own response (`[{ type: 'lead', content: responseText }]`).
+ *
+ * Only `lead` and `text` are judged, and only by what they SAY: a block is an echo when every
+ * non-empty line of it, reduced to plain words, already appears in the answer reduced the same way.
+ * Any line that adds something keeps the whole block. Every other block type is kept untouched —
+ * a chart or a table is never "already in the text".
+ */
+function plainWords(s: string): string {
+  return markdownToPlainLines(s).toLowerCase().replace(/[^a-z0-9$%.]+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+export function isAnswerEcho(block: AskBlock | null | undefined, answerText: string | null | undefined): boolean {
+  if (!block || (block.type !== 'lead' && block.type !== 'text')) return false
+  const answer = plainWords(String(answerText ?? ''))
+  if (!answer) return false
+  const lines = String((block as { content?: unknown }).content ?? '').split('\n').map(plainWords).filter(Boolean)
+  return lines.length > 0 && lines.every(l => answer.includes(l))
+}
+
+/** Blocks minus any that only repeat the answer text drawn above them. Order is preserved. */
+export function dropBlocksEchoingAnswer(blocks: AskBlock[] | null | undefined, answerText: string | null | undefined): AskBlock[] {
+  if (!Array.isArray(blocks)) return []
+  return blocks.filter(b => !isAnswerEcho(b, answerText))
 }
 
 // BRAIN-QUALITY-3 P4 — the council's internal lane names ("growth", "risk", "strategy", "context")

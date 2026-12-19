@@ -77,18 +77,19 @@ export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(busines
  */
 export function setupCoachAnswer(businessName: string | null, steps: SetupStep[], daysSinceCreated: number | null): { response: string; blocks: AskBlockType[] } {
   const lead = setupCoachBriefing(businessName, steps, daysSinceCreated)
-  if (steps.length === 0) return { response: lead, blocks: [{ type: 'lead', content: lead }] }
+  /**
+   * ⚠️ ASK-SETUP-FIX — NO BLOCKS. The response IS the whole answer and every Ask surface renders it
+   * as markdown, links included. The blocks this used to send repeated it underneath: a `lead` with
+   * the same paragraph, `action_card`s that the dashboard BlockRenderer (the one /ax and classic
+   * use) has no case for — so they fell through to their bare titles — and a `text` block that
+   * printed "[Ring up your first sale](/pos/terminal) — …" raw. Live, www.ariaos.site, 19 Dec.
+   * The step links were never lost: they are in the markdown list, which is what the owner taps.
+   */
+  if (steps.length === 0) return { response: lead, blocks: [] }
   const list = steps.map((st, i) => `${i + 1}. [${st.label}](${st.href}) — ${st.why}`).join('\n')
   return {
     response: `${lead}\n\n**Your next steps**\n${list}`,
-    blocks: [
-      { type: 'lead', content: lead },
-      ...steps.slice(0, 3).map((st, i): AskBlockType => ({
-        type: 'action_card', title: st.label, body: st.why,
-        buttons: [{ label: i === 0 ? 'Start here' : 'Open', href: st.href }],
-      })),
-      ...(steps.length > 3 ? [{ type: 'text' as const, content: steps.slice(3).map(st => `[${st.label}](${st.href}) — ${st.why}`).join('\n') }] : []),
-    ],
+    blocks: [],
   }
 }
 

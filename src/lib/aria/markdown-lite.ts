@@ -12,13 +12,31 @@
 export function stripMarkdownToPlainText(text: string): string {
   if (!text) return text
   return text
+    // ASK-SETUP-FIX — a markdown link keeps its words, never its syntax: "[Add products](/pos)"
+    // printed raw in a plain-text block is what the owner saw. Images likewise keep their alt text.
+    .replace(/!?\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')                     // heading markers
     .replace(/\*\*(.+?)\*\*/g, '$1')                  // bold (**text**)
     .replace(/__(.+?)__/g, '$1')                      // bold (__text__)
     .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1$2')  // italic (*text*), not part of **
-    .replace(/(^|[^_])_([^_\n]+)_(?!_)/g, '$1$2')     // italic (_text_), not part of __
+    // italic (_text_), not part of __ — and only at word edges, so snake_case (pos_sales_total) survives
+    .replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, '$1$2')
     .replace(/`([^`]+)`/g, '$1')                      // inline code
     .replace(/\n+/g, ' ')                             // single-line context — collapse all breaks
     .replace(/\s{2,}/g, ' ')
     .trim()
+}
+
+/**
+ * ASK-SETUP-FIX — the same contract for a plain-text BLOCK that keeps its line breaks (the `text`
+ * and `lead` blocks render one paragraph per line). Each line goes through
+ * `stripMarkdownToPlainText`, so there is one definition of "plain", not two; list markers at the
+ * start of a line are dropped too, because the block draws its own paragraphs.
+ */
+export function markdownToPlainLines(text: string): string {
+  if (!text) return text
+  return text
+    .split('\n')
+    .map(line => stripMarkdownToPlainText(line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')))
+    .join('\n')
 }
