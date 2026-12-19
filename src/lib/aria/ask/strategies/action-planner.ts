@@ -15,7 +15,7 @@
  */
 import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
-import { planAction } from '@/lib/aria/ask/action-planner'
+import { planAction, isPlannableAction, PROPOSE_ONLY_ACTION_TYPES } from '@/lib/aria/ask/action-planner'
 import { buildPlanContext, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 
 export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
@@ -23,12 +23,19 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
   const { features } = understanding
   // route.ts:655-656 — declared just above the lane and used only inside it, so it moves with it.
   // Actions that are too risky to execute immediately — propose-only (save plan, don't execute)
-  const PROPOSE_ONLY_TYPES = new Set(['bulk_price_update', 'create_roster'])
+  // ASK-QUALITY-2 P6 — now the shared set the server's execute paths also enforce.
+  const PROPOSE_ONLY_TYPES = PROPOSE_ONLY_ACTION_TYPES
   // Action-intent takes precedence over the data-lookup / coref / general lanes below. A strong create command
   // routes to the planner even if the classifier mislabels it analytical; the looser request keeps the guards.
   if (features.planTrigger) {
     const planCtx = await buildPlanContext(bid, conversationId, clientMessages)
     const planned = await planAction(message, bid, planCtx)
+    // ASK-QUALITY-2 P7 — a plan that is not a real, supported action stages NOTHING: no
+    // pending_action, no Approve card, no stored "I can …" reply. DECLINE, and the next lane answers.
+    if (planned && !isPlannableAction(planned)) {
+      console.warn('[aria/ask] planner returned a non-action — declining, nothing staged:', JSON.stringify({ type: planned.type, title: String(planned.title ?? '').slice(0, 80) }))
+      return null
+    }
     if (planned) {
       const propose_only = PROPOSE_ONLY_TYPES.has(planned.type)
       const previewText = propose_only
@@ -39,7 +46,7 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
       // then attach pending_action to it — even for brand-new conversations (conversationId=null).
       let forkConvId = conversationId
       try {
-        forkConvId = await upsertConversation(bid, userId, conversationId, message, previewText, 'action_request', ...provenanceTail(grounding))
+        forkConvId = await upsertConversation(bid, userId, conversationId, message, previewText, 'action_request', ...provenanceTail(grounding, input.branchIntent))
       } catch (e) {
         console.error('[aria/ask] upsertConversation failed (action_request):', (e as Error).message, 'conv_id:', conversationId)
       }
@@ -75,7 +82,7 @@ export const actionPlannerStrategy: StrategyFn = async ({ input, understanding, 
     const clarifyReply = `I can help create that — I just need a couple of quick details: what type of promotion (e.g. 10% off, $5 off, buy-one-get-one) and when should it start?`
     let clarifyConvId = conversationId
     try {
-      clarifyConvId = await upsertConversation(bid, userId, conversationId, message, clarifyReply, 'action_request', ...provenanceTail(grounding))
+      clarifyConvId = await upsertConversation(bid, userId, conversationId, message, clarifyReply, 'action_request', ...provenanceTail(grounding, input.branchIntent))
     } catch (_e) { /* non-fatal */ }
     return makeTurnResult('action_planner', {
       response: clarifyReply,

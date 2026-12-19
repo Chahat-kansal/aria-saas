@@ -31,15 +31,19 @@ export async function settleConfirmedAction(
   conversationId: string,
   pending: PlannedAction,
   result: ExecutionResult,
+  /** ASK-QUALITY-2 P6 — when given, every write is also scoped to the business in the query (RULE 7). */
+  businessId?: string,
 ): Promise<SettledBody> {
   // The executor refused pending a second confirmation of scale. Keep the action staged WITH
   // confirm_mass, exactly as the chat path does, so the owner's "confirm" has something to confirm.
   if (result.requires_mass_confirm) {
     const staged = { ...pending, payload: { ...(pending.payload as Record<string, unknown>), confirm_mass: true } }
-    const { error: stageErr } = await supabase.from('aria_conversations').update({
+    let stageQ = supabase.from('aria_conversations').update({
       pending_action: staged,
       pending_action_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     }).eq('id', conversationId)
+    if (businessId) stageQ = stageQ.eq('business_id', businessId)
+    const { error: stageErr } = await stageQ
     if (stageErr) console.error('[aria/ask/action] mass-confirm re-stage FAILED:', stageErr.message)
     return {
       execution_result: result,
@@ -49,10 +53,12 @@ export async function settleConfirmedAction(
     }
   }
 
-  const { error: clearErr } = await supabase.from('aria_conversations').update({
+  let clearQ = supabase.from('aria_conversations').update({
     pending_action: null,
     pending_action_expires_at: null,
   }).eq('id', conversationId)
+  if (businessId) clearQ = clearQ.eq('business_id', businessId)
+  const { error: clearErr } = await clearQ
   if (clearErr) console.error('[aria/ask/action] clearing the pending action FAILED:', clearErr.message)
 
   if (!result.ok) {

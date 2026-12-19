@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { verifyResponse, type GroundTruth } from './verifier'
+import { isDerivedFigure, isDietarySafetyQuestion, verifyResponse, type GroundTruth } from './verifier'
 
 // MS15 PHASE 3 — THE VERIFIER. Every rule is tested against the real failure it exists to stop,
 // and the control case (a correct answer passes UNTOUCHED) is tested just as hard — a verifier
@@ -190,5 +190,60 @@ describe('the verifier refuses rather than passing something through unverified'
     // rather than half-solved here.
     const single = verifyResponse({ response: 'Your Fitzroy store is outperforming.', ground })
     expect(single.findings.map(f => f.code)).not.toContain('unknown_entity')
+  })
+})
+
+/* ASK-QUALITY-2 P8 — derived figures and allergen precision. */
+describe('P8 · isDerivedFigure — computed from the anchors is grounded; invented is not', () => {
+  const A = [954, 863.2, 34, 12, 4446.9]
+  it.each([
+    ['% change, 1 dp', 10.5, true, 1, A],
+    ['% change rounded to whole', 11, true, 0, A],
+    ['share of a total', 21.5, true, 1, A],         // 954 / 4446.9
+    ['sum of two', 1817.2, false, 1, A],
+    ['difference', 90.8, false, 1, A],
+    ['average ticket (quotient)', 28.06, false, 2, A], // 954 / 34
+    ['product of the owner\'s numbers', 1000, false, 2, [200, 5]],
+  ])('derived: %s', (_l, v, percent, decimals, ops) => {
+    expect(isDerivedFigure(v as number, ops as number[], { percent: percent as boolean, decimals: decimals as number })).toBe(true)
+  })
+  it.each([
+    ['invented revenue', 1480, false, 2],
+    ['invented % change', 37, true, 0],
+    ['invented target', 999999, false, 0],
+  ])('NOT derived: %s', (_l, v, percent, decimals) => {
+    expect(isDerivedFigure(v as number, A, { percent: percent as boolean, decimals: decimals as number })).toBe(false)
+  })
+  it('verifyResponse accepts a derived figure ONLY when derivation operands are given', () => {
+    const q = { response: 'Up 10.5% on last week.', ground: { anchors: [954, 863.2], entities: {} } }
+    expect(verifyResponse(q).action).toBe('refuse')
+    expect(verifyResponse({ ...q, ground: { ...q.ground, derivationOperands: [954, 863.2] } }).action).toBe('pass')
+  })
+})
+
+describe('P8 · isDietarySafetyQuestion — safety refused, sales/stock answered, unsure refused', () => {
+  it.each([
+    'Is the muffin safe for someone with a nut allergy?',
+    'is the flat white gluten free',
+    'which items are vegan',
+    'does the muffin contain nuts',
+    'can a coeliac eat the banana bread',
+    'is it vegan? how many did we sell?',
+    'vegan options',                                      // neither shape → unsure → refuse
+  ])('refuses: %s', q => expect(isDietarySafetyQuestion(q)).toBe(true))
+  it.each([
+    'how many vegan muffins did I sell this week',
+    'stock of gluten-free bread',
+    'what are my best-selling vegan items',
+    'how much revenue did the dairy-free range make',
+  ])('answers (data question): %s', q => expect(isDietarySafetyQuestion(q)).toBe(false))
+  it('verifyResponse answers the vegan SALES question and still refuses the nut-allergy one', () => {
+    const g = { anchors: [34], entities: {} }
+    expect(verifyResponse({ response: 'You sold 34 vegan muffins.', question: 'how many vegan muffins did I sell this week', ground: g }).action).toBe('pass')
+    expect(verifyResponse({ response: 'Yes, it is safe.', question: 'is the muffin safe for a nut allergy', ground: g }).action).toBe('refuse')
+  })
+
+  it('a question with no dietary word is not touched', () => {
+    expect(isDietarySafetyQuestion('how many muffins did I sell')).toBe(false)
   })
 })

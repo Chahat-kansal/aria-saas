@@ -149,6 +149,17 @@
       "usdPerBusinessPerDayHigh": 0.33,
       "basis": "INCREMENTAL, owner-initiated only, off by default (Quick = $0 change, every routing decision byte-identical). Per Think turn, from this file's own measured shapes: a council turn = 4 haiku sub-agents (~4,900 in / 950 out each, ≈$0.039) + synthesis (sonnet 10,703 in / 817 out ≈ $0.044, or haiku ≈ $0.017) ≈ $0.056–0.083, vs a Quick main-loop turn ≈ $0.013 (ask_aria_haiku / ask_aria_sonnet shapes) → delta ≈ $0.04–0.07. A main-loop Think turn adds Sonnet over Haiku (≈ $0 at these shapes) plus extended thinking up to the existing 4,000-token budget at $15/MTok ≤ $0.06. Assumed Think turns per business per day: low 0, mid 2, high 5 (× ≈$0.065). Not measured — replace with aria_ai_calls once owners use the switch. The monthly Sonnet budget cap still applies (Think never escalates past it).",
       "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok). The 4,000 thinking budget is a ceiling, not a typical spend."
+    },
+    {
+      "key": "askquality2_business_intent_to_main",
+      "label": "ASK-QUALITY-2 P3 — business-intent messages the classifiers call 'general' now take the main lane (full context + tools) instead of the context-free general lane",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.012,
+      "usdPerBusinessPerDayHigh": 0.04,
+      "basis": "INCREMENTAL per rerouted turn: a main-loop turn ≈ $0.013 (ask_aria_haiku shape: 1,599 in / 166 out / 7,948 cache-write) vs the general lane (haiku, no context) ≈ $0.001 → delta ≈ $0.012; up to ≈ $0.04 if the turn routes to Sonnet. Assumed rerouted turns per business per day: low 0, mid 1, high 1. Live router rows: 5 turns in 30 days (aria_ai_calls, read 20 Dec 2026) — too few to measure; replace with aria_ai_calls once owners use Ask.",
+      "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok)."
     }
   ],
   "nonAiCosts": [

@@ -30,7 +30,7 @@ export const agentComposerStrategy: StrategyFn = async ({ input, understanding, 
     const cardText = 'Here\u2019s the agent I\u2019ll create:\n\n' + planned.preview.join('\n')
     let agentConvId = conversationId
     try {
-      agentConvId = await upsertConversation(bid, userId, conversationId, message, cardText, 'action_request', ...provenanceTail(grounding))
+      agentConvId = await upsertConversation(bid, userId, conversationId, message, cardText, 'action_request', ...provenanceTail(grounding, input.branchIntent))
     } catch (e) { console.error('[aria/ask] composer upsert failed:', (e as Error).message) }
     if (agentConvId) {
       const { error: stageErr } = await supabase.from('aria_conversations').update({

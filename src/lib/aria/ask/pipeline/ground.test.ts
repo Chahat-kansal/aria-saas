@@ -168,7 +168,9 @@ describe('M18 phase 1 · stage 2 loads an anchor set', () => {
     classifyIntent.mockResolvedValue(INTENT({ type: 'general' }))
     classifyAriaIntent.mockResolvedValue(ARIA({ intent_type: 'general' }))
 
-    const g = await groundingHandedTo('general', 'tidy up before the weekend')
+    // ASK-QUALITY-2 P3 — was 'tidy up before the weekend'; that is a business chore and now skips the
+    // general lane (BUSINESS_INTENT_RE). A genuinely general message keeps this test about grounding.
+    const g = await groundingHandedTo('general', 'what is the capital of France?')
 
     expect(g.anchorSet.figures).toEqual([])
     expect(g.anchorSet.queries).toEqual([])

@@ -110,7 +110,7 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
 
     let generalConvId = conversationId
     try {
-      generalConvId = await upsertConversation(bid, userId, conversationId, message, generalResult.raw, 'general', ...provenanceTail(grounding))
+      generalConvId = await upsertConversation(bid, userId, conversationId, message, generalResult.raw, 'general', ...provenanceTail(grounding, input.branchIntent))
     } catch (e) {
       console.error('[aria/ask] upsertConversation failed (general):', (e as Error).message)
     }

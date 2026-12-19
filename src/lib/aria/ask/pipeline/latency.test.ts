@@ -139,7 +139,9 @@ describe('ASK-LATENCY-1 item 1 — the prefetch is gated on the message', () => 
     })
     await runTurn(ENV(), {
       registry: { general: async () => makeTurnResult('general', { response: 'x' }) },
-      parse: async () => PARSED('tidy up before the weekend'),
+      // ASK-QUALITY-2 P3 — was 'tidy up before the weekend', which is now (correctly) a business turn
+      // that skips the general lane. A genuinely general message keeps this test about the prefetch gate.
+      parse: async () => PARSED('what is the capital of France?'),
     })
     expect(loadAnchorSet).not.toHaveBeenCalled()
   })

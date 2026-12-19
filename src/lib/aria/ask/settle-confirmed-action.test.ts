@@ -45,6 +45,13 @@ describe('settleConfirmedAction', () => {
     expect(updates[0].eq).toEqual([['id', 'conv-1']])
   })
 
+  it('ASK-QUALITY-2 P6 — given the business id, the clear and the mass re-stage are scoped to it', async () => {
+    const updates: Update[] = []
+    await settleConfirmedAction(fakeSupabase(updates), 'conv-1', pending, { ok: true, affected_count: 3, rollback_available: true }, 'biz-1')
+    await settleConfirmedAction(fakeSupabase(updates), 'conv-1', pending, { ok: false, affected_count: 0, requires_mass_confirm: true, rollback_available: false } as never, 'biz-1')
+    expect(updates.map(u => u.eq)).toEqual([[['id', 'conv-1'], ['business_id', 'biz-1']], [['id', 'conv-1'], ['business_id', 'biz-1']]])
+  })
+
   it('a failed action carries a top-level error, so the card cannot show "approved"', async () => {
     const updates: Update[] = []
     const body = await settleConfirmedAction(fakeSupabase(updates), 'conv-1', pending,
@@ -80,7 +87,8 @@ describe('settleConfirmedAction', () => {
   it('the route uses it, and the card still reads the field it sets', () => {
     const root = path.resolve(__dirname, '../../../..')
     const route = fs.readFileSync(path.join(root, 'src/app/api/aria/ask/action/route.ts'), 'utf8')
-    expect(route).toContain('settleConfirmedAction(supabase, conversationId, parsedPending, result)')
+    // ASK-QUALITY-2 P6 — the route now passes the business id so the clear is scoped in the query.
+    expect(route).toContain('settleConfirmedAction(supabase, conversationId, parsedPending, result, bid)')
     const card = fs.readFileSync(path.join(root, 'src/components/ask-aria-ax/ProposalCard.tsx'), 'utf8')
     expect(card).toContain('data.error')
   })

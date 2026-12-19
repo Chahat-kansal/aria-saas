@@ -99,8 +99,13 @@ const CTX = (supabase: any, message = 'yes') => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 }) as any
 
+// ASK-QUALITY-2 P6 — was `bulk_price_update`. That type is now PROPOSE-ONLY ON THE SERVER: a "yes"
+// saves it as a plan and never reaches executeAction, so it can no longer exercise the mass-confirm
+// re-stage or the clear-after-execute paths these tests guard. `mark_products` (executable, and
+// mass-gated by the same executor) keeps them under test. The propose-only gate has its own test:
+// propose-only-gate.test.ts.
 const PENDING_ROW = {
-  pending_action: { type: 'bulk_price_update', title: 'Raise prices', payload: {} },
+  pending_action: { type: 'mark_products', title: 'Deactivate products', payload: {} },
   pending_action_expires_at: new Date(Date.now() + 60_000).toISOString(),
 }
 
