@@ -138,7 +138,7 @@ function LabourMetrics({ bid }: { bid: string }) {
   }, [bid])
   const ratio = d.revenue > 0 ? (d.labour / d.revenue) * 100 : 0
   const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
-  const metrics: [string, string, string][] = [['Labour cost (wk)', `$${d.labour.toFixed(0)}`, G], ['Revenue (wk)', `$${d.revenue.toFixed(0)}`, G], ['Hours worked', `${d.hours.toFixed(1)}h`, G], ['Labour ratio', `${ratio.toFixed(1)}%`, rc]]
+  const metrics: [string, string, string][] = [['Labour cost (wk)', `$${d.labour.toFixed(0)}`, G], ['Revenue (wk)', `$${d.revenue.toFixed(0)}`, G], ['Hours worked', `${d.hours.toFixed(1)}h`, G], ['Labour ratio', d.revenue > 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 ? rc : 'rgba(255,255,255,0.4)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
   return (
     <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
       {metrics.map(([label, val, color]) => (

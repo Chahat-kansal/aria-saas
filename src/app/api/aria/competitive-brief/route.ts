@@ -43,7 +43,7 @@ async function _GET(req: Request, _ctx: unknown, { supabase, businessId }: Busin
     .limit(10);
 
   if ((snaps ?? []).length === 0 && (alerts ?? []).length === 0) {
-    return NextResponse.json({ brief: 'No competitor activity recorded yet — Aria will start monitoring tomorrow.', cached: false });
+    return NextResponse.json({ brief: 'No competitor activity recorded yet. Nothing is being monitored until you run a scan or add a competitor — then Aria checks once a day.', cached: false });
   }
 
   let brief = '';

@@ -126,3 +126,15 @@ the phone-layout / dead-link / loader slice, payroll and safety belong to other 
 - Mutation: dropped the weekday match → 2 red; reintroduced MARA → 1 red.
 - Not done: the reports list stuck on "Loading…" is the loader slice.
 
+## P9 — minor wrong statements
+- "—" instead of a measured-looking 0: reviews response rate (0 reviews), staff labour ratio (no revenue; was green 0.0%),
+  dynamic-pricing annual gain (no pending suggestions), in-store missed demand (no conversations), inventory value (no products).
+- AI usage labelled A$ on US-cent figures (`aria_ai_calls.cost_usd_cents`; `aria_monthly_spend` is filled from it by trigger
+  `trg_accumulate_spend`, read live): **already fixed on main by FIX-SAFETY-1 P5 (`ad4c0df`)** — this branch's duplicate edit
+  was dropped before handover so the merge is clean. Overlap recorded.
+- Competitor brief: "Aria will start monitoring tomorrow" → nothing is monitored until a scan or a competitor is added.
+- Marketer: "Grounded in your real stock" → built from the products you have, add products for real posts.
+- Shift reports: "Labour cost this week" beside "last 7 days" → "Labour cost, last N days".
+- Share: the 5-day poster validity now says to reprint every 5 days (tokens.ts mints a 5-day token daily).
+- Mutation: reverted the reviews guard → 1 red.
+

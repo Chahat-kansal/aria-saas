@@ -150,7 +150,8 @@ export default function ShiftReportsPage() {
         <div style={{ background: S.surface, border: '1px solid ' + (labourWeek && (labourWeek.labour_pct ?? 0) > 30 ? 'rgba(239,68,68,0.3)' : S.border), borderRadius: 14, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <p style={{ fontSize: 11, color: S.dim, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Labour cost this week</p>
+              {/* FIX-HONESTY-1 — titled "this week" beside a "last 7 days" chip: two different periods. It is the rolling window. */}
+              <p style={{ fontSize: 11, color: S.dim, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Labour cost, last {labourWeek?.days ?? 7} days</p>
               {labourWeek && (labourWeek.labour_pct ?? 0) > 30 && (
                 <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(239,68,68,0.15)', color: S.red, fontWeight: 700 }}>⚠ High &gt;30%</span>
               )}
