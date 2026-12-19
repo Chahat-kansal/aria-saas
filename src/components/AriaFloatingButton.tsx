@@ -17,6 +17,8 @@ export default function AriaFloatingButton() {
       <button
         onClick={() => setIsOpen(o => !o)}
         aria-label={isOpen ? 'Close Aria' : 'Talk to Aria'}
+        // FIX-MOBILE-2 — `aria-fab-talk` lets globals.css shrink/tuck it on phones (≤640px); desktop unchanged.
+        className="aria-fab-talk"
         style={{
           position: 'fixed',
           bottom: 24,
