@@ -301,14 +301,18 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
 
     try {
       if (['cashflow', 'revenue', 'pricing', 'marketing', 'hours', 'promotions'].includes(category)) {
-        const [{ data: beforeSales }, { data: afterSales }] = await Promise.all([
+        // FIX-SWEEP-A P10 (RULE 6) — `neq('status','voided')` counted held/draft carts and negative
+        // refund rows as revenue; real sales are `status = 'completed'` (as in revenueCents() above).
+        // A failed read used to look like $0 and could flip the verdict; it now throws → 'unknown'.
+        const [{ data: beforeSales, error: beforeErr }, { data: afterSales, error: afterErr }] = await Promise.all([
           supabaseAdmin.from('pos_sales').select('total_amount')
-            .eq('business_id', businessId).neq('status', 'voided')
+            .eq('business_id', businessId).eq('status', 'completed')
             .gte('created_at', beforeStart).lt('created_at', beforeEnd),
           supabaseAdmin.from('pos_sales').select('total_amount')
-            .eq('business_id', businessId).neq('status', 'voided')
+            .eq('business_id', businessId).eq('status', 'completed')
             .gte('created_at', afterStart).lte('created_at', afterEnd),
         ])
+        if (beforeErr || afterErr) throw new Error((beforeErr ?? afterErr)?.message ?? 'sales read failed')
         const beforeRev = (beforeSales ?? []).reduce((s, r) => s + Number((r as Record<string,unknown>).total_amount || 0), 0)
         const afterRev  = (afterSales  ?? []).reduce((s, r) => s + Number((r as Record<string,unknown>).total_amount || 0), 0)
         if (beforeRev > 0) {
@@ -317,12 +321,17 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
         }
       } else if (['stock', 'inventory'].includes(category)) {
         // Cleared = no critical low-stock items
-        const { count: lowStockCount } = await supabaseAdmin
-          .from('pos_products')
-          .select('id', { count: 'exact', head: true })
+        // FIX-SWEEP-A P10 (RULE 6) — stock on hand lives in pos_outlet_inventory.items_on_hand, not
+        // pos_products.stock_quantity. Same threshold (≤ 2), same "active products only" scope via the
+        // product join. A failed count used to read as 0 low-stock items → 'positive'; it now throws
+        // → 'unknown' (never a verdict from a read that did not happen).
+        const { count: lowStockCount, error: lowErr } = await supabaseAdmin
+          .from('pos_outlet_inventory')
+          .select('id, pos_products!inner(is_active)', { count: 'exact', head: true })
           .eq('business_id', businessId)
-          .eq('is_active', true)
-          .lte('stock_quantity', 2)
+          .eq('pos_products.is_active', true)
+          .lte('items_on_hand', 2)
+        if (lowErr) throw new Error(lowErr.message)
         verdict = (lowStockCount ?? 0) === 0 ? 'positive' : 'unknown'
       }
     } catch { verdict = 'unknown' }

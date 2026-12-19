@@ -226,3 +226,34 @@ a waitUntil block; a rail over **every** `src/app/api/pos/**/route.ts` fails on 
 **Sweep** — `await ariaObserve` in `src/app`: 6 → 3 in waitUntil (+ cart-line-actions), 2 in `cron/aria-brain` (cron, left).
 Source-level proof; no route was exercised against a live model.
 **Gates** — tsc 0 · vitest 447 / 3638 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 10 — waste agent weather columns; outcome-learning RULE 6 traps
+
+**Premise verified, and wider than stated** — live `information_schema`: `businesses` has `lat`, `lng`, `business_state`;
+**no** `latitude`, `longitude` or `state`. The waste agent selected `latitude,longitude,state` → PostgREST rejects the whole
+select → `biz` null → weather multiplier never ran. `outcome-learning.ts` `runOutcomeChecks`: revenue verdict on
+`neq('status','voided')`; stock verdict on `pos_products.stock_quantity` (the column exists, but stock on hand is
+`pos_outlet_inventory.items_on_hand`; Sip: 3 low by items_on_hand vs 4 by stock_quantity).
+**Changes** — waste agent: `select('lat,lng,business_state')`, forecast uses `biz.lat/biz.lng`, read error logged.
+outcome-learning: both revenue windows `eq('status','completed')` (as its own `revenueCents()` already does); low-stock
+count from `pos_outlet_inventory` (`pos_products!inner(is_active)` + `items_on_hand <= 2`, same threshold/scope); read errors
+now throw → the existing catch sets `'unknown'` (a failed count used to read as 0 → `'positive'`).
+**Verify** — `src/lib/agents/sweep-a-rule6.test.ts` (2): the fake client rejects unknown `businesses` columns like PostgREST;
+waste agent selects the real columns and calls open-meteo with the venue's lat/lng. outcome-learning: source-level (no
+`neq voided`, no `stock_quantity`, items_on_hand ≤ 2 on pos_outlet_inventory) — `runOutcomeChecks` was not driven end to end.
+**Mutation** — both files restored to HEAD → **2 red**.
+**DATA GAP (founder)** — **0 of 6 businesses have `lat`/`lng` set**, so the waste agent's weather still will not run until
+onboarding stores coordinates. The fix makes it able to; the data does not exist yet.
+**URGENT — same bug, PARKED (not fixed here: each revives a dead model-calling path, which needs a RULE 11 cost line and a
+decision that it should come back):**
+- `api/aria/daily-briefing/route.ts:170` selects `latitude, longitude` → the owner-ownership read fails → **404 "Business not
+  found" for every owner** (callers: daily-briefing page, DailyBriefingModal ×3, RetailDashboard legacy path,
+  WarehouseDashboard). Fix = `lat, lng` and `:230-231` read `.lat/.lng`.
+- `lib/agents/labour-optimisation-agent.ts:118` selects `latitude,longitude,state` → `biz` null → agent returns with no
+  decisions for every business (cron `labour-optimisation`, proposal-council). Fix = `lat,lng,business_state`.
+- `api/aria/first-insight/route.ts:25` selects `state` → `{ insight: null }` always (FirstInsightBanner). Fix = `business_state`.
+**Sweep** — `neq('status','voided')` remaining in `src` (non-test): **84** — out of this item's files; listed (phase 13
+covers the dashboard/locations ones the coordinator named).
+**Gates** — tsc 0 · vitest 448 / 3640 green · eslint 0 · eval 34/34 · canon rail pass.
