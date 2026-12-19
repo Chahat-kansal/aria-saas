@@ -8,7 +8,21 @@ Autonomous run (RULE 20). **Not pushed** — the coordinator merges and pushes (
 
 ## SUMMARY
 
-_(filled in at the end of the run)_
+**4 of 4 phases done, 0 parked as phases** (4 sub-items parked inside phase 4 — DDL or money display). Commits on `parity-15a`:
+`376330f` P1 · `d9efde7` P2 · `9723723` P3 · `cd80a28` P4 (+ this summary commit). Not pushed. `npm run build` NOT run (OOM) — owed by the pusher.
+
+**The three things to know:**
+1. **⌘K now finds old Ask conversations** (title as you type + any word inside the thread) and opens them; on a phone there is a 🔍
+   in the top bar. `?` shows a shortcut sheet whose every key is test-bound to a real handler.
+2. **AI usage & spend is now reachable** (Settings → "AI usage & spend" — the page existed with no link) and shows 7/30-day spend by
+   feature and model. Sip, 30 days: **US$1.19 recorded**, but **486 of 629 calls are stored as 0¢** because the cost column is whole
+   cents — every AI-spend total in the product is a floor. Fixing that is DDL (parked, shape in phase 4).
+3. **The top half of the same usage page labels US cents as "A$"** and hides unknown-cost calls. Not changed (money display → needs your
+   call). The new section below it is labelled US$ and shows unknown as unknown, so the page currently disagrees with itself.
+
+Accessibility (P3): streaming answers announce once via a polite live log; palette/sheet/threads/mobile nav manage focus and return it;
+visible sage focus rings; OS reduced-motion honoured shell-wide; a **Reduce motion** switch (in the `?` sheet) also hides the 3D avatar.
+Nothing verified in a real browser or screen reader — no session in this sandbox.
 
 ---
 
