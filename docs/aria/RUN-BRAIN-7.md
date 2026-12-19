@@ -114,3 +114,48 @@ the sprint asked for)
 untouched: BRAIN-8 makes `generate_pdf`/`deliverables.ts` adapters onto this runtime.
 
 **gates** sandbox vitest 24 green · scoped tsc 0 · eslint clean · canon rail pass.
+
+## PHASE 3 — Ledger injection + copy-out
+
+**files** `src/lib/sandbox/ledger.ts` (new), `storage.ts` (new), `storage.test.ts` (new),
+`src/app/api/aria/sandbox-output/[runId]/[name]/route.ts` (new, server-only), `route.test.ts` (new)
+
+- `buildLedger(businessId, entries)` → stable, sorted `ledger.json` of verified figures, each with
+  a required `source` (the typed tool that computed it). Refuses NaN/Infinity, `undefined`
+  (unknown must be `null`), bad/duplicate keys, objects, >2,000 entries, >2 MB. Written into the VM
+  read-only (0444) at `job/in/ledger.json` via `ledgerInputFile()`. The VM never receives
+  credentials (P1 already forces `env: {}` and refuses secret-looking command env).
+- `saveSandboxOutputs()` copies output BYTES to the existing PRIVATE `reports` bucket under
+  `sandbox/<businessId>/<runId>/<name>`, `upsert: false`, error-checked per file (RULE 7). Reuses
+  `DELIVERABLE_PDF_BUCKET`, `DELIVERABLE_PDF_SIGNED_TTL_SECONDS` and `resolveDeliverableBusinessId`
+  from `src/lib/aria/deliverable-pdf.ts` — no fourth resolver.
+- Served ONLY through `/api/aria/sandbox-output/<runId>/<name>`: session → owner's business
+  resolved server-side → object path built under that business's prefix → 60 s signed URL,
+  `private, no-store`. Another business's run, bad ids, traversal, unsupported types → 404 (no
+  probing). Inert (404) unless `ARIA_SANDBOX=1`.
+- Bucket allow-list read live (20 Dec): pdf, png, jpeg, webp, html, csv, xlsx; 50 MB limit;
+  `public=false`. The content-type map is pinned to it by a test. **pptx and docx are refused** —
+  widening `allowed_mime_types` is a founder storage-config change (BRAIN-8).
+
+**no DB table**: there is no artifact/run table yet (D5 is BRAIN-8 DDL), so ownership is the
+storage prefix and the run record is the `aria_ai_calls` row from P1. Nothing here writes schema.
+
+**mutation checks**
+| mutation | red |
+|---|---|
+| `upsert: false` → `true` | 1 of 46 |
+| ledger accepts NaN/Infinity | 2 of 46 |
+| drop the content-type gate | 1 of 46 |
+| route reads the business id from the query string | **0 — FAILED TO FAIL** (no test sent one). Added "ignores any business id the request carries"; re-run → 1 red. |
+| route no longer inert when disabled | 1 of 46 |
+
+**sweep** owner-checked signed-URL routes: `grep -rln "createSignedUrl" src/app` → the existing
+`deliverable-pdf/[id]` pattern only; mirrored, not modified. `upload(` into `reports`:
+`aria-tools.ts`, `deliverable-pdf.ts` (untouched).
+
+**RULE 13**: this adds an auth-adjacent route. `npm run test:smoke` needs a production build,
+which OOMs in this environment — **not run**. The route is 404 for everyone until `ARIA_SANDBOX=1`.
+A smoke assertion in `tests/smoke/owner-flows.spec.ts` is outside this sprint's file domain —
+listed for the coordinator.
+
+**gates** full vitest 401 files / 3,328 tests green · scoped tsc 0 · eslint clean · canon rail pass.
