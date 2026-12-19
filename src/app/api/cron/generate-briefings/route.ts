@@ -14,7 +14,7 @@ import type { ParallelTask } from '@/lib/aria/parallel-orchestrator'
 import { buildBriefingTasks } from '@/lib/aria/parallel-tasks'
 import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
 import { safeBriefingContent, suppressUpbeatCloser } from '@/lib/aria/briefing-guard'
-import { computeHealthSignals } from '@/lib/aria/health-signals'
+import { computeHealthSignals, lifecycleClockFacts } from '@/lib/aria/health-signals'
 import { stripUngroundedNumbers, extractNumbers } from '@/lib/aria/response-validator'
 import { refreshWeatherSignal } from '@/lib/promotions/weather-signal'
 
@@ -324,7 +324,10 @@ async function generateMorning(
       fn: async () => {
         const health = await computeHealthSignals(biz.id).catch(() => null)
         if (!health) return 'System state unavailable this run — do not assert a cause either way.'
+        // BRAIN-QUALITY-3 — the lifecycle stage and venue clock ride along with the POS-health fact,
+        // so a business that has never sold is coached through setup instead of asked whether it opened.
         return `pos_health.status=${health.pos_health.status}. ${health.pos_health.reasoning} If status is INSUFFICIENT_SAMPLE, describe trading as quiet/dormant — never as a collapse, failure, or system breakage.`
+          + '\n' + lifecycleClockFacts(health)
       },
     })
 

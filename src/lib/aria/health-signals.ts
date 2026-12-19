@@ -1,4 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { businessNow } from '@/lib/date-au'
+import { resolveBusinessTimezone } from './business-timezone'
+import { getBusinessLifecycle, type BusinessLifecycle, type LifecycleStage } from './business-lifecycle'
+import { venueClock, venueClockLine, formatVenueInstant, type VenueClock } from './venue-clock'
 
 // HEALTH-SIGNALS-1 — diagnostic FACTS so Aria reasons about system state instead of inferring
 // "POS broken" from low revenue. These are the verifiable signals; known_unknowns is the explicit
@@ -9,6 +13,9 @@ export interface PosHealth {
   payment_coverage_pct: number | null
   last_sale_recorded_at: string | null
   last_sync_at: string | null
+  /** BRAIN-QUALITY-3 — the two instants above, in the venue's clock with the correct zone label. */
+  last_sale_recorded_local?: string | null
+  last_sync_local?: string | null
   hours_since_last_sale: number | null
   completed_sales_7d: number
   // I1: corroborating verdict from the daily aria-health-monitor cron (aria_wiring_health_checks)
@@ -32,7 +39,29 @@ export interface DataFreshness {
   reasoning: string
 }
 
+/**
+ * BRAIN-QUALITY-3 — the lifecycle fact, as the brain sees it. `stage` is computed from the till
+ * (business-lifecycle.ts), never inferred by a model from a $0 figure.
+ */
+export interface LifecycleSignal {
+  stage: LifecycleStage
+  stage_fact: string
+  completed_sales_total: number
+  trading_days: number
+  product_count: number
+  staff_count: number
+  weekly_target_set: boolean
+  history_note: string | null
+  /** The still-missing steps, in coaching order, each with the real page that does it. */
+  next_steps: Array<{ step: string; why: string; page: string }>
+}
+
 export interface HealthSignals {
+  // (Optional in the TYPE so hand-built fixtures elsewhere keep compiling; computeHealthSignals always sets them.)
+/** BRAIN-QUALITY-3 — `unavailable` only when the lifecycle read failed (stated in `reason`). */
+  business_lifecycle?: LifecycleSignal | { unavailable: true; reason: string }
+  /** BRAIN-QUALITY-3 — the venue's local date/time, zone label and days-until, computed in code. */
+  venue_clock?: VenueClock & { summary: string }
   pos_health: PosHealth
   day_of_week_context: DayOfWeekContext
   weather_context: { available: false; reason: string } | { available: true; conditions_today: string; temp_c?: number | null; rain_pct?: number | null; as_of?: string | null; historical_rainy_day_revenue_avg: number | null; historical_clear_day_revenue_avg: number | null; rain_factor: number | null; reasoning: string }
@@ -45,10 +74,11 @@ export interface HealthSignals {
 
 const DOW_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-// created_at is UTC timestamptz; +10h ≈ AEST for day/DOW bucketing (fixed offset, matches date-au).
-function aestParts(iso: string): { dateKey: string; dow: number } {
-  const a = new Date(new Date(iso).getTime() + 10 * 3600000)
-  return { dateKey: a.toISOString().slice(0, 10), dow: a.getUTCDay() }
+// created_at is UTC timestamptz. BRAIN-QUALITY-3: bucketed in the VENUE's zone through date-au
+// (was a fixed +10h, which put every 23:00–24:00 AEDT sale on the next day for half the year).
+function aestParts(iso: string, tz: string): { dateKey: string; dow: number } {
+  const dateKey = businessNow(tz, new Date(iso)).date
+  return { dateKey, dow: new Date(dateKey + 'T00:00:00Z').getUTCDay() }
 }
 
 const KNOWN_UNKNOWNS: string[] = [
@@ -60,13 +90,62 @@ const KNOWN_UNKNOWNS: string[] = [
   'Whether private events / catering / wholesale moved revenue off-POS',
 ]
 
+/**
+ * BRAIN-QUALITY-3 — what genuinely cannot be verified depends on the stage. For a business that has
+ * never recorded a sale, "whether the shop was open today" is not an unknown worth raising: there is
+ * no trading in Aria to explain. The live brief turned that list item into four URGENT cards asking
+ * a brand-new owner whether they had opened. The one real unknown in setup is whether the business
+ * already trades somewhere Aria cannot see — which is exactly what the import/connect steps answer.
+ */
+export function knownUnknownsFor(stage: LifecycleStage | null): string[] {
+  if (stage === 'setup') {
+    return ['Whether this business already trades outside Aria (paper, another till or another POS) — any such sales are not in Aria yet; importing history or connecting that POS would bring them in']
+  }
+  return KNOWN_UNKNOWNS
+}
+
+/** BRAIN-QUALITY-3 — the lifecycle + clock facts as prompt lines (council pointer + morning cron). */
+export function lifecycleClockFacts(h: { business_lifecycle?: unknown; venue_clock?: { summary?: string } }): string {
+  const lines: string[] = []
+  if (h.venue_clock?.summary) lines.push('VENUE_CLOCK: ' + h.venue_clock.summary)
+  const lc = h.business_lifecycle as { stage?: string; stage_fact?: string; history_note?: string | null; next_steps?: Array<{ step: string; page: string }> } | undefined
+  if (lc?.stage && lc.stage_fact) {
+    lines.push('BUSINESS_STAGE: ' + lc.stage + ' — ' + lc.stage_fact)
+    if (lc.history_note) lines.push('HISTORY: ' + lc.history_note)
+    if (lc.stage === 'setup' && lc.next_steps?.length) {
+      lines.push('SETUP_STEPS_REMAINING (in order): ' + lc.next_steps.map((s, i) => (i + 1) + '. ' + s.step + ' (' + s.page + ')').join('; '))
+    }
+  }
+  return lines.join('\n')
+}
+
+/** Pure: the lifecycle as the brain sees it (owner words + real pages; no internal keys). */
+export function toLifecycleSignal(lc: BusinessLifecycle): LifecycleSignal {
+  return {
+    stage: lc.stage,
+    stage_fact: lc.stage_fact,
+    completed_sales_total: lc.completed_sales_total,
+    trading_days: lc.trading_days,
+    product_count: lc.product_count,
+    staff_count: lc.staff_count,
+    weekly_target_set: lc.weekly_target_set,
+    history_note: lc.history_note,
+    next_steps: lc.next_steps.map(s => ({ step: s.label, why: s.why, page: s.href })),
+  }
+}
+
 export async function computeHealthSignals(businessId: string): Promise<HealthSignals> {
   const now = Date.now()
+  // BRAIN-QUALITY-3 — the venue's zone (cached 10 min) and the lifecycle fact (cached 5 min).
+  const tz = await resolveBusinessTimezone(businessId)
+  const lifecyclePromise = getBusinessLifecycle(businessId, tz).then(
+    lc => lc,
+    (e: Error) => { console.error('[health-signals] lifecycle read failed:', e.message); return e },
+  )
   const since7d = new Date(now - 7 * 86400000).toISOString()
   const since56d = new Date(now - 56 * 86400000).toISOString()
-  const todayAest = new Date(now + 10 * 3600000)
-  const todayDow = todayAest.getUTCDay()
-  const todayKey = todayAest.toISOString().slice(0, 10)
+  const todayKey = businessNow(tz, new Date(now)).date
+  const todayDow = new Date(todayKey + 'T00:00:00Z').getUTCDay()
 
   const [covRes, lastSaleRes, sales56Res, lastActionRes, wiringRes, signalRes, bizLocRes, weatherCacheRes] = await Promise.all([
     supabaseAdmin.rpc('wh_payments_coverage', { p_business_id: businessId, p_since: since7d }).then(r => r, () => ({ data: null })),
@@ -122,6 +201,8 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     payment_coverage_pct: coveragePct,
     last_sale_recorded_at: lastSaleAt,
     last_sync_at: wiringCoverageCheck?.checked_at ?? lastSaleAt, // I1: last daily payments-coverage health check (fallback: newest sale)
+    last_sale_recorded_local: formatVenueInstant(lastSaleAt, tz, new Date(now)),
+    last_sync_local: formatVenueInstant(wiringCoverageCheck?.checked_at ?? lastSaleAt, tz, new Date(now)),
     hours_since_last_sale: hoursSinceLastSale,
     completed_sales_7d: completed7,
     wiring_health_status: wiringCoverageCheck?.status ?? null, // I1: daily cron's green/amber/red corroboration
@@ -132,7 +213,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
   const rows56 = (sales56Res.data ?? []) as Array<{ total_amount: number | null; created_at: string }>
   const dayAgg = new Map<string, { tot: number; dow: number }>()
   for (const r of rows56) {
-    const { dateKey, dow } = aestParts(r.created_at)
+    const { dateKey, dow } = aestParts(r.created_at, tz)
     const cur = dayAgg.get(dateKey) ?? { tot: 0, dow }
     cur.tot += Number(r.total_amount ?? 0); dayAgg.set(dateKey, cur)
   }
@@ -189,7 +270,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
       historical_rainy_day_revenue_avg: null,
       historical_clear_day_revenue_avg: null,
       rain_factor: null,
-      reasoning: `Today: ${cachedWeather.conditions_today}${cachedWeather.temp_c != null ? ` (${cachedWeather.temp_c}°C)` : ''} (cached${cachedWeather.as_of ? ` as of ${cachedWeather.as_of.slice(11, 16)}` : ''}).`,
+      reasoning: `Today: ${cachedWeather.conditions_today}${cachedWeather.temp_c != null ? ` (${cachedWeather.temp_c}°C)` : ''} (cached${cachedWeather.as_of ? ` as of ${formatVenueInstant(cachedWeather.as_of, tz, new Date(now))}` : ''}).`,
     }
   } else if (loc && loc.lat != null && loc.lng != null) {
     try {
@@ -206,7 +287,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
         weather_context = {
           available: true, conditions_today: conditions, temp_c: tempC, rain_pct: rainPct, as_of: weatherAsOf,
           historical_rainy_day_revenue_avg: null, historical_clear_day_revenue_avg: null, rain_factor: null,
-          reasoning: `Today: ${conditions} (as of ${weatherAsOf.slice(11, 16)}).`,
+          reasoning: `Today: ${conditions} (as of ${formatVenueInstant(weatherAsOf, tz, new Date(now))}).`,
         }
         // I3-FIX: cache 2h (fire-and-forget) so subsequent chats reuse it but stale weather refreshes sooner
         void supabaseAdmin.from('aria_signal_cache').insert({
@@ -239,12 +320,27 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     ...[...latestCheck.values()].map(c => c.value),
   ].filter((n): n is number => typeof n === 'number' && isFinite(n))
 
+  // ── BRAIN-QUALITY-3: lifecycle + venue clock ──────────────────────────
+  const lc = await lifecyclePromise
+  const business_lifecycle: HealthSignals['business_lifecycle'] = lc instanceof Error
+    ? { unavailable: true, reason: 'The setup/lifecycle read failed this turn — do not assume the business is new or established.' }
+    : toLifecycleSignal(lc)
+  const clock = venueClock(tz, new Date(now))
+  const venue_clock = { ...clock, summary: venueClockLine(clock) }
+  if (!(lc instanceof Error)) {
+    anchorNumbers.push(lc.completed_sales_total, lc.trading_days, lc.product_count, lc.staff_count)
+    if (lc.days_since_created != null) anchorNumbers.push(lc.days_since_created)
+  }
+  for (const u of clock.upcoming_dates) anchorNumbers.push(u.days_until)
+
   return {
+    business_lifecycle,
+    venue_clock,
     pos_health,
     day_of_week_context,
     weather_context,
     data_freshness,
-    known_unknowns: KNOWN_UNKNOWNS,
+    known_unknowns: knownUnknownsFor(lc instanceof Error ? null : lc.stage),
     _anchor_numbers: anchorNumbers,
     computed_at: new Date().toISOString(),
   }
