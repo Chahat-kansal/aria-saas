@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { waitUntil } from '@vercel/functions';
 import { NextResponse } from 'next/server';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { canTransition, requiredPermissionForTransition, snapshotUnitCost, computeVariance, type TransferStatus, type CostMethod } from '@/lib/pos/transfer-engine';
@@ -159,7 +160,10 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
 
   // Fire ariaObserve for negative variance on reconciled
   if (to_status === 'reconciled' && Number(updates.total_variance_units) < 0) {
-    try {
+    // FIX-SWEEP-A P9 — the observation awaits a model call (ariaInsight) and createDecision; it no
+    // longer holds the response. Same observation, after the response, via waitUntil (the
+    // create-sale.ts / cart-line-actions pattern).
+    waitUntil((async () => { try {
       const { ariaObserve } = await import('@/lib/aria/brain');
       await ariaObserve({
         business_id: bid,
@@ -175,7 +179,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
         },
         triggered_by: 'transfers/transition',
       });
-    } catch (e) { console.error('[non-fatal]', e) }
+    } catch (e) { console.error('[non-fatal]', e) } })())
   }
 
   return NextResponse.json({ ok: true, status: to_status });

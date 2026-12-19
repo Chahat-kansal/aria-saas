@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { waitUntil } from '@vercel/functions'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale'
@@ -148,7 +149,10 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
   // The void has happened; a failed audit row is logged, not a 500.
   if (voidLogErr) console.error('[pos/sales-history void] pos_sale_edits insert failed:', voidLogErr.message)
 
-  try {
+  // FIX-SWEEP-A P9 — the observation awaits a model call (ariaInsight) and createDecision; it no
+  // longer holds the response. Same observation, after the response, via waitUntil (the
+  // create-sale.ts / cart-line-actions pattern).
+  waitUntil((async () => { try {
     const { ariaObserve } = await import('@/lib/aria/brain')
     await ariaObserve({
       business_id: bid,
@@ -157,7 +161,7 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
       data: { sale_id: id, reason, voided_by_role: posUser?.role ?? 'owner' },
       triggered_by: userId,
     })
-  } catch (e) { console.error('[non-fatal]', e) }
+  } catch (e) { console.error('[non-fatal]', e) } })())
 
   return NextResponse.json({ ok: true })
 }

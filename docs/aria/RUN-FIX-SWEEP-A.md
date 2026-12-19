@@ -209,3 +209,20 @@ successful answer.
 business-verified first) · parcel `getBid` trusts `user_active_business` without re-checking ownership (authz → listed) ·
 `cron/bas-monitor` per-business `catch {}` swallows silently.
 **Gates** — tsc 0 · vitest 446 / 3632 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 9 — off-sale-path POS routes stop awaiting `ariaObserve`
+
+**Premise verified** — `await ariaObserve` in routes: `pos/sales-history/[id]` (void), `pos/cash-sessions/[id]` (close with a
+significant variance), `pos/transfers/[id]/transition` (reconcile with negative variance) — in-line, inside try/catch;
+`cart-line-actions` already in `waitUntil` (FIX-SAFETY-1); `cron/aria-brain` ×2 (a cron — awaiting is correct there).
+**Changes** — the three routes: the same `try { … ariaObserve(…) } catch` block now runs inside
+`waitUntil((async () => { … })())` (the create-sale / cart-line-actions pattern). Observation payloads unchanged; response
+no longer waits on a model call + createDecision.
+**Verify** — `src/app/api/pos/observe-off-path.test.ts` (6): each of the 4 routes still has its observation and it sits in
+a waitUntil block; a rail over **every** `src/app/api/pos/**/route.ts` fails on any in-line `await ariaObserve(`.
+**Mutation** — cash-sessions route restored to HEAD → **2 red** (its own case + the rail).
+**Sweep** — `await ariaObserve` in `src/app`: 6 → 3 in waitUntil (+ cart-line-actions), 2 in `cron/aria-brain` (cron, left).
+Source-level proof; no route was exercised against a live model.
+**Gates** — tsc 0 · vitest 447 / 3638 green · eslint 0 · eval 34/34 · canon rail pass.

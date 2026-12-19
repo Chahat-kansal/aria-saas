@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { waitUntil } from '@vercel/functions'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { computeExpectedCashCents, computeVarianceCents, classifyVariance } from '@/lib/pos/cash-session-engine'
@@ -71,7 +72,10 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
 
   if (classification === 'significant_short' || classification === 'significant_over') {
-    try {
+    // FIX-SWEEP-A P9 — the observation awaits a model call (ariaInsight) and createDecision; it no
+    // longer holds the response. Same observation, after the response, via waitUntil (the
+    // create-sale.ts / cart-line-actions pattern).
+    waitUntil((async () => { try {
       const { ariaObserve } = await import('@/lib/aria/brain')
       await ariaObserve({
         business_id: bid,
@@ -80,7 +84,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
         data: { session_id: id, variance_cents, classification, total_cash_sales },
         triggered_by: userId,
       })
-    } catch (e) { console.error('[non-fatal]', e) }
+    } catch (e) { console.error('[non-fatal]', e) } })())
   }
 
   return NextResponse.json({ ok: true, variance_cents, classification, expected_cash_cents })
