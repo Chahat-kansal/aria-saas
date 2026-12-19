@@ -254,10 +254,14 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       let revenue = 0
       for (const r of (salesR.data ?? []) as Array<{ total_amount?: number | null }>) revenue += Number(r.total_amount ?? 0)
       if (revenue <= 0 && (expR.data ?? []).length === 0) return null
-      const labour = (tsR.data ?? []).reduce((s, t) => s + Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0))), 0) / 100
+      let labourCents30 = 0
+      for (const t of tsR.data ?? []) labourCents30 += Number(t.total_pay_cents ?? (Number(t.pay_rate_cents ?? 0) * Number(t.hours_worked ?? 0)))
+      const labour = labourCents30 / 100
       let cogs = 0, opex = 0
       for (const e of expR.data ?? []) { const amt = Number(e.amount ?? 0); if (/supplier|stock|cogs|inventory|ingredient|produce/i.test(String(e.category ?? ''))) cogs += amt; else opex += amt }
-      const ext = (extR.data ?? []).reduce((s, r) => s + Number(r.cost_cents ?? 0), 0) / 100
+      let extCents = 0
+      for (const r of extR.data ?? []) extCents += Number(r.cost_cents ?? 0)
+      const ext = extCents / 100
       const netProfit = Math.round((revenue - cogs - labour - opex - ext) * 100) / 100
       const fc = (fcR.data ?? [])[0] as { risk_level?: string; risk_reason?: string; closing_cash_position?: number } | undefined
       const recon = (reconR.data ?? [])[0] as { recon_date?: string; variance_amount?: number; status?: string } | undefined
