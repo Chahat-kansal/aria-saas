@@ -95,3 +95,29 @@ DECLINE exits now: non-plannable (ASK-QUALITY-2 P7) and null (this).
 full business context + tools; not exercised live (no session). If a loop reappears, the fix belongs in main's prompt,
 not a promotion-only canned reply.
 **Gates** — tsc 0 · vitest 441 / 3599 green · eslint 0 · eval 34/34 · canon rail pass.
+
+---
+
+## PHASE 5 — propose-only in Works and inside the executor (defence in depth)
+
+**Premise verified** — `executeAction(` callers: 3. Chat lane + `/api/aria/ask/action` already gate on `isProposeOnly()`
+(ASK-QUALITY-2 P6). `works/run.ts:183` called the executor with only its capability table in front of it — today that
+table marks `bulk_price_update` and `create_roster` `propose_only`, so the `cap.gate !== 'auto'` branch already skips them;
+the gap was latent (one table edit away), not live. The executor had no propose-only check.
+**Decision** — ASK-QUALITY-2 deliberately left the executor alone ("a reviewed plan may legitimately execute → founder").
+This sprint's own instruction covers that branch, and the sweep found **no** live path that executes a reviewed
+propose-only plan (3 callers, all now gated), so the executor guard changes no reachable behaviour. Recorded: **if a
+reviewed-plan execute path is ever built, it needs an explicit, owner-approved override — not a removal of this check.**
+**Changes** — `action-executor.ts`: `isProposeOnly(action)` refused at the chokepoint after the kill switch, before the role
+gate; logged to `aria_action_log` as `refused / propose_only`; nothing written. `runAction` exported (doc: test-only).
+`works/run.ts`: `else if (isProposeOnly({ type: cap.id }))` before the executor branch → step `skipped`, same shape as the gate
+branch (row left pending for the approve path).
+**Tests** — new `executor-chokepoint.test.ts` (4): both propose-only types refused + logged + 0 data writes; Works guard
+precedes `executeAction` (source-level — the branch is unreachable through `runPlan` while the capability table gates
+first); no non-test file imports `runAction`. **Rewritten (not deleted):** `action-targets.test.ts` — 5 bulk_price_update
+backstop cases now call `runAction` (the executor refuses that type outright now); comment in file says why. Coverage of the
+bulk-price mass/target logic is kept.
+**Mutation** — executor guard disabled → **2 red**; Works guard disabled → **1 red**.
+**Sweep** — `executeAction(` production callers: 3, all gated before the call, plus the chokepoint. `runAction` importers
+outside tests: 0 (test-enforced).
+**Gates** — tsc 0 · vitest 442 / 3603 green · eslint 0 · eval 34/34 · canon rail pass.
