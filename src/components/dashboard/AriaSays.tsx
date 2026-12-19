@@ -1,6 +1,8 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { insightAction } from '@/lib/ui/insight-link'
 
 type Priority = 'info' | 'warning' | 'critical'
 interface InsightResult { insight: string | null; priority?: Priority; link?: string; no_data?: boolean }
@@ -43,6 +45,8 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
   const [loading, setLoading] = useState(true)
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState(false)
+  // FIX-MOBILE-2 — "Take action →" never links back to the page it is on (see insight-link.ts).
+  const pathname = usePathname()
   // Tracks whether we've already done one auto-retry for a null insight.
   const retriedRef = useRef(false)
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -171,11 +175,16 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
             )}
           </div>
         )}
-        {result?.link && !loading && (
-          <Link href={result.link} style={{ display: 'inline-block', marginTop: 6, fontSize: 11, color: c.text, fontWeight: 600, textDecoration: 'none' }}>
-            Take action →
-          </Link>
-        )}
+        {(() => {
+          if (loading) return null
+          const action = insightAction(result?.link, pathname, result?.insight)
+          if (!action) return null
+          return (
+            <Link href={action.href} style={{ display: 'inline-block', marginTop: 6, fontSize: 11, color: c.text, fontWeight: 600, textDecoration: 'none' }}>
+              {action.label}
+            </Link>
+          )
+        })()}
       </div>
       <Link href={`/dashboard/ask-aria?topic=${encodeURIComponent(page)}`}
         style={{ fontSize: 10, color: c.dim, fontWeight: 600, textDecoration: 'none', flexShrink: 0, padding: '4px 8px', borderRadius: 6, border: '1px solid ' + c.border }}>

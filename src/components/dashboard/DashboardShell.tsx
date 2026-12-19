@@ -12,6 +12,7 @@ import { SchedulePDFButton } from '@/components/dashboard/SchedulePDFButton';
 import HydrationBeacon from '@/components/HydrationBeacon';
 import { KeyboardShortcuts } from '@/components/dashboard/KeyboardShortcuts';
 import { applyMotionPref, readMotionPref, REDUCED_MOTION_CSS, FOCUS_RING_CSS } from '@/lib/ui/motion-pref';
+import { scrollToHashWhenReady } from '@/lib/ui/hash-scroll';
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { business, loading, trialEndingSoon } = useBusinessContext();
@@ -41,6 +42,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       hamburgerRef.current?.focus();
     }
   }, [mobileOpen]);
+
+  // FIX-MOBILE-2 — `#anchor` links (e.g. /dashboard/integrations#bank) land on their section once the
+  // page's content has rendered; the browser's own jump fires before the section exists.
+  useEffect(() => {
+    if (loading || !business || typeof window === 'undefined' || !window.location.hash) return;
+    void scrollToHashWhenReady(window.location.hash, {
+      find: id => document.getElementById(id),
+      schedule: (fn, ms) => window.setTimeout(fn, ms),
+    });
+  }, [pathname, loading, business]);
 
   // Close sidebar on escape
   useEffect(() => {

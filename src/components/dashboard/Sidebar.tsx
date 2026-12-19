@@ -64,7 +64,9 @@ const ALL_ITEMS: Record<string, NavItemDef> = {
   'staff':                      { href: '/dashboard/staff',                    label: 'Team',              icon: TeamIcon,           section: 'Overview'     },
   'pos':                        { href: '/pos',                                label: 'AriaPOS',           icon: RegisterIcon,       badge: 'New', section: 'Modules', target: '_blank' },
   'winback':                    { href: '/dashboard/winback',                  label: 'Customer winback',  icon: UsersIcon,          section: 'Revenue'      },
-  'slow-day':                   { href: '/dashboard/churn#slow-day',             label: 'Slow day filler',   icon: DollarIcon,         badge: '⚡', section: 'Revenue' },
+  // FIX-MOBILE-2 — was '/dashboard/churn#slow-day' (no such anchor existed, so it opened Churn at the top).
+  // The dedicated Slow day filler page exists and is where page-insight's slow-day card already links.
+  'slow-day':                   { href: '/dashboard/slow-day',                 label: 'Slow day filler',   icon: DollarIcon,         badge: '⚡', section: 'Revenue' },
   'reviews':                    { href: '/dashboard/reviews',                  label: 'Reviews',           icon: StarIcon,           section: 'Reputation', industryFlag: 'nav_reviews'   },
   'seo':                        { href: '/dashboard/seo',                      label: 'SEO',               icon: GlobeIcon,          badge: 'AI', section: 'Reputation' },
   'profit-leaks':               { href: '/dashboard/profit-leaks',             label: 'Profit leaks',      icon: AlertIcon,          section: 'Intelligence' },
