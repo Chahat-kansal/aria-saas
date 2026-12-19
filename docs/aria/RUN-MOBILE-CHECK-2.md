@@ -106,3 +106,33 @@ scope; would be new UI). Suggest `/admin` lists `aria_wiring_health_checks` reds
 opens a `support_tickets` row per business as it already does for system-level checks — that is a
 writer change and was not made. Response shape of `/api/aria/actions` and `/pending-insights` is
 unchanged (fewer rows, same fields).
+
+---
+
+## F3 — Duplicate sidebar links
+
+**Source:** `src/components/dashboard/Sidebar.tsx` builds sections from three lists — the hard-coded
+Overview list (incl. Invoices), the industry config's sidebar keys via `ALL_ITEMS[key].section`
+(Invoices → Revenue, Parcel tracking → Operations) and `ALWAYS_SECTIONS` (Parcel tracking → Growth)
+— and only de-duplicated *within* a section.
+
+**Fix:** new pure `src/components/dashboard/sidebar-nav-dedupe.ts` `dedupeNavSections()`, applied
+once after the sections are built: an href in more than one *rendered* section is kept in exactly
+one — `NAV_HOME_SECTION` (`parcel-tracking → Operations`, `invoices → Revenue`) where that section
+holds it, else the first rendered section. Removal only happens when another copy remains visible
+(an industry without Revenue → Invoices still gets the Overview link). Sections not in
+`SECTION_ORDER` (e.g. `Inventory`, which the sidebar never renders) are ignored. The source lists
+were left untouched, so the always-on guarantee still holds for industries that lack an item.
+
+**Sibling sweep:** a one-off script parsed `ALL_ITEMS` (80 keys) + `ALWAYS_SECTIONS` (18) + the
+Overview list and resolved every industry config: duplicate hrefs across sections = **2**
+(`/dashboard/invoices` Overview+Revenue, `/dashboard/parcel-tracking` Operations+Growth) for
+cafe/restaurant/retail/liquor/bar/bakery; no others (Finance and Xero sync are in ALL_ITEMS but in
+no industry sidebar list, so they appear once). The runtime helper also covers any future collision.
+
+**Mutation check:** (i) helper returns sections unfiltered → **3 red**; (ii) removed the
+`invoices → Revenue` home → **2 red**. Restored → 5/5.
+
+**Gates:** tsc 0 · eslint clean · canon rail pass · full vitest 355 files / 3008 tests green.
+
+**NOT done:** not checked in a browser. Labels, order and icons unchanged.

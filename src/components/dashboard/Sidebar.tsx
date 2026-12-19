@@ -5,6 +5,7 @@ import { resolveIndustryConfig } from '@/lib/industry-config';
 import { supabase } from '@/lib/supabase';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { useState, useRef, useEffect } from 'react';
+import { dedupeNavSections } from './sidebar-nav-dedupe';
 
 /* ─── Nav item registry ─────────────────────────────────────────── */
 type NavItemDef = {
@@ -314,6 +315,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
       }
     }
   }
+  // MOBILE-CHECK-2 F3 — the three sources above only de-duplicated within a section, so
+  // "Parcel tracking" (Growth + Operations) and "Invoices" (Overview + Revenue) showed twice.
+  // One link per destination across the whole sidebar; never removes the last visible copy.
+  Object.assign(sections, dedupeNavSections(sections, SECTION_ORDER));
 
   async function handleSignOut() {
     setSigningOut(true);
