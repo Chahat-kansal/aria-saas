@@ -8,6 +8,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { limit } from '@/lib/rate-limit'
+import {
+  type PublicCatalogueItem, PUBLIC_CHAT_FIGURES_NOTE,
+  isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
+} from '@/lib/aria/public-chat-guard'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -89,25 +93,44 @@ export async function POST(req: Request) {
     const [bizRes, prodRes] = await Promise.all([
       supabaseAdmin.from('businesses').select('name, industry, city').eq('id', business_id).maybeSingle(),
       supabaseAdmin.from('pos_products')
-        .select('id, name, price, stock_quantity, track_stock, description, image_url, pos_categories(name)')
+        .select('id, name, price, stock_quantity, track_stock, description, image_url, allergens, is_gluten_free, is_vegan, is_vegetarian, pos_categories(name)')
         .eq('business_id', business_id)
         .eq('is_active', true)
+        .is('deleted_at', null)
         .order('name')
         .limit(80),
     ])
 
     const biz = bizRes.data as { name?: string | null; industry?: string | null; city?: string | null } | null
-    type DBProduct = { id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; description: string | null; image_url: string | null; pos_categories?: { name?: string | null } | null }
+    type DBProduct = { id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; description: string | null; image_url: string | null; allergens?: string[] | null; is_gluten_free?: boolean | null; is_vegan?: boolean | null; is_vegetarian?: boolean | null; pos_categories?: { name?: string | null } | null }
+    if (prodRes.error) console.error('[instore/chat] product read failed — facts will say "ask staff":', prodRes.error.message)
     const products = (prodRes.data ?? []) as DBProduct[]
 
-    const productList = products.map(p => {
+    // FIX-SAFETY-1 P7 — RULE 6 hard rule. Prices and stock no longer go into the model prompt; the
+    // model sees names and categories. Exact values reach the customer from code only: the product
+    // cards / menu blocks / action card below (already built from these rows) and, in the text, the
+    // facts public-chat-guard.ts renders. Out-of-stock items are still left OUT of the list, so the
+    // model keeps recommending only what can be bought — that chooses what to mention, it states no figure.
+    const productList = products.filter(p => {
       const qty = Number(p.stock_quantity ?? 0)
-      const tracked = p.track_stock !== false
-      const stockNote = !tracked ? '' : qty === 0 ? ' (out of stock)' : qty <= 3 ? ' (low stock)' : ' (in stock)'
-      const priceBit = p.price != null ? ' — A$' + Number(p.price).toFixed(2) : ''
+      return p.track_stock === false || qty > 0
+    }).map(p => {
       const catBit = p.pos_categories?.name ? ' [' + p.pos_categories.name + ']' : ''
-      return p.name + priceBit + catBit + stockNote
+      return p.name + catBit
     }).join('\n')
+    const catalogue: PublicCatalogueItem[] = products.map(p => ({
+      name: p.name,
+      kind: 'product',
+      priceCents: p.price === null || p.price === undefined ? null : Math.round(Number(p.price) * 100),
+      stock: p.track_stock === false || p.stock_quantity === null || p.stock_quantity === undefined ? null : Number(p.stock_quantity),
+      allergens: p.allergens ?? null,
+      isGlutenFree: p.is_gluten_free ?? null,
+      isVegan: p.is_vegan ?? null,
+      isVegetarian: p.is_vegetarian ?? null,
+    }))
+    // In the shop, telling a customer something is out of stock is the useful answer.
+    const policy = { showPrices: true, stockVisibility: 'in_out', showOutOfStock: true }
+    const isDietary = isDietarySafetyQuestion(message)
 
     // ── No identity lookup from a pasted email (WIDGET-PII-LEAK-FIX / AG-W0) ──────
     // A kiosk session (checked above) proves the caller is physically at this business's kiosk —
@@ -141,12 +164,12 @@ export async function POST(req: Request) {
       'If you don\'t know something, say so honestly in the same reply and recommend the closest thing you DO have. Never promise a follow-up message.',
       'Examples of good lines: "Good pick!" / "Ooh, great question." / "Honestly the [X] is the one — I\'d recommend it even if no one was asking."',
       '',
-      'PRODUCTS IN STOCK RIGHT NOW (only mention these — never invent products, prices or stock):',
+      'PRODUCTS AVAILABLE RIGHT NOW (names only — only mention these, never invent products):',
       productList || 'No products loaded yet — apologise warmly and suggest asking a staff member.',
       '',
       'If a customer asks for something not in the list above, say honestly that you don\'t have it,',
       'apologise warmly, and suggest the closest alternative you DO have.',
-      'Never make up products, prices, or stock numbers.',
+      PUBLIC_CHAT_FIGURES_NOTE,
       'When recommending, name 1-2 specific products from the list above by their exact name so we can show product cards.',
       'UPSELL RULE: at most ONE natural pairing suggestion per topic — only if it feels genuinely helpful. Never pushy. ("A flat white? The almond croissant is the local legend with that.")',
       'If a customer asks for recipe ideas or what to cook, give them one good idea using your stock, in one short reply. A recipe card may also be rendered separately.',
@@ -166,10 +189,14 @@ export async function POST(req: Request) {
     const encoder = new TextEncoder()
     const startedAt = Date.now()
 
-    // Stream one Claude reply into the SSE controller, buffering the first
-    // STALL_BUFFER_CHARS so we can swap to a retry before the client sees a stall.
+    // FIX-SAFETY-1 P7 — the model's reply is now BUFFERED WHOLE and nothing reaches the customer
+    // until it has been through the RULE 6 guard: a streamed token cannot be taken back, so a price or
+    // allergen claim streamed live could not be scrubbed. The guarded text is then sent as the same
+    // `token` events (in small chunks, so the kiosk still types it out) followed by the same
+    // `metadata` event — the SSE protocol KioskClient reads is unchanged, so a cached client works.
+    // The stall check is kept exactly as it was (first STALL_BUFFER_CHARS, then the whole reply).
     async function streamOneReply(
-      controller: ReadableStreamDefaultController<Uint8Array>,
+      _controller: ReadableStreamDefaultController<Uint8Array>,
       systemPromptToUse: string,
     ): Promise<string> {
       let buffered = ''
@@ -194,12 +221,9 @@ export async function POST(req: Request) {
                 stallDetected = true
                 break
               }
-              // Looks safe — flush all buffered text in one chunk, then stream live
-              controller.enqueue(encoder.encode(sseLine({ type: 'token', text: buffered })))
+              // Looks stall-free — keep reading (nothing is sent until the guard has run)
               flushed = true
             }
-          } else {
-            controller.enqueue(encoder.encode(sseLine({ type: 'token', text: token })))
           }
         }
       }
@@ -209,19 +233,32 @@ export async function POST(req: Request) {
         return '\0STALL'
       }
 
-      // Stream ended before we hit the buffer threshold — flush whatever we have
+      // Stream ended before we hit the buffer threshold — final stall check on the short reply too
       if (!flushed && buffered) {
-        // Final stall check on the short reply too
         if (STALL_REGEX.test(buffered)) return '\0STALL'
-        controller.enqueue(encoder.encode(sseLine({ type: 'token', text: buffered })))
       }
       return buffered
+    }
+
+    /** Send guarded text as the kiosk's usual `token` events, a few words at a time. */
+    function emitTokens(controller: ReadableStreamDefaultController<Uint8Array>, text: string) {
+      const parts = text.match(/\S+\s*|\s+/g) ?? []
+      for (let i = 0; i < parts.length; i += 4) {
+        controller.enqueue(encoder.encode(sseLine({ type: 'token', text: parts.slice(i, i + 4).join('') })))
+      }
     }
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let replyText = ''
+        // Raw model text — used ONLY to find which products it named (cards are built from DB rows).
+        let modelText = ''
         try {
+          if (isDietary) {
+            // RULE 6 — an allergen / dietary-safety question never reaches the model.
+            replyText = renderDietaryAnswer({ message, catalogue })
+            emitTokens(controller, replyText)
+          } else {
           replyText = await streamOneReply(controller, systemPrompt)
 
           if (replyText === '\0STALL') {
@@ -241,7 +278,6 @@ export async function POST(req: Request) {
             if (replyText === '\0STALL') {
               // Second stall — emit a hardcoded helpful fallback
               const fallback = "Honestly, your best bet right now is asking the staff — they'll know."
-              controller.enqueue(encoder.encode(sseLine({ type: 'token', text: fallback })))
               replyText = fallback
               await supabaseAdmin.from('aria_ai_calls').insert({
                 business_id,
@@ -253,11 +289,17 @@ export async function POST(req: Request) {
             }
           }
 
+          // RULE 6 guard, then the guarded text goes to the customer.
+          modelText = replyText
+          replyText = guardPublicReply({ message, modelReply: replyText, catalogue, policy, factsWhen: 'asked' }).reply
+          emitTokens(controller, replyText)
+
           // Log the AI call for telemetry (matches the previous trackAICall instrumentation)
           await trackAICall(
             { route: 'public/instore/chat', model: 'claude-haiku-4-5-20251001', businessId: business_id, purpose: 'instore-kiosk' },
             async () => ({ durationMs: Date.now() - startedAt })
           ).catch(() => null)
+          }
         } catch (err) {
           console.error('[instore/chat] stream error', err)
           controller.enqueue(encoder.encode(sseLine({ type: 'error', message: 'stream_failed' })))
@@ -267,7 +309,7 @@ export async function POST(req: Request) {
 
         // ── POST-PROCESSING: cards, upsell, demand signal, conversation save ──
         try {
-          const mentioned = extractProductMentions(replyText, products.map(p => ({ name: p.name, id: p.id })))
+          const mentioned = extractProductMentions(modelText || replyText, products.map(p => ({ name: p.name, id: p.id })))
           const productCards: ProductCard[] = mentioned.slice(0, 4).map(m => {
             const p = products.find(pp => pp.id === m.id)!
             return {

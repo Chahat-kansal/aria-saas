@@ -275,7 +275,26 @@ export function scrubModelReply(reply: string, ownerText = ''): { text: string; 
   return { text, removed }
 }
 
-const EMPTY_FALLBACK = "I can't confirm that here — please ask our staff and they'll be happy to help."
+/**
+ * A dietary-SAFETY CLAIM in generated copy: "gluten-free", "vegan", "nut free", "safe for coeliacs",
+ * "suitable for…", "allergen". Narrower than isDietarySafetyQuestion on purpose: generated recipe
+ * ingredients and menu copy legitimately NAME foods ("soy sauce", "almond croissant") — naming an
+ * ingredient is not a safety claim; asserting suitability or absence is. Used where model text is
+ * stored or shown as product copy rather than as a chat reply.
+ */
+const DIETARY_CLAIM_RE = /\b([a-z]+[- ]free|vegan|vegetarian|plant[- ]based|halal|kosher|coeliacs?|celiacs?|allergens?|allerg(?:y|ies|ic)|anaphyla\w*|intoleran\w*|safe (?:for|to eat)|suitable for)\b/i
+
+export function containsDietaryClaim(text: string): boolean {
+  return DIETARY_CLAIM_RE.test(String(text ?? ''))
+}
+
+/** Generated public copy that states a dietary claim or a currency figure. */
+export function isUnsafePublicCopy(text: string): boolean {
+  const t = String(text ?? '')
+  return containsDietaryClaim(t) || (t.match(CURRENCY_RE) ?? []).length > 0
+}
+
+const EMPTY_FALLBACK ="I can't confirm that here — please ask our staff and they'll be happy to help."
 
 /**
  * The visible reply for a NON-dietary turn: the model's prose with unsafe sentences removed, then
@@ -287,12 +306,19 @@ export function guardPublicReply(args: {
   catalogue: PublicCatalogueItem[]
   policy: PublicChatPolicy
   ownerText?: string
+  /**
+   * 'mentioned' (default): facts for any catalogue item the visitor named.
+   * 'asked': only when the visitor asked a price/stock question or a figure was scrubbed — for a
+   * surface that already shows code-rendered product cards (the in-store kiosk), so a casual mention
+   * does not print the same price twice.
+   */
+  factsWhen?: 'mentioned' | 'asked'
 }): { reply: string; removed: number; facts: string } {
   const { text, removed } = scrubModelReply(args.modelReply, args.ownerText ?? '')
   const wantPrice = asksPrice(args.message)
   const wantStock = asksStock(args.message)
   const matches = matchCatalogue(args.message, args.catalogue)
-  const facts = wantPrice || wantStock || removed > 0 || matches.length > 0
+  const facts = wantPrice || wantStock || removed > 0 || (args.factsWhen !== 'asked' && matches.length > 0)
     ? renderFacts(matches, args.policy, { wantPrice: wantPrice || removed > 0, wantStock })
     : ''
   const reply = [text, facts].filter(Boolean).join('\n\n') || EMPTY_FALLBACK

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   type PublicCatalogueItem, policyFromConfig, isDietarySafetyQuestion, asksPrice, asksStock,
   matchCatalogue, renderFacts, renderDietaryAnswer, scrubModelReply, guardPublicReply,
+  containsDietaryClaim, isUnsafePublicCopy,
 } from './public-chat-guard'
 
 // FIX-SAFETY-1 PHASE 1 — RULE 6 hard rule on the public website chat: prices and stock come only
@@ -114,6 +115,12 @@ describe('guardPublicReply — injected price attempt', () => {
     const out = guardPublicReply({ message: 'how much is cold brew', modelReply: 'Cold Brew is $6.', catalogue: CAT, policy: DEFAULT })
     expect(out.reply).toBe('From our live list:\n• Cold Brew — price not listed — please ask staff · in stock')
   })
+  it("factsWhen 'asked' (kiosk — cards already show prices) skips facts for a casual mention, keeps them for a question", () => {
+    const casual = guardPublicReply({ message: 'I love your flat white', modelReply: 'Thanks so much!', catalogue: CAT, policy: DEFAULT, factsWhen: 'asked' })
+    expect(casual.reply).toBe('Thanks so much!')
+    const asked = guardPublicReply({ message: 'how much is the flat white', modelReply: 'Great pick!', catalogue: CAT, policy: DEFAULT, factsWhen: 'asked' })
+    expect(asked.reply).toContain('Flat White — A$4.50')
+  })
   it('an ordinary reply passes through untouched', () => {
     const out = guardPublicReply({ message: 'are you open on sunday?', modelReply: "Yes — we're open 8 till 2 on Sundays.", catalogue: CAT, policy: DEFAULT })
     expect(out.reply).toBe("Yes — we're open 8 till 2 on Sundays.")
@@ -137,5 +144,20 @@ describe('renderDietaryAnswer — structured owner fields only', () => {
     const out = renderDietaryAnswer({ message: 'vegan options?', catalogue: [], faqs: [{ q: 'Do you have vegan options?', a: 'Yes — oat and soy milk.' }, { q: 'Parking?', a: 'Street.' }] })
     expect(out).toContain('Q: Do you have vegan options?\nA: Yes — oat and soy milk.')
     expect(out).not.toContain('Parking')
+  })
+})
+
+describe('containsDietaryClaim / isUnsafePublicCopy — generated product copy (FIX-SAFETY-1 P7)', () => {
+  it('catches suitability / absence claims, not ingredient names', () => {
+    for (const t of ['Vegan Buddha Bowl', 'gluten-free brownie', 'Nut free and delicious', 'safe for coeliacs', 'Suitable for vegetarians']) {
+      expect(containsDietaryClaim(t)).toBe(true)
+    }
+    for (const t of ['Soy-glazed salmon', 'Almond croissant, flaky and buttery', 'Peanut butter toast', 'soy sauce']) {
+      expect(containsDietaryClaim(t)).toBe(false)
+    }
+  })
+  it('generated copy with a price is unsafe too', () => {
+    expect(isUnsafePublicCopy('Only $5 — a steal')).toBe(true)
+    expect(isUnsafePublicCopy('Rich, smooth and roasted locally')).toBe(false)
   })
 })

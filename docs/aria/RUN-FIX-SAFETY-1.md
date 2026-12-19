@@ -297,3 +297,44 @@ build was skipped by instruction, so **smoke was NOT run.** An owner-flow assert
 `/api/files/private` belongs in `tests/smoke/owner-flows.spec.ts` when it next runs.
 
 **GATES** — tsc 0 · eslint 0 · vitest **411 files / 3,407 tests**.
+
+**COMMIT** P3 — last commit before P7; canon rail: pass.
+
+---
+
+## PHASE 7 — in-store QR chat, kiosk recipe cards, generated menu copy (RULE 6) — added by coordinator
+
+**SCOPE**
+- `/api/public/instore/chat` — prices and stock out of the prompt (names + categories only; out-of-stock
+  items still left out of the list so the model only recommends what can be bought). The reply is now
+  **buffered whole and guarded before anything is sent** (a streamed token cannot be taken back). The
+  guarded text then goes out as the same `token` events, four words at a time, followed by the same
+  single `metadata` event. The stall check is unchanged. Allergen/dietary questions never reach the model.
+  Product cards, the menu block and the action card were already built by code from DB rows and are
+  unchanged; the cards still come from the products the model named (`modelText`). Also
+  `deleted_at is null`; product read error logged.
+- `public-chat-guard.ts` gains `factsWhen: 'asked'` (the kiosk's cards already show prices, so a passing
+  mention does not print the price twice) and `containsDietaryClaim` / `isUnsafePublicCopy`. These are
+  deliberately narrower than the question detector: naming "soy sauce" or "almond croissant" is not a claim.
+- `/api/public/instore/recipe` — a dietary recipe request makes **no model call** →
+  `{ recipe: null, reason: 'dietary_question_ask_staff' }`. A generated recipe whose name or ingredients
+  assert a dietary claim is withheld (`dietary_claim_withheld`).
+- `/api/public/menu/[business_id]/descriptions` — owner-triggered, but it writes model copy into
+  `pos_products.description`, which customers see. A description with a dietary claim or a price is not
+  written (`withheld` count added to the response). Missing facts added to the prompt (RULE 19). Update
+  errors are now checked.
+
+**CONSUMER TEST (RULE 20)** — `KioskClient.tsx` is the only client. It appends `token` texts and finalises
+with `metadata.full_reply`. The protocol is unchanged and only the content is guarded, so an old cached
+bundle behaves the same. `in-store` registers no service worker. Recipe: `recipe: null` is a shape the client already
+handles (`if (r.recipe)`). Descriptions: no in-repo consumer; `withheld` is additive.
+
+**VERIFY** — `instore/chat/route.test.ts` (4: prompt has no figure; injected "$1" is absent from every
+streamed token and from `full_reply`, while the exact `A$4.50` is present and the product card is
+unchanged; an allergen question makes 0 model calls; protocol is tokens → one metadata) ·
+`instore/recipe/route.test.ts` (3) · `menu/.../descriptions/route.test.ts` (1) · guard tests +3.
+
+**MUTATIONS** — in-store chat route → `main`: **3/4 red** (the protocol test correctly stays green) ·
+guard call removed: **1/4 red** · recipe → `main`: **2/3 red** · descriptions → `main`: **1/1 red**.
+
+**GATES** — tsc 0 (the first attempt was OOM-killed; the retry passed) · eslint 0 · vitest **414 files / 3,418 tests**.
