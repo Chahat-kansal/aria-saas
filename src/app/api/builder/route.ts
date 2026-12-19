@@ -3,7 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
-import { resolveRequestedModelId } from '@/lib/ai/model-rules'
+import { resolveRequestedModelId, shapeRequestForModel } from '@/lib/ai/model-rules'
 
 // M21 — one builder turn: the message, optional conversation id and model. The handler keeps its own messages.
 const BuilderBody = z.object({
@@ -118,12 +118,13 @@ async function _POST(req: Request) {
       const send = (data: object) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
       let fullReply = '';
       try {
-        const claudeStream = anthropic.messages.stream({
+        // BRAIN-0 — safeModel can be claude-opus-5-5; the body passes the 5.5 request rules first.
+        const claudeStream = anthropic.messages.stream(shapeRequestForModel(safeModel, {
           model: safeModel,
           max_tokens: 16000,
           system: BUILDER_SYSTEM,
           messages: history.slice(-20) as any,
-        });
+        }));
 
         for await (const chunk of claudeStream) {
           if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {

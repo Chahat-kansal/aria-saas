@@ -5,7 +5,7 @@ import { browserClose } from '@/lib/browser';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod';
 import { parseBody } from '@/lib/api/validate';
-import { resolveRequestedModelId } from '@/lib/ai/model-rules';
+import { resolveRequestedModelId, shapeRequestForModel } from '@/lib/ai/model-rules';
 
 export const maxDuration = 120;
 
@@ -65,13 +65,15 @@ async function _POST(req: Request) {
             : 'claude-sonnet-4-6';
 
         for (let step = 0; step < 8; step++) {
-          const response = await anthropic.messages.create({
+          // BRAIN-0 — safeModel can be claude-opus-5-5; the body passes the 5.5 request rules first
+          // (unchanged object for every 4.x model, so Haiku 4.5 / Sonnet 4.6 requests are untouched).
+          const response = await anthropic.messages.create(shapeRequestForModel(safeModel, {
             model: safeModel,
             max_tokens: 4096,
             system: ARIA_SYSTEM,
             messages: loopMessages,
             tools: ARIA_TOOLS as any,
-          } as any);
+          } as any));
 
           const assistantContent = response.content || [];
 

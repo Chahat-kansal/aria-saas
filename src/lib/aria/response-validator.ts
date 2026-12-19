@@ -4,8 +4,20 @@ import { callAnthropicWithTools } from '@/lib/aria/providers/anthropic'
 import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { reconcileDayCounts, upcomingDatesFromContext } from '@/lib/aria/day-count-check'
+import { resolveCheapModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
+
+/**
+ * BRAIN-SUBSTRATE-A P1 (BRAIN-0) — the validate-and-heal judge runs on THE cheap tier, read from the
+ * one switch (`ARIA_CHEAP_MODEL`, src/lib/ai/model-rules.ts). Default is unchanged: Haiku 4.5, the
+ * id this file hard-coded five times. With `ARIA_CHEAP_MODEL=claude-haiku-5-5` the heal calls move
+ * with the provider's `haiku` tier instead of staying behind on 4.5. Every body goes through
+ * `shapeRequestForModel` (on 4.5 it returns the same object — `temperature: 0` is still sent; on
+ * 5.5 temperature is stripped because the model 400s on it) and text is read BY TYPE, because a 5.5
+ * reply can open with a thinking block and `content[0].text` would then be undefined.
+ */
+const HEAL_MODEL = resolveCheapModelId()
 
 const SPREADSHEET_RE = /spreadsheet|\bcsv\b|excel|export/i
 const CHART_RE = /\bchart\b|visuali[sz]e|graph|plot/i
@@ -92,7 +104,7 @@ async function logHeal(businessId: string, healReason: HealReason, success: bool
       business_id: businessId,
       agent_key: 'heal',
       provider: 'anthropic',
-      model_id: 'claude-haiku-4-5-20251001',
+      model_id: HEAL_MODEL,
       role: 'other',
       success,
       request_summary: healReason,
@@ -149,13 +161,13 @@ async function validateAndHealCore(args: {
       const match = rawResponse.match(/<json_blocks>([\s\S]*?)<\/json_blocks>/i)
       if (match) {
         const rawText = match[1].trim()
-        const res = await client.messages.create({
-          model: 'claude-haiku-4-5-20251001',
+        const res = await client.messages.create(shapeRequestForModel(HEAL_MODEL, {
+          model: HEAL_MODEL,
           max_tokens: 1500,
           temperature: 0,
           messages: [{ role: 'user', content: `The following JSON is malformed. Fix the syntax errors and return ONLY the corrected JSON array, no other text.\n\nOriginal:\n${rawText}` }],
-        })
-        const fixed = res.content[0].type === 'text' ? res.content[0].text.trim() : null
+        }))
+        const fixed = textOfContent(res.content).trim() || null
         if (fixed) {
           const parsed = JSON.parse(fixed)
           if (Array.isArray(parsed) && parsed.length > 0) {
@@ -186,13 +198,13 @@ async function validateAndHealCore(args: {
 
     if (spreadsheetMissing) {
       try {
-        const res = await client.messages.create({
-          model: 'claude-haiku-4-5-20251001',
+        const res = await client.messages.create(shapeRequestForModel(HEAL_MODEL, {
+          model: HEAL_MODEL,
           max_tokens: 2000,
           temperature: 0,
           messages: [{ role: 'user', content: `User asked for a spreadsheet. Convert this content into a spreadsheet AskBlock: {"type":"spreadsheet","filename":"export.csv","headers":[...],"rows":[[...]]}. Source content: ${sourceContent}. Return ONLY a single JSON object.` }],
-        })
-        const raw = res.content[0].type === 'text' ? res.content[0].text.trim() : null
+        }))
+        const raw = textOfContent(res.content).trim() || null
         if (raw) {
           const parsed = parseSingleBlock(raw)
           if (parsed && (parsed as { type: string }).type === 'spreadsheet') {
@@ -205,13 +217,13 @@ async function validateAndHealCore(args: {
 
     if (chartMissing) {
       try {
-        const res = await client.messages.create({
-          model: 'claude-haiku-4-5-20251001',
+        const res = await client.messages.create(shapeRequestForModel(HEAL_MODEL, {
+          model: HEAL_MODEL,
           max_tokens: 1500,
           temperature: 0,
           messages: [{ role: 'user', content: `User asked for a chart. Emit a styled_chart AskBlock: {"type":"styled_chart","chart_type":"bar","color":"#7FB897","title":"...","data":[{"name":"...","value":0}]}. Source blocks: ${sourceContent}. Return ONLY a single JSON object.` }],
-        })
-        const raw = res.content[0].type === 'text' ? res.content[0].text.trim() : null
+        }))
+        const raw = textOfContent(res.content).trim() || null
         if (raw) {
           const parsed = parseSingleBlock(raw)
           if (parsed && (parsed as { type: string }).type === 'styled_chart') {
@@ -224,13 +236,13 @@ async function validateAndHealCore(args: {
 
     if (reasoningMissing) {
       try {
-        const res = await client.messages.create({
-          model: 'claude-haiku-4-5-20251001',
+        const res = await client.messages.create(shapeRequestForModel(HEAL_MODEL, {
+          model: HEAL_MODEL,
           max_tokens: 800,
           temperature: 0,
           messages: [{ role: 'user', content: `User asked for reasoning. Emit an ai_reasoning AskBlock: {"type":"ai_reasoning","question":"...","reasoning":"...","confidence":"medium"}. Source blocks: ${sourceContent.slice(0, 1000)}. Return ONLY a single JSON object.` }],
-        })
-        const raw = res.content[0].type === 'text' ? res.content[0].text.trim() : null
+        }))
+        const raw = textOfContent(res.content).trim() || null
         if (raw) {
           const parsed = parseSingleBlock(raw)
           if (parsed && (parsed as { type: string }).type === 'ai_reasoning') {
@@ -252,13 +264,13 @@ async function validateAndHealCore(args: {
   if (DATA_RE.test(userMessage) && blocks.length === 0 && pipelinePath !== 'deliverable') {
     const t0 = Date.now()
     try {
-      const res = await client.messages.create({
-        model: 'claude-haiku-4-5-20251001',
+      const res = await client.messages.create(shapeRequestForModel(HEAL_MODEL, {
+        model: HEAL_MODEL,
         max_tokens: 2000,
         temperature: 0,
         messages: [{ role: 'user', content: `User asked a data question but the response had no visual blocks. Re-emit the response with AT LEAST one appropriate AskBlock (kpi_card, data_table, or aurora_summary). User question: ${userMessage.slice(0, 100)}. Original text: ${rawResponse.slice(0, 1500)}. Return ONLY <json_blocks>[...]</json_blocks>.` }],
-      })
-      const raw = res.content[0].type === 'text' ? res.content[0].text.trim() : null
+      }))
+      const raw = textOfContent(res.content).trim() || null
       if (raw) {
         const healed = extractJsonBlocks(raw)
         if (healed && healed.length > 0) {
