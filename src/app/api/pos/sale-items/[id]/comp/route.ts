@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
+import { writeAuditLog } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 type Params = { params: Promise<{ id: string }> }
@@ -32,7 +33,8 @@ async function _POST(req: Request, { params }: Params) {
 
   await supabase.from('pos_sale_items').update({ unit_price: 0, line_total: 0 }).eq('id', id)
 
-  await supabase.from('pos_audit_log').insert({
+  // FIX-SAFETY-1 P4 — canonical admin writer (the user-session insert was always rejected by RLS).
+  await writeAuditLog(supabase, {
     business_id: bid, action: 'comp', reason_code: reason_code ?? 'quality',
     reason_note, amount: itemValue, item_id: id,
     sale_id: item.sale_id, performed_by: user.id, manager_approved_by: managerId,

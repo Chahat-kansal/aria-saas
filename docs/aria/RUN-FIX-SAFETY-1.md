@@ -81,3 +81,47 @@ Outside the terminal: `sales-history/[id]` (void), `cash-sessions/[id]`, `transf
 also `await ariaObserve` — not the sale path, listed for a later sweep.
 
 **GATES** — tsc 0 · eslint 0 · vitest **406 files / 3,375 tests** · build skipped by instruction · hook n/a.
+
+**COMMIT** `94525c4` — canon rail: pass.
+
+---
+
+## PHASE 4 — the five rejected `pos_audit_log` writers
+
+(Phases run in the order 1, 2, 4, 5, 6, 3 — the blob phase is the largest and was taken last. Each
+phase is independent; numbering follows the bug list.)
+
+**SCOPE** — `sales/[id]/reprint`, `sales/[id]/reopen`, `sale-items/[id]/move`, `sale-items/[id]/comp`,
+`cart-line-actions`: the user-session `.from('pos_audit_log').insert(...)` (always rejected — no insert
+policy) replaced with the existing canonical `writeAuditLog` (`src/lib/pos/check-permission.ts`: admin
+client, the table's real columns, logs a failed write, non-fatal by design). No fourth writer was
+written. `business_id` still comes from the caller's own `user_active_business` row — not forgeable.
+cart-line-actions additionally records `pos_user_id` (the verified pos_users row already resolved by
+the route) and the original price in `metadata` — both real columns, additive.
+
+**NOT-SCOPE** — `return-engine.ts`'s fallback direct insert (only taken if the dynamic import of
+check-permission fails; a refund path — listed, allow-listed in the rail test with the reason).
+Other audit tables (`audit_logs`, `deletion_audit_log`, `admin_audit_log`) already use the admin client
+and were not "rejected" writers; several still discard their `{ error }` — listed below.
+
+**VERIFY**
+- **Real database, rolled-back DO block** (stronger than a fake-DB test, per RULE 15): as `authenticated`
+  with the Sip owner's JWT `sub`, the old insert → **`sqlstate 42501` new row violates row-level security
+  policy for table "pos_audit_log"**. As the server role, the canonical writer's exact column set →
+  **accepted** (1 row visible inside the block). Block raised to roll back; `count(*)` afterwards = **0**.
+- `src/lib/pos/audit-writers.test.ts` — rail: no direct `pos_audit_log` insert outside an allow-list of 3
+  files (each with its reason); each of the five routes imports and calls `writeAuditLog`.
+- `cart-line-actions/route.test.ts` — the override row reaches `writeAuditLog` with the table's columns.
+
+**MUTATION** — `sale-items/[id]/comp/route.ts` reverted to `main` → **2 of 6** rail tests red.
+
+**SWEEP** — `from('pos_audit_log').insert` across `src/`: **8 before → 3 after** (canonical writer,
+the admin audit-log API, the return-engine fallback). Other audit-table writers that discard `{ error }`
+(admin client, so not rejected — listed for a RULE 7 sweep): `account/export` (admin_audit_log),
+`account/delete` + `pos/customers/[id]` (deletion_audit_log), `pos/parcel-tracking` (audit_logs, `void`).
+
+**GATES** — tsc 0 · eslint 0 · vitest **407 files / 3,382 tests** · build skipped by instruction.
+
+**NOTE** — `pos_audit_log` has held **0 rows since it was created**: every till audit (reprint, reopen,
+comp, move, price override, discount, return) before this branch is simply absent. Forward-only fix; no
+backfill is possible or attempted.

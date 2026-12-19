@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { writeAuditLog } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 type Params = { params: Promise<{ id: string }> }
@@ -40,7 +41,9 @@ async function _POST(req: Request, { params }: Params) {
     }
   }
 
-  await supabase.from('pos_audit_log').insert({
+  // FIX-SAFETY-1 P4 — pos_audit_log has no insert policy, so the user-session insert here was always
+  // rejected (0 rows ever). The canonical writer uses the admin client and logs a failed write.
+  await writeAuditLog(supabase, {
     business_id: bid, action: 'reprint', sale_id: id,
     performed_by: user.id, reason_note: `method: ${method}`,
   })

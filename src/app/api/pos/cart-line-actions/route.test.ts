@@ -9,7 +9,8 @@ vi.mock('@vercel/functions', () => ({ waitUntil: (p: Promise<unknown>) => { call
 vi.mock('@/lib/aria/brain', () => ({
   ariaObserve: () => { calls.observed++; return new Promise(() => { /* a model call that never returns */ }) },
 }))
-vi.mock('@/lib/pos/check-permission', () => ({ writeAuditLog: async () => true }))
+const audit: Array<Record<string, unknown>> = []
+vi.mock('@/lib/pos/check-permission', () => ({ writeAuditLog: async (_sb: unknown, e: Record<string, unknown>) => { audit.push(e); return true } }))
 
 function chain(result: unknown): unknown {
   const self: Record<string, unknown> = {}
@@ -47,5 +48,17 @@ describe('POST /api/pos/cart-line-actions — the sale path never awaits the AI'
     // The observation still runs (after the response) — only its waiting moved.
     await new Promise(r => setTimeout(r, 50))
     expect(calls.observed).toBe(1)
+  })
+
+  // FIX-SAFETY-1 PHASE 4 — the audit row goes through the canonical admin writer.
+  it('records the override through writeAuditLog with the columns pos_audit_log has', async () => {
+    audit.length = 0
+    const { POST } = await import('./route')
+    await (POST as unknown as (r: Request) => Promise<Response>)(new Request('http://x/api/pos/cart-line-actions', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ product_name: 'Flat White', original_unit_price: 4.5, new_unit_price: 4, reason: 'regular' }),
+    }))
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({ business_id: 'biz-1', action: 'price_override', performed_by: 'user-1', pos_user_id: 'pu-1', amount: 4, reason_code: 'price_override', reason_note: 'regular' })
   })
 })

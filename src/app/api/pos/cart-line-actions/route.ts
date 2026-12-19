@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
+import { writeAuditLog } from '@/lib/pos/check-permission'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
@@ -30,20 +31,21 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
   const delta = newPrice - origPrice
   const deltaPct = origPrice > 0 ? (Math.abs(delta) / origPrice) * 100 : 0
 
-  // Log audit trail
-  try {
-    await supabase.from('pos_audit_log').insert({
-      business_id: bid,
-      action: 'price_override',
-      performed_by: userId,
-      sale_id: null,
-      amount: newPrice,
-      reason_note: String(body.reason ?? '').slice(0, 500),
-      reason_code: 'price_override',
-    })
-  } catch {
-    // non-fatal — table schema varies
-  }
+  // Log audit trail — FIX-SAFETY-1 P4: through the canonical admin writer. The user-session insert
+  // that was here was always rejected (pos_audit_log has no insert policy) and its error was never
+  // read — the try/catch could not see it, because supabase-js returns { error } rather than throwing.
+  // writeAuditLog logs a failed write and stays non-fatal: an audit failure never blocks the cart.
+  await writeAuditLog(supabase, {
+    business_id: bid,
+    action: 'price_override',
+    performed_by: userId,
+    pos_user_id: posUser?.id ?? null,
+    sale_id: null,
+    amount: newPrice,
+    reason_note: String(body.reason ?? '').slice(0, 500),
+    reason_code: 'price_override',
+    metadata: { original_unit_price: origPrice, product_id: body.product_id ?? null, product_name: body.product_name ?? null },
+  })
 
   // Fire ariaObserve — non-fatal, and OFF the request path (FIX-SAFETY-1 P2).
   // ariaObserve awaits a model call (ai-router ariaInsight) and then createDecision. This route runs
