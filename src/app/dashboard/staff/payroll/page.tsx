@@ -79,10 +79,16 @@ export default function PayrollPage() {
   const approve = async (runId: string) => {
     if (!confirm('Approve this payroll run? This will update YTD figures for all staff.')) return
     setApproving(runId)
-    await fetch('/api/staff/payroll/approve', {
+    const res = await fetch('/api/staff/payroll/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ run_id: runId }),
     })
+    // FIX-MONEY-1 P3 — the response was discarded, so a failed approval (every one, while the route
+    // wrote an email into a uuid column) looked like nothing happened. Say what the server said.
+    if (!res.ok) {
+      const j = await res.json().catch(() => null) as { error?: string } | null
+      alert(j?.error ?? `Approval failed (${res.status})`)
+    }
     await load()
     setApproving(null)
   }

@@ -40,7 +40,10 @@ export async function POST(req: Request) {
     runId: run_id,
     currentStatus: String(run.status),
     lineItems: run.line_items,
-    fields: { approved_by: user.email, approved_at: new Date().toISOString() },
+    // FIX-MONEY-1 P3 — payroll_runs.approved_by is a uuid; this wrote user.email, so Postgres rejected
+    // the whole update (22P02) and every approval through this route returned 500. The user id is
+    // what the column holds and what PATCH /api/staff/payroll/[id] already writes.
+    fields: { approved_by: user.id, approved_at: new Date().toISOString() },
   })
   if (result.kind === 'already_approved') return NextResponse.json({ error: 'Already approved' }, { status: 409 })
   if (result.kind === 'error') return NextResponse.json({ error: result.message }, { status: 500 })

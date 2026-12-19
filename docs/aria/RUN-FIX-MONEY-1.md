@@ -129,3 +129,25 @@ the sprint instruction.
 - **discovered**: payroll's penalty is `total_pay_cents × (multiplier − 1)`, and
   `timesheets/route.ts` already folds an hours-based OT bump into `total_pay_cents` — so a weekend
   shift with OT gets the weekend loading on the OT bump too. Pre-existing; not changed (money).
+
+---
+
+## PHASE 3 — payroll approval records the approver's user id
+
+- **files**: `src/app/api/staff/payroll/approve/route.ts`, `src/app/dashboard/staff/payroll/page.tsx`,
+  `src/app/api/staff/payroll/approve/approved-by-uuid.test.ts` (new)
+- **premise, live**: `payroll_runs.approved_by` is `uuid`; the route wrote `user.email`. Proven
+  against production without writing: `explain update payroll_runs set approved_by =
+  'owner@example.test' where false` → **ERROR 22P02 invalid input syntax for type uuid**. Because
+  `approvePayrollRunOnce` checks the flip error, every approval via this route has returned 500 —
+  and the payroll page discarded the response, so the owner saw nothing happen. Live:
+  `payroll_runs` has **0 rows**, so no historical run was affected.
+- **fix**: `approved_by: user.id` (what the `[id]` PATCH route already writes); the page now
+  alerts the server's error instead of discarding it (sibling silent failure).
+- **sweep**: `approved_by` writers across `src/`: 10 call sites. All others write `user.id` /
+  a uuid, or target text columns (`staff_leave`, `aria_agent_actions`, `purchase_order_drafts`,
+  `social_posts` are `text`). 1 fixed, 0 others needed.
+- **mutation**: `user.email` restored → the new test goes red (500 instead of 200). The test's
+  fake rejects a non-uuid the same way the column does; the column's behaviour itself is proven by
+  the `explain` above.
+- **gates**: scoped tsc 0 · eslint 0 · vitest staff 92 green.
