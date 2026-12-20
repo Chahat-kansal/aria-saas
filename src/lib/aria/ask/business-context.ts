@@ -14,6 +14,7 @@ import { replenishmentGroundTruth } from '@/lib/inventory/replenishment-agent'
 import { exceptionGroundTruth } from '@/lib/inventory/exception-agent'
 import { normalizePlan } from '@/lib/plans/resolve-plan'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
+import { getBusinessSnapshot, takingsFromSnapshot, type TakingsKey } from '@/lib/aria/snapshot/business-snapshot'
 
 export interface ConversationSummary {
   id: string
@@ -158,15 +159,34 @@ export async function buildAskAriaContext(
     .order('last_checked_at', { ascending: false })
     .limit(3)
 
+  // BRAIN-1 P1 — today / week-to-date / month-to-date takings come from the BUSINESS SNAPSHOT when it
+  // is fresh for this zone and venue day (same windows: venue midnight → now, calendar week from the
+  // local Monday, month from the 1st; status='completed' via getRevenueForRange). Each of the three
+  // pos_sales reads below runs ONLY when the snapshot cannot supply its figure — the fallback is the
+  // original query, unchanged. A snapshot figure is returned as one synthetic row carrying the sum and
+  // a row count, so sumCents() and the month's row count below read it exactly as before.
+  const snapVenueDate = todayAEST(tz)
+  const snapP = getBusinessSnapshot(businessId, { tz }).catch(e => {
+    console.error('[aria/context] snapshot unavailable, querying pos_sales directly:', (e as Error).message)
+    return null
+  })
+  const viaSnapshot = <Q extends PromiseLike<unknown>>(key: TakingsKey, query: () => Q) =>
+    snapP.then(read => {
+      const t = takingsFromSnapshot(read?.snapshot, key, tz, snapVenueDate)
+      return t
+        ? { data: [{ total_amount: t.revenue }], error: null, _snapshot_rows: t.transaction_count }
+        : query()
+    }) as Promise<{ data: Array<{ total_amount: number | null }> | null; _snapshot_rows?: number }>
+
   const [
     bizRes, salesTodayRes, salesWeekRes, salesMonthRes, lowStockRes, staffRes, ticketsRes, actionsRes, convHistRes, recentConvsRes, competitorsRes,
     saleItemsRes, topCustomersRes, recentTxnsRes, pendingPOsRes, loyaltyRes, activeCustomersRes, lastMonthSalesRes, subscriptionRes,
     actionsExecutedRes,
   ] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,timezone').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed'),
+    viaSnapshot('today', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed')),
+    viaSnapshot('week_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed')),
+    viaSnapshot('month_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed')),
     supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name)').eq('business_id', businessId).lt('items_on_hand', 5).limit(10),
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
@@ -239,7 +259,7 @@ export async function buildAskAriaContext(
   const todayCents = sumCents(salesTodayRes.data)
   const weekCents = sumCents(salesWeekRes.data)
   const monthCents = sumCents(salesMonthRes.data)
-  const salesCount = (salesMonthRes.data ?? []).length
+  const salesCount = salesMonthRes._snapshot_rows ?? (salesMonthRes.data ?? []).length
   const avgTicket = salesCount > 0 ? Math.round(monthCents / salesCount) : 0
   console.log('[aria/context] month_revenue_cents', monthCents, 'rows', salesCount, 'business', businessId)
 

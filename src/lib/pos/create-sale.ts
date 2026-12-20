@@ -543,6 +543,16 @@ export async function createSale(
     } catch (e) { console.error('[non-fatal]', e) }
   })())
 
+  // BRAIN-1 P1 — refresh the business snapshot AFTER the sale is written. waitUntil: the sale's
+  // response never waits for it (the sale path is sacred). Debounced inside (30 s) and never throws;
+  // the snapshot's read-time watermark check covers any sale this skips.
+  waitUntil((async () => {
+    try {
+      const { refreshBusinessSnapshotAfterSale } = await import('@/lib/aria/snapshot/business-snapshot')
+      await refreshBusinessSnapshotAfterSale(businessId)
+    } catch (e) { console.error('[createSale] snapshot refresh failed (non-fatal):', e) }
+  })())
+
   // Aria Brain — observe sale + low stock + activity log.
   const totalAmount = params.totalAmount
   const paymentMethod = params.paymentMethod
