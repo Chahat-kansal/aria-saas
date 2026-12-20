@@ -152,6 +152,41 @@ export function setupCoachAnswer(businessName: string | null, steps: SetupStep[]
 }
 
 /**
+ * FIX-ROUND-4A P4 (phone audit 3, T6) — "HOW DID I GO THIS WEEK?" IS ANSWERED ABOUT THE WEEK.
+ *
+ * Live 20 Dec: for a setup-stage business the question returned the setup checklist word for word —
+ * the same answer as "What should I set up first?". Honest, but it never answered the question that
+ * was asked. A PERIOD question (this/last week, month, fortnight) now gets: one line about that period
+ * from the lifecycle fact (no completed sale ever → $0 in that period, with the account's age), how far
+ * setup has got, then ONE next step — not the whole list again. Deterministic, $0, same receipt.
+ */
+export const SETUP_PERIOD_RE = /\b(?:how\s+did\s+(?:i|we)\s+(?:go|do|track)\s+((?:this|last|over the)\s+(?:week|month|fortnight))|how\s+(?:has|have)\s+(?:my|the|our)\s+(week|month|fortnight)\s+been|how(?:'s|\s+is|\s+was)\s+(?:my|the|our)\s+(week|month|fortnight))\b/i
+
+/** The period a "how did I go …" question asks about ("this week", "last month"…), or null. Pure. */
+export function setupPeriodAsked(message: string): string | null {
+  const m = SETUP_PERIOD_RE.exec(message)
+  if (!m) return null
+  const raw = (m[1] ?? (m[2] ? 'this ' + m[2] : null) ?? (m[3] ? 'this ' + m[3] : null) ?? '').toLowerCase().replace(/^over the /, 'the last ')
+  return raw || null
+}
+
+/** The setup-stage answer to a period question. `steps` is the FULL list (done flags included). Pure. */
+export function setupPeriodAnswer(period: string, steps: SetupStep[], daysSinceCreated: number | null): string {
+  const label = period.charAt(0).toUpperCase() + period.slice(1)
+  const age = daysSinceCreated == null ? '' : daysSinceCreated === 0 ? ' — your account opened today' : ` since your account opened ${daysSinceCreated === 1 ? 'yesterday' : daysSinceCreated + ' days ago'}`
+  const done = steps.filter(st => st.done).length
+  const next = steps.find(st => !st.done)
+  const head = `**${label}:** $0 in takings — no completed sale has been recorded in Aria yet${age}. Setup: ${done} of ${steps.length} steps done.`
+  if (!next) return `${head}
+
+Everything is set up. Your next completed sale starts your trading history, and from then on Aria can tell you how each week went.`
+  return `${head}
+
+**Your next step**
+[${next.label}](${next.href}) — ${next.why}`
+}
+
+/**
  * ASK-SETUP-FIX bug 2 — THE SETUP COACH'S "$0" IS A COMPUTED FACT, SO IT CARRIES ITS RECEIPT.
  *
  * `setupCoachBriefing()` says "a $0 day is expected right now". That $0 is not a guess: stage
@@ -268,7 +303,9 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
      * Only overview questions (SETUP_OVERVIEW_RE), only stage 'setup'. A failed lifecycle read
      * falls through to the council exactly as before — never a guessed stage.
      */
-    if (SETUP_OVERVIEW_RE.test(message)) {
+    // FIX-ROUND-4A P4 — a period question that reached this lane by another route ("How was my week?")
+    // takes the setup answer too; routing is unchanged (SETUP_PERIOD_RE does not send anything here).
+    if (SETUP_OVERVIEW_RE.test(message) || SETUP_PERIOD_RE.test(message)) {
       try {
         const tz = await resolveBusinessTimezone(bid)
         const [lc, bizRow] = await Promise.all([
@@ -278,7 +315,11 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
         if (bizRow.error) console.error('[aria/ask] setup coach: business name unavailable:', bizRow.error.message)
         if (lc.stage === 'setup') {
           const b = bizRow.data as { trading_name?: string | null; name?: string | null } | null
-          const coach = setupCoachAnswer(b?.trading_name ?? b?.name ?? null, lc.next_steps, lc.days_since_created)
+          // FIX-ROUND-4A P4 — a period question is answered about the period, then ONE next step.
+          const period = setupPeriodAsked(message)
+          const coach = period
+            ? { response: setupPeriodAnswer(period, lc.setup_steps, lc.days_since_created), blocks: [] as AskBlockType[] }
+            : setupCoachAnswer(b?.trading_name ?? b?.name ?? null, lc.next_steps, lc.days_since_created)
           // ASK-SETUP-FIX bug 2 — the "$0" is the lifecycle count, so it travels with its receipt, to
           // the client AND into the stored turn (a reopened thread must not flag it either).
           const coachProvenance = setupCoachProvenance(lc, coach.response)
@@ -289,7 +330,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
             business_id: bid, agent_key: 'council_setup_coach', role: 'other', provider: 'other', success: true,
             request_summary: message.slice(0, 100),
             response_summary: JSON.stringify({ stage: lc.stage, next_steps: lc.next_steps.map(st => st.key) }).slice(0, 200),
-            learning_signal: 'council_skipped_setup_stage',
+            learning_signal: period ? 'setup_period_answer' : 'council_skipped_setup_stage',
           })
           return makeTurnResult('council', {
             response: coach.response,

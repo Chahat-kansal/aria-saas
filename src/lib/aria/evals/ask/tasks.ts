@@ -107,7 +107,7 @@ export interface PlanTask extends Base {
  */
 export interface FactsTask extends Base {
   kind: 'facts'
-  subject: 'identity' | 'pos' | 'weather_tomorrow' | 'overview'
+  subject: 'identity' | 'pos' | 'weather_tomorrow' | 'overview' | 'setup_period'
   input: Record<string, unknown>
   /** UTC instant "now" for time-dependent subjects. */
   at?: string
@@ -501,5 +501,49 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     source: 'Phone audit 2 N7 — live 20 Dec: ~50 s; aria_ai_calls shows ask_aria_router lane=council reason=ariaIntent=analytical, 4 advisors + synthesis, 40.5 s server-side',
     input: { message: 'How did I go this week?' },
     checks: [{ kind: 'must', re: /^overview$/, why: 'overview-matched' }],
+  },
+  // FIX-ROUND-4A P4 — phone audit 3 T6: "How did I go this week?" (setup business) returned the Q1
+  // setup checklist word for word. The week is answered first, in one honest line, then ONE step.
+  {
+    kind: 'facts', id: 'setup.week-answers-the-week', lane: 'council', subject: 'setup_period',
+    title: "Setup business: 'How did I go this week?' answers the week in one line, then ONE next step",
+    source: 'Phone audit 3 T6 — live 20 Dec 03:28 UTC: council_setup_coach returned all 7 next_steps for "How did I go this week?"',
+    input: { message: 'How did I go this week?', days: 7, counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 0, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
+    checks: [
+      { kind: 'must', re: /^\*\*This week:\*\* \$0 in takings/, why: 'answers-the-week-first' },
+      { kind: 'must', re: /7 days ago/, why: 'says-account-age' },
+      { kind: 'must', re: /0 of 7 steps done/, why: 'says-setup-progress' },
+      { kind: 'must', re: /\[Add your products\]\(\/pos\/products\)/, why: 'one-real-next-step' },
+      { kind: 'mustNot', re: /Your next steps|\n2\. /, why: 'not-the-whole-checklist' },
+      { kind: 'mustNot', re: /hasn't recorded a sale in Aria yet \(you opened/, why: 'not-the-Q1-lead-word-for-word' },
+    ],
+  },
+  {
+    kind: 'facts', id: 'setup.last-month-named', lane: 'council', subject: 'setup_period',
+    title: "Setup business: 'How did I go last month?' names last month, not this week",
+    source: 'FIX-ROUND-4A P4 — the period asked is the period answered',
+    input: { message: 'How did I go last month?', days: 7, counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 0, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
+    checks: [{ kind: 'must', re: /^\*\*Last month:\*\*/, why: 'names-the-period' }, { kind: 'mustNot', re: /this week/i, why: 'no-wrong-period' }],
+  },
+  {
+    kind: 'facts', id: 'setup.hows-my-week', lane: 'council', subject: 'setup_period',
+    title: "Setup business: 'How was my week?' is a period question too",
+    source: 'FIX-ROUND-4A P4 — sibling phrasing',
+    input: { message: 'How was my week?', days: 1, counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 0, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
+    checks: [{ kind: 'must', re: /^\*\*This week:\*\*/, why: 'period-matched' }, { kind: 'must', re: /opened yesterday/, why: 'day-1-wording' }],
+  },
+  {
+    kind: 'facts', id: 'setup.control-set-up-first-keeps-checklist', lane: 'council', subject: 'setup_period',
+    title: "CONTROL — 'What should I set up first?' is NOT a period question (keeps the full checklist)",
+    source: 'FIX-ROUND-4A P4 control — Q1 in the audit was graded Good',
+    input: { message: 'What should I set up first?', days: 7, counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 0, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
+    checks: [{ kind: 'must', re: /^\(not a period question\)$/, why: 'checklist-lane-kept' }],
+  },
+  {
+    kind: 'facts', id: 'setup.week-progress-counts-done-steps', lane: 'council', subject: 'setup_period',
+    title: 'Setup business with products added: progress counts the done step and the next step moves on',
+    source: 'FIX-ROUND-4A P4 — done/left comes from the lifecycle steps, not a constant',
+    input: { message: 'How did I go this week?', days: 3, counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 4, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
+    checks: [{ kind: 'must', re: /1 of 7 steps done/, why: 'counts-done' }, { kind: 'mustNot', re: /Add your products/, why: 'done-step-not-repeated' }],
   },
 ]

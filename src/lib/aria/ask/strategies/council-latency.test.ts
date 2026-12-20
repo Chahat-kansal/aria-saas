@@ -129,6 +129,12 @@ describe('ASK-LATENCY-1 item 4 — a setup-stage business gets the setup coach, 
       { key: 'add_products', label: 'Add your products', why: 'Aria can only track sales for products it knows about.', href: '/pos/products', done: false },
       { key: 'first_sale', label: 'Ring up your first sale', why: 'Your first completed sale turns on revenue.', href: '/pos/terminal', done: false },
     ],
+    // FIX-ROUND-4A P4 — the real BusinessLifecycle always carries setup_steps (all steps, done flags
+    // included); the period answer reads it for "N of M steps done". The fixture now has it too.
+    setup_steps: [
+      { key: 'add_products', label: 'Add your products', why: 'Aria can only track sales for products it knows about.', href: '/pos/products', done: false },
+      { key: 'first_sale', label: 'Ring up your first sale', why: 'Your first completed sale turns on revenue.', href: '/pos/terminal', done: false },
+    ],
   }
 
   it('answers an overview question with no model call, no context build, and the real pages', async () => {
@@ -218,6 +224,10 @@ describe('ASK-LATENCY-1 item 4 — a setup-stage business gets the setup coach, 
     const r = await councilStrategy(args)
     expect(runAriaCouncil).not.toHaveBeenCalled()
     expect((r?.body as Record<string, unknown>).used_council).toBe(false)
+    // FIX-ROUND-4A P4 (phone audit 3 T6) — and it answers the WEEK, then one step (not the Q1 checklist).
+    const resp = String((r?.body as Record<string, unknown>).response)
+    expect(resp).toMatch(/^\*\*This week:\*\* \$0 in takings/)
+    expect(resp).not.toContain('Your next steps')
     lifecycle.mockReset().mockResolvedValue({ stage: 'trading', next_steps: [], days_since_created: 300 })
   })
 })

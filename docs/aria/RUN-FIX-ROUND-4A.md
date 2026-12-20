@@ -130,3 +130,37 @@ enough data yet for a council briefing" still say council; they are loading/empt
 UI-wording slice — listed for them. Whether this business SHOULD be on the council dispatcher (it is
 on a Starter trial per `businesses.plan/subscription_status`, but has no `business_subscriptions`
 row) is a billing/entitlement decision — not changed (PARK: money/authorisation).
+
+Commit: `367c216`.
+
+---
+
+## PHASE 4 — "How did I go this week?" answers the week (T6 / brief item 4)
+
+**Live:** `aria_ai_calls` 20 Dec 03:28:21 UTC, `council_setup_coach`, request "How did I go this
+week?", response `next_steps: [all 7]` — identical to 03:27:42's "What should I set up first?".
+
+**Changes** (`src/lib/aria/ask/strategies/answer-council.ts`)
+- `SETUP_PERIOD_RE` / `setupPeriodAsked()` — this/last week, month, fortnight; "how has my week
+  been"; "how's / how is / how was my week".
+- `setupPeriodAnswer()` — line 1: `**This week:** $0 in takings — no completed sale has been
+  recorded in Aria yet since your account opened 7 days ago. Setup: 0 of 7 steps done.` then ONE
+  next step with its real page. The `$0` keeps the existing lifecycle receipt (`setupCoachProvenance`).
+- The setup branch uses it for period questions; `learning_signal: 'setup_period_answer'`. Routing is
+  unchanged: `SETUP_OVERVIEW_RE` still decides what reaches the lane ("How was my week?" only
+  reaches it if the classifiers send it there — not widened, because for a TRADING business that
+  would send the question to the five-model council).
+- `council-latency.test.ts` — fixture gains `setup_steps` (the real lifecycle always has it) and the
+  existing "How did I go this week?" test now also asserts the week-first answer.
+
+**Eval.** 5 new tasks (`setup.*`, subject `setup_period`, incl. 1 control). Floor raised **39 → 44**;
+`npm run eval:ask` = 44/44 pass^5.
+
+**Mutation check.** `setupPeriodAnswer` made to return the old checklist → eval 40/44 (below floor,
+red) and 3 unit tests red.
+
+**Gates.** tsc 0 · vitest 498 / 4185 · eslint 0 · canon pass · eval 44/44.
+
+**NOT done.** Register-open / float facts ("the register opened Sat 19 Dec with a A$200 float") are
+not in the lifecycle read; adding a cash-session read to the hot Ask path was declined — the answer
+states only what the lifecycle counted.
