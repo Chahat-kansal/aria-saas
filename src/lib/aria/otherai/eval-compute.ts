@@ -4,6 +4,7 @@ import { withPageRecord } from '@/lib/aria/ask/page-context'
 import { parseRoleRequest } from '@/lib/aria/agents/roles'
 import { goalWindow, shapeProgress, progressLine } from '@/lib/aria/goals/progress'
 import { buildGoalCampaignDraft } from '@/lib/aria/goals/campaign-draft'
+import { pickShiftOpener } from '@/lib/aria/opener/shift-opener'
 
 /**
  * OTHER-AI-45 — the pure checks behind tasks-otherai.ts (subject 'otherai'). Each `check` runs the REAL
@@ -32,6 +33,7 @@ export function otherAiEval(i: Record<string, unknown>): Record<string, unknown>
       const line = progressLine(p, g.target_value)
       return { share: p.share_of_target, gap: p.gap, days_left: p.days_left, line_unknown: /^Progress: unknown/.test(line), drafted: !('refused' in buildGoalCampaignDraft(g, p, line, 'Sip', 10)) }
     }
+    case 'opener': { const o = pickShiftOpener(Number(i.minutes), { low_stock: i.low_stock as number | null, decisions: i.decisions as number | null, takings_today: (i.takings ?? null) as number | null, sales_today: null }, '/d'); return { action: o?.action.value ?? null } }
     default: return { error: 'unknown check ' + String(i.check) }
   }
 }

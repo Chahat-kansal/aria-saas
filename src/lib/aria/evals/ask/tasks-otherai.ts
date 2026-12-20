@@ -7,6 +7,7 @@ import type { AskEvalTask } from './tasks'
  *   P3 · The floating Ask on a record's page attaches that record (by id, re-read server-side); other pages attach nothing.
  *   P4 · "Hire a closer" makes a named role (a job skill on the venue's clock); a question about closers does not.
  *   P5 · A goal's progress is measured from the ledger or is unknown; a campaign draft exists only for a measured gap.
+ *   P6 · Aria speaks first on the shift clock — and stays quiet during service.
  */
 const SRC = 'OTHER-AI-45 (21 Dec 2026) — founder: "best features of other AIs, never copy — anchor on the venue ledger"'
 
@@ -58,4 +59,9 @@ export const OTHERAI_TASKS: AskEvalTask[] = [
   compute('goal.unknown-profit', 'GOAL — a gross-profit target is UNKNOWN (costs are placeholders), and no campaign is drafted for it',
     { check: 'goal', metric: 'gross_profit_pct', target: 65, value: null, today: '2026-12-21', start: '2026-12-01', end: '2026-12-31' },
     [['line_unknown', true], ['drafted', false]]),
+  /* ── P6 ── */
+  compute('opener.service-quiet', 'SPEAKS FIRST — at 12:30 (service) with stock low but nothing to decide, Aria says nothing',
+    { check: 'opener', minutes: 750, low_stock: 4, decisions: 0 }, [['action', null]]),
+  compute('opener.preopen-order', 'SPEAKS FIRST — at 7am with 4 items below par, the one tap drafts the order (/order)',
+    { check: 'opener', minutes: 420, low_stock: 4, decisions: 0 }, [['action', '/order']]),
 ]

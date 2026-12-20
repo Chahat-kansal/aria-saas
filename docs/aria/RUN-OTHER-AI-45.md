@@ -69,3 +69,12 @@ Preflight (live, 21 Dec): `aria_condition_alerts` (11 cols, no CHECK on conditio
 - gates: scoped tsc 0 · eslint 0 · canon pass · vitest 599 files / 5,340 tests · eval otherai 19/19.
 - cost: no LLM call. +$0.0000/business/day (goal chats get one more prompt line).
 - NOT done: a smoke assertion for the new POST route (RULE 13 — no prod build in this sandbox); the route uses the standard `withBusinessContext` ownership gate.
+
+## P6 — Aria speaks first, on the shift clock — item #37
+- Existing (not rebuilt): the Ask welcome already lists "what Aria noticed, ranked" (takings, decisions, low stock). What was missing is the **clock**: the same three items at 7am and at 12:30.
+- files: `src/lib/aria/opener/shift-opener.ts` (new, pure), `shift-opener.test.ts` (new), `src/app/api/aria/opener/route.ts` (new GET, business-scoped, read-only), `src/components/ask-aria-ax/ShiftOpener.tsx` (new), `AskAriaTransition.tsx` (+1 import, +1 line above the noticed list — additive).
+- Rules: pre-open → stock below par ("Draft the order" = `/order`, $0, drafts only) else today's regulars (`/regulars`); **service 11:00–14:30 → silent unless a decision waits**; after the rush → decisions, else stock; from 19:00 → today's takings → "Close the day" (`/close`). An unreadable fact produces nothing. 44px targets.
+- Live facts (SQL, read-only, Sip at 06:01 venue time): 6 products below par, 59 pending decisions in 7 days → the opener would say "6 items below par — Draft the order". Not rendered in a browser (no session).
+- mutation: let service fall through to the stock item → 1 test red. Restored.
+- gates: scoped tsc 0 · eslint 0 · canon pass · vitest 600 files / 5,346 tests · eval otherai 21/21.
+- cost: no LLM call. +$0.0000/business/day (one read-only GET per Ask open).
