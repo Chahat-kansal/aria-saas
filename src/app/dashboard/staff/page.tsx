@@ -8,6 +8,8 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { apiFetch } from '@/lib/api/client'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { tabFromQuery } from '@/lib/ui/query-tab'
+import { formatAuDate } from '@/lib/date-au'
+import { clockInOptions, type PickerOption } from '@/lib/staff/clock-in-picker'
 
 const G = '#7FB897', G2 = '#1D9E75'
 const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
@@ -62,6 +64,18 @@ function ClockWidget({ bid }: { bid: string }) {
   const [working, setWorking] = useState(false)
   const [msg, setMsg] = useState('')
   const [todayMins, setTodayMins] = useState(0)
+  // FIX-ROUND-4B — pick from the active staff list instead of typing a name. `null` = list could not
+  // be loaded → the free-text box stays as the fallback (nothing a manager could do before is lost).
+  const [options, setOptions] = useState<PickerOption[] | null>(null)
+  useEffect(() => {
+    if (!bid) return
+    let cancelled = false
+    fetch('/api/staff/members?status=active')
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then(d => { if (!cancelled) setOptions(clockInOptions(d.members ?? [])) })
+      .catch(() => { if (!cancelled) setOptions(null) })
+    return () => { cancelled = true }
+  }, [bid])
 
   const load = useCallback(async () => {
     if (!bid || !name.trim()) return
@@ -102,14 +116,25 @@ function ClockWidget({ bid }: { bid: string }) {
   return (
     <div style={{ background: active ? 'rgba(127,184,151,0.06)' : 'rgba(255,255,255,0.02)', border: '1px solid ' + (active ? 'rgba(127,184,151,0.25)' : 'rgba(255,255,255,0.06)'), borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
       <span style={{ fontSize: 11, color: active ? G : 'rgba(255,255,255,0.4)', fontWeight: 700, letterSpacing: '0.06em' }}>{active ? 'CLOCKED IN' : 'CLOCK IN/OUT'}</span>
-      <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name"
-        style={{ ...inp, width: 160, height: 28, padding: '4px 10px' }} />
+      {options && options.length > 0 ? (
+        <select value={options.some(o => o.value === name.trim()) ? name.trim() : ''} onChange={e => setName(e.target.value)}
+          aria-label="Who is clocking in" disabled={!!active}
+          style={{ ...inp, background: '#1a2420', width: 200, maxWidth: '100%', height: 30, padding: '4px 8px' }}>
+          <option value="" style={{ background: '#1a2420' }}>Choose staff member…</option>
+          {options.map(o => <option key={o.value} value={o.value} style={{ background: '#1a2420' }}>{o.label}</option>)}
+        </select>
+      ) : options && options.length === 0 ? (
+        <Link href="/dashboard/staff/new" style={{ fontSize: 12, color: G }}>Add a staff member to clock in →</Link>
+      ) : (
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="Your name"
+          style={{ ...inp, width: 160, height: 28, padding: '4px 10px' }} />
+      )}
       {active ? (
         <button onClick={clockOut} disabled={working} style={{ ...smBtn('#ef4444'), opacity: working ? 0.5 : 1 }}>
           {working ? '…' : 'Clock out'}
         </button>
       ) : (
-        <button onClick={clockIn} disabled={working || !name.trim()} style={{ ...smBtn(G2), opacity: (working || !name.trim()) ? 0.5 : 1 }}>
+        <button onClick={clockIn} disabled={working || !name.trim() || (options !== null && !options.some(o => o.value === name.trim()))} style={{ ...smBtn(G2), opacity: (working || !name.trim() || (options !== null && !options.some(o => o.value === name.trim()))) ? 0.5 : 1 }}>
           {working ? '…' : 'Clock in'}
         </button>
       )}
@@ -200,7 +225,7 @@ function ScheduleTab({ bid }: { bid: string }) {
     <div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}>
         <button onClick={() => navWeek(-1)} style={smBtn()}>‹ Prev</button>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>{weekDates[0]} – {weekDates[6]}</span>
+        <span style={{ fontSize: 13, fontWeight: 600 }}>{formatAuDate(weekDates[0])} – {formatAuDate(weekDates[6])}</span>
         <button onClick={() => navWeek(1)} style={smBtn()}>Next ›</button>
         <button onClick={autoSchedule} disabled={aiLoading} style={{ ...smBtn(G2), padding: '6px 14px', fontSize: 12 }}>{aiLoading ? 'Generating…' : '✦ Auto-schedule this week'}</button>
         {suggested.length > 0 && <button onClick={confirmSchedule} style={{ ...smBtn(G), padding: '6px 14px', fontSize: 12 }}>Confirm {suggested.length} shifts</button>}
@@ -452,7 +477,7 @@ function TimesheetTab({ bid }: { bid: string }) {
     <div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         <button onClick={() => { const d = new Date(week + 'T00:00:00'); d.setDate(d.getDate() - 7); setWeek(d.toISOString().slice(0, 10)) }} style={smBtn()}>‹ Prev</button>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>Week of {week}</span>
+        <span style={{ fontSize: 13, fontWeight: 600 }}>Week of {formatAuDate(week)}</span>
         <button onClick={() => { const d = new Date(week + 'T00:00:00'); d.setDate(d.getDate() + 7); setWeek(d.toISOString().slice(0, 10)) }} style={smBtn()}>Next ›</button>
         {selected.size > 0 && <button onClick={approveAll} style={smBtn(G2)}>Approve {selected.size}</button>}
         <button onClick={csvExport} style={smBtn()}>Export CSV</button>
@@ -477,7 +502,7 @@ function TimesheetTab({ bid }: { bid: string }) {
               <tr key={s.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                 <td style={{ padding: '6px 10px' }}><input type="checkbox" checked={selected.has(s.id)} onChange={e => { const ns = new Set(selected); e.target.checked ? ns.add(s.id) : ns.delete(s.id); setSelected(ns) }} /></td>
                 <td style={{ padding: '6px 10px', fontWeight: 600 }}>{s.staff_name}</td>
-                <td style={{ padding: '6px 10px', color: 'rgba(255,255,255,0.5)' }}>{s.clock_in.slice(0, 10)}</td>
+                <td style={{ padding: '6px 10px', color: 'rgba(255,255,255,0.5)' }}>{formatAuDate(s.clock_in.slice(0, 10))}</td>
                 <td style={{ padding: '6px 10px' }}>{s.clock_in.slice(11, 16)}</td>
                 <td style={{ padding: '6px 10px' }}>{s.clock_out ? s.clock_out.slice(11, 16) : <span style={{ color: G }}>Active</span>}</td>
                 <td style={{ padding: '6px 10px' }}>{fmtHrs(s.total_minutes)}</td>
@@ -748,7 +773,8 @@ export default function StaffPage() {
       {bid && (tab === 'schedule' || tab === 'timesheets') && <LabourMetrics bid={bid} />}
       <div className="m-tab-scroll" style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         {TABS.map(t => <button key={t.id} onClick={() => setTab(t.id)} style={tabBtnStyle(tab === t.id)}>{t.label}</button>)}
-        <span style={{ width: 1, height: 18, background: 'rgba(255,255,255,0.08)', margin: '0 2px', flexShrink: 0 }} />
+        {/* FIX-ROUND-4B — on a phone this divider scrolled into view as a stray line right after "Team"; hidden ≤640px. */}
+        <span className="m-hide-phone" style={{ width: 1, height: 18, background: 'rgba(255,255,255,0.08)', margin: '0 2px', flexShrink: 0 }} />
         <Link href="/dashboard/staff/messages" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Messages</Link>
         <Link href="/dashboard/staff/announcements" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Announcements</Link>
         <Link href="/dashboard/staff/training" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Training</Link>

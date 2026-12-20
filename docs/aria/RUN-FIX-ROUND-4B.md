@@ -76,3 +76,28 @@ pages → 15 routed; left, with reason:
 - `recipes/page.tsx` "Oat flat white" — the recipes page is a food-service page; left.
 - `social/page.tsx:2018` reel prompt placeholders (influencer "walks into your café") and
   `staff/training` "coffee-dial-in" game-round example — listed for a later pass.
+
+## PHASE 3 — Staff page (row 27)
+
+- **Clock in/out** is now a `<select>` of the business's ACTIVE staff (`/api/staff/members?status=active`)
+  via `lib/staff/clock-in-picker.ts`. **Semantics unchanged:** the widget still POSTs only
+  `{ staff_name }`; each option's value is exactly `${first_name} ${last_name}`.trim(), the string
+  `/api/pos/timesheets` matches (a test reads the route and asserts the matching line byte-for-byte),
+  so staff_id / staff_member_id / staff_name / pay rate written are identical to a correctly typed name.
+  Preferred name + position show in the label only. No staff → "Add a staff member to clock in →".
+  If the staff list cannot load, the old free-text box is the fallback (RULE 0). Clock-in stays
+  disabled until a listed person is chosen; the picker is locked while someone is clocked in.
+- **Stray divider** after "Team": the tab/link separator scrolled into view on a phone; it now carries
+  `m-hide-phone` (new phone-only helper in globals.css). Desktop unchanged.
+- **Dates**: Schedule week header, Timesheets "Week of", Timesheets date column → `formatAuDate`.
+  Sibling sweep on `app/dashboard/staff/**`: 3 more raw ISO dates in `staff/[id]` (expiry badge, leave
+  start/end) → formatAuDate (raw value kept as fallback for non-date strings). 0 left.
+- **Mutation checks (3, all red):** picker value = preferred name → 3 red · drop the select's label → 1
+  red · revert week header to raw ISO → 1 red.
+- **Discovered — PARKED (data path, not wording):** `monOfWeek()`, `weekDates`, `navWeek` and the
+  timesheet week maths build dates with `new Date(...).toISOString().slice(0,10)` from LOCAL midnight.
+  In Australia (UTC+10/11) that yields the PREVIOUS day, so on an Australian phone the Schedule week can
+  run Sun→Sat and fetch/create shifts for the wrong dates. The auditor's browser ran on UTC, so it
+  looked right. Fixing it changes which dates shifts are read/written for → needs its own sprint with a
+  local-date helper (several already exist in lib/date-au.ts / business-time; pick the canonical one).
+- **NOT done:** not exercised in a browser (no Playwright browser / session here).

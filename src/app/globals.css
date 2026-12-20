@@ -528,6 +528,8 @@ html.intro-pending body {
   .aria-fab-talk, .aria-fab-brain { transition: transform 220ms ease, opacity 220ms ease, box-shadow 200ms !important; }
   body[data-fab-state="tucked"] .aria-fab-talk { transform: translateX(38px) !important; opacity: 0.85; }
   body[data-fab-state="tucked"] .aria-fab-brain { transform: translateX(36px) !important; opacity: 0.85; }
+  /* FIX-ROUND-4B Phase 3 — decoration that only makes sense on a wide screen (e.g. Staff's tab divider). */
+  .m-hide-phone { display: none !important; }
   body[data-fab-state="hidden"] .aria-fab-talk,
   body[data-fab-state="hidden"] .aria-fab-brain {
     transform: translateX(72px) !important; opacity: 0 !important; pointer-events: none !important;
