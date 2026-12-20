@@ -71,3 +71,27 @@ _Filled in at the end of the run._
   `NEXT_PUBLIC_APP_URL ?? ''` + path; with APP_URL unset that is a relative URL and Next throws
   "URL is malformed" (500). Harmless if APP_URL is set in production (unverified, see above).
 - **Gates:** tsc 0 · vitest 496 files / 4168 tests · eslint (4 files) 0 · canon rail: see commit.
+
+### P3 — aria/price-intelligence: resolved business id for context + telemetry
+
+- **Bug:** after the P3 (FIX-AUTHZ-SWEEP-1) ownership check, the route computed `resolvedBid` but
+  still passed the RAW body `business_id` to `getBusinessContext()` and to `trackAICall`'s
+  `businessId` — `undefined` whenever the client omits it (so the admin context read ran for no
+  business, and the `aria_ai_calls` row had no business attribution).
+- **Fix:** both now take `resolvedBid` (server-resolved, ownership-checked).
+- **Finding, not fixed (recorded):** `_bizCtx` only feeds `getSystemPrompt()`, whose result
+  `systemPrompt` is **never passed to `messages.create`** — the model never sees the business
+  context at all. So FIX-AUTHZ-SWEEP-1's description "into the model prompt" overstated it: the
+  foreign admin read was real, the prompt leak was not. Wiring the system prompt in would change an
+  LLM call's input/cost (RULE 11) and the suggestion's wording — out of scope, left for a brain sprint.
+- **RULE 11:** the request body sent to Anthropic is byte-identical before/after (same model,
+  max_tokens 60, same user message, no system prompt) → **$/business/day unchanged**. No cost-model
+  entry exists for this route; not added (no call changed).
+- **Test:** `src/app/api/authz-sweep-p3.test.ts` + 1 case (business_id omitted → `getBusinessContext`
+  and `trackAICall` both get the resolved id). 7/7.
+- **Mutation:** `getBusinessContext(business_id)` restored → **1 red**; telemetry `businessId:
+  business_id` restored → **1 red**.
+- **Sweep:** routes that define a resolved id from `business_id ?? x` / `|| x` AND pass raw
+  `business_id` to `getBusinessContext` / a `businessId:` field → **0** after the fix (53 files pass
+  a variable named `business_id`, but in all of them it is the route's only/resolved id).
+- **Gates:** tsc 0 · vitest 496 / 4169 · eslint 0 · canon rail: see commit.

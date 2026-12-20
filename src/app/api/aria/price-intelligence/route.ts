@@ -127,11 +127,13 @@ async function _POST(req: Request) {
     try {
       const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
       const itemNames = cart_items.map((i: any) => i.product?.name ?? i.product_name ?? 'item').join(', ');
-      const _bizCtx = await getBusinessContext(business_id)
+      // FIX-SECURITY-LEFTOVERS-1 — the RESOLVED id (ownership-checked above), never the raw body value,
+      // which is undefined whenever the client omits business_id.
+      const _bizCtx = await getBusinessContext(resolvedBid)
   const _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail'
   const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
   const resp = 
-await trackAICall({ route: 'aria/price-intelligence', model: 'claude-sonnet-4-6', businessId: business_id, purpose: 'price-intelligence' }, () => anthropic.messages.create({
+await trackAICall({ route: 'aria/price-intelligence', model: 'claude-sonnet-4-6', businessId: resolvedBid, purpose: 'price-intelligence' }, () => anthropic.messages.create({
         model: 'claude-sonnet-4-6',
         max_tokens: 60,
         tools: [{ type: 'web_search_20250305' as const, name: 'web_search' }],
