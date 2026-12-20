@@ -112,7 +112,7 @@ vi.mock('@/lib/supabase-admin', () => {
   }
   function query(table: string) {
     const filters: Array<(r: Record<string, unknown>) => boolean> = []
-    let head = false, wantCount = false, lim: number | null = null
+    let head = false, wantCount = false, lim: number | null = null, offset = 0
     let orderBy: { c: string; asc: boolean } | null = null
     let op: 'select' | 'update' | 'delete' = 'select'
     let payload: unknown = null
@@ -124,7 +124,7 @@ vi.mock('@/lib/supabase-admin', () => {
     const result = () => {
       if (op !== 'select') { db.writes.push({ table, op, row: payload }); return { data: null, error: null, count: null } }
       const all = rows()
-      const data = lim !== null ? all.slice(0, lim) : all
+      const data = lim !== null ? all.slice(offset, offset + lim) : all.slice(offset)
       return { data: head ? null : data, count: wantCount ? all.length : null, error: null }
     }
     const q: Record<string, unknown> = {
@@ -140,7 +140,7 @@ vi.mock('@/lib/supabase-admin', () => {
       not: (c: string, o: string, v: unknown) => { if (o === 'is' && v === null) filters.push(r => get(r, c) != null); return q },
       order: (c: string, o?: { ascending?: boolean }) => { if (!orderBy) orderBy = { c, asc: o?.ascending !== false }; return q },
       limit: (n: number) => { lim = n; return q },
-      range: (a: number, b: number) => { lim = b - a + 1; return q },
+      range: (a: number, b: number) => { offset = a; lim = b - a + 1; return q },
       // .or() / ilike / contains are not modelled: a query that needs them sees every row its other
       // filters pass. Only tables the bench leaves EMPTY are read this way today (aria_actions,
       // aria_business_memory). Any task that would depend on them must model them first.
@@ -465,8 +465,8 @@ const supabaseAdminMod = await import('@/lib/supabase-admin')
 /** Freeze Date at the task's instant (fixtures.NOW by default). Only Date is faked — promises run normally. */
 function clockAt(at?: string) { vi.setSystemTime(new Date(at ?? F.NOW)) }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 256
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar); 271/314 after P4 (context facts: like-for-like month, low stock by reorder level, full month of sale lines, cost coverage, consent, stage, super rate; +1 task). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 271
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

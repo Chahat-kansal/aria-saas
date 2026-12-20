@@ -195,13 +195,13 @@
     },
     {
       "key": "brain2b_venue_facts",
-      "label": "BRAIN-2B P2 — the main lane's prompt carries the venue clock, state holidays, BAS due date and saved trading hours (full prompt: system; slim lookups: user turn)",
+      "label": "BRAIN-2B P2+P4 — the main lane's prompt carries the venue clock, state holidays, BAS due date, saved trading hours (P2) and cost coverage, marketing-consent counts, business stage, Super Guarantee rate (P4) (full prompt: system; slim lookups: user turn)",
       "source": "estimate",
       "includeInProjection": true,
       "usdPerBusinessPerDayLow": 0.0,
-      "usdPerBusinessPerDayMid": 0.0038,
-      "usdPerBusinessPerDayHigh": 0.006,
-      "basis": "INCREMENTAL uncached input only (no new call): ~180 tokens per main-lane turn. Mid = ask_aria_haiku 4.7333 calls × 180 × $1/MTok ($0.00085) + ask_aria_sonnet 5.4667 × 180 × $3/MTok ($0.00295) ≈ $0.0038. High assumes 250 tokens (more holidays in the 21-day horizon). The full system prompt was already per-minute dynamic (it printed the time), so its cache behaviour is unchanged; the slim system prompt is byte-identical (facts ride the user turn), so its cached prefix is unchanged.",
+      "usdPerBusinessPerDayMid": 0.0063,
+      "usdPerBusinessPerDayHigh": 0.009,
+      "basis": "INCREMENTAL uncached input only (no new call): ~300 tokens per main-lane turn (P2 ~180 + P4 ~120). Mid = ask_aria_haiku 4.7333 calls × 300 × $1/MTok ($0.0014) + ask_aria_sonnet 5.4667 × 300 × $3/MTok ($0.0049) ≈ $0.0063. High assumes 430 tokens (more holidays in the horizon, a long missing-cost list). The full system prompt was already per-minute dynamic (it printed the time), so its cache behaviour is unchanged; the slim system prompt is byte-identical (facts ride the user turn), so its cached prefix is unchanged.",
       "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok)."
     },
     {

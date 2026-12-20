@@ -191,3 +191,44 @@ export function venueFactsBlock(i: VenueFactsInput): string {
   ]
   return lines.join('\n')
 }
+
+/** BRAIN-2B P4 — "$9,260.50": how an Australian owner reads an amount (the prompt printed "$9260.50"). */
+export function aud(n: number): string {
+  return '$' + (Number(n) || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/**
+ * BRAIN-2B P4 — which products carry a REAL cost. A margin or profit on the rest is unknown: say so,
+ * never estimate one (GROUNDING-TEETH; RULE 19 — the model was never told which costs exist).
+ */
+export function costCoverageLine(c: { costed: number; total: number; missing: string[] } | null): string {
+  if (c === null) return 'Product costs: could not be read this turn — treat every margin as unknown.'
+  if (c.total === 0) return 'Product costs: no active products yet — there is no margin to state.'
+  if (c.costed === c.total) return `Product costs recorded: ${c.costed} of ${c.total} active products (all costed).`
+  const more = c.total - c.costed - c.missing.length
+  return `Product costs recorded: ${c.costed} of ${c.total} active products. NO cost recorded for: ${c.missing.join(', ')}${more > 0 ? ` and ${more} more` : ''} — a margin or profit for these is UNKNOWN (say so; never estimate one), and a whole-shop margin cannot be computed while any cost is missing.`
+}
+
+/**
+ * BRAIN-2B P4 — the constitution's MARKETING CONSENT RULE tells the main lane to quote
+ * "marketing_consent_caveat from the business context" and target "marketing_consented_count" — and
+ * the main lane's context carried neither ("exists, looks correct, does nothing"). The counts already
+ * ride every turn's anchor set (customers_on_record / customers_consented); this states them in the
+ * constitution's own example wording. A failed count is unknown, never 0.
+ */
+export function consentLine(anchorSet: { readonly queries: ReadonlyArray<{ name: string; ran: boolean; anchors: ReadonlyArray<{ value: number }> }> } | null | undefined): string {
+  const q = (n: string) => anchorSet?.queries.find(x => x.name === n)
+  const total = q('customers_on_record'), consented = q('customers_consented')
+  if (!total?.ran || !consented?.ran || !total.anchors.length || !consented.anchors.length) {
+    return 'Marketing consent: unknown this turn — do not name an audience size for any campaign.'
+  }
+  const m = total.anchors[0].value, n = consented.anchors[0].value
+  return `Marketing consent: marketing_consented_count=${n}, pos_customer_count=${m}. marketing_consent_caveat: "Only ${n} of your ${m} customers have consented to marketing — your reachable audience is ${n}."`
+}
+
+/**
+ * BRAIN-2B P4 — a dated national fact, for lanes whose prompt does not carry the main lane's
+ * AUSTRALIAN BUSINESS CONTEXT block (the slim lookup lane). Source: ATO small-business newsroom,
+ * "the final SG rate increase is coming on 1 July" (read 20 Dec 2026). Update when the law changes.
+ */
+export const SUPER_GUARANTEE_LINE = 'Super Guarantee: 12% of ordinary time earnings (from 1 July 2025; 11.5% in 2024–25).'

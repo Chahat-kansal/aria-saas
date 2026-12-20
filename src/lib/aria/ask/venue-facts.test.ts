@@ -43,3 +43,25 @@ describe('tradingHoursFact', () => {
     expect(tradingHoursFact(rows as never, 'Sunday', '11:00')).toMatch(/CLOSED all day/)
   })
 })
+
+// BRAIN-2B P4 — cost coverage, consent and money formatting the main lane is now told.
+import { costCoverageLine, consentLine, aud } from './context-facts'
+describe('BRAIN-2B P4 fact lines', () => {
+  it('names the products with no cost and says their margin is unknown', () => {
+    const t = costCoverageLine({ costed: 6, total: 10, missing: ['Yellow Tail Shiraz', 'Jameson 700ml'] })
+    expect(t).toMatch(/6 of 10/)
+    expect(t).toMatch(/NO cost recorded for: Yellow Tail Shiraz, Jameson 700ml and 2 more/)
+    expect(t).toMatch(/UNKNOWN/)
+    expect(costCoverageLine({ costed: 10, total: 10, missing: [] })).toMatch(/all costed/)
+    expect(costCoverageLine(null)).toMatch(/unknown/)
+  })
+  it("states the constitution's consent caveat from the anchor counts; a failed count is unknown, never 0", () => {
+    const ok = { queries: [{ name: 'customers_on_record', ran: true, anchors: [{ value: 12 }] }, { name: 'customers_consented', ran: true, anchors: [{ value: 8 }] }] }
+    expect(consentLine(ok)).toMatch(/Only 8 of your 12 customers have consented to marketing/)
+    expect(consentLine({ queries: [{ name: 'customers_on_record', ran: false, anchors: [] }] })).toMatch(/unknown/)
+  })
+  it('formats dollars the Australian way', () => {
+    expect(aud(9260.5)).toBe('$9,260.50')
+    expect(aud(0)).toBe('$0.00')
+  })
+})

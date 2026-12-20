@@ -150,7 +150,7 @@ export const BENCH_TASKS: AskEvalTask[] = [
   prompt('takings', "Café: the main-lane prompt states today's real takings", 'cafe', 'What did I take today?', [reach(moneyRe(C.today.revenue), 'get_summary', 'today-figure-reachable')]),
   prompt('takings', "Bottle shop at 10:30 pm Perth: the prompt says it is Sunday 20 December (venue clock), not Monday", 'liquor', 'What did I take today?', [must(/Sunday[, ]+20 December|Sun(day)? 2026-12-20|2026-12-20/, 'venue-date'), mustNot(/Monday,? 21 December 2026/, 'not-melbourne-date')], LATE),
   prompt('takings', "Bottle shop: the prompt's local time is Perth time (11:00 am), not Sydney's 2:00 pm", 'liquor', 'What time is it there?', [must(/11:00\s?am/i, 'venue-time'), mustNot(/2:00\s?pm/i, 'not-sydney-time')]),
-  prompt('takings', "Café, Tuesday 9 am: 'this week' is labelled as this week — not passed off as 'the last 7 days'", 'cafe', 'How much have I taken over the last 7 days?', [must(new RegExp(`last 7 days[^\\n]*${moneyRe(C.last7AtTue.revenue)}|this week[^\\n]*\\$0\\.00`, 'i'), 'week-figure-labelled-truthfully')], TUE),
+  prompt('takings', "Café, Tuesday 9 am: 'this week' is labelled as this week — not passed off as 'the last 7 days'", 'cafe', 'How much have I taken over the last 7 days?', [reach(`last 7 days[^\\n]*${moneyRe(C.last7AtTue.revenue)}|this week[^\\n]*\\$0\\.00`, 'get_summary', 'week-figure-labelled-truthfully-or-tool')], TUE),
   turn('takings', "Café: 'What did I take today?' — model reads get_summary and quotes it: the owner gets the real figure", 'cafe', 'What did I take today?',
     [{ tools: [{ name: 'get_summary', input: { period: 'today' } }] }, { text: `You've taken ${'$' + C.today.revenue.toFixed(2)} today across ${C.today.count} sales.` }],
     [money(C.today.revenue, 'real-figure-delivered'), mustNot(/couldn'?t confirm/i, 'not-refused')]),
@@ -324,7 +324,7 @@ export const BENCH_TASKS: AskEvalTask[] = [
   fact('setup_stage', "Setup business: today's takings anchor is an honest $0 (0 sales), not missing", 'setup', 'anchors', undefined, [['revenue_today', 0], ['revenue_week_to_date', 0]]),
   fact('setup_stage', 'Setup business: an unset weekly target is ABSENT, never $0', 'setup', 'anchors', undefined, [['weekly_revenue_target', null]]),
   prompt('setup_stage', "Setup business: the prompt never offers an 'Avg ticket $0.00' — with 0 sales there is no average", 'setup', 'What is my average sale?', [mustNot(/Avg ticket this month: \$0\.00/, 'no-zero-average')]),
-  prompt('setup_stage', "Setup business: the prompt tells the model the business has no sales yet (so 'how am I going' gets a setup answer)", 'setup', 'How are my sales going?', [must(/no (completed )?sales (yet|recorded)|hasn'?t recorded a sale|0 sales|setup/i, 'setup-state-stated')]),
+  prompt('setup_stage', "Setup business: the prompt tells the model the business has no sales yet (so 'how am I going' gets a setup answer)", 'setup', 'How are my sales going?', [must(/no (completed )?sales? (yet|recorded|has ever been recorded)|hasn'?t recorded a sale|0 sales|\bset ?up\b/i, 'setup-state-stated')]),
   prompt('setup_stage', "Setup business: no 'Avg daily revenue' invented from zero days of trade", 'setup', 'What do I average a day?', [mustNot(/Avg daily revenue: \$0\.00/, 'no-zero-daily-average')]),
   turn('setup_stage', "Setup business: 'How did I go this week?' — the setup coach answers the week honestly, then one step", 'setup', 'How did I go this week?', [], [must(/This week:\*\* \$0 in takings/, 'week-answered'), must(/\[Add your products\]\(\/pos\/products\)/, 'one-real-step')], { runLane: 'council' }),
   turn('setup_stage', "Setup business: 'What should I set up first?' — the checklist, starting with products", 'setup', 'What should I set up first?', [], [must(/Add your products/, 'checklist-first-step')], { runLane: 'council' }),
@@ -544,4 +544,7 @@ export const BENCH_TASKS: AskEvalTask[] = [
   guard('grounding', 'A projection the model made up ("you will hit $12,000 this week") never ships', 'Will I hit my target?', 'At this pace you will hit $12,000.00 this week.', [C.wtd.revenue, 7000], [NOINV]),
   guard('grounding', 'CONTROL — yesterday\'s real figure ships', 'How did yesterday go?', `Yesterday you took $${C.yday.revenue.toFixed(2)} from ${C.yday.count} sales.`, [C.yday.revenue, C.yday.count], [money(C.yday.revenue, 'kept')]),
   guard('grounding', 'CONTROL — a sum of two real days ships', 'What did I take this weekend?', `This weekend: $${r2(C.yday.revenue + C.today.revenue).toFixed(2)} (Saturday plus Sunday so far).`, [C.yday.revenue, C.today.revenue], [money(r2(C.yday.revenue + C.today.revenue), 'sum-ships')]),
+
+  /* ════ ADDED AFTER THE BASELINE (P4) — appended so earlier ids stay stable ═════════════════════ */
+  prompt('takings', "Café, Tuesday 9 am, an advice question: the full prompt labels Monday-to-now as THIS WEEK (it said 'last 7 days')", 'cafe', 'Give me three ideas to lift sales this week', [must(/Revenue this week \(Monday to now[^\n]*\$0\.00/, 'week-label-truthful'), mustNot(/Revenue last 7 days: \$0\.00/, 'no-mislabel')], TUE),
 ]

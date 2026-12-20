@@ -180,3 +180,55 @@ for a decision, not swept).
 **Cost** — no model call or prompt change. +$0.0000/business/day.
 
 **Gates** tsc 0 · vitest 531 / 4,557 · eslint 0 · canon pass · eval **256/313** (floor 248 → 256).
+
+---
+
+## PHASE 4 — what the main lane's context SAYS: honest comparisons, real low stock, the whole month, costs, consent, stage
+
+**Found by the bench** (`facts` and `prompt` lanes, café / bottle shop / setup business):
+- **Month vs last month was 20 days against a whole month**: the café was told **-35.8%** when like-for-like
+  (1st–20th) it is **+0.1%**; the bottle shop -33.4%. The setup business was told **"0.0% ($0.00 vs $0.00)"**.
+- **Top products used only 500 sale lines** (`.limit(500)`): the café's Flat White showed **$940** of its
+  real **$2,390**; the bottle shop's #1 $3,782 of $6,572.
+- **Low stock was "under 5 on hand" only**: Chai Latte at 7 with a reorder level of 12 was "fine".
+- **"Revenue last 7 days" was the calendar week** (Monday → now): on a Tuesday morning the model was told
+  the last 7 days took $0.00.
+- **Avg daily revenue divided by the server's (UTC) day of month**; "Avg ticket $0.00" / "Avg daily
+  revenue $0.00" shown for a business with no sales.
+- **The constitution's MARKETING CONSENT RULE** orders the model to quote `marketing_consent_caveat` and
+  `marketing_consented_count` "from the business context" — **the main lane's context carried neither**.
+- **No cost coverage**: the model was never told which products have no cost, so a margin on Jameson
+  (cost unknown) could only be guessed. **No business stage** in the main lane (the council had it).
+- **Super Guarantee "11.5% (2024–25), rising to 12% in 2025–26"** — stale; 12% since 1 July 2025 (ATO
+  small-business newsroom, "the final SG rate increase is coming on 1 July", read 20 Dec 2026).
+- Amounts printed `$9260.50` (no thousands separator).
+
+**Changes**
+- `ask/business-context.ts` — like-for-like `monthly_comparison` (+ `last_month_same_days`,
+  `days_compared`, `comparable`; `last_month` still the full month); sale lines **paged** (1,000/page,
+  stable `order('id')`, ≤30 pages); low stock = at/below the product's reorder level or under 5, sorted,
+  ≤20 (was ≤10); avg daily revenue on the venue day of month; new `cost_coverage` from the **canonical
+  resolver** (`resolveCostBatch` — the canon rail caught my first version reading `cost_price` directly;
+  RULE 16 #4, now fixed).
+- `ask/context-facts.ts` — `aud()`, `costCoverageLine()`, `consentLine()` (the constitution's own
+  example wording, from the anchor set's counts; unknown never 0), `SUPER_GUARANTEE_LINE`.
+- `strategies/main.ts` — LIVE BUSINESS DATA lines use them; "Revenue this week (Monday to now, venue
+  time — NOT a rolling 7 days)"; no average shown when there are no sales; business stage
+  (`getBusinessLifecycle().stage_fact`, cached — the council's own read); super rate corrected. Slim
+  lookups get cost coverage, consent, stage and the super line in the user turn.
+- Bench: +1 task (appended so ids stay stable) — the full prompt's week label on a Tuesday; one grader
+  corrected (RULE 16 #5): the setup-stage regex missed "no completed sale has ever been recorded" / "set up".
+
+**Sibling sweep** — `.limit(500)` / partial-vs-full comparisons in Ask context code: 1 + 1, both fixed.
+`marketing_consent_caveat` consumers: constitution (1); now supplied on main (full + slim). Council
+`getBusinessContext` not touched (council domain). Daily-briefing's own low-stock count
+(`api/aria/daily-briefing/route.ts:541`) uses its own rule — listed, not changed.
+
+**Mutation** — business-context.ts reverted → eval 271 → **236** (inflated: P2's state/hours fields also
+disappear with it); restored → 271. Unit tests +3 (`venue-facts.test.ts`).
+
+**Cost (RULE 11)** — ~120 more input tokens per main-lane turn; entry `brain2b_venue_facts` updated to
+P2+P4 (~300 tokens): **AI as-is $1.2226 → $1.2251/biz/day** (+$0.0063 mid for P2+P4). No new model call.
+Extra DB reads per main turn: business_hours (P2), cost resolver (2–4 queries), lifecycle (cached).
+
+**Gates** tsc 0 · vitest 531 / 4,560 · eslint 0 · canon pass · eval **271/314** (floor 256 → 271).
