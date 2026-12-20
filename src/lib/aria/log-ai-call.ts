@@ -58,6 +58,17 @@ export interface AiCallRow {
    * model family genuinely differs from the client — e.g. a gateway fronting another vendor.
    */
   model_provider?: string | null
+  /**
+   * PARITY-RESEARCH P1 — three columns that exist in production (read live 20 Dec 2026) and that
+   * this writer could not set before. All optional: omitted, they take their column defaults
+   * (cost_tag NULL, cost_usd_micros NULL, search_units 0) exactly as every existing caller gets.
+   *   · cost_tag        CHECK ^[a-z0-9][a-z0-9_:.-]{0,63}$ — e.g. 'search:web'
+   *   · cost_usd_micros CHECK ≥ 0 or NULL — sub-cent cost, NULL when unknown
+   *   · search_units    billed searches in this call
+   */
+  cost_tag?: string | null
+  cost_usd_micros?: number | null
+  search_units?: number
   success?: boolean
   error_message?: string | null
   request_summary?: string | null

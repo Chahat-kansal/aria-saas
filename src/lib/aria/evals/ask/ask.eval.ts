@@ -184,6 +184,27 @@ vi.mock('@vercel/functions', () => ({ waitUntil: () => {} }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: async () => ({ from: () => ({}) }) }))
 // Outbound messages are CAPTURED, never sent.
 const sent = vi.hoisted(() => ({ sms: [] as unknown[], fetches: [] as string[] }))
+
+// PARITY-RESEARCH P4 — the web-search tasks run the REAL search layer (provider choice, cap check,
+// response parsing, ledger row) with its network, cap store and ledger replaced. A task without `web`
+// gets the unmocked layer — which, with the provider keys scrubbed, says search is not connected.
+const web = vi.hoisted(() => ({ setup: null as null | { response?: unknown; capAllowed?: boolean; capReason?: string }, calls: 0, logged: [] as unknown[] }))
+vi.mock('@/lib/aria/search', async orig => {
+  const actual = await orig<typeof import('@/lib/aria/search')>()
+  return {
+    ...actual,
+    runWebSearch: (a: Parameters<typeof actual.runWebSearch>[0], d?: Parameters<typeof actual.runWebSearch>[1]) => {
+      const s = web.setup
+      if (!s) return actual.runWebSearch(a, d)
+      return actual.runWebSearch(a, {
+        env: { ANTHROPIC_API_KEY: 'eval-not-a-real-key' },
+        fetchImpl: (async () => { web.calls++; return new Response(JSON.stringify(s.response ?? { content: [] }), { status: 200 }) }) as unknown as typeof fetch,
+        spend: { check: async () => ({ allowed: s.capAllowed !== false, reason: s.capReason, searchesToday: 0 }), track: async () => {} },
+        log: async r => { web.logged.push(r); return true },
+      })
+    },
+  }
+})
 vi.mock('@/lib/clicksend', async orig => ({
   ...(await orig<typeof import('@/lib/clicksend')>()),
   sendSMS: async (to: string, body: string) => { sent.sms.push({ to, body }); return { ok: true } },
@@ -209,7 +230,9 @@ const { runArtifactEvalTask } = await import('@/lib/artifacts/eval-runner')
 // FEEDBACK-LEARN-1 P1 — the 👎-reaches-the-next-turn tasks (own file, one line here).
 const { FEEDBACK_TASKS } = await import('./tasks-feedback')
 const { runInTurnScope, setTurnFeedback } = await import('@/lib/aria/privacy/turn-scope')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS]
+// PARITY-RESEARCH P4 — web search tasks (citations, web vs business figures, the daily cap).
+const { RESEARCH_TASKS } = await import('./tasks-research')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
@@ -453,8 +476,9 @@ const deps: Deps = {
     db.writes = []; sent.sms = []; sent.fetches = []
     replay.intent = { type: 'question', complexity: 'simple', confidence: 'high', ...(t.intent ?? {}) }
     replay.ariaIntent = { intent_type: 'analytical', comparison_period: null, routing_reason: 'replayed', ...(t.ariaIntent ?? {}) }
+    web.setup = t.web ?? null; web.calls = 0; web.logged = []
     const bid = F.IDS[t.business]
-    const input = { ...(INPUT(t.message) as Record<string, unknown>), bid, supabase: rlsCapture() } as never
+    const input = { ...(INPUT(t.message) as Record<string, unknown>), bid, supabase: rlsCapture(), ...(t.webMode ? { webMode: true } : {}) } as never
     const u = await understand(input)
     const laneName = t.runLane ?? 'main'
     const strategy = { name: laneName, reason: 'eval', firedFeatures: u.firedFeatures } as never
@@ -470,7 +494,11 @@ const deps: Deps = {
   },
   async tool(t) {
     clockAt(t.at); db.writes = []
-    return executePOSTool(t.tool, t.input, F.IDS[t.business])
+    web.setup = t.web ?? null; web.calls = 0; web.logged = []
+    const out = await executePOSTool(t.tool, t.input, F.IDS[t.business])
+    // PARITY-RESEARCH P4 — for a web task, what the layer did is graded too: how many paid calls it
+    // made and the ledger row it wrote.
+    return t.web ? { result: out, paid_calls: web.calls, ledger: web.logged } : out
   },
   publicReply(t) {
     const cat = t.catalogue as never[]
@@ -530,8 +558,8 @@ const supabaseAdminMod = await import('@/lib/supabase-admin')
 /** Freeze Date at the task's instant (fixtures.NOW by default). Only Date is faked — promises run normally. */
 function clockAt(at?: string) { vi.setSystemTime(new Date(at ?? F.NOW)) }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar); 271/314 after P4 (context facts: like-for-like month, low stock by reorder level, full month of sale lines, cost coverage, consent, stage, super rate; +1 task); 285 after P5 (routing); 293 after P6 (verifier precision). MERGED with main (BRAIN-1+3: +7 substrate tasks in tasks-brain13.ts, their floor 52/52): 300/321 merged (293 bench + 7 substrate); 301/321 after FIX-ROSTER-TZ (facts.staff_award.075 un-parked: roster costing reads the venue's wall clock — docs/aria/RUN-FIX-ROSTER-TZ.md); 308/328 MERGED with BRAIN-8 (+7 artifact tasks, tasks-brain8.ts, their branch floor 59/59); 315/335 MERGED with FEEDBACK-LEARN-1 (+7 tasks, tasks-feedback.ts: a 👎 reaches the next turn, a 👍 adds nothing). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 315
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar); 271/314 after P4 (context facts: like-for-like month, low stock by reorder level, full month of sale lines, cost coverage, consent, stage, super rate; +1 task); 285 after P5 (routing); 293 after P6 (verifier precision). MERGED with main (BRAIN-1+3: +7 substrate tasks in tasks-brain13.ts, their floor 52/52): 300/321 merged (293 bench + 7 substrate); 301/321 after FIX-ROSTER-TZ (facts.staff_award.075 un-parked: roster costing reads the venue's wall clock — docs/aria/RUN-FIX-ROSTER-TZ.md); 308/328 MERGED with BRAIN-8 (+7 artifact tasks, tasks-brain8.ts, their branch floor 59/59); 315/335 MERGED with FEEDBACK-LEARN-1 (+7 tasks, tasks-feedback.ts: a 👎 reaches the next turn, a 👍 adds nothing); 323/343 MERGED with PARITY-RESEARCH (+8 web-search tasks, tasks-research.ts). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 323
 // (main's floor before the merge was 52 = 45 legacy + 7 BRAIN-1+3 substrate tasks, all passing.)
 
 describe('npm run eval:ask', () => {

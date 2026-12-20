@@ -12,7 +12,7 @@ function agentToCategory(key: AgentKey): string {
     promo: 'promotions', pricing: 'pricing', inventory: 'inventory',
     compliance: 'compliance', product_lookup: 'inventory', hardware: 'sales',
     ops_narrative: 'sales', generic: 'sales',
-    intent_classifier: 'sales', ask_aria: 'sales', ask_suggestions: 'sales', reliability_eval: 'sales', scam_check: 'sales', artifact_writer: 'sales', artifact_critic: 'sales',
+    intent_classifier: 'sales', ask_aria: 'sales', ask_suggestions: 'sales', reliability_eval: 'sales', scam_check: 'sales', artifact_writer: 'sales', artifact_critic: 'sales', research_plan: 'sales', research_synthesis: 'sales', // PARITY-RESEARCH P3 — gateway-only keys
     ask_files: 'sales', ask_troubleshoot: 'sales',
     rostering: 'staff', hypothesis_engine: 'sales',
     signal_engine_synth: 'sales', memory_extractor: 'sales',

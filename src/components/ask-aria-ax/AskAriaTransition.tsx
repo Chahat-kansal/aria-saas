@@ -46,6 +46,10 @@ import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
 import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
+// PARITY-RESEARCH P2 — the "Search the web" switch.
+import { readWebMode, writeWebMode } from '@/lib/aria/search/web-mode'
+// PARITY-RESEARCH P3 — a research task's live progress inside the thread.
+import { ResearchJobCard } from './ResearchJobCard'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
@@ -88,6 +92,8 @@ interface Turn {
    */
   downloads?: TurnDownload[]
   deliverable?: TurnDeliverable | null
+  /** PARITY-RESEARCH P3 — this turn is a research task; its card polls the task and shows the report. */
+  researchTaskId?: string
   /** A stored `[DELIVERABLE:<id>]` whose row is still being fetched (reopened thread). */
   deliverableIds?: string[]
   /** Migrated from the old surface: it showed when the council answered. */
@@ -268,6 +274,34 @@ export default function AskAriaTransition() {
   const [depth, setDepth] = useState<AnswerDepth>('quick')
   useEffect(() => { setDepth(readAnswerDepth()) }, [])
   const chooseDepth = useCallback((d: AnswerDepth) => { setDepth(d); writeAnswerDepth(d) }, [])
+  // PARITY-RESEARCH P2 — "Search the web", per device. Off sends nothing and changes nothing.
+  const [webMode, setWebMode] = useState(false)
+  useEffect(() => { setWebMode(readWebMode()) }, [])
+  const toggleWebMode = useCallback(() => { setWebMode(v => { writeWebMode(!v); return !v }) }, [])
+  // PARITY-RESEARCH P3 — "Research": a long, multi-step web research task on the background runner.
+  // The question is what is in the composer; the thread shows the task's real steps and the report.
+  const [researchStarting, setResearchStarting] = useState(false)
+  const startResearch = useCallback(async (raw: string) => {
+    const question = raw.trim()
+    if (!question || researchStarting) return
+    setResearchStarting(true)
+    try {
+      const r = await fetch('/api/aria/research', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, ...(conversationId ? { conversation_id: conversationId } : {}) }),
+      })
+      const j = await r.json().catch(() => ({})) as { task_id?: string; error?: string }
+      setInput('')
+      setTurns(prev => [...prev, { role: 'user', text: question },
+        j.task_id
+          ? { role: 'aria', text: 'Researching this on the web — the steps show below as they happen.', researchTaskId: j.task_id }
+          : { role: 'aria', text: j.error ?? 'Research could not start right now.' }])
+    } catch {
+      setTurns(prev => [...prev, { role: 'user', text: question }, { role: 'aria', text: 'Research could not start — check your connection and try again.' }])
+    } finally {
+      setResearchStarting(false)
+    }
+  }, [conversationId, researchStarting])
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
@@ -412,6 +446,8 @@ export default function AskAriaTransition() {
       talk_style: talkStyle,
       // PARITY-2A P5 — additive; an older server ignores it and answers as Quick.
       depth,
+      // PARITY-RESEARCH P2 — additive and only when on; an older server ignores it.
+      ...(webMode ? { web_search: true } : {}),
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       // PARITY-FEAT-1 P4 — a NEW chat started in a goal; an existing thread carries its own.
       ...(!threadId && goalId && !privateMode ? { goal_id: goalId } : {}),
@@ -484,7 +520,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId, webMode])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -1633,6 +1669,10 @@ export default function AskAriaTransition() {
                         {!t.streaming && t.deliverable?.artifact && (
                           <ArtifactCard id={t.deliverable.id} initialTitle={t.deliverable.title} />
                         )}
+                        {/* PARITY-RESEARCH P3 — a research task's real steps, Cancel, and its report when done. */}
+                        {t.researchTaskId && (
+                          <ResearchJobCard taskId={t.researchTaskId} onDocument={d => setTurns(prev => prev.map(x => (x.researchTaskId === t.researchTaskId ? { ...x, deliverable: d } : x)))} />
+                        )}
                         {!t.streaming && t.deliverable && (
                           <DeliverableToolbar deliverable={t.deliverable} summaryText={t.text || undefined} tone="light" hidePreview={!!t.deliverable.artifact} />
                         )}
@@ -1795,6 +1835,20 @@ export default function AskAriaTransition() {
                   <button className={depth === 'think' ? 'on' : ''} aria-pressed={depth === 'think'}
                     title="Think it through — Aria weighs it from several angles before answering. Slower."
                     onClick={() => chooseDepth('think')}>Think it through</button>
+                </span>
+
+                {/* PARITY-RESEARCH P2 — "Search the web": Aria searches before answering and cites every
+                    web fact as a source chip. Off by default; Aria still searches on its own for
+                    questions about prices elsewhere, competitors, rules, weather and news. */}
+                <span className="ax-seg" role="group" aria-label="Web search">
+                  <button className={webMode ? 'on' : ''} aria-pressed={webMode}
+                    title={webMode ? 'Search the web is on — Aria searches before answering and links every source' : 'Search the web — Aria searches before answering and links every source'}
+                    onClick={toggleWebMode}>Search the web</button>
+                  {/* PARITY-RESEARCH P3 — a deeper, multi-step look: several searches, pages read, a
+                      cited report saved to Made for you. Runs in the background; can be cancelled. */}
+                  <button disabled={!input.trim() || researchStarting}
+                    title="Research — Aria searches several ways, reads the best pages and writes a cited report (takes a few minutes; you can cancel)"
+                    onClick={() => void startResearch(input)}>{researchStarting ? 'Starting…' : 'Research'}</button>
                 </span>
 
                 {/* PARITY-2A P4 — "How Aria talks to me". Saved on this device; Normal changes nothing. */}

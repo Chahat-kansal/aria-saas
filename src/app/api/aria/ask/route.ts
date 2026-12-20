@@ -65,6 +65,9 @@ const TurnBody = z.object({
   talk_style: z.unknown().optional(),
   // PARITY-2A P5 — Quick / Think it through; normalised by parseAnswerDepth (unknown → quick).
   depth: z.unknown().optional(),
+  // PARITY-RESEARCH P2 — the "Search the web" switch. Only a literal true turns it on; anything else
+  // (absent, an older client, an odd value) is off and never refuses the turn.
+  web_search: z.unknown().optional(),
   notice_ref: z.object({ id: z.unknown(), source: z.unknown() }).passthrough().nullish(),
   // PARITY-FEAT-1 P4 — a NEW chat started inside a goal. Additive; an older client sends none.
   // z.unknown — an odd value must never refuse the turn; only a string is used.
@@ -95,6 +98,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   let branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number } = { mode: 'append' }
   let talkStyle: TalkStyle = 'normal'
   let depth: AnswerDepth = 'quick'
+  let webMode = false
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await req.formData()
@@ -102,6 +106,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     conversationId = formData.get('conversation_id') ? String(formData.get('conversation_id')) : null
     talkStyle = parseTalkStyle(formData.get('talk_style'))
     depth = parseAnswerDepth(formData.get('depth'))
+    webMode = formData.get('web_search') === 'true'
     if (extras && formData.get('goal_id')) extras.goalId = String(formData.get('goal_id'))
 
     const files = formData.getAll('files') as File[]
@@ -131,6 +136,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     conversationId = body.conversation_id ?? null
     talkStyle = parseTalkStyle(body.talk_style)
     depth = parseAnswerDepth(body.depth)
+    webMode = body.web_search === true
     if (extras && typeof body.goal_id === 'string') extras.goalId = body.goal_id
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
@@ -145,7 +151,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   // route.ts:368 — see the note above.
   if (!message && attachments.length > 0) message = 'Please analyse the attached file(s).'
 
-  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth }
+  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(webMode ? { webMode } : {}) }
 }
 
 /**

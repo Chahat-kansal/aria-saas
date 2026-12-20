@@ -70,7 +70,9 @@ import { maybeWriteMemory } from '@/lib/aria/ask/memory-writer'
 import { extractAndStoreMemories, maybeWriteOutcome } from '@/lib/aria/memory/extract'
 import { summariseConversation } from '@/lib/aria/memory/summarize'
 import { validateAndHeal } from '@/lib/aria/response-validator'
-import { guardMainAnswer } from '../pipeline/verify'
+import { guardMainAnswer, numbersInData } from '../pipeline/verify'
+// PARITY-RESEARCH P2 — web facts labelled as web; the owner's "Search the web" switch.
+import { wantsWebSearch, webTurnFacts, webSourcesFromToolCalls, applyWebCitations, numbersIn } from '@/lib/aria/search/web-answer'
 import { reconcileDayCounts } from '@/lib/aria/day-count-check'
 import { venueClock } from '@/lib/aria/venue-clock'
 import { venueFactsBlock, costCoverageLine, consentLine, aud, SUPER_GUARANTEE_LINE } from '@/lib/aria/ask/context-facts'
@@ -966,6 +968,12 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Phase 9.1: Force web research for questions about market/industry/current data
+  // PARITY-RESEARCH P2 — a web turn: the owner switched on "Search the web", or the question is about
+  // the world outside the till (supplier/competitor prices, menus, rules, weather, news). The model is
+  // told which figures are web and which are the owner's own (RULE 19 — the fact, not a prohibition).
+  const webTurn = input.webMode === true || wantsWebSearch(message)
+  if (webTurn) systemPrompt += webTurnFacts(input.webMode === true)
+
   if (features.wantsResearch) {
     systemPrompt += '\n\n## WEB RESEARCH REQUIRED\nThis question requires current market or industry data. You MUST use the web_search tool before answering. Search for the most recent relevant data. Do not guess or hallucinate statistics — look them up and reference the source.'
   }
@@ -994,6 +1002,12 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   let effectiveTools = allTools
   if (features.isDataLookup && !features.isImageRequest) {
     effectiveTools = slimTools()
+    // PARITY-RESEARCH P2 — a web turn keeps its web tools on the slim lookup path too (the slim set has
+    // none, so "Search the web" would otherwise silently do nothing on a lookup-shaped question).
+    if (webTurn) {
+      const have = new Set(effectiveTools.map(t => (t as { name: string }).name))
+      effectiveTools = [...effectiveTools, ...allTools.filter(t => ['web_search', 'fetch_url'].includes((t as { name: string }).name) && !have.has((t as { name: string }).name))]
+    }
     effectiveSystemPrompt = slimSystemPrompt(ctx.business_name)
   }
   // BRAIN-2B P2 — the slim lookup prompt carried NO date at all ("days until Christmas?", "are we open?"
@@ -1012,6 +1026,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     if (typeof userPrompt === 'string') userPrompt = userPrompt + slimFeedback
     else if (Array.isArray(userPrompt)) userPrompt = [...userPrompt, { type: 'text', text: slimFeedback.trim() }]
   }
+  // PARITY-RESEARCH P2/P4 — on the slim path the web facts travel with the question too, so the slim
+  // system prompt stays byte-identical and cacheable. (The first version appended them to the system
+  // prompt one line BEFORE slimSystemPrompt() replaced it — the P4 eval task caught it.)
+  if (lookupFacts && webTurn && typeof userPrompt === 'string') userPrompt = userPrompt + webTurnFacts(input.webMode === true)
 
   // ── IMAGE FAST-PATH ──────────────────────────────────────────────────────
   // Skip the entire Anthropic tool loop for image requests.
@@ -1333,6 +1351,21 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     console.warn('[aria/ask] main-lane day-count corrected:', JSON.stringify(mainGuard.dayCounts), 'business', bid)
     cleanResponse = mainGuard.text
   }
+  // PARITY-RESEARCH P2 — every web result the model read is cited where its figure is used, and a
+  // web answer with no citation gets a "Sources (web)" line. A number that appears in the business's
+  // own tool results or prompts is never relabelled as web.
+  {
+    const webSources = webSourcesFromToolCalls(toolResult.tool_calls)
+    if (webSources.length > 0 && !mainGuard.refused) {
+      const businessNumbers = [
+        ...toolResult.tool_calls.filter(t => t.name !== 'web_search' && t.name !== 'fetch_url').flatMap(t => numbersInData(t.result)),
+        ...numbersIn([systemPrompt, typeof userPrompt === 'string' ? userPrompt : '', message].join('\n')),
+      ]
+      const cited = applyWebCitations(cleanResponse, webSources, businessNumbers)
+      if (cited.labelled > 0 || cited.footerAdded) console.log('[aria/ask] web citations', JSON.stringify({ labelled: cited.labelled, footer: cited.footerAdded, sources: webSources.length }), 'business', bid)
+      cleanResponse = cited.text
+    }
+  }
   const historyContent = cleanResponse
 
   // 6. Handle server-side actions
@@ -1429,7 +1462,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     // Also track per-tool usage
     for (const tc of toolResult.tool_calls) {
       if (tc.name === 'generate_image') await trackSpend(bid, 4, 'image') // ~$0.04 for DALL-E 3
-      if (tc.name === 'web_search') await trackSpend(bid, 1, 'web_search')
+      // PARITY-RESEARCH P1 — web_search is now counted where it is billed: runWebSearch()
+      // (src/lib/aria/search) tracks each billed search with its real cost, in every lane that
+      // offers the tool (general included, which never counted). Counting it here too would
+      // double-count it against the daily search cap.
       if (tc.name === 'send_sms_now') await trackSpend(bid, 7, 'sms') // ~$0.07 ClickSend AU
     }
   } catch (e) { console.error('[ask/track-spend] failed', e) }

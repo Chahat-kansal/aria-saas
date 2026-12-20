@@ -7,6 +7,8 @@ import { formatComputedAt } from '@/lib/aria/figure-receipt'
 import { stabiliseStreamingMarkdown } from '@/lib/aria/markdown-stream'
 import { toClipboardMarkdown } from '@/lib/aria/copy-markdown'
 import { linkifyAppPaths, isAppPath } from '@/lib/aria/answer-app-links'
+// PARITY-RESEARCH P2 — web citations drawn as source chips.
+import { webSourceLabel, webSourceHost } from '@/lib/aria/search/web-chip'
 import { AriaArtifact } from '@/components/aria/AriaArtifact'
 import {
   parseAriaResponse, reportArtifactParseFailures, hasArtifact,
@@ -291,6 +293,14 @@ export default function AnswerMarkdown({
             // ASK-MOBILE-3 (B) — a link to one of the app's own pages (allowlisted roots only, see
             // answer-app-links.ts) navigates in place, like any other link inside the app.
             ? <a href={href} className="ax-applink">{children}</a>
+            : webSourceLabel(children, href) !== null
+            // PARITY-RESEARCH P2 — a web citation ([Source: Title](https://…)) is a source chip: it says
+            // "web" and the site, carries the page title on hover, and opens the page in a new tab.
+            ? (
+              <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="ax-webchip" title={webSourceLabel(children, href) ?? undefined}>
+                <span className="ax-webchip-k">web</span>{webSourceHost(href)}
+              </a>
+            )
             : (
               // Model-supplied links open in a new tab and cannot reach back into the app.
               <a href={href} target="_blank" rel="noopener noreferrer nofollow">{children}</a>
@@ -300,3 +310,4 @@ export default function AnswerMarkdown({
     </div>
   )
 }
+
