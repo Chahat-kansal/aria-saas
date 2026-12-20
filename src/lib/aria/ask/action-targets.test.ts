@@ -232,3 +232,18 @@ describe('executeAction — the executor refuses to act on rows nobody named', (
     expect(productWrites()).toEqual([])
   })
 })
+
+// FIX-ROSTER-TZ P4 — a promotion staged "from today" starts on the VENUE's date. At 07:00 AEDT Monday
+// 21 Dec 2026 the UTC date is still Sunday 20 Dec; the row used to say starts_at 2026-12-20 ("yesterday").
+// (resolveBusinessTimezone reads businesses.timezone through this fake → null → its Melbourne fallback.)
+describe('create_promotion — default start date is the venue\'s today', () => {
+  it('07:00 Melbourne Monday → starts_at 2026-12-21, not the UTC date 2026-12-20', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T20:00:00Z'), toFake: ['Date'] })
+    try {
+      await executeAction(act('create_promotion', { name: 'Morning 10% off', promotion_type: 'percentage', discount_amount: 10 }), BIZ, 'user-1')
+    } finally { vi.useRealTimers() }
+    const ins = h.writes.find(w => w.table === 'pos_promotions' && w.op === 'insert')
+    expect(ins, 'a promotion insert was attempted').toBeTruthy()
+    expect((ins!.payload as Row).starts_at).toBe('2026-12-21')
+  })
+})

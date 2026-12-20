@@ -1,5 +1,7 @@
 import { callModel } from '@/lib/ai/gateway'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { todayAEST } from '@/lib/date-au'
 import { parseLLMJsonOr } from '@/lib/ai-json'
 
 export type ActionType =
@@ -153,7 +155,9 @@ export async function planAction(
         .map(w => `${w.category}: weight ${w.weight} (${w.positive_outcomes}+ ${w.negative_outcomes}-)`)
     : ['no prior outcome data']
 
-  const todayISO = new Date().toISOString().slice(0, 10)
+  // FIX-ROSTER-TZ P4 — the VENUE's date (was the UTC date: before 11 am in Melbourne the planner was told
+  // "yesterday", and a promo it staged "from today" started a day early).
+  const todayISO = todayAEST(await resolveBusinessTimezone(businessId))
   const contextSummary = `Today's date: ${todayISO}
 Current products (sample): ${JSON.stringify(products.slice(0, 20))}
 Total active products: ${products.length}

@@ -31,6 +31,9 @@ export interface BuildPromoParams {
   buyQuantity?: number | null
   getQuantity?: number | null
   notes?: string | null
+  /** FIX-ROSTER-TZ P4 — the VENUE's date (YYYY-MM-DD), the default starts_at. Omitted = the UTC date (old
+   *  behaviour): a Melbourne promo planned before 11 am then started "yesterday". */
+  today?: string | null
 }
 
 export type BuildPromoResult =
@@ -55,7 +58,7 @@ export function buildPromotionRow(p: BuildPromoParams): BuildPromoResult {
   if (!p.businessId) return { ok: false, error: 'Internal: businessId required' }
   if (!p.name || !p.name.trim()) return { ok: false, error: 'A promotion needs a name.' }
 
-  const todayISO = new Date().toISOString().slice(0, 10)
+  const todayISO = p.today || new Date().toISOString().slice(0, 10)
   const scope = p.scope ?? (p.categoryId ? 'category' : (p.productIds && p.productIds.length ? 'product' : 'all'))
   const appliesTo = scope === 'category' ? 'category' : scope === 'product' ? 'product' : 'all'
 

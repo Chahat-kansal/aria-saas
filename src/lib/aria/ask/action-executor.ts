@@ -4,6 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { isProposeOnly, type PlannedAction } from './action-planner'
 import { buildPromotionRow, normalisePromoKind } from './promotion-writer'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { todayAEST } from '@/lib/date-au'
 import { adjustOutletStock, setOutletStock, resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
 import { checkTargets, massDecision, validateActionPayload, TARGET_ROW_LIMIT, STOCK_MATCH_LIMIT } from './action-targets'
@@ -635,6 +637,7 @@ export async function runAction(
           productIds: product_ids ?? null,
           startsAt: starts_at ?? null, endsAt: ends_at ?? null, minSpend: min_spend ?? null,
           activeDays: finalActiveDays, buyQuantity: buy_quantity, getQuantity: get_quantity, notes: notes ?? null,
+          today: todayAEST(await resolveBusinessTimezone(businessId)), // FIX-ROSTER-TZ P4 — venue date
         })
         if (!built.ok) return { ok: false, affected_count: 0, error: built.error, rollback_available: false }
 
@@ -722,6 +725,7 @@ export async function runAction(
           scope: 'category', categoryId: category_id,
           startsAt: starts_at ?? null, endsAt: ends_at ?? null,
           activeDays: resolvedCatDays, notes: notes ?? null,
+          today: todayAEST(await resolveBusinessTimezone(businessId)), // FIX-ROSTER-TZ P4 — venue date
         })
         if (!catBuilt.ok) return { ok: false, affected_count: 0, error: catBuilt.error, rollback_available: false }
 

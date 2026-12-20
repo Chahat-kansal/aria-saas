@@ -139,3 +139,26 @@ outside tests: **45** — other domains, listed not changed.
 **NOT done** — `context-brain.ts:56` prints `Week starting: ${weekStart.toDateString()}` — `toDateString()`
 is the SERVER's zone, so on Vercel (UTC) a Melbourne/Perth Monday-midnight instant prints as **Sunday**.
 That is prompt wording sent to Gemini (changes what the model is told) — listed for the brain sprints.
+
+---
+
+## P4 — the planner's "today" and a promotion's default start date are the venue's (RUN-BRAIN-2B listed)
+
+**The bug.** `action-planner.ts` told the planner `Today's date: <UTC date>` and `promotion-writer.ts`
+defaulted `starts_at` to the UTC date. Before 11 am in Melbourne (before 8 am in Perth) both were
+"yesterday": the planner resolved "from today" / "next Tuesday" a day early, and a promo with no explicit
+start began the day before.
+
+**Changes** — `action-planner.ts`: `todayAEST(await resolveBusinessTimezone(businessId))`.
+`promotion-writer.ts`: optional `today` on `BuildPromoParams` (omitted = old UTC behaviour).
+`action-executor.ts`: both `buildPromotionRow` sites (create_promotion, apply_category_discount) pass the
+venue's date. RUN-BRAIN-2B had parked this as "touches what a staged promotion says"; the coordinator's
+sprint brief asked for it explicitly, and the change is a date fact (the owner's calendar day), not wording.
+
+**Tests** — `action-planner-today.test.ts` (real `planAction`, gateway mocked: the prompt says
+2026-12-21 at 07:00 AEDT Mon, never 2026-12-20) · `promotion-writer-today.test.ts` · `action-targets.test.ts`
++1 (real `executeAction` create_promotion: the inserted row's `starts_at` is 2026-12-21). TZ=UTC and Perth.
+**Mutation** — planner UTC date → 1 red · writer ignores `today` → 2 red · executor passes none → 1 red.
+The apply_category_discount site has no dedicated test (same one-line change as the tested site).
+
+**Sweep** — `new Date().toISOString().slice(0, 10)` left in `src/lib/aria/ask/` outside tests: **1** — the writer's own documented fallback when no `today` is passed (every in-repo caller now passes it).
