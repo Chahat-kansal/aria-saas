@@ -34,12 +34,18 @@ export function AddressAutocomplete({
   onSelect,
   onManualEntry,
   placeholder = 'Start typing your address…',
+  tone = 'light',
 }: {
   initialValue?: string;
   onSelect: (address: ResolvedAddress) => void;
   onManualEntry: () => void;
   placeholder?: string;
+  /** FIX-ROUND-3B — 'dark' for the dark dashboard (Settings › business): the light-only input was a
+   *  white box and its "Enter manually" link near-invisible (phone audit row 60). Default stays 'light'
+   *  so onboarding is unchanged. */
+  tone?: 'light' | 'dark';
 }) {
+  const dark = tone === 'dark';
   const [text, setText] = useState(initialValue ?? '');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -100,7 +106,9 @@ export function AddressAutocomplete({
         value={text}
         onChange={e => handleChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full border border-[rgba(45,82,64,0.2)] rounded-lg px-3 py-3 text-sm text-[#1a1a16] placeholder-[rgba(0,0,0,0.3)] focus:outline-none focus:border-[#2D5240] focus:ring-1 focus:ring-[rgba(45,82,64,0.3)]"
+        className={dark
+          ? 'w-full border border-[rgba(127,184,151,0.2)] bg-[var(--bg-input,rgba(255,255,255,0.04))] rounded-lg px-3 py-3 text-sm text-[var(--text-primary,#F0F4F0)] placeholder-[rgba(255,255,255,0.35)] focus:outline-none focus:border-[#7FB897] focus:ring-1 focus:ring-[rgba(127,184,151,0.35)]'
+          : 'w-full border border-[rgba(45,82,64,0.2)] rounded-lg px-3 py-3 text-sm text-[#1a1a16] placeholder-[rgba(0,0,0,0.3)] focus:outline-none focus:border-[#2D5240] focus:ring-1 focus:ring-[rgba(45,82,64,0.3)]'}
       />
       {loading && (
         <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 11, color: 'rgba(0,0,0,0.35)' }}>…</span>
@@ -125,14 +133,14 @@ export function AddressAutocomplete({
         </ul>
       )}
       {unavailable && (
-        <p className="text-xs text-[rgba(0,0,0,0.45)] mt-1">
+        <p className={dark ? 'text-xs text-[rgba(255,255,255,0.6)] mt-1' : 'text-xs text-[rgba(0,0,0,0.45)] mt-1'}>
           Address lookup isn&apos;t available right now —{' '}
-          <button type="button" onClick={onManualEntry} className="underline hover:text-[#2D5240]">enter it manually</button>.
+          <button type="button" onClick={onManualEntry} className={dark ? 'underline text-[#7FB897] hover:text-white' : 'underline hover:text-[#2D5240]'}>enter it manually</button>.
         </p>
       )}
       {!unavailable && (
-        <p className="text-xs text-[rgba(0,0,0,0.35)] mt-1">
-          Can&apos;t find it? <button type="button" onClick={onManualEntry} className="underline hover:text-[#2D5240]">Enter manually</button>.
+        <p className={dark ? 'text-xs text-[rgba(255,255,255,0.6)] mt-1' : 'text-xs text-[rgba(0,0,0,0.35)] mt-1'}>
+          Can&apos;t find it? <button type="button" onClick={onManualEntry} className={dark ? 'underline text-[#7FB897] hover:text-white' : 'underline hover:text-[#2D5240]'}>Enter manually</button>.
         </p>
       )}
     </div>

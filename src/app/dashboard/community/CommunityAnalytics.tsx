@@ -69,7 +69,7 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
     <div style={{ marginBottom: 20, fontFamily: font }}>
       {/* Header row */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: c.text, letterSpacing: '-0.01em' }}>community stats</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: c.text, letterSpacing: '-0.01em' }}>Community stats</h2>
         <span style={pill('last 30 days')}>last 30 days</span>
       </div>
 
@@ -94,7 +94,7 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
 
       {/* Follower growth chart */}
       <div style={{ ...cardStyle, marginBottom: 16 }}>
-        <p style={sectionTitle}>follower growth</p>
+        <p style={sectionTitle}>Follower growth</p>
         {allZero ? (
           <p style={{ fontSize: 12, color: c.dim, margin: '8px 0', textAlign: 'center' }}>Start posting to grow your followers.</p>
         ) : (
@@ -115,7 +115,7 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
 
       {/* Top posts */}
       <div style={{ ...cardStyle, marginBottom: 16 }}>
-        <p style={sectionTitle}>top posts this week</p>
+        <p style={sectionTitle}>Top posts this week</p>
         {data.top_posts.length === 0 ? (
           <p style={{ fontSize: 12, color: c.dim, margin: '8px 0' }}>No posts yet — create your first post below.</p>
         ) : (
@@ -151,7 +151,7 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
 
       {/* Best times heatmap */}
       <div style={cardStyle}>
-        <p style={sectionTitle}>best times to post</p>
+        <p style={sectionTitle}>Best times to post</p>
         {heatAllZero ? (
           <p style={{ fontSize: 12, color: c.dim, margin: '8px 0' }}>Post regularly to see your peak engagement times.</p>
         ) : (

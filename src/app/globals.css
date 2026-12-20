@@ -521,3 +521,7 @@ html.intro-pending body {
   }
   body:has(.m-bottom-bar) .aria-brain-drawer { bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important; }
 }
+
+/* FIX-ROUND-3B — `m-example-ph`: an input whose placeholder is an EXAMPLE, drawn faint and italic so it
+   never reads as saved data (same treatment Settings uses — phone audit rows 22 and 55). All sizes. */
+.m-example-ph::placeholder { color: rgba(255,255,255,0.28) !important; font-style: italic; opacity: 1; }

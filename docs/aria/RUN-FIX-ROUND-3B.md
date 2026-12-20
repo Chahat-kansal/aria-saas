@@ -109,3 +109,27 @@ _(filled in at the end of the run)_
   share the `delivery` insight key in `/api/aria/page-insight`. Fix = a separate `parcel-tracking` insight key, i.e.
   insight generation/wording — the other agent's domain per this sprint's split.
 - **Gates:** tsc 0 · vitest 464 / 3966 · eslint 0 errors (1 pre-existing `<img>` warning).
+
+## PHASE 5 — visual rows: Invoices, Settings address, Community, Studio, SEO, Audit checks
+
+| row | fix |
+|---|---|
+| 53 Invoices heading | 12 text uses of forest `#2D5240` on the dark surface (h1 "Invoices", "New Invoice", section heads, totals, modal titles) → `var(--text-primary)`; "View Invoice PDF" link → sage. Button backgrounds untouched. |
+| 60 Settings › white address box | `AddressAutocomplete` gains optional `tone: 'light' \| 'dark'` (default light → onboarding unchanged). Settings › Customer hub links passes `tone="dark"`: dark input, light text, sage "Enter manually" / "enter it manually" links. Suggestion list unchanged (dark text on white, readable). |
+| 36 Community lower-case headings | "community stats / follower growth / top posts this week / best times to post" → sentence case (the uppercase-transformed labels were already fine). |
+| 44 Studio hero | phone-only (≤640) compaction via class hooks + the page's own CSS string: hero padding 52/40 → 18/16, h1 50 → 26px, sub 13px, mode tiles become one wrapped line of chips (second line hidden), tab row scrolls (`m-tab-scroll`). Nothing removed; desktop unchanged. |
+| 55 SEO "yourcafe" placeholder | placeholder → "e.g. https://www.yourbusiness.com.au", new global `m-example-ph` (faint italic, same as Settings), input/button row wraps on a phone. |
+| 50 Audit checks | secondary text 40%/20% white → 62%/45%; "+ Do Audit" is now a filled forest primary when not active; history/detail grid stacks on a phone (`m-stack`) with the detail pane first (`m-order-first`). |
+
+- **Tests:** `src/components/AddressAutocomplete.tone.test.ts` (3) and `src/lib/ui/phone-audit-3b.test.ts` (4) —
+  source-level (this repo's vitest cannot import `.tsx`: tsconfig `jsx: preserve`; an attempted SSR render
+  failed to parse, recorded).
+  **Mutations (4, each 1 red then restored):** removed `tone="dark"` in Settings; Invoices h1 back to `C.dark`;
+  "community stats" lower-cased; `m-example-ph` dropped from the SEO input.
+- **Sweep:** `yourcafe` placeholders: 2 → SEO fixed; `components/ask-aria-ax/rooms/MadeForYouRoom.tsx`
+  ("you@yourcafe.com.au") is Ask Aria — the other agent's surface, listed.
+- **PARKED:** Audit checks "no Aria card" (row 50) — adding `<AriaSays page="audit-checks">` adds an LLM insight
+  (RULE 11 cost line + insight wording = the other agent's domain). Audit checks "fonts" — no defined target in the
+  report; not guessed. Community "Engagement 0% with 0 followers" (row 36) — a figure-honesty fix in the analytics
+  route, wrong-statement domain.
+- **Gates:** tsc 0 · vitest 466 / 3973 · eslint 0 errors (7 pre-existing warnings, identical count on base).

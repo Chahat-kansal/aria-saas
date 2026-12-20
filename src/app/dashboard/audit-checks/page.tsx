@@ -65,7 +65,9 @@ export default function AuditChecksPage() {
     return Object.entries(counts).filter(([, c]) => c >= 3).map(([name]) => name)
   })()
 
-  const S = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+  // FIX-ROUND-3B — secondary text was 40% / 20% white on near-black (phone audit row 50, low contrast);
+  // raised to 62% / 45% so body copy and hints meet a readable contrast on a phone in daylight.
+  const S = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', dim: 'rgba(255,255,255,0.62)', muted: 'rgba(255,255,255,0.45)' }
   const rate = (a: ShiftAudit) => a.total_checks > 0 ? Math.round(a.passed_checks / a.total_checks * 100) : 0
 
   return (
@@ -74,7 +76,7 @@ export default function AuditChecksPage() {
         <div><h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Audit Checks</h1><p style={{ fontSize: 13, color: S.dim, marginTop: 4 }}>Compliance checks — failures are flagged in your daily briefing</p></div>
         <div style={{ display: 'flex', gap: 8 }}>
           {(['history', 'do-audit'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: '1px solid ' + (tab === t ? 'rgba(127,184,151,0.5)' : S.border), background: tab === t ? 'rgba(127,184,151,0.1)' : 'transparent', color: tab === t ? S.green : S.dim }}>{t === 'history' ? 'History' : '+ Do Audit'}</button>
+            <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: '1px solid ' + (tab === t ? 'rgba(127,184,151,0.5)' : (t === 'do-audit' ? 'rgba(127,184,151,0.4)' : S.border)), background: tab === t ? 'rgba(127,184,151,0.1)' : (t === 'do-audit' ? '#2D5240' : 'transparent'), color: tab === t ? S.green : (t === 'do-audit' ? '#fff' : S.dim) }}>{t === 'history' ? 'History' : '+ Do Audit'}</button>
           ))}
         </div>
       </div>
@@ -86,7 +88,7 @@ export default function AuditChecksPage() {
       )}
 
       {loading ? <div style={{ textAlign: 'center', padding: 48, color: S.dim }}>Loading…</div> : tab === 'history' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 360px' : '1fr', gap: 16 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 360px' : '1fr', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {audits.length === 0 ? <div style={{ textAlign: 'center', padding: 48, color: S.dim }}><p>No audits yet. Click "+ Do Audit" to start.</p></div> : audits.map(a => (
               <div key={a.id} onClick={() => setSelected(selected?.id === a.id ? null : a)}
@@ -101,7 +103,7 @@ export default function AuditChecksPage() {
             ))}
           </div>
           {selected && (
-            <div style={{ background: S.surface, border: '1px solid ' + S.border, borderRadius: 16, padding: 20, height: 'fit-content', position: 'sticky', top: 24 }}>
+            <div className="m-order-first" style={{ background: S.surface, border: '1px solid ' + S.border, borderRadius: 16, padding: 20, height: 'fit-content', position: 'sticky', top: 24 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}><h2 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Detail</h2><button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: S.dim, fontSize: 18, lineHeight: 1, padding: 0 }}>×</button></div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {selected.results.map((r, i) => (

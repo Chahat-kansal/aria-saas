@@ -98,6 +98,7 @@ export default function BusinessHubSettingsPage() {
               </div>
             ) : (
               <AddressAutocomplete
+                tone="dark"
                 initialValue={address.formatted_address || address.address}
                 onManualEntry={() => setManualAddress(true)}
                 onSelect={a => setAddress({

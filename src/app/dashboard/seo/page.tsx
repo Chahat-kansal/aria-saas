@@ -1360,14 +1360,15 @@ export default function SeoPage() {
                     <SitePreviewCard result={preview} onConfirm={confirmWebsite} onReject={() => setPreview(null)} busy={connecting} />
                   </div>
                 )}
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <input
                     type="url"
                     value={urlInput}
                     onChange={e => { setUrlInput(e.target.value); setConnectError(null); setPreview(null) }}
                     onKeyDown={e => e.key === 'Enter' && startPreview()}
-                    placeholder="https://yourcafe.com.au"
-                    style={{ flex: 1, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, padding: '9px 13px', color: '#fff', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
+                    placeholder="e.g. https://www.yourbusiness.com.au"
+                    className="m-example-ph"
+                    style={{ flex: '1 1 200px', minWidth: 180, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, padding: '9px 13px', color: '#fff', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
                   />
                   <button onClick={startPreview} disabled={previewing || !urlInput.trim()}
                     style={{ padding: '9px 20px', borderRadius: 8, background: '#2D5240', color: '#fff', border: 'none', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: previewing || !urlInput.trim() ? 0.5 : 1, whiteSpace: 'nowrap' }}>

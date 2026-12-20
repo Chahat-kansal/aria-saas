@@ -227,7 +227,7 @@ export default function InvoicesPage() {
     <div style={{ padding: 24, maxWidth: 760, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
         <button style={BTN('g')} onClick={() => setBuilding(false)}>← Back</button>
-        <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: C.dark }}>New Invoice</h1>
+        <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: C.text }}>New Invoice</h1>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
         {(['bill_to_name', 'bill_to_email', 'due_date', 'notes'] as const).map(k => (
@@ -241,7 +241,7 @@ export default function InvoicesPage() {
 
       <div style={{ background: C.card, borderRadius: 12, padding: 16, marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: C.dark }}>Draft with Aria</h3>
+          <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: C.text }}>Draft with Aria</h3>
           <button style={BTN('p')} onClick={draftWithAria} disabled={ariaLoading || !ariaText.trim()}>
             {ariaLoading ? 'Drafting…' : 'Draft lines'}
           </button>
@@ -251,7 +251,7 @@ export default function InvoicesPage() {
 
       <div style={{ background: C.card, borderRadius: 12, padding: 16, marginBottom: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: C.dark }}>Line Items</h3>
+          <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: C.text }}>Line Items</h3>
           <div style={{ display: 'flex', gap: 8 }}>
             {services.filter(s => s.active).map(s => (
               <button key={s.id} style={{ ...BTN('g'), fontSize: 11 }} onClick={() => setBLines(prev => [...prev, { description: s.name, quantity: 1, unit_price: s.unit_price, gst_applicable: s.gst_applicable }])}>+ {s.name}</button>
@@ -273,7 +273,7 @@ export default function InvoicesPage() {
         <div style={{ textAlign: 'right', marginTop: 12, paddingTop: 12, borderTop: '1px solid ' + C.border, fontSize: 13 }}>
           <div style={{ color: C.muted }}>Subtotal: <strong>${tots.sub.toFixed(2)}</strong></div>
           <div style={{ color: C.muted }}>GST (10%): <strong>${tots.gst.toFixed(2)}</strong></div>
-          <div style={{ fontSize: 16, fontWeight: 700, color: C.dark, marginTop: 4 }}>Total: ${tots.total.toFixed(2)} AUD</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: C.text, marginTop: 4 }}>Total: ${tots.total.toFixed(2)} AUD</div>
         </div>
       </div>
 
@@ -289,7 +289,7 @@ export default function InvoicesPage() {
   return (
     <div style={{ padding: 24 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: C.dark }}>Invoices</h1>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: C.text }}>Invoices</h1>
         <div style={{ display: 'flex', gap: 8 }}>
           {(['invoices', 'services'] as const).map(t => (
             <button key={t} style={{ ...BTN(tab === t ? 'p' : 'g'), textTransform: 'capitalize' }} onClick={() => setTab(t)}>{t}</button>
@@ -354,7 +354,7 @@ export default function InvoicesPage() {
                   <div style={{ fontSize: 11, color: C.muted }}>{inv.invoice_number} · {new Date(inv.issue_date).toLocaleDateString('en-AU')}</div>
                 </div>
                 <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: C.dark }}>${(Number(inv.total) || 0).toFixed(2)}</span>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: C.text }}>${(Number(inv.total) || 0).toFixed(2)}</span>
                   {inv.viewed_at && <span style={{ fontSize: 9, padding: '1px 6px', borderRadius: 8, background: 'rgba(168,85,247,0.12)', color: '#a855f7' }}>Viewed {Math.floor((Date.now() - new Date(inv.viewed_at).getTime()) / 60000)}m ago</span>}
                   <SBadge s={inv.status} />
                 </div>
@@ -366,7 +366,7 @@ export default function InvoicesPage() {
             <div style={{ width: 320, background: C.card, borderRadius: 12, padding: 20, border: '1px solid ' + C.border, flexShrink: 0, height: 'fit-content' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: C.dark }}>{selected.invoice_number}</div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{selected.invoice_number}</div>
                   <div style={{ fontSize: 12, color: C.muted }}>{selected.bill_to_name}</div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
@@ -385,10 +385,10 @@ export default function InvoicesPage() {
               <div style={{ marginTop: 12, paddingTop: 8, fontSize: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: C.muted }}><span>Subtotal</span><span>${(Number(selected.subtotal) || 0).toFixed(2)}</span></div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: C.muted }}><span>GST</span><span>${(Number(selected.gst_total) || 0).toFixed(2)}</span></div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14, color: C.dark, marginTop: 6 }}><span>Total</span><span>${(Number(selected.total) || 0).toFixed(2)}</span></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 14, color: C.text, marginTop: 6 }}><span>Total</span><span>${(Number(selected.total) || 0).toFixed(2)}</span></div>
               </div>
 
-              {selected.pdf_url && <a href={selected.pdf_url} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', marginTop: 12, fontSize: 12, color: C.dark }}>View Invoice PDF</a>}
+              {selected.pdf_url && <a href={selected.pdf_url} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', marginTop: 12, fontSize: 12, color: C.green }}>View Invoice PDF</a>}
               {selected.notes && <p style={{ marginTop: 8, fontSize: 11, color: C.muted, fontStyle: 'italic' }}>{selected.notes}</p>}
 
               <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -452,7 +452,7 @@ export default function InvoicesPage() {
       {svcModal !== null && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: C.card, borderRadius: 16, padding: 24, width: 400, maxWidth: '90vw' }}>
-            <h2 style={{ margin: '0 0 16px', fontSize: 16, color: C.dark }}>{(svcModal as Service)?.id ? 'Edit Service' : 'New Service'}</h2>
+            <h2 style={{ margin: '0 0 16px', fontSize: 16, color: C.text }}>{(svcModal as Service)?.id ? 'Edit Service' : 'New Service'}</h2>
             {(['name', 'description'] as const).map(k => (
               <div key={k} style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>{k === 'name' ? 'Name *' : 'Description'}</label>
@@ -478,7 +478,7 @@ export default function InvoicesPage() {
       {reminderModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: C.card, borderRadius: 16, padding: 24, width: 460, maxWidth: '90vw' }}>
-            <h2 style={{ margin: '0 0 8px', fontSize: 16, color: C.dark }}>Payment Reminder Draft</h2>
+            <h2 style={{ margin: '0 0 8px', fontSize: 16, color: C.text }}>Payment Reminder Draft</h2>
             <p style={{ margin: '0 0 12px', fontSize: 12, color: C.muted }}>Review and edit before sending. You must confirm before it is sent.</p>
             {!reminderDraft ? <p style={{ color: C.muted, fontSize: 13 }}>Drafting with Aria…</p> : (
               <textarea style={{ ...INP, height: 140, resize: 'vertical', fontFamily: 'inherit', marginBottom: 12 }} value={reminderDraft} onChange={e => setReminderDraft(e.target.value)} />
@@ -500,7 +500,7 @@ export default function InvoicesPage() {
       {recurringModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: C.card, borderRadius: 16, padding: 24, width: 360, maxWidth: '90vw' }}>
-            <h2 style={{ margin: '0 0 16px', fontSize: 16, color: C.dark }}>Make Recurring</h2>
+            <h2 style={{ margin: '0 0 16px', fontSize: 16, color: C.text }}>Make Recurring</h2>
             <div style={{ marginBottom: 12 }}>
               <select style={INP} value={recurringFreq} onChange={e => setRecurringFreq(e.target.value as typeof recurringFreq)}>
                 <option value="weekly">Weekly</option>
