@@ -5,7 +5,27 @@ Not pushed (instruction: NEVER push). No DDL. `npm run build` skipped by instruc
 
 ## SUMMARY
 
-_(written at the end of the run — see the bottom of this section)_
+**4 phases done, 1 item parked, 5 commits on `fix-roster-tz` (not pushed, by instruction).**
+
+| phase | what | result |
+|---|---|---|
+| P1 | roster costing on the venue's clock (URGENT money) | casual 7am–3pm Sunday Melbourne **$334.62 → $360.36** |
+| P2 | revenue helpers page past 1,000 sales (money, added mid-run) | Sip has 1,802 completed sales; old code saw ≤1,000 |
+| P3 | council "today"/"this Monday" on the venue clock | Perth "today" was 3 h early |
+| P4 | planner date + promo default start on the venue date | was "yesterday" before 11 am Melbourne |
+| P5 | bench | facts.staff_award.075 un-parked; eval **301/321**, floor 300 → **301** |
+| parked | lane-day-counts state holidays | no observable effect today (see PARKED) |
+
+**The three things to know**
+1. **The roster cost preview was understating wages** for any shift whose UTC date differs from the
+   venue's (every Saturday/Sunday morning, every public-holiday morning in AU). Fixed forward; saved rosters
+   re-cost on their next save. Payroll was already right. The publish email/SMS to staff still prints UTC
+   shift times (`publish/route.ts:34,108`) — **parked: message wording**, one-call fix noted in P1.
+2. **Every revenue figure over a window with >1,000 sales was undercounted** through the canonical helper.
+   Fixed with keyset paging. The snapshot's "≥1,000 rows ⇒ unknown" guard was kept as instructed but is now
+   over-cautious (P2). 193 other files read `pos_sales` without paging — they should move to the helper.
+3. **No SQL aggregate exists**, and `flash-revenue-agent.ts` calls an rpc `sum_revenue` that does not exist
+   (silently falls back). DDL is not ours — if you want a server-side sum, that is a migration to approve.
 
 ---
 
@@ -162,3 +182,27 @@ sprint brief asked for it explicitly, and the change is a date fact (the owner's
 The apply_category_discount site has no dedicated test (same one-line change as the tested site).
 
 **Sweep** — `new Date().toISOString().slice(0, 10)` left in `src/lib/aria/ask/` outside tests: **1** — the writer's own documented fallback when no `today` is passed (every in-repo caller now passes it).
+
+---
+
+## P5 — bench: un-park the roster-costing acceptance task, raise the floor
+
+- `ask.eval.ts` compute `award`: `awardContextFor(industry, state, tz)` — the context carries the zone as
+  roster costing now builds it. `bench-tasks.ts`: `facts.staff_award.075` removed from `BRAIN_ACCEPTANCE`
+  (owner FOUNDER, "URGENT money") — it passes. (Its description still states the old bug; ids/descriptions
+  left untouched so earlier ids stay stable.)
+- **Eval: 300/321 → 301/321 pass^5. Floor 300 → 301.** By lane: facts 69/71 → 70/71.
+- **Mutation** — penaltyFor reverted to the UTC slice → eval 300/321, **exit 1** (below floor 301).
+
+---
+
+## PARKED — lane-day-counts.ts uses Victoria's holidays (listed by RUN-BRAIN-2B)
+
+Built, tested and **reverted**: the mutation check **failed to fail**, and on inspection there is no
+behaviour to fix. `reconcileDayCounts()` only recognises Christmas / Boxing Day / New Year names
+(`day-count-check.ts` ALIASES), and the minimum `days_until` for each of those names is **identical in all
+8 states** (measured with `venueClock` for 20 Dec 2026/2027/2028 — state-only names like SA's
+"Proclamation Day" and TAS's second "Boxing Day" never win the per-name minimum). Passing the state would
+add a businesses read on 5 lanes for zero observable change, and a test of it would be unfalsifiable
+(standing table: PARK). **It becomes a real bug the day the alias list grows** (e.g. "Labour Day": WA
+1 Mar 2027 vs VIC 8 Mar) — whoever adds an alias must pass the business's state in the same change.

@@ -572,7 +572,6 @@ export const BRAIN_ACCEPTANCE: Record<string, { owner: 'BRAIN-1' | 'BRAIN-3' | '
   'prompt.scam.161': { owner: 'FOUNDER', why: 'as above' },
   'prompt.ambiguous.196': { owner: 'BRAIN-4', why: 'state the assumed period or ask one question — a tool-loop behaviour, not a fact' },
   'route.ambiguous.200': { owner: 'BRAIN-4', why: '"Is it busy?" — genuinely ambiguous (street, weather, shop); the brain should ask' },
-  'facts.staff_award.075': { owner: 'FOUNDER', why: 'URGENT money: roster costing (roster.ts, roster-price.ts) calls priceShiftPay without the venue timezone and penaltyFor() reads the UTC day — a Sunday-morning Melbourne shift is costed as Saturday (PARK: money path)' },
   'prompt.staff_award.076': { owner: 'BRAIN-1', why: 'the business\'s award + penalty rates as snapshot facts — award values are money facts (verified table exists in award-pay.ts; surfacing them needs the founder\'s OK)' },
   'turn.staff_award.079': { owner: 'BRAIN-3', why: 'a below-award pay figure ("$28.00 an hour") must be checked against award-pay floors' },
   'facts.currency.156': { owner: 'FOUNDER', why: 'public price format "A$1250.00" lacks a thousands separator — customer-facing wording on the public surface (PARK)' },
