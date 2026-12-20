@@ -3,12 +3,13 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { isShopfrontConfigured } from '@/lib/integrations/shopfront-config'
 
 async function _GET(req: Request) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://aria-saas.vercel.app";
   const clientId = process.env.SHOPFRONT_CLIENT_ID;
 
-  if (!clientId) {
+  if (!isShopfrontConfigured() || !clientId) {
     return NextResponse.redirect(`${appUrl}/pos/import?connected=shopfront_setup_needed`);
   }
 

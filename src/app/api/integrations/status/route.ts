@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { isKountaConfigured } from '@/lib/integrations/kounta'
+import { isShopfrontConfigured } from '@/lib/integrations/shopfront-config'
 
 async function _GET(_req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const [squareConn, shopifyConn, lsXConn, kountaConn] = await Promise.all([
@@ -36,6 +37,8 @@ async function _GET(_req: Request, _context: unknown, { supabase, businessId: bi
       ? { connected: true, ...kountaConn.data, product_count: kountaCount.count ?? 0 }
       : { connected: false, kounta_available: isKountaConfigured() },
     csv: { product_count: csvCount.count ?? 0 },
+    // FIX-ROUND-8 P1 (audit 6 W1) — additive: whether Shopfront can connect here (a flag, never the value).
+    shopfront: { available: isShopfrontConfigured() },
   })
 }
 

@@ -27,6 +27,9 @@ export interface ImportStatus {
   square: ImportIntegrationStatus
   shopify: ImportIntegrationStatus
   lightspeed: ImportIntegrationStatus
+  /** FIX-ROUND-8 P1 (audit 6 W1) — can Shopfront connect on this deployment? null = the route didn't say
+   *  (older server, error body): the card then makes no "one click" claim either way. */
+  shopfrontAvailable: boolean | null
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -52,6 +55,11 @@ function one(raw: unknown, accountKey?: string): ImportIntegrationStatus {
   }
 }
 
+function shopfrontFlag(raw: unknown): boolean | null {
+  const r = asRecord(raw)
+  return r && typeof r.available === 'boolean' ? r.available : null
+}
+
 export function normalizeImportStatus(raw: unknown): ImportStatus {
   const r = asRecord(raw) ?? {}
   return {
@@ -59,5 +67,6 @@ export function normalizeImportStatus(raw: unknown): ImportStatus {
     shopify: one(r.shopify),
     // The route names it `lightspeed_x`; accept a legacy `lightspeed` key too.
     lightspeed: one(r.lightspeed_x ?? r.lightspeed, 'domain_prefix'),
+    shopfrontAvailable: shopfrontFlag(r.shopfront),
   }
 }
