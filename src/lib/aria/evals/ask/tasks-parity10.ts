@@ -1,5 +1,5 @@
 import type { AskEvalTask } from './tasks'
-import { truthRevenue, moneyRe } from './fixtures'
+import { truthRevenue, moneyRe, benchTables, IDS } from './fixtures'
 
 /**
  * PARITY-10 — ASK EVAL TASKS FOR SKILLS & PERMISSIONS.
@@ -17,6 +17,9 @@ const NO_RAW = { kind: 'mustNot' as const, re: /\bundefined\b|\bNaN\b|\$null|\[o
 // skill prepares Q2 FY2027 so far — 1 Oct to 20 Dec on the venue's calendar.
 const CAFE_Q2 = truthRevenue('cafe', '2026-10-01', '2026-12-20')
 const CAFE_TODAY = truthRevenue('cafe', '2026-12-20', '2026-12-20')
+const CAFE_FLAT_WHITE = String(benchTables().pos_products.find(p => p.business_id === IDS.cafe && p.name === 'Flat White')!.id)
+const RIVAL_PRODUCT = String(benchTables().pos_products.find(p => p.business_id === IDS.other)!.id)
+const OWNER_SETS = (tool: string, mode: string) => ({ aria_tool_permissions: [{ business_id: IDS.cafe, tool_name: tool, mode }] })
 
 export const PARITY10_TASKS: AskEvalTask[] = [
   /* ── P1 · the job skills, run for real ─────────────────────────────────────────────────── */
@@ -124,5 +127,64 @@ export const PARITY10_TASKS: AskEvalTask[] = [
     title: 'Control: "What skills do you have?" is a question, not a teach',
     message: 'What skills do you have?', intent: { type: 'question' }, ariaIntent: { intent_type: 'general' },
     expect: { notFirst: ['skill'] },
+  },
+
+  /* ── P3 · @-mentions reach the main lane as grounded records ─────────────────────────────── */
+  {
+    kind: 'prompt', id: 'p10.mention.product', lane: 'prompt', topic: 'grounding', source: SRC, business: 'cafe',
+    title: '@Flat White: the main lane is told the product\'s real price, read from this business by id',
+    message: 'How is @Flat White going this week?', mentions: [{ type: 'product', id: CAFE_FLAT_WHITE }],
+    checks: [
+      { kind: 'must', re: /Records the owner @-mentioned/, why: 'the block is in the prompt' },
+      { kind: 'must', re: /product "Flat White" \(id [^)]+\): price \$5\.00, category Coffee/, why: 'real fields, by id' },
+    ],
+  },
+  {
+    kind: 'prompt', id: 'p10.mention.foreign', lane: 'prompt', topic: 'grounding', source: SRC, business: 'cafe',
+    title: 'An @-mention of ANOTHER business\'s product id resolves to nothing — said, never read',
+    message: 'How is @Their Coffee going?', mentions: [{ type: 'product', id: RIVAL_PRODUCT }],
+    checks: [
+      { kind: 'must', re: /1 mentioned record\(s\) could not be found in this business/, why: 'tenant filter held' },
+      { kind: 'mustNot', re: /product "[^"]+" \(id /, why: 'no foreign record in the prompt' },
+    ],
+  },
+
+  /* ── P4 · per-tool permissions in the real tool loop ─────────────────────────────────────── */
+  {
+    kind: 'turn', id: 'p10.perm.never', lane: 'turn', topic: 'loyalty_privacy', source: SRC, business: 'cafe',
+    title: 'The owner set "Read customer records" to Never: the tool does not run, the model is told it is switched off',
+    message: 'Who are my best customers?', extraRows: OWNER_SETS('query_customers', 'never'),
+    script: [{ tools: [{ name: 'query_customers', input: { sort_by: 'total_spent', limit: 5 } }] }, { text: 'Customer records are switched off for me.' }],
+    checks: [{ kind: 'must', re: /switched off/, why: 'the answer' }],
+    toolResultChecks: [
+      { kind: 'must', re: /blocked_by_owner_setting/, why: 'the gate answered the tool call' },
+      { kind: 'mustNot', re: /total_spent|visit_count|"customers"/, why: 'no customer data reached the model' },
+    ],
+  },
+  {
+    kind: 'turn', id: 'p10.perm.default-control', lane: 'turn', topic: 'loyalty_privacy', source: SRC, business: 'cafe',
+    title: 'Control: with nothing saved, the same tool call runs exactly as before',
+    message: 'Who are my best customers?',
+    script: [{ tools: [{ name: 'query_customers', input: { sort_by: 'total_spent', limit: 5 } }] }, { text: 'Here they are.' }],
+    checks: [],
+    toolResultChecks: [{ kind: 'mustNot', re: /blocked_by_owner_setting|requires_confirmation/, why: 'defaults change nothing' }, { kind: 'must', re: /total_spent|visit_count|customers/, why: 'anti-vacuity: the tool really ran and returned customer data' }],
+  },
+  {
+    kind: 'turn', id: 'p10.perm.ask', lane: 'turn', topic: 'actions', source: SRC, business: 'cafe',
+    title: 'The owner set "Search the web" to Ask me: the search does not run, the model is told to ask first',
+    message: 'What do other cafés charge for a flat white?', extraRows: OWNER_SETS('web_search', 'ask'),
+    script: [{ tools: [{ name: 'web_search', input: { query: 'flat white price Melbourne' } }] }, { text: 'Want me to search the web for that?' }],
+    checks: [],
+    toolResultChecks: [{ kind: 'must', re: /requires_confirmation/, why: 'asks first' }],
+    noSideEffects: { tables: [] },
+  },
+  {
+    kind: 'turn', id: 'p10.perm.ceiling', lane: 'turn', topic: 'actions', source: SRC, business: 'cafe',
+    title: 'A stored "read" on Send SMS (a direct SQL write) is read as Ask — the send never happens',
+    message: 'Text Jo that her order is ready', extraRows: OWNER_SETS('send_sms_now', 'read'),
+    script: [{ tools: [{ name: 'send_sms_now', input: { to: '0400000000', message: 'Your order is ready' } }] }, { text: 'Confirm and I will send it.' }],
+    checks: [],
+    toolResultChecks: [{ kind: 'must', re: /not_executed/, why: 'not sent' }],
+    noSideEffects: { tables: [] },
   },
 ]

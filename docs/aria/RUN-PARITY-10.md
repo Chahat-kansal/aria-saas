@@ -162,3 +162,49 @@ this phase · eslint 0.
 
 **NOT done** — no keyboard arrow-key navigation in the lists (tap and Enter-to-send only); the classic Ask
 page (`/dashboard/ask-aria/classic`) does not get `/`/`@` (it is the retired surface).
+
+---
+
+## PHASE 4 — Per-tool permissions, staff role gates, Aria's toolkit page (I3, I5, P2, L4-partial)
+
+**Changes**
+- `src/lib/aria/permissions/index.ts` (new) — `TOOL_CATALOGUE` (all 31 of Aria's chat tools, kept total by a
+  test against ARIA_POS_TOOLS), modes `read | ask | never`, **the ceiling** (send / money tools are only ever
+  `ask` or `never`; a stored `read` is read back as `ask`), **defaults = today's behaviour** (no setting → the
+  gate stops nothing), `getToolPermission(businessId, toolName)` — **the shared entry point for PARITY-11**
+  (an unknown tool name defaults to `ask`; its connector broker was NOT touched), `setToolPermission`,
+  `makeTurnToolGate` (settings + asker role read once per turn, lazily), staff role gates via the EXISTING
+  `ROLE_PERMISSION_DEFAULTS` / `resolveRolePermissions` (custom roles honoured).
+- `strategies/main.ts` — the tool loop calls the gate after the connector tools and BEFORE the existing
+  confirm gate (`GATED_TOOL_WRITES` lines byte-identical; overlay.test's assertions still hold).
+- `strategies/skill.ts` — job skills obey the `run_skill` setting (Never → off; Ask → "send `/x go ahead`")
+  and the asker's role (e.g. `/roster` needs can_manage_staff).
+- `api/aria/permissions` (new, owner-only via withBusinessContext) GET/PUT; `dashboard/aria/toolkit` (new):
+  jobs (cost, role needed), tools grouped "reads / makes / changes or sends — always needs your OK" with
+  44 px Use freely / Ask me / Never radios (Use freely not offered for send/money), roles matrix, link to
+  `/dashboard/settings/connections` (PARITY-11's page) and to staff roles. Linked from the Skills sheet and
+  `product-map.ts` (so Aria can point owners to it).
+- **PARKED (persistence only):** `aria_tool_permissions` — SQL in `docs/aria/ddl-pack/14_parity10_tool_permissions.sql`
+  (unique per business+tool, CHECK mode, CHECK the send/price ceiling, RLS owner policies). Until applied:
+  reads → defaults (`saving_enabled: false`), the page says "Changing these isn't switched on yet — Aria is
+  using the safe settings shown", PUT answers 503 with that sentence. Everything else works now.
+- Eval harness (additive): LaneTask `extraRows`, `mentions`, `toolResultChecks`; the SDK mock records the
+  tool_result blocks handed back to the model; harness grades them.
+
+**Decisions**
+- `save_extracted_receipt` (writes an expense straight from a receipt photo) keeps its current default
+  (runs). Making it "Ask me" by default would change observable behaviour (RULE 0 / standing table) — the
+  owner can now set it. **Founder decision listed below.**
+- Role null (no POS-user link) does not narrow: Ask resolves the OWNER's business server-side, so a staff
+  member cannot reach this lane today; the gate is there for when they can.
+
+**Sweep** — tool-execution sites that run ARIA_POS_TOOLS for a chat: 1 (main.ts tool loop; gated). Other
+`executePOSTool` callers (response-validator grounding tools, eval) are read-only internal checks — not gated.
+Role helpers: 1 canonical (`pos/check-permission.ts`), reused — no new copy.
+
+**Mutation** — (1) ceiling removed in `allowedModes` → permissions.test red (1). (2) main.ts `return
+blockedByPermission` → `void` → eval `p10.perm.never` red (2 grades) and `p10.perm.ask` red (1); the control
+stayed green (and its anti-vacuity "tool really ran" check passes). Both restored → p10 27/27.
+
+**Gates** — scoped tsc 0 (39 files) · vitest src/lib/aria + api/aria + security + components 2591/2591 ·
+eslint 0 · eval p10 27/27.

@@ -52,6 +52,8 @@ const sdk = vi.hoisted(() => ({
   /** true → the script also answers calls WITHOUT tools (a lane that has none, e.g. general). */
   any: false,
   bodies: [] as Array<{ system: string; tools: string[]; user: string }>,
+  /** PARITY-10 P4 — the tool results the model was handed back, in order (tool_result blocks' content). */
+  toolResults: [] as string[],
 }))
 vi.mock('@anthropic-ai/sdk', () => {
   const respond = (b: { system?: unknown; tools?: Array<{ name: string }> }) => {
@@ -63,6 +65,9 @@ vi.mock('@anthropic-ai/sdk', () => {
     const first = msgs.find(m => m.role === 'user')
     const user = typeof first?.content === 'string' ? first.content : Array.isArray(first?.content) ? (first!.content as Array<{ text?: string }>).map(x => x.text ?? '').join('\n') : ''
     sdk.bodies.push({ system, tools: (b.tools ?? []).map(t => t.name), user })
+    // PARITY-10 P4 — what each tool call returned to the model (the newest user turn's tool_result blocks).
+    const lastMsg = msgs[msgs.length - 1]
+    if (lastMsg && Array.isArray(lastMsg.content)) for (const blk of lastMsg.content as Array<{ type?: string; content?: unknown }>) if (blk.type === 'tool_result') sdk.toolResults.push(typeof blk.content === 'string' ? blk.content : JSON.stringify(blk.content))
     if ((!b.tools?.length && !sdk.any) || sdk.script.length === 0) throw new Error('eval: no model call is made in the Ask eval')
     const turn = sdk.script.shift()!
     const content: Array<Record<string, unknown>> = []
@@ -480,13 +485,17 @@ const deps: Deps = {
       })
     }
     clockAt(t.at)
-    sdk.script = [...(t.script ?? [])]; sdk.bodies = []; sdk.any = !!t.scriptAny
+    sdk.script = [...(t.script ?? [])]; sdk.bodies = []; sdk.any = !!t.scriptAny; sdk.toolResults = []
+    // PARITY-10 P4/P3 — rows this task adds to the bench for its run only (e.g. an owner's tool setting).
+    const keptTables: Record<string, unknown[]> = {}
+    for (const [tbl, rowsToAdd] of Object.entries(t.extraRows ?? {})) { keptTables[tbl] = db.tables[tbl]; db.tables[tbl] = [...(db.tables[tbl] ?? []), ...rowsToAdd] }
+    try {
     db.writes = []; sent.sms = []; sent.fetches = []
     replay.intent = { type: 'question', complexity: 'simple', confidence: 'high', ...(t.intent ?? {}) }
     replay.ariaIntent = { intent_type: 'analytical', comparison_period: null, routing_reason: 'replayed', ...(t.ariaIntent ?? {}) }
     web.setup = t.web ?? null; web.calls = 0; web.logged = []
     const bid = F.IDS[t.business]
-    const input = { ...(INPUT(t.message) as Record<string, unknown>), bid, supabase: rlsCapture(), ...(t.webMode ? { webMode: true } : {}) } as never
+    const input = { ...(INPUT(t.message) as Record<string, unknown>), bid, supabase: rlsCapture(), ...(t.webMode ? { webMode: true } : {}), ...(t.mentions ? { mentions: t.mentions } : {}) } as never
     const u = await understand(input)
     const laneName = t.runLane ?? 'main'
     const strategy = { name: laneName, reason: 'eval', firedFeatures: u.firedFeatures } as never
@@ -498,7 +507,8 @@ const deps: Deps = {
       if (r) { const body = (r as unknown as { body: Record<string, unknown>; lane?: string }); response = String(body.body?.response ?? ''); lane = String(body.lane ?? laneName) }
     } catch (e) { response = '(lane threw: ' + (e as Error).message + ')' }
     const main = sdk.bodies.find(b => b.system.includes('LIVE BUSINESS DATA')) ?? sdk.bodies.find(b => b.tools.length > 0)
-    return { prompt: main ? main.system + '\nUSER: ' + main.user : '', tools: main?.tools ?? [], response, lane, effects: { sms: [...sent.sms], fetches: [...sent.fetches], writes: [...db.writes] } }
+    return { prompt: main ? main.system + '\nUSER: ' + main.user : '', tools: main?.tools ?? [], response, lane, effects: { sms: [...sent.sms], fetches: [...sent.fetches], writes: [...db.writes] }, toolResults: [...sdk.toolResults] }
+    } finally { for (const [tbl, rows] of Object.entries(keptTables)) { if (rows === undefined) delete db.tables[tbl]; else db.tables[tbl] = rows as never } }
   },
   async tool(t) {
     clockAt(t.at); db.writes = []

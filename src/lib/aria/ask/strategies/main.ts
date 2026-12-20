@@ -38,6 +38,7 @@
 const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'send_sms_now'])
 
 import { makeTurnResult } from '../pipeline/types'
+import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
@@ -1140,6 +1141,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     if (circuit.incidentId) await recordAnthropicFallbackProvider(circuit.incidentId, deg.provider)
     toolResult = { raw: deg.reply, tool_calls: [], iterations: 0, thinking_tokens: 0, cost_cents: 0, latency_ms: 0, success: deg.provider !== 'none' }
   } else {
+    const toolGate = makeTurnToolGate(bid, userId ?? null)
     try {
     toolResult = await callModel({
       // MS16 phase 4 — the only streaming call site.
@@ -1155,8 +1157,13 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       // ALSO (audit Phase 4): destructive / outbound tools must NOT auto-fire from a chat answer. Intercept
       // them and return a not-executed notice so Aria proposes the change and asks the owner to confirm via
       // the action flow, rather than silently changing a price or sending a message mid-answer.
-      executeTool: (name, input) => {
+      executeTool: async (name, input) => {
         if (CONNECTOR_ASK_TOOL_NAMES.has(name)) return handleConnectorAskTool(name, input, bid, userId ?? null)
+        // PARITY-10 P4 — the owner's per-tool setting (Read / Ask me / Never) and the asker's role. With no
+        // setting saved this returns null for every tool, so behaviour is exactly as before; the confirm
+        // gate below still holds for the three send/price tools whatever the setting says.
+        const blockedByPermission = await toolGate(name)
+        if (blockedByPermission) return blockedByPermission
         if (GATED_TOOL_WRITES.has(name)) {
           const verb = name === 'update_product_price' ? 'change a price' : name === 'send_email_now' ? 'send an email' : 'send an SMS'
           return Promise.resolve({ not_executed: true, requires_confirmation: true, tool: name, message: `For safety I don't ${verb} automatically. Confirm and I'll do it.` })

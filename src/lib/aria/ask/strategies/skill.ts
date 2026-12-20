@@ -99,6 +99,22 @@ export const skillStrategy: StrategyFn = async (c) => {
   }
   if (!skill) return null
 
+  // PARITY-10 P4 — the owner's setting for skills ("Never" switches them off) and the asker's role: a staff
+  // member runs a job only if their role has the job's permission (e.g. Roster needs can_manage_staff).
+  try {
+    const { makeTurnToolGate, askerRole, roleAllows } = await import('@/lib/aria/permissions')
+    const blocked = await makeTurnToolGate(bid, null)('run_skill')
+    if (blocked?.blocked_by_owner_setting) return answer(input, grounding, `Job skills are switched off on Aria's toolkit page, so I didn't run **${skill.name}**.`, { skill: jobSkillCard(skill) })
+    if (blocked?.requires_confirmation && !/\b(go ahead|yes|run it)\b/i.test(message)) return answer(input, grounding, `You asked me to check before running a job skill. Run **${skill.name}** now? Send \`/${skill.slash} go ahead\` and I will.`, { skill: jobSkillCard(skill) })
+    const role = userId ? await askerRole(bid, userId) : null
+    if (role && role !== 'owner' && !(await roleAllows(bid, role, skill.roleFlag))) {
+      return answer(input, grounding, `Your role can't run **${skill.name}** — ask the owner. (It needs the "${skill.roleFlag.replace(/^can_/, '').replace(/_/g, ' ')}" permission.)`, { skill: jobSkillCard(skill) })
+    }
+  } catch (e) {
+    console.error('[aria/ask] skill permission check failed:', (e as Error).message)
+    return answer(input, grounding, `I couldn't check permissions for **${skill.name}** just now, so I didn't run it. Try again in a minute.`, { skill: jobSkillCard(skill) })
+  }
+
   let out: SkillRunOutput
   try {
     out = await runJobSkill(skill, bid, message)

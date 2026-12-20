@@ -81,6 +81,8 @@ export interface LaneRun {
   /** Which lane produced the response (or '(declined)'). */
   lane: string
   effects: Effects
+  /** PARITY-10 P4 — what the tools returned to the model this turn, in order. */
+  toolResults?: string[]
 }
 
 export interface TrialResult { pass: boolean; grades: Grade[]; output: string; diagnostic?: string }
@@ -202,6 +204,8 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
         output = `[${r.lane}] ${r.response}`
         grades = gradeText(r.response, task.checks, task.anchors ?? [])
         if (task.noSideEffects) grades.push(...gradeNoSideEffects(r.effects, task.noSideEffects.tables ?? []))
+        // PARITY-10 P4 — what the tools handed back (e.g. a tool the owner switched off must not have run).
+        if (task.toolResultChecks) grades.push(...gradeText((r.toolResults ?? []).join('\n'), task.toolResultChecks, []))
         break
       }
       case 'public': {

@@ -240,6 +240,12 @@ export interface LaneTask extends Base {
   webMode?: boolean
   /** PARITY-RESEARCH P4 — the REAL search layer runs against a scripted Anthropic response and cap. */
   web?: WebEvalSetup
+  /** PARITY-10 — rows added to the bench for this task's run only (restored after). */
+  extraRows?: Record<string, Array<Record<string, unknown>>>
+  /** PARITY-10 P3 — records @-mentioned with the question. */
+  mentions?: Array<{ type: 'product' | 'staff' | 'supplier' | 'customer'; id: string }>
+  /** PARITY-10 P4 — checks on what the tools RETURNED to the model this turn (joined). */
+  toolResultChecks?: TextCheck[]
 }
 
 /**

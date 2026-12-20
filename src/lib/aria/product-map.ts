@@ -107,6 +107,8 @@ export const PRODUCT_MAP: ProductEntry[] = [
   { feature: 'Settings — Integrations', route: '/dashboard/integrations', aliases: ['integrations', 'connect apps', 'square', 'xero', 'shopify'], blurb: 'Connect Square, Xero, Shopify, Lightspeed and more' },
   { feature: 'Xero Integration', route: '/dashboard/xero', aliases: ['xero', 'accounting', 'bookkeeping'], blurb: 'Xero accounting integration — sync sales, invoices, expenses' },
   { feature: 'Aria Memory', route: '/dashboard/aria/memory', aliases: ['aria memory', 'ai memory', 'what aria knows'], blurb: 'View and manage what Aria has learned about your business' },
+  // PARITY-10 P4 — skills, per-tool Read/Ask/Never, staff role gates, link to connections.
+  { feature: 'Aria\'s toolkit', route: '/dashboard/aria/toolkit', aliases: ['aria toolkit', 'aria tools', 'aria permissions', 'tool permissions', 'what aria can do', 'aria skills'], blurb: 'The jobs Aria can do, the tools she uses, and what she may do without asking you' },
   // PARITY-FEAT-1 P3 — the file library.
   // PARITY-FEAT-1 P4 — goals.
   { feature: 'Goals', route: '/dashboard/aria/goals', aliases: ['goals', 'projects', 'my goals', 'targets'], blurb: 'Group chats and files around a goal, with instructions Aria follows inside it' },

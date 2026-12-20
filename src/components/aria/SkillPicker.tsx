@@ -242,6 +242,7 @@ export function SkillPicker({ onRun }: { onRun?: (slash: string) => void } = {})
                 </div>
               ) : (
                 <>
+                  <a href="/dashboard/aria/toolkit" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 12, color: C.green, marginBottom: 6 }}>Aria&apos;s toolkit — tools and what she may do →</a>
                   {/* PARITY-10 P1 — jobs Aria does end to end. Tap Run to put its slash in the box. */}
                   {jobs.length > 0 && (
                     <>
