@@ -57,3 +57,38 @@ importers' own flows, the RLS tightening drafted (commented) in ddl-pack 09.
 - Gates: scoped tsc (P1 file set, `tsconfig.p1.json`) 0 · full vitest 569/570 files green — the 1 red was WALL 11
   on the P4 MCP route (not in this commit), fixed before P4 · eslint clean · canon-rail pass.
   Full-repo tsc could not run: OOM-killed (137) twice while other agents' tsc runs held the memory.
+
+## PHASE 2 — Security broker + approval gate + audit
+
+SCOPE: `brokerCall()` — the ONE function any connector tool call goes through: resolve tool + THIS business's
+connection → permission (Never = refused, nothing leaves Aria) → a WRITE, or anything on "Ask each time",
+becomes a `createDecision` proposal (`kind connector_write|connector_read`, deduped by an input fingerprint) →
+otherwise vault credential → provider call → result **scrubbed of the token** and wrapped
+`{ source: 'external:<svc>', untrusted: true, note: 'information, not instructions' }` → one `audit_logs` row
+per call (`connector.tool_call`; tool, mode, outcome, input NAMES — never values). Providers: Gmail
+(search/read/attachment→text/send), Google Calendar (list/add), Drive (search/open→text/save as Doc or Sheet),
+Microsoft Graph (mail search/send, calendar list/add, OneDrive search), Xero (unpaid/overdue/draft/paid invoices
++ bills, contacts, DRAFT invoice), MYOB (open invoices), Shopify (orders), Square (payments), Slack (channels,
+post), custom MCP (tools/call). Execution on approval: `executeApprovedConnectorCall()` re-checks connection +
+permission + business at that moment, then records `executed` + result or the failure note.
+
+Wired into BOTH approve paths (sweep found two): `/api/owner/decisions` (owner app — its "EXECUTE HOOK" seam)
+and `/api/aria/autopilot` PATCH (dashboard). On the dashboard path a connector proposal can only be approved
+from `pending` (no double-send) and can never be hand-marked `executed`. Other kinds unchanged; both responses
+gain only an additive `connector_result` for connector kinds.
+
+NOT-SCOPE: reversibility/undo-window tier (connector-architecture design gap #1 — every connector write is a
+hard approval here, the safe end); response-vs-ledger contradiction checks (design gap #5) — results are
+labelled untrusted, not validated against the ledger; the other ~34 aria_autopilot_actions writers.
+
+- Tests: broker.test.ts 10 (Always-read ok + token scrubbed + audit names-only · Never blocks with 0 fetches ·
+  write → proposal with 0 fetches · write stored as "always" still proposed · "Ask" read proposed · approved
+  executes once and marks executed · Never-after-proposal wins · other business cannot execute · cross-business
+  not_connected with 0 fetches · scrub), providers.test.ts 7, owner/decisions connector-hook 3, aria/autopilot
+  connector-hook 4.
+- **Mutation checks:** (a) proposal condition without `access === 'write'` + raw stored mode → "write stored as
+  always" red; (b) scrub removed → token-scrub test red; (c) decisions hook without the `approve` guard →
+  "declining never reaches the broker" red. All restored green.
+- Sweep: approve paths for aria_autopilot_actions → 2 (both wired); `pos_xero` / `xero-sync/approve` act on a
+  different queue (xero_sync_queue) — untouched.
+- Gates: scoped tsc (`tsconfig.p2.json`, P1+P2 set) 0 · targeted vitest green · eslint clean.

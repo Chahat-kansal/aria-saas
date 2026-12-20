@@ -11,6 +11,7 @@ import { recordEvent } from '@/lib/moat/recordEvent'
 import { resolveMembership, requireDecisionAction } from '@/lib/access/membership'
 import { maskDecisionsForMember, maskDecisionForMember } from '@/lib/access/mask'
 import { PATCH as hypothesisPatch } from '@/app/api/aria/hypotheses/[id]/route'
+import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
 
 // OWNER-APP PH-1 — the one read+act route the phone app calls. Method-switched (GET list, POST
 // act) per the brief's fn-budget instruction, rather than two separate route files.
@@ -183,8 +184,25 @@ async function _POST(req: Request) {
   // reel_schedule, winback_campaign, purchase_order, food_safety_signoff, ...) is wired in later,
   // per-kind sprints (post PH-1). This is the seam those sprints hook into.
 
+  // PARITY-11 P2 — the first per-kind EXECUTE HOOK: a connector proposal (send an email, add an
+  // event, draft a Xero invoice, a read set to "Ask each time") is carried out by the connector broker
+  // now that the owner approved it. The broker re-checks connection + permission at this moment and
+  // records 'executed' or the failure on the row. Any other kind: returns null, nothing happens.
+  // Additive response field only (connector_result); existing readers are unaffected.
+  let connector_result: { status: string; message?: string; data?: unknown } | undefined
+  if (action === 'approve' && (updated.kind === 'connector_write' || updated.kind === 'connector_read')) {
+    try {
+      const r = await executeApprovedConnectorCall(business_id, id, user.id)
+      if (r) connector_result = r.status === 'ok' ? { status: 'done', data: r.data } : { status: r.status, message: r.message }
+    } catch (e) {
+      console.error('[decisions] connector execute failed:', (e as Error).message)
+      connector_result = { status: 'error', message: 'Approved, but Aria could not reach the service. Nothing was sent.' }
+    }
+  }
+
   return NextResponse.json({
     decision: actingMembership ? maskDecisionForMember(toOwnerDecision(updated), actingMembership) : toOwnerDecision(updated),
+    ...(connector_result ? { connector_result } : {}),
   })
 }
 

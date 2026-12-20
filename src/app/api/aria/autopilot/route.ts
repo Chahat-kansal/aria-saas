@@ -13,6 +13,7 @@ import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-conte
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { readOutcomeFields } from '@/lib/aria/autopilot-outcome'
+import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -159,7 +160,7 @@ Generate 5-10 realistic, specific actions based on the data provided. Return ONL
   return NextResponse.json({ actions, count: actions.length });
 }
 
-async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
+async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid, userId }: BusinessContext) {
   const { searchParams } = new URL(req.url);
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
@@ -174,6 +175,25 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   Object.assign(update, outcome.fields);
   if (status === "approved") update.approved_at = new Date().toISOString();
   if (status === "executed") update.executed_at = new Date().toISOString();
+
+  // PARITY-11 P2 — a CONNECTOR proposal (send an email, add an event, draft an invoice…) approved from
+  // this list is carried out by the connector broker, exactly as from the owner app's Decisions. It can
+  // only be approved while pending (no double-send), and it can never be marked 'executed' by hand —
+  // that would record something as done that Aria never did. Every other kind: unchanged.
+  if (status === "approved" || status === "executed") {
+    const { data: target, error: tErr } = await supabase.from("aria_autopilot_actions").select("kind, status").eq("id", id).eq("business_id", bid).maybeSingle();
+    if (tErr) return NextResponse.json({ error: tErr.message }, { status: 500 });
+    const kind = (target as { kind?: string } | null)?.kind;
+    if (kind === "connector_write" || kind === "connector_read") {
+      if (status === "executed") return NextResponse.json({ error: "Approve it instead — Aria carries it out and records the result." }, { status: 409 });
+      const { data: flipped, error: fErr } = await supabase.from("aria_autopilot_actions").update(update).eq("id", id).eq("business_id", bid).eq("status", "pending").select().maybeSingle();
+      if (fErr) return NextResponse.json({ error: fErr.message }, { status: 500 });
+      if (!flipped) return NextResponse.json({ error: "not_waiting" }, { status: 409 });
+      const r = await executeApprovedConnectorCall(bid, id, userId ?? null).catch((e: Error) => { console.error('[autopilot] connector execute failed:', e.message); return null });
+      const connector_result = r ? (r.status === "ok" ? { status: "done", data: r.data } : { status: r.status, message: r.message }) : { status: "error", message: "Approved, but Aria could not reach the service. Nothing was sent." };
+      return NextResponse.json({ action: flipped, connector_result });
+    }
+  }
 
   const { data, error } = await supabase.from("aria_autopilot_actions").update(update).eq("id", id).eq("business_id", bid).select().maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
