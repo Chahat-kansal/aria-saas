@@ -459,7 +459,8 @@ export function classifyDeliverableKind(message: string): DeliverableKind | null
 // THROWS (RULE 7) — it is never rendered as $0.00.
 export interface DailyPoint { date: string; revenue: number; tx: number }
 
-async function fetchDashboardData(businessId: string) {
+// BRAIN-8 — exported (unchanged) so the artifact data ledger reads the SAME figures, not a second copy.
+export async function fetchDashboardData(businessId: string) {
   const today = businessToday()
   const d7 = addDaysYmd(today, -6)
   const d30 = addDaysYmd(today, -29)

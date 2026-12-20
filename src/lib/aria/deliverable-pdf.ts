@@ -46,7 +46,27 @@ export async function resolveDeliverableBusinessId(supabase: any, userId: string
   return data?.id ?? null
 }
 
-async function renderPdf(html: string): Promise<Buffer> {
+export interface InProcessRenderOptions {
+  viewport?: { width: number; height: number }
+  /** Honour the page's own @page size/margins (artifact templates set them). Default false. */
+  preferCSSPageSize?: boolean
+  format?: 'A4' | 'A3'
+  landscape?: boolean
+  margin?: { top: string; bottom: string; left: string; right: string }
+  /** BRAIN-8: artifact pages are rendered with JavaScript OFF — no page code runs on the server. */
+  javaScriptEnabled?: boolean
+  /** Also take a full-page PNG (for the look-and-fix critique). */
+  png?: boolean
+  /** Cap the PNG's height in CSS px (vision models reject images past 8000 px). Default 6000. */
+  pngMaxHeight?: number
+}
+
+/**
+ * BRAIN-8 — THE one in-process Chromium launcher (@sparticuz/chromium + puppeteer-core). The
+ * deliverable PDF export below and the artifact engine's fallback both call it, so there is one copy
+ * of the launch/print code, not two. Defaults are exactly what renderPdf always used.
+ */
+export async function renderHtmlInProcess(html: string, opts: InProcessRenderOptions = {}): Promise<{ pdf: Buffer; png: Buffer | null }> {
   const chromium = (await import('@sparticuz/chromium')).default
   const puppeteer = (await import('puppeteer-core')).default
 
@@ -54,22 +74,36 @@ async function renderPdf(html: string): Promise<Buffer> {
     args: chromium.args,
     executablePath: await chromium.executablePath(),
     headless: true,
-    defaultViewport: { width: 900, height: 1200 },
+    defaultViewport: opts.viewport ?? { width: 900, height: 1200 },
   })
 
   try {
     const page = await browser.newPage()
+    if (opts.javaScriptEnabled === false) await page.setJavaScriptEnabled(false)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await page.setContent(html, { waitUntil: 'networkidle0' as any })
     const pdf = await page.pdf({
-      format: 'A4',
+      format: opts.format ?? 'A4',
+      landscape: opts.landscape,
       printBackground: true,
-      margin: { top: '16mm', bottom: '16mm', left: '12mm', right: '12mm' },
+      preferCSSPageSize: opts.preferCSSPageSize,
+      margin: opts.margin ?? { top: '16mm', bottom: '16mm', left: '12mm', right: '12mm' },
     })
-    return Buffer.from(pdf)
+    let png: Buffer | null = null
+    if (opts.png) {
+      // Page.evaluate runs over CDP, so it works with page JavaScript off (checked 20 Dec 2026).
+      const height = await page.evaluate(() => document.documentElement.scrollHeight)
+      const width = (opts.viewport ?? { width: 900 }).width
+      png = Buffer.from(await page.screenshot({ type: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: Math.max(200, Math.min(height, opts.pngMaxHeight ?? 6000)) } }))
+    }
+    return { pdf: Buffer.from(pdf), png }
   } finally {
     await browser.close()
   }
+}
+
+async function renderPdf(html: string): Promise<Buffer> {
+  return (await renderHtmlInProcess(html)).pdf
 }
 
 export async function exportDeliverablePdf(outputId: string, businessId: string): Promise<string> {

@@ -56,6 +56,9 @@ Return ONLY valid JSON. No prose. No code fences.`
     ask_aria: `Schema: { "type": "insight", "title": "answer", "description": "response text", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     reliability_eval: `Schema: { "type": "insight", "title": "n/a", "description": "reliability eval — not used by runAgent", "rationale": "n/a", "confidence": "high" }`,
     scam_check: `Schema: { "type": "insight", "title": "n/a", "description": "scam check — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
+    // BRAIN-8 — both are called via the gateway (src/lib/artifacts/writer.ts), never runAgent.
+    artifact_writer: `Schema: { "type": "insight", "title": "n/a", "description": "artifact spec writer — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
+    artifact_critic: `Schema: { "type": "insight", "title": "n/a", "description": "artifact layout critic — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     ask_suggestions: `Schema: { "type": "insight", "title": "suggestions", "description": "contextual questions", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     ask_files: `Schema: { "type": "insight", "title": "export", "description": "file export", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     ask_troubleshoot: `Schema: { "type": "insight", "title": "diagnosis", "description": "troubleshoot response", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
@@ -127,7 +130,7 @@ export async function runAgent(
     promo: 'sonnet', pricing: 'sonnet', inventory: 'haiku',
     compliance: 'sonnet', product_lookup: 'haiku', hardware: 'haiku',
     ops_narrative: 'haiku', generic: 'haiku',
-    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku',
+    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku',
     ask_files: 'haiku', ask_troubleshoot: 'sonnet',
     rostering: 'sonnet', hypothesis_engine: 'haiku',
     signal_engine_synth: 'haiku', memory_extractor: 'haiku',

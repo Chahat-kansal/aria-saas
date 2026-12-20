@@ -1,0 +1,91 @@
+# RUN-BRAIN-8 — the artifact maker
+
+Branch `brain-8-artifacts` (worktree `/home/claude/wt/brain8`), from local `main` @ `8fe486c`.
+Autonomous run, 20–21 Dec 2026. **Not pushed** (the coordinator merges). **No DDL.** No secrets added.
+
+## SUMMARY — for someone who has been away all day
+
+*(written at the end of the run — see the bottom of this file until then)*
+
+---
+
+## Preflight — live facts, read 20 Dec 2026 (not from the sprint document)
+
+| fact | value | how read |
+|---|---|---|
+| `aria_task_outputs` | LIVE with `status_note`, `kind_detail`, `current_version_id`; kinds CHECK = 4 legacy + `document,pdf,slides,spreadsheet,chart,mini_app,image,menu,other`; statuses `ready,generating,failed,partial,unable,needs_input`; `aria_task_outputs_honest_status_note` (NOT VALID) — 51 rows | `information_schema` + `pg_constraint` via Supabase MCP |
+| `aria_artifact_versions` | LIVE, 0 rows. CHECKs: note required for partial/unable/needs_input; has_source; render_pair; **paths_tenant** (first path segment = business_id); bucket = `aria-artifacts` only; UNIQUE (artifact_id, version_no); RLS owner SELECT only (writes are service-role) | same |
+| `aria_evidence_ledger` | LIVE; UNIQUE (business_id, turn_id, source_id); source_id `^[A-Za-z0-9_.:-]{1,64}$` | same |
+| bucket `aria-artifacts` | public = **false**, 100 MB, **any mime** (so .docx/.pptx are storable — the `reports` bucket still refuses them, BRAIN-7 follow-up (b) is answered by using this bucket) | `storage.buckets` |
+| `pos_products` | `name, price, category, allergens[] , is_active, deleted_at` (allergens = the structured owner field) | `information_schema` |
+| Sandbox runtime (BRAIN-7) | on `main`: `src/lib/sandbox/**`, inert unless `ARIA_SANDBOX=1` | code |
+| Doc libraries | `docx`, `pptxgenjs`, `exceljs`, `echarts` were **not installed** (only `xlsx`, `puppeteer-core`, `@sparticuz/chromium`) | `require()` probe |
+| An existing menu PDF builder | `src/lib/menu/menu-pdf.ts` + `/api/pos/menu-pdf` (Menu Builder, MENU-1) | grep — see "discovered" |
+| No `.env.local` in this session | no Anthropic / Supabase keys → **no live model call and no live end-to-end run was possible here** | `ls` |
+
+**Contradictions with the sprint document (code wins):** none blocking. The sprint says "render in the
+sealed sandbox … DOCX via docx; PPTX via pptxgenjs; XLSX via exceljs". The four libraries were not
+installed; they were added to `package.json`/lockfile (`npm install --package-lock-only`) and copied into
+the shared `node_modules` from a temp prefix **without overwriting anything** (56 new package dirs, 0
+replaced) — other agents' trees are unaffected.
+
+---
+
+## PHASE 1 — the pipeline
+
+**Scope.** `src/lib/artifacts/**` (new): types · spec (closed re-read of the model's JSON) · guards
+(typed money/% → "unknown"; dietary claims removed; rendered-text check: raw tokens + every money/%
+on the page must be in the ledger) · data-ledger (snapshot + dashboard reader + `pos_products.price` +
+the conversation's evidence rows, each recorded in a `TurnLedger` and stored in `aria_evidence_ledger`
+→ `evidence_turn_id`) · writer (spec writer Sonnet 4.6 via `callModel`; vision critic cheap tier;
+free-form designer only for the sandbox) · engine (plan → ledger → source → render → check → look-and-fix
+×3 → files → save → honest status) · store (head/version rows, private bucket paths
+`<business_id>/<artifact_id>/v<n>/…`, 60-s signed URLs) · sandbox-path (model HTML bound to the ledger
+by code, rendered by BRAIN-7 in the sealed VM) · design system + templates (needed by the renderer, so
+they land here; P2 is the legacy restyle + accessibility proof) · DOCX/PPTX/XLSX/CSV exporters.
+Routes: `POST /api/aria/artifacts` (202 + waitUntil), `GET /api/aria/artifacts/[id]`,
+`GET …/[id]/download?format=&v=` (owner → 60-s signed URL), `POST …/[id]/edit` (instruction | refresh | revert).
+`deliverable-pdf.ts`: the in-process Chromium launch moved into ONE exported `renderHtmlInProcess()`;
+`renderPdf` now calls it with exactly its old options. `fetchDashboardData` exported unchanged.
+Agent keys `artifact_writer` / `artifact_critic` added (+ the two `Record<AgentKey>` maps).
+
+**Not scope.** Ask wiring and the card (P3). Legacy deliverable restyle (P2). Model-written pptxgenjs /
+python code in the sandbox (see "NOT done"). No DDL.
+
+**Sandbox OFF (today):** fixed templates driven by the model's JSON; Chromium in-process with page
+JavaScript **disabled** (`setJavaScriptEnabled(false)`; `page.evaluate` still works over CDP — checked);
+no model-written code is executed anywhere. **Sandbox ON:** the designer model writes free-form HTML;
+`bindModelHtml()` strips scripts/handlers/external URLs, fills `data-fig`/`data-table`/`data-chart`
+markers from the ledger server-side, scrubs typed figures; BRAIN-7 renders it in the deny-all VM. A
+sandbox failure falls back to the templates and says so in the status note.
+
+**Verify.** `src/lib/artifacts/artifacts.test.ts` — 31 tests: DDL literal pin; ledger-only numbers
+(scrub, rendered report, menu prices); unknown stays unknown (render, ledger, failed source named);
+allergen rule; closed spec; honest statuses (incl. the store mirroring the DB note CHECK); tenant paths;
+routing; sealed binding; preview CSP; real OOXML zips (docx/pptx text, xlsx live `SUM` formula); engine
+end-to-end with fakes (ready save, look-and-fix ×3, no-PDF partial, writer failure, edit → v2, failed
+edit leaves head, sandbox on/off and fallback).
+**Live DB proof (rolled back):** a `DO` block inserted the exact head/version shapes the engine writes
+for Sip and then raised: `head generating/menu ok; v1 partial+note ok; head->v1 ok; partial w/o note ->
+23514; foreign path prefix -> 23514; duplicate version_no -> 23505; ready w/o source -> 23514; failed
+edit version w/o source ok` — nothing persisted.
+**Rendered output (local, real Chromium, fixture ledger):** report / menu / deck / dashboard / letter /
+poster / mini-app → PDF + PNG in 1.5–4.6 s each; DOCX/PPTX/XLSX opened as zips. Screenshots in
+`/home/claude/shots/brain8/` (not committed). The rendered-text check found one real defect on the first
+run — the chart's axis name "A$" next to tick "0" read as "A$ 0" — fixed (axis unit is "AUD").
+
+**Mutation checks.** (1) `cleanModelText` with the typed-figure scrub removed → **2 tests red**
+(rendered report; OOXML). (2) the failed-edit head guard removed → **1 red** (head moved to the failed
+version). Both restored → 31/31.
+
+**Sweep.** In-process Chromium launchers outside this domain: **10** (`invoices/[id]/pdf`, `invoices/send`,
+`wholesale/.../generate-invoice`, `pos/timesheets/export`, `menu/menu-pdf.ts`, `inventory/report-pdf.ts`,
+`canopy-reports.ts`, `reports/send-scheduled-reports.ts`, `reports/weekly-pdf.ts`, sandbox/render — the
+last is the sealed one). Listed, not migrated (out of domain). Full-suite rails that caught P1/P3 code
+and were satisfied rather than bypassed: WALL 11 (route bodies → `validateBody`/`validateOptionalBody`),
+sealed-frame sweep (a comment wording), font-stack rail (PowerPoint takes one face name), lane-day-counts.
+
+**Cost (RULE 11).** `scripts/ai-cost-model.json` `brain8_artifact_maker`: writer ~$0.044, critic
+~$0.003, fix round ~$0.050 → **~$0.047–0.152 per artifact** (mid $0.099). Projection **AI $1.2218 →
+$1.3208/business/day (+$0.0990)** mid. Sealed path (not in projection, inert): + designer ~$0.14/round +
+**~$0.0016 per sandbox render**.
