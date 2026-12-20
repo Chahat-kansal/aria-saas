@@ -8,12 +8,28 @@
  * it just happens instantly.
  */
 
+import { resolveMotionTier, readMotionTierSignals, type MotionTier } from '@/lib/motion'
+
 export const ARIA_FOREST = '#2D5240'
 export const ARIA_SAGE = '#7FB897'
 
-/** True when the user has asked the OS for reduced motion. Server / no-matchMedia → false. */
-export function prefersReducedMotion(win: { matchMedia?: (q: string) => { matches: boolean } } | undefined =
-  typeof window !== 'undefined' ? window : undefined): boolean {
+/**
+ * The app's motion tier, from the ONE canonical source (src/lib/motion.ts, FEEL-1): 'reduced' when
+ * the OS asks for reduced motion, 'low' on a cheap tablet / data saver, else 'full'.
+ */
+export function currentMotionTier(): MotionTier {
+  return resolveMotionTier(readMotionTierSignals())
+}
+
+/**
+ * True when the user has asked the OS for reduced motion. With no argument this is the canonical
+ * tier (src/lib/motion.ts); a window-like argument is read directly (tests). Server → false.
+ */
+export function prefersReducedMotion(win?: { matchMedia?: (q: string) => { matches: boolean } }): boolean {
+  if (win === undefined) {
+    if (typeof window === 'undefined') return false
+    try { return currentMotionTier() === 'reduced' } catch { return false }
+  }
   try { return !!win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 

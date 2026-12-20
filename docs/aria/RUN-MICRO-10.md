@@ -48,3 +48,32 @@ fixed (title + layout) → 110/110.
 ⚠ **Full-repo `tsc --noEmit` could not complete during Phase 1**: four attempts were OOM-killed
 (137/134) by memory shared with other agents' vitest runs (8 GB box). The full run is done once
 on the final tree before the last commit — see Phase 2.
+
+## PHASE 2 — wired into Settings, the owner app, the dashboard and Studio
+
+**SCOPE.**
+| # | where | what changed |
+|---|---|---|
+| 01 | Settings → Capabilities (6 switches); owner app Channels (channel, brief, nudges, recap switches) | was a checkbox-styled switch / a hand-rolled switch → `ToggleSquash` (same role, name, checked, disabled, same handler) |
+| 02 | Settings → Delete my account | `HoldToConfirm` **added on top of** the typed "DELETE MY DATA" gate (button still disabled until typed; `deleteAccount()` still re-checks). Label "Hold to delete account" |
+| 04 | Settings tab bar (underline glides); owner Decisions domain chips (filled pill glides, scroll-aware); owner bottom nav (pill glides) | `useTabPill`; added `aria-pressed` / `aria-current="page"` so the active tab is announced (it was visual only) |
+| 05 | Dashboard → Morning command centre live tiles | `SkeletonHandoff` around the existing skeleton/tiles ternary — same three states |
+| 06 | Settings → Download my data; Capabilities → Make my export | `ProgressButton`; the two handlers now also return whether they worked (additive) |
+| 10 | Studio favourite (★ on each asset and on the last generation) | `LiquidBurst` inside the existing button + `aria-pressed`, an accessible name on the ★-only button |
+
+**Found in the sweep (RULE 16 #4):** `src/lib/motion.ts` (FEEL-1) is the canonical motion-token
+file with a motion **tier** (`full` / `low` / `reduced`). The Phase-1 library had its own
+reduced-motion read. Now: `prefersReducedMotion()` reads the canonical tier; magnetic + velocity tilt
+run only on the `full` tier (also off on low-end tablets / data saver); origin-pop and search-grow use
+`durationMs` / `cssEase` tokens. Also found and NOT replaced: community `BottomNav` already has a
+framer-motion `layoutId` tab pill and `components/ui/TapWiggle` — both untouched; `useTabPill` exists
+because it attaches to existing markup without restructuring it.
+
+**NOT-SCOPE.** Goals have no favourite (no column) and recipes in Ask are not saveable — see
+"NOT done". POS terminal untouched.
+
+**VERIFY.** `motion-wiring.test.ts` (12: each wiring above, delete-account hold is in addition to the
+typed gate, POS terminal imports no motion). Motion + lib/motion + the 10 suites that read these
+files: 260/260.
+**MUTATION.** ChannelsPanel `Toggle` swapped back to a plain button → "01 toggles" red (1/12).
+**GATES.** scoped `tsc` over the 7 edited files + everything they import = 0 · eslint 0 errors.

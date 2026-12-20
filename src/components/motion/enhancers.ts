@@ -13,7 +13,11 @@
  * They never use `transform` on an element that already has one inline (magnetic uses the separate
  * `translate` property), so no existing layout or animation is overwritten.
  */
-import { prefersReducedMotion, hasFinePointer, magneticOffset, originFor, tiltFromVelocity, springStep, springAtRest } from './motion-core'
+import { prefersReducedMotion, hasFinePointer, magneticOffset, originFor, tiltFromVelocity, springStep, springAtRest, currentMotionTier } from './motion-core'
+import { durationMs, cssEase } from '@/lib/motion'
+
+/** Pointer-following effects (03, 09) run only on the full tier: not under reduced motion, not on a low-end device. */
+const fullTier = () => { try { return currentMotionTier() === 'full' } catch { return false } }
 
 // ── shared: the last pointer-down point (for 07) ────────────────────────────────────────────────
 let lastPoint: { x: number; y: number; t: number } | null = null
@@ -46,7 +50,7 @@ export function originPop(el: HTMLElement | null): void {
   el.style.transformOrigin = originFor(openerPoint(), r)
   el.animate(
     [{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'scale(1)' }],
-    { duration: 220, easing: 'cubic-bezier(.34,1.4,.64,1)' },
+    { duration: durationMs.base, easing: cssEase.enter },
   )
 }
 
@@ -56,7 +60,7 @@ export function searchGrow(el: HTMLElement | null): void {
   const w = el.getBoundingClientRect().width || 240
   el.animate(
     [{ clipPath: `inset(0 ${Math.max(0, w - 44)}px 0 0 round 22px)`, opacity: 0.6 }, { clipPath: 'inset(0 0 0 0 round 8px)', opacity: 1 }],
-    { duration: 320, easing: 'cubic-bezier(.34,1.2,.64,1)' },
+    { duration: durationMs.slow, easing: cssEase.enter },
   )
 }
 
@@ -81,7 +85,7 @@ function magnetApply() {
 }
 export function magnetic(el: HTMLElement | null): void {
   if (!el || magnets.has(el)) return
-  if (prefersReducedMotion() || !hasFinePointer()) return
+  if (prefersReducedMotion() || !fullTier() || !hasFinePointer()) return
   if (magnets.size === 0) document.addEventListener('pointermove', magnetMove, { passive: true })
   magnets.add(el)
   el.style.transition = [el.style.transition, 'translate .25s cubic-bezier(.34,1.4,.64,1)'].filter(Boolean).join(',')
@@ -94,7 +98,7 @@ const tilted = new WeakSet<Element>()
 export function velocityTilt(el: HTMLElement | null): void {
   if (!el || tilted.has(el)) return
   tilted.add(el)
-  if (prefersReducedMotion() || typeof requestAnimationFrame === 'undefined') return
+  if (prefersReducedMotion() || !fullTier() || typeof requestAnimationFrame === 'undefined') return
   const base = el.style.transform
   let rx = 0, ry = 0, vrx = 0, vry = 0
   let last: { x: number; y: number; t: number } | null = null

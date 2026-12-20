@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
+import { LiquidBurst } from '@/components/motion/LiquidHeart'
 
 interface StudioAsset {
   id: string; name: string | null; prompt: string | null; enhanced_prompt: string | null
@@ -429,8 +430,10 @@ export default function AriaStudioPage() {
                     <p style={{fontSize:11,color:'rgba(237,232,227,0.22)',margin:'4px 0 0'}}>{lastGen.style} · {lastGen.format}</p>
                   </div>
                   <div style={{display:'flex',gap:8}}>
-                    <button onClick={()=>toggleFav(lastGen)} style={{padding:'7px 14px',borderRadius:100,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.1)',background:'transparent',color:lastGen.favourite?'#F59E0B':'rgba(237,232,227,0.45)',transition:'all 0.2s'}}>
+                    <button onClick={()=>toggleFav(lastGen)} aria-pressed={lastGen.favourite} style={{position:'relative',padding:'7px 14px',borderRadius:100,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.1)',background:'transparent',color:lastGen.favourite?'#F59E0B':'rgba(237,232,227,0.45)',transition:'all 0.2s'}}>
                       {lastGen.favourite?'★ Saved':'☆ Save'}
+                      {/* MICRO-10 10 — the favourite pops a small sage burst when it is turned on. */}
+                      <LiquidBurst active={lastGen.favourite} />
                     </button>
                     <a href={lastGen.image_url} download target="_blank" rel="noreferrer" className="btn btn-dg" style={{padding:'7px 18px',borderRadius:100,fontSize:12,textDecoration:'none'}}>↓ Download</a>
                   </div>
@@ -510,7 +513,7 @@ export default function AriaStudioPage() {
                       ? <video src={a.video_url??a.image_url} muted playsInline style={{width:'100%',aspectRatio:'9/16',objectFit:'cover',display:'block',pointerEvents:'none'}}/>
                       : <img src={a.image_url} alt={a.prompt??''} style={{width:'100%',aspectRatio:a.format==='landscape'?'16/9':a.format==='portrait'?'4/5':'1',objectFit:'cover',display:'block'}}/>}
                     {a.asset_type==='video'&&<span style={{position:'absolute',top:8,left:8,fontSize:9,fontWeight:700,background:'rgba(0,0,0,0.6)',color:'#7FB897',padding:'2px 7px',borderRadius:6,letterSpacing:'0.06em'}}>{'▶ VIDEO'}</span>}
-                    <button className={'fbtn'+(a.favourite?' on':'')} onClick={e=>toggleFav(a,e)}>{a.favourite?'★':'☆'}</button>
+                    <button className={'fbtn'+(a.favourite?' on':'')} aria-pressed={a.favourite} aria-label={a.favourite?'Remove from favourites':'Add to favourites'} onClick={e=>toggleFav(a,e)}>{a.favourite?'★':'☆'}<LiquidBurst active={a.favourite} radius={14} /></button>
                     <div style={{padding:'10px 12px'}}>
                       <p style={{fontSize:11,fontWeight:600,margin:'0 0 2px',color:'#ede8e3',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{a.name??a.prompt?.slice(0,40)??'Untitled'}</p>
                       <p style={{fontSize:10,color:'rgba(237,232,227,0.3)',margin:0}}>{a.asset_type==='video'?'Veo video':(a.style+' · '+a.format)}</p>
