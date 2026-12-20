@@ -16,9 +16,9 @@ import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
 import { visaInsight } from '@/lib/aria/all-clear-verdict'
 import { computeSlowDay } from '@/lib/aria/slow-day'
 import { SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank'
-import { accountAgeDays, accountAgeFact, marketingEmptyVerdict, observedWindow } from '@/lib/aria/insight-window'
+import { accountAgeDays, accountAgeFact, loyaltyFacts, marketingEmptyVerdict, observedWindow } from '@/lib/aria/insight-window'
 import { getBusinessLifecycle } from '@/lib/aria/business-lifecycle'
-import { finishInsight } from '@/lib/aria/insight-text'
+import { finishInsight, withInsightLink } from '@/lib/aria/insight-text'
 
 // M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
 const PageInsightBody = z.object({
@@ -147,6 +147,7 @@ async function _POST(req: Request): Promise<Response> {
   const W = (n: number) => observedWindow(n, ageDays).label
 
   const page = (body.page ?? '').toLowerCase().trim();
+  pageOf.set(req, page); // FIX-ROUND-7 P1 — for _POSTLinked's self-link check (no second body read)
   const bizName = (biz as { id: string; name: string }).name ?? 'your business';
 
   try {
@@ -643,16 +644,25 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'loyalty') {
-      const { data: custs } = await supabase.from('pos_customers')
-        .select('points_balance, loyalty_points, visit_count, last_visit, total_spent, total_spend')
-        .eq('business_id', business_id).limit(2000);
+      const [{ data: custs, error: custErr }, { data: loyCfg, error: cfgErr }] = await Promise.all([
+        supabase.from('pos_customers')
+          .select('points_balance, loyalty_points, visit_count, last_visit, total_spent, total_spend')
+          .eq('business_id', business_id).limit(2000),
+        supabaseAdmin.from('pos_loyalty_config').select('public_enrol_enabled').eq('business_id', business_id).maybeSingle(),
+      ]);
+      if (custErr) throw new Error('loyalty customer read failed: ' + custErr.message);
+      // A failed config read is "unknown" in the prompt, never guessed either way.
+      if (cfgErr) console.error('[page-insight] pos_loyalty_config read failed:', cfgErr.message);
+      const configured: boolean | null = cfgErr ? null : !!loyCfg?.public_enrol_enabled;
       type C = { points_balance: number | null; loyalty_points: number | null; visit_count: number | null; last_visit: string | null; total_spent: number | null; total_spend: number | null };
       const list = (custs ?? []) as C[];
       const enrolled = list.filter(c => (Number(c.points_balance ?? c.loyalty_points ?? 0)) > 0).length;
       const lapsedCutoff = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
       const aboutToLapse = list.filter(c => c.last_visit && c.last_visit < lapsedCutoff && (Number(c.points_balance ?? c.loyalty_points ?? 0)) > 50).length;
       const topPoints = list.map(c => Number(c.points_balance ?? c.loyalty_points ?? 0)).sort((a, b) => b - a).slice(0, 5).reduce((s, n) => s + n, 0);
-      const ctx = `${enrolled} customers enrolled in loyalty. ${aboutToLapse} have >50 points and haven't visited in 60+ days${observedWindow(60, ageDays).full ? '' : ' (from imported history — the account itself is younger than 60 days)'}. Top 5 customers hold ${topPoints} points combined.`;
+      // FIX-ROUND-7 P1 (V2) — setup status and enrolment are facts in the prompt; nobody enrolled → deterministic.
+      const { ctx, verdict } = loyaltyFacts({ configured, enrolled, aboutToLapse, topPoints, windowNote: observedWindow(60, ageDays).full ? '' : ' (from imported history — the account itself is younger than 60 days)' });
+      if (verdict) return NextResponse.json({ insight: verdict, priority: 'info', link: '/dashboard/loyalty' } satisfies PageInsightResult);
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important loyalty insight: ${ctx}. If lapsing customers exist, suggest a winback reward.`, systemPrompt);
       const priority: Priority = aboutToLapse > 5 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/loyalty' } satisfies PageInsightResult);
@@ -786,6 +796,35 @@ async function _POST(req: Request): Promise<Response> {
       return NextResponse.json({ insight, priority, link: '/dashboard/slow-day' } satisfies PageInsightResult);
     }
 
+    if (page === 'audit-checks') {
+      // FIX-ROUND-7 P8 (phone audit row 50) — Audit checks had no "Aria says" card. Same route, same card.
+      // No audit in the window → a plain statement (no model call). Otherwise the model gets the counts
+      // and the most-failed check names, read from pos_shift_audits (RULE 7: a failed read throws).
+      const { data: audits, error: audErr } = await supabaseAdmin.from('pos_shift_audits')
+        .select('shift_date, total_checks, failed_checks, flagged_items')
+        .eq('business_id', business_id).gte('shift_date', thirtyDaysAgo)
+        .order('shift_date', { ascending: false }).limit(200);
+      if (audErr) throw new Error('shift audit read failed: ' + audErr.message);
+      type A = { shift_date: string; total_checks: number | null; failed_checks: number | null; flagged_items: unknown };
+      const list = (audits ?? []) as A[];
+      if (list.length === 0) {
+        return NextResponse.json({ insight: `No shift audits recorded ${observedWindow(30, ageDays).full ? 'in the last 30 days' : 'since the account opened'} — tap "+ Do Audit" at the end of a shift and Aria will track what keeps failing.`, priority: 'info', link: '/dashboard/audit-checks' } satisfies PageInsightResult);
+      }
+      const failedTotal = list.reduce((n, a) => n + (Number(a.failed_checks) || 0), 0);
+      const checksTotal = list.reduce((n, a) => n + (Number(a.total_checks) || 0), 0);
+      const counts: Record<string, number> = {};
+      for (const a of list) {
+        for (const f of (Array.isArray(a.flagged_items) ? a.flagged_items : []) as Array<{ name?: unknown }>) {
+          if (typeof f?.name === 'string' && f.name.trim()) counts[f.name.trim()] = (counts[f.name.trim()] ?? 0) + 1;
+        }
+      }
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n, c]) => `${n} (${c}×)`).join(', ');
+      const ctx = `${W(30)}: ${list.length} shift audits, ${failedTotal} of ${checksTotal} checks failed.${top ? ` Most-failed checks: ${top}.` : ' No check failed.'}`;
+      const insight = await callClaude(`In ONE sentence, give ${bizName} the most important shift-audit insight: ${ctx}. If one check keeps failing, name it and suggest one fix.`, systemPrompt);
+      const priority: Priority = failedTotal > 0 ? 'warning' : 'info';
+      return NextResponse.json({ insight, priority, link: '/dashboard/audit-checks' } satisfies PageInsightResult);
+    }
+
     // Default — no insight for unhandled pages
     return NextResponse.json({ insight: null } satisfies PageInsightResult);
   } catch (err) {
@@ -803,4 +842,19 @@ async function _POST(req: Request): Promise<Response> {
   }
 }
 
-export const POST = withErrorCapture('aria/page-insight', _POST)
+// FIX-ROUND-7 P1 (phone audit 5, V10) — one place for every branch: a parenthesised in-app route in the
+// insight ("(/pos/products)") is lifted out of the text and becomes the card's link (withInsightLink).
+// Same response fields; only `insight` text and, for a self-link, `link` change.
+const pageOf = new WeakMap<Request, string>()
+async function _POSTLinked(req: Request): Promise<Response> {
+  const res = await _POST(req)
+  const page = pageOf.get(req) ?? ''
+  if (res.status !== 200) return res
+  const data = await res.clone().json().catch(() => null) as PageInsightResult | null
+  if (!data || typeof data.insight !== 'string') return res
+  const next = withInsightLink(data, page ? `/dashboard/${page}` : null)
+  if (next === data) return res
+  return NextResponse.json(next, { status: res.status, headers: res.headers })
+}
+
+export const POST = withErrorCapture('aria/page-insight', _POSTLinked)

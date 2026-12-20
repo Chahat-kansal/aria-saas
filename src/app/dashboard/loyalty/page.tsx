@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { shareOfEnrolled } from '@/lib/aria/insight-window'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { TIER_BADGE, type LoyaltyTier } from '@/lib/loyalty'
 import { TiersTab, ReferralsTab, RewardRulesTab, RevenueForecastCard, BrandingSection, OffersTab, MemberPricingSection, ChallengesSection, TierPerksSection, PreloadSection, WhatsAppSection, CommunityLevelsSection, CommunityLeaderboardRewardsSection } from '@/components/dashboard/LoyaltyExtensions'
@@ -120,7 +121,7 @@ export default function LoyaltyPage() {
       {tab === 'overview' && stats && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <StatCard label="Enrolled customers" value={String(stats.enrolled)} />
-          <StatCard label="Active this month" value={String(stats.active_this_month)} sub={`${stats.enrolled > 0 ? Math.round((stats.active_this_month / stats.enrolled) * 100) : 0}% of enrolled`} />
+          <StatCard label="Active this month" value={String(stats.active_this_month)} sub={shareOfEnrolled(stats.active_this_month, stats.enrolled)} />
           <StatCard label="Points liability" value={`$${stats.points_liability_dollars.toFixed(2)}`} sub="outstanding" />
           <StatCard label="Redemptions (30d)" value={String(stats.redemptions_this_month)} />
           <StatCard label="Avg points/customer" value={String(stats.avg_points_per_customer)} />

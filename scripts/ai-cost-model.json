@@ -214,6 +214,28 @@
       "usdPerBusinessPerDayHigh": 0.004,
       "basis": "Per call \u2248 $0.0045 (Haiku 4.5: ~700 in / ~750 out tokens incl. the new capability-facts block). Calls per business per day: low 0 (no slow day yet \u2192 no call is possible), mid 0.1 (owner drafts ideas about weekly), high 1. Before: \u22651 call per page visit plus one per day tapped, with or without data.",
       "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5 per MTok)."
+    },
+    {
+      "key": "fix_round_7_prompt_facts",
+      "label": "FIX-ROUND-7 — loyalty page-insight carries setup/enrolment facts (deterministic when nobody is enrolled); Australian-English line on reel ideas, social calendar, slow-day promo and media-describe prompts",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0001,
+      "usdPerBusinessPerDayMid": 0.0004,
+      "usdPerBusinessPerDayHigh": 0.0012,
+      "basis": "DELTA ONLY, input tokens. AU_ENGLISH_LINE is ~30 tokens; low 2 / mid 4 / high 10 affected calls per business per day at Sonnet $3/M (media-describe is Haiku; priced as Sonnet to stay conservative). Loyalty prompt gains a ~25-token setup line on ~1 call/day; with nobody enrolled the call is now skipped (deterministic verdict), not netted here.",
+      "rateCaveat": "No new call path; no output-token change."
+    },
+    {
+      "key": "fix_round_7_audit_checks_insight",
+      "label": "FIX-ROUND-7 P8 — Aria says card on Audit checks: /api/aria/page-insight 'audit-checks' branch (sonnet, 1 sentence; no call when no audit is recorded)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0,
+      "usdPerBusinessPerDayMid": 0.0027,
+      "usdPerBusinessPerDayHigh": 0.011,
+      "basis": "NEW call site on the existing page-insight path. ~1,500 input (cached system prompt + business context, priced uncached) + ~60 output tokens at Sonnet $3/$15 per M ≈ $0.0054 per call. Calls/business/day: low 0 (no audits recorded → deterministic text, no call — today's live state) / mid 0.5 / high 2 (1 h per-page browser cache).",
+      "rateCaveat": "Sonnet 4.6 per cost.ts PRICING ($3/$15)."
     }
   ],
   "nonAiCosts": [

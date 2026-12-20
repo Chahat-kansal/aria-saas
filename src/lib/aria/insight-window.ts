@@ -61,3 +61,32 @@ export function accountAgeFact(ageDays: number | null): string {
   if (ageDays === 0) return 'ACCOUNT AGE (fact): this business opened its Aria account today. Aria has no history before today; never describe a longer period as observed.'
   return `ACCOUNT AGE (fact): this business opened its Aria account ${ageDays} day${ageDays === 1 ? '' : 's'} ago. Aria has no history before that; never describe a longer period ("in 60 days", "for months") as observed.`
 }
+
+/**
+ * FIX-ROUND-7 P1 (phone audit 5, V2) — Loyalty's card said "No loyalty members yet — the program is live"
+ * while Share's hub checklist said "Loyalty: Not yet configured". The prompt carried only enrolled and
+ * lapsing counts, so the model supplied a status. RULE 19: the facts go in — whether the program is set
+ * up (pos_loyalty_config.public_enrol_enabled, the same flag Share's checklist reads) and how many are
+ * enrolled. With nobody enrolled there is nothing to analyse, so the card states the setup fact itself.
+ */
+export function loyaltyFacts(c: { configured: boolean | null; enrolled: number; aboutToLapse: number; topPoints: number; windowNote: string }): { ctx: string; verdict: string | null } {
+  const setup = c.configured === null
+    ? 'Loyalty setup status: unknown (could not be read).'
+    : c.configured
+      ? 'Loyalty program: set up — customers can join (public enrolment is on).'
+      : 'Loyalty program: NOT set up yet — public enrolment is off, so customers cannot join on their own.'
+  const ctx = `${setup} ${c.enrolled} customers enrolled in loyalty (holding points). ${c.aboutToLapse} have >50 points and haven't visited in 60+ days${c.windowNote}. Top 5 customers hold ${c.topPoints} points combined.`
+  if (c.enrolled > 0) return { ctx, verdict: null }
+  const verdict = c.configured === false
+    ? 'No loyalty members yet, and loyalty isn\'t set up — turn on enrolment in Loyalty so customers can start joining.'
+    : c.configured === true
+      ? 'Loyalty is set up, but no customers have joined yet — share your join link or QR at the counter to get the first members.'
+      : null
+  return { ctx, verdict }
+}
+
+/** "x% of enrolled" — "—" when nobody is enrolled (0 of 0 is not 0%). */
+export function shareOfEnrolled(active: number, enrolled: number): string {
+  if (!(enrolled > 0)) return '—'
+  return `${Math.round((active / enrolled) * 100)}% of enrolled`
+}

@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AuditScoreCard } from '@/components/dashboard/Prompt55Extensions'
+import { AriaSays } from '@/components/dashboard/AriaSays'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
 interface AuditResult { template_id: string; name: string; category: string; required: boolean; passed: boolean; note?: string }
 interface ShiftAudit { id: string; shift_date: string; cashier_name: string | null; total_checks: number; passed_checks: number; failed_checks: number; flagged_items: Array<{ name: string; category: string; note: string }>; aria_assessment: string | null; results: AuditResult[] }
@@ -9,6 +11,7 @@ interface AuditTemplate { id: string; name: string; description: string | null; 
 const CAT_COLOR: Record<string, string> = { compliance: '#F59E0B', safety: '#EF4444', cash: '#7FB897', hygiene: '#06B6D4', stock: '#8B5CF6', security: '#EC4899', general: '#6B7280' }
 
 export default function AuditChecksPage() {
+  const businessCtx = useBusinessContext()
   const [audits, setAudits] = useState<ShiftAudit[]>([])
   const [templates, setTemplates] = useState<AuditTemplate[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,6 +75,8 @@ export default function AuditChecksPage() {
 
   return (
     <div style={{ padding: 24, maxWidth: 900, color: '#e8ede7' }}>
+      {/* FIX-ROUND-7 P8 (audit row 50) — the standard Aria says card, from /api/aria/page-insight. */}
+      <AriaSays businessId={businessCtx.business?.id ?? null} page="audit-checks" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div><h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Audit Checks</h1><p style={{ fontSize: 13, color: S.dim, marginTop: 4 }}>Compliance checks — failures are flagged in your daily briefing</p></div>
         <div style={{ display: 'flex', gap: 8 }}>

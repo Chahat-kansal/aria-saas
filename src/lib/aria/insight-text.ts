@@ -10,6 +10,7 @@
 // own `link` through insightAction() — a real app route — never from the model's text.
 
 import { stripMarkdownToPlainText } from './markdown-lite'
+import { PAGE_TITLES } from '@/lib/ui/page-titles'
 
 /**
  * A sentence ends at . ! ? (optionally followed by a closing quote/bracket) and then a space or the end.
@@ -61,4 +62,44 @@ export function finishSms(raw: string | null | undefined, maxChars: number, stop
   // the whole draft must be complete sentences — no unfinished tail after the last terminator
   const covered = sentences.join(' ').replace(/\s+/g, ' ')
   return covered === text.replace(/\s+/g, ' ') ? text : null
+}
+
+// FIX-ROUND-7 P1 (phone audit 5, V10) — the Cash flow card read "…Add your products in Aria now at
+// Products (/pos/products) so the till is ready to ring." The path survived finishInsight because URLISH
+// only catches a path after whitespace, and it printed as plain text that reads like code. A parenthesised
+// in-app route is now lifted OUT of the sentence and becomes the card's real link (the route's `link`,
+// rendered by insightAction as "Take action →"). Only routes that exist are lifted; the sentence is kept.
+
+/** In-app routes an insight may point at: every titled owner page plus the POS pages owners act on. */
+export const INSIGHT_LINK_ROUTES: ReadonlySet<string> = new Set([
+  ...Object.keys(PAGE_TITLES),
+  '/pos', '/pos/products', '/pos/terminal', '/pos/import', '/pos/customers', '/pos/loyalty', '/pos/promotions',
+  '/pos/reports', '/pos/settings', '/pos/close', '/pos/end-of-day', '/pos/sales-history',
+])
+
+const PAREN_PATH = /\s*\((\/[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)*)\/?\)/gi
+
+/** Text with parenthesised in-app routes removed, and the first KNOWN route among them (or null). */
+export function liftInsightPath(text: string | null | undefined): { text: string | null; path: string | null } {
+  if (!text) return { text: text ?? null, path: null }
+  let path: string | null = null
+  const out = text.replace(PAREN_PATH, (all, p: string) => {
+    const route = p.toLowerCase()
+    if (!INSIGHT_LINK_ROUTES.has(route)) return all
+    if (!path) path = route
+    return ''
+  }).replace(/\s+([.,;!?])/g, '$1').replace(/\s{2,}/g, ' ').trim()
+  return { text: out || null, path }
+}
+
+/**
+ * The card's final insight + link. A route lifted from the text replaces the route's own link only when
+ * that link is the page the card already sits on (or missing) — a specific destination the route chose
+ * is never overridden.
+ */
+export function withInsightLink<T extends { insight?: string | null; link?: string }>(r: T, pagePath: string | null): T {
+  const { text, path } = liftInsightPath(r.insight ?? null)
+  if (!path) return r
+  const selfOrNone = !r.link || (pagePath != null && r.link.split(/[?#]/)[0].replace(/\/+$/, '') === pagePath.replace(/\/+$/, ''))
+  return { ...r, insight: text, link: selfOrNone ? path : r.link }
 }
