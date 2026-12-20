@@ -95,7 +95,7 @@ function MetricCardsView({ data }: { data: Record<string, unknown> }) {
         <div key={i} className="rounded-lg p-3"
           style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(127,184,151,0.12)', opacity: show ? 1 : 0, transition: "opacity 500ms " + (i * 80) + "ms" }}>
           <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.4)' }}>{c.label}</p>
-          <p className="text-xl font-medium" style={{ fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: '#e5e7eb' }}>{c.value}</p>
+          <p className="text-xl font-medium" style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: '#e5e7eb' }}>{c.value}</p>
           {typeof c.trend === 'number' && (
             <p className="text-xs mt-0.5" style={{ color: c.trend >= 0 ? '#7FB897' : '#f87171' }}>
               {c.trend >= 0 ? '↑' : '↓'} {Math.abs(c.trend)}%
@@ -275,7 +275,7 @@ function DataRecordView({ data }: { data: Record<string, unknown> }) {
           {metrics.map((m, i) => (
             <div key={i} style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: '8px 10px', border: '1px solid rgba(127,184,151,0.1)' }}>
               <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 2 }}>{m.label}</div>
-              <div style={{ fontSize: 16, fontWeight: 500, color: '#e5e7eb', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{m.value}</div>
+              <div style={{ fontSize: 16, fontWeight: 500, color: '#e5e7eb', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{m.value}</div>
               {m.sub && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', marginTop: 1 }}>{m.sub}</div>}
             </div>
           ))}

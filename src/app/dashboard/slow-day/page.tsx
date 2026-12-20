@@ -27,7 +27,7 @@ interface SlowDay {
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', amber: '#F59E0B', violet: '#8B5CF6', red: '#EF4444',
+  green: '#22C55E', amber: '#F59E0B', violet: '#7FB897', red: '#EF4444',
   border: 'rgba(255,255,255,0.07)',
 }
 
@@ -203,7 +203,7 @@ export default function SlowDayPage() {
                   const barW = d.vs_best
                   return (
                     <button key={d.day} onClick={() => pickDay(d.day)}
-                      style={{ background: isSelected ? 'rgba(139,92,246,0.12)' : C.card, border: '1px solid ' + (isSelected ? 'rgba(139,92,246,0.4)' : C.border), borderRadius: 10, padding: '12px 14px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
+                      style={{ background: isSelected ? 'rgba(127,184,151,0.12)' : C.card, border: '1px solid ' + (isSelected ? 'rgba(127,184,151,0.4)' : C.border), borderRadius: 10, padding: '12px 14px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <span style={{ fontSize: 13, fontWeight: 600, color: isSelected ? C.violet : C.text }}>{d.day}</span>
                         <span style={{ fontSize: 11, color: C.muted }}>A${Math.round(d.avg_revenue)}</span>
@@ -268,7 +268,7 @@ export default function SlowDayPage() {
                           📋 Copy message
                         </button>
                         <a href="/dashboard/social"
-                          style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.1)', color: C.violet, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none', display: 'inline-block' }}>
+                          style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.1)', color: C.violet, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none', display: 'inline-block' }}>
                           📱 Post to social
                         </a>
                       </div>

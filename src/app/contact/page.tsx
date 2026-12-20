@@ -46,7 +46,7 @@ export default function ContactPage() {
           <p style={{ fontSize: 13, letterSpacing: '0.2em', color: '#7FB897', textTransform: 'uppercase', margin: '0 0 12px' }}>
             Aria OS
           </p>
-          <h1 style={{ fontSize: 32, fontWeight: 700, color: '#fff', margin: '0 0 8px', fontFamily: "'Fraunces',serif" }}>
+          <h1 style={{ fontSize: 32, fontWeight: 700, color: '#fff', margin: '0 0 8px', fontFamily: "var(--font-fraunces, Fraunces),serif" }}>
             Get in touch
           </h1>
           <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', margin: 0 }}>

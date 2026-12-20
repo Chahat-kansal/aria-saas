@@ -18,7 +18,7 @@ interface TabCustomer {
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#8B5CF6',
+  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#7FB897',
   border: 'rgba(255,255,255,0.07)',
 }
 
@@ -249,7 +249,7 @@ export default function CustomerTabsPage() {
             />
             {(['all', 'owing', 'overLimit'] as const).map(f => (
               <button key={f} onClick={() => setFilter(f)}
-                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid ' + (filter === f ? C.violet : C.border), background: filter === f ? 'rgba(139,92,246,0.1)' : 'transparent', color: filter === f ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid ' + (filter === f ? C.violet : C.border), background: filter === f ? 'rgba(127,184,151,0.1)' : 'transparent', color: filter === f ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 {f === 'all' ? 'All' : f === 'owing' ? 'Owing' : 'Over limit'}
               </button>
             ))}
@@ -276,7 +276,7 @@ export default function CustomerTabsPage() {
                 return (
                   <div key={c.id}
                     onClick={() => setSelected(isSelected ? null : c)}
-                    style={{ background: isSelected ? 'rgba(139,92,246,0.08)' : C.card, border: '1px solid ' + (isSelected ? 'rgba(139,92,246,0.3)' : isOver ? 'rgba(239,68,68,0.25)' : C.border), borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }}>
+                    style={{ background: isSelected ? 'rgba(127,184,151,0.08)' : C.card, border: '1px solid ' + (isSelected ? 'rgba(127,184,151,0.3)' : isOver ? 'rgba(239,68,68,0.25)' : C.border), borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>

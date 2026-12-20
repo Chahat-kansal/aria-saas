@@ -9,7 +9,7 @@ interface MemoryItem { id: string; kind: string | null; content: string | null; 
 interface RecentCall { agent_key: string | null; model_id: string | null; input_tokens: number | null; output_tokens: number | null; created_at: string }
 interface Status { brain_status: BrainStatus; ai_usage: AiUsage; autopilot_actions: AutopilotAction[]; memory: MemoryItem[]; recent_calls: RecentCall[] }
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#A78BFA', blue: '#60a5fa', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', blue: '#60a5fa', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
 
 function timeAgo(iso: string | null) {
   if (!iso) return 'never'
@@ -133,12 +133,12 @@ export default function AriaDashboardPage() {
       </div>
 
       {/* Tune Aria */}
-      <div style={{ marginBottom: 18, padding: 18, borderRadius: 12, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.2)' }}>
+      <div style={{ marginBottom: 18, padding: 18, borderRadius: 12, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
         <p style={{ fontSize: 11, fontWeight: 700, color: C.violet, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>✦ Tune Aria</p>
         <div style={{ display: 'flex', gap: 8 }}>
           {(['conservative', 'balanced', 'aggressive'] as const).map(v => (
             <button key={v} onClick={() => setTuning(v)}
-              style={{ flex: 1, padding: '10px 16px', borderRadius: 8, border: '1px solid ' + (tune === v ? C.violet : C.border), background: tune === v ? 'rgba(167,139,250,0.2)' : 'transparent', color: tune === v ? C.violet : C.dim, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+              style={{ flex: 1, padding: '10px 16px', borderRadius: 8, border: '1px solid ' + (tune === v ? C.violet : C.border), background: tune === v ? 'rgba(127,184,151,0.2)' : 'transparent', color: tune === v ? C.violet : C.dim, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
               {v}
             </button>
           ))}

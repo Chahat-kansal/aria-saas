@@ -276,7 +276,7 @@ export default function CustomersPage() {
             )}
             {importStep === 3 && importResult && (
               <div style={{ textAlign: 'center', padding: '10px 0' }}>
-                <div style={{ fontSize: 32, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: C.green, marginBottom: 8 }}>{importResult.imported}</div>
+                <div style={{ fontSize: 32, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: C.green, marginBottom: 8 }}>{importResult.imported}</div>
                 <p style={{ fontSize: 14 }}>customers imported</p>
                 <p style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>{importResult.skipped} skipped</p>
                 <button onClick={() => { setImportStep(0); setImportResult(null) }} style={{ ...BTN('primary'), marginTop: 16 }}>Done</button>
@@ -290,7 +290,7 @@ export default function CustomersPage() {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: C.card, borderRadius: 16, padding: 28, width: 440 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{formMode === 'add' ? 'Add customer' : 'Edit customer'}</h3>
+              <h3 style={{ fontSize: 16, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{formMode === 'add' ? 'Add customer' : 'Edit customer'}</h3>
               <button onClick={() => setFormMode(null)} style={{ background: 'none', border: 'none', color: C.muted, fontSize: 20, cursor: 'pointer' }}>×</button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -312,7 +312,7 @@ export default function CustomersPage() {
       <div style={{ padding: 24, overflowY: 'auto', paddingRight: selected ? 408 : 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>Customers</h1>
+            <h1 style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>Customers</h1>
             <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{filtered.length} {showArchived ? 'archived' : 'active'}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -363,7 +363,7 @@ export default function CustomersPage() {
                     <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{c.email ?? c.phone ?? '—'} · {c.visit_count ?? 0} visits · last {c.last_visit ? new Date(c.last_visit).toLocaleDateString('en-AU') : 'never'}</div>
                   </div>
                   <div onClick={() => setSelected(c)} style={{ textAlign: 'right', cursor: 'pointer' }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: C.green }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: C.green }}>
                       ${tv(c).toLocaleString('en-AU', { maximumFractionDigits: 0 })}
                       {arrow && <span style={{ fontSize: 11, color: arrow === '↑' ? '#4ade80' : '#f87171', marginLeft: 3 }}>{arrow}</span>}
                     </div>
@@ -414,7 +414,7 @@ export default function CustomersPage() {
       {selected && (
         <div style={{ position: 'fixed', right: 0, top: 0, width: 380, height: '100vh', borderLeft: '1px solid ' + C.border, padding: 24, overflowY: 'auto', background: C.card, zIndex: 30 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-            <div><h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{selected.name}</h2><SegBadge seg={selected.customer_segment} /></div>
+            <div><h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{selected.name}</h2><SegBadge seg={selected.customer_segment} /></div>
             <button onClick={() => setSelected(null)} style={{ background: 'transparent', border: 'none', color: C.muted, fontSize: 22, cursor: 'pointer' }}>×</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>

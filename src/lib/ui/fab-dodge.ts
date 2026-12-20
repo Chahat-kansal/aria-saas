@@ -88,3 +88,12 @@ export function probePoints(r: Rect, clearance = FAB_CLEARANCE_PX): Array<[numbe
     [cx, y0], [(p.left + cx) / 2, y0],                           // top edge
   ]
 }
+
+// FIX-ROUND-8 P4 (phone audit 6, W6) — the same rule for a page's OWN floating control. Website chat's fixed
+// "Preview widget" button sat on the Greeting field. `m-bottom-bar` only lifts the 🧠/A buttons above such a
+// control; nothing stopped the control itself covering a field. A floating control marked `m-float-dodge`
+// now follows decideFabState exactly like the 🧠/A buttons: it tucks to a tab at the right edge while it
+// would sit on text or a control (or the page scrolls), and hides while a field has focus. Opt-in, because
+// some floating bars are meant to sit over content (the wholesale cart bar) — tucking those would hide them.
+export const FLOAT_DODGE_SELECTOR = '.m-float-dodge'
+export const FLOAT_STATE_ATTR = 'data-float-state'

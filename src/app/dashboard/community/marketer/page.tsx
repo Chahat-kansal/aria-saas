@@ -223,7 +223,7 @@ export default function MarketerPage() {
           <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: C.violet, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Sparkles size={12} /> Aria Marketer
           </p>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: '6px 0 0', letterSpacing: '-0.01em', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>
+          <h1 style={{ fontSize: 24, fontWeight: 700, margin: '6px 0 0', letterSpacing: '-0.01em', fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>
             A week of posts, drafted for you
           </h1>
           <p style={{ fontSize: 13, color: C.dim, margin: '4px 0 0' }}>

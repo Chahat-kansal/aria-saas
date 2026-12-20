@@ -39,7 +39,9 @@ describe('floating buttons clear a page’s bottom control on a phone', () => {
 
   it('Website chat marks its preview control as a bottom bar', () => {
     const page = readFileSync(path.join(root, 'app/dashboard/website-chat/page.tsx'), 'utf8')
-    expect(page).toMatch(/className="m-bottom-bar fixed bottom-6 right-6/)
+    // FIX-ROUND-8 P4: the className became a template (it adds `m-float-dodge` while the preview is closed);
+    // still a bottom bar — assertion rewritten to the new shape, not removed.
+    expect(page).toMatch(/className=\{`m-bottom-bar \$\{previewOpen \? '' : 'm-float-dodge '\}fixed bottom-6 right-6/)
   })
 
   it('audit-log cells are labelled for the phone card layout, in header order', () => {

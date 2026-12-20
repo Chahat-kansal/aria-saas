@@ -34,6 +34,8 @@ export default function ImportPage() {
   const [bid, setBid]                     = useState<string | null>(null);
   const [status, setStatus]               = useState<ImportStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
+  // FIX-ROUND-8 P1 (audit 6 W1) — server flag from /api/integrations/status; null until it says.
+  const shopfrontAvailable = status?.shopfrontAvailable ?? null;
 
   // Shopify form
   const [shopifyUrl, setShopifyUrl]       = useState('');
@@ -228,14 +230,32 @@ export default function ImportPage() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <p style={{ fontSize: 16, fontWeight: 700, color: C.text }}>Migrate from Shopfront</p>
-                <span style={{ fontSize: 10, padding: '2px 9px', borderRadius: 99, background: 'rgba(127,184,151,0.12)', color: '#7FB897', fontWeight: 700 }}>RECOMMENDED</span>
+                {/* FIX-ROUND-8 P1 (audit 6 W1) — the "one click" claim only when the server says Shopfront can connect. */}
+                {shopfrontAvailable === true && (
+                  <span style={{ fontSize: 10, padding: '2px 9px', borderRadius: 99, background: 'rgba(127,184,151,0.12)', color: '#7FB897', fontWeight: 700 }}>RECOMMENDED</span>
+                )}
+                {shopfrontAvailable === false && (
+                  <span style={{ fontSize: 10, padding: '2px 9px', borderRadius: 99, background: 'rgba(255,255,255,0.08)', color: C.muted, fontWeight: 700 }}>NOT AVAILABLE YET</span>
+                )}
               </div>
-              <p style={{ fontSize: 13, color: C.muted }}>Import all your products, customers, price lists, and sales history in one click. Everything transfers automatically.</p>
+              <p style={{ fontSize: 13, color: C.muted }}>
+                {shopfrontAvailable === true
+                  ? 'Import all your products, customers, price lists, and sales history in one click. Everything transfers automatically.'
+                  : shopfrontAvailable === false
+                    ? 'Not available yet — use CSV export from Shopfront. Export your products and sales from Shopfront and bring them in with Spreadsheet Import below.'
+                    : 'Import your products, customers and sales history from Shopfront.'}
+              </p>
             </div>
           </div>
-          <a href="/api/integrations/shopfront/connect" style={{ padding: '13px 26px', borderRadius: 12, background: 'linear-gradient(135deg,#2D5240,#3d6b55)', color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', flexShrink: 0 }}>
-            Connect Shopfront →
-          </a>
+          {shopfrontAvailable === false ? (
+            <button type="button" onClick={() => { const el = document.getElementById('csv-section'); el?.scrollIntoView({ behavior: 'smooth' }); }} style={{ padding: '13px 26px', borderRadius: 12, background: 'transparent', border: '1px solid rgba(127,184,151,0.4)', color: '#7FB897', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
+              Import a Shopfront CSV ↓
+            </button>
+          ) : (
+            <a href="/api/integrations/shopfront/connect" style={{ padding: '13px 26px', borderRadius: 12, background: 'linear-gradient(135deg,#2D5240,#3d6b55)', color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', flexShrink: 0 }}>
+              Connect Shopfront →
+            </a>
+          )}
         </div>
 
         {/* Option cards — 3-col; FIX-ROUND-4B (T9): `m-stack` stacks them on a phone (they were three 2–3-word columns). */}

@@ -898,3 +898,12 @@ html[data-theme="light"] .pos-shell [style*="isolation: isolate"] {
     display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
   }
 }
+
+/* FIX-ROUND-8 P6 (phone audit 6, N20) — the AriaPOS hexagon on the PIN screen (POSShell LogoMark) was drawn in
+   hard-coded purple (#8B5CF6 attributes). ADDITIVE CSS only (CLAUDE.md: POS edits additive): CSS beats SVG
+   presentation attributes, so the same shape is redrawn in the design system's sage. Selectors match only that
+   mark (32×32 viewBox + the exact purple attributes); the component is untouched. */
+svg[viewBox="0 0 32 32"] > path[stroke="#8B5CF6"] { stroke: #7FB897; }
+svg[viewBox="0 0 32 32"] > path[fill="rgba(139,92,246,0.15)"] { fill: rgba(127,184,151,0.15); }
+svg[viewBox="0 0 32 32"] > path[fill="rgba(139,92,246,0.25)"] { fill: rgba(127,184,151,0.25); }
+svg[viewBox="0 0 32 32"] > circle[fill="#8B5CF6"] { fill: #7FB897; }

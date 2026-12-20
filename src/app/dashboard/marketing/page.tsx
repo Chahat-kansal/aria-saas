@@ -411,7 +411,7 @@ export default function MarketingPage() {
               { label: 'Unsubscribes', value: campaigns.reduce((s,c) => s+((c.unsubscribe_count)??0), 0) },
             ].map(({ label, value }) => (
               <div key={label} style={{ background: 'var(--bg-elevated)', borderRadius: 12, padding: '14px 16px' }}>
-                <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: '#7FB897' }}>{value}</p>
+                <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: '#7FB897' }}>{value}</p>
                 <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{label}</p>
               </div>
             ))}

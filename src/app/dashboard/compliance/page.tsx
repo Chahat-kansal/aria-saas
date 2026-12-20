@@ -235,7 +235,7 @@ export default function CompliancePage() {
             { id: 'bas',       label: '📋 BAS' },
           ] as const).map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id)}
-              style={{ ...BTN, background: activeTab === t.id ? '#8B5CF6' : 'rgba(255,255,255,0.06)', color: activeTab === t.id ? '#fff' : C.muted, border: '1px solid ' + (activeTab === t.id ? 'transparent' : C.border) }}>
+              style={{ ...BTN, background: activeTab === t.id ? '#7FB897' : 'rgba(255,255,255,0.06)', color: activeTab === t.id ? '#fff' : C.muted, border: '1px solid ' + (activeTab === t.id ? 'transparent' : C.border) }}>
               {t.label}
             </button>
           ))}
@@ -315,7 +315,7 @@ export default function CompliancePage() {
           <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
             {(['all', 'pending', 'overdue', 'done'] as const).map(f => (
               <button key={f} onClick={() => setFilter(f)}
-                style={{ ...BTN, border: '1px solid ' + (filter === f ? 'rgba(139,92,246,0.4)' : C.border), background: filter === f ? 'rgba(139,92,246,0.12)' : 'transparent', color: filter === f ? '#8B5CF6' : C.muted, textTransform: 'capitalize' }}>
+                style={{ ...BTN, border: '1px solid ' + (filter === f ? 'rgba(127,184,151,0.4)' : C.border), background: filter === f ? 'rgba(127,184,151,0.12)' : 'transparent', color: filter === f ? '#7FB897' : C.muted, textTransform: 'capitalize' }}>
                 {f} {f !== 'all' && `(${items.filter(i => i.status === f).length})`}
               </button>
             ))}
@@ -409,14 +409,14 @@ export default function CompliancePage() {
                               <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <span style={{ fontSize: 11, color: C.dim }}>Auto-reminder</span>
                                 <div onClick={() => toggleReminder(item.id, !item.reminder_enabled)}
-                                  style={{ width: 36, height: 20, borderRadius: 10, background: item.reminder_enabled ? '#8B5CF6' : 'rgba(255,255,255,0.1)', cursor: 'pointer', position: 'relative', transition: 'background 0.2s' }}>
+                                  style={{ width: 36, height: 20, borderRadius: 10, background: item.reminder_enabled ? '#7FB897' : 'rgba(255,255,255,0.1)', cursor: 'pointer', position: 'relative', transition: 'background 0.2s' }}>
                                   <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#fff', position: 'absolute', top: 3, left: item.reminder_enabled ? 19 : 3, transition: 'left 0.2s' }} />
                                 </div>
                               </div>
                             </div>
                           )}
                           <button onClick={() => saveEvidence(item.id)} disabled={saving === item.id}
-                            style={{ ...BTN, background: '#8B5CF6', color: '#fff', opacity: saving === item.id ? 0.6 : 1 }}>
+                            style={{ ...BTN, background: '#7FB897', color: '#fff', opacity: saving === item.id ? 0.6 : 1 }}>
                             {saving === item.id ? 'Saving...' : 'Save evidence'}
                           </button>
                         </div>
@@ -445,7 +445,7 @@ export default function CompliancePage() {
             ))}
             {cells.map((day, i) => (
               <div key={i} onClick={() => { if (day !== null && byDay[day]) setCalSelected(day) }}
-                style={{ minHeight: 40, borderRadius: 8, background: day !== null && byDay[day] ? 'rgba(139,92,246,0.1)' : 'transparent', border: '1px solid ' + (day !== null && calSelected === day ? 'rgba(139,92,246,0.5)' : 'transparent'), cursor: day !== null && byDay[day] ? 'pointer' : 'default', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, padding: 4 }}>
+                style={{ minHeight: 40, borderRadius: 8, background: day !== null && byDay[day] ? 'rgba(127,184,151,0.1)' : 'transparent', border: '1px solid ' + (day !== null && calSelected === day ? 'rgba(127,184,151,0.5)' : 'transparent'), cursor: day !== null && byDay[day] ? 'pointer' : 'default', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, padding: 4 }}>
                 {day !== null && <span style={{ fontSize: 11, color: C.muted }}>{day}</span>}
                 {day !== null && byDay[day] && (
                   <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -555,7 +555,7 @@ export default function CompliancePage() {
                   ].join('\n')
                   navigator.clipboard.writeText(text).then(() => { setBasCopied(true); setTimeout(() => setBasCopied(false), 2000) }).catch(() => null)
                 }}
-                style={{ ...BTN, background: '#8B5CF6', color: '#fff', alignSelf: 'flex-start', fontSize: 13, padding: '8px 20px' }}
+                style={{ ...BTN, background: '#7FB897', color: '#fff', alignSelf: 'flex-start', fontSize: 13, padding: '8px 20px' }}
               >
                 {basCopied ? '✓ Copied!' : '📋 Copy for ATO portal'}
               </button>

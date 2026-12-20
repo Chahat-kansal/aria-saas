@@ -239,7 +239,7 @@ export function SpotlightTour() {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <span style={{
-            fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 13, fontWeight: 600, color: '#7FB897',
+            fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 13, fontWeight: 600, color: '#7FB897',
           }}>
             aria
           </span>

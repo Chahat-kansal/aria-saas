@@ -753,7 +753,7 @@ export default function AgentsPage() {
 
       {/* Header */}
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff', margin: 0, fontWeight: 400 }}>
+        <h1 style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff', margin: 0, fontWeight: 400 }}>
           Revenue Council
         </h1>
         <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 14, margin: '4px 0 0' }}>
@@ -784,7 +784,7 @@ export default function AgentsPage() {
           ) : !council?.session ? (
             <div style={{ background: surface, border, borderRadius: 16, padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 40, marginBottom: 12 }}>☀️</div>
-              <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: 'rgba(255,255,255,0.6)' }}>
+              <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: 'rgba(255,255,255,0.6)' }}>
                 {/* FIX-SWEEP-B — was "It runs at 6am AEST": the council runs from the 20:00 UTC dispatcher, 7 am in a Melbourne summer. */}
                 {/* FIX-ROUND-3A P4 — the council dispatcher only runs businesses with an active/trialing
                     subscription row; for any other business "it runs automatically every day" was false. */}
@@ -800,7 +800,7 @@ export default function AgentsPage() {
             <>
               {/* Plan narrative */}
               <div style={{ background: surface, border, borderRadius: 16, padding: 28, marginBottom: 20 }}>
-                <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#fff', margin: 0, lineHeight: 1.5 }}>
+                <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#fff', margin: 0, lineHeight: 1.5 }}>
                   {council.session.plan_narrative ?? 'Aria is reviewing today\'s opportunities.'}
                 </p>
                 <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 12, margin: '12px 0 0' }}>
@@ -817,7 +817,7 @@ export default function AgentsPage() {
                 ].map(card => (
                   <div key={card.label} style={{ background: surface, border, borderRadius: 12, padding: 20 }}>
                     <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, margin: '0 0 8px' }}>{card.label}</p>
-                    <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#7FB897', margin: 0 }}>{card.value}</p>
+                    <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#7FB897', margin: 0 }}>{card.value}</p>
                     <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, margin: '4px 0 0' }}>{card.sub}</p>
                   </div>
                 ))}
@@ -1116,7 +1116,7 @@ export default function AgentsPage() {
                       { label: 'Dogs', value: String(menuScores.filter(s => s.performance_tier === 'dog').length) },
                     ].map(m => (
                       <div key={m.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '8px 10px', textAlign: 'center' }}>
-                        <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic' }}>{m.value}</div>
+                        <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic' }}>{m.value}</div>
                         <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)' }}>{m.label}</div>
                       </div>
                     ))}
@@ -1191,7 +1191,7 @@ export default function AgentsPage() {
                     { label: 'Top Trigger', value: Object.entries(flashData.stats_7d.by_trigger).sort((a, b) => b[1] - a[1])[0]?.[0]?.replace(/_/g, ' ') ?? '—' },
                   ].map(m => (
                     <div key={m.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '12px 14px', textAlign: 'center' }}>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#F97316', margin: '0 0 4px' }}>{m.value}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#F97316', margin: '0 0 4px' }}>{m.value}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', textTransform: 'capitalize' }}>{m.label}</div>
                     </div>
                   ))}
@@ -1276,22 +1276,22 @@ export default function AgentsPage() {
                   <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: 'rgba(255,165,0,0.08)', border: '1px solid rgba(255,165,0,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#FFA500', fontWeight: 700, marginBottom: 4 }}>TOTAL OPPORTUNITY</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#FFA500' }}>${(negSummary.total_opportunity_annual ?? 0).toFixed(0)}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#FFA500' }}>${(negSummary.total_opportunity_annual ?? 0).toFixed(0)}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>annual savings potential</div>
                     </div>
                     <div style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>WON THIS YEAR</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#7FB897' }}>${negWonSavings.toFixed(0)}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#7FB897' }}>${negWonSavings.toFixed(0)}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>in negotiated savings</div>
                     </div>
                     <div style={{ background: negSummary.urgent_count > 0 ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.04)', border: '1px solid ' + (negSummary.urgent_count > 0 ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.08)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: negSummary.urgent_count > 0 ? '#EF4444' : 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>ACTION NEEDED</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 24, color: negSummary.urgent_count > 0 ? '#EF4444' : '#fff' }}>{negSummary.urgent_count + negSummary.high_count}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: negSummary.urgent_count > 0 ? '#EF4444' : '#fff' }}>{negSummary.urgent_count + negSummary.high_count}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{negSummary.urgent_count} urgent · {negSummary.high_count} high</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>SUPPLIERS TRACKED</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#fff' }}>{negSummary.total_suppliers}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#fff' }}>{negSummary.total_suppliers}</div>
                       {negSummary.strongest_position && (
                         <div style={{ fontSize: 11, color: '#7FB897', marginTop: 2 }}>Best: {negSummary.strongest_position.supplier_name} ({negSummary.strongest_position.leverage_score})</div>
                       )}
@@ -1411,19 +1411,19 @@ export default function AgentsPage() {
                 <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>WASTE SAVED (30 DAYS)</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>${(wasteData.waste_saved_this_month ?? 0).toFixed(0)}</div>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>${(wasteData.waste_saved_this_month ?? 0).toFixed(0)}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>via flash promotions</div>
                   </div>
                   <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>PREDICTION ACCURACY</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                       {wasteData.accuracy_this_month !== null ? wasteData.accuracy_this_month + '%' : '—'}
                     </div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>last 30 days</div>
                   </div>
                   <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>ITEMS TRACKED</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>{wasteData.tomorrow_predictions.length}</div>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>{wasteData.tomorrow_predictions.length}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>products tomorrow</div>
                   </div>
                 </div>
@@ -1479,22 +1479,22 @@ export default function AgentsPage() {
                   <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: labourRealtime.over_threshold ? 'rgba(239,68,68,0.1)' : 'rgba(127,184,151,0.1)', border: '1px solid ' + (labourRealtime.over_threshold ? 'rgba(239,68,68,0.3)' : 'rgba(127,184,151,0.3)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897', fontWeight: 700, marginBottom: 4 }}>LIVE LABOUR %{labourRealtime.over_threshold ? ' ⚠' : ''}</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897' }}>{labourRealtime.labour_pct}%</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897' }}>{labourRealtime.labour_pct}%</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>Target {labourRealtime.target_pct}% · Alert {labourRealtime.threshold_pct}%</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>ACTIVE STAFF</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>{labourRealtime.active_staff_count}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>{labourRealtime.active_staff_count}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>clocked in now</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>LABOUR COST TODAY</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>${labourRealtime.cost_so_far.toFixed(0)}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>${labourRealtime.cost_so_far.toFixed(0)}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>Revenue: ${labourRealtime.revenue_today.toFixed(0)}</div>
                     </div>
                     <div style={{ background: labourPotentialSaving && labourPotentialSaving > 0 ? 'rgba(127,184,151,0.08)' : 'rgba(255,255,255,0.04)', border: '1px solid ' + (labourPotentialSaving && labourPotentialSaving > 0 ? 'rgba(127,184,151,0.2)' : 'rgba(255,255,255,0.08)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>PENDING SAVINGS</div>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#7FB897' }}>${(labourPotentialSaving ?? 0).toFixed(0)}</div>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#7FB897' }}>${(labourPotentialSaving ?? 0).toFixed(0)}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>awaiting staff response</div>
                     </div>
                   </div>
@@ -1580,22 +1580,22 @@ export default function AgentsPage() {
                 <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'champion' ? '' : 'champion'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 700, marginBottom: 4 }}>CHAMPIONS ⭐</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#F59E0B' }}>{clvPortfolio.champion_count}</div>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#F59E0B' }}>{clvPortfolio.champion_count}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>${Math.round(clvPortfolio.avg_clv_champion ?? 0)}/yr avg</div>
                   </div>
                   <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'at_risk' ? '' : 'at_risk'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#EF4444', fontWeight: 700, marginBottom: 4 }}>⚠ AT RISK</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#EF4444' }}>{clvPortfolio.at_risk_count}</div>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#EF4444' }}>{clvPortfolio.at_risk_count}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>${Math.round(clvPortfolio.at_risk_annual_revenue)} at risk</div>
                   </div>
                   <div style={{ background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'potential' ? '' : 'potential'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#8B5CF6', fontWeight: 700, marginBottom: 4 }}>↑ POTENTIAL</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#8B5CF6' }}>{clvPortfolio.potential_count}</div>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#8B5CF6' }}>{clvPortfolio.potential_count}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>+${Math.round(clvPortfolio.if_rising_stars_add_1_visit)}/mo if +1 visit</div>
                   </div>
                   <div style={{ background: 'rgba(107,114,128,0.08)', border: '1px solid rgba(107,114,128,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'dormant' ? '' : 'dormant'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#9CA3AF', fontWeight: 700, marginBottom: 4 }}>DORMANT 💤</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#9CA3AF' }}>{clvPortfolio.dormant_count}</div>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#9CA3AF' }}>{clvPortfolio.dormant_count}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>last active 60–180 days</div>
                   </div>
                 </div>
@@ -1769,7 +1769,7 @@ export default function AgentsPage() {
               {/* AEO Score gauge */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 48, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: acqProfile.overall_aeo_score >= 70 ? '#7FB897' : acqProfile.overall_aeo_score >= 40 ? '#F59E0B' : '#EF4444', lineHeight: 1 }}>{acqProfile.overall_aeo_score}</div>
+                  <div style={{ fontSize: 48, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: acqProfile.overall_aeo_score >= 70 ? '#7FB897' : acqProfile.overall_aeo_score >= 40 ? '#F59E0B' : '#EF4444', lineHeight: 1 }}>{acqProfile.overall_aeo_score}</div>
                   <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 4 }}>/100 AEO Score</div>
                   <div style={{ fontSize: 11, marginTop: 4, color: acqProfile.overall_aeo_score >= 70 ? '#7FB897' : acqProfile.overall_aeo_score >= 40 ? '#F59E0B' : '#EF4444', fontWeight: 600 }}>
                     {acqProfile.overall_aeo_score >= 70 ? 'High visibility' : acqProfile.overall_aeo_score >= 40 ? 'Moderate' : 'Low visibility'}
@@ -1888,7 +1888,7 @@ export default function AgentsPage() {
                   { label: 'Days Reconciled', value: String(reconDays.filter(d => d.status === 'balanced' || d.status === 'reconciled').length), color: '#7FB897' },
                 ].map(s => (
                   <div key={s.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '10px 14px', textAlign: 'center' }}>
-                    <div style={{ color: s.color, fontSize: 22, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{s.value}</div>
+                    <div style={{ color: s.color, fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{s.value}</div>
                     <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>{s.label}</div>
                   </div>
                 ))}
@@ -2035,7 +2035,7 @@ export default function AgentsPage() {
                     { label: 'This Week', value: '+' + String(repStats.this_week_count), color: '#7FB897' },
                   ].map(s => (
                     <div key={s.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '10px 14px', textAlign: 'center' }}>
-                      <div style={{ color: s.color, fontSize: 20, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{s.value}</div>
+                      <div style={{ color: s.color, fontSize: 20, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{s.value}</div>
                       <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 2 }}>{s.label}</div>
                     </div>
                   ))}
@@ -2423,7 +2423,7 @@ export default function AgentsPage() {
             ].map(m => (
               <div key={m.label} style={{ background: surface, border, borderRadius: 12, padding: 20 }}>
                 <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '0 0 8px' }}>{m.label}</p>
-                <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897', margin: 0 }}>{m.value}</p>
+                <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897', margin: 0 }}>{m.value}</p>
               </div>
             ))}
           </div>

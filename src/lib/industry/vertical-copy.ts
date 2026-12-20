@@ -70,6 +70,8 @@ export interface VerticalCopy {
   storeNameExample: string
   /** Staff training: example role tags. */
   roleTagsExample: string
+  /** Settings › Trading hours: where the hours are shown (FIX-ROUND-8 P4, audit 6 W8 — "menu" on a retail shop). */
+  tradingHoursShownOn: string
 }
 
 const RETAIL: VerticalCopy = {
@@ -102,6 +104,7 @@ const RETAIL: VerticalCopy = {
   knownForExample: 'e.g. Your local shop for friendly advice, a great range and fair prices.',
   storeNameExample: 'e.g. My Shop Brunswick',
   roleTagsExample: 'sales, manager',
+  tradingHoursShownOn: 'Shown on your online shop and booking pages',
 }
 
 const CAFE: VerticalCopy = {
@@ -134,6 +137,7 @@ const CAFE: VerticalCopy = {
   knownForExample: 'e.g. Your local café for single-origin coffee and fresh pastries every morning.',
   storeNameExample: 'e.g. Sip Café Brunswick',
   roleTagsExample: 'barista, manager',
+  tradingHoursShownOn: 'Shown on your menu and booking pages',
 }
 
 const RESTAURANT: VerticalCopy = {

@@ -100,7 +100,7 @@ export default function InboxPage() {
   return (
     <div className="m-pad" style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, padding: '24px 28px' }}>
       <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 4px', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Customer inbox</h1>
+        <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 4px', fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Customer inbox</h1>
         <p style={{ fontSize: 14, color: INK_SOFT, margin: '0 0 18px' }}>
           Every customer interaction in one place — kiosk chats, marketplace messages, demand signals and flags.{unread > 0 ? ` ${unread} unread.` : ''}
         </p>

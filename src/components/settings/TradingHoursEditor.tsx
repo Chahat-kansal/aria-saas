@@ -4,6 +4,7 @@ import {
   AU_TIMEZONES, DAY_NAMES, rowsToEditorDays, timeOptions, validateHoursPayload,
   type EditorDay, type HoursRow,
 } from '@/lib/trading-hours'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 // FIX-ROUND-5 P1 — Settings → Business Profile → Trading hours. The only owner surface that writes
 // business_hours (onboarding provision seeds it). Loads and saves via /api/settings/trading-hours;
@@ -26,6 +27,7 @@ export const HOURS_ROW_COLUMNS = 'minmax(64px, 92px) auto minmax(0, 1fr) auto mi
 const rowSel: React.CSSProperties = { ...sel, minWidth: 0, width: '100%', maxWidth: 160, padding: '8px 6px' }
 
 export function TradingHoursEditor() {
+  const vc = useVerticalCopy()
   const [days, setDays] = useState<EditorDay[] | null>(null)
   const [timezone, setTimezone] = useState<string>('')
   const [loadError, setLoadError] = useState('')
@@ -81,7 +83,8 @@ export function TradingHoursEditor() {
     <div id="trading-hours" data-tour="set_hours" style={{ marginTop: 8, paddingTop: 20, borderTop: '1px solid var(--divider)' }}>
       <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Trading hours</p>
       <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 12 }}>
-        Shown on your menu and booking pages, and used by Aria to tell a closed day from a quiet one.
+        {/* FIX-ROUND-8 P4 (audit 6 W8) — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail. */}
+        {vc.tradingHoursShownOn}, and used by Aria to tell a closed day from a quiet one.
       </p>
       {loadError && (
         <p style={{ fontSize: 12, color: '#ef4444', marginBottom: 10 }}>

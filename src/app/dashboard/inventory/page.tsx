@@ -12,7 +12,7 @@ interface Product { id: string; name: string; sku: string | null; stock_quantity
 interface Movement { id: string; product_id: string; product_name: string; movement_type: string; quantity_change: number; new_quantity: number; reason: string | null; created_at: string }
 interface Insight { metrics: { sku_count: number; total_value: number; dead_value: number; dead_count: number; low_stock: number }; top_dead: Array<{ name: string; value_cents: number; stock: number }>; insight: string }
 
-const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', violet: '#A78BFA', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
 
 export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>([])

@@ -371,7 +371,7 @@ export default function KioskClient() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div style={{ width: 52, height: 52, borderRadius: 14, background: C.darkGreen, color: C.green, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, animation: messages.length === 0 ? 'kiosk-wave 2.4s ease-in-out infinite' : undefined }}>👋</div>
             <div>
-              <h1 style={{ fontSize: 30, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{kioskName}</h1>
+              <h1 style={{ fontSize: 30, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{kioskName}</h1>
               <p style={{ fontSize: 14, color: C.muted, margin: '2px 0 0' }}>{greeting || 'Ask me anything — voice or text'}</p>
             </div>
           </div>
@@ -394,7 +394,7 @@ export default function KioskClient() {
       <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '24px 32px', maxWidth: 880, width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
         {messages.length === 0 && (
           <div style={{ textAlign: 'center', padding: '60px 20px', color: C.muted }}>
-            <p style={{ fontSize: 22, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: C.green, marginBottom: 12 }}>
+            <p style={{ fontSize: 22, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: C.green, marginBottom: 12 }}>
               {IDLE_PROMPTS[idleIdx]}
             </p>
             <p style={{ fontSize: 14, color: C.dim }}>Tap the mic to speak, or type below.</p>
@@ -482,7 +482,7 @@ export default function KioskClient() {
               {m.recipe && (
                 <div style={{ marginTop: 10, padding: '14px 16px', background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.25)', borderRadius: 12 }}>
                   <p style={{ fontSize: 11, color: '#A78BFA', fontWeight: 700, letterSpacing: '0.08em', margin: 0, textTransform: 'uppercase' }}>Recipe idea</p>
-                  <p style={{ fontSize: 16, fontWeight: 700, margin: '4px 0 6px', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{m.recipe.recipe_name}</p>
+                  <p style={{ fontSize: 16, fontWeight: 700, margin: '4px 0 6px', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{m.recipe.recipe_name}</p>
                   <p style={{ fontSize: 13, color: C.muted, margin: '0 0 8px' }}>{m.recipe.ingredients.join(' · ')}</p>
                   <p style={{ fontSize: 13, color: C.green, margin: 0 }}>{m.recipe.one_liner}</p>
                   {m.recipe.matched_products.length > 0 && (
@@ -565,7 +565,7 @@ export default function KioskClient() {
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 20 }}>
           <div style={{ background: '#13201A', padding: 28, borderRadius: 18, maxWidth: 420, width: '100%', border: '1px solid ' + C.border }}>
             <p style={{ fontSize: 11, color: C.green, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', margin: 0 }}>Loyalty Rewards</p>
-            <h3 style={{ fontSize: 22, fontWeight: 700, margin: '6px 0 8px', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>Free perks on us</h3>
+            <h3 style={{ fontSize: 22, fontWeight: 700, margin: '6px 0 8px', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>Free perks on us</h3>
             <p style={{ fontSize: 14, color: C.muted, margin: '0 0 16px', lineHeight: 1.55 }}>Pop your email in and I'll set you up. Takes 5 seconds.</p>
             <input value={signupName} onChange={e => setSignupName(e.target.value)} placeholder="Your name (optional)"
               style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: C.card, border: '1px solid ' + C.border, color: C.text, fontSize: 15, marginBottom: 8, boxSizing: 'border-box', fontFamily: 'inherit' }} />

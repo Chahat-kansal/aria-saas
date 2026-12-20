@@ -66,7 +66,7 @@ export default function StaffPortalLoyalty() {
 
         {isPoints ? (
           <div>
-            <p className="text-4xl font-bold" style={{ fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: '#7FB897' }}>{pts}</p>
+            <p className="text-4xl font-bold" style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: '#7FB897' }}>{pts}</p>
             <p className="text-sm mt-1" style={{ color: 'rgba(232,237,231,0.6)' }}>
               points · worth ${((pts * Number(config?.point_value_cents ?? 1)) / 100).toFixed(2)}
             </p>

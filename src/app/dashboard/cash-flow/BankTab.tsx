@@ -18,7 +18,7 @@ interface Analysis {
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#8B5CF6',
+  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#7FB897',
   border: 'rgba(255,255,255,0.07)',
 }
 const PIE_COLORS = ['#8B5CF6', '#22C55E', '#F59E0B', '#60A5FA', '#EC4899']
@@ -92,7 +92,7 @@ export default function BankTab({ businessId, connected }: BankTabProps) {
       <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
         {(['7d', '30d', '90d'] as const).map(p => (
           <button key={p} onClick={() => setPeriod(p)}
-            style={{ padding: '6px 14px', borderRadius: 8, border: period === p ? '1px solid ' + C.violet : '1px solid ' + C.border, background: period === p ? 'rgba(139,92,246,0.12)' : 'transparent', color: period === p ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            style={{ padding: '6px 14px', borderRadius: 8, border: period === p ? '1px solid ' + C.violet : '1px solid ' + C.border, background: period === p ? 'rgba(127,184,151,0.12)' : 'transparent', color: period === p ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
             {p}
           </button>
         ))}

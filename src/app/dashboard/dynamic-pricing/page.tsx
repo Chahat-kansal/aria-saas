@@ -91,7 +91,7 @@ export default function DynamicPricingPage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 22, gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>Dynamic pricing</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>Dynamic pricing</h1>
           <p style={{ fontSize: 13, color: C.muted, margin: '4px 0 0' }}>Margin-lifting price suggestions from competitor moves, demand, and slow movers. You approve every change.</p>
         </div>
         <button onClick={generate} disabled={generating}
@@ -104,15 +104,15 @@ export default function DynamicPricingPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 24 }}>
         <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
           <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Annual gain if all applied</p>
-          <p style={{ fontSize: 26, fontWeight: 700, color: C.green, margin: '6px 0 0', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{/* FIX-HONESTY-1 — no pending suggestions → nothing to gain, shown as —, not A$0 */}{pending.length > 0 ? 'A$' + totalGain.toFixed(0) : '—'}</p>
+          <p style={{ fontSize: 26, fontWeight: 700, color: C.green, margin: '6px 0 0', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{/* FIX-HONESTY-1 — no pending suggestions → nothing to gain, shown as —, not A$0 */}{pending.length > 0 ? 'A$' + totalGain.toFixed(0) : '—'}</p>
         </div>
         <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
           <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Pending suggestions</p>
-          <p style={{ fontSize: 26, fontWeight: 700, margin: '6px 0 0', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{pending.length}</p>
+          <p style={{ fontSize: 26, fontWeight: 700, margin: '6px 0 0', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{pending.length}</p>
         </div>
         <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
           <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Recently applied</p>
-          <p style={{ fontSize: 26, fontWeight: 700, color: C.text, margin: '6px 0 0', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{applied.length}</p>
+          <p style={{ fontSize: 26, fontWeight: 700, color: C.text, margin: '6px 0 0', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{applied.length}</p>
         </div>
       </div>
 

@@ -190,7 +190,7 @@ export default function CommunityProfileDashboard() {
       <AriaSays businessId={null} page="community-profile" />
 
       <header style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.01em', margin: 0, fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Community profile</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.01em', margin: 0, fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Community profile</h1>
         <p style={{ fontSize: 13, color: C.dim, margin: '4px 0 0' }}>How your shop appears to customers browsing Aria Community.</p>
       </header>
 

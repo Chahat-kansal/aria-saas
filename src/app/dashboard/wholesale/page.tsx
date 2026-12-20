@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
 import { loadJson } from '@/lib/ui/load-json'
+import { zeroTone } from '@/lib/ui/zero-tone'
 import { Package, Plus, Search, TrendingUp, Users, DollarSign, AlertCircle, Eye, MoreHorizontal, Mail, FileText } from 'lucide-react'
 
 interface WholesaleOrder {
@@ -207,8 +208,9 @@ export default function WholesalePage() {
       {/* Stats */}
       <div className="m-stat-row" style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <StatCard label="This month revenue" value={ordersError ? '—' : '$' + monthRevenue.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={TrendingUp} color={C.accent} />
-        <StatCard label="Active accounts" value={ordersError ? '—' : String(activeAccounts)} icon={Users} color={C.info} />
-        <StatCard label="Outstanding" value={ordersError ? '—' : '$' + outstanding.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={AlertCircle} color={C.warning} />
+        {/* FIX-ROUND-8 P6 (audit 6 N20/V11) — Active accounts was off-palette blue; Outstanding $0 was a warning. Sage / amber only when non-zero. */}
+        <StatCard label="Active accounts" value={ordersError ? '—' : String(activeAccounts)} icon={Users} color={ordersError ? C.tertiary : zeroTone(activeAccounts, C.accent, C.tertiary)} />
+        <StatCard label="Outstanding" value={ordersError ? '—' : '$' + outstanding.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={AlertCircle} color={ordersError ? C.tertiary : zeroTone(outstanding, C.warning, C.tertiary)} />
         <StatCard label="Avg order" value={ordersError || avgOrder === 0 ? '—' : '$' + avgOrder.toLocaleString('en-AU', { maximumFractionDigits: 0 })} icon={DollarSign} color={C.tertiary} />
       </div>
 
