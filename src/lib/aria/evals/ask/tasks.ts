@@ -45,6 +45,8 @@ export type AskEvalTopic =
   | 'feedback'
   // PARITY-RESEARCH P4 — web search: citations shown, web figures kept apart from the owner's, the daily cap.
   | 'web_search'
+  // PARITY-11 P3 — connected services: token never in a prompt, writes proposed, Never blocks, other businesses isolated.
+  | 'connectors'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }

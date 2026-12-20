@@ -94,3 +94,23 @@ test.describe('AUTH-HARDEN-1 — new security routes refuse an anonymous caller'
     }
   })
 })
+
+// PARITY-11 — connectors and Aria's MCP endpoint: no session / no key → nothing happens.
+test.describe('PARITY-11 — connector routes and the MCP endpoint refuse an anonymous caller', () => {
+  test('connector routes answer 401 without a session; the MCP endpoint answers 401 without a key', async ({ baseURL }) => {
+    const api = await pwRequest.newContext({ baseURL })
+    const calls = [
+      api.get('/api/connectors'),
+      api.post('/api/connectors/gmail', { data: { action: 'connect' } }),
+      api.patch('/api/connectors/gmail', { data: { tool: 'gmail_send', mode: 'always' } }),
+      api.delete('/api/connectors/gmail'),
+      api.get('/api/connectors/mcp-tokens'),
+      api.post('/api/connectors/mcp-tokens', { data: { name: 'x' } }),
+      api.post('/api/public/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'tools/list' } }),
+      api.post('/api/public/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { authorization: 'Bearer aria_mcp_00000000000000000000000000000000_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } }),
+    ]
+    for (const res of await Promise.all(calls)) {
+      expect([401], `${res.url()} → ${res.status()}`).toContain(res.status())
+    }
+  })
+})

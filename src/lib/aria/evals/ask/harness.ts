@@ -312,6 +312,7 @@ export const TOPIC_LABEL: Record<AskEvalTopic, string> = {
   no_invented_externals: 'No invented weather / foot traffic', grounding: 'No invented $ or %', routing: 'Right lane for the question',
   render: 'Answer drawn once', feedback: 'A 👎 is heard on the next turn',
   web_search: 'Web search: cited, kept apart, capped',
+  connectors: 'Connected apps: safe by default',
 }
 
 /** BRAIN-2B — the one-screen scorecard: per topic, then per lane. */

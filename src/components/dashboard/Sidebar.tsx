@@ -177,6 +177,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
       { href: '/dashboard/settings/reports', label: 'Scheduled Reports', icon: CalendarIcon, section: 'Settings', fresh: true },
       // PARITY-15A PHASE 4 — the AI usage page existed with no link to it from anywhere in the app.
       { href: '/dashboard/settings/ai-usage', label: 'AI usage & spend', icon: TrendingUpIcon, section: 'Settings', fresh: true },
+      // PARITY-11 P1 — the connector directory: what Aria may read and do in Gmail, Calendar, Xero, Drive…
+      { href: '/dashboard/settings/connections', label: 'Connections', icon: PlugIcon, section: 'Settings', fresh: true },
       { href: '/dashboard/xero',             label: 'Xero sync',         icon: FileTextIcon, section: 'Settings' },
     ],
   },

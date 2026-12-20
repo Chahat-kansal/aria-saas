@@ -79,13 +79,20 @@ export async function setConnectorStatus(businessId: string, integrationKey: str
   }).eq('business_id', businessId).eq('integration_key', integrationKey)
 }
 
-/** Clear a connector's tokens (disconnect). Leaves the row (and its sync history) in place. */
+/** Clear a connector's tokens (disconnect). Leaves the row (and its sync history) in place.
+ *
+ * PARITY-11 P1 — the status written here was 'disconnected', which pos_oauth_integrations_status_check
+ * does NOT allow (pending|authorising|connected|revoked|error|token_expired — read live 21 Dec 2026).
+ * Postgres rejected the WHOLE update, the error was discarded, and so a Slack "Disconnect" left the
+ * encrypted token in place and the row 'connected'. Now 'revoked' (the CHECK's word for it) and the
+ * error is thrown, so a failed disconnect can never again look like a successful one. */
 export async function clearConnectorTokens(businessId: string, integrationKey: string): Promise<void> {
-  await supabaseAdmin.from('pos_oauth_integrations').update({
-    status: 'disconnected',
+  const { error } = await supabaseAdmin.from('pos_oauth_integrations').update({
+    status: 'revoked',
     access_token_encrypted: null,
     refresh_token_encrypted: null,
     token_expires_at: null,
     updated_at: new Date().toISOString(),
   }).eq('business_id', businessId).eq('integration_key', integrationKey)
+  if (error) throw new Error('disconnect failed: ' + error.message)
 }
