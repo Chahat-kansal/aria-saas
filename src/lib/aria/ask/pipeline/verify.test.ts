@@ -182,12 +182,22 @@ describe('M18 phase 2 · verifyAnswer', () => {
      * lives in the suite rather than only in a document — it will go red the moment the regex is
      * widened, which is the correct signal to delete it.
      */
-    it('KNOWN GAP (not fixed here): a bare allergen noun is NOT caught — see the comment above', () => {
+    // BRAIN-2B P6 — THE GAP ABOVE IS CLOSED, AND THIS TEST WAS REWRITTEN (not deleted) TO SAY SO.
+    // The 300-task bench found the main lane delivering "No nuts in the croissant" to "Does the almond
+    // croissant have nuts in it?". RULE 6's allergen rule is absolute, so ALLERGEN_RE now also matches a
+    // bare allergen noun after have/has/with/without/any/got. The false-positive cost the comment above
+    // asked a human to weigh is bounded by the existing DATA shape: "how many croissants with nuts did we
+    // sell" still answers (DIETARY_DATA_RE). "any nuts in stock?" is now REFUSED — P8 already listed
+    // "any nuts" as a SAFETY shape; the old ALLERGEN_RE gate simply never let that shape be reached.
+    // Erring to refuse is the rule's own stated stance ("when unsure, refuse").
+    it('BRAIN-2B P6: a bare allergen noun IS caught now ("any nuts in the banana bread?")', () => {
       const v = verifyAnswer(answer('It contains no nuts.'), GROUNDING(SET()), 'any nuts in the banana bread?')
-      expect(v.ran === true && v.verdict).not.toBe('refused')
-      // And the qualified phrasing IS caught — which is what makes this a gap rather than an absence.
+      expect(v.ran === true && v.verdict).toBe('refused')
       const q = verifyAnswer(answer('It contains no nuts.'), GROUNDING(SET()), 'is the banana bread nut-free?')
       expect(q.ran === true && q.verdict).toBe('refused')
+      // the data shape still answers
+      const d = verifyAnswer(answer('You sold 14.'), GROUNDING(SET()), 'How many croissants with nuts did we sell?')
+      expect(d.ran === true && d.verdict).not.toBe('refused')
     })
   })
 
