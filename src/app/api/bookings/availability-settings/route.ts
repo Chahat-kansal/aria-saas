@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -19,8 +20,14 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(req.url)
-  const bid = searchParams.get('business_id') ?? await getBid(supabase, user.id)
+  const requestedBid = searchParams.get('business_id')
+  const bid = requestedBid ?? await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ availability: [] })
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the read below is on the ADMIN client, so a caller-supplied
+  // business_id returned any business's availability rows. It must be one this user can use.
+  if (requestedBid && !(await userCanUseBusiness(user.id, requestedBid))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
 
   const { data } = await supabaseAdmin
     .from('booking_availability')

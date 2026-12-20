@@ -2,11 +2,12 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state'
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const code   = searchParams.get('code')
-  const state  = searchParams.get('state') // business_id
+  const state  = searchParams.get('state') // signed (FIX-AUTHZ-SWEEP-1) — not a bare business_id
   const error  = searchParams.get('error')
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? ''
 
@@ -18,8 +19,17 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.redirect(`${appUrl}/login`)
 
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — `state` used to be the bare business_id, so anyone could finish
+  // the OAuth dance with their own account and send a signed-in owner this callback URL with
+  // state=<owner's business_id> (OAuth CSRF): the owner's business got connected to the attacker's
+  // account. The state is now signed and bound to the user who started the flow.
+  const stateBusinessId = verifyOAuthState(state, 'google_business', user.id)
+  if (!stateBusinessId) {
+    return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_state`)
+  }
+
   const { data: biz } = await supabase.from('businesses')
-    .select('id, name').eq('id', state).eq('user_id', user.id).maybeSingle()
+    .select('id, name').eq('id', stateBusinessId).eq('user_id', user.id).maybeSingle()
   if (!biz) {
     return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_business`)
   }

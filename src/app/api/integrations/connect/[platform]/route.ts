@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { signOAuthState } from '@/lib/integrations/signed-oauth-state'
 
 type Params = { params: Promise<{ platform: string }> }
 
@@ -38,7 +39,8 @@ async function _GET(req: Request, { params }: Params) {
         `client_id=${process.env.META_APP_ID}` +
         `&redirect_uri=${encodeURIComponent(process.env.FACEBOOK_REDIRECT_URI!)}` +
         `&config_id=${process.env.META_FBLB_CONFIG_ID}` +
-        `&state=${businessId}` +
+        // FIX-AUTHZ-SWEEP-1 — signed state bound to this user (was the bare business_id: OAuth CSRF).
+        `&state=${encodeURIComponent(signOAuthState(biz.id as string, user.id, 'meta'))}` +
         `&response_type=code` +
         `&override_default_response_type=true`
       break
@@ -60,7 +62,7 @@ async function _GET(req: Request, { params }: Params) {
         `client_id=${clientId}` +
         `&redirect_uri=${encodeURIComponent(`${appUrl}/api/integrations/google/callback`)}` +
         `&scope=${encodeURIComponent(scopes)}` +
-        `&state=${businessId}` +
+        `&state=${encodeURIComponent(signOAuthState(biz.id as string, user.id, 'google_business'))}` +
         `&response_type=code` +
         `&access_type=offline` +
         `&prompt=consent`

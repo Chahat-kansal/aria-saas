@@ -4,11 +4,12 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state'
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const code = searchParams.get('code')
-  const state = searchParams.get('state') // business_id
+  const state = searchParams.get('state') // signed (FIX-AUTHZ-SWEEP-1) — not a bare business_id
   const error = searchParams.get('error')
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? ''
 
@@ -19,6 +20,18 @@ async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.redirect(appUrl + '/dashboard/social?error=not_authenticated')
+
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — bind the callback to the user who started the flow (OAuth CSRF)
+  // and to a business they own, before the code is exchanged.
+  const stateBusinessId = verifyOAuthState(state, 'social_tiktok', user.id)
+  if (!stateBusinessId) return NextResponse.redirect(appUrl + '/dashboard/social?error=invalid_state')
+  const { data: ownedBiz, error: ownErr } = await supabase.from('businesses')
+    .select('id').eq('id', stateBusinessId).eq('user_id', user.id).limit(1).maybeSingle()
+  if (ownErr) {
+    console.error('[social/callback/tiktok] ownership read failed:', ownErr.message)
+    return NextResponse.redirect(appUrl + '/dashboard/social?error=invalid_business')
+  }
+  if (!ownedBiz) return NextResponse.redirect(appUrl + '/dashboard/social?error=invalid_business')
 
   try {
     const tokenRes = await fetch('https://open.tiktokapis.com/v2/oauth/token/', {
@@ -46,7 +59,7 @@ async function _GET(req: Request) {
     const expiresAt = new Date(Date.now() + (expires_in * 1000)).toISOString()
 
     await supabase.from('social_connections').upsert({
-      business_id: state,
+      business_id: ownedBiz.id,
       platform: 'tiktok',
       platform_account_id: open_id,
       platform_account_name: displayName,

@@ -5,6 +5,7 @@ export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { userCanUseBusiness } from '@/lib/auth/get-bid';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { FlashRevenueAgent } from '@/lib/agents/flash-revenue-agent';
 import { z } from 'zod';
@@ -22,6 +23,13 @@ async function _GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const business_id = searchParams.get('business_id');
+
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — a caller-supplied business_id must be one this user can use
+  // (owner or POS user). The lookup below runs on the ADMIN client and, when business_id is given,
+  // matched on id alone, so any signed-in user could read any business's agent data by passing its id.
+  if (business_id && !(await userCanUseBusiness(user.id, business_id))) {
+    return NextResponse.json({ error: 'Business not found' }, { status: 404 });
+  }
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')

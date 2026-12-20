@@ -4,19 +4,38 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state'
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const code        = searchParams.get('code')
-  const business_id = searchParams.get('state')
+  const state       = searchParams.get('state') // signed (FIX-AUTHZ-SWEEP-1) — not a bare business_id
   const error       = searchParams.get('error')
   const appUrl      = process.env.NEXT_PUBLIC_APP_URL ?? ''
 
-  if (error || !code || !business_id) {
+  if (error || !code || !state) {
     return NextResponse.redirect(
       `${appUrl}/dashboard/social?error=${encodeURIComponent(error ?? 'google_auth_failed')}`
     )
   }
+
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — `state` was the bare business_id and this callback had no
+  // session check (OAuth CSRF: an attacker's Google account could be attached to a victim's business
+  // by sending the signed-in victim this URL). Verify the signed state against the current session
+  // and the business's owner BEFORE the code is exchanged.
+  const supabase = createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.redirect(`${appUrl}/login`)
+  const stateBusinessId = verifyOAuthState(state, 'social_google', user.id)
+  if (!stateBusinessId) return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_state`)
+  const { data: ownedBiz, error: ownErr } = await supabase.from('businesses')
+    .select('id').eq('id', stateBusinessId).eq('user_id', user.id).limit(1).maybeSingle()
+  if (ownErr) {
+    console.error('[social/google/callback] ownership read failed:', ownErr.message)
+    return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_business`)
+  }
+  if (!ownedBiz) return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_business`)
+  const business_id = ownedBiz.id as string
 
   const clientId     = process.env.GOOGLE_CLIENT_ID ?? process.env.GOOGLE_BUSINESS_CLIENT_ID ?? ''
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET ?? process.env.GOOGLE_BUSINESS_CLIENT_SECRET ?? ''
@@ -67,8 +86,6 @@ async function _GET(req: Request) {
     const locData = await locRes.json() as { locations?: Array<{ name?: string }> }
     locationName = locData.locations?.[0]?.name ?? null
   }
-
-  const supabase = createServerSupabaseClient()
 
   // Upsert connection — store the long-lived refresh_token in access_token column
   // (refresh_token is used at post-time to obtain a fresh access_token)

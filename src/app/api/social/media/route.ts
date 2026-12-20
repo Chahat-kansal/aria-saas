@@ -4,6 +4,7 @@ export const maxDuration = 30
 
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -19,8 +20,14 @@ async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = new URL(req.url).searchParams.get('business_id') ?? await getBid(supabase, user.id)
+  const requestedBid = new URL(req.url).searchParams.get('business_id')
+  const bid = requestedBid ?? await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ media: [] })
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the read below is on the ADMIN client; a caller-supplied
+  // business_id listed any business's media library. It must be one this user can use.
+  if (requestedBid && !(await userCanUseBusiness(user.id, requestedBid))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
 
   const { data } = await supabaseAdmin
     .from('business_media')
