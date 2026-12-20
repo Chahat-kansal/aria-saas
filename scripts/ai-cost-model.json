@@ -55,6 +55,17 @@
   ],
   "estimatedComponents": [
     {
+      "key": "fix_round_4a_page_insight_facts",
+      "label": "FIX-ROUND-4A P1 — /api/aria/page-insight system prompt now carries the account-age + lifecycle fact lines (sonnet)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0011,
+      "usdPerBusinessPerDayMid": 0.0021,
+      "usdPerBusinessPerDayHigh": 0.0042,
+      "basis": "DELTA ONLY. Adds ~70 input tokens per page-insight call (two fact lines: ACCOUNT AGE ~35 tokens, LIFECYCLE stage_fact ~35 tokens; window labels add ~5 more). Output unchanged (max_tokens 80). Sonnet rate $3/M input = $0.00021 per call. Low/mid/high = 5/10/20 page-insight calls per business per day (the card caches 1 h per page per browser). The marketing branch now SKIPS the model entirely when there are 0 campaigns and 0 customers, so a brand-new business saves one call per marketing view — not netted here.",
+      "rateCaveat": "Sonnet 4.6 is in cost.ts PRICING ($3/$15), so this is a lookup. page-insight had no measuredJobs entry before this sprint; the base cost of the route is not modelled here, only the delta this sprint adds."
+    },
+    {
       "key": "m12_intent_classifiers_now_logged",
       "label": "M12 phase 5 — the two Ask Aria intent classifiers, which ran unlogged on every turn",
       "source": "measured",

@@ -16,6 +16,8 @@ import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
 import { visaInsight } from '@/lib/aria/all-clear-verdict'
 import { computeSlowDay } from '@/lib/aria/slow-day'
 import { SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank'
+import { accountAgeDays, accountAgeFact, marketingEmptyVerdict, observedWindow } from '@/lib/aria/insight-window'
+import { getBusinessLifecycle } from '@/lib/aria/business-lifecycle'
 
 // M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
 const PageInsightBody = z.object({
@@ -111,7 +113,7 @@ async function _POST(req: Request): Promise<Response> {
   // Ownership check
   const { data: biz } = await supabase
     .from('businesses')
-    .select('id, name, timezone')
+    .select('id, name, timezone, created_at')
     .eq('id', business_id)
     .eq('user_id', user.id)
     .maybeSingle();
@@ -120,7 +122,17 @@ async function _POST(req: Request): Promise<Response> {
   const _bizCtx = await getBusinessContext(business_id)
   let _industry = 'retail'
   try { _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail' } catch { /* keep default */ }
-  const systemPrompt = getSystemPrompt(_industry as string, _bizCtx)
+  // FIX-ROUND-4A P1 (audit T1) — the account's real age and lifecycle stage go into every insight
+  // prompt (RULE 19: give the model the fact, don't forbid the symptom). A failed lifecycle read is
+  // logged and the line omitted — never replaced by a guessed stage.
+  const _tz = (biz as { timezone?: string | null }).timezone ?? null
+  const ageDays = accountAgeDays((biz as { created_at?: string | null }).created_at ?? null, _tz)
+  let _stageFact = ''
+  try { _stageFact = (await getBusinessLifecycle(business_id, _tz)).stage_fact } catch (e) { console.error('[page-insight] lifecycle read failed', e) }
+  const systemPrompt = [getSystemPrompt(_industry as string, _bizCtx), accountAgeFact(ageDays), _stageFact ? `LIFECYCLE (fact): ${_stageFact}` : '']
+    .filter(Boolean).join('\n\n')
+  /** The honest label for an N-day window: min(account age, N). */
+  const W = (n: number) => observedWindow(n, ageDays).label
 
   const page = (body.page ?? '').toLowerCase().trim();
   const bizName = (biz as { id: string; name: string }).name ?? 'your business';
@@ -178,7 +190,7 @@ async function _POST(req: Request): Promise<Response> {
         .lt('last_visit', sixtyDaysAgo);
 
       const count = (lapsed ?? []).length;
-      const context = `${count} customers have not visited in over 60 days.`;
+      const context = `${count} customers have not visited in over 60 days.${observedWindow(60, ageDays).full ? '' : ` (The account is only ${ageDays} day${ageDays === 1 ? '' : 's'} old, so any such visit dates come from imported history, not from Aria.)`}`;
 
       const insight = await callClaude(
         `In ONE sentence, give the most important insight about winback for ${bizName} based on this data: ${context}. Be specific with numbers. Australian business context.`
@@ -285,7 +297,7 @@ async function _POST(req: Request): Promise<Response> {
         (m: { cost_price: number | null }) => !(Number(m.cost_price) > 0)
       ).length;
 
-      const context = `Last 30 days: A$${totalSales.toFixed(2)} in sales, ${adjustments.length} stock adjustments worth ~A$${varianceValue.toFixed(2)} in variance${uncostedAdj > 0 ? ` (${uncostedAdj} adjustments have no recorded cost and are excluded from that $ figure — do not treat it as the complete variance)` : ''}.`;
+      const context = `${W(30)}: A$${totalSales.toFixed(2)} in sales, ${adjustments.length} stock adjustments worth ~A$${varianceValue.toFixed(2)} in variance${uncostedAdj > 0 ? ` (${uncostedAdj} adjustments have no recorded cost and are excluded from that $ figure — do not treat it as the complete variance)` : ''}.`;
 
       const insight = await callClaude(
         `In ONE sentence, give the most important insight about variance for ${bizName} based on this data: ${context}. Be specific with numbers. Australian business context.`
@@ -331,7 +343,7 @@ async function _POST(req: Request): Promise<Response> {
       }
       const topLeak = Object.entries(byProduct).sort((a, b) => b[1] - a[1])[0];
 
-      const context = `${items.length} discounted line items in last 30 days, total discount value A$${totalDiscountValue.toFixed(2)}. Biggest leak: ${topLeak ? `${topLeak[0]} (A$${topLeak[1].toFixed(2)})` : 'none identified'}.`;
+      const context = `${items.length} discounted line items (${W(30).toLowerCase()}), total discount value A$${totalDiscountValue.toFixed(2)}. Biggest leak: ${topLeak ? `${topLeak[0]} (A$${topLeak[1].toFixed(2)})` : 'none identified'}.`;
 
       const insight = await callClaude(
         `In ONE sentence, give the most important insight about profit leaks for ${bizName} based on this data: ${context}. Be specific with numbers. Australian business context.`
@@ -399,7 +411,7 @@ async function _POST(req: Request): Promise<Response> {
         .map((h) => ({ hour: h, count: byHour[h] ?? 0 }))
         .sort((a, b) => b.count - a.count)[0];
 
-      const context = `Upcoming busy hour: ${upcomingBusy?.hour ?? 'unknown'}:00 with avg ${upcomingBusy?.count ?? 0} transactions (based on last 30 days).`;
+      const context = `Upcoming busy hour: ${upcomingBusy?.hour ?? 'unknown'}:00 with avg ${upcomingBusy?.count ?? 0} transactions (based on: ${W(30).toLowerCase()}).`;
 
       const insight = await callClaude(
         `In ONE sentence, give the most important insight about pos/terminal for ${bizName} based on this data: ${context}. Be specific with numbers. Australian business context.`
@@ -456,11 +468,13 @@ async function _POST(req: Request): Promise<Response> {
       const { data: expenses } = await supabase.from('business_expenses')
         .select('label, amount').eq('business_id', business_id);
       const rev = (sales ?? []).reduce((s: number, r: { total_amount: number | null }) => s + (Number(r.total_amount ?? 0)), 0);
-      const dailyRev = rev / 30;
+      // FIX-ROUND-4A P1 — revenue per day over the days Aria could have seen, not a fixed 30.
+      const revDays = Math.max(1, observedWindow(30, ageDays).days);
+      const dailyRev = rev / revDays;
       const monthExp = (expenses ?? []).reduce((s: number, e: { amount: number | null }) => s + Number(e.amount ?? 0), 0);
       const dailyExp = monthExp / 30;
       const net = dailyRev - dailyExp;
-      const ctx = `Last 30d revenue A$${rev.toFixed(0)} (≈A$${dailyRev.toFixed(0)}/day). Monthly fixed expenses entered: A$${monthExp.toFixed(0)} (≈A$${dailyExp.toFixed(0)}/day). Net A$${net.toFixed(0)}/day.${(body.page_data && (body.page_data as { negative_day?: string }).negative_day) ? ` Forecast dips negative on ${(body.page_data as { negative_day?: string }).negative_day}.` : ''}`;
+      const ctx = `${W(30)}: revenue A$${rev.toFixed(0)} (≈A$${dailyRev.toFixed(0)}/day). Monthly fixed expenses entered: A$${monthExp.toFixed(0)} (≈A$${dailyExp.toFixed(0)}/day). Net A$${net.toFixed(0)}/day.${(body.page_data && (body.page_data as { negative_day?: string }).negative_day) ? ` Forecast dips negative on ${(body.page_data as { negative_day?: string }).negative_day}.` : ''}`;
       const insight = await callClaude(`In ONE sentence, give the most important cash-flow insight for ${bizName} from this data: ${ctx}. Be specific with the A$ numbers. If net is negative, suggest one concrete deferral.`, systemPrompt);
       const priority: Priority = net < 0 ? 'critical' : net < dailyExp * 0.2 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/cash-flow' } satisfies PageInsightResult);
@@ -478,7 +492,7 @@ async function _POST(req: Request): Promise<Response> {
       const avg = totals.length > 0 ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
       const big = totals.filter(t => avg > 0 && t > avg * 2).length;
       const open = list.filter((p: { status: string | null }) => p.status === 'open' || p.status === 'draft').length;
-      const ctx = `Last 30d: ${list.length} purchase orders, ${open} still open. Average order A$${avg.toFixed(0)}. ${big} orders >2× average.`;
+      const ctx = `${W(30)}: ${list.length} purchase orders, ${open} still open. Average order A$${avg.toFixed(0)}. ${big} orders >2× average.`;
       const insight = await callClaude(`In ONE sentence, give the most important orders insight for ${bizName}: ${ctx}. Be specific with numbers.`, systemPrompt);
       const priority: Priority = big > 0 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/orders' } satisfies PageInsightResult);
@@ -500,7 +514,7 @@ async function _POST(req: Request): Promise<Response> {
       const fast = (products ?? []).map((p: { id: string; name: string }) => ({ name: p.name, stock: onHand[p.id] ?? 0, sold30: sold[p.id] ?? 0 }))
         .filter(p => p.sold30 > 10)
         .sort((a, b) => b.sold30 - a.sold30).slice(0, 5);
-      const ctx = `Top movers last 30d (name · current stock · sold): ${fast.map(p => `${p.name} · ${p.stock} · ${p.sold30}`).join('; ')}`;
+      const ctx = `Top movers (${W(30).toLowerCase()}) (name · current stock · sold): ${fast.map(p => `${p.name} · ${p.stock} · ${p.sold30}`).join('; ')}`;
       const insight = await callClaude(`In ONE sentence, tell ${bizName} which products to count first in their stocktake and why: ${ctx}. Be specific with product names + counts.`, systemPrompt);
       return NextResponse.json({ insight, priority: 'info', link: '/dashboard/stocktake' } satisfies PageInsightResult);
     }
@@ -519,7 +533,7 @@ async function _POST(req: Request): Promise<Response> {
         if (r.expected_at && r.received_at && new Date(r.received_at) > new Date(r.expected_at)) per[k].late++;
       }
       const ranked = Object.values(per).filter(s => s.orders >= 3).sort((a, b) => (b.late / b.orders) - (a.late / a.orders))[0];
-      const ctx = ranked ? `Worst on-time supplier last 60d: ${ranked.name} — ${ranked.late} late of ${ranked.orders} orders.` : `Not enough supplier data yet.`;
+      const ctx = ranked ? `Worst on-time supplier (${W(60).toLowerCase()}): ${ranked.name} — ${ranked.late} late of ${ranked.orders} orders.` : `Not enough supplier data yet.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important supplier insight: ${ctx}. Be specific with numbers + the supplier name.`, systemPrompt);
       const priority: Priority = ranked && (ranked.late / ranked.orders) > 0.5 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/suppliers' } satisfies PageInsightResult);
@@ -547,7 +561,7 @@ async function _POST(req: Request): Promise<Response> {
       }
       if ((parcels ?? []).length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/parcel-tracking' } satisfies PageInsightResult);
       const arr = Object.values(per).filter(c => c.total >= 3).map(c => ({ ...c, avg: c.days.length ? c.days.reduce((a, b) => a + b, 0) / c.days.length : null }));
-      const ctx = arr.length === 0 ? 'No delivery data yet.' : arr.map(c => `${c.name}: avg ${c.avg ? c.avg.toFixed(1) + 'd' : 'unknown'}, ${c.late}/${c.total} late`).join('; ');
+      const ctx = arr.length === 0 ? 'No delivery data yet.' : `${W(60)}: ` + arr.map(c => `${c.name}: avg ${c.avg ? c.avg.toFixed(1) + 'd' : 'unknown'}, ${c.late}/${c.total} late`).join('; ');
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important delivery insight: ${ctx}. If one carrier is clearly slower than another, name them.`, systemPrompt);
       return NextResponse.json({ insight, priority: 'info', link: '/dashboard/parcel-tracking' } satisfies PageInsightResult);
     }
@@ -569,7 +583,7 @@ async function _POST(req: Request): Promise<Response> {
         else per[k].total += Number(o.total ?? 0);
       }
       const ctx = Object.entries(per).map(([k, v]) => `${k}: ${v.n} orders, ${v.lost} cancelled/rejected, A$${v.total.toFixed(2)} kept`).join('; ');
-      const insight = await callClaude(`In ONE sentence, give ${bizName} the most important food-delivery-platform insight from the last 30 days: ${ctx}. Be specific with numbers and the platform name.`, systemPrompt);
+      const insight = await callClaude(`In ONE sentence, give ${bizName} the most important food-delivery-platform insight (${W(30).toLowerCase()}): ${ctx}. Be specific with numbers and the platform name.`, systemPrompt);
       const lostShare = list.filter(o => o.status === 'cancelled' || o.status === 'rejected').length / list.length;
       return NextResponse.json({ insight, priority: lostShare > 0.2 ? 'warning' : 'info', link: '/dashboard/delivery' } satisfies PageInsightResult);
     }
@@ -584,7 +598,7 @@ async function _POST(req: Request): Promise<Response> {
       const noShows = list.filter(b => b.status === 'no_show').length;
       const cancelled = list.filter(b => b.status === 'cancelled').length;
       const highRisk = upcoming.filter(b => (b.no_show_score ?? 0) > 0.5).length;
-      const ctx = `Last 30d: ${list.length} bookings, ${noShows} no-shows, ${cancelled} cancelled. Upcoming: ${upcoming.length}${highRisk > 0 ? `, ${highRisk} at high no-show risk` : ''}.`;
+      const ctx = `${W(30)}: ${list.length} bookings, ${noShows} no-shows, ${cancelled} cancelled. Upcoming: ${upcoming.length}${highRisk > 0 ? `, ${highRisk} at high no-show risk` : ''}.`;
       const insight = await callClaude(`In ONE sentence, give the most important bookings insight for ${bizName}: ${ctx}. If high no-show risk, suggest sending reminders.`, systemPrompt);
       const priority: Priority = highRisk > 2 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/bookings' } satisfies PageInsightResult);
@@ -593,7 +607,7 @@ async function _POST(req: Request): Promise<Response> {
     if (page === 'invoices') {
       const { getInvoiceStats } = await import('@/lib/aria/invoice-intelligence')
       const s = await getInvoiceStats(supabase, business_id)
-      const ctx = `Outstanding ${s.pendingCount} ($${s.pendingTotal.toFixed(0)}), overdue ${s.overdueCount} ($${s.overdueTotal.toFixed(0)}${s.overdueCount ? `, oldest ${s.oldestDays}d` : ''}), paid last 30d ${s.paidCount} ($${s.paidTotal.toFixed(0)}), ${s.draftCount} drafts unsent.${s.topOverdue ? ` Biggest overdue: $${s.topOverdue.amount.toFixed(0)} from ${s.topOverdue.name}, ${s.topOverdue.days}d late.` : ''}`
+      const ctx = `Outstanding ${s.pendingCount} ($${s.pendingTotal.toFixed(0)}), overdue ${s.overdueCount} ($${s.overdueTotal.toFixed(0)}${s.overdueCount ? `, oldest ${s.oldestDays}d` : ''}), paid (${W(30).toLowerCase()}) ${s.paidCount} ($${s.paidTotal.toFixed(0)}), ${s.draftCount} drafts unsent.${s.topOverdue ? ` Biggest overdue: $${s.topOverdue.amount.toFixed(0)} from ${s.topOverdue.name}, ${s.topOverdue.days}d late.` : ''}`
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important invoice/cash-flow insight: ${ctx}. If overdue invoices exist, name the biggest customer and amount and say to chase today.`, systemPrompt)
       const priority: Priority = s.overdueCount > 0 ? 'warning' : 'info'
       return NextResponse.json({ insight, priority, link: '/dashboard/invoices' } satisfies PageInsightResult)
@@ -610,7 +624,7 @@ async function _POST(req: Request): Promise<Response> {
       const winRate = sent > 0 ? (accepted / sent) * 100 : 0;
       const viewedNotAccepted = list.filter(q => (q.view_count ?? 0) > 0 && q.status !== 'accepted' && q.status !== 'rejected').length;
       const avgAmount = list.length ? list.reduce((s, q) => s + Number(q.quote_amount ?? 0), 0) / list.length : 0;
-      const ctx = `Last 60d: ${list.length} quotes, ${sent} sent, ${accepted} accepted (${winRate.toFixed(0)}% win rate). Avg amount A$${avgAmount.toFixed(0)}. ${viewedNotAccepted} viewed but not yet decided.`;
+      const ctx = `${W(60)}: ${list.length} quotes, ${sent} sent, ${accepted} accepted (${winRate.toFixed(0)}% win rate). Avg amount A$${avgAmount.toFixed(0)}. ${viewedNotAccepted} viewed but not yet decided.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important quotes insight: ${ctx}. If there are quotes viewed but not decided, suggest a follow-up.`, systemPrompt);
       const priority: Priority = viewedNotAccepted >= 3 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/quote-builder' } satisfies PageInsightResult);
@@ -626,7 +640,7 @@ async function _POST(req: Request): Promise<Response> {
       const lapsedCutoff = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
       const aboutToLapse = list.filter(c => c.last_visit && c.last_visit < lapsedCutoff && (Number(c.points_balance ?? c.loyalty_points ?? 0)) > 50).length;
       const topPoints = list.map(c => Number(c.points_balance ?? c.loyalty_points ?? 0)).sort((a, b) => b - a).slice(0, 5).reduce((s, n) => s + n, 0);
-      const ctx = `${enrolled} customers enrolled in loyalty. ${aboutToLapse} have >50 points and haven't visited in 60+ days. Top 5 customers hold ${topPoints} points combined.`;
+      const ctx = `${enrolled} customers enrolled in loyalty. ${aboutToLapse} have >50 points and haven't visited in 60+ days${observedWindow(60, ageDays).full ? '' : ' (from imported history — the account itself is younger than 60 days)'}. Top 5 customers hold ${topPoints} points combined.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important loyalty insight: ${ctx}. If lapsing customers exist, suggest a winback reward.`, systemPrompt);
       const priority: Priority = aboutToLapse > 5 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/loyalty' } satisfies PageInsightResult);
@@ -647,7 +661,7 @@ async function _POST(req: Request): Promise<Response> {
       const valueAtRisk = list
         .filter(c => (c.visit_count ?? 0) > 0 && c.last_visit && c.last_visit < sixtyDaysAgo)
         .reduce((s, c) => s + Number(c.total_spent ?? 0), 0);
-      const ctx = `${list.length} customers total. ${champions} loyal regulars (10+ visits, active last 90 days), ${atRisk} at-risk (visited before but not in 60+ days, representing A$${valueAtRisk.toFixed(0)} lifetime spend at risk).`;
+      const ctx = `${list.length} customers total. ${champions} loyal regulars (10+ visits, active last 90 days), ${atRisk} at-risk (visited before but not in 60+ days${observedWindow(60, ageDays).full ? '' : ' — only possible from imported history, the account is younger than that'}, representing A$${valueAtRisk.toFixed(0)} lifetime spend at risk).`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important customers insight: ${ctx}. If lifetime value is at risk, suggest one concrete action.`, systemPrompt);
       const priority: Priority = atRisk > 10 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/customers' } satisfies PageInsightResult);
@@ -663,7 +677,15 @@ async function _POST(req: Request): Promise<Response> {
       const totalSent = completed.reduce((s, c) => s + Number(c.sent_count ?? 0), 0);
       const totalRev = completed.reduce((s, c) => s + Number(c.revenue_attributed_cents ?? 0), 0) / 100;
       const drafts = list.filter(c => c.status === 'draft').length;
-      const ctx = `Last 60d: ${list.length} campaigns, ${completed.length} sent (${totalSent} messages). Attributed revenue A$${totalRev.toFixed(0)}. ${drafts} drafts waiting.`;
+      // FIX-ROUND-4A P1 (audit T1) — the real audience size, and the real window. With no customers
+      // on file and no campaign ever created there is nothing to analyse and no one to send to: say
+      // that, deterministically, instead of asking the model to find urgency in an empty window.
+      const { count: customerCount, error: custErr } = await supabase.from('pos_customers')
+        .select('id', { count: 'exact', head: true }).eq('business_id', business_id).is('deleted_at', null);
+      if (custErr) throw new Error('marketing customer count failed: ' + custErr.message);
+      const verdict = marketingEmptyVerdict({ campaigns: list.length, customers: customerCount ?? 0, ageDays });
+      if (verdict) return NextResponse.json({ insight: verdict, priority: 'info', link: '/dashboard/customers' } satisfies PageInsightResult);
+      const ctx = `${W(60)}: ${list.length} campaigns, ${completed.length} sent (${totalSent} messages). Attributed revenue A$${totalRev.toFixed(0)}. ${drafts} drafts waiting. Customers on file: ${customerCount ?? 0}.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important marketing insight: ${ctx}. If there are drafts, suggest one specific send time or audience.`, systemPrompt);
       const priority: Priority = drafts > 2 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/marketing' } satisfies PageInsightResult);
@@ -696,7 +718,7 @@ async function _POST(req: Request): Promise<Response> {
       const ratios = list.map(s => Number(s.labour_ratio_pct ?? 0)).filter(r => r > 0);
       const avgLabour = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 0;
       const highLabour = list.filter(s => Number(s.labour_ratio_pct ?? 0) > 40).length;
-      const ctx = `Last 30d: ${list.length} shifts. ${variances} had cash variance >A$10. Avg labour ratio ${avgLabour.toFixed(0)}%${highLabour > 0 ? `, ${highLabour} shifts above 40%` : ''}.`;
+      const ctx = `${W(30)}: ${list.length} shifts. ${variances} had cash variance >A$10. Avg labour ratio ${avgLabour.toFixed(0)}%${highLabour > 0 ? `, ${highLabour} shifts above 40%` : ''}.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important shift-report insight: ${ctx}. If labour ratio or variances are concerning, name the specific issue.`, systemPrompt);
       const priority: Priority = highLabour > 3 || variances > 5 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/shift-reports' } satisfies PageInsightResult);
@@ -731,7 +753,7 @@ async function _POST(req: Request): Promise<Response> {
       const pending = list.filter(i => i.status === 'pending').length;
       const top = [...list].sort((a, b) => Number(b.times_requested ?? 0) - Number(a.times_requested ?? 0))[0];
       const revOpportunity = list.reduce((s, i) => s + Number(i.estimated_monthly_revenue_cents ?? 0), 0) / 100;
-      const ctx = `Last 30d: ${list.length} missed-demand items (${pending} pending review). Top requested: ${top?.product_name ?? 'unknown'} (${top?.times_requested ?? 0} times). Estimated monthly revenue opportunity: A$${revOpportunity.toFixed(0)}.`;
+      const ctx = `${W(30)}: ${list.length} missed-demand items (${pending} pending review). Top requested: ${top?.product_name ?? 'unknown'} (${top?.times_requested ?? 0} times). Estimated monthly revenue opportunity: A$${revOpportunity.toFixed(0)}.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important missed-demand insight: ${ctx}. Recommend the one product to stock first.`, systemPrompt);
       const priority: Priority = revOpportunity > 500 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/missed-demand' } satisfies PageInsightResult);
@@ -746,7 +768,7 @@ async function _POST(req: Request): Promise<Response> {
       const slowest = slowRes.slowest;
       const best = slowRes.all[slowRes.all.length - 1];
       const gapPct = best.avgRev > 0 ? ((best.avgRev - slowest.avgRev) / best.avgRev) * 100 : 0;
-      const ctx = `Slowest day (last ${SLOW_DAY_WINDOW_DAYS} days, average per trading day): ${slowest.name} (A$${slowest.avgRev.toFixed(0)}). Best day: ${best.name} (A$${best.avgRev.toFixed(0)}). Gap ${gapPct.toFixed(0)}%. No past promotion is recorded for this business, so how much any promotion would lift sales is unknown.`;
+      const ctx = `Slowest day (${W(SLOW_DAY_WINDOW_DAYS).toLowerCase()}, average per trading day): ${slowest.name} (A$${slowest.avgRev.toFixed(0)}). Best day: ${best.name} (A$${best.avgRev.toFixed(0)}). Gap ${gapPct.toFixed(0)}%. No past promotion is recorded for this business, so how much any promotion would lift sales is unknown.`;
       const insight = await callClaude(`In ONE sentence, give ${bizName} one specific promo idea to lift ${slowest.name} sales: ${ctx}. Be concrete about the offer.`, systemPrompt);
       const priority: Priority = gapPct > 50 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/slow-day' } satisfies PageInsightResult);
