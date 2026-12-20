@@ -1,5 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useBusiness } from '@/components/providers/BusinessProvider'
+import { publicMenuUrl } from '@/lib/ui/public-menu-url'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 
@@ -27,6 +29,9 @@ export default function OnlineOrderingPage() {
   const [settings, setSettings] = useState<Partial<Outlet>>({})
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://ariaos.site'
+  // FIX-ROUND-3B — the business row (select('*')) carries `slug`; use it only when it is the same business.
+  const activeBiz = useBusiness() as ({ id: string; slug?: string | null } | null)
+  const [copied, setCopied]     = useState(false)
 
   const loadAll = useCallback(async (bid: string) => {
     const [outRes, ordRes] = await Promise.all([
@@ -80,7 +85,12 @@ export default function OnlineOrderingPage() {
   const pending = orders.filter(o => o.status === 'pending')
   const active  = orders.filter(o => ['accepted','preparing','ready'].includes(o.status))
   const done    = orders.filter(o => ['completed','rejected'].includes(o.status))
-  const menuUrl = `${APP_URL}/menu/${bizId}`
+  // FIX-ROUND-3B — public link by slug (canonical /menu/<slug>), id only as a fallback; was always the raw id.
+  const menuUrl = publicMenuUrl(APP_URL, activeBiz && activeBiz.id === bizId ? activeBiz.slug : null, bizId) ?? ''
+  const copyMenuUrl = () => {
+    if (!menuUrl) return
+    navigator.clipboard?.writeText(menuUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
+  }
 
   if (loading) return <div style={{ padding: 32, color: C.muted }}>Loading…</div>
 
@@ -121,6 +131,16 @@ export default function OnlineOrderingPage() {
               </div>
             )}
             {orders.length === 0 && <p style={{ color: C.muted, fontSize: 14 }}>No orders yet. Share your menu link to start receiving orders.</p>}
+            {/* FIX-ROUND-3B — the sentence above had no link anywhere on this tab (phone audit row 51). */}
+            {orders.length === 0 && menuUrl && (
+              <div style={{ marginTop: 12, background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <a href={menuUrl} target="_blank" rel="noopener" style={{ fontSize: 13, color: C.green, wordBreak: 'break-all', textDecoration: 'underline' }}>{menuUrl}</a>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button onClick={copyMenuUrl} style={{ fontSize: 12, padding: '8px 14px', borderRadius: 7, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer' }}>{copied ? '✓ Copied' : 'Copy link'}</button>
+                  <button onClick={() => setTab('settings')} style={{ fontSize: 12, padding: '8px 14px', borderRadius: 7, background: 'transparent', color: C.muted, border: `1px solid ${C.border}`, cursor: 'pointer' }}>QR code &amp; settings</button>
+                </div>
+              </div>
+            )}
           </>
         )}
 

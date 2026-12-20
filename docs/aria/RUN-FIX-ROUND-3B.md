@@ -89,3 +89,23 @@ _(filled in at the end of the run)_
   removed `data-label="IP Address"` ⇒ 1 red.
 - **Gates:** tsc 0 · vitest 463 / 3963 green · eslint 0 problems.
 - **Not rendered in a browser.** Owner check at 500px: Website chat → "Preview widget" fully tappable with 🧠/A above it.
+
+## PHASE 4 — Online ordering: a real link to share (row 51)
+
+- **Was:** the Queue tab said "Share your menu link to start receiving orders" with no link on the tab; the only
+  link lived on Settings (and only when an outlet row exists), built as `/menu/<business uuid>`.
+- **Now:** `src/lib/ui/public-menu-url.ts` → `publicMenuUrl(origin, slug, id)`: canonical `/menu/<slug>` (the route
+  every other link uses — CX hub, tracking SMS, `/pos/menu`, `get-business-context.menu_url`), id fallback (the
+  route's `resolveBusinessId` accepts a UUID), `null` instead of a dead link. Queue empty state shows the link,
+  Copy (with "✓ Copied"), and "QR code & settings". Settings QR/preview/copy now use the slug URL too. Slug taken
+  from `useBusiness()` only when its id matches the page's business. Sentence wording untouched (wording is the other agent's).
+- **Test:** `src/lib/ui/public-menu-url.test.ts` (3). **Mutation:** prefer id over slug ⇒ 1 red. Restored.
+- **Sweep:** other id-based `/menu/` link builders: **0**.
+- **PARKED (row 35):** `/dashboard/in-store` kiosk URL exposes the business UUID. The kiosk route
+  `/in-store/[business_id]` keys its session cookie and `/api/public/instore/*` calls on the raw id
+  (`hasValidKioskSession(biz)`, `/api/public/instore/session?biz=`), so a slug URL changes session/auth handling —
+  RULE 20 PARK (authorisation). Needs: resolve slug→id at the route edge before the session check.
+- **PARKED (row 6/48, N11):** Delivery's "Take action →" goes to parcel tracking because Delivery and Parcel tracking
+  share the `delivery` insight key in `/api/aria/page-insight`. Fix = a separate `parcel-tracking` insight key, i.e.
+  insight generation/wording — the other agent's domain per this sprint's split.
+- **Gates:** tsc 0 · vitest 464 / 3966 · eslint 0 errors (1 pre-existing `<img>` warning).
