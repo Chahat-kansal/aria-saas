@@ -302,6 +302,17 @@
       "usdPerBusinessPerDayHigh": 0.85,
       "basis": "Per search: one Haiku 4.5 turn with web_search_20260318 max_uses 1 — ~6,000 input tokens (search results count as input) + ~300 output = $0.0075, plus the $0.01 search fee = ~$0.02. Per page read: web_fetch with max_content_tokens 4,000 → ~$0.005. Low = 2 searches/day; mid = 5 searches + 2 reads; high = the starter plan's 30-search daily cap + 10 reads (the cap is enforced before each paid call, so high is a ceiling). Replaces Tavily calls whose cost was never recorded (plan credits).",
       "rateCaveat": "Haiku 4.5 $1/$5 per M from cost.ts PRICING; $10 per 1,000 searches read 20 Dec 2026 from platform.claude.com/docs/en/about-claude/pricing. Tokens per search are an estimate until the first search:web rows land in aria_ai_calls (cost_usd_micros is recorded per call)."
+    },
+    {
+      "key": "parity_research_web_turn_facts",
+      "label": "PARITY-RESEARCH P2 — web turns carry the WEB vs BUSINESS figures facts (~260 tokens) in the main/slim Ask prompt",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0005,
+      "usdPerBusinessPerDayMid": 0.0016,
+      "usdPerBusinessPerDayHigh": 0.0078,
+      "basis": "DELTA ONLY, input tokens. ~260 tokens per web turn (owner switch on, or a question about prices elsewhere / competitors / rules / weather / news). Sonnet 4.6 $3/M = $0.00078 per turn, Haiku $0.00026. Low 2 Haiku turns/day, mid 2 Sonnet turns/day, high 10 Sonnet turns/day. The searches those turns run are priced in parity_research_web_search, not here. The citation pass is deterministic code — no model call.",
+      "rateCaveat": "Sonnet 4.6 / Haiku 4.5 per cost.ts PRICING."
     }
   ],
   "nonAiCosts": [

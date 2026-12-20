@@ -44,6 +44,8 @@ import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
 import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
+// PARITY-RESEARCH P2 — the "Search the web" switch.
+import { readWebMode, writeWebMode } from '@/lib/aria/search/web-mode'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
@@ -264,6 +266,10 @@ export default function AskAriaTransition() {
   const [depth, setDepth] = useState<AnswerDepth>('quick')
   useEffect(() => { setDepth(readAnswerDepth()) }, [])
   const chooseDepth = useCallback((d: AnswerDepth) => { setDepth(d); writeAnswerDepth(d) }, [])
+  // PARITY-RESEARCH P2 — "Search the web", per device. Off sends nothing and changes nothing.
+  const [webMode, setWebMode] = useState(false)
+  useEffect(() => { setWebMode(readWebMode()) }, [])
+  const toggleWebMode = useCallback(() => { setWebMode(v => { writeWebMode(!v); return !v }) }, [])
   const flowRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatFileInputRef = useRef<HTMLInputElement>(null)
@@ -408,6 +414,8 @@ export default function AskAriaTransition() {
       talk_style: talkStyle,
       // PARITY-2A P5 — additive; an older server ignores it and answers as Quick.
       depth,
+      // PARITY-RESEARCH P2 — additive and only when on; an older server ignores it.
+      ...(webMode ? { web_search: true } : {}),
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       // PARITY-FEAT-1 P4 — a NEW chat started in a goal; an existing thread carries its own.
       ...(!threadId && goalId && !privateMode ? { goal_id: goalId } : {}),
@@ -480,7 +488,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId, webMode])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -1779,6 +1787,15 @@ export default function AskAriaTransition() {
                   <button className={depth === 'think' ? 'on' : ''} aria-pressed={depth === 'think'}
                     title="Think it through — Aria weighs it from several angles before answering. Slower."
                     onClick={() => chooseDepth('think')}>Think it through</button>
+                </span>
+
+                {/* PARITY-RESEARCH P2 — "Search the web": Aria searches before answering and cites every
+                    web fact as a source chip. Off by default; Aria still searches on its own for
+                    questions about prices elsewhere, competitors, rules, weather and news. */}
+                <span className="ax-seg" role="group" aria-label="Web search">
+                  <button className={webMode ? 'on' : ''} aria-pressed={webMode}
+                    title={webMode ? 'Search the web is on — Aria searches before answering and links every source' : 'Search the web — Aria searches before answering and links every source'}
+                    onClick={toggleWebMode}>Search the web</button>
                 </span>
 
                 {/* PARITY-2A P4 — "How Aria talks to me". Saved on this device; Normal changes nothing. */}

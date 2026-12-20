@@ -61,3 +61,27 @@ _Written incrementally; see the per-phase sections below._
 **RULE 11.** `scripts/ai-cost-model.json` + `parity_research_web_search` (low $0.03 / mid $0.11 / high $0.85 per business per day). `npx tsx scripts/ai-cost-model.ts`: AI as-is **$1.2341 → $1.3441/biz/day** (+$0.11 mid).
 
 **NOT DONE.** The 30 route-level `web_search_20250305` call sites (outside domain). Model-capability check against the live Models API (needs a key). No live search was run (no paid calls in tests, per instruction).
+
+**COMMIT.** `4008026`.
+
+## PHASE 2 — web search in Ask: switch, automatic web turns, citation chips, web ≠ business figures
+
+**SCOPE.**
+- `web_search` body field (route.ts; only a literal `true`, multipart `'true'`) → `ParsedTurn.webMode` → `TurnInput.webMode`.
+- `decide()`: web mode drops the council candidate (it has no web tools), so the main tool loop answers and searches. Off → byte-identical lane list.
+- `src/lib/aria/search/web-answer.ts`: `wantsWebSearch()` (supplier/competitor prices, menus, regulations/award rates, weather, news, events — ledger questions do not match), `webTurnFacts()` (RULE 19 facts: which figures are web, which are the owner's), `webSourcesFromToolCalls()`, `applyWebCitations()`.
+- main.ts: a web turn (switch on, or `wantsWebSearch`) gets the facts; on the slim lookup path it also gets `web_search`/`fetch_url` back (the slim set has none). After `verify()`: every line stating a figure found only in a web result gets that result's `[Source: Title](URL)`; a figure present in the business tool results or prompts is never relabelled; an answer that used web results but cites none gets a "Sources (web)" line (Anthropic's display requirement).
+- general lane: the same citation pass (it also offers `web_search`).
+- UI (additive): "Search the web" switch beside Quick/Think (per device, `aria.ask.webSearch`); the body carries `web_search: true` only when on. `AnswerMarkdown` draws `[Source: …](https://…)` links as chips — "web · site", title on hover, new tab. CSS `.ax-webchip` in the sage/forest palette.
+
+**NOT-SCOPE.** No change to `verify()` or the provenance ledger (web tool results still count as "shown" numbers, so a cited web figure is not refused). No change to the council. The 30 route-level searches. No business figures inside a web citation.
+
+**SWEEP.** Lanes that offer `web_search`: 2 (main, general) — both get the citation pass. Places a client sends Ask turns with `depth`: 1 (AskAriaTransition) — the only place `web_search` is sent. `[Source:` renderers: 1 (AnswerMarkdown).
+
+**MUTATIONS.** (1) Removed the business-number guard in `applyWebCitations` → "SEPARATION — a figure that is in the business data is NEVER given a web citation" red (1/24). (2) `if (input.webMode === true)` → `if (false)` in decide → "webMode skips the council" red (1/24). Both restored: 24/24.
+
+**GATES.** vitest: 77 files / 967 tests green (every test touching the Ask route, AnswerMarkdown, AskAriaTransition, pipeline and strategies, plus search). Scoped tsc over all changed files: 0. eslint changed: 0. Full tsc: see Summary.
+
+**RULE 11.** + `parity_research_web_turn_facts` (mid $0.0016/biz/day). ai-cost-model as-is **$1.3441 → $1.3457/biz/day**.
+
+**NOT DONE / NOT VERIFIED.** The chip and the switch were **not rendered in a browser** (no cloud browser, no dev session in this run) — the chip markup is exercised only through its pure helpers. The founder should check: Ask → "Search the web" on → ask "what are cafés in Fitzroy charging for a flat white" → expect "web · site" chips that open the page, and no chip on the owner's own figures.

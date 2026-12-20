@@ -87,6 +87,11 @@ export interface TurnInput {
   readonly talkStyle?: TalkStyle
   /** PARITY-2A P5 — Quick (absent) changes nothing; Think opens the council and the thinking path. */
   readonly depth?: AnswerDepth
+  /**
+   * PARITY-RESEARCH P2 — the owner's "Search the web" switch. Absent/false changes nothing. True sends
+   * the turn to the main tool loop (the council has no web tools) and tells it to search first.
+   */
+  readonly webMode?: boolean
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -307,7 +312,11 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // plain lookup or a keep-it-brief question. Quick (and every client that sends nothing) leaves the
   // gate exactly as it was.
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
-  if (setupStep && !setupOverview) {
+  // PARITY-RESEARCH P2 — "Search the web" on: the council has no web tools, so a web-mode turn skips
+  // it and is answered by the main tool loop, which searches. Off (every existing client) → unchanged.
+  if (input.webMode === true) {
+    // no council candidate; fall through to the remaining lanes
+  } else if (setupStep && !setupOverview) {
     out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))
   } else if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical' || thinkCouncil))) {
     out.push(candidate(
@@ -534,6 +543,8 @@ export interface ParsedTurn {
   readonly branchIntent: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number }
   readonly talkStyle?: TalkStyle
   readonly depth?: AnswerDepth
+  /** PARITY-RESEARCH P2 — see TurnInput.webMode. */
+  readonly webMode?: boolean
 }
 
 /** What the route knows before it has read the body. */

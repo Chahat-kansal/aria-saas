@@ -113,6 +113,14 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
     // FIX-SWEEP-A P3 — a "N days" next to a named trade date is checked against the venue clock
     // BEFORE the thread is saved, so the corrected count is what is shown and stored.
     generalResult.raw = (await checkLaneDayCounts('general', bid, generalResult.raw)).text
+    // PARITY-RESEARCH P2 — this lane offers web_search too: web figures it used are cited, and an
+    // answer built on web results without a citation gets a "Sources (web)" line. This lane holds no
+    // business figures (no context is loaded yet), so the only protected numbers are the owner's own words.
+    {
+      const { webSourcesFromToolCalls, applyWebCitations, numbersIn } = await import('@/lib/aria/search/web-answer')
+      const webSources = webSourcesFromToolCalls(generalResult.tool_calls)
+      if (webSources.length > 0) generalResult.raw = applyWebCitations(generalResult.raw, webSources, numbersIn(message)).text
+    }
 
     let generalConvId = conversationId
     try {
