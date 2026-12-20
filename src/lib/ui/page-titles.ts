@@ -28,6 +28,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/customers/winback/new': 'New winback campaign',
   '/dashboard/daily-briefing': 'Daily briefing',
   '/dashboard/delivery': 'Delivery platforms',
+  '/dashboard/dev/motion': 'Motion demo', // MICRO-10 — the ten micro-interactions, live
   '/dashboard/dynamic-pricing': 'Dynamic pricing',
   '/dashboard/finance': 'Finance (P&L)',
   '/dashboard/financing': 'Financing',

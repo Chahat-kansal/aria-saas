@@ -1,0 +1,11 @@
+/** MICRO-10 — Aria's micro-interaction library. See docs/aria/RUN-MICRO-10.md and /dashboard/dev/motion. */
+export { ToggleSquash } from './ToggleSquash'
+export { HoldToConfirm } from './HoldToConfirm'
+export { useTabPill } from './TabPill'
+export { SkeletonHandoff, SkeletonLines } from './SkeletonHandoff'
+export { ProgressButton } from './ProgressButton'
+export { SearchExpand } from './SearchExpand'
+export { LiquidHeart, LiquidBurst } from './LiquidHeart'
+export { magnetic, originPop, velocityTilt, searchGrow } from './enhancers'
+export { ensureMotionStyles } from './motion-css'
+export * from './motion-core'
