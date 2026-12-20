@@ -115,3 +115,28 @@ _Filled in at the end of the run._
   in any anonymous route (`api/public`, `api/cx`, `api/menu`) → **0**; the 15 other hits are on
   signed-in/cron routes already classified by FIX-AUTHZ-SWEEP-1.
 - **Gates:** tsc 0 · vitest 497 / 4171 · eslint 0 · canon rail: see commit.
+
+### P5 — community/report: the reported thread must belong to the business named
+
+- **Bug:** anonymous `POST /api/community/report` inserted `{message_id, business_id}` as given — anyone
+  could fill any business's moderation queue (read by `community/owner/block` and `dashboard/inbox`
+  by `business_id`) with reports about threads that aren't theirs.
+- **What `message_id` is (read, not assumed):** the only reporter, `community/market/[id]/page.tsx`,
+  sends `message_id: chatId` = a **`marketplace_chats.id`**, and `business_id: listing.business_id`;
+  `community/chats` creates that chat with the listing's `business_id`. Live DB (read-only):
+  `community_message_reports.message_id` is `uuid`, **0 rows exist** (nothing historical to reconcile),
+  `marketplace_chats` has `business_id uuid`. `git log -S` shows no other reporter, ever.
+- **Fix:** malformed uuid → 404; `marketplace_chats` lookup on `id` + `business_id` (admin) → 404 if
+  absent, 500 if the lookup errors. **Also (same file, RULE 7):** the insert's error was discarded, so a
+  failed report still answered `{ok:true}` — now 500. Consumer test: the page ignores the response
+  (`.catch(() => null)` then a thank-you alert), so no consumer changes behaviour on a status change.
+- **Not changed:** the route stays on the ZOD-BOUNDARY grandfather list
+  (`src/lib/api/route-input-grandfather.json`) — migrating its body read is out of scope.
+- **Test:** `src/app/api/community/report/route.test.ts` — own thread → inserted; other business's
+  thread / unknown thread / malformed id → 404 with **no insert**; missing fields → 400 (unchanged);
+  insert error → 500. 6/6.
+- **Mutation:** ownership lookup removed → **2 red**.
+- **Sweep:** `src/app/api/community/**` routes that insert/upsert on the admin client with a body
+  `business_id` AND another body `*_id` (message/post/listing/chat/comment/reel/stream) → **1** (this
+  route). Heuristic; routes that bind the pair through a session member were not re-read.
+- **Gates:** tsc 0 · vitest 498 / 4177 · eslint 0 · canon rail: see commit.
