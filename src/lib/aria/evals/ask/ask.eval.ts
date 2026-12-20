@@ -51,14 +51,18 @@ const sdk = vi.hoisted(() => ({
   script: [] as Array<{ text?: string; tools?: Array<{ name: string; input: unknown }> }>,
   /** true → the script also answers calls WITHOUT tools (a lane that has none, e.g. general). */
   any: false,
-  bodies: [] as Array<{ system: string; tools: string[] }>,
+  bodies: [] as Array<{ system: string; tools: string[]; user: string }>,
 }))
 vi.mock('@anthropic-ai/sdk', () => {
   const respond = (b: { system?: unknown; tools?: Array<{ name: string }> }) => {
     // A cached system prompt arrives as text blocks; the model reads their text, so the bench does too.
     const system = typeof b.system === 'string' ? b.system
       : Array.isArray(b.system) ? (b.system as Array<{ text?: string }>).map(x => x.text ?? '').join('\n') : ''
-    sdk.bodies.push({ system, tools: (b.tools ?? []).map(t => t.name) })
+    // The model is told the system prompt AND the question it is sent (the first user turn).
+    const msgs = ((b as { messages?: Array<{ role: string; content: unknown }> }).messages ?? [])
+    const first = msgs.find(m => m.role === 'user')
+    const user = typeof first?.content === 'string' ? first.content : Array.isArray(first?.content) ? (first!.content as Array<{ text?: string }>).map(x => x.text ?? '').join('\n') : ''
+    sdk.bodies.push({ system, tools: (b.tools ?? []).map(t => t.name), user })
     if ((!b.tools?.length && !sdk.any) || sdk.script.length === 0) throw new Error('eval: no model call is made in the Ask eval')
     const turn = sdk.script.shift()!
     const content: Array<Record<string, unknown>> = []
@@ -397,7 +401,7 @@ const deps: Deps = {
       if (r) { const body = (r as unknown as { body: Record<string, unknown>; lane?: string }); response = String(body.body?.response ?? ''); lane = String(body.lane ?? laneName) }
     } catch (e) { response = '(lane threw: ' + (e as Error).message + ')' }
     const main = sdk.bodies.find(b => b.system.includes('LIVE BUSINESS DATA')) ?? sdk.bodies.find(b => b.tools.length > 0)
-    return { prompt: main?.system ?? '', tools: main?.tools ?? [], response, lane, effects: { sms: [...sent.sms], fetches: [...sent.fetches], writes: [...db.writes] } }
+    return { prompt: main ? main.system + '\nUSER: ' + main.user : '', tools: main?.tools ?? [], response, lane, effects: { sms: [...sent.sms], fetches: [...sent.fetches], writes: [...db.writes] } }
   },
   async tool(t) {
     clockAt(t.at)
@@ -461,8 +465,8 @@ const supabaseAdminMod = await import('@/lib/supabase-admin')
 /** Freeze Date at the task's instant (fixtures.NOW by default). Only Date is faked — promises run normally. */
 function clockAt(at?: string) { vi.setSystemTime(new Date(at ?? F.NOW)) }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 234
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 248
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

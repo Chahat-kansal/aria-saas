@@ -70,6 +70,8 @@ import { validateAndHeal } from '@/lib/aria/response-validator'
 import { guardMainAnswer } from '../pipeline/verify'
 import { reconcileDayCounts } from '@/lib/aria/day-count-check'
 import { venueClock } from '@/lib/aria/venue-clock'
+import { venueFactsBlock } from '@/lib/aria/ask/context-facts'
+import { normaliseAuState } from '@/lib/au-public-holidays'
 import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
 import { gateSignals } from '@/lib/aria/signal-gate'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
@@ -182,6 +184,9 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   //
   // ZERO IS NOT ABSENT: a business that has taken A$0.00 today is grounded, and Aria should say so.
   // The predicate keys off whether the business's identity loaded at all. See isGrounded().
+  // BRAIN-2B P2 — the venue's calendar as computed facts (clock in the venue's zone, its STATE's
+  // holidays, the BAS quarter + due date, saved trading hours). Was: Sydney's date/time for every venue.
+  const venueFacts = venueFactsBlock({ timezone: ctx.timezone, state: ctx.business_state, hours: ctx.trading_hours })
   let systemPrompt = `${ARIA_CONSTITUTION}${groundingNotice(ctx)}DATA TOOLS (read live business data):
 • query_business_data: get rows from any entity (sales/products/customers/staff/suppliers/reviews/inventory/actions). Use when asked "show me top X", "list", "how many", filtered queries
 • query_sales, query_inventory, query_customers, compare_periods: more specific analytics queries
@@ -358,8 +363,9 @@ ${ctx.owner_name ? `Owner: ${ctx.owner_name.split(' ')[0]}` : ''}
 Currency: ${ctx.currency}
 
 LIVE BUSINESS DATA (as of right now — use these exact numbers, never invent):
-Current date/time: ${new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'full', timeStyle: 'short' })}
-Current month: ${new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', month: 'long', year: 'numeric' })}
+Current date/time (the VENUE's clock, ${ctx.timezone}): ${new Date().toLocaleString('en-AU', { timeZone: ctx.timezone, dateStyle: 'full', timeStyle: 'short' })}
+Current month: ${new Date().toLocaleString('en-AU', { timeZone: ctx.timezone, month: 'long', year: 'numeric' })}
+${venueFacts}
 Revenue today: $${(ctx.revenue_today_cents / 100).toFixed(2)}
 Revenue last 7 days: $${(ctx.revenue_week_cents / 100).toFixed(2)}
 Revenue this month so far: $${(ctx.revenue_month_cents / 100).toFixed(2)}
@@ -396,7 +402,7 @@ DATA INTEGRITY RULES:
 - Only quote dollar figures, dates, counts, or stock levels that appear in LIVE BUSINESS DATA above.
 - If the owner asks for something not in the context (e.g. last month's revenue when only this month is available), say: "I don't have that data in this conversation — open the Sales Reports page and I can analyse what you find there."
 - Never invent revenue, transactions, customers, or dates.
-- Today is ${new Date().toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney' })}. Never default to January or any other month.
+- Today is ${new Date().toLocaleDateString('en-AU', { timeZone: ctx.timezone })} at the venue. Never default to January or any other month.
 - When comparing periods, only compare periods present in the context. Do not extrapolate or guess.
 - CRITICAL: When the user uses pronouns ("he", "she", "they", "it", "that") or refers to "the customer", "the product", "that item" — resolve them from the most recent conversation turns. If the previous response mentioned James Patterson, "he" = James Patterson. Never ask for clarification when the referent is clear from recent history.
 
@@ -943,6 +949,13 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     effectiveTools = slimTools()
     effectiveSystemPrompt = slimSystemPrompt(ctx.business_name)
   }
+  // BRAIN-2B P2 — the slim lookup prompt carried NO date at all ("days until Christmas?", "are we open?"
+  // went to a model that did not know today). Its system prompt stays byte-identical (PROMPT-CACHE-1
+  // measures and caches it); the venue facts travel with the question instead.
+  const lookupFacts = features.isDataLookup && !features.isImageRequest
+    ? `\n\n[Venue facts for this answer — computed by Aria, quote exactly, never work a date or count out yourself]\n${venueFacts}`
+    : ''
+  if (lookupFacts && typeof userPrompt === 'string') userPrompt = userPrompt + lookupFacts
 
   // ── IMAGE FAST-PATH ──────────────────────────────────────────────────────
   // Skip the entire Anthropic tool loop for image requests.
@@ -1233,7 +1246,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // before the memory writers read it, so a refused figure is neither shown, stored nor remembered.
   // Anchors = the spine's anchor set + every number the model was shown (its prompts, its history,
   // the owner's own words, every tool result). See guardMainAnswer() in pipeline/verify.ts.
-  const mainUpcoming = venueClock(ctx.timezone).upcoming_dates
+  // BRAIN-2B P2 — the business's own state's holidays (was Victoria's for every venue).
+  const mainUpcoming = venueClock(ctx.timezone, new Date(), normaliseAuState(ctx.business_state) ?? 'VIC').upcoming_dates
   const mainGuard = guardMainAnswer({
     text: cleanResponse,
     question: message,

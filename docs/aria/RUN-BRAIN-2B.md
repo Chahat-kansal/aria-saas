@@ -97,3 +97,47 @@ ASK SCORECARD — 234/313 right every time (pass^5, 74.8%)
 tsc 0 (after two OOM kills while another agent's tsc ran) · vitest 530 files / 4,550 tests green ·
 eslint 0 on `src/lib/aria/evals/ask/` · canon-rail-guard pass · eval 234/313, floor 45 → **234**.
 Hook did not run (no push). Build not run.
+
+---
+
+## PHASE 2 — the main lane is told the VENUE's date, its state's holidays, the BAS date and its hours
+
+**Found by the bench:** the main lane's full prompt said `Current date/time` and `Today is` in
+**Australia/Sydney** for every venue (a Fremantle shop at 10:30 pm Sunday was told 1:30 am Monday; at
+11 am, 2 pm). The slim data-lookup prompt carried **no date at all**. Neither prompt named the venue
+state's public holidays, the BAS due date or the saved trading hours. The council's venue clock and the
+main lane's day-count guard always used **Victoria's** holidays (no state was ever passed).
+
+**Changes**
+- `src/lib/aria/ask/context-facts.ts` — new pure `venueFactsBlock()` + `tradingHoursFact()`: the venue
+  clock line (existing `venueClockLine`, now with the business's state), whose holidays they are, the
+  current ATO quarter + due date + days to go (existing `quarterForYmd`), and the saved hours with
+  open/closed-now (existing `trading-hours.ts` formatting). Unknown hours say unknown; none saved says
+  never guess. No new algorithm.
+- `src/lib/aria/ask/business-context.ts` — `business_state` rides the businesses row it already reads
+  (no new businesses query — the TZ-RAIL-1 rail holds); one new parallel read of `business_hours`
+  (a failed read = `null` = unknown, logged). Two additive fields on `AskAriaContext`.
+- `src/lib/aria/ask/strategies/main.ts` — full prompt: date/time/month/"Today is" in `ctx.timezone`, plus
+  the venue facts block. Slim prompt: **system prompt byte-identical** (PROMPT-CACHE-1 caches it); the
+  facts travel with the question in `userPrompt`. The day-count guard's clock uses the business's state.
+- `src/lib/aria/health-signals.ts` — the council's venue clock uses the business's state
+  (`business_state` added to the businesses select it already made).
+- Bench: the prompt capture now includes the first user turn (the model is told both).
+
+**Sibling sweep** — `venueClock(` call sites: 4. Fixed 3 (main ×1, health-signals ×1, new block ×1);
+listed 1: `pipeline/lane-day-counts.ts` (general/multi_domain/inventory/planner/deliverable day-count
+fix) still uses VIC holidays — it has only the business id; state would need a read there (Christmas /
+New Year counts are state-independent; substitute days are not). Hard-coded `'Australia/Sydney'` in
+Ask's prompt code: 2 → 0.
+
+**Mutation** — venue facts emptied and Sydney restored in main.ts → eval 248 → **234** (14 tasks red);
+restored → 248. New unit tests `src/lib/aria/ask/venue-facts.test.ts` (7).
+
+**Cost (RULE 11)** — no new model call; ~180 more input tokens per main-lane turn. Entry `brain2b_venue_facts` added to `scripts/ai-cost-model.json`; `npx tsx scripts/ai-cost-model.ts`: **AI as-is $1.2188 → $1.2226/biz/day (+$0.0038 mid)**.
+
+**Gates** tsc 0 · vitest 531 / 4,557 green (one rail test asserted the businesses select ENDS in
+`timezone` — `business_state` was moved before it; the rail's meaning, no second businesses query, holds)
+· eslint 0 · canon pass · eval **248/313** (floor 234 → 248).
+
+**Not done** — the bench's "open until 5 pm" turn still ships (a guard for claims against the saved
+hours is evidence-ledger work: BRAIN-3).

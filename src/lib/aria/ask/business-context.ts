@@ -41,6 +41,10 @@ export interface AskAriaContext {
   day_name: string     // e.g. "Tuesday"
   local_time: string   // e.g. "8:42 am"
   timezone: string     // the IANA zone these were computed in
+  /** BRAIN-2B P2 — businesses.business_state (holidays are per state). null = not set. */
+  business_state: string | null
+  /** BRAIN-2B P2 — saved business_hours rows. null = the read failed (unknown); [] = none saved. */
+  trading_hours: Array<{ day_of_week: number; open_time: string | null; close_time: string | null; is_closed: boolean | null }> | null
   business_id: string
   business_name: string
   industry: string
@@ -161,9 +165,9 @@ export async function buildAskAriaContext(
   const [
     bizRes, salesTodayRes, salesWeekRes, salesMonthRes, lowStockRes, staffRes, ticketsRes, actionsRes, convHistRes, recentConvsRes, competitorsRes,
     saleItemsRes, topCustomersRes, recentTxnsRes, pendingPOsRes, loyaltyRes, activeCustomersRes, lastMonthSalesRes, subscriptionRes,
-    actionsExecutedRes,
+    actionsExecutedRes, hoursRes,
   ] = await Promise.all([
-    supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,timezone').eq('id', businessId).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,business_state,timezone').eq('id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed'),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed'),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed'),
@@ -230,6 +234,10 @@ export async function buildAskAriaContext(
       .select('id', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .eq('status', 'executed'),
+    // BRAIN-2B P2 — the venue's saved trading hours (same table + row shape the Settings editor writes).
+    supabaseAdmin.from('business_hours')
+      .select('day_of_week, open_time, close_time, is_closed')
+      .eq('business_id', businessId),
   ])
 
   const biz = bizRes.data
@@ -549,6 +557,11 @@ export async function buildAskAriaContext(
     day_name: bn.dayName,
     local_time: bn.time,
     timezone: bn.timezone,
+    business_state: (biz as { business_state?: string | null } | null)?.business_state ?? null,
+    // RULE 7 — a failed read is UNKNOWN (null), never "no hours".
+    trading_hours: hoursRes.error
+      ? (console.error('[business-context] business_hours read failed:', hoursRes.error.message), null)
+      : ((hoursRes.data ?? []) as AskAriaContext['trading_hours']),
     business_id: businessId,
     business_name: biz?.name ?? 'Your business',
     industry: biz?.industry ?? 'retail',
