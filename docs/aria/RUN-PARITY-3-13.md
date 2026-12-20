@@ -5,7 +5,42 @@ Autonomous (RULE 20). **Not pushed** (sprint brief: never push). No DDL. No secr
 
 ## SUMMARY (read this first)
 
-_Filled in at the end of the run._
+**Phases done: 4 of 4. Parked: 1 item (a staff-profile editor for `preferred_language` — personal data).
+Commits (branch `parity-3-13-input-voice`, NOT pushed):** `d5acb88` P1 · `7df8f15` P2 · `a099ce6` P3 ·
+`a86a9cd` P4 · this summary commit.
+
+**The three things to know:**
+1. **A photo never changes stock or cost.** A docket photo (🧾, or 📎 + "we got this delivery") becomes a
+   *proposed* stock receipt with the supplier cost changes it implies; a shelf photo ("count this shelf")
+   becomes a *proposed* count. Both are propose-only types the executor refuses — the card offers "Save
+   as plan", never Approve. Costs come from the canonical resolver, never the fabricated `cost_price`.
+   Short PDFs are now read natively (tables and charts); spreadsheet totals are computed in code from
+   every row and the model is told to quote them.
+2. **In hands-busy voice mode, money needs the tap.** A spoken "yes, confirm" only arms a money action
+   (promotion, invoice, PO, discount, docket receipt, or any unknown type); the on-screen Approve tap
+   sends it. Non-money actions keep the spoken yes. Voice / speed / language are now on Settings → Voice.
+3. **Aria replies in the owner's language and translates for staff.** A question written in Hindi,
+   Punjabi, Chinese, Korean, Arabic or Vietnamese gets a reply in that language (decided in code; romanised
+   Hindi is not detected). Staff messages have 🌐 Translate for staff (Haiku, ~$0.001 each) — allergen or
+   dietary text is refused before any model call. Spoken "make a poster for Friday's special" now reaches
+   the artifact maker as a printable poster.
+
+**What to switch on (env names only):** nothing new is required. Already-existing keys light these up:
+`GEMINI_API_KEY` (docket + shelf photo reader — without it the photo says it could not be read and
+proposes nothing), `ANTHROPIC_API_KEY` (native PDF, translation), and VOICE-1's `DEEPGRAM_API_KEY` /
+`ELEVENLABS_API_KEY` / `AZURE_SPEECH_KEY`+`AZURE_SPEECH_REGION` for server dictation and hands-busy mode.
+
+**Gates:** scoped `tsc -p` over every changed file and its import graph = 0 each phase. **Full-project
+`tsc --noEmit` could not complete in this sandbox — OOM-killed (137) five times, including with 7 GB
+free; Vercel's build is the first full typecheck.** vitest in four chunks: 5,246 tests green (app 748,
+components 60, lib/aria 2,324, rest 2,114). eslint clean on changed files. canon-rail-guard pass.
+eval:ask **374/394** (362 baseline + 12 new, all 12 pass). Cost: **+$0.0109/business/day** mid.
+
+**NOT verified in a browser or against live providers** (no cloud browser, no build, no keys used): the
+photo routes, the translate route and the UI were proven by unit/route tests with the model and DB
+mocked, plus the Ask eval's real-lane prompt checks. The founder should try on a phone: 🧾 → photo of a
+real docket → card lines; 📎 + photo + "count this shelf"; Hindi question → Hindi reply; staff message →
+🌐 Translate; hands-busy → "make a promotion…" → "yes, confirm" → tap.
 
 ---
 
