@@ -101,3 +101,54 @@ pages → 15 routed; left, with reason:
   looked right. Fixing it changes which dates shifts are read/written for → needs its own sprint with a
   local-date helper (several already exist in lib/date-au.ts / business-time; pick the canonical one).
 - **NOT done:** not exercised in a browser (no Playwright browser / session here).
+
+## PHASE 4 — Profile clip + Profile / Revenue Council console errors (rows 29, 30)
+
+- **Revenue Council — PROVEN cause, fixed.** `dashboard/agents` `loadSettings()` sends a GET to
+  `/api/agents/council/settings` on every visit; that route exported only `PATCH`, so every visit got a
+  **405** (a browser console error) and the saved mode was never shown. Added a read-only, owner-scoped
+  `GET` (same business resolution as PATCH and the sibling `/api/agents/council`; columns verified live
+  in `information_schema`: agent_type, mode, council_priority, config, updated_at all exist). Returns
+  `{ settings: row | null }` — the shape the page already reads (`d.settings?.mode`). Additive; the only
+  consumer is that page. Vercel runtime logs for the audit window (03:00–03:35 UTC) show `agents/council`
+  and `agents/council/history` OK and no server error on any agents route — consistent with a 405 that
+  never reaches the handler.
+- **Sibling sweep (GET fetch → route without a GET handler), all `.tsx`:** script over every
+  `fetch('/api/…')` without a method. After discarding template-literal false positives (checked by
+  hand, RULE 16 #5): **2 real dead GETs outside this slice, listed not fixed** —
+  `/pos/price-sets` calls `/api/pos/price-sets` (no such route — the page can never load or save) and
+  `/print/purchase-order/[id]` calls `/api/business/profile` (no such route; caught, falls back).
+- **Profile console errors — probable cause, NOT fixed (cannot prove without a browser):** the page's
+  own reads all check their errors; the Passkeys panel calls `supabase.auth.passkey.list()` (GET
+  `/auth/v1/passkeys`), which, with passkeys switched off in the Supabase project, returns an error
+  response — the browser logs every failed request as a console error. The screen's "NOT AVAILABLE YET"
+  state is only reachable via that failed request, so the error is expected until passkeys are switched
+  on. Left as is (removing the probe would remove the panel's live detection).
+- **Profile "Sign out everywhere…" clipped:** the sign-out group now takes its own full-width row on a
+  phone (`w-full sm:w-auto`, button `whitespace-nowrap`). `phone-audit-3b.test.ts` row-30 assertion
+  rewritten to the new class list (the old classes are all still present; test notes why).
+- **Mutation checks (2, both red):** delete `export const GET` → 1 red · drop `w-full sm:w-auto` → 1 red.
+
+## PHASE 5 — ⌘K search ranks the owner's Customers page first (T7)
+
+`AriaCommandBar` had no `/dashboard/customers` entry at all, so "Customers" could only find
+`/pos/customers`. Added it (the POS one is now labelled "POS customers", matching page-titles.ts) and
+ranked results through new `lib/ui/palette-rank.ts`: exact label → starts-with → contains → other
+matches; within a band, an owner in the dashboard gets `/dashboard` routes before `/pos` (a cashier in
+`/pos` the reverse). Same filter, same cap of 5. The old bad-answer thread preview in T7 is stored
+conversation data — not touched (another agent owns Ask).
+**Mutation checks (2, red):** context rank always 0 → 2 red · break the /dashboard/customers entry → 1 red.
+
+## PHASE 6 — /pos/import method cards stack on a phone (T9)
+
+Option grid carries `m-stack`. Off-palette blue `#006AFF` (the page's `C.violet`) → forest `#2D5240` for
+fills with white text; text/borders on dark → sage `#7FB897` (`C.sage`); Shopfront gradient and the
+violet/cyan tints → greens. **Mutation checks (2, red).**
+
+## PHASE 7 — Social empty state matches the button state (T10)
+
+"Click 'Generate new'" is shown only when a channel is connected; otherwise it says to connect Instagram,
+Facebook or Google Business to unlock "Generate new". Sibling sweep of `Click "…"` / `Tap "…"` empty
+states on owner pages (11 hits): 1 more mismatch — Social's reel empty state named a "Create New Reel"
+button that does not exist (it is "Open Reel Studio →"); fixed. Others name real, enabled buttons.
+(The "happy hour" placeholder half of T10 was Phase 2.) **Mutation check: red.**

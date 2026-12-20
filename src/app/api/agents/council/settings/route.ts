@@ -64,4 +64,30 @@ async function _PATCH(req: Request) {
   return NextResponse.json({ settings: result })
 }
 
+// FIX-ROUND-4B Phase 4 — the Revenue Council page (dashboard/agents loadSettings) has always sent a GET
+// here on load, and this route had no GET handler, so every visit logged a 405 in the browser console
+// (phone audit rows 29 / T3 "console errors flagged") and the saved mode was never shown. Read-only:
+// the signed-in owner's own business (same resolution as PATCH and the sibling /api/agents/council),
+// the council row only. `{ settings: null }` when nothing is saved yet.
+async function _GET(_req: Request) {
+  const supabase = createServerSupabaseClient()
+  const { data: { user }, error: authErr } = await supabase.auth.getUser()
+  if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).maybeSingle()
+  if (bizErr) console.error('[agents/council/settings] business read failed', bizErr.message)
+  if (!biz) return NextResponse.json({ settings: null })
+
+  const { data, error } = await supabaseAdmin
+    .from('agent_settings')
+    .select('agent_type, mode, council_priority, config, updated_at')
+    .eq('business_id', biz.id)
+    .eq('agent_type', 'council')
+    .limit(1)
+    .maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ settings: data ?? null })
+}
+
+export const GET = withErrorCapture('agents/council/settings', _GET)
 export const PATCH = withErrorCapture('agents/council/settings', _PATCH)

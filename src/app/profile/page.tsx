@@ -133,7 +133,9 @@ export default function ProfilePage() {
           </Link>
           {/* FIX-ROUND-3B (row 30) — min-w-0/max-w-full let this group wrap inside a phone's width instead of
               pushing "Sign out everywhere…" past the right edge. */}
-          <div className="flex items-center flex-wrap gap-2 min-w-0 max-w-full">
+          {/* FIX-ROUND-4B (row 30, third pass: still clipped) — on a phone the group takes its own full-width row
+              under "Dashboard", so both sign-out buttons always have the whole width; ≥640px unchanged. */}
+          <div className="flex items-center flex-wrap gap-2 min-w-0 max-w-full w-full sm:w-auto">
             <button onClick={handleSignOut} disabled={signingOut}
               title="Sign out of Aria in this browser only. Your other devices stay signed in."
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[rgba(255,255,255,.1)] text-xs text-[var(--text-secondary,rgba(255,255,255,.6))] hover:bg-[rgba(255,255,255,.06)] disabled:opacity-50 transition-colors">
@@ -156,7 +158,7 @@ export default function ProfilePage() {
               </span>
             ) : (
               <button onClick={() => setConfirmAll(true)} disabled={signingOut}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-400 hover:text-red-300 disabled:opacity-50 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-red-400 hover:text-red-300 disabled:opacity-50 transition-colors whitespace-nowrap"
                 title="Revoke every session on all devices (use after a suspected compromise)">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5">
                   <path d="M10 8H2m0 0l3-3m-3 3l3 3M6 5V3a1 1 0 011-1h6a1 1 0 011 1v10a1 1 0 01-1 1H7a1 1 0 01-1-1v-2"/>
