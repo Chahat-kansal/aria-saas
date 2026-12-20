@@ -27,6 +27,7 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { isValidNoticeId, isValidNoticeSource, type NoticeRef } from '@/lib/aria/notice-context'
 import { runTurn, type ParsedTurn } from '@/lib/aria/ask/pipeline/run-turn'
 import { parseMentions, type MentionRef } from '@/lib/aria/mentions'
+import { withPageRecord } from '@/lib/aria/ask/page-context'
 import { STRATEGIES } from '@/lib/aria/ask/strategies'
 import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pipeline/admission'
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
@@ -75,6 +76,8 @@ const TurnBody = z.object({
   goal_id: z.unknown().optional(),
   // PARITY-10 P3 — @-mentioned records: [{ type, id }]. z.unknown — parseMentions drops anything odd.
   mentions: z.unknown().optional(),
+  // OTHER-AI-45 P3 — the floating Ask's page ({ route, page_name }). Read only for a record page's id.
+  page_context: z.unknown().optional(),
 }).passthrough()
 
 /**
@@ -143,6 +146,8 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     depth = parseAnswerDepth(body.depth)
     webMode = body.web_search === true
     mentions = parseMentions(body.mentions)
+    // OTHER-AI-45 P3 — Ask Aria Anywhere: on a record's own page, that record joins the turn (re-read by id + business).
+    mentions = withPageRecord(mentions, body.page_context)
     if (extras && typeof body.goal_id === 'string') extras.goalId = body.goal_id
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {

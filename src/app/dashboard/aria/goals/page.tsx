@@ -15,6 +15,8 @@ interface Goal {
   target_metric: string | null; target_value: number | null; target_unit: string | null; baseline_value: number | null
   period_start: string | null; period_end: string | null; status: string; created_at: string
   chat_count?: number | null; file_count?: number | null
+  /** OTHER-AI-45 P5 — progress measured from the ledger (or why it's unknown). */
+  progress?: { line: string; value: number | null; share_of_target: number | null; gap: number | null; unknown_reason: string | null } | null
 }
 interface Detail { goal: Goal; chats: Array<{ id: string; title: string | null; last_message_at: string | null }>; files: LibraryFileView[] }
 
@@ -115,6 +117,16 @@ export default function AriaGoalsPage() {
       if (done) setNote(done)
     } catch (e) { setNote((e as Error).message) } finally { setSaving(false) }
   }
+  // OTHER-AI-45 P5 — goal → campaign draft (lands in Decisions; approving saves the plan, nothing sends).
+  const draftCampaign = async (id: string) => {
+    setSaving(true); setNote(null)
+    try {
+      const r = await fetch('/api/aria/goals/' + encodeURIComponent(id) + '/campaign-draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error ?? 'The draft was not made.')
+      setNote('Draft saved to Decisions for ' + (j.audience == null ? 'an unknown number of' : j.audience) + ' customer(s). Nothing was sent.')
+    } catch (e) { setNote((e as Error).message) } finally { setSaving(false) }
+  }
   const moveFile = async (fileId: string, goalId: string | null) => {
     setNote(null)
     try {
@@ -138,7 +150,7 @@ export default function AriaGoalsPage() {
         <h1 className="text-2xl font-medium">Goals</h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
           Group chats and files around something you&apos;re working on. Aria follows a goal&apos;s instructions in every chat inside it.
-          Targets are yours — Aria won&apos;t make up progress toward them.
+          Targets are yours. Progress toward sales, average-sale and new-customer targets is measured from your own records; anything Aria can&apos;t measure says unknown.
         </p>
         <div className="flex gap-3 mt-2 m-wrap text-xs">
           <Link href="/dashboard/ask-aria" style={{ color: '#7FB897' }}>← Ask Aria</Link>
@@ -183,6 +195,17 @@ export default function AriaGoalsPage() {
                   g.chat_count == null ? 'chats: unknown' : g.chat_count + ' chat' + (g.chat_count === 1 ? '' : 's'),
                   g.file_count == null ? 'files: unknown' : g.file_count + ' file' + (g.file_count === 1 ? '' : 's')].filter(Boolean).join(' · ')}
               </div>
+              {/* OTHER-AI-45 P5 — progress from your own sales; "unknown" with the reason when it can't be measured. */}
+              {g.progress && (
+                <div className="mt-2">
+                  {g.progress.share_of_target != null && (
+                    <div aria-hidden style={{ height: 6, borderRadius: 3, background: 'rgba(127,184,151,0.15)', overflow: 'hidden' }}>
+                      <div style={{ width: Math.min(100, Math.round(g.progress.share_of_target * 100)) + '%', height: '100%', background: '#7FB897' }} />
+                    </div>
+                  )}
+                  <p className="text-xs mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)', overflowWrap: 'anywhere' }}>{g.progress.line}</p>
+                </div>
+              )}
             </button>
             {openId === g.id && (
               <div className="px-4 pb-4 space-y-3">
@@ -197,6 +220,10 @@ export default function AriaGoalsPage() {
                     <div className="flex gap-2 m-wrap">
                       <Link href={'/dashboard/ask-aria?goal=' + encodeURIComponent(g.id)} style={{ ...primary, textDecoration: 'none' }}>New chat in this goal</Link>
                       <button style={btn} onClick={() => setEditing(true)}>Edit</button>
+                      {/* OTHER-AI-45 P5 — a campaign DRAFT for the gap, as a proposal in Decisions. Nothing is sent. */}
+                      {g.progress?.value != null && (g.progress.gap ?? 1) > 0 && ['revenue', 'avg_ticket', 'new_customers'].includes(String(g.target_metric)) && (
+                        <button style={{ ...btn, minHeight: 44 }} disabled={saving} onClick={() => void draftCampaign(g.id)}>Draft a campaign for this goal</button>
+                      )}
                       {/* PARITY-9 (G4, O6) — share this goal with the manager or partner: view-only link or a named invite. */}
                       {g.status !== 'archived' && <SharePanel kind="goal" id={g.id} />}
                       {g.status === 'active'

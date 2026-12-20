@@ -205,6 +205,8 @@ export interface ComputeTask extends Base {
     | 'inputvoice'
     // PARITY-14+15 — phone / admin / browser-helper pure checks (lib/aria/evals/phone-eval-compute.ts).
     | 'phone'
+    // OTHER-AI-45 — rivals' mechanics on the ledger (lib/aria/otherai/eval-compute.ts).
+    | 'otherai'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]

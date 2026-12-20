@@ -6,6 +6,7 @@ import { stopAriaSpeech, initVoice, ensureAudioUnlocked, onSpeakEnd, markBrainDo
 import { parseAriaTags } from '@/lib/aria/parse-aria-tags'
 import StagedActionCard from '@/components/aria/StagedActionCard'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
+import { pageRecordMention } from '@/lib/aria/ask/page-context'
 
 const AriaTalkingHead = dynamic(
   () => import('@/components/aria/AriaTalkingHead'),
@@ -102,6 +103,8 @@ export default function AriaFloatingPanel({ onClose }: { onClose: () => void }) 
   const recognRef = useRef<AriaRecog | null>(null)
   const brain     = getBrain(pathname)
   const pageName  = getPageName(pathname)
+  // OTHER-AI-45 P3 — on a record's own page the server attaches that record to the question; say so here.
+  const pageRecord = pageRecordMention(pathname)
 
   useEffect(() => {
     initVoice()
@@ -251,7 +254,7 @@ export default function AriaFloatingPanel({ onClose }: { onClose: () => void }) 
             fontSize: 9, color: 'rgba(127,184,151,0.5)',
             fontFamily: T.body, letterSpacing: '0.08em', textTransform: 'uppercase',
           }}>
-            {pageName}
+            {pageName}{pageRecord ? ' · about ' + pageRecord.label : ''}
           </div>
         )}
       </div>

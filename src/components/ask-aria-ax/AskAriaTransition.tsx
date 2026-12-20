@@ -12,6 +12,7 @@ import VoiceInput from '@/components/aria/VoiceInput'
 import ChatSuggestions from '@/components/aria/ChatSuggestions'
 import { SkillPicker } from '@/components/aria/SkillPicker'
 import { ComposerAssist, type MentionPick } from './ComposerAssist'
+import ShiftOpener from './ShiftOpener'
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import AuditLogCard from '@/components/aria/AuditLogCard'
 import { segmentFigures } from '@/lib/aria/figure-provenance'
@@ -1427,6 +1428,8 @@ export default function AskAriaTransition() {
 
           {/* ── WELCOME-ONLY: what Aria noticed, ranked. Always in the DOM; CSS collapses it. ── */}
           <div className="noticed">
+            {/* OTHER-AI-45 P6 — Aria speaks first, on the venue's shift clock (one item, one tap). */}
+            <ShiftOpener onAsk={p => void ask(p)} disabled={isBusy} />
             {ctxLoading && <div className="quiet">Having a look at your day…</div>}
 
             {!ctxLoading && ctxUnreadable && (

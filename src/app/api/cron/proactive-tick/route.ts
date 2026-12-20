@@ -11,6 +11,7 @@ import { loadPrefs, savePrefs, deliverToOwner, inQuietHours } from '@/lib/aria/p
 import { todaysBrief, shortBrief, buildWeeklyRecap } from '@/lib/aria/proactive/recap'
 import { venueClock } from '@/lib/aria/proactive/schedule'
 import { runKey } from '@/lib/aria/proactive/run-key'
+import { checkConditionAlerts } from '@/lib/aria/intelligence/alerts'
 
 /**
  * PARITY-12 P3 — THE PROACTIVE TICK. Runs from every hourly dispatcher (no new vercel.json cron: 23 stay 23).
@@ -33,7 +34,7 @@ async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
   const now = new Date()
-  const report = { policy: 0, nudged: 0, held_quiet: 0, briefs: 0, recaps: 0, errors: [] as string[] }
+  const report = { policy: 0, watchers: 0, nudged: 0, held_quiet: 0, briefs: 0, recaps: 0, errors: [] as string[] }
 
   // ── 1 · policy ──────────────────────────────────────────────────────────────────────────────────
   const [{ data: ruleBiz, error: rErr }, { data: grantBiz, error: gErr }] = await Promise.all([
@@ -45,6 +46,15 @@ async function _GET(req: Request) {
   for (const bid of new Set([...(ruleBiz ?? []), ...(grantBiz ?? [])].map(r => r.business_id as string))) {
     try { const r = await applyPolicyToPending(bid, now); report.policy += r.blocked + r.held + r.approved_by_grant; report.errors.push(...r.errors) }
     catch (e) { report.errors.push('policy ' + bid + ': ' + (e as Error).message) }
+  }
+
+  // ── 1b · watchers (OTHER-AI-45 P2) — condition alerts checked EVERY HOUR, so "tell me when oat milk drops
+  // below par" is heard within the hour, not at the next daily sweep (h08). Same checker, same 4h debounce.
+  const { data: watchBiz, error: wErr0 } = await supabaseAdmin.from('aria_condition_alerts').select('business_id').eq('is_active', true)
+  if (wErr0) report.errors.push('watchers: ' + wErr0.message)
+  for (const bid of new Set((watchBiz ?? []).map(r => r.business_id as string))) {
+    try { report.watchers += await checkConditionAlerts(bid) }
+    catch (e) { report.errors.push('watchers ' + bid + ': ' + (e as Error).message) }
   }
 
   // ── opted-in owners ─────────────────────────────────────────────────────────────────────────────

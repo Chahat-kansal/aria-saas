@@ -20,6 +20,8 @@ import { waitUntil } from '@vercel/functions'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
+import { parseWatchRequest } from '@/lib/aria/watchers/parse'
+import { parseRoleRequest } from '@/lib/aria/agents/roles'
 
 export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId } = input
@@ -28,6 +30,27 @@ export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding,
   // PARITY-12 P2 — A SCHEDULE SAID IN CHAT. One standing job in aria_user_tasks (the store the Jobs tab's
   // STANDING list and standing-jobs-scan already use), at the venue's wall-clock time. Nothing runs now;
   // nothing is ever SENT by it beyond the owner's own notification — a draft is prepared, not sent.
+  // OTHER-AI-45 P4 — A NAMED ROLE ("hire a closer"): one standing job that runs a built-in job skill at the
+  // venue's hour (spec.kind 'role_skill', fired by standing-jobs-scan). Drafts and proposals only, never sent.
+  const roleAsk = parseRoleRequest(message)
+  if (roleAsk) {
+    const { hireRole } = await import('@/lib/aria/agents/hire')
+    const hired = await hireRole(bid, roleAsk.role, roleAsk.schedule, message)
+    const convId = await upsertConversation(bid, userId, conversationId, message, hired.reply, 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
+    return makeTurnResult('background_task', {
+      response: hired.reply,
+      conversation_id: convId ?? conversationId,
+      intent: 'background_task',
+      blocks: hired.ok ? [{ type: 'task_plan', title: roleAsk.role.name, steps: [{ label: roleAsk.role.duty.slice(0, 100), status: 'done', detail: hired.when }], estimated_seconds: 0 } as import('@/lib/aria/ask-types').AskBlock] : [],
+      followups: [],
+      used_council: false,
+      cost_usd_cents: 0,
+      downloads: null,
+      action: null,
+      tool_calls: [],
+    })
+  }
+
   const sched = parseScheduleRequest(message)
   if (sched) {
     const { data: row, error: schedErr } = await supabaseAdmin.from('aria_user_tasks').insert({
@@ -64,6 +87,28 @@ export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding,
         tool_calls: [],
       })
     }
+  }
+
+  // OTHER-AI-45 P2 — A WATCHER SAID IN CHAT ("when oat milk drops below par, tell me"). One row in the existing
+  // aria_condition_alerts store, checked every hour by proactive-tick → checkConditionAlerts(). It only ever
+  // tells the OWNER (their own channels); it sends nothing to anyone else, spends nothing, changes nothing.
+  const watch = !sched ? parseWatchRequest(message) : null
+  if (watch) {
+    const { createWatcher } = await import('@/lib/aria/watchers/create')
+    const made = await createWatcher(bid, watch, message)
+    const convId = await upsertConversation(bid, userId, conversationId, message, made.reply, 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
+    return makeTurnResult('background_task', {
+      response: made.reply,
+      conversation_id: convId ?? conversationId,
+      intent: 'background_task',
+      blocks: made.ok ? [{ type: 'task_plan', title: 'Watching', steps: [{ label: made.label, status: 'done', detail: 'Checked every hour' }], estimated_seconds: 0 } as import('@/lib/aria/ask-types').AskBlock] : [],
+      followups: [],
+      used_council: false,
+      cost_usd_cents: 0,
+      downloads: null,
+      action: null,
+      tool_calls: [],
+    })
   }
 
   if (features.isBackgroundTask) {

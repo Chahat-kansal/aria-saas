@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { isScheduleDueNow } from '@/lib/aria/proactive/schedule'
 import { runPreparedDraft } from '@/app/api/cron/standing-jobs-scan/prepared-draft'
+import { runRoleSkill } from '@/app/api/cron/standing-jobs-scan/role-skill'
 
 // OWNER-APP PH-2, Part A — standing jobs run on this DAILY scan (RULE 4: daily max, never
 // sub-daily), folded into the existing h06 dispatcher rather than a new cron entry. Day-level
@@ -65,7 +66,13 @@ async function _GET(req: Request) {
     // PARITY-12 P2 — a PREPARED-NOT-SENT draft ("every Monday draft the supplier order") runs the real
     // generator here, in the cron (WALL 8: only a cron may hand an agent the service-role client). The
     // drafts land in Decisions / purchase_order_drafts as pending; nothing is sent.
-    const spec = (job.spec ?? {}) as { kind?: string; draft?: string }
+    const spec = (job.spec ?? {}) as { kind?: string; draft?: string; skill?: string }
+    // OTHER-AI-45 P4 — a NAMED ROLE ("The Closer") runs its built-in job skill here; drafts/proposals only.
+    if (spec.kind === 'role_skill') {
+      await runRoleSkill({ id: job.id as string, business_id: job.business_id as string, title: job.title as string, spec })
+      fired++
+      continue
+    }
     if (spec.kind === 'prepared_draft') {
       await runPreparedDraft({ id: job.id as string, business_id: job.business_id as string, title: job.title as string, task_prompt: job.task_prompt as string, draft: spec.draft ?? 'other' })
       fired++

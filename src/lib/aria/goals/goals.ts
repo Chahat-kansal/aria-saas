@@ -110,7 +110,10 @@ export function goalFact(goal: TurnGoal | null | undefined): string {
     const label = METRIC_LABEL[goal.target_metric as keyof typeof METRIC_LABEL] ?? goal.target_metric
     lines.push('The owner\'s own target: ' + label + ' ' + fmtValue(goal.target_value, goal.target_unit)
       + (goal.baseline_value != null ? ' (the owner\'s starting point: ' + fmtValue(goal.baseline_value, goal.target_unit) + ')' : '') + '.')
-    lines.push('No progress figure toward this target has been measured for this chat — progress comes only from the business\'s own records you query.')
+    // OTHER-AI-45 P5 — when progress was MEASURED from the ledger it is handed over as that fact (with its
+    // window); otherwise the absence is stated, with the reason, exactly as before.
+    if (goal.progress_line) lines.push(goal.progress_line + (/^Progress: unknown/.test(goal.progress_line) ? ' Do not estimate it.' : ' (computed from this business\'s own records by Aria\'s code — quote it as is.)'))
+    else lines.push('No progress figure toward this target has been measured for this chat — progress comes only from the business\'s own records you query.')
   }
   if (goal.period_start || goal.period_end) {
     lines.push('Goal period: ' + (goal.period_start ?? 'open') + ' to ' + (goal.period_end ?? 'open') + '.')
@@ -131,18 +134,29 @@ export async function loadTurnGoal(businessId: string, goalId: string | null | u
   if (!goalId || !/^[0-9a-f-]{36}$/i.test(goalId)) return null
   const { data, error } = await supabaseAdmin
     .from('aria_goals')
-    .select('id, title, instructions, target_metric, target_value, target_unit, baseline_value, period_start, period_end, status')
+    .select('id, title, instructions, target_metric, target_value, target_unit, baseline_value, period_start, period_end, status, created_at')
     .eq('id', goalId)
     .eq('business_id', businessId)
     .maybeSingle()
   if (error) { console.error('[goals] goal read failed; chat runs without it:', error.message); return null }
   const g = data as TurnGoal | null
   if (!g || g.status === 'archived') return null
-  return {
+  const shaped: TurnGoal = {
     ...g,
     target_value: g.target_value == null ? null : Number(g.target_value),
     baseline_value: g.baseline_value == null ? null : Number(g.baseline_value),
   }
+  // OTHER-AI-45 P5 — the goal's progress, measured from the ledger. A failure leaves it unset (the prompt then
+  // says no figure was measured) — never a guessed number.
+  if (shaped.target_metric && shaped.target_value != null) {
+    try {
+      const { goalProgress, progressLine } = await import('./progress')
+      const { resolveBusinessTimezone } = await import('@/lib/aria/business-timezone')
+      const p = await goalProgress(businessId, { ...shaped, created_at: (data as { created_at?: string } | null)?.created_at ?? null }, await resolveBusinessTimezone(businessId))
+      shaped.progress_line = progressLine(p, shaped.target_value)
+    } catch (e) { console.error('[goals] progress failed; chat runs without it:', (e as Error).message) }
+  }
+  return shaped
 }
 
 /** After a new chat's first answer inside a goal: the thread joins it (only if not already in one). */
