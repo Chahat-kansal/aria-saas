@@ -147,7 +147,7 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
       { href: '/dashboard/community/marketer',        label: 'Aria Marketer',         icon: SparklesIcon,    section: 'Customer surfaces', badge: 'AI', fresh: true },
       { href: '/dashboard/marketplace',               label: 'Marketplace listings',  icon: ShoppingBagIcon, section: 'Customer surfaces', fresh: true },
       { href: '/dashboard/marketplace?tab=enquiries', label: 'Marketplace enquiries', icon: ChatIcon,        section: 'Customer surfaces', fresh: true },
-      { href: '/dashboard/share',                     label: 'Share',                 icon: GridIcon,        section: 'Customer surfaces', fresh: true },
+      { href: '/dashboard/share',                     label: 'Share with customers',  icon: GridIcon,        section: 'Customer surfaces', fresh: true },
     ],
   },
   {
@@ -173,7 +173,7 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
   {
     section: 'Settings',
     items: [
-      { href: '/dashboard/settings/sharing', label: 'Sharing',           icon: ShareIcon,   section: 'Settings', fresh: true },
+      { href: '/dashboard/settings/sharing', label: 'Accountant & partner links', icon: ShareIcon,   section: 'Settings', fresh: true },
       { href: '/dashboard/settings/reports', label: 'Scheduled Reports', icon: CalendarIcon, section: 'Settings', fresh: true },
       // PARITY-15A PHASE 4 — the AI usage page existed with no link to it from anywhere in the app.
       { href: '/dashboard/settings/ai-usage', label: 'AI usage & spend', icon: TrendingUpIcon, section: 'Settings', fresh: true },

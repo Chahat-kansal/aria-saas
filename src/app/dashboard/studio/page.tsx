@@ -247,12 +247,13 @@ export default function AriaStudioPage() {
             <span style={{fontSize:11,fontWeight:600,letterSpacing:'0.08em',textTransform:'uppercase',color:'#7FB897'}}>✦ Aria Studio · AI Image Generator</span>
           </div>
           <h1 className="fu2 ars-hero-h1" style={{fontFamily:"'Playfair Display',serif",fontSize:50,fontWeight:400,lineHeight:1.1,margin:'0 0 18px',color:'#ede8e3',letterSpacing:'-0.02em'}}>
-            Create marketing images<br/>
-            <em style={{color:'rgba(237,232,227,0.38)',fontStyle:'italic'}}>that actually sell</em>
+            {/* FIX-ROUND-7 P6 (phone audit row 44) — was an ad slogan ("Create marketing images that actually
+                sell") on an owner tool; now it says what the page does. */}
+            Make images for your shop<br/>
+            <em style={{color:'rgba(237,232,227,0.38)',fontStyle:'italic'}}>posts, posters and promo banners</em>
           </h1>
           <p className="fu3 ars-hero-sub" style={{fontSize:15,color:'rgba(237,232,227,0.42)',lineHeight:1.75,margin:'0 0 30px',maxWidth:530}}>
-            Generate professional promo banners, posters and social content in seconds.
-            Describe your vision in plain English — Aria handles the rest.
+            Describe what you want in plain words, or pick a template below — Aria makes the image in seconds.
           </p>
           <div className="fu3" style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}}>
             <button className="btn btn-w" onClick={()=>setTab('console')}>✨ Start creating</button>

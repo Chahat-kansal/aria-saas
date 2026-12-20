@@ -62,3 +62,29 @@ export function samplePoints(r: Rect, inset = 6): Array<[number, number]> {
     [r.right - inset, r.bottom - inset],
   ]
 }
+
+// FIX-ROUND-7 P6 (phone audit 5, row 31/59) — the dodge still missed Website chat's hex field and
+// Customer hub links' help text. Cause: samplePoints() probed only INSIDE the button (corners inset 6px).
+// Those overlaps were slivers along the button's LEFT edge (hex field right edge 445, button left ~443;
+// help text ending ~438 beside a button whose ring reaches past its box) — no probe ever landed on them.
+// The probe now covers the button plus a clearance margin (its ring and a finger's slack), with extra
+// points along the left and top edges where content meets a right-docked button.
+export const FAB_CLEARANCE_PX = 8
+
+export function expandRect(r: Rect, by: number): Rect {
+  return { left: r.left - by, top: r.top - by, right: r.right + by, bottom: r.bottom + by }
+}
+
+/** Points probed for "is something under the buttons": the padded rect's centre, corners, and left/top edges. */
+export function probePoints(r: Rect, clearance = FAB_CLEARANCE_PX): Array<[number, number]> {
+  const p = expandRect(r, clearance)
+  const cy = (p.top + p.bottom) / 2
+  const cx = (p.left + p.right) / 2
+  const x0 = p.left + 1
+  const y0 = p.top + 1
+  return [
+    ...samplePoints(p, 1),
+    [x0, cy], [x0, (p.top + cy) / 2], [x0, (cy + p.bottom) / 2], // left edge
+    [cx, y0], [(p.left + cx) / 2, y0],                           // top edge
+  ]
+}

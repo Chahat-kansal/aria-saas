@@ -5,7 +5,7 @@
 // attribute, so nothing changes there.
 import { useEffect } from 'react'
 import {
-  decideFabState, rectsIntersect, samplePoints,
+  decideFabState, rectsIntersect, probePoints, expandRect, FAB_CLEARANCE_PX,
   FAB_SELECTOR, FAB_STATE_ATTR, INTERACTIVE_SELECTOR, type Rect,
 } from '@/lib/ui/fab-dodge'
 
@@ -35,7 +35,9 @@ function covering(): boolean {
   for (const fab of fabs) {
     const home = homeRect(fab)
     if (home.right <= home.left) continue
-    for (const [x, y] of samplePoints(home)) {
+    // FIX-ROUND-7 P6 — probe the button plus its clearance margin, not just its inside.
+    const zone = expandRect(home, FAB_CLEARANCE_PX)
+    for (const [x, y] of probePoints(home)) {
       if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue
       const stack = document.elementsFromPoint(x, y).filter(e => !isFab(e))
       const under = stack[0]
@@ -47,7 +49,7 @@ function covering(): boolean {
         const range = document.createRange()
         range.selectNodeContents(node)
         for (const tr of Array.from(range.getClientRects())) {
-          if (rectsIntersect(home, tr)) return true
+          if (rectsIntersect(zone, tr)) return true
         }
       }
     }
