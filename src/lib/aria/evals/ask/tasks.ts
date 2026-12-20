@@ -203,6 +203,8 @@ export interface ComputeTask extends Base {
     | 'proactive'
     // PARITY-3+13 — input everywhere & voice (lib/aria/input/eval-compute.ts).
     | 'inputvoice'
+    // PARITY-14+15 — phone / admin / browser-helper pure checks (lib/aria/evals/phone-eval-compute.ts).
+    | 'phone'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]

@@ -40,6 +40,7 @@ const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'se
 import { makeTurnResult } from '../pipeline/types'
 import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
+import { capabilityAllowed } from '@/lib/aria/capabilities'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
 import { replyLanguageFact } from '@/lib/aria/language/reply-language'
@@ -1041,6 +1042,14 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   if (!features.isImageRequest && await businessHasConnectors(bid)) {
     const have = new Set(effectiveTools.map(t => (t as { name: string }).name))
     effectiveTools = [...effectiveTools, ...CONNECTOR_ASK_TOOLS.filter(t => !have.has(t.name))]
+  }
+  // PARITY-14+15 P2 — the owner switched web search off: the web tools are not offered at all (runWebSearch
+  // refuses too, as the second lock), and the model is TOLD the fact instead of being left with the
+  // standing "use web_search" instructions it can no longer follow (RULE 19). Unchanged when on.
+  if (effectiveTools.some(t => ['web_search', 'fetch_url'].includes((t as { name: string }).name)) && !(await capabilityAllowed(bid, 'web_search'))) {
+    effectiveTools = effectiveTools.filter(t => !['web_search', 'fetch_url'].includes((t as { name: string }).name))
+    effectiveSystemPrompt += '\n\n## WEB SEARCH IS SWITCHED OFF\nThe owner has turned web search off for this business, so you have no web tools this turn. '
+      + 'Answer from the business data tools only. Where live market or web information would have helped, say in one short line that web search is switched off (Settings › Aria capabilities).'
   }
   // BRAIN-2B P2 — the slim lookup prompt carried NO date at all ("days until Christmas?", "are we open?"
   // went to a model that did not know today). Its system prompt stays byte-identical (PROMPT-CACHE-1

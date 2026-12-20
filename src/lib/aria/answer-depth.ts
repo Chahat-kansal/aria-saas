@@ -60,3 +60,18 @@ export function writeAnswerDepth(d: AnswerDepth): void {
     window.localStorage.setItem(KEY, d)
   } catch { /* applies to this session; just not remembered */ }
 }
+
+/**
+ * PARITY-14+15 P2 (P9) — has THIS device ever chosen? If not, the business's default for the caller's
+ * role (set by the owner in Settings › Aria capabilities) is the starting depth. A device choice always
+ * wins over the default, so nothing an owner already picked changes.
+ */
+export function hasDeviceDepthChoice(): boolean {
+  try {
+    if (typeof window === 'undefined') return false
+    return window.localStorage.getItem(KEY) !== null
+  } catch {
+    return false
+  }
+}
+

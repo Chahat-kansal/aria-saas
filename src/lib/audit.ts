@@ -27,7 +27,12 @@ export type AuditAction =
   | 'security.passkey_changed'
   | 'security.step_up'
   | 'security.signed_out_others'
-  | 'security.not_me';
+  | 'security.not_me'
+  // PARITY-14+15 — owner settings changes (no CHECK on audit_logs.action; read 21 Dec 2026).
+  | 'settings.capabilities_changed'
+  | 'settings.retention_changed'
+  | 'settings.supplier_site_saved'
+  | 'settings.supplier_site_permission';
 
 interface AuditEventParams {
   businessId: string;
