@@ -74,7 +74,9 @@ export default function PrintPurchaseOrderPage() {
 
         const [ordersRes, bizRes] = await Promise.all([
           fetch('/api/warehouse/purchase-orders?business_id=' + businessId),
-          fetch('/api/business/profile?business_id=' + businessId).catch(() => ({ ok: false, json: () => ({}) })),
+          // FIX-ROUND-5 P4 — /api/business/profile never existed (every print fell back to "Your Business").
+          // /api/settings/business is the existing owner-scoped read of the business profile ({ business: { name, abn, … } }).
+          fetch('/api/settings/business').catch(() => ({ ok: false, json: () => ({}) })),
         ])
         const ordersData = await ordersRes.json()
         const bizData = bizRes.ok ? await (bizRes as Response).json() : {}

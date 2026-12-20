@@ -1,11 +1,23 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { supabase } from '@/lib/supabase'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+
+// FIX-ROUND-5 P4 — this page called /api/pos/price-sets, which has never existed: every visit 404'd, the
+// list never loaded and Create/Update/Delete could never save. No route in the app serves price sets.
+// READ: the same owner-scoped read the product editor already makes (pos/products/[id]/edit:
+// supabase.from('pos_price_sets') under RLS policy own_price_sets), limited to the columns this page shows.
+// WRITE: there is no price-set write path anywhere, so the form says so honestly instead of pretending
+// to save. A write route is a new data API (and Delete is a deletion) — not added here.
+const PRICE_SETS_WRITABLE = false as boolean
 
 interface PriceSet { id: string; name: string; description: string | null; is_default: boolean; sort_order: number | null; outlet_name: string | null }
 
 const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px solid var(--divider)', borderRadius: 8, padding: '8px 12px', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: '100%', boxSizing: 'border-box' }
 
 export default function PriceSetsPage() {
+  const { business } = useBusinessContext()
+  const bid = business?.id ?? null
   const [sets, setSets] = useState<PriceSet[]>([])
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState({ name: '', description: '', is_default: false })
@@ -14,15 +26,22 @@ export default function PriceSetsPage() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [error, setError] = useState('')
 
+  const [loadError, setLoadError] = useState('')
   async function load() {
-    setLoading(true)
-    const res = await fetch('/api/pos/price-sets').then(r => r.json()).catch(() => ({ sets: [] }))
-    setSets(res.sets ?? res.data ?? [])
+    if (!bid) return
+    setLoading(true); setLoadError('')
+    const { data, error: readErr } = await supabase.from('pos_price_sets')
+      .select('id, name, description, is_default, sort_order, outlet_name')
+      .eq('business_id', bid).order('sort_order').order('name')
+    if (readErr) setLoadError('Could not load price sets: ' + readErr.message)
+    else setSets((data ?? []) as PriceSet[])
     setLoading(false)
   }
-  useEffect(() => { load() }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [bid])
 
   async function save() {
+    if (!PRICE_SETS_WRITABLE) return
     if (!form.name.trim()) return
     setSaving(true); setError('')
     try {
@@ -38,6 +57,7 @@ export default function PriceSetsPage() {
   }
 
   async function del(id: string) {
+    if (!PRICE_SETS_WRITABLE) return
     if (!confirm('Delete this price set?')) return
     setDeleting(id)
     await fetch(`/api/pos/price-sets?id=${id}`, { method: 'DELETE' })
@@ -73,8 +93,13 @@ export default function PriceSetsPage() {
           Set as default price set
         </label>
         {error && <p style={{ color: 'var(--destructive)', fontSize: 12, marginBottom: 8 }}>{error}</p>}
+        {!PRICE_SETS_WRITABLE && (
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10, lineHeight: 1.5 }}>
+            Creating, editing and deleting price sets can&apos;t be saved yet — nothing you enter here would be kept. Your existing price sets are listed below.
+          </p>
+        )}
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={save} disabled={saving || !form.name.trim()}
+          <button onClick={save} disabled={!PRICE_SETS_WRITABLE || saving || !form.name.trim()}
             style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.6 : 1 }}>
             {saving ? 'Saving…' : editing ? 'Update' : 'Create'}
           </button>
@@ -88,11 +113,13 @@ export default function PriceSetsPage() {
       </div>
 
       {/* Table */}
-      {loading ? (
+      {loadError ? (
+        <div style={{ color: 'var(--destructive)', fontSize: 13 }}>{loadError}</div>
+      ) : loading ? (
         <div style={{ color: 'var(--text-tertiary)', fontSize: 13 }}>Loading…</div>
       ) : sets.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-tertiary)', fontSize: 13 }}>
-          No price sets yet. Create one above.
+          No price sets yet.
         </div>
       ) : (
         <div style={{ border: '1px solid var(--divider)', borderRadius: 12, overflow: 'hidden' }}>
@@ -113,8 +140,8 @@ export default function PriceSetsPage() {
                     {ps.is_default && <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: '#7FB897', fontWeight: 700 }}>Default</span>}
                   </td>
                   <td style={{ padding: '10px 14px', display: 'flex', gap: 8 }}>
-                    <button onClick={() => startEdit(ps)} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' }}>Edit</button>
-                    <button onClick={() => del(ps.id)} disabled={deleting === ps.id} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: 'var(--destructive)', cursor: 'pointer', fontFamily: 'inherit' }}>
+                    <button onClick={() => startEdit(ps)} disabled={!PRICE_SETS_WRITABLE} title={PRICE_SETS_WRITABLE ? undefined : 'Editing price sets can’t be saved yet'} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontFamily: 'inherit' }}>Edit</button>
+                    <button onClick={() => del(ps.id)} disabled={!PRICE_SETS_WRITABLE || deleting === ps.id} title={PRICE_SETS_WRITABLE ? undefined : 'Deleting price sets can’t be saved yet'} style={{ fontSize: 12, padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: 'var(--destructive)', cursor: 'pointer', fontFamily: 'inherit' }}>
                       {deleting === ps.id ? '…' : 'Delete'}
                     </button>
                   </td>

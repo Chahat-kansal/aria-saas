@@ -185,3 +185,29 @@ eval 45/45 · canon pass · no push.
 **NOT done.** Not scanned with a phone. Founder check: In-store → the URL under the QR ends `?t=…`; scan it → chat
 (or the Scan-and-go chooser), not "Scan the QR in-store". `ensureActiveToken` discards its read error (falls through
 to minting) — listed, not changed (kiosk token issuer; works, just mints an extra token on a read failure).
+
+---
+
+## PHASE 4 — Dead GETs: /pos/price-sets and the purchase-order print
+
+**`/pos/price-sets` → `/api/pos/price-sets` (no such route).** Grep: **no route anywhere serves `pos_price_sets`**
+(GET or write). The only reader is the product editor, which reads it directly under RLS
+(`pos/products/[id]/edit`: `supabase.from('pos_price_sets')…eq('business_id', bid)`; policy `own_price_sets` = the
+owner's businesses — read live). Live: 1 row / 1 business.
+- READ → that same owner-scoped direct read, limited to the six columns the page shows, filtered to the active
+  business, error shown in red (RULE 7) instead of an empty list.
+- WRITE (Create / Update / Delete) → **no write path exists**; adding one is a new data API and Delete is a
+  deletion (PARK class). So the page says plainly *"Creating, editing and deleting price sets can't be saved yet —
+  nothing you enter here would be kept"*, and the buttons are disabled behind `PRICE_SETS_WRITABLE = false`. The
+  write code is kept, not deleted (RULE 0), for the day a route ships. Empty state no longer says "Create one above."
+
+**`/print/purchase-order/[id]` → `/api/business/profile` (no such route).** Every printed PO fell back to "Your
+Business" with no ABN. → `/api/settings/business` (existing, owner-scoped via its own getBid, GET returns
+`{ business: { name, abn, … } }` — the shape the page already reads as `bizData.business?.name/abn`). `email` is not
+in that route's select, so it stays null (as before) — not widened.
+
+**Mutation checks — 2 of 2 caught.** price-sets page reverted → 2 red · PO page reverted → 2 red.
+**Sibling sweep.** Only these two dead GETs were listed by 4B's sweep; 0 new found in these two files (every
+remaining `/api` fetch in the PO page resolves to a route file — asserted).
+**Gates.** tsc 0 · vitest 4,403 green · eslint 0 · eval 45/45 · canon pass · no push.
+**NOT done.** Price-set writes (needs a route + a deletion decision → founder). Not checked in a browser.
