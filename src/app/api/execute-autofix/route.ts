@@ -3,6 +3,13 @@
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — run a code snippet with auto-fix (CodeExecutor). The handler keeps its own checks.
+const ExecuteAutofixBody = z.object({
+  code: z.string().nullish(), language: z.string().nullish(), stdin: z.string().nullish(), autoFix: zFlag.nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -169,7 +176,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { code, language, stdin = '', autoFix = true } = await req.json();
+  const bodyParse = await validateBody(req, ExecuteAutofixBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { code, language, stdin = '', autoFix = true } = bodyParse.data as { code?: string; language: string; stdin?: string; autoFix?: boolean };
 
   if (!code?.trim()) return NextResponse.json({ error: 'Code required' }, { status: 400 });
   if (code.length > 50000) return NextResponse.json({ error: 'Code too large (max 50KB)' }, { status: 400 });

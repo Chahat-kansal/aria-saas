@@ -9,6 +9,11 @@ import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { toOwnerJob } from '@/lib/owner-app/jobs'
 import { recordEvent } from '@/lib/moat/recordEvent'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the installed owner phone app starts a background job.
+const OwnerJobBody = z.object({ business_id: zId.nullish(), ask: z.string().nullish() }).passthrough()
 
 // OWNER-APP PH-2, Part A — Jobs tab list + create. Reuses the EXISTING aria_user_tasks execution
 // pipeline (api/aria/process-user-task, generateDeliverable) rather than a second runner — this
@@ -58,7 +63,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, ask } = await req.json().catch(() => ({})) as { business_id?: string; ask?: string }
+  const bodyParse = await validateOptionalBody(req, OwnerJobBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { business_id, ask } = bodyParse.data as { business_id?: string; ask?: string }
   if (!business_id || !ask?.trim()) return NextResponse.json({ error: 'business_id and ask are required' }, { status: 400 })
 
   const denied = await verifyBusinessAccess(user.id, business_id)

@@ -6,6 +6,13 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { getMessagesForBusiness, getActiveAnnouncements, sendStaffMessage } from '@/lib/staff/messages'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — staff inbox: mark read (message_id) and reply (reply_to_id, body).
+const PortalMessageBody = z.object({
+  message_id: zId.nullish(), reply_to_id: zId.nullish(), body: z.string().nullish(),
+}).passthrough()
 
 async function _GET(_req: Request) {
   const identity = await resolvePortalIdentity()
@@ -32,7 +39,9 @@ async function _PATCH(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { message_id } = await req.json().catch(() => ({})) as { message_id?: string }
+  const bodyParse = await validateOptionalBody(req, PortalMessageBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { message_id } = bodyParse.data as { message_id?: string }
   if (!message_id) return NextResponse.json({ error: 'message_id required' }, { status: 400 })
 
   // Service-role write, scoped server-side: only this staff's own (or broadcast) messages,
@@ -52,7 +61,9 @@ async function _POST(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { reply_to_id, body } = await req.json().catch(() => ({})) as { reply_to_id?: string; body?: string }
+  const bodyParse = await validateOptionalBody(req, PortalMessageBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { reply_to_id, body } = bodyParse.data as { reply_to_id?: string; body?: string }
   const text = String(body ?? '').trim()
   if (!reply_to_id || !text) return NextResponse.json({ error: 'reply_to_id and body required' }, { status: 400 })
 

@@ -9,6 +9,13 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { toOwnerJob } from '@/lib/owner-app/jobs'
 import { waitUntil } from '@vercel/functions'
 import { steerPlan } from '@/lib/aria/proactive/steer'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — cancel / steer a background job (phone app and the job strip).
+const OwnerJobPatchBody = z.object({
+  business_id: zId.nullish(), action: z.string().nullish(), enabled: zFlag.nullish(), note: z.string().nullish(),
+}).passthrough()
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
@@ -47,7 +54,9 @@ async function _PATCH(req: Request, { params }: Params) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; action?: 'cancel' | 'steer'; enabled?: boolean; note?: string }
+  const bodyParse = await validateOptionalBody(req, OwnerJobPatchBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id?: string; action?: 'cancel' | 'steer'; enabled?: boolean; note?: string }
   const { business_id } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

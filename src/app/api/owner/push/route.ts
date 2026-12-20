@@ -7,6 +7,18 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { QUIET_HOURS_LABEL } from '@/lib/push/notifyOwner'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the installed owner phone app turns push on (subscription) or off (endpoint).
+const OwnerPushBody = z.object({
+  business_id: zId.nullish(),
+  subscription: z.object({
+    endpoint: z.string().nullish(),
+    keys: z.object({ p256dh: z.string().nullish(), auth: z.string().nullish() }).passthrough().nullish(),
+  }).passthrough().nullish(),
+  endpoint: z.string().nullish(),
+}).passthrough()
 
 // OWNER-APP PH-4 — subscription management for owner push. Method-switched (GET status,
 // POST subscribe, DELETE disable) to stay inside the Vercel fn budget.
@@ -45,7 +57,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, OwnerPushBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     business_id?: string
     subscription?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } }
   }
@@ -79,7 +93,9 @@ async function _DELETE(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; endpoint?: string }
+  const bodyParse = await validateOptionalBody(req, OwnerPushBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id?: string; endpoint?: string }
   const { business_id, endpoint } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

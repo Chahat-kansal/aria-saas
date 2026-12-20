@@ -9,6 +9,11 @@ import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { parseLLMJsonOr } from '@/lib/ai-json'
 import { isDietarySafetyQuestion, containsDietaryClaim } from '@/lib/aria/public-chat-guard'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the in-store kiosk recipe search.
+const InstoreRecipeBody = z.object({ business_id: zId.nullish(), query: z.string().nullish() }).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -21,7 +26,9 @@ interface RecipeCard {
 
 export async function POST(req: Request) {
   try {
-    const { business_id, query } = await req.json() as { business_id: string; query: string }
+    const bodyParse = await validateBody(req, InstoreRecipeBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const { business_id, query } = bodyParse.data as { business_id: string; query: string }
     if (!business_id || !query) {
       return NextResponse.json({ error: 'business_id and query required' }, { status: 400 })
     }

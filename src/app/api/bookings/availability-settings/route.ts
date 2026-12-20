@@ -6,6 +6,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — owner saves one weekday's booking hours. Every field nullish: the handler writes what it gets.
+const AvailabilityBody = z.object({
+  day_of_week: zNumeric.nullish(), start_time: z.string().nullish(), end_time: z.string().nullish(),
+  is_available: zFlag.nullish(), buffer_minutes: zNumeric.nullish(), max_bookings_per_day: zNumeric.nullish(),
+}).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -46,7 +54,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const body = await req.json() as { day_of_week: number; start_time: string; end_time: string; is_available: boolean; buffer_minutes?: number; max_bookings_per_day?: number }
+  const bodyParse = await validateBody(req, AvailabilityBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { day_of_week: number; start_time: string; end_time: string; is_available: boolean; buffer_minutes?: number; max_bookings_per_day?: number }
   const { day_of_week, start_time, end_time, is_available, buffer_minutes, max_bookings_per_day } = body
 
   if (day_of_week === undefined) return NextResponse.json({ error: 'day_of_week required' }, { status: 400 })

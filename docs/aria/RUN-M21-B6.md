@@ -65,3 +65,40 @@ which type-checks those files and everything they import. Whole-repo tsc is re-a
 - gates: subset tsc 0 · vitest 5344/5344 (P3 stashed; one earlier run showed 1 failure under load that
   did not reproduce on two re-runs — not in a file this phase touches) · eslint 0 · canon rail pass.
 - list: 221 → 206.
+- commit: `b92ac73`.
+
+## PHASE 3 — public, bookings, owner app, staff portal, misc (18 routes)
+
+- routes: bookings/public (POST+PATCH), bookings/availability-settings, public/cx/[slug]/{favourites,
+  notifications, me (PATCH)}, public/instore/{chat, help, recipe}, public/scan-and-go/cart,
+  owner/{ask, jobs, jobs/[id], push (POST+DELETE)}, staff-portal/leave, staff/portal/messages
+  (POST+PATCH), execute, execute-autofix, features/query.
+- `public/cx/*` and `owner/*` are installed-app routes (customer app, owner phone app): permissive as P1.
+  `public/cx/[slug]/me` PATCH keeps its own "Bad request" answer for a non-JSON body (`parseBody`);
+  favourites/notifications keep "a missing body is {}". Dead params (`customer_id`, `phone`) are still
+  accepted so an old cached app keeps working.
+- bookings/public: Turnstile and the rate limit are untouched and still run in the same order; the
+  schema lists every field the booking page, manage page and cancel page send.
+- features/query: the table and column allow-lists in the handler are unchanged; the boundary only
+  adds "query is an object with string table/type".
+- proof: 18 schemas, 27 caller bodies accepted unchanged, 18 wrong-typed bodies refused, 0 failures.
+- mutation: a raw `req.json()` put back into `owner/jobs` → wall red (1 test); restored → 7 green.
+- gates: subset tsc 0 · vitest 5344/5344 · eslint 0 · canon rail pass.
+- list: 206 → 188.
+
+### Left on the list in these directories, and why (same skip rules as B5)
+
+| route | why |
+|---|---|
+| bookings (POST/PATCH), bookings/services | PATCH spreads the whole body into the row (`...rest` / `...updates`) — a mass-assignment repair, not a schema; POST carries `deposit_amount` (money) |
+| bookings/remind | sends an SMS to a customer; no in-repo caller, so the body cannot be proven |
+| public/place-order/[business_id] | places a paid order (money) |
+| public/scan-and-go/finish | checkout + loyalty phone |
+| public/kiosk/loyalty-scan, public/loyalty/[business_id]/enrol, public/instore/loyalty | loyalty |
+| public/cx/[slug]/checkin | visit check-in (loyalty earn path) |
+| public/cx/[slug]/linked-cards | unlinks a loyalty card (deletion + loyalty identity) |
+| public/widget/chat, widget/chat | called by `public/widget.js` embedded on other people's websites — an outside consumer (RULE 20) |
+| public/bookings/[business_id] | whole-body `Record` with no live caller (the sibling of bookings/public, see BOOKINGS-PUBLIC-PROTECT-1) |
+| staff-portal/auth, staff-portal/verify | sign-in / OTP (auth) |
+| owner/access, owner/decisions, owner/decisions/stepup | who may do what, and approving decisions with a step-up token (authorisation) |
+| staff, staff/[id] | body goes through the `pickStaffFields` allow-list whole (B4 decision kept) |

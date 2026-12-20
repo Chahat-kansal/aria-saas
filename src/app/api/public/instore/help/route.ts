@@ -8,6 +8,11 @@ import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { limit } from '@/lib/rate-limit'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { createDecision } from '@/lib/decisions/createDecision'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the in-store kiosk 'call for help' button.
+const InstoreHelpBody = z.object({ business_id: zId.nullish(), conversation_id: zId.nullish() }).passthrough()
 
 // KIOSK-INBOX-1 — "Talk to staff" (prompts/81-kiosk-improvements.md, Improvement 4). The
 // dashboard/inbox read side for category='kiosk_help_request' (src/app/api/dashboard/inbox/
@@ -18,7 +23,9 @@ import { createDecision } from '@/lib/decisions/createDecision'
 type Msg = { role?: string; content?: string }
 
 async function _POST(req: Request) {
-  const { business_id, conversation_id } = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, InstoreHelpBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { business_id, conversation_id } = bodyParse.data as {
     business_id?: string
     conversation_id?: string
   }

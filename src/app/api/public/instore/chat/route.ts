@@ -12,6 +12,14 @@ import {
   type PublicCatalogueItem, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
 } from '@/lib/aria/public-chat-guard'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the in-store kiosk chat. History rows are only checked to be a list.
+const InstoreChatBody = z.object({
+  business_id: zId.nullish(), message: z.string().nullish(), conversation_id: zId.nullish(),
+  visitor_id: zId.nullish(), messages: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -43,7 +51,9 @@ const STALL_BUFFER_CHARS = 60
 
 export async function POST(req: Request) {
   try {
-    const { business_id, message, conversation_id, visitor_id, messages: history = [] } = await req.json() as {
+    const bodyParse = await validateBody(req, InstoreChatBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const { business_id, message, conversation_id, visitor_id, messages: history = [] } = bodyParse.data as {
       business_id: string
       message: string
       conversation_id?: string

@@ -9,6 +9,13 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { POST as askAria } from '@/app/api/aria/ask/route'
 import { deriveChatActions, buildSuggestedChips } from '@/lib/owner-app/chat'
 import { buildManagerContext } from '@/lib/manager/voice'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the installed owner phone app's Ask page. History rows are only checked to be a list.
+const OwnerAskBody = z.object({
+  business_id: zId.nullish(), message: z.string().nullish(), messages: z.array(z.unknown()).nullish(), conversation_id: zId.nullish(),
+}).passthrough()
 
 // OWNER-APP PH-3 — the phone's Aria tab is a THIN owner-scoped adapter over the EXISTING Ask Aria
 // brain (src/app/api/aria/ask/route.ts), never a second reasoning engine.
@@ -49,7 +56,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, OwnerAskBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     business_id?: string
     message?: string
     messages?: Array<{ role: 'user' | 'assistant'; content: string }>

@@ -4,6 +4,14 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSession } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
+import { z } from 'zod'
+import { parseBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — the installed customer app's account page. customer_id and phone are dead params (identity
+// comes from the session) but are still accepted, so an old cached app keeps working.
+const MePatchBody = z.object({
+  customer_id: zId.nullish(), phone: zId.nullish(), name: z.string().nullish(), email: z.string().nullish(),
+}).passthrough()
 
 // POST /api/public/cx/[slug]/me — session-gated customer profile lookup.
 // body.phone is accepted as a dead param for backward compat but IGNORED for identity.
@@ -136,8 +144,10 @@ export async function PATCH(req: Request, { params }: { params: { slug: string }
   const session = await getCxSession(req, bid)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  let body: { customer_id?: string; phone?: string; name?: string; email?: string } = {}
-  try { body = await req.json() } catch { return NextResponse.json({ error: 'Bad request' }, { status: 400 }) }
+  // M21 B6 — a body that is not JSON keeps its old 'Bad request' answer; a wrong-typed field is a 400 too.
+  const bodyParse = await parseBody(req, MePatchBody)
+  if (!bodyParse.ok) return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+  const body = bodyParse.data as { customer_id?: string; phone?: string; name?: string; email?: string }
 
   // customer_id + phone from body are IGNORED — customer derived from session identity
   const cust = await resolveCxCustomer<{ id: string }>(session.identity_id, bid, 'id')
