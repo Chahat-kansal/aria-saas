@@ -4,9 +4,72 @@ Branch `fix-round-4b` from `main` @ `6e40788`. Input: `reports/Phone audit third
 (screenshots `shots/audit3/`). Autonomous (RULE 20). Not pushed (coordinator merges). No DDL.
 Another agent owns truth / Ask Aria / data rows (T1, T2, T3, T5, T6, rows 45, 61 …) — not touched here.
 
-## SUMMARY (written last — see bottom of file for the audit-row map)
+## SUMMARY (for someone who has been away all day)
 
-_(filled in at the end of the run)_
+**8 phases committed, 1 by design, 1 still parked. Branch `fix-round-4b` (from `6e40788`), NOT pushed.**
+Gates on the final tree: `tsc` 0 · vitest 502 files / 4,226 tests green · eslint 0 errors on changed files ·
+canon-rail-guard pass (`--base=6e40788`). `npm run build` was attempted twice and the build worker was
+OOM-killed by this sandbox's memory limit both times (SIGKILL, ~6 GB) — **build not verified here**; it was
+not on this sprint's gate list, but it must run before merge. **Nothing was checked in a rendered browser**
+(no Playwright browser, no `.env.local`): every fix is proven by unit/source tests and mutation checks only.
+
+Three things to know:
+1. **The floating 🧠/A buttons now dodge content by rule, not page by page** (Phase 1). On a phone they
+   tuck to a thin edge tab whenever text or a control is under them, tuck while scrolling, hide while
+   typing. Please look at Website chat, Scheduled reports, Customer hub links and Ask Aria on a phone.
+2. **Retail shops stop seeing café words** through ONE helper (`lib/industry/vertical-copy.ts`, Phase 2);
+   21 strings on 15 owner files. Cafés see exactly what they saw before. The DEFAULT loyalty reward text
+   "Free coffee" is stored data that reaches customers — parked (message wording).
+3. **Two real bugs found on the way:** the Revenue Council page got a 405 on every visit (its settings GET
+   had no handler — fixed, Phase 4), and the In-store kiosk poster QR has no session token, so scanning it
+   lands on "Scan the QR in-store" (parked, Phase 10). Also: the Staff schedule's week maths uses UTC dates
+   from local midnight and will be a day off on Australian phones (parked, Phase 3).
+
+| phase | what | commit |
+|---|---|---|
+| 1 | floating buttons dodge content; Ask rooms pill one line | d2d4890 |
+| 2 | vertical-copy helper — no café wording for retail | fd038e9 |
+| 3 | Staff clock-in picker, phone divider, AU dates | 2bad194 |
+| 4 | Revenue Council settings GET (405); profile sign-out row | 4b38ba0 |
+| 5 | ⌘K: /dashboard/customers first for owners | 616153e |
+| 6 | /pos/import cards stack; greens | 4d202fd |
+| 7 | Social empty states match button state | e1a0e83 |
+| 8 | Inventory → Valuation default | by design, no commit |
+| 9 | no two-tone band; named pages' buttons → greens | fad4977 |
+| 10 | kiosk URL UUID | parked |
+
+### Audit rows → status (this slice only)
+
+| row | issue | status |
+|---|---|---|
+| 24 / 31 | 🧠/A over Scheduled reports empty state, Website chat colour, Customer hub help | fixed (P1, general rule + rail) |
+| 59 | Website chat colour field under the A button | fixed (P1) |
+| N17 | Ask rooms pill over the conversation header | fixed (P1) |
+| 34 | Custom features café examples | fixed (P2) |
+| 35 (recipes) / N19 | In-store "Recipes suggested" for retail | fixed (P2) — label only; toggle/metric data unchanged |
+| 35 (UUID) | kiosk URL shows business id | **parked** (P10) |
+| 51 | Online ordering says "menu" | fixed (P2) |
+| 53 | Invoices "Services" tab for retail | fixed (P2) — "Items" for retail |
+| T10 | Social "happy hour" placeholder; "Click Generate new" while disabled | fixed (P2 + P7) |
+| 27 | Staff free-text clock-in, stray divider, ISO dates | fixed (P3) |
+| 29 | Revenue Council console errors | fixed — proven 405 (P4) |
+| 30 | Profile console errors | **probable cause recorded, not fixed** (passkeys probe while passkeys are off) |
+| 30 | Profile "Sign out everywhere…" clipped | fixed (P4) |
+| T7 | ⌘K "Customers" offers /pos/customers | fixed (P5); the old bad-answer thread preview is stored data (other agent) |
+| T9 | /pos/import cards crammed; blue buttons | fixed (P6) |
+| 52 | Inventory opens on Valuation | **by design** (P8) |
+| N18 | two-tone background band | fixed (P9) |
+| N20 / 63 | purple/blue/cyan buttons (Weekly Orders, Competitors, Reviews, /pos, /pos/import, Xero, Cash flow) | fixed (P6, P9) |
+
+### PARKED / for a later sprint
+- Kiosk URL UUID (routing → smoke suite) and the token-less kiosk poster QR (P10).
+- Staff schedule/timesheet week dates from `toISOString()` of local midnight — a day off in Australia (P3).
+- DEFAULT `stamp_reward_text: 'Free coffee'` in both loyalty pages — customer-facing wording (P2).
+- Dead GETs outside this slice: `/pos/price-sets` → `/api/pos/price-sets` (no route; page cannot load or
+  save); `/print/purchase-order/[id]` → `/api/business/profile` (no route) (P4 sweep).
+- Remaining café-flavoured examples: Social reel prompts (influencer "walks into your café"), staff training
+  "coffee-dial-in" (P2 sweep).
+- Profile console error from the passkeys probe — goes away when passkeys are switched on (P4).
 
 ---
 
