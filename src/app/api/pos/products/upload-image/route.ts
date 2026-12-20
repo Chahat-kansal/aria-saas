@@ -7,6 +7,11 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), productId: zFormText.optional() }).passthrough()
 
 const BUCKET = 'pos-images'
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -45,7 +50,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const formData = await req.formData()
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const file = formData.get('file') as File | null
   const productId = (formData.get('productId') as string | null) ?? null
 

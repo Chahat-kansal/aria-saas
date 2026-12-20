@@ -128,3 +128,59 @@ export function validateQuery<T extends z.ZodTypeAny>(
   if ('error' in result) return result
   return { data: result.data, params }
 }
+
+// ── M21 B6 — the form-data boundary ──────────────────────────────────────────────────────────────
+// A route reads a multipart body through validateForm() / parseForm() instead of `req.formData()`.
+// The schema names every field the route reads. The route keeps calling `form.get('k')` on the
+// `form` returned — the SAME FormData, so get / getAll / has behave exactly as before.
+
+/** A text field. */
+export const zFormText = z.string()
+/** A file field. A string is accepted too, because every handler already answers "not a file" itself. */
+export const zFormFile = z.union([z.instanceof(Blob), z.string()])
+
+/** The form as an object: each field's FIRST value — exactly what `form.get()` returns. */
+export function formObject(form: FormData): Record<string, FormDataEntryValue> {
+  const out: Record<string, FormDataEntryValue> = {}
+  form.forEach((value, key) => { if (!(key in out)) out[key] = value })
+  return out
+}
+
+/**
+ * For a route that REQUIRES a multipart body (it used to `await req.formData()` and throw on a bad
+ * one): an unreadable body is a 400 'Invalid form body'; a readable one must match the schema.
+ */
+export async function validateForm<T extends z.ZodTypeAny>(
+  req: Request,
+  schema: T,
+): Promise<{ data: z.infer<T>; form: FormData } | { error: NextResponse }> {
+  let form: FormData
+  try {
+    form = await req.formData()
+  } catch {
+    return { error: NextResponse.json({ error: 'Invalid form body' }, { status: 400 }) }
+  }
+  const result = validateInput(formObject(form), schema)
+  if ('error' in result) return result
+  return { data: result.data, form }
+}
+
+/**
+ * For a route that answers an unreadable multipart body with ITS OWN message (it used to read
+ * `req.formData().catch(() => null)` or wrap it in try/catch): an unreadable body gives
+ * `form: null` and the route answers exactly as before; a readable one must match the schema.
+ */
+export async function parseForm<T extends z.ZodTypeAny>(
+  req: Request,
+  schema: T,
+): Promise<{ data: z.infer<T>; form: FormData } | { data: null; form: null } | { error: NextResponse }> {
+  let form: FormData
+  try {
+    form = await req.formData()
+  } catch {
+    return { data: null, form: null }
+  }
+  const result = validateInput(formObject(form), schema)
+  if ('error' in result) return result
+  return { data: result.data, form }
+}

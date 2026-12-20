@@ -8,6 +8,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Papa from 'papaparse'
 import { autoFetchProductImage } from '@/lib/pos/auto-fetch-image'
 import { importPackFields } from '@/lib/inventory/uom'
+import { z } from 'zod'
+import { validateForm, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional() }).passthrough()
 
 const HEADER_MAP: Record<string, string> = {
   // Name
@@ -86,7 +91,9 @@ function parseMoney(v: string): number {
 
 async function _POST(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   const t0 = Date.now()
-  const formData = await req.formData()
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const file = formData.get('file') as File | null
   if (!file) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
   if (file.size > 10 * 1024 * 1024) return NextResponse.json({ error: 'File exceeds 10MB limit' }, { status: 413 })

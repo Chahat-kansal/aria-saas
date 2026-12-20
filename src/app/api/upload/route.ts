@@ -2,6 +2,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateForm, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -16,7 +21,9 @@ async function _POST(req: Request) {
   const isPro = (businesses ?? []).some(b => b.plan === 'pro');
   const maxSize = isPro ? 20 * 1024 * 1024 : 5 * 1024 * 1024;
 
-  const form = await req.formData();
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const form = fp.form
   const file = form.get('file') as File;
   if (!file) return NextResponse.json({ error: 'No file' }, { status: 400 });
   if (file.size > maxSize) {

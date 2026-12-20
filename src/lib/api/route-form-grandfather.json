@@ -1,0 +1,7 @@
+[
+  "src/app/api/aria/ask/route.ts",
+  "src/app/api/webhooks/clicksend-inbound/route.ts",
+  "src/app/api/webhooks/email-unsubscribe/route.ts",
+  "src/app/api/webhooks/nps-response/route.ts",
+  "src/app/api/webhooks/owner-whatsapp/route.ts"
+]

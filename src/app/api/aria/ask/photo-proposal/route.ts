@@ -11,6 +11,11 @@ import { buildDeliveryProposal, buildShelfProposal, proposalReply, type PhotoPro
 import { upsertConversation } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
+import { z } from 'zod'
+import { parseForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), conversation_id: zFormText.optional(), kind: zFormText.optional(), message: zFormText.optional() }).passthrough()
 
 /**
  * PARITY-3 P1 (E4) — PHOTO → PROPOSAL. A delivery docket becomes a PROPOSED stock receipt with the
@@ -29,7 +34,9 @@ const MAX_BYTES = 5 * 1024 * 1024
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId }: BusinessContext) {
-  const form = await req.formData().catch(() => null)
+  const fp = await parseForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const form = fp.form
   if (!form) return NextResponse.json({ error: 'No form data' }, { status: 400 })
   const file = form.get('file') as File | null
   if (!file || typeof file === 'string') return NextResponse.json({ error: 'No photo uploaded' }, { status: 400 })

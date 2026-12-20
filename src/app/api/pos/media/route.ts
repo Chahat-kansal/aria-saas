@@ -3,7 +3,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateQuery } from '@/lib/api/validate'
+import { validateQuery, validateForm, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional() }).passthrough()
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
@@ -26,7 +29,9 @@ async function _GET() {
 }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const formData = await req.formData();
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const file = formData.get('file') as File | null;
   if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 });
 

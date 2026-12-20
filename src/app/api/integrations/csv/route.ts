@@ -7,7 +7,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { importCSV } from '@/lib/integrations/csv-importer'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), source: zFormText.optional() }).passthrough()
 
 // M21 B6 — a pasted CSV import. The handler keeps its own 'csv required' answer.
 const CsvImportBody = z.object({ csv: z.string().nullish(), source: z.string().nullish() }).passthrough()
@@ -32,7 +35,9 @@ async function _POST(req: Request) {
   let source = 'csv_import'
 
   if (contentType.includes('multipart/form-data')) {
-    const formData = await req.formData()
+    const fp = await validateForm(req, RouteForm)
+    if ('error' in fp) return fp.error
+    const formData = fp.form
     const file = formData.get('file') as File | null
     if (!file) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
     if (!file.name.endsWith('.csv') && !file.type.includes('csv') && !file.type.includes('text')) {

@@ -7,6 +7,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId';
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ audit_id: zFormText.optional(), item_id: zFormText.optional(), photo: zFormFile.optional() }).passthrough()
 
 // FIX-SAFETY-1 P8 — authorisation. Both handlers used to accept ANY audit_id from ANY signed-in user:
 // POST attached a photo to another business's audit, GET listed another business's audit photos.
@@ -35,7 +40,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const formData = await req.formData();
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const audit_id = formData.get('audit_id') as string | null;
   const item_id = formData.get('item_id') as string | null;
   const file = formData.get('photo') as File | null;

@@ -3,6 +3,11 @@ import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { storePrivateFile } from '@/lib/storage/private-files'
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), client_id: zFormText.optional(), document_type: zFormText.optional(), expiry_date: zFormText.optional() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -10,7 +15,9 @@ async function _POST(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {
-    const form = await req.formData();
+    const fp = await validateForm(req, RouteForm)
+    if ('error' in fp) return fp.error
+    const form = fp.form
     const file = form.get('file') as File | null;
     const clientId = form.get('client_id') as string;
     const documentType = (form.get('document_type') as string) || 'other';

@@ -5,9 +5,16 @@ export const maxDuration = 30
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { readDocument } from '@/lib/aria/intelligence/document-vision'
+import { z } from 'zod'
+import { parseForm, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional() }).passthrough()
 
 async function _POST(req: Request, _context: unknown, _biz: BusinessContext) {
-  const formData = await req.formData().catch(() => null)
+  const fp = await parseForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   if (!formData) return NextResponse.json({ error: 'No form data' }, { status: 400 })
 
   const file = formData.get('file') as File | null

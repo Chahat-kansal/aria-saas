@@ -193,3 +193,28 @@ writes, parked warehouse, SMS with no caller). None is left for lack of time.
 - mutation: the raw destructure put back into `weather` → WALL 11b red (1 test); restored → green.
 - gates: subset tsc 0 · vitest 5354/5354 · eslint 0 · canon rail pass.
 - query list: 323 → 200.
+- commit: `05ca186`.
+
+## PHASE 8 — WALL 11c (form data) + `validateForm` / `parseForm` + 24 routes
+
+- the wall: `readsRawForm()` (`req.formData()` / `request.formData()`) and
+  `src/lib/api/route-form-rule.test.ts` (new), same three checks. **29** routes read a raw multipart
+  body on the day (the index said 25); 24 moved in this phase, so the list starts at **5**.
+- the helpers (`validate.ts`, additive): `validateForm` (an unreadable body is a 400 'Invalid form body' —
+  for the routes that used to throw on one) and `parseForm` (an unreadable body gives `form: null` so the
+  route answers with ITS OWN message, exactly as its `.catch(() => null)` / try-catch did). Both return
+  the SAME `FormData`, so every `form.get / getAll` line is unchanged. `zFormText` (a text field),
+  `zFormFile` (a file — or a string, because every handler already answers "not a file" itself).
+- moved (24): aria/ask/photo-proposal, aria/ask/upload, aria/receipt-scan, aria/studio/upload,
+  audit-checks/photo, community/members/avatar, community/owner/media, community/upload-media,
+  compliance/upload, delivery/import-csv, integrations/csv (multipart branch), owner/share (the PWA
+  share target; `getAll('files')` unchanged), pos/media, pos/menu-extract, pos/migrate,
+  pos/products/import, pos/products/upload-image, pos/recipes/import, reels/upload, social/media,
+  social/upload-image, upload, visa/upload, voice/stt.
+- what is now refused: a FILE sent where a route reads a TEXT field (e.g. `kind`, `business_id`). Every
+  in-repo `FormData.append` of a text field was checked (26 call sites): all append strings.
+- left listed (5): aria/ask (the turn route — one exit, WALL 9; its attachments path is its own batch) and
+  four webhooks (clicksend-inbound, email-unsubscribe, nps-response, owner-whatsapp — outside senders).
+- mutation: (a) the raw `formData()` put back into `upload` → WALL 11c red (1 test); (b) `formObject`
+  made to keep the LAST value → "returns the data and the SAME form" red (1 test); restored → green.
+- gates: subset tsc 0 · vitest 5364/5364 · eslint 0 · canon rail pass.

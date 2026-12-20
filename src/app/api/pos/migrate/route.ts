@@ -6,6 +6,11 @@ import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import Papa from 'papaparse'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ action: zFormText.optional(), file: zFormFile.optional(), headers: zFormText.optional(), mapping: zFormText.optional(), migration_id: zFormText.optional(), samples: zFormText.optional(), source: zFormText.optional() }).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
@@ -132,7 +137,9 @@ async function processMigration(
 }
 
 async function _POST(request: NextRequest) {
-  const formData = await request.formData()
+  const fp = await validateForm(request, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const action = formData.get('action') as string
 
   const supabase = createServerSupabaseClient()

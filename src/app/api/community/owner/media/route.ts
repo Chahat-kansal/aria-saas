@@ -6,6 +6,11 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), kind: zFormText.optional() }).passthrough()
 
 
 // Max sizes — images small, video larger for reels
@@ -26,7 +31,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'Media storage is not configured. Set BLOB_READ_WRITE_TOKEN in env.' }, { status: 503 })
   }
 
-  const form = await req.formData()
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const form = fp.form
   const file = form.get('file') as File | null
   const kind = String(form.get('kind') ?? 'image') // image | video | reel
   if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 })

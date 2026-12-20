@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
 import { getCommunityMember } from '@/lib/community/session'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { parseForm, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional() }).passthrough()
 
 // CX-ACCOUNT-CENTRE-1 — member avatar upload. upload-media is owner-gated (needs a business_id), so
 // members get their own image-only upload scoped to their session. Stores to Vercel Blob and sets
@@ -15,9 +20,12 @@ export async function POST(req: Request) {
     if (!member) return NextResponse.json({ error: 'Join the community first.' }, { status: 401 })
 
     let formData: FormData
-    try { formData = await req.formData() } catch {
+    const fp = await parseForm(req, RouteForm)
+    if ('error' in fp) return fp.error
+    if (!fp.form) {
       return NextResponse.json({ error: 'Invalid multipart body' }, { status: 400 })
     }
+    formData = fp.form
     const file = formData.get('file') as File | null
     if (!file) return NextResponse.json({ error: 'file required' }, { status: 400 })
     if (!file.type.startsWith('image/')) return NextResponse.json({ error: 'Avatar must be an image.' }, { status: 400 })

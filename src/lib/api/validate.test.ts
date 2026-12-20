@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { z } from 'zod'
 import {
   validateBody, validateOptionalBody, validateInput, zId, zNumeric, zFlag, zJsonObject,
-  validateQuery, queryObject,
+  validateQuery, queryObject, validateForm, parseForm, formObject, zFormText, zFormFile,
 } from './validate'
 
 // M21 ZOD-BOUNDARY phase 2 — the helpers every migrated route reads its body through.
@@ -125,6 +125,44 @@ describe('validateQuery — the query-string boundary', () => {
 
   it('refuses a value the schema rejects, with a 400', () => {
     const r = validateQuery(get('?limit=abc'), Q)
+    expect('error' in r ? r.error.status : 'ok').toBe(400)
+  })
+})
+
+// M21 B6 — validateForm / parseForm. MUTATION CHECK: make parseForm return an error for an unreadable
+// body ("keeps the route's own answer" goes red) or make formObject keep the LAST value.
+describe('validateForm / parseForm — the multipart boundary', () => {
+  const F = z.object({ file: zFormFile.optional(), kind: zFormText.optional() }).passthrough()
+  const multipart = (fd: FormData) => new Request('http://aria.test/api/x', { method: 'POST', body: fd })
+  const notMultipart = () => new Request('http://aria.test/api/x', { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain' } })
+
+  it('returns the data and the SAME form, so get/getAll are unchanged', async () => {
+    const fd = new FormData()
+    fd.append('file', new Blob(['a']), 'a.txt'); fd.append('kind', 'image'); fd.append('kind', 'video')
+    const r = await validateForm(multipart(fd), F)
+    expect('error' in r).toBe(false)
+    if ('error' in r) return
+    expect(r.data.kind).toBe('image')
+    expect(r.form.getAll('kind')).toEqual(['image', 'video'])
+    expect(formObject(r.form).kind).toBe('image')
+  })
+
+  it('validateForm: an unreadable body is a 400', async () => {
+    const r = await validateForm(notMultipart(), F)
+    expect('error' in r ? r.error.status : 'ok').toBe(400)
+  })
+
+  it('parseForm: an unreadable body gives form null, so the route keeps its own answer', async () => {
+    const r = await parseForm(notMultipart(), F)
+    expect('error' in r).toBe(false)
+    if ('error' in r) return
+    expect(r.form).toBeNull()
+  })
+
+  it('refuses a file where text is expected, with a 400', async () => {
+    const fd = new FormData()
+    fd.append('kind', new Blob(['x']), 'x.bin')
+    const r = await parseForm(multipart(fd), F)
     expect('error' in r ? r.error.status : 'ok').toBe(400)
   })
 })
