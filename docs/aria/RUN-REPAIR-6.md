@@ -98,3 +98,17 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
   present). Restored.
 - **Sweep.** `rpc('sum_revenue')`: 1 (fixed). Not fixed, listed: `cron/flash-outcomes` computes the AFTER
   window with its own unpaged `pos_sales` read (same 1,000-row cap) — should use `getRevenueForWindow` too.
+
+## PHASE 6 — context brain printed the venue's Monday as Sunday on Vercel
+
+- **Premise verified.** `answer-council.ts` passes the true UTC instant of the venue's Monday 00:00;
+  `weekStart.toDateString()` renders it in the server zone → "Sun Dec 20 2026" on a UTC server for Melbourne.
+- **Change** (`src/lib/aria/context-brain.ts`): `formatWeekStartForVenue(weekStart, tz)` (Intl, venue zone, same
+  "Mon Dec 21 2026" shape); zone from the cached `resolveBusinessTimezone` (already warmed by the council).
+  Only the date in the prompt changes — wording identical. Prompt length unchanged → cost delta +$0.0000.
+- **Test** `src/lib/aria/context-brain-weekstart.test.ts` (process TZ pinned to UTC): Melbourne and Perth
+  Mondays format as Monday; the actual prompt sent to Gemini (fetch stubbed) says "Week starting: Mon Dec 21 2026".
+- **Mutation.** Back to `toDateString()` → 1 red. Restored.
+- **Sweep.** `toDateString()` in server code, listed not fixed: `api/crons/aria-intelligence/route.ts:150`
+  (UTC-day dedupe), `lib/owner-app/jobs.ts:74` (UTC "already ran today"), `api/warehouse/...` (warehouse parked).
+  The rest are client components (browser zone — correct).

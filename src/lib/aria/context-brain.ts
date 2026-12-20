@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { inspectGeminiTruncation, classifyOutcome, truncationSignal } from './truncation'
 import { safeParseJSON } from './safe-json'
+import { resolveBusinessTimezone } from './business-timezone'
 
 export type ContextBrainOutput = {
   external_factors: string[]
@@ -40,6 +41,19 @@ async function logCall(params: {
   } catch (e) { console.error('[non-fatal]', e) }
 }
 
+/**
+ * REPAIR-6 P6 — the week's start as the VENUE reads it ("Mon Dec 21 2026", the same shape
+ * Date.toDateString() printed). `weekStart` is the true UTC instant of the venue's Monday 00:00
+ * (answer-council.ts), and toDateString() renders it in the SERVER's zone — on Vercel (UTC) an
+ * Australian Monday midnight is still Sunday, so the prompt said the week started on a Sunday.
+ */
+export function formatWeekStartForVenue(weekStart: Date, timezone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, weekday: 'short', month: 'short', day: '2-digit', year: 'numeric',
+  }).formatToParts(weekStart).map(p => [p.type, p.value]))
+  return `${parts.weekday} ${parts.month} ${parts.day} ${parts.year}`
+}
+
 export async function runContextBrain(
   business: { trading_name: string; industry: string; city: string; state: string },
   weekStart: Date,
@@ -51,9 +65,11 @@ export async function runContextBrain(
     return { ...FAILED }
   }
 
+  const weekLabel = formatWeekStartForVenue(weekStart, await resolveBusinessTimezone(businessId))
+
   const query = `You are a business intelligence agent for an Australian small business.
 Business: ${business.trading_name} — a ${business.industry} business in ${business.city}, ${business.state}, Australia.
-Week starting: ${weekStart.toDateString()}
+Week starting: ${weekLabel}
 
 Search for and report ONLY information directly relevant to this business for this specific week:
 1. Public holidays in ${business.state} this week or next (if any)
