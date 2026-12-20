@@ -1,4 +1,5 @@
 'use client';
+import { readConnectResult } from '@/lib/integrations/connect-result';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { normalizeImportStatus, type ImportStatus } from '@/lib/integrations/import-status';
@@ -199,11 +200,26 @@ export default function ImportPage() {
             ⚠️ {urlError.replace(/\+/g, ' ')}
           </div>
         )}
-        {urlSuccess && (
-          <div style={{ background: 'rgba(34,197,94,0.08)', border: `1px solid rgba(34,197,94,0.25)`, borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: C.green }}>
-            ✓ {urlSuccess.charAt(0).toUpperCase() + urlSuccess.slice(1)} connected successfully
-          </div>
-        )}
+        {(() => {
+          // FIX-IMPORT-RESULT-1 — only a real provider name is a success (see connect-result.ts).
+          const cr = readConnectResult(urlSuccess)
+          if (cr.kind === 'success') return (
+            <div style={{ background: 'rgba(34,197,94,0.08)', border: `1px solid rgba(34,197,94,0.25)`, borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: C.green }}>
+              ✓ {cr.label} connected successfully
+            </div>
+          )
+          if (cr.kind === 'setup_needed') return (
+            <div role="status" style={{ background: 'rgba(245,158,11,0.08)', border: `1px solid rgba(245,158,11,0.3)`, borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: '#F59E0B' }}>
+              {cr.label} isn&apos;t available to connect yet, so nothing was connected. You can bring your products and sales in with a CSV export from {cr.label} below.
+            </div>
+          )
+          if (cr.kind === 'unknown') return (
+            <div role="status" style={{ background: 'rgba(245,158,11,0.08)', border: `1px solid rgba(245,158,11,0.3)`, borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: '#F59E0B' }}>
+              We couldn&apos;t confirm that connection. Check Integrations to see what&apos;s connected.
+            </div>
+          )
+          return null
+        })()}
 
         {/* Shopfront migration banner — most prominent */}
         <div style={{ background: 'linear-gradient(135deg,rgba(0,100,200,0.12),rgba(0,200,150,0.08))', border: '2px solid rgba(0,150,200,0.35)', borderRadius: 18, padding: '22px 24px', marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap' }}>
