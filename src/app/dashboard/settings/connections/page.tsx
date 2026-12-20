@@ -2,12 +2,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ConnectorCard } from '@/lib/connectors/directory'
 import type { PermissionMode } from '@/lib/connectors/permissions'
+import AriaMcpKeys from '@/components/connectors/AriaMcpKeys'
 
 /**
  * PARITY-11 P1/P4 — Settings › Connections. Phone-first (works at 375px, every control ≥ 44px).
  *   · one card per service: state, what Aria may read and do in plain words, connect / disconnect
  *   · when connected: each tool with Always allow / Ask each time / Never (writes cannot be "always")
  *   · Custom connector (MCP URL), tagged external and unverified
+ *   · "Use Aria from your own AI" (P4, components/connectors/AriaMcpKeys.tsx)
  * Nothing on this page ever receives a credential from the server.
  */
 
@@ -158,6 +160,7 @@ export default function ConnectionsPage() {
         </section>
       ))}
 
+      <AriaMcpKeys setNotice={setNotice} setError={setError} />
     </div>
   )
 }

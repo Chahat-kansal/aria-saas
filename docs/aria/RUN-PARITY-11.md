@@ -2,7 +2,34 @@
 
 Branch `parity-11-connectors` (worktree `/home/claude/wt/conn`). Autonomous run (RULE 20). Not pushed (common brief).
 
-## SUMMARY — (filled in at the end of the run)
+## SUMMARY — 4 of 4 phases done, 0 parked, 4 commits, not pushed
+
+| phase | commit | what |
+|---|---|---|
+| P1 | 41f02a3 | Settings › Connections directory (13 cards), Vault credential store, OAuth (1 signed callback), per-tool permissions, custom MCP URL with SSRF guard; Slack-disconnect bug fixed |
+| P2 | ebc10cb | Broker: Never blocks · writes (and "Ask each time" reads) → proposals in Decisions · tokens scrubbed · results marked untrusted · audit row per call; both approve paths execute approved connector proposals |
+| P3 | 29b4e4d | Ask: `connector_search` + `connector_call` (deferred, ~430 tokens, only when something is connected); Drive/Gmail files into Ask; save to Drive as Doc/Sheet; +5 eval tasks |
+| P4 | 20adbdc | Aria as an MCP server (`/api/public/mcp`): takings/stock/roster read-only, propose-only writes, per-owner hash-only revocable keys |
+
+Gates: full vitest **576 files / 5,096 tests green** on the final tree · eval:ask **328/348 pass^5** (floor 323, +5
+new, 0 regressions) · canon-rail pass · eslint clean · tsc **scoped** to every file this sprint touched = 0
+(full-repo `tsc` was OOM-killed (137) four times in this 8 GB sandbox, even with 7 GB free — not run whole).
+No `npm run build` (sandbox rule) — Vercel builds it. Smoke assertions added, not run (needs a prod build).
+
+**Three things the founder needs to know**
+1. **Everything is inert until keys are added** (names only): `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`
+   (Gmail, Calendar, Drive), `MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET` (Outlook/M365, new),
+   `XERO_CLIENT_ID`/`XERO_CLIENT_SECRET`, `MYOB_CLIENT_ID`/`MYOB_CLIENT_SECRET`. Each provider app must register
+   the redirect `https://www.ariaos.site/api/connectors/callback`. Google needs the Gmail/Drive scopes verified
+   by Google before non-test users can connect (restricted scopes). Whether these env vars are already set on
+   Vercel is **unverified** (reading project env was blocked in this session). Aria's own MCP endpoint and the
+   custom-MCP connector need no keys.
+2. **Nothing Aria does in an outside app happens without you**: every send/post/save/invoice is a card in
+   Decisions; you can set any tool to Never; Deliveroo / Uber Eats / DoorDash say "partner access required"
+   because those APIs are partner-only.
+3. **Two existing disconnects silently fail** (out of this sprint's files): `api/xero/disconnect` and
+   `api/pos/suppliers/integrations` write status `'disconnected'`, which the table's CHECK rejects. The Slack
+   one (same bug) is fixed here.
 
 ## PREFLIGHT (21 Dec 2026, live DB + code, read-only)
 
@@ -118,3 +145,43 @@ path works: "open the invoice on the dairy email"); Google Slides export; ledger
 - RULE 11: `parity11_connector_tools` added to scripts/ai-cost-model.json — AI as-is **$1.4947 → $1.5257
   /biz/day (+$0.031 mid)**; $0 for a business with nothing connected.
 - Gates: scoped tsc (`tsconfig.p3.json`) 0 · eslint clean · targeted vitest green · eval floor holds.
+
+## PHASE 4 — Aria as an MCP server (I7)
+
+SCOPE: `POST /api/public/mcp` — MCP Streamable HTTP, JSON responses (initialize, ping, tools/list, tools/call,
+notifications → 202, batches ≤20; GET → 405). Auth: `Authorization: Bearer aria_mcp_<row id>_<32 random
+bytes>`; only the SHA-256 is stored (pos_oauth_integrations row `aria_mcp_server`, config.tokens — no new
+schema), compared in constant time; ≤10 active keys; revocable; last-used shown. Per-key rate limit 60/min
+(fail-closed) on top of the middleware's per-IP `/api/public/` limit. Tools: `revenue_snapshot`,
+`revenue_range` (canonical getRevenueSnapshot / getRevenueForRange — completed sales, venue days), `stock_levels`
+(query_inventory; cost is NOT passed out), `roster` (staff_shifts, cancelled excluded) — all `readOnlyHint:
+true` — and `propose_action`, which only creates a `mcp_proposal` decision. Business id comes from the key,
+never from arguments. One audit row per call (`mcp.tool_call`, arg NAMES only). Owner UI:
+`components/connectors/AriaMcpKeys.tsx` on Settings › Connections (endpoint, create — shown once — revoke).
+Keys route: `GET|POST|DELETE /api/connectors/mcp-tokens` (session business only, `Cache-Control: no-store`).
+
+NOT-SCOPE: OAuth for the MCP endpoint ("Sign in with Aria" — Claude.ai custom connectors can also take an
+OAuth server; bearer keys work with Claude Code / API MCP connector / most clients today); SSE streaming;
+write tools beyond proposals.
+
+- Tests: mcp-server.test.ts 8 (key shown once + hash only · revoked/tampered/forged-across-businesses refused
+  · read-only annotations · a key reads only its own business even when args name another · propose_action is
+  a proposal · stock never carries cost · audit names-only · endpoint 401/initialize/202/tools/list/tools/call).
+  Smoke (RULE 13): `tests/smoke/security-guards.spec.ts` + 8 anonymous-caller assertions (6 connector routes,
+  MCP without key, MCP with a well-formed unknown key → all 401). **Not run** — needs a production build.
+- **Mutation check:** dropping the `!revoked_at` test in authenticateMcpToken → "revoked … refused" red.
+- WALL 11: the MCP route reads its body through `validateBody` (JSON-RPC message or batch schema) — caught by
+  the full vitest during P1, fixed here.
+- Gates: scoped tsc (`tsconfig.p4.json`, everything this sprint touched) 0 · eslint clean · 202 test files /
+  1,159 tests green across src/lib/connectors, src/app/api, src/lib/api, src/lib/ui, src/components.
+
+## OPEN / DISCOVERED (for later sprints)
+
+- `pos_oauth_integrations` RLS is still FOR ALL to `authenticated` (ddl-pack 09's commented "separate decision").
+  No secret is in the table any more for vault connectors, but the browser can still write `config`
+  (e.g. tool_permissions, MCP key hashes) for its own business directly. The tightening SQL is drafted there.
+- Undo-window / reversibility tier and ledger-contradiction checks (connector-architecture design gaps #1, #5)
+  are not built; every connector write is a hard approval (the safe end).
+- No composer picker for "attach from Drive/Gmail" (shared AskAriaTransition.tsx); works conversationally.
+- Google Slides export (D8 slides half) not built; Docs + Sheets are.
+- DNS-rebinding residual risk on custom MCP URLs (checked before each call; redirects refused).
