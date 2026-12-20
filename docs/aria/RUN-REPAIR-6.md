@@ -76,3 +76,25 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
 - **Sweep.** `createHouseRule` callers: 3 (`onboarding`, `owner_stated`, the edit) — all allowed now. Other
   `source_type` writers to `aria_business_memory` (memory route `manual`, pattern/causal `signal`, memory-writer
   and extract `conversation`): all allowed. **0** further violations.
+
+## PHASE 5 — flash agent called a non-existent `sum_revenue` rpc
+
+- **Premise verified.** `pg_proc` has no `sum_revenue`. Every run errored into an UNPAGED fallback
+  `pos_sales` read whose error was discarded: >1,000 sales in 2 h → undercount; failed read → **$0 baseline**.
+- **Change** (`src/lib/agents/flash-revenue-agent.ts`): new exported `readTwoHourRevenueBaseline(businessId, now)`
+  over the canonical `getRevenueForWindow` (revenue-snapshot.ts — same `sumCompletedSales` as
+  `getRevenueForRange`: completed-only, keyset-paged, throws rather than return a partial). A failed read →
+  `revenue_in_2h_before = null` (column is nullable numeric, live) plus the error pushed to the run's `errors`;
+  projections use `?? 0` there exactly as the old $0 did, but the STORED baseline is now unknown, not $0.
+- **Decision (code wins over the brief).** The brief said `getRevenueForRange`; that helper takes calendar
+  dates, the wrong window for "the last 2 hours". `getRevenueForWindow` is its instant-window form on the same
+  rail — not a 4th copy.
+- **Consumers of `revenue_in_2h_before`.** `cron/flash-outcomes` does `Number(x) || 0` and claims no lift when
+  the baseline is 0/null — honest. `dashboard/agents/page.tsx` only types it (never renders). `api/agents/flash-revenue` selects it. No consumer breaks on null.
+- **Test helper.** `snapshot-fake-db.ts` gained `.gt()` (additive, test/eval only) so the fake can page.
+- **Test** `src/lib/agents/flash-revenue-baseline.test.ts` — 1,500 sales in window → exactly $3,000 (draft and
+  out-of-window excluded); failed read → null + error; empty window → real $0; no `sum_revenue` rpc.
+- **Mutation.** Restored the rpc + unpaged fallback → **3 red** (2,000 instead of 3,000; $0 instead of null; rpc
+  present). Restored.
+- **Sweep.** `rpc('sum_revenue')`: 1 (fixed). Not fixed, listed: `cron/flash-outcomes` computes the AFTER
+  window with its own unpaged `pos_sales` read (same 1,000-row cap) — should use `getRevenueForWindow` too.
