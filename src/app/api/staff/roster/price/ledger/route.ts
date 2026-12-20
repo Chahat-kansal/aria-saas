@@ -48,8 +48,8 @@ async function _POST(req: Request) {
     week_start: body.week_start,
     shown_at: body.shown_at,
     trigger: body.trigger,
-    before: snapshotOf(before, priceRoster(before, bIn.forecast, bIn.rates, bIn.history, bIn.ctx)),
-    after: snapshotOf(after, priceRoster(after, aIn.forecast, aIn.rates, aIn.history, aIn.ctx)),
+    before: snapshotOf(before, priceRoster(before, bIn.forecast, bIn.rates, bIn.history, bIn.ctx, bIn.employment)),
+    after: snapshotOf(after, priceRoster(after, aIn.forecast, aIn.rates, aIn.history, aIn.ctx, aIn.employment)),
     now: new Date().toISOString(),
   })
   if (!row) return NextResponse.json({ recorded: false, reason: 'unchanged' })

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
+import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa' }
 const INP = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
@@ -284,7 +285,7 @@ export default function PayrollPage() {
                             <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>⚡ Fair Work penalty rates applied</p>
                             {(run.line_items ?? []).filter(l => (l as any).penalty_extra_cents > 0).map((l, i) => (
                               <p key={i} style={{ fontSize: 11, color: C.muted }}>
-                                {l.staff_name}: +{$((l as any).penalty_extra_cents)} weekend/evening penalty
+                                {l.staff_name}: +{$((l as any).penalty_extra_cents)} award penalty, overtime and minimum-rate top-up
                               </p>
                             ))}
                           </div>
@@ -297,6 +298,18 @@ export default function PayrollPage() {
                             <p style={{ fontSize: 11, color: C.muted }}>
                               Aria&apos;s holiday list does not cover {[...new Set((run.line_items ?? []).flatMap(l => (l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []))].sort().join(', ')}. Shifts on those dates were paid at their weekday/Saturday/Sunday rate; if any was a public holiday, the public-holiday penalty is missing.
                             </p>
+                          </div>
+                        )}
+
+                        {/* FIX-MONEY-1 P8 — what the award engine could not confirm (each priced at the higher rate) */}
+                        {(run.line_items ?? []).some(l => ((l as { pay_flags?: string[] }).pay_flags ?? []).length > 0) && (
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                            <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>Check before approving</p>
+                            {(run.line_items ?? []).filter(l => ((l as { pay_flags?: string[] }).pay_flags ?? []).length > 0).map((l, i) => (
+                              <p key={i} style={{ fontSize: 11, color: C.muted }}>
+                                {l.staff_name}: {((l as { pay_flags?: string[] }).pay_flags ?? []).map(f => PAY_FLAG_TEXT[f as PayFlag] ?? f).join('; ')}
+                              </p>
+                            ))}
                           </div>
                         )}
 

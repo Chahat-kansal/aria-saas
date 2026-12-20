@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { awardDayOf, awardMultipliers } from './award-rates'
+import { priceShiftPay, type PayFlag } from './award-pay'
 import { awardContextFor, DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
-import { businessNow } from '@/lib/date-au'
 
 export interface PayrollLineItem {
   staff_member_id: string | null
@@ -23,6 +23,8 @@ export interface PayrollLineItem {
   /** FIX-MONEY-1 P2 — shift dates whose public-holiday status the holiday table cannot answer (past
    *  its coverage). Their penalty was paid at the calendar-day rate; the owner must check them. */
   holiday_unknown_dates?: string[]
+  /** FIX-MONEY-1 P8 — what the verified-award engine could not confirm for this person's shifts. */
+  pay_flags?: PayFlag[]
   bank_bsb: string | null
   bank_account: string | null
   bank_account_name: string | null
@@ -95,51 +97,60 @@ function penaltyDetail(date: string, startHour: number, ctx: AwardContext): { mu
   return { multiplier: m[day_type], holiday_unknown }
 }
 
+/** ⚠ LEGACY (FIX-MONEY-1 P8): reads the unverified two-award table in award-rates.ts. Payroll does NOT
+ *  pay with it any more — applyPenaltyRates uses the verified engine in award-pay.ts. Kept for its
+ *  existing callers' tests; do not use it to pay anyone. */
 export function getPenaltyMultiplier(date: string, startHour: number, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): number {
   return penaltyDetail(date, startHour, ctx).multiplier
 }
 
-/** The venue-local date and hour of an instant. Without a timezone: the old server-clock reading. */
-function localDateHour(iso: string, timezone: string | null | undefined): { date: string; hour: number } {
-  if (timezone === undefined) return { date: iso.slice(0, 10), hour: new Date(iso).getHours() }
-  const at = new Date(iso)
-  const now = businessNow(timezone, at)
-  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: now.timezone, hour: 'numeric', hourCycle: 'h23' }).format(at)) % 24
-  return { date: now.date, hour }
-}
-
 export function applyPenaltyRates(
   lines: PayrollLineItem[],
-  timesheets: Array<{ clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number }>,
-  /** FIX-MONEY-1 P2 — the business's award + state, and its timezone (so a Sunday-morning shift in
-   *  Melbourne is a Sunday, not the Saturday its UTC timestamp reads as). Omitted = old behaviour:
-   *  retail, VIC, server clock. */
+  timesheets: Array<{
+    clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number
+    /** FIX-MONEY-1 P8/P10 — the timesheet's own rate and paid hours; the pay is computed from these. */
+    pay_rate_cents?: number | null; hours_worked?: number | null
+  }>,
+  /** The business's award(s) + state, and its timezone (so a Sunday-morning shift in Melbourne is a
+   *  Sunday, not the Saturday its UTC timestamp reads as). Omitted timezone = the timestamp's own clock. */
   opts: { ctx?: AwardContext; timezone?: string | null } = {},
 ): PayrollLineItem[] {
   const ctx = opts.ctx ?? DEFAULT_AWARD_CONTEXT
-  const ordinary = awardMultipliers(ctx.award).weekday
   return lines.map(line => {
     const staffShifts = timesheets.filter(t => t.staff_member_id === line.staff_member_id)
-    let penaltyExtra = 0
     const unknownDates = new Set<string>()
-
+    const flags = new Set<PayFlag>()
+    // FIX-MONEY-1 P8 + P10 — each worked hour is priced ONCE by the verified-award engine
+    // (award-pay.ts): its day/time penalty, or its overtime rate, never both stacked, and never below
+    // the award for this person's employment type. The old code multiplied total_pay_cents — which
+    // for 66 historical timesheets already carried an hours-based OT bump — by the weekend loading,
+    // so the two compounded; and it paid NO overtime at all on rows without the bump.
+    let enginePay = 0
     for (const shift of staffShifts) {
-      const { date, hour: startHour } = localDateHour(shift.clock_in, 'timezone' in opts ? opts.timezone : undefined)
-      const { multiplier, holiday_unknown } = penaltyDetail(date, startHour, ctx)
-      if (holiday_unknown) unknownDates.add(date)
-      if (multiplier > ordinary) {
-        // Extra pay on top of base
-        penaltyExtra += Math.round(Number(shift.total_pay_cents) * (multiplier - ordinary))
-      }
+      if (!shift.clock_out) continue
+      const rate = Number(shift.pay_rate_cents) || line.hourly_rate_cents || null
+      const pay = priceShiftPay({
+        start: shift.clock_in, end: shift.clock_out,
+        paidHours: shift.hours_worked != null ? Number(shift.hours_worked) : undefined,
+        rateCents: rate, employmentType: line.employment_type, awards: ctx.awards, state: ctx.state,
+        timezone: 'timezone' in opts ? (opts.timezone ?? 'Australia/Melbourne') : null,
+      })
+      enginePay += pay.cents
+      for (const f of pay.flags) flags.add(f)
+      for (const d of pay.unknown_dates) unknownDates.add(d)
     }
 
-    const newGross = line.gross_pay_cents + penaltyExtra
+    // Never less than what the timesheets already recorded (the engine is >= that by construction:
+    // every percentage is >= the ordinary column) — kept as a guard, not a second loading.
+    const newGross = Math.max(enginePay, line.gross_pay_cents)
+    const penaltyExtra = Math.max(0, newGross - line.gross_pay_cents)
     const newSuper = Math.round(newGross * line.superannuation_rate / 100)
     const newTax = withholdingForPeriod(newGross, line.pay_frequency, line.tax_free_threshold)
     const newNet = Math.max(0, newGross - newTax)
 
     const out: PayrollLineItem = { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
     if (unknownDates.size) out.holiday_unknown_dates = [...unknownDates].sort()
+    if (flags.size) out.pay_flags = [...flags]
     return out
   })
 }
@@ -215,7 +226,9 @@ export async function buildPayrollRun(
       staff_member_id: member ? String(member.id) : null,
       staff_name: member ? `${member.first_name} ${member.last_name}` : agg.staff_name,
       position: member?.position ?? 'Staff',
-      employment_type: member?.employment_type ?? 'casual',
+      // FIX-MONEY-1 P8 — was `?? 'casual'`: an unmatched timesheet was silently priced as casual.
+      // Unknown stays unknown; the award engine then pays the higher column and flags it.
+      employment_type: member?.employment_type ?? 'unknown',
       pay_frequency: payFreq,
       hours_worked: Math.round(agg.hours_worked * 100) / 100,
       hourly_rate_cents: agg.pay_rate_cents,
@@ -247,6 +260,8 @@ export async function buildPayrollRun(
     clock_out: t.clock_out ? String(t.clock_out) : null,
     staff_member_id: t.staff_member_id ? String(t.staff_member_id) : null,
     total_pay_cents: Number(t.total_pay_cents) || 0,
+    pay_rate_cents: t.pay_rate_cents != null ? Number(t.pay_rate_cents) : null,
+    hours_worked: t.hours_worked != null ? Number(t.hours_worked) : null,
   }))
 
   // FIX-MONEY-1 P2 — the business's award, state and timezone, read once (RULE 7: a failed read

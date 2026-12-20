@@ -7,6 +7,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
 import { AU_AWARD_RATES, PUBLIC_HOLIDAYS } from '@/lib/staff/award-rates'
+import { VERIFIED_AWARDS } from '@/lib/staff/award-pay'
 
 // M21 — shifts to cost against an AU award. `shifts` is required: the handler maps it unguarded.
 const AwardRatesBody = z.object({
@@ -82,7 +83,8 @@ async function _POST(req: Request) {
 }
 
 export async function GET(_req: Request) {
-  return NextResponse.json({ awards: AU_AWARD_RATES })
+  // FIX-MONEY-1 P8 — additive: the verified, sourced tables roster + payroll now pay with (award-pay.ts).
+  return NextResponse.json({ awards: AU_AWARD_RATES, verified_awards: VERIFIED_AWARDS })
 }
 
 export const POST = withErrorCapture('staff/award-rates', _POST)

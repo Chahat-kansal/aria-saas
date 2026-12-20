@@ -11,6 +11,7 @@ import { getBid } from '@/lib/auth/get-bid'
 import { resolveMembership, requireOwner } from '@/lib/access/membership'
 import { todayAEST } from '@/lib/date-au'
 import { priceRoster } from '@/lib/staff/roster-price'
+import { loadEmploymentTypes } from '@/lib/staff/roster'
 import { buildPayChecks, buildPriceCard } from '@/lib/staff/roster-price-card'
 import { checkUnderpays } from '@/lib/staff/roster-underpay'
 import { loadCoverInputs, loadRosterPriceInputs, toDraftShifts } from '@/lib/staff/roster-price-load'
@@ -38,14 +39,15 @@ async function _POST(req: Request) {
   const shifts = toDraftShifts(parsed.data.shifts)
 
   const inputs = await loadRosterPriceInputs(bid, shifts, todayAEST())
-  const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history, inputs.ctx)
+  const priced = priceRoster(shifts, inputs.forecast, inputs.rates, inputs.history, inputs.ctx, inputs.employment)
   const card = buildPriceCard(priced, parsed.data.week_start, new Date().toISOString())
   // MB1 P3 — advisory "check" flags only; never blocks publishing (D2), never an award-compliance claim (M165).
   card.pay_checks = buildPayChecks(checkUnderpays(shifts, priced, inputs.ratesOnFile, inputs.award), inputs.award)
   // MB1 P4 — sick cover, ranked for the OWNER. Draft only: no message, offer or roster change (D3 parked).
   const cov = await loadCoverInputs(bid, shifts)
   const salesByDate = Object.fromEntries(priced.days.map(d => [d.date, d.forecast_sales]))
-  card.cover = rankCover(shifts, cov.leave, cov.staff, cov.unavailable, cov.candidateRates, salesByDate, inputs.ctx)
+  card.cover = rankCover(shifts, cov.leave, cov.staff, cov.unavailable, cov.candidateRates, salesByDate, inputs.ctx,
+    await loadEmploymentTypes(bid, cov.staff.map(c => c.id)))
   return NextResponse.json({ card, priced })
 }
 

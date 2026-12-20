@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { priceRoster, priceShift, forecastMape, MIN_HISTORY_DAYS, type DraftShift, type ForecastHourRow } from './roster-price'
+import { priceRoster as priceRosterAny, priceShift as priceShiftAny, forecastMape, MIN_HISTORY_DAYS, type DraftShift, type ForecastHourRow } from './roster-price'
+import type { AwardContext } from './roster'
+
+// FIX-MONEY-1 P8 — these MB1 tests are about the card's arithmetic, not about which award applies.
+// Pricing is now the verified-award engine, which pays the HIGHER candidate when the award or the
+// employment type is unknown; so the fixture pins them: a VIC retail business, every staff member
+// full-time. Fixture rates stay at or above the retail Level 1 minimum ($27.81) except where a test
+// is about the award floor.
+const RETAIL: AwardContext = { award: 'retail', state: 'VIC', awards: ['retail'] }
+const ALL_FT = new Proxy({} as Record<string, string | null>, { get: () => 'full_time' })
+const priceRoster = (d: DraftShift[], f: ForecastHourRow[], r: Record<string, number | null>, h: Parameters<typeof priceRosterAny>[3] = []) =>
+  priceRosterAny(d, f, r, h, RETAIL, ALL_FT)
+const priceShift = (s: DraftShift, rate: number | null) => priceShiftAny(s, rate, RETAIL, 'full_time')
 
 // MB1 P1 — fixture week of Mon 4 Jan 2027 (no public holidays in roster.ts's list that week).
 // Naive local timestamps, as the roster grid writes them, so day-of-week is the same in any TZ.
@@ -23,7 +35,7 @@ describe('MB1 P1 priceRoster', () => {
     // award context passed the default is retail, so Sunday is 1.50 and the totals below moved.
     shift('c', 'cat', '2027-01-10', '08:00', '14:00'),        // Sun, 6h at 1.50x (retail award table)
   ]
-  const rates = { a: 3000, b: 2500, c: 2800 }
+  const rates = { a: 3000, b: 2800, c: 2800 } // FIX-MONEY-1 P8: b was 2500, below the $27.81 retail minimum
 
   it('charges the overtime shift at the canonical overtime multiplier', () => {
     const p = priceRoster(draft, [], rates)
@@ -45,14 +57,14 @@ describe('MB1 P1 priceRoster', () => {
   it('totals, costliest 3 and labour % against the forecast', () => {
     const forecast = [...hours('2027-01-07', 150, 30), ...hours('2027-01-10', 100, 20)]
     const p = priceRoster(draft, forecast, rates)
-    expect(p.totals.cost_cents).toBe(33000 + 13750 + 25200)
+    expect(p.totals.cost_cents).toBe(33000 + 15400 + 25200)
     expect(p.costliest.map(s => s.id)).toEqual(['a', 'c', 'b'])
     const thu = p.days.find(d => d.date === '2027-01-07')!
     expect(thu.forecast_sales).toBe(1500)
-    expect(thu.labour_pct).toBe(+((467.5 / 1500) * 100).toFixed(1))
+    expect(thu.labour_pct).toBe(+((484 / 1500) * 100).toFixed(1))
     expect(thu.ideal_cost_cents).toBe(30000)
     expect(p.totals.ideal_cost_cents).toBe(30000 + 20000)
-    expect(p.totals.delta_vs_ideal_cents).toBe(71950 - 50000)
+    expect(p.totals.delta_vs_ideal_cents).toBe(73600 - 50000)
   })
 
   it('unknown rate is unknown — never $0 — and poisons the totals it is part of', () => {
@@ -100,33 +112,49 @@ describe('MB1 P1 priceRoster', () => {
   })
 
   it('priceShift on a weekday under 8h has no overtime', () => {
-    const s = priceShift(shift('x', 'x', '2027-01-05', '09:00', '17:00'), 2000)
+    const s = priceShift(shift('x', 'x', '2027-01-05', '09:00', '17:00'), 3000)
     expect(s.overtime_hours).toBe(0)
-    expect(s.cost_cents).toBe(16000)
+    expect(s.cost_cents).toBe(24000)
+  })
+
+  it('FIX-MONEY-1 P8 — a stored rate below the award minimum is raised to it, and flagged', () => {
+    // Was: $20/h × 8h = $160. The retail Level 1 minimum is $27.81 — the roster never prices below it.
+    const s = priceShift(shift('x', 'x', '2027-01-05', '09:00', '17:00'), 2000)
+    expect(s.cost_cents).toBe(8 * 2781)
+    expect(s.pay_flags).toContain('award_floor_applied')
   })
 })
 
-// FIX-MONEY-1 P2 — roster and payroll read ONE award table, by the business's award and state.
+// FIX-MONEY-1 P2 → P8 — roster and payroll price with the VERIFIED award engine (award-pay.ts).
+// P2's version of these tests asserted the unverified table (retail Sunday 1.50 / hospitality 1.75 on
+// any employment type, and "unknown holiday = unknown cost"). P8 replaced that: per employment type,
+// never below the award, the higher candidate when unknown.
 describe('FIX-MONEY-1 award context', () => {
   const sun = shift('s', 'sam', '2027-01-10', '08:00', '16:00')
-  it('Sunday follows the award table: retail 1.50, hospitality 1.75 — never a hard-coded 2.00', async () => {
-    const { AU_AWARD_RATES } = await import('./award-rates')
-    const retail = priceShift(sun, 2500, { award: 'retail', state: 'VIC' })
-    const hosp = priceShift(sun, 2500, { award: 'hospitality', state: 'VIC' })
-    expect(retail.cost_cents).toBe(Math.round(8 * 2500 * AU_AWARD_RATES.retail.multipliers.sunday))
-    expect(hosp.cost_cents).toBe(Math.round(8 * 2500 * AU_AWARD_RATES.hospitality.multipliers.sunday))
-    expect(hosp.day_type).toBe('sunday') // the old multiplier→day lookup read 1.75 back as 'weekday'
-    expect(retail.cost_cents).not.toBe(8 * 2500 * 2)
+  it('Sunday follows the verified table by employment type — full-time 150%, casual 175% of minimum', () => {
+    const ft = priceShiftAny(sun, 3000, RETAIL, 'full_time')
+    const cas = priceShiftAny(sun, 3500, RETAIL, 'casual')
+    expect(ft.cost_cents).toBe(8 * 3000 * 1.5)
+    // casual stored rate is the loaded ordinary rate: 3500 × 175/125 = 4900/h (above the 27.81 × 1.75 floor)
+    expect(cas.cost_cents).toBe(8 * 4900)
+    expect(ft.day_type).toBe('sunday')
+  })
+  it('employment type unknown → the higher column, flagged', () => {
+    const p = priceShiftAny(sun, 2781, RETAIL, null)
+    // ft: 27.81 × 1.5 = 41.715; casual read of the same stored rate: max(27.81 × 1.4, 27.81 × 1.75 floor) = 48.6675
+    expect(p.cost_cents).toBe(Math.round(8 * 2781 * 1.75))
+    expect(p.pay_flags).toContain('employment_type_unknown')
   })
   it("public holidays are the business's STATE's: 2027-06-14 is VIC King's Birthday, not QLD's", () => {
     const kb = shift('k', 'kim', '2027-06-14', '09:00', '13:00')
-    expect(priceShift(kb, 2000, { award: 'retail', state: 'VIC' }).day_type).toBe('public_holiday')
-    expect(priceShift(kb, 2000, { award: 'retail', state: 'QLD' }).day_type).toBe('weekday')
+    expect(priceShiftAny(kb, 3000, RETAIL, 'full_time').day_type).toBe('public_holiday')
+    expect(priceShiftAny(kb, 3000, { ...RETAIL, state: 'QLD' }, 'full_time').day_type).toBe('weekday')
+    expect(priceShiftAny(kb, 3000, RETAIL, 'full_time').cost_cents).toBe(4 * 3000 * 2.25)
   })
-  it('a date past the holiday table is unknown cost, never priced as an ordinary day', () => {
-    const p = priceShift(shift('n', 'nat', '2028-12-25', '09:00', '13:00'), 2000, { award: 'retail', state: 'NSW' })
+  it('a date past the holiday table is priced at the public-holiday rate and flagged — never as an ordinary day', () => {
+    const p = priceShiftAny(shift('n', 'nat', '2028-12-25', '09:00', '13:00'), 3000, { ...RETAIL, state: 'NSW' }, 'full_time')
     expect(p.holiday_unknown).toBe(true)
-    expect(p.cost_cents).toBeNull()
-    expect(p.base_rate_cents).toBe(2000)
+    expect(p.pay_flags).toContain('holiday_unknown')
+    expect(p.cost_cents).toBe(4 * 3000 * 2.25)
   })
 })

@@ -319,3 +319,78 @@ the sprint instruction.
   `pos_sales.status != 'voided'` (RULE 6 says `= 'completed'`) and its stock verdict reads
   `pos_products.stock_quantity`, which RULE 6 lists as a trap — the stock verdict may always be
   'unknown'. Not money-path; listed.
+
+---
+
+## MERGE — main (46ae73c) into fix-money-1
+
+Clean merge, no conflicts. Gates were re-run on the merged tree as part of P8 below.
+
+---
+
+## PHASE 8 — VERIFIED award rates by employment type; never below the award (coordinator hold on P2)
+
+**Why:** P2 pointed pay at the unverified award-rates.ts table and LOWERED Sunday pay. The coordinator
+held the merge: if a casual's rate is higher, that underpays — a wage-law risk.
+
+- **files**: `src/lib/staff/award-pay.ts` (new: the verified tables + the per-hour engine),
+  `award-pay.test.ts` (new), `roster.ts`, `roster-price.ts`, `roster-price-load.ts`, `roster-cover.ts`,
+  `roster-price-card.ts`, `src/components/staff/roster-price-card-view.ts`, `payroll.ts`,
+  `src/app/dashboard/staff/payroll/page.tsx`, `src/app/api/staff/roster/price/route.ts`,
+  `.../price/ledger/route.ts`, `src/app/api/staff/award-rates/route.ts` (additive `verified_awards`),
+  tests rewritten: `roster-price`, `roster-underpay`, `roster-cover`, `roster-price-ledger`, `payroll-penalty`.
+- **live premises**: `staff_members.employment_type` exists, CHECK `full_time|part_time|casual|
+  contractor|volunteer` (6 staff, all `casual`). No column records whether a casual's stored rate
+  already includes the 25% loading, nor the classification level. `pos_timesheets`: 135 rows, **66
+  carry the old hours-based OT bump** in `total_pay_cents`.
+
+### THE RATE TABLE — read 2026-12-20 from the Fair Work Ombudsman award library
+% of minimum hourly rate. Casual columns are as published, **inclusive of the 25% casual loading**.
+
+| award (source, current to) | min adult hourly | FT/PT Sat | FT/PT Sun | FT/PT PH | FT/PT evening | Cas ord | Cas Sat | Cas Sun | Cas PH | Cas evening | OT FT/PT | OT casual |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Retail MA000004** — library.fairwork.gov.au/award/?krn=MA000004, to 1 Dec 2026 (PR813655) | $27.81 (Level 1) | 125 | 150 | 225 | Mon–Fri after 6pm 125 | 125 | 150 | 175 | 250 | 150 | Mon–Sat first 3h 150, after 200; Sun 200; PH 250 | 175 / 225; Sun 225; PH 275 |
+| **Hospitality MA000009** — ?krn=MA000009, to 1 Jul 2026 | $25.74 (Introductory) | 125 | 150 | 225 | 7pm–12 +$2.95/h; 12–7am +$4.42/h | 125 | 150 | 175 | 250 | 125 + same $ | Mon–Fri first 2h 150, after 200; weekend 200; **PH: unknown** | **unknown** (Sch. B.2.4 read only via a summary that didn't state its base) |
+| **Restaurant MA000119** — ?krn=MA000119, to 1 Jul 2026 | $25.74 (Introductory) | 125 | 150 | 225 | 10pm–12 +$2.95/h; 12–6am +$4.42/h | 125 | 150 | **175** (L3–6; Intro–L2 is 150 — level unknown → higher) | 250 | 125 + same $ | Mon–Fri 150/200 (2h); Sat 175/200; Sun 200; **PH unknown** | **unknown** (Table 7 has no casual split in the text read) |
+| **Fast Food MA000003** — ?krn=MA000003, to 1 Dec 2026 (PR813654) | $27.81 (Level 1) | 125 | **150** (L2–3; L1 is 125 — level unknown → higher) | 225 | 10pm–12 110; 12–6am 115 | 125 | 150 | **175** (L2–3; L1 150) | 250 | 135 / 140 | Mon–Sat first 2h 150, after 200; Sun 200; PH 250 | 175 / 225; Sun 225; PH 275 |
+
+Cross-check: the retail table was also read from the FWC's consolidated PDF (amendments to 9 Apr 2024) — identical
+percentages. The `www.fwc.gov.au` PDFs for MA000009/119/003 were refused (403 / robots); the Fair Work
+library pages were readable. **Caveat:** pages were read through a fetch summariser; every figure above is
+what that read returned. A five-minute human spot-check against the four library pages is worth doing.
+**The old table was badly stale:** Level 1 was $23.23 (now $27.81), and payroll's 1.15× "evening"
+under-paid retail's 125% after 6pm.
+
+### THE RULES IN CODE (award-pay.ts)
+- Each worked hour is priced once, in the venue's local time: its day/time penalty, or — past 8 hours
+  in the shift, on any day — its overtime rate, whichever is higher; never stacked.
+- Hour rate = **max(stored rate × pct ÷ that column's ordinary %, award minimum × pct) + flat $/h**.
+  The stored rate is treated as the person's ordinary rate (a casual's as loaded); the absolute floor
+  catches a casual entered without the loading, or any rate under the award minimum.
+- **Unknown → the higher, flagged** (roster card + payroll page show the words):
+  employment type not recorded (contractor/volunteer/missing → both columns, higher paid) · award not
+  confirmed (`businesses.industry` → candidates: restaurant→Restaurant; café→Restaurant **or**
+  Hospitality; takeaway→Fast Food; bakery→Retail or Fast Food; bar/pub/hotel→Hospitality;
+  liquor/retail→Retail; blank/other→all four) · holiday status unknown (→ public-holiday rate) ·
+  an unreadable cell (→ never below **2.0×** the ordinary rate) · classification level (→ the higher
+  level's column; the floor is the lowest adult classification).
+- Payroll: `employment_type` for an unmatched timesheet was silently `'casual'` → now `'unknown'`.
+- Roster card: new "pay_flags" lines ("N shifts: employment type not recorded — check …").
+
+### VERIFY
+- **Property test** (`award-pay.test.ts`): 480 generated shifts (4 awards × FT / casual / unknown ×
+  40; weekdays, evenings, weekends, Good Friday, King's Birthday, Christmas, a 2029 date past the
+  holiday table; rates $15–$42) — engine pay ≥ an independent oracle that reads the table directly,
+  for the employment type's column, and **both** columns when unknown. Plus: a rate above the award is
+  honoured; an unknown cell is ≥ 2.0×; candidate awards → the highest; every award carries source URL,
+  as-at and read-on dates.
+- **Mutation checks**: (a) pay `relative` without the award floor → red; (b) unknown employment uses
+  only the FT column → red; (c) unknown-cell multiplier 1.0 → red. **(b) and (c) first FAILED TO FAIL**
+  — the test imported `employmentColumns()` and `UNKNOWN_CELL_FLOOR_MULTIPLIER`, so it compared the
+  mutated code with itself. Fixed to use literal columns and a literal 2.0; re-run: both red. Restored.
+- **Gates (merged tree)**: **full-project `tsc --noEmit` = 0** (6 GB heap, memory free this time) ·
+  eslint 0 on changed files · vitest **469 files / 3,984 tests green**.
+- **Not verified**: rendered in a browser; any real payroll run (there are none). Classification
+  levels, junior rates, allowances, minimum engagement, split shifts and public-holiday
+  substitution agreements are NOT modelled — the engine floors at the lowest adult classification
+  and says so. Not an award-compliance statement (M165).

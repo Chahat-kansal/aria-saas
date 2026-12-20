@@ -3,9 +3,8 @@
  *
  * Pure. Reads nothing, writes nothing. The route loads the inputs; this prices them.
  *
- * WHICH COST RULE: the canonical roster cost preview — `roster.ts` (`penaltyFor`,
- * `applyOvertimePenalty`), which reads award-rates.ts by the business's award + state (FIX-MONEY-1
- * P2; payroll.ts reads the same table). This file never carries its own multipliers: a second
+ * WHICH COST RULE: the verified-award engine, `award-pay.ts` `priceShiftPay` (FIX-MONEY-1 P8) — the
+ * same engine payroll.ts pays with, so the preview and the pay run cannot disagree. This file never carries its own multipliers: a second
  * copy is exactly the "N copies drift" pattern (RULE 16 #4).
  *
  * WHICH FORECAST: `labour_demand_forecast`, written by `labour-optimisation-agent.ts`. The other
@@ -18,7 +17,8 @@
  * with no forecast rows has no labour % — never 0 %. A total that includes an unknown-rate shift
  * is itself unknown; the known part is reported beside it, labelled as partial.
  */
-import { applyOvertimePenalty, computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, type AwardContext } from './roster'
+import { computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, type AwardContext } from './roster'
+import { priceShiftPay, type PayFlag } from './award-pay'
 
 export interface DraftShift {
   id: string
@@ -66,6 +66,8 @@ export interface PricedShift {
   /** FIX-MONEY-1 P2 — the holiday table cannot say whether this date is a public holiday (past its
    *  coverage), so the penalty is unknown and cost_cents is null. */
   holiday_unknown?: boolean
+  /** FIX-MONEY-1 P8 — what the verified-award engine could not confirm (employment type, award, …). */
+  pay_flags?: PayFlag[]
 }
 
 export interface Band { low: number; high: number }
@@ -123,12 +125,20 @@ export function overtimeHoursOf(hours: number, multiplier: number): number {
   return +(hours - 8).toFixed(2)
 }
 
-export function priceShift(s: DraftShift, baseRateCents: number | null, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): PricedShift {
+export function priceShift(
+  s: DraftShift, baseRateCents: number | null, ctx: AwardContext = DEFAULT_AWARD_CONTEXT,
+  employmentType: string | null = null,
+): PricedShift {
   const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
   const pen = penaltyFor(s.start_time, ctx)
-  const multiplier = pen.multiplier
-  // FIX-MONEY-1 P2 — an unknown holiday status makes the cost unknown, exactly like an unknown rate.
-  const known = !pen.holiday_unknown && baseRateCents != null && Number.isFinite(baseRateCents) && baseRateCents > 0
+  const rate = baseRateCents != null && Number.isFinite(baseRateCents) && baseRateCents > 0 ? baseRateCents : null
+  // FIX-MONEY-1 P8 — the cost is the verified-award engine's (award-pay.ts): every hour at no less
+  // than the award for this person's employment type, the higher candidate where anything is
+  // unknown, each flagged. An unknown RATE still leaves the cost unknown here (the card says so).
+  const pay = priceShiftPay({
+    start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: rate,
+    employmentType, awards: ctx.awards, state: ctx.state,
+  })
   return {
     id: s.id,
     staff_member_id: s.staff_member_id,
@@ -138,11 +148,13 @@ export function priceShift(s: DraftShift, baseRateCents: number | null, ctx: Awa
     end_hhmm: s.end_time.slice(11, 16),
     hours,
     day_type: pen.day_type,
-    multiplier,
-    base_rate_cents: baseRateCents != null && Number.isFinite(baseRateCents) && baseRateCents > 0 ? baseRateCents : null,
-    cost_cents: known ? applyOvertimePenalty(hours, baseRateCents as number, multiplier) : null,
-    overtime_hours: overtimeHoursOf(hours, multiplier),
+    multiplier: pen.multiplier,
+    base_rate_cents: rate,
+    cost_cents: rate != null ? pay.cents : null,
+    // The engine pays overtime on any day past 8 hours (higher than weekday-only), so this counts it so.
+    overtime_hours: +Math.max(0, hours - 8).toFixed(2),
     ...(pen.holiday_unknown ? { holiday_unknown: true } : {}),
+    ...(pay.flags.length ? { pay_flags: pay.flags } : {}),
   }
 }
 
@@ -180,8 +192,10 @@ export function priceRoster(
   rates: ShiftRateMap,
   history: ForecastHistoryRow[] = [],
   ctx: AwardContext = DEFAULT_AWARD_CONTEXT,
+  /** FIX-MONEY-1 P8 — staff_members.employment_type by staff id. Missing = unknown → the higher rate, flagged. */
+  employmentByStaff: Record<string, string | null> = {},
 ): PricedRoster {
-  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx))
+  const shifts = draft.map(s => priceShift(s, rates[s.id] ?? null, ctx, employmentByStaff[s.staff_member_id] ?? null))
   const confidence = forecastMape(history)
 
   const fByDay = new Map<string, { sales: number; ideal: number; idealKnown: boolean }>()

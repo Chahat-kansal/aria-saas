@@ -9,7 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
 import { type AwardKind, type RateOnFile } from './roster-underpay'
-import { awardContextFor, type AwardContext } from './roster'
+import { awardContextFor, loadEmploymentTypes, type AwardContext } from './roster'
 import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
 const HISTORY_DAYS = 56
@@ -24,6 +24,8 @@ export interface RosterPriceInputs {
   award: AwardKind
   /** FIX-MONEY-1 P2 — award + state (businesses.industry / business_state) every price is computed under. */
   ctx: AwardContext
+  /** FIX-MONEY-1 P8 — staff_members.employment_type per staff id (missing = unknown → higher rate). */
+  employment: Record<string, string | null>
 }
 
 export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string): Promise<RosterPriceInputs> {
@@ -82,6 +84,7 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
     ratesOnFile,
     award: ctx.award,
     ctx,
+    employment: await loadEmploymentTypes(businessId, staffIds),
   }
 }
 

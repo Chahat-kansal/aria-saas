@@ -30,8 +30,11 @@ describe('MB1 P3 underpays-nobody check', () => {
     // roster now prices under the business's award from award-rates.ts, the same table this check
     // reads: hospitality Sunday 1.75 → $43.75/h, above the hospitality Sunday floor.
     const draft = [shift('sun', '2027-01-10', '08:00', '16:00', 0)]
-    const [c] = checkUnderpays(draft, priceRoster(draft, [], { sun: 2500 }, [], { award: 'hospitality', state: 'VIC' }), {}, 'hospitality')
-    expect(c.paid_hourly_cents).toBe(4375)
+    // FIX-MONEY-1 P8 — priced by the verified engine (hospitality, casual): the stored $25 is below the
+    // award minimum ($25.74 × 175% casual Sunday = $45.045/h), so the roster prices at the floor and
+    // the shift is ok against the (legacy, lower) table this check compares with.
+    const [c] = checkUnderpays(draft, priceRoster(draft, [], { sun: 2500 }, [], { award: 'hospitality', state: 'VIC', awards: ['hospitality'] }, { sam: 'casual' }), {}, 'hospitality')
+    expect(c.paid_hourly_cents).toBe(Math.round(2574 * 1.75))
     expect(c.status).toBe('ok')
   })
 
@@ -51,9 +54,11 @@ describe('MB1 P3 underpays-nobody check', () => {
   })
 
   it('overtime premium does not hide an underpaid base', () => {
+    // FIX-MONEY-1 P8 — pinned to a VIC retail full-time context at a rate above the award minimum
+    // (the engine floors $20/h to $27.81, which would no longer be this test's subject).
     const s = shift('ot', '2027-01-05', '06:00', '16:00')
-    const p = priceRoster([s], [], { ot: 2000 }).shifts[0]
-    expect(paidHourlyCents(p.cost_cents as number, p)).toBe(2000)
+    const p = priceRoster([s], [], { ot: 3000 }, [], { award: 'retail', state: 'VIC', awards: ['retail'] }, { sam: 'full_time' }).shifts[0]
+    expect(paidHourlyCents(p.cost_cents as number, p)).toBe(3000)
   })
 
   it('never claims compliance and maps venues to an award', () => {

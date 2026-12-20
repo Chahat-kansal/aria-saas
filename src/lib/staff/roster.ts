@@ -2,6 +2,7 @@ import { resolveHourlyRateCents } from './pay-rates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardDayType, type AwardKind } from './award-rates'
 import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-public-holidays'
+import { awardCandidatesFor, priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
 
 export interface ShiftEntry {
   id: string
@@ -24,6 +25,8 @@ export interface ShiftEntry {
   /** FIX-MONEY-1 P2 — true when the holiday table cannot say whether this day is a public holiday
    *  (past its coverage): cost_cents is then the calendar-day rate and must not be read as known. */
   holiday_unknown?: boolean
+  /** FIX-MONEY-1 P8 — what the verified-award engine could not confirm for this shift (see award-pay.ts). */
+  pay_flags?: PayFlag[]
 }
 
 export interface RosterSummary {
@@ -91,13 +94,20 @@ export const AU_PUBLIC_HOLIDAYS = new Set(auPublicHolidayDates('VIC'))
  *  the same in both awards. Use penaltyFor(start, award, state) for a business's own rate. */
 export const PENALTY_MULTIPLIERS: Record<string, number> = { ...AU_AWARD_RATES.retail.multipliers }
 
-export interface AwardContext { award: AwardKind; state: AuState }
-/** Retail + VIC: what every caller got before FIX-MONEY-1 (VIC holiday list, retail awardKindFor(null)). */
-export const DEFAULT_AWARD_CONTEXT: AwardContext = { award: 'retail', state: 'VIC' }
+export interface AwardContext {
+  /** Legacy two-award table (award-rates.ts) — the underpay check and calculator route still read it. */
+  award: AwardKind
+  state: AuState
+  /** FIX-MONEY-1 P8 — the VERIFIED award(s) that may cover this business; >1 = not confirmed → the higher is paid. */
+  awards: VerifiedAwardKind[]
+}
+/** No business known: VIC (what every caller assumed before), and EVERY candidate award — the
+ *  engine pays the highest of them and flags "award not confirmed". */
+export const DEFAULT_AWARD_CONTEXT: AwardContext = { award: 'retail', state: 'VIC', awards: ['retail', 'hospitality', 'restaurant', 'fast_food'] }
 
 /** The award context of a business — its industry picks the award, business_state the holidays. */
 export function awardContextFor(industry: string | null | undefined, businessState: string | null | undefined): AwardContext {
-  return { award: awardKindFor(industry), state: normaliseAuState(businessState) ?? 'VIC' }
+  return { award: awardKindFor(industry), state: normaliseAuState(businessState) ?? 'VIC', awards: awardCandidatesFor(industry) }
 }
 
 /** The shift's day type and penalty multiplier, read from the award table. Day = the shift's local start date. */
@@ -128,19 +138,39 @@ export async function loadAwardContext(businessId: string): Promise<AwardContext
   return awardContextFor(b.industry, b.business_state)
 }
 
+/** staff_members.employment_type by id (RULE 7: a failed read throws). Missing = unknown → higher rate. */
+export async function loadEmploymentTypes(businessId: string, staffIds: string[]): Promise<Record<string, string | null>> {
+  const ids = [...new Set(staffIds.filter(Boolean))]
+  if (!ids.length) return {}
+  const { data, error } = await supabaseAdmin.from('staff_members')
+    .select('id, employment_type').eq('business_id', businessId).in('id', ids)
+  if (error) throw new Error('staff_members read failed: ' + error.message)
+  return Object.fromEntries(((data ?? []) as Array<{ id: string; employment_type: string | null }>).map(r => [String(r.id), r.employment_type]))
+}
+
 export async function hydrateShiftCosts(
   shifts: Omit<ShiftEntry, 'cost_cents'>[],
   businessId: string,
 ): Promise<ShiftEntry[]> {
   const ctx = shifts.length ? await loadAwardContext(businessId) : DEFAULT_AWARD_CONTEXT
+  const employment = shifts.length ? await loadEmploymentTypes(businessId, shifts.map(s => s.staff_member_id)) : {}
   const result: ShiftEntry[] = []
   for (const s of shifts) {
     const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
     const startDate = new Date(s.start_time)
     const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, startDate, s.start_time.slice(11, 16))
-    const { multiplier, holiday_unknown } = penaltyFor(s.start_time, ctx)
-    const cost_cents = applyOvertimePenalty(hours, baseRateCents, multiplier)
-    result.push(holiday_unknown ? { ...s, hours, cost_cents, holiday_unknown: true } : { ...s, hours, cost_cents })
+    // FIX-MONEY-1 P8 — priced by the verified-award engine: every hour at no less than the award,
+    // the higher candidate where anything is unknown. A missing rate keeps the old 0 cost (unchanged
+    // contract for a stored roster) and is flagged.
+    const pay = priceShiftPay({
+      start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: baseRateCents,
+      employmentType: employment[s.staff_member_id] ?? null, awards: ctx.awards, state: ctx.state,
+    })
+    const cost_cents = baseRateCents > 0 ? pay.cents : 0
+    const entry: ShiftEntry = { ...s, hours, cost_cents }
+    if (pay.flags.includes('holiday_unknown')) entry.holiday_unknown = true
+    if (pay.flags.length) entry.pay_flags = pay.flags
+    result.push(entry)
   }
   return result
 }

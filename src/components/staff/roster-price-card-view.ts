@@ -101,6 +101,12 @@ export function RosterPriceCardView({ card }: { card: PriceCard }): ReactElement
     ...card.headline.map(f => h(FigureView, { key: f.key, f }))),
   costliest,
   card.pay_checks ? h(PayChecksView, { pc: card.pay_checks }) : null,
+  // FIX-MONEY-1 P8 — what the award engine could not confirm; each was priced at the higher rate.
+  card.pay_flags && card.pay_flags.length > 0
+    ? h('div', { 'data-testid': 'roster-pay-flags', className: 'space-y-0.5' },
+      ...card.pay_flags.map(f => h('div', { key: f.flag, className: 'text-[11px]', style: { color: '#f59e0b' } },
+        f.shifts + ' shift' + (f.shifts === 1 ? '' : 's') + ': ' + f.text)))
+    : null,
   card.cover && card.cover.length > 0 ? h(CoverView, { needs: card.cover }) : null,
   )
 }
