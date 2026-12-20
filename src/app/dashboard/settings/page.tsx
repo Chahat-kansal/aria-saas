@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'
 import ConnectVoiceCard from '@/components/voice/ConnectVoiceCard'
+import VoiceSettings from '@/components/voice/VoiceSettings'
 
 interface Business { id: string; name: string; industry: string; abn?: string; city?: string; address?: string; phone?: string; google_place_id?: string | null; google_average_rating?: number | null; google_total_reviews?: number | null; google_reviews_last_synced?: string | null }
 interface Outlet { id: string; name: string; address: string | null; phone: string | null; is_active: boolean; is_global: boolean; }
@@ -409,6 +410,14 @@ export default function DashboardSettingsPage() {
       )}
 
       {tab === 5 && <ConnectVoiceCard />}
+      {/* PARITY-13 P3 — voice choice and speed in Settings too (the same per-device prefs the Ask
+          🎙️ popover writes). Renders nothing until a voice provider is connected. */}
+      {tab === 5 && (
+        <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
+          <span style={{ fontSize: 13, opacity: 0.8 }}>This device — voice, speed and dictation language:</span>
+          <VoiceSettings />
+        </div>
+      )}
 
       {tab === 4 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

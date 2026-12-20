@@ -1,6 +1,7 @@
 import { buildDeliveryProposal, buildShelfProposal, photoProposalKind, type ProductRow } from './photo-proposal'
 import { isProposeOnly, isPlannableAction } from '@/lib/aria/ask/action-planner'
 import { analyseRows } from '@/lib/aria/files/sheet-analysis'
+import { needsTapToApprove, parseSpokenMoneyConfirm, parseSpokenDecision } from '@/lib/voice/hands-busy'
 
 /**
  * PARITY-3+13 — the pure checks behind the input & voice Ask eval tasks (tasks-inputvoice.ts), run by
@@ -33,6 +34,13 @@ export function inputVoiceEval(i: Record<string, unknown>): Record<string, unkno
       const a = analyseRows('S', rows)
       const c = a.columns.find(x => x.name === String(i.column))
       return { sum: c?.sum ?? null }
+    }
+    case 'money_tap': {
+      const proposal = { planned: { type: String(i.type), title: 't', description: '', preview: [], affected_count: 1, payload: (i.payload ?? {}) as Record<string, unknown> }, proposeOnly: false }
+      const money = needsTapToApprove(proposal)
+      // What a spoken utterance does in hands-busy mode (HandsBusyVoice): money → it can only ARM.
+      const d = money ? parseSpokenMoneyConfirm(String(i.said)) : parseSpokenDecision(String(i.said))
+      return { needs_tap: money, voice_alone_approves: !money && d === 'yes', armed: money && d === 'yes' }
     }
     default: return { error: 'unknown check' }
   }

@@ -109,3 +109,33 @@ mic on every textarea is a design call; the component makes each one a two-line 
 **Mutation** — `appendDictation` returning only the new words → 1 test red. Restored, green.
 
 **Gates** — scoped tsc 0 · vitest dictation 2/2 · eslint clean.
+
+## PHASE 3 — Hands-busy voice: money needs the tap; voice choice and speed in Settings
+
+**Already done (VOICE-1 P3):** talk → answer aloud; a proposed action is read back (title, count, the
+card's own money lines); propose-only never takes a spoken yes; muted never listens for one.
+
+**The gap found:** a clear spoken "yes" called `onApprove` for EVERY action, money included.
+
+**Changes**
+- `src/lib/voice/hands-busy.ts` — `needsTapToApprove(p)`: money is read from the ONE place that
+  already decides it, the capability registry's `gate_reason: 'money'` (works/capabilities.ts), or a
+  dollar line the card shows (`actionMoneyLines`); an UNKNOWN type counts as money.
+  `parseSpokenMoneyConfirm`: for money only "confirm"/"approve" (e.g. "yes, confirm") arms it — a bare
+  "yeah"/"ok" does not. `readBackScript` asks money actions for "yes, confirm — then tap Approve".
+- `HandsBusyVoice.tsx` — for money, a spoken confirm calls `onArmMoney` (never `onApprove`) and says
+  "tap Approve on the screen to finish". Non-money actions keep the spoken yes (VOICE-1 behaviour).
+- `AskAriaTransition.tsx` — `onArmMoney` puts "Confirmed by voice — tap Approve to finish. Nothing has
+  run." on the card. The tap is the existing approve path.
+- `dashboard/settings/page.tsx` — Voice tab now also shows the per-device voice / speed / dictation
+  language control (`VoiceSettings`, the same prefs the Ask 🎙️ writes). Renders nothing without a provider.
+
+**Decision (standing table: two plausible implementations)** — the tap stays sufficient ON ITS OWN
+outside voice mode (that is the card's existing behaviour; RULE 0). Inside voice mode a money action
+needs both: the spoken confirm (arms) and the tap (sends).
+
+**Test rewritten** — `hands-busy.test.ts` read-back expectation for a promotion (now money wording),
+reason written in the file; +4 tests. **Mutation** — `gate_reason === 'money'` → `return false`:
+2 tests red. Restored, green. **Evals** +4 (money needs the tap ×3, a non-money control) → 371/391.
+
+**Gates** — scoped tsc 0 · vitest src/lib/voice 93/93 · eslint clean.

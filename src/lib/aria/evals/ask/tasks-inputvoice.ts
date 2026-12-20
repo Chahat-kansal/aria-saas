@@ -23,4 +23,13 @@ export const INPUTVOICE_TASKS: AskEvalTask[] = [
     { check: 'photo_kind', message: 'What is on this invoice?' }, [['kind', null]]),
   compute('sheet.sum-in-code', 'A spreadsheet column is summed in code over every row',
     { check: 'sheet_sum', column: 'Sales', rows: [['Item', 'Sales'], ['a', '$1,000.10'], ['b', 2.2], ['c', '(0.30)']] }, [['sum', 1002]]),
+  compute('voice.money-needs-tap', 'A spoken "yes, confirm" on a promotion only ARMS it — the tap approves',
+    { check: 'money_tap', type: 'create_promotion', said: 'yes, confirm', payload: { promotion_type: 'percentage_discount', discount_amount: 10 } },
+    [['needs_tap', true], ['voice_alone_approves', false], ['armed', true]]),
+  compute('voice.money-bare-yeah', 'A bare "yeah" on an invoice arms nothing and approves nothing',
+    { check: 'money_tap', type: 'create_invoice', said: 'yeah' }, [['needs_tap', true], ['voice_alone_approves', false], ['armed', false]]),
+  compute('voice.unknown-type-is-money', 'An action type Aria does not know is treated as money',
+    { check: 'money_tap', type: 'send_sms_campaign', said: 'yes' }, [['needs_tap', true], ['voice_alone_approves', false]]),
+  compute('voice.stock-yes-works', 'CONTROL — a stock correction (not money) is still approved by a clear spoken yes',
+    { check: 'money_tap', type: 'adjust_stock', said: 'yes', payload: { adjust_type: 'add', quantity: 2 } }, [['needs_tap', false], ['voice_alone_approves', true]]),
 ]

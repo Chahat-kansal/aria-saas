@@ -1536,6 +1536,8 @@ export default function AskAriaTransition() {
                 onApprove={approveProposal}
                 onReject={i => void rejectProposal(i)}
                 onActiveChange={setHandsBusy}
+                // PARITY-13 P3 — money confirmed by voice is only ARMED: the card says so; the tap sends it.
+                onArmMoney={i => setTurns(prev => prev.map((t, k) => (k === i && t.proposal && t.proposalState === 'pending' ? { ...t, proposalNote: 'Confirmed by voice — tap Approve to finish. Nothing has run.' } : t)))}
               />
               {/* ASK-PARITY-1 P6 — export this conversation. Real files, built from what is on screen. */}
               <button
