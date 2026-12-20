@@ -394,3 +394,19 @@ under-paid retail's 125% after 6pm.
   levels, junior rates, allowances, minimum engagement, split shifts and public-holiday
   substitution agreements are NOT modelled — the engine floors at the lowest adult classification
   and says so. Not an award-compliance statement (M165).
+
+---
+
+## PHASE 9 — the payroll page's tax-free-threshold checkbox saves (was PARKED P4-b)
+
+- **files**: `src/app/api/staff/members/[id]/route.ts`, `.../tax-free-threshold.test.ts` (new)
+- **live**: `staff_members.tax_free_threshold` boolean, default true. The route's zod schema passed it
+  through but neither field list wrote it, so `{ tax_free_threshold: false }` returned 200 and
+  changed nothing — PAYG kept withholding on the tax-free scale.
+- **fix**: added to the schema (`z.boolean().nullish()`) and to the boolean field list (only a real
+  boolean is written; absent = untouched). The update error was already checked (→ 500); a test now
+  pins that.
+- **mutation**: field removed from the list → "writes tax_free_threshold" red. Restored, green.
+  (First run timed out on the route's cold import — a `beforeAll` warm-up fixed the test, not the code.)
+- **sweep**: other payroll-page fields the route drops: none left (bank fields fixed in P4).
+- **gates**: eslint 0 · vitest members 3/3 · full tsc at the end of the run.
