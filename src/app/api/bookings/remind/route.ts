@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 
 export async function POST(req: Request) {
@@ -13,6 +14,12 @@ export async function POST(req: Request) {
 
   const { booking_id, business_id } = await req.json()
   if (!booking_id || !business_id) return NextResponse.json({ error: 'Missing params' }, { status: 400 })
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the booking read and the SMS below run on the ADMIN client and
+  // were scoped only by the caller's own (booking_id, business_id) pair, so any signed-in user could
+  // text another business's customer. Same 404 as "booking not found".
+  if (!(await userCanUseBusiness(user.id, String(business_id)))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
 
   const { data: booking } = await supabaseAdmin.from('bookings')
     .select('*, businesses(name, phone)')
