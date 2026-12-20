@@ -66,6 +66,16 @@
       "rateCaveat": "Sonnet 4.6 is in cost.ts PRICING ($3/$15), so this is a lookup. page-insight had no measuredJobs entry before this sprint; the base cost of the route is not modelled here, only the delta this sprint adds."
     },
     {
+      "key": "fix_round_5_reel_ideas_empty_facts",
+      "label": "FIX-ROUND-5 P6 — /api/reels/ideas prompt states 'no sales' / 'no reviews' as facts when those inputs are empty (haiku)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.00003,
+      "usdPerBusinessPerDayMid": 0.0001,
+      "usdPerBusinessPerDayHigh": 0.0003,
+      "basis": "DELTA ONLY. The empty-array placeholders ([]) become ~30-40 token sentences only when that input is empty; Haiku 4.5 $1/M input. 0.5 / 1.5 / 5 reel-idea loads per business per day. Output unchanged (max_tokens 1500)."
+    },
+    {
       "key": "fix_round_5_page_insight_max_tokens_200",
       "label": "FIX-ROUND-5 P5 — /api/aria/page-insight output cap 80 -> 200 tokens so a 1-2 sentence insight is never cut off (sonnet)",
       "source": "estimate",

@@ -6,7 +6,7 @@
 //   • 'sightings' — until that DDL is applied: the devices SCAM-3 has SEEN this account use
 //                   (audit_logs 'auth.session_seen'). Shown labelled as "seen", never as "signed in
 //                   now", and with no per-row sign-out (there is no session id to revoke).
-import { describeDevice, maskIp, parseDevice } from '@/lib/security/sign-in-watch'
+import { describeDevice, maskIp, parseDevice, type Sighting } from '@/lib/security/sign-in-watch'
 
 export interface SessionRow {
   id: string
@@ -58,8 +58,15 @@ export function sessionsToView(rows: SessionRow[], currentSessionId: string | nu
 
 export interface SightingRow { created_at: string; metadata: Record<string, unknown> | null; ip_address: string | null }
 
-/** Fallback: one row per device+location the account was seen from, newest first. */
-export function sightingsToView(rows: SightingRow[]): DeviceView[] {
+/**
+ * Fallback: one row per device+location the account was seen from, newest first.
+ * FIX-ROUND-5 P6 (phone audit 4, U8) — sightings are recorded at most once per 24 h per device+place
+ * (RECORD_DEDUPE_HOURS), so the device making THIS request showed "last seen" up to a day ago and was
+ * not marked. When the caller passes the current request's device+location keys (same derivation as
+ * the beacon: deviceKey(parseDevice(UA)) + locationKey(readGeo(headers))), that row is this device,
+ * seen now.
+ */
+export function sightingsToView(rows: SightingRow[], current?: Sighting | null, now: Date = new Date()): DeviceView[] {
   const seen = new Map<string, DeviceView>()
   for (const r of rows) {
     const m = r.metadata ?? {}
@@ -83,5 +90,10 @@ export function sightingsToView(rows: SightingRow[]): DeviceView[] {
       strong: false,
     })
   }
-  return [...seen.values()]
+  const out = [...seen.values()]
+  if (current?.device_key) {
+    const k = `${current.device_key}|${current.location_key ?? ''}`
+    for (const [key, v] of seen) if (key === k) { v.current = true; v.last_active = now.toISOString() }
+  }
+  return out
 }

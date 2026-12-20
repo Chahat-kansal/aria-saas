@@ -9,6 +9,7 @@ import { logAuditEvent } from '@/lib/audit'
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { decodeJwtPayload } from '@/lib/auth/strong-auth'
 import { isRpcMissing, sessionsToView, sightingsToView, type SessionRow, type SightingRow } from '@/lib/security/sessions'
+import { deviceKey, parseDevice, locationKey, readGeo } from '@/lib/security/sign-in-watch'
 
 // AUTH-HARDEN-1 P4 — the signed-in user's own devices and sessions.
 //   GET    → live sessions (needs the PARKED DDL in docs/aria/DDL-AUTH-HARDEN-1.sql), or — until
@@ -37,7 +38,7 @@ async function audit(req: Request, supabase: ReturnType<typeof createServerSupab
   if (error) console.error('[account/security/sessions] audit log failed', error)
 }
 
-async function _GET() {
+async function _GET(req: Request) {
   const c = await ctx()
   if (!c) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
@@ -57,7 +58,9 @@ async function _GET() {
     .order('created_at', { ascending: false })
     .limit(500)
   if (sErr) return NextResponse.json({ error: 'sessions_unavailable' }, { status: 502 })
-  return NextResponse.json({ source: 'sightings', devices: sightingsToView((rows ?? []) as SightingRow[]) })
+  // FIX-ROUND-5 P6 (U8) — mark the device making this request, from the same keys the beacon records.
+  const current = { device_key: deviceKey(parseDevice(req.headers.get('user-agent'))), location_key: locationKey(readGeo(req.headers)) }
+  return NextResponse.json({ source: 'sightings', devices: sightingsToView((rows ?? []) as SightingRow[], current) })
 }
 
 async function _POST(req: Request) {

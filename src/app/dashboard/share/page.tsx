@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import QRCode from 'qrcode'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { supabase } from '@/lib/supabase'
 import { kioskEntryUrl } from '@/lib/kiosk/kiosk-url'
@@ -38,6 +39,7 @@ async function qrPng(url: string, logoUrl: string | null): Promise<string> {
 }
 
 export default function SharePage() {
+  const vcShare = useVerticalCopy() // FIX-ROUND-5 P6 (row 60)
   const { business } = useBusinessContext()
   const [slug, setSlug] = useState<string | null>(null)
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
@@ -169,7 +171,7 @@ export default function SharePage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {([
                 { key: 'loyalty', label: 'Loyalty', ok: 'Configured', set: 'Not yet configured — set up loyalty', href: '/dashboard/loyalty' },
-                { key: 'booking', label: 'Bookings', ok: 'Link set', set: 'No booking link yet — set it up', href: '/dashboard/settings/business' },
+                { key: 'booking', label: 'Bookings', ok: 'Link set', set: vcShare.hubBookingSetText, href: '/dashboard/settings/business' }, // FIX-ROUND-5 P6 (row 60)
                 { key: 'review', label: 'Reviews', ok: 'Link set', set: 'Add your Google review link', href: '/dashboard/settings/business' },
                 { key: 'website', label: 'Website', ok: 'Set', set: 'Add your website', href: '/dashboard/community/profile' },
                 { key: 'community', label: 'Community', ok: 'Profile live', set: 'Set up your community profile', href: '/dashboard/community/profile' },

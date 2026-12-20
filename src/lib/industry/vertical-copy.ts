@@ -55,6 +55,14 @@ export interface VerticalCopy {
   /** Reels / Studio: example video / image prompts. */
   reelPrompt: string
   studioPrompt: string
+  /** Studio (image): FIX-ROUND-5 P6 (audit 4 U3) — the drinks-promo quick template and the prompt placeholder. */
+  studioPromoLabel: string
+  studioPromoPrompt: string
+  studioImagePlaceholder: string
+  /** FIX-ROUND-5 P6 (audit row 60) — the booking slug is optional for a shop; said plainly, nothing removed. */
+  bookingSlugLabel: string
+  bookingSlugNote: string
+  hubBookingSetText: string
   /** Community profile: example "what we're known for". */
   knownForExample: string
   /** Delivery connect: example store name. */
@@ -84,6 +92,12 @@ const RETAIL: VerticalCopy = {
   productListExample: 'e.g. Pinot Noir 750ml ($24), Gift box ($35), Phone case ($19)…',
   reelPrompt: 'e.g. Walks into the shop, picks a product off the shelf, smiles at camera',
   studioPrompt: 'e.g. A hand placing a product on a well-lit shelf, warm in-store atmosphere, golden hour lighting…',
+  studioPromoLabel: 'Flash Sale',
+  studioPromoPrompt: 'Limited-time in-store flash sale, bold price tags on the shelf, energetic shopping atmosphere, bright clean retail lighting',
+  studioImagePlaceholder: 'e.g. Weekend sale — new arrivals on a clean shelf display, bright in-store lighting, premium feel…',
+  bookingSlugLabel: 'Booking link slug (only if you take bookings)',
+  bookingSlugNote: 'Most shops can leave this blank — it only matters if you take bookings or appointments.',
+  hubBookingSetText: 'Only if you take bookings — set it up',
   knownForExample: 'friendly advice, a great range and fair prices.',
   storeNameExample: 'e.g. My Shop Brunswick',
   roleTagsExample: 'sales, manager',
@@ -110,6 +124,12 @@ const CAFE: VerticalCopy = {
   productListExample: 'e.g. Oat flat white ($5.50), Bacon roll ($8), House blend beans ($18/250g)…',
   reelPrompt: 'e.g. Walks into a warm café, picks up a flat white, smiles at camera',
   studioPrompt: 'e.g. A barista pouring latte art in slow motion, warm café atmosphere, golden hour lighting…',
+  studioPromoLabel: 'Happy Hour',
+  studioPromoPrompt: 'Happy hour drinks promotion, vibrant atmosphere, premium cocktails, warm ambient bar lighting',
+  studioImagePlaceholder: 'e.g. Weekend brunch special — smashed avo on sourdough, golden morning light, warm café atmosphere…',
+  bookingSlugLabel: 'Booking link slug',
+  bookingSlugNote: '',
+  hubBookingSetText: 'No booking link yet — set it up',
   knownForExample: 'single-origin coffee, fresh pastries every morning.',
   storeNameExample: 'e.g. Sip Café Brunswick',
   roleTagsExample: 'barista, manager',
@@ -128,6 +148,7 @@ const RESTAURANT: VerticalCopy = {
   productListExample: 'e.g. Margherita pizza ($22), Caesar salad ($16), Tiramisu ($12)…',
   reelPrompt: 'e.g. Walks into a busy restaurant, takes a seat, smiles at camera as the food arrives',
   studioPrompt: 'e.g. A chef plating a dish in slow motion, warm restaurant atmosphere, golden hour lighting…',
+  studioImagePlaceholder: 'e.g. Weekend BBQ special — sizzling prawns, golden sunset, Australian summer, premium menu feel, warm atmosphere…',
   knownForExample: 'wood-fired pizza and a warm welcome every night.',
   storeNameExample: 'e.g. My Restaurant Brunswick',
   roleTagsExample: 'chef, waiter, manager',

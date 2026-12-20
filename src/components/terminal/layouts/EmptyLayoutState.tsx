@@ -19,11 +19,12 @@ export function EmptyLayoutState({
   } else if (reason === 'category-empty') {
     icon = <Package size={48} />
     title = 'No products in this category'
-    body = 'Switch categories or add products in Inventory.'
+    // FIX-ROUND-5 P6 (audit 4 U6) — products are added under Products (/pos/products), not Inventory.
+    body = 'Switch categories or add products in Products.'
   } else {
     icon = <Package size={48} />
     title = 'No products yet'
-    body = 'Add your first product in Inventory, or import from your old POS.'
+    body = 'Add your first product in Products, or import from your old POS.'
   }
 
   return (
@@ -43,6 +44,9 @@ export function EmptyLayoutState({
       <p style={{ fontSize: 13, maxWidth: 360, margin: 0, lineHeight: 1.5 }}>
         {body}
       </p>
+      {reason !== 'no-search-match' && (
+        <a href="/pos/products" style={{ fontSize: 13, fontWeight: 600, color: 'var(--violet)', textDecoration: 'none' }}>Open Products →</a>
+      )}
     </div>
   )
 }

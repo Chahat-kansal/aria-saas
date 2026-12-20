@@ -4778,7 +4778,7 @@ export default function TerminalPage() {
 
       {/* Scan-and-Go: redeem a customer's self-checkout cart */}
       <button onClick={() => setScanGoOpen(true)} title="Scan customer cart" aria-label="Scan customer cart" className="pos-term-scango"
-        style={{ position: 'fixed', bottom: 18, left: 18, zIndex: 50, height: 44, padding: '0 16px', borderRadius: 12, border: '1.5px solid #0a0a0a', background: '#d9f54e', color: '#0a0a0a', fontSize: 13, fontWeight: 800, cursor: 'pointer', boxShadow: '3px 3px 0 #0a0a0a' }}>
+        style={{ position: 'fixed', bottom: 18, left: 18, zIndex: 50, height: 44, padding: '0 16px', borderRadius: 12, border: '1px solid rgba(127,184,151,0.45)', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 800, cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,0.35)' }}>{/* FIX-ROUND-5 P6 (N20) — design palette (forest + sage), was lime */}
         🛒 Scan customer cart
       </button>
       <ScanGoRedeemModal

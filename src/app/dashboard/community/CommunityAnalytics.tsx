@@ -1,5 +1,6 @@
 'use client'
 import { Eye, Heart, MessageCircle, Film, Send, Sparkles, Image as ImageIcon, CalendarClock, Clock, Video, type LucideIcon } from 'lucide-react'
+import { auDayMonth } from '@/lib/ui/usage-chart' // FIX-ROUND-5 P6 (U9)
 
 export interface CommunityAnalyticsData {
   followers_total: number
@@ -108,8 +109,8 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
           </svg>
         )}
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-          <span style={{ fontSize: 9, color: c.dim }}>{pts[0]?.date.slice(5)}</span>
-          <span style={{ fontSize: 9, color: c.dim }}>{pts[pts.length - 1]?.date.slice(5)}</span>
+          <span style={{ fontSize: 9, color: c.dim }}>{auDayMonth(pts[0]?.date)}</span>
+          <span style={{ fontSize: 9, color: c.dim }}>{auDayMonth(pts[pts.length - 1]?.date)}</span>
         </div>
       </div>
 

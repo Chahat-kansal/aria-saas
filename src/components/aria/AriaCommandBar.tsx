@@ -262,6 +262,9 @@ export function AriaCommandBar() {
 
   // PARITY-15A — the list the owner actually sees and arrows through: Aria's quick answer, then
   // matching past threads, then pages/actions, then "Ask Aria this" in a new thread.
+  // FIX-ROUND-5 P6 (phone audit 4, T7) — pages/actions now come BEFORE past threads: threads load
+  // late and jumped to the top, pre-selected, so Enter opened an old (stale) answer instead of the
+  // page the owner typed. Threads still show, just after the page matches.
   const threadRows: ThreadResult[] = threadHits.flatMap(h => {
     const href = threadHref(h.id);
     return href ? [{ type: 'thread' as const, id: h.id, label: h.title, href, description: h.detail, pinned: h.pinned }] : [];
@@ -275,8 +278,8 @@ export function AriaCommandBar() {
     : [];
   const items: Result[] = [
     ...results.filter(r => r.type === 'answer'),
-    ...threadRows,
     ...results.filter(r => r.type !== 'answer'),
+    ...threadRows,
     ...sheetRow,
     ...askRow,
   ];

@@ -14,7 +14,7 @@ interface SequenceCampaign { id: string; name: string | null; status: string | n
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', amber: '#F59E0B', violet: '#8B5CF6', red: '#EF4444', blue: '#3B82F6',
+  green: '#22C55E', amber: '#F59E0B', violet: '#7FB897' /* FIX-ROUND-5 P6 (N20) — accent on the design palette (was a purple accent) */, red: '#EF4444', blue: '#3B82F6',
   border: 'rgba(255,255,255,0.07)',
 }
 
@@ -153,7 +153,7 @@ export default function WinbackPage() {
           <span style={{ fontSize: 12, color: C.muted }}>Lapsed after</span>
           {[30, 60, 90].map(d => (
             <button key={d} onClick={() => setLapsedDays(d)}
-              style={{ padding: '5px 12px', borderRadius: 8, border: '1px solid ' + (lapsedDays === d ? C.violet : C.border), background: lapsedDays === d ? 'rgba(139,92,246,0.12)' : 'transparent', color: lapsedDays === d ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.2s ease' }}>
+              style={{ padding: '5px 12px', borderRadius: 8, border: '1px solid ' + (lapsedDays === d ? C.violet : C.border), background: lapsedDays === d ? 'rgba(127,184,151,0.12)' : 'transparent', color: lapsedDays === d ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.2s ease' }}>
               {d}d
             </button>
           ))}
@@ -179,7 +179,7 @@ export default function WinbackPage() {
                 placeholder={`e.g. "Winback customers who haven't visited in 60 days with a 10% discount"`}
                 style={{ ...inp, flex: 1, width: '100%' }} />
               <button onClick={compose} disabled={composing || !composePrompt.trim()}
-                style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: composePrompt.trim() ? C.violet : 'rgba(255,255,255,0.06)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: composePrompt.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit', whiteSpace: 'nowrap', opacity: composing ? 0.6 : 1, transition: 'all 0.2s ease' }}>
+                style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: composePrompt.trim() ? C.violet : 'rgba(255,255,255,0.06)', color: composePrompt.trim() ? '#0E1812' : '#fff', fontSize: 13, fontWeight: 600, cursor: composePrompt.trim() ? 'pointer' : 'not-allowed', fontFamily: 'inherit', whiteSpace: 'nowrap', opacity: composing ? 0.6 : 1, transition: 'all 0.2s ease' }}>
                 {composing ? 'Composing...' : '✨ Compose'}
               </button>
             </div>
@@ -203,7 +203,7 @@ export default function WinbackPage() {
                   <div style={{ display: 'flex', gap: 6 }}>
                     {(['sms', 'email', 'both'] as const).map(ch => (
                       <button key={ch} onClick={() => setChannel(ch)}
-                        style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid ' + (channel === ch ? C.violet : C.border), background: channel === ch ? 'rgba(139,92,246,0.12)' : 'transparent', color: channel === ch ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'uppercase', transition: 'all 0.2s ease' }}>
+                        style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid ' + (channel === ch ? C.violet : C.border), background: channel === ch ? 'rgba(127,184,151,0.12)' : 'transparent', color: channel === ch ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'uppercase', transition: 'all 0.2s ease' }}>
                         {ch === 'both' ? 'SMS + Email' : ch.toUpperCase()}
                       </button>
                     ))}
@@ -268,7 +268,7 @@ export default function WinbackPage() {
                     const reach = !!(c.phone || c.email)
                     return (
                       <div key={c.id} onClick={() => reach && setSelected(p => ({ ...p, [c.id]: !p[c.id] }))}
-                        style={{ background: sel ? 'rgba(139,92,246,0.08)' : C.card, border: '1px solid ' + (sel ? 'rgba(139,92,246,0.3)' : C.border), borderRadius: 10, padding: '10px 14px', cursor: reach ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: 10, transition: 'all 0.15s ease' }}>
+                        style={{ background: sel ? 'rgba(127,184,151,0.08)' : C.card, border: '1px solid ' + (sel ? 'rgba(127,184,151,0.3)' : C.border), borderRadius: 10, padding: '10px 14px', cursor: reach ? 'pointer' : 'default', display: 'flex', alignItems: 'center', gap: 10, transition: 'all 0.15s ease' }}>
                         <div style={{ width: 15, height: 15, borderRadius: 4, border: '1px solid ' + (sel ? C.violet : C.border), background: sel ? C.violet : 'transparent', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s ease' }}>
                           {sel && <span style={{ color: '#fff', fontSize: 9 }}>✓</span>}
                         </div>
@@ -333,7 +333,7 @@ export default function WinbackPage() {
               {seqSteps.map((step, i) => (
                 <div key={i} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: C.violet, background: 'rgba(139,92,246,0.12)', padding: '3px 10px', borderRadius: 99 }}>Day {step.delay_days}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: C.violet, background: 'rgba(127,184,151,0.12)', padding: '3px 10px', borderRadius: 99 }}>Day {step.delay_days}</span>
                     <select value={step.condition}
                       onChange={e => setSeqSteps(prev => prev.map((s, j) => j === i ? { ...s, condition: e.target.value as 'always' | 'if_not_returned' } : s))}
                       style={{ ...inp, padding: '4px 10px', fontSize: 11, flex: 1, maxWidth: 220 }}>
@@ -352,11 +352,11 @@ export default function WinbackPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <button onClick={launchSequence}
                 disabled={seqLaunching || selectedCount === 0 || seqSteps.every(s => !s.message.trim())}
-                style={{ padding: '10px 20px', borderRadius: 10, border: 'none', background: selectedCount > 0 && seqSteps.some(s => s.message.trim()) ? C.violet : 'rgba(255,255,255,0.06)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: selectedCount > 0 ? 'pointer' : 'not-allowed', fontFamily: 'inherit', opacity: seqLaunching ? 0.6 : 1, transition: 'all 0.2s ease' }}>
+                style={{ padding: '10px 20px', borderRadius: 10, border: 'none', background: selectedCount > 0 && seqSteps.some(s => s.message.trim()) ? C.violet : 'rgba(255,255,255,0.06)', color: selectedCount > 0 && seqSteps.some(s => s.message.trim()) ? '#0E1812' : '#fff', fontSize: 13, fontWeight: 700, cursor: selectedCount > 0 ? 'pointer' : 'not-allowed', fontFamily: 'inherit', opacity: seqLaunching ? 0.6 : 1, transition: 'all 0.2s ease' }}>
                 {seqLaunching ? 'Launching…' : `Launch for ${selectedCount} customer${selectedCount !== 1 ? 's' : ''}`}
               </button>
               {seqResult && (
-                <div style={{ fontSize: 12, color: C.violet, padding: '8px 14px', background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 8 }}>
+                <div style={{ fontSize: 12, color: C.violet, padding: '8px 14px', background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 8 }}>
                   ✓ Sequence launched: {seqResult.customers} customers × {seqSteps.length} steps = {seqResult.sends_scheduled} sends
                 </div>
               )}

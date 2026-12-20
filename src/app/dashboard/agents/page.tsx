@@ -757,7 +757,8 @@ export default function AgentsPage() {
           Revenue Council
         </h1>
         <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 14, margin: '4px 0 0' }}>
-          All your AI agents, coordinated. One plan, every morning.
+          {/* FIX-ROUND-5 P6 (audit 4 U10) — "every morning" only when the daily plan is actually scheduled. */}
+          {council?.scheduled === false ? 'All your AI agents, coordinated.' : 'All your AI agents, coordinated. One plan, every morning.'}
         </p>
       </div>
 

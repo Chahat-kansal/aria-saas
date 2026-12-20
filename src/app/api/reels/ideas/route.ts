@@ -162,11 +162,11 @@ export async function GET(req: NextRequest) {
   const prompt = `You are Aria, an AI business advisor for Australian small businesses. Generate exactly 5 specific, actionable reel ideas based on this live business data.
 
 Business: ${biz.name} (${biz.industry})
-Top selling products this week (by revenue from live POS): ${JSON.stringify(topProducts)}
+Top selling products this week (by revenue from live POS): ${topProducts.length ? JSON.stringify(topProducts) : 'none — no sales have been recorded in the last 7 days, so there is no best-seller to feature'}
 Slowest day of week: ${slowDay ? slowDay.slowest.name + ' (avg $' + slowDay.slowest.avgRev.toFixed(2) + '/day — 28-day daily average)' : 'insufficient data'}
 Low stock products: ${JSON.stringify(lowStock)}
 New products added recently: ${JSON.stringify(newProducts)}
-Recent positive reviews: ${JSON.stringify(recentReviews)}
+Recent positive reviews: ${recentReviews.length ? JSON.stringify(recentReviews) : 'none — this business has no customer reviews recorded, so there are no customer quotes or "what our customers are saying" to show'}
 Revenue trend (this week vs last week): ${JSON.stringify(revenueTrend)}
 ${promoLine}
 
@@ -252,5 +252,8 @@ Respond ONLY with a JSON array of exactly 5 objects. No other text. Each object:
     } catch { /* non-fatal telemetry */ }
   }
 
-  return NextResponse.json({ ideas, context, slow_day_caveat: slowDayCaveat })
+  // FIX-ROUND-5 P6 (audit 4 U2) — additive: whether any POS sales data fed these ideas, so the page only
+  // says "from your POS data" when that is true.
+  const has_pos_data = topProducts.length > 0 || recentSalesData.length > 0
+  return NextResponse.json({ ideas, context, slow_day_caveat: slowDayCaveat, has_pos_data })
 }

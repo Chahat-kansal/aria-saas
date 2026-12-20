@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 import { AddressAutocomplete } from '@/components/AddressAutocomplete'
 
 const card: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 12, padding: '20px 22px' }
@@ -11,6 +12,7 @@ const lbl: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 7
 const isValidReviewLink = (v: string) => v === '' || /google\.com\/maps|g\.page\/r|search\.google\.com\/local\/writereview|maps\.app\.goo\.gl/i.test(v)
 
 export default function BusinessHubSettingsPage() {
+  const vcBiz = useVerticalCopy() // FIX-ROUND-5 P6 (row 60)
   const { business } = useBusinessContext()
   const [reviewLink, setReviewLink] = useState('')
   const [bookingSlug, setBookingSlug] = useState('')
@@ -118,9 +120,9 @@ export default function BusinessHubSettingsPage() {
           </div>
 
           <div style={card}>
-            <label style={lbl}>Booking link slug</label>
+            <label style={lbl}>{vcBiz.bookingSlugLabel}</label>
             <input style={inp} value={bookingSlug} onChange={e => setBookingSlug(e.target.value)} placeholder={slug || 'your-shop'} />
-            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.5 }}>Your booking page will be <code style={{ color: 'var(--text-secondary)' }}>ariaos.site/book/{effectiveBooking || 'your-shop'}</code>. Defaults to your hub slug.</p>
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '8px 0 0', lineHeight: 1.5 }}>Your booking page will be <code style={{ color: 'var(--text-secondary)' }}>ariaos.site/book/{effectiveBooking || 'your-shop'}</code>. Defaults to your hub slug.{vcBiz.bookingSlugNote ? ' ' + vcBiz.bookingSlugNote : ''}</p>
           </div>
 
           <div style={card}>

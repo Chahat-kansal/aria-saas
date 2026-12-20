@@ -6,7 +6,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { UsageBreakdown } from '@/components/dashboard/UsageBreakdown'
 import { formatUsd } from '@/lib/aria/usage-breakdown'
 import { usageCaveat } from '@/lib/aria/ai-usage-month'
-import { centsAxisTick, nonZeroDays } from '@/lib/ui/usage-chart'
+import { centsAxisTick, nonZeroDays, auDayMonth } from '@/lib/ui/usage-chart'
 import { loadJson } from '@/lib/ui/load-json'
 import { planLabel } from '@/lib/plans/plan-badge'
 
@@ -98,10 +98,10 @@ export default function AiUsagePage() {
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={usage.daily} margin={{ left: 0, right: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--divider)" vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 9, fill: 'var(--text-tertiary)' }} interval={4} />
+                <XAxis dataKey="date" tick={{ fontSize: 9, fill: 'var(--text-tertiary)' }} interval={4} tickFormatter={v => auDayMonth(String(v))} />
                 {/* FIX-MOBILE-2 — was `$${(v/100).toFixed(0)}`, so every tick under $1 read "$0" ($1, $0, $0, $0, $0). */}
                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-tertiary)' }} tickFormatter={v => 'US' + centsAxisTick(Number(v), Math.max(0, ...usage.daily.map(d => d.cents)))} width={56} allowDecimals={false} />
-                <Tooltip formatter={(value) => fmt(Number(value ?? 0))} contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--divider)', borderRadius: 8, fontSize: 12 }} />
+                <Tooltip formatter={(value) => fmt(Number(value ?? 0))} labelFormatter={l => auDayMonth(String(l))} contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--divider)', borderRadius: 8, fontSize: 12 }} />
                 {/* FIX-MOBILE-2 — solid sage fill (design system) and no entry animation: the audit saw an empty
                     chart while A$0.58 had been spent. Cause not proven; both of these remove a way for bars
                     to render invisible. */}
@@ -114,7 +114,7 @@ export default function AiUsagePage() {
               if (days.length === 0) return <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>No priced AI calls in the last 30 days.</p>
               return (
                 <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8, lineHeight: 1.6 }}>
-                  {days.map(d => `${d.date}: ${fmt(d.cents)}`).join(' · ')}
+                  {days.map(d => `${auDayMonth(d.date)}: ${fmt(d.cents)}`).join(' · ')}
                 </p>
               )
             })()}

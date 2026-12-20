@@ -292,7 +292,7 @@ export default function CashFlowPage() {
       {activeTab === 'forecast' && bank !== null && !bank?.connected && (
         <div style={{ marginBottom: 18, padding: '12px 16px', borderRadius: 12, background: 'rgba(96,165,250,0.06)', border: '1px solid rgba(96,165,250,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)', margin: 0 }}>🏦 Connect your bank to see live balance alongside your cash-flow forecast.</p>
-          <a href="/dashboard/integrations#bank" style={{ fontSize: 12, fontWeight: 700, color: '#60A5FA', textDecoration: 'none', padding: '6px 14px', borderRadius: 7, border: '1px solid rgba(96,165,250,0.3)', background: 'rgba(96,165,250,0.08)', whiteSpace: 'nowrap' }}>Connect bank →</a>
+          <a href="/dashboard/integrations#bank" style={{ fontSize: 12, fontWeight: 700, color: '#7FB897', textDecoration: 'none', padding: '6px 14px', borderRadius: 7, border: '1px solid rgba(127,184,151,0.35)', background: '#2D5240', whiteSpace: 'nowrap' }}>Connect bank →</a>
         </div>
       )}
       {activeTab === 'forecast' && bank?.connected && (

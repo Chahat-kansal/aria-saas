@@ -374,13 +374,14 @@ export default function IntegrationsPage() {
             </div>
             {kounta?.connected
               ? <div className="flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${statusDot(kounta.sync_status)}`} /><span className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Connected</span></div>
-              : <span className="text-xs px-2 py-0.5 rounded" style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>{kounta?.kounta_available ? 'Available' : 'Coming soon'}</span>}
+              : <span className="text-xs px-2 py-0.5 rounded" style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>{kounta?.kounta_available ? 'Available' : 'Not available yet'}</span>}
           </div>
           {kounta?.connected
             ? <SyncMeta conn={kounta} onSync={() => sync('kounta')} syncing={syncing === 'kounta'} />
             : <div className="space-y-2">
                 <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
-                  {kounta?.kounta_available ? 'Connect your Kounta account to sync products and customers.' : 'Kounta integration is pending API certification approval. Check back soon.'}
+                  {/* FIX-ROUND-5 P6 (audit row 33) — "Coming soon" was a promise with no date and no way forward. */}
+                  {kounta?.kounta_available ? 'Connect your Kounta account to sync products and customers.' : 'Lightspeed Kounta (for hospitality venues) can\'t be connected yet — Aria is waiting on Lightspeed\'s API approval. Until then, bring your products in with the CSV import below.'}
                 </p>
                 {kounta?.kounta_available && (
                   <a href="/api/integrations/kounta/connect" className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>Connect Kounta →</a>

@@ -289,7 +289,7 @@ export default function CommunityOwnerPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <a href="/dashboard/community/marketer"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 16px', borderRadius: 10, border: `1px solid rgba(167,139,250,0.4)`, background: 'rgba(167,139,250,0.08)', color: '#A78BFA', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, textDecoration: 'none' }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 40, padding: '0 16px', borderRadius: 10, border: `1px solid rgba(127,184,151,0.4)`, background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, textDecoration: 'none' }}>
             <Sparkles size={14} /> Aria Marketer
           </a>
           <button
@@ -396,7 +396,7 @@ export default function CommunityOwnerPage() {
                 {drafting ? 'Drafting…' : 'Draft for me'}
               </button>
             </div>
-            <p style={{ fontSize: 11, color: C.dim, margin: '8px 0 0', lineHeight: 1.5 }}>Aria reads your real stock + recent sellers and writes a post grounded in that data.</p>
+            <p style={{ fontSize: 11, color: C.dim, margin: '8px 0 0', lineHeight: 1.5 }}>Aria writes a post from the products and sales you have in Aria — add products for posts about what you actually sell.</p>
           </div>
 
           {/* Media */}

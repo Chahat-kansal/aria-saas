@@ -252,3 +252,33 @@ SMS draft is message wording). Classifiers (`abuse-guard` 5, `privacy-guard` 60,
 
 **Discovered (not changed).** The cash-flow branch's revenue read uses `.neq('status', 'voided')` — RULE 6 says
 `= 'completed'` (it counts drafts and refunds). Money figure → listed for a money slice, not changed here.
+
+---
+
+## PHASE 6 — Phone audit 4 minors (U2–U10, T7) and partly rows (33, 38, 60, N20)
+
+| row | fix | file(s) |
+|---|---|---|
+| U2 Reels "from your POS data" | ideas route returns additive `has_pos_data` (any 7-day sales or top products); label reads "from your POS data" only when true, "no sales recorded yet — general ideas" when false. Prompt now states empty inputs as facts (RULE 19: "no customer reviews recorded, so no 'what our customers are saying'"; "no sales in 7 days, no best-seller") instead of `[]`. RULE 11 entry `fix_round_5_reel_ideas_empty_facts` (+$0.0001/biz/day mid). | api/reels/ideas, dashboard/reels |
+| U3 Studio café wording | vertical-copy gains `studioPromoLabel/Prompt` + `studioImagePlaceholder`: retail → "Flash Sale" + shelf-display placeholder; café keeps Happy Hour; restaurant keeps the BBQ prawns line. Studio renders through `useVerticalCopy`. | lib/industry/vertical-copy, dashboard/studio |
+| U4 Deliveroo in AU | new `lib/delivery/platform-availability.ts`: Deliveroo not offered to ADD/IMPORT when `businesses.country` is AU/unset; offered elsewhere and kept for an AU business that already has a Deliveroo connection. `PLATFORMS` entry and `pInfo()` unchanged, so existing orders keep their label. | dashboard/delivery |
+| U5 /pos Avg basket A$0.00 | "—" with 0 transactions. | pos/page.tsx |
+| U6 terminal "Inventory" | "Products", plus an "Open Products →" link (additive; copy/link only — no sale-path code touched). | terminal/layouts/EmptyLayoutState |
+| U7 "Leak profile is stable" with no data | strip hidden when trend is 0 AND there are 0 sales in the window (the "Not enough data yet" card explains). | dashboard/profit-leaks |
+| U8 current device "last seen yesterday" | **Cause:** in the sightings fallback, a sighting is recorded at most once per 24 h per device+place (`RECORD_DEDUPE_HOURS`), and the list never knew which row was the caller. GET now derives the request's own device/location keys (same `deviceKey(parseDevice(UA))`/`locationKey(readGeo)` the beacon records) and `sightingsToView` marks that row THIS DEVICE with `last_active = now`. Live-sessions path unchanged. | lib/security/sessions, api/account/security/sessions |
+| U9 MM-DD chart dates | `auDayMonth()` ("12-15" → "15/12") on AI usage axis, tooltip and text list, and Community range ends. The API value is unchanged (display only — no response-shape change). | lib/ui/usage-chart, settings/ai-usage, community/CommunityAnalytics |
+| U10 "One plan, every morning" | subtitle drops "every morning" when `council.scheduled === false`. | dashboard/agents |
+| T7 ⌘K pre-selects an old thread | list order now answer → pages/actions → past threads → shortcuts → Ask; Enter on a page query opens the page. | components/aria/AriaCommandBar |
+| 33 Kounta "Coming soon" | "Not available yet" + "can't be connected yet — waiting on Lightspeed's API approval. Until then, bring your products in with the CSV import below." | dashboard/integrations |
+| 38 Marketer empty state | both Marketer empty states now say Aria writes from "the products and sales you have in Aria — add products…". | community/marketer, community |
+| 60 booking slug on retail | retail copy labels it "(only if you take bookings)" + "Most shops can leave this blank…"; Share checklist row "Only if you take bookings — set it up". Nothing removed (retail's sidebar does include Bookings). | settings/business, share, vertical-copy |
+| N20 off-palette | terminal "Scan customer cart" lime → forest/sage (style-only str_replace) · Cash flow "Connect bank" blue → sage · Community "Aria Marketer" purple → sage · Marketer + Winback accent constant purple → sage (Winback's 7 purple rgba tints too); white-on-sage buttons switched to dark text for contrast. **Not done:** Inventory insight bar and Custom features "Mine" tab (not located by grep in this pass — listed). | as named |
+
+**Tests.** `src/lib/fix-round-5-minors.test.ts` (20 tests: pure checks for platform availability, sightings marking,
+day-month, vertical copy; source checks for the rest). `vertical-copy.test.ts` (retail strings carry no café words)
+passes with the new fields.
+**Mutation checks — 5 of 5 caught** (each file reverted to main → 1 red): sessions.ts · AriaCommandBar · delivery
+page · /pos page · Studio page.
+**Gates.** tsc 0 · vitest 4,439 green · eslint 0 errors (19 warnings, all pre-existing `<img>`/hook-deps classes in
+untouched lines) · eval 45/45 · canon pass.
+**NOT done.** Nothing seen in a browser/phone. AI cost after P5+P6: $1.2094/biz/day (main $1.2003).

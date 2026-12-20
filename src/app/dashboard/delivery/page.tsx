@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { isPlatformOffered } from '@/lib/delivery/platform-availability'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: '#A8B5A8', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 const PLATFORMS = [
@@ -49,8 +51,13 @@ function OrderCard({ order, selected, onClick, elapsedStr }: { order: Order; sel
 export default function DeliveryPage() {
   // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
   const vc = useVerticalCopy()
+  // FIX-ROUND-5 P6 (U4) — platforms offered to ADD/IMPORT for this business's country (Deliveroo left AU
+  // in Nov 2022). pInfo() still knows every platform, so existing orders keep their label.
+  const { business } = useBusinessContext()
+  const bizCountry = (business as unknown as { country?: string | null } | null)?.country ?? null
   const [tab, setTab] = useState<'orders' | 'import' | 'analytics'>('import')
   const [connections, setConns] = useState<Connection[]>([])
+  const offered = PLATFORMS.filter(p => isPlatformOffered(p.key, bizCountry, connections.some(c => c.platform === p.key)))
   const [orders, setOrders] = useState<Order[]>([])
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
   const [selected, setSelected] = useState<Order | null>(null)
@@ -162,7 +169,7 @@ export default function DeliveryPage() {
 
         {/* Platform chips */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
-          {PLATFORMS.slice(0, 4).map(p => {
+          {offered.filter(p => p.key !== 'custom').slice(0, 4).map(p => {
             const conn = connections.find(c => c.platform === p.key)
             return (
               <div key={p.key} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 20, background: conn?.status === 'connected' ? 'rgba(127,184,151,0.1)' : 'rgba(255,255,255,0.03)', border: `1px solid ${conn?.status === 'connected' ? 'rgba(127,184,151,0.3)' : C.border}`, fontSize: 12 }}>
@@ -186,7 +193,7 @@ export default function DeliveryPage() {
               <div style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 6 }}>Platform</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {PLATFORMS.map(p => (
+                  {offered.map(p => (
                     <button key={p.key} onClick={() => setImportPlatform(p.key)} style={{ padding: '6px 14px', borderRadius: 8, border: `1px solid ${importPlatform === p.key ? C.green : C.border}`, background: importPlatform === p.key ? 'rgba(127,184,151,0.1)' : 'transparent', color: importPlatform === p.key ? C.green : C.muted, fontSize: 12, cursor: 'pointer', fontWeight: importPlatform === p.key ? 600 : 400 }}>
                       {p.emoji} {p.label}
                     </button>
@@ -396,7 +403,7 @@ export default function DeliveryPage() {
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Platform</label>
               <select value={connectForm.platform} onChange={e => setConnectForm(f => ({ ...f, platform: e.target.value }))} style={INP}>
-                {PLATFORMS.map(p => <option key={p.key} value={p.key} style={{ background: '#1a2420', color: C.text }}>{p.emoji} {p.label}</option>)}
+                {offered.map(p => <option key={p.key} value={p.key} style={{ background: '#1a2420', color: C.text }}>{p.emoji} {p.label}</option>)}
               </select>
             </div>
             <div>

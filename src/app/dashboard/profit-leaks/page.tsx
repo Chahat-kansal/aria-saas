@@ -305,7 +305,9 @@ export default function ProfitLeaksPage() {
         </div>
       )}
 
-      {trend !== null && (
+      {/* FIX-ROUND-5 P6 (audit 4 U7) — "stable" is a claim about data; with no sales in the window there is
+          nothing to be stable, so the strip is not shown (the "Not enough data yet" card says why). */}
+      {trend !== null && !(trend === 0 && salesCount30 === 0) && (
         <div style={{ marginBottom: 16, padding: '10px 16px', borderRadius: 10, background: trend > 0 ? 'rgba(34,197,94,0.06)' : trend < 0 ? 'rgba(239,68,68,0.06)' : 'rgba(255,255,255,0.04)', border: '1px solid ' + (trend > 0 ? 'rgba(34,197,94,0.15)' : trend < 0 ? 'rgba(239,68,68,0.15)' : 'rgba(255,255,255,0.07)'), fontSize: 13, color: trend > 0 ? '#22C55E' : trend < 0 ? '#ef4444' : 'rgba(255,255,255,0.6)' }}>
           {trend > 0 ? 'Leaks are down ' + trend + '% — your fixes are working.' : trend < 0 ? 'Profit leaks grew ' + Math.abs(trend) + '% — prioritise the top categories below.' : 'Leak profile is stable this period.'}
         </div>

@@ -252,7 +252,8 @@ export default function POSHomePage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 12, marginBottom: 20 }}>
           {[
             { label: 'Revenue this session', value: `A$${todayRevenue.toFixed(2)}`, sub: `${txCount} transaction${txCount !== 1 ? 's' : ''}` },
-            { label: 'Avg basket',          value: `A$${avgBasket.toFixed(2)}`,    sub: 'per transaction' },
+            // FIX-ROUND-5 P6 (audit 4 U5) — no transactions → no average (was A$0.00), same as Shift reports.
+            { label: 'Avg basket',          value: txCount > 0 ? `A$${avgBasket.toFixed(2)}` : '—',    sub: 'per transaction' },
             { label: 'Est. cash in drawer', value: `A$${estCash.toFixed(2)}`,      sub: 'float + cash sales' },
             { label: 'Best seller',         value: topProduct ?? '—',              sub: 'busiest recent session', isText: true },
           ].map(kpi => (

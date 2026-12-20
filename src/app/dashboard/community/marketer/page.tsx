@@ -14,7 +14,7 @@ const C = {
   border: 'rgba(127,184,151,0.15)',
   borderSoft: 'rgba(255,255,255,0.06)',
   text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#A78BFA', blue: '#60A5FA',
+  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897' /* FIX-ROUND-5 P6 (N20) — accent on the design palette (was a purple accent) */, blue: '#60A5FA',
   fb: '#1877F2', ig: '#E1306C', gb: '#4285F4',
 }
 const FONT = 'var(--font-ui, Inter, system-ui, sans-serif)'
@@ -264,7 +264,7 @@ export default function MarketerPage() {
         ))}
         {proposedCt > 0 && (
           <div style={{ padding: 14, borderRadius: 12, background: 'rgba(167,139,250,0.06)', border: `1px solid rgba(167,139,250,0.25)`, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button onClick={bulkApproveAll} style={{ width: '100%', height: 40, padding: '0 14px', borderRadius: 8, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <button onClick={bulkApproveAll} style={{ width: '100%', height: 40, padding: '0 14px', borderRadius: 8, border: 'none', background: C.violet, color: '#0E1812', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               <Check size={14} /> Approve all {proposedCt}
             </button>
           </div>
@@ -326,7 +326,8 @@ export default function MarketerPage() {
           <Sparkles size={32} style={{ color: C.violet, opacity: 0.6, marginBottom: 12 }} />
           <p style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>No drafts yet</p>
           <p style={{ fontSize: 13, color: C.dim, margin: '8px 0 0', maxWidth: 460, marginLeft: 'auto', marginRight: 'auto', lineHeight: 1.5 }}>
-            Tap &quot;Draft this week&quot; — Aria reads your real stock + recent sellers and writes 7 posts pre-scheduled at your best engagement times.
+            {/* FIX-ROUND-5 P6 (audit row 38) — claimed it read the shop's stock even with 0 products. */}
+            Tap &quot;Draft this week&quot; — Aria writes 7 posts from the products and sales you have in Aria (add products for posts about what you actually sell), pre-scheduled at your best engagement times.
           </p>
         </div>
       ) : (

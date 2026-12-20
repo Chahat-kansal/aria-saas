@@ -236,6 +236,8 @@ export default function ReelStudioPage() {
   const [reelIdeas, setReelIdeas] = useState<ReelIdea[]>([])
   const [ideasLoading, setIdeasLoading] = useState(false)
   const [ideasLoaded, setIdeasLoaded] = useState(false)
+  // FIX-ROUND-5 P6 (U2) — null until the ideas route says; only `true` earns "from your POS data".
+  const [ideasFromPos, setIdeasFromPos] = useState<boolean | null>(null)
   const [expandedIdea, setExpandedIdea] = useState<number | null>(null)
 
   // ── History publish state
@@ -315,6 +317,7 @@ export default function ReelStudioPage() {
       const res = await fetch('/api/reels/ideas?business_id=' + businessId)
       const d = await res.json()
       if (d.ideas?.length) { setReelIdeas(d.ideas); setIdeasLoaded(true) }
+      setIdeasFromPos(typeof d.has_pos_data === 'boolean' ? d.has_pos_data : null)
     } catch (e) { console.error('[non-fatal]', e) }
     setIdeasLoading(false)
   }
@@ -534,7 +537,7 @@ export default function ReelStudioPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: T.sp.sm }}>
                   <Sparkles size={14} color={T.accent} />
                   <span style={{ fontSize: 12, fontWeight: 700, color: T.accent }}>Aria Reel Ideas</span>
-                  <span style={{ fontSize: 10, color: T.textDim }}>from your POS data</span>
+                  <span style={{ fontSize: 10, color: T.textDim }}>{ideasFromPos === true ? 'from your POS data' : ideasFromPos === false ? 'no sales recorded yet — general ideas' : 'from your business data'}</span>
                 </div>
                 <button onClick={loadIdeas} disabled={ideasLoading} aria-label="Refresh reel ideas" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, padding: '5px 10px', borderRadius: T.r.full, border: 'none', cursor: ideasLoading ? 'wait' : 'pointer', background: T.accentDim, color: T.accent, fontFamily: T.font, fontWeight: 700, minHeight: 28 }}>
                   {ideasLoading ? <Loader2 size={11} style={{ animation: 'spin 0.8s linear infinite' }} /> : <RefreshCw size={11} />}

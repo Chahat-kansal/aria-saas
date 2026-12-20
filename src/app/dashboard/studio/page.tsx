@@ -128,6 +128,9 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 `
 
 export default function AriaStudioPage() {
+  // FIX-ROUND-5 P6 (audit 4 U3) — the drinks-promo template and the placeholder follow the business type.
+  const vcStudio = useVerticalCopy()
+  const templates = TEMPLATES.map(t => t.label === 'Happy Hour' ? { label: vcStudio.studioPromoLabel, prompt: vcStudio.studioPromoPrompt } : t)
   const [assets, setAssets]     = useState<StudioAsset[]>([])
   const [loading, setLoading]   = useState(true)
   const [generating, setGen]    = useState(false)
@@ -357,13 +360,13 @@ export default function AriaStudioPage() {
 
             <span className="lbl">Quick templates</span>
             <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:24}}>
-              {TEMPLATES.map(t=><button key={t.label} className={'tmpl'+(selT===t.label?' on':'')} onClick={()=>{setPrompt(t.prompt);setSelT(t.label)}}>{t.label}</button>)}
+              {templates.map(t=><button key={t.label} className={'tmpl'+(selT===t.label?' on':'')} onClick={()=>{setPrompt(t.prompt);setSelT(t.label)}}>{t.label}</button>)}
             </div>
 
             <span className="lbl">Describe your image</span>
             <div style={{position:'relative',marginBottom:6}}>
               <textarea className="inp" rows={5} value={prompt} onChange={e=>setPrompt(e.target.value)}
-                placeholder="e.g. Weekend BBQ special — sizzling prawns, golden sunset, Australian summer, premium menu feel, warm atmosphere…"/>
+                placeholder={vcStudio.studioImagePlaceholder}/>
             </div>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24}}>
               <span style={{fontSize:11,color:'rgba(237,232,227,0.2)'}}>{prompt.length}/5000</span>
@@ -449,7 +452,7 @@ export default function AriaStudioPage() {
                 <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:24,fontWeight:400,margin:'0 0 10px',color:'#ede8e3'}}>Ready to create</h3>
                 <p style={{fontSize:14,color:'rgba(237,232,227,0.33)',margin:'0 0 26px',lineHeight:1.7,maxWidth:360}}>Pick a template on the left, write your prompt, and hit Generate.</p>
                 <div style={{display:'flex',gap:10,flexWrap:'wrap',justifyContent:'center'}}>
-                  {TEMPLATES.slice(0,4).map(t=>(
+                  {templates.slice(0,4).map(t=>(
                     <button key={t.label} onClick={()=>{setPrompt(t.prompt);setSelT(t.label)}} style={{padding:'8px 16px',borderRadius:100,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'rgba(255,255,255,0.03)',color:'rgba(237,232,227,0.45)',transition:'all 0.2s'}}>{t.label}</button>
                   ))}
                 </div>
