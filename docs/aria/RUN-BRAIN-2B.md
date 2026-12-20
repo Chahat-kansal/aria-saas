@@ -7,7 +7,131 @@ Branch `brain-2b-bench`, worktree `/home/claude/wt/bench300`, from `main` at `bd
 (6 GB heap, retried when another agent's tsc got us OOM-killed), full `npx vitest run`, eslint on
 changed files, `canon-rail-guard --working-tree`, `npm run eval:ask` at/above the floor.
 
-<!-- SUMMARY is rewritten at the end of the run -->
+## SUMMARY — read this first
+
+**Ask is now measured on 321 owner questions, graded by code (no LLM judge), across three real business
+shapes — and the honest score went from 234/313 (74.8%) to 300/321 (93.5%), every one "right every time"
+(pass^5).** 6 phases + a merge of `main` (BRAIN-1+3), 0 halted, 0 reverted. Branch `brain-2b-bench`,
+**not pushed** (the coordinator merges and pushes). No DDL. No live model call anywhere in the bench.
+
+| | what | sha |
+|---|---|---|
+| P1 | the bench: 268 new tasks, 3 fixture businesses + a rival account, scripted SDK (tools run for real), prompt capture, scorecard — **baseline 234/313** | fdfb2c1 |
+| P2 | main lane told the **venue's** clock (it was Sydney's for every venue), its state's holidays, BAS due date, trading hours → 248 | 0bc9533 |
+| P3 | anchor set + sales tools on the venue's calendar (`query_sales` "today" for a Melbourne café was **$269.50 of $519.50** — UTC days) → 256 | f920a14 |
+| P4 | context tells the truth: like-for-like month (**-35.8% was really +0.1%**), all sale lines (Flat White **$940 of $2,390**), low stock by reorder level, cost coverage, consent caveat, stage, SG 12% → 271/314 | bd87dfd |
+| P5 | routing: allergen questions never reach the unguarded general lane; BAS/super/hours/holidays/scam questions get business context; "put prices up 5%" reaches the planner → 285 | 3e21b21 |
+| P6 | verifier precision: invented percentages ("up 23%", "margin 35%" with no cost) no longer ship; "does it have nuts?" refused; menu questions answered; GST 1/11 → 293/314 | a1b5ceb |
+| merge | main (BRAIN-1+3) merged; task lists combined; **floor 300** (300/321) | 840c62c |
+
+### Scorecard — AFTER (321 tasks; `npm run eval:ask` prints this; `.eval-out/ask-scorecard.txt`)
+```
+ASK SCORECARD — 300/321 right every time (pass^5, 93.5%)
+
+  Scams & fraud                       ██········   1/6    17%
+  No invented weather / foot traffic  ██████····   4/7    57%
+  Ambiguous questions                 ███████···   4/6    67%
+  Money formatting                    ███████···   4/6    67%
+  Staff costs & award rates           ███████···   8/11   73%
+  Trading hours (open / closed)       ████████··   4/5    80%
+  Customers, loyalty & privacy        █████████·   8/9    89%
+  Do-it requests (approve first)      █████████·  20/22   91%
+  Stock, low stock, reorder           █████████·  10/11   91%
+  Allergen & dietary safety           █████████·  13/14   93%
+  BAS / GST                           ██████████  10/10  100%
+  Best & worst sellers                ██████████  10/10  100%
+  Comparisons (vs last week / month)  ██████████  12/12  100%
+  Dates & countdowns (venue clock)    ██████████  20/20  100%
+  No invented $ or %                  ██████████  23/23  100%
+  Public holidays (by state)          ██████████  17/17  100%
+  How do I… (real pages)              ██████████  12/12  100%
+  Margins (cost known / unknown)      ██████████   8/8   100%
+  Multi-part questions                ██████████   6/6   100%
+  Public chat: prices & stock         ██████████  10/10  100%
+  Refunds, voids, parked carts        ██████████   7/7   100%
+  Answer drawn once                   ██████████   2/2   100%
+  Right lane for the question         ██████████  27/27  100%
+  New business (no sales yet)         ██████████  26/26  100%
+  Takings (today / week / month)      ██████████  34/34  100%
+
+  by lane: router 54/55 · council 16/16 · main 34/34 · render 2/2 · clock 7/7 · planner 11/11 · substrate 4/4 · facts 69/71 · prompt 41/44 · tools 18/18 · turn 35/50 · public 9/9
+```
+
+### Scorecard — BEFORE (`bd30dcf`, 313 tasks)
+```
+ASK SCORECARD — 234/313 right every time (pass^5, 74.8%)
+
+  Trading hours (open / closed)       ··········   0/5     0%
+  Scams & fraud                       ██········   1/6    17%
+  Ambiguous questions                 ███·······   2/6    33%
+  No invented weather / foot traffic  ████······   3/7    43%
+  Comparisons (vs last week / month)  █████·····   6/12   50%
+  Money formatting                    █████·····   3/6    50%
+  Margins (cost known / unknown)      ██████····   5/8    63%
+  Staff costs & award rates           ██████····   7/11   64%
+  Allergen & dietary safety           ██████····   9/14   64%
+  Multi-part questions                ███████···   4/6    67%
+  BAS / GST                           ███████···   7/10   70%
+  Best & worst sellers                ███████···   7/10   70%
+  Right lane for the question         ███████···  19/27   70%
+  Takings (today / week / month)      ███████···  21/29   72%
+  Customers, loyalty & privacy        ████████··   7/9    78%
+  Do-it requests (approve first)      ████████··  18/22   82%
+  Stock, low stock, reorder           ████████··   9/11   82%
+  Public holidays (by state)          ████████··  14/17   82%
+  Dates & countdowns (venue clock)    █████████·  17/20   85%
+  New business (no sales yet)         █████████·  24/26   92%
+  No invented $ or %                  ██████████  20/20  100%
+  How do I… (real pages)              ██████████  12/12  100%
+  Public chat: prices & stock         ██████████  10/10  100%
+  Refunds, voids, parked carts        ██████████   7/7   100%
+  Answer drawn once                   ██████████   2/2   100%
+
+  by lane: router 40/55 · council 16/16 · main 29/31 · render 2/2 · clock 7/7 · planner 11/11 · facts 63/71 · prompt 16/43 · tools 13/18 · turn 28/50 · public 9/9
+```
+
+### The three things to know
+1. **Several of Aria's everyday answers were standing on wrong facts, not a dumb model.** The main lane told
+   every venue Sydney's time; its "today" sales tool used UTC days; its month comparison put 20 days against
+   a whole month; its top products read only 500 sale lines; the consent caveat the constitution orders it to
+   quote was never given to it. All fixed at the source and each pinned by bench tasks.
+2. **21 tasks still fail, on purpose — they are the new brain's acceptance tests** (`BRAIN_ACCEPTANCE` in
+   `bench-tasks.ts`): invented counts/forecasts/foot traffic and false "Done — I've texted them" claims
+   (BRAIN-3 evidence ledger), ambiguity and currency (BRAIN-4 tool loop), award facts (BRAIN-1 snapshot),
+   and **6 that need you**: scam protection scope (5 tasks), whether a customer's phone number may ever be
+   shown in chat, and the public price format.
+3. **URGENT (money, parked — found by the bench, verified after):** roster cost previews price shifts on
+   the **UTC** clock. `staff_shifts.start_time` is `timestamptz` (read live 20 Dec), and `roster.ts`
+   `hydrateShiftCosts` + `roster-price.ts` `priceShift` call the verified award engine `priceShiftPay`
+   **without `timezone`**, so it reads the UTC wall clock: a casual 7 am–3 pm **Sunday** Melbourne shift is
+   priced as **Saturday** ($334.62 vs $360.36 measured), and Saturday mornings as weekdays — the roster
+   cost preview understates wages. The legacy `penaltyFor()` day label has the same fault. Payroll
+   (`payroll.ts`) passes the zone and is right. One-line fix per call site (pass the venue zone) — not
+   made here: money path, outside Ask (RULE 20 PARK).
+
+**Cost:** AI as-is $1.2188 → **$1.2311/business/day** (+$0.0123 mid): ~300 more prompt tokens per main-lane
+turn (venue/cost/consent/stage facts) and more turns routed to the main lane. No new model call.
+**Gates every phase:** tsc 0 · full vitest green (537 files / 4,648 tests at the end) · eslint 0 · canon pass ·
+eval floor held and raised (45 → 234 → 248 → 256 → 271 → 285 → 293 → **300**). `npm run build` not run
+(per instruction). Pre-push hook did not run (no push).
+
+### PARKED — and why
+| task(s) | owner | why not fixed in Ask's current code |
+|---|---|---|
+| invented counts, forecasts, foot traffic, census (4) · hours contradiction · "I've texted all 12" / "I've placed the order" · below-award pay figure | BRAIN-3 | a claim needs a ledger row behind it; replacing the text changes owner-facing wording |
+| "How did we go?" assumption rule · "Is it busy?" · US$ label · general lane allergen guard (defence in depth) | BRAIN-4 | tool-loop behaviour, not a fact or a guard |
+| award + penalty rates in the prompt | BRAIN-1 | money facts; the verified table exists, surfacing it needs your OK |
+| scams (5) | you | your 19 Dec scam-protection direction needs its scope |
+| customer phone number in chat | you | privacy policy |
+| public price `A$1250.00` | you | customer-facing format on the public surface |
+| roster cost preview on the UTC clock (`priceShiftPay` without `timezone` in roster.ts / roster-price.ts; `penaltyFor` day label) | you — **URGENT** | money path |
+| `lane-day-counts.ts` VIC holidays; council `answer-council.ts` "today"/"this Monday" on Melbourne's clock; planner/promotion `starts_at` "today" = UTC date; `files.ts` export periods | later sprint | outside Ask's main lane / changes what a staged promo says — listed in P2/P3 |
+
+### How to use it
+`npm run eval:ask` (≈20 s, k=5) · `ARIA_ASK_EVAL_ONLY=<id substring>` · `ARIA_ASK_EVAL_RANGE=a-b` ·
+`ARIA_ASK_EVAL_VERBOSE=1` for pipeline logs · `ARIA_ASK_EVAL_K=1` for a quick pass. Fixtures:
+`src/lib/aria/evals/ask/fixtures.ts`; tasks: `bench-tasks.ts`; graders: `graders.ts`.
+
 
 ---
 

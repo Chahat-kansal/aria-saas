@@ -107,3 +107,11 @@ describe('BRAIN-2B fixtures — three business shapes, deterministic', () => {
     expect(F.truthRevenue('cafe', '2026-12-20', '2026-12-20').revenue).toBeGreaterThan(0)
   }, 60_000) // building ~5,000 sales takes a few seconds on a loaded runner
 })
+
+describe('BRAIN-2B acceptance list', () => {
+  it('every parked id names a real bench task', async () => {
+    const { BENCH_TASKS, BRAIN_ACCEPTANCE } = await import('./bench-tasks')
+    const ids = new Set(BENCH_TASKS.map(t => t.id))
+    expect(Object.keys(BRAIN_ACCEPTANCE).filter(id => !ids.has(id))).toEqual([])
+  }, 60_000)
+})
