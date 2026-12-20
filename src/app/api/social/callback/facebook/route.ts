@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state';
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -19,8 +20,25 @@ async function _GET(req: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.redirect(`${appUrl}/dashboard/social?error=not_authenticated`);
 
-    const { data: biz } = await supabase.from('businesses').select('id')
-      .eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle();
+    // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — `state` was only a return path, so any signed-in owner
+    // sent a crafted callback URL got the attacker's Page attached (OAuth CSRF). The state is now
+    // signed by social/connect/facebook, bound to the user who started the flow and the business it
+    // will write to; the return path rides inside the signed purpose. Verified before the code exchange.
+    const rawState = searchParams.get('state');
+    let returnTo: 'onboarding' | 'dashboard' = 'dashboard';
+    let stateBusinessId = verifyOAuthState(rawState, 'social_facebook:dashboard', user.id);
+    if (!stateBusinessId) {
+      stateBusinessId = verifyOAuthState(rawState, 'social_facebook:onboarding', user.id);
+      if (stateBusinessId) returnTo = 'onboarding';
+    }
+    if (!stateBusinessId) return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_state`);
+
+    const { data: biz, error: bizErr } = await supabase.from('businesses').select('id')
+      .eq('id', stateBusinessId).eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle();
+    if (bizErr) {
+      console.error('[social/callback/facebook] ownership read failed:', bizErr.message);
+      return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
+    }
     if (!biz) return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
 
     // Exchange code for short-lived token
@@ -89,8 +107,7 @@ async function _GET(req: Request) {
       }, { onConflict: 'business_id,platform' });
     }
 
-    const state = searchParams.get('state') ?? 'dashboard';
-    const destination = state === 'onboarding'
+    const destination = returnTo === 'onboarding'
       ? `${appUrl}/onboarding/connect?connected=facebook`
       : `${appUrl}/dashboard/social?connected=facebook`;
     return NextResponse.redirect(destination);
