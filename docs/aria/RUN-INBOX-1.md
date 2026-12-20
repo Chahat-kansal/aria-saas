@@ -28,3 +28,11 @@ _(filled in at the end of the run)_
 - live proof (rolled-back DO block on prod, Sip): `cas_fresh=1 cas_stale=0 dup=23505 doc_cas=1 jsonpath_in=true` — thread CAS, duplicate-thread race → 23505 (handled by re-read), agent_settings doc CAS, and the `config->>field in (…)` routing filter all behave as the code assumes.
 - gates: vitest (inbox + public widget + sidebar/page-title + ai ratchets: 18 files / 282 tests) green; eslint 0 errors (1 img warning); canon-rail-guard pass; tsc — full tree OOM-killed 3× by parallel agents (exit 137, dmesg memcg OOM); a scoped tsc over every changed file and its transitive imports = 0 errors. Full tsc re-run at the end of the run (see SUMMARY).
 - cost: +$0.011/business/day mid ($0 low — auto-reply off by default; $0.066 high).
+
+## PHASE 3 — pipelines
+- files: src/lib/inbox/deals.ts (+test), src/app/api/inbox/deals/route.ts, src/components/inbox/PipelineTab.tsx (board + "＋ Deal" from a conversation), conversations page wiring.
+- Stages new → quoted → confirmed → won/lost; kinds catering / event / large_order / wholesale / other. Every stage change appends {at, from, to, actor}. A deal with no value is counted as "N with no value set", never $0. A deal can only link THIS business's conversation / customer (checked server-side).
+- Board is phone-first: one column per screen width with snap scroll; ← / → / Won / Lost buttons instead of drag.
+- sibling sweep: existing pipeline/deal code: 0 (grep "deal" in lib + routes found only quote-builder/wholesale orders, which are documents, not a pipeline).
+- mutation: same-stage no-op removed + unknown-value folded → 2 tests red; restored green.
+- gates: vitest green; scoped tsc 0; eslint 0; full tsc still contended (see summary).
