@@ -43,3 +43,22 @@ export function finishInsight(raw: string | null | undefined): string | null {
   const text = sentences.join(' ').trim()
   return text || null
 }
+
+/**
+ * FIX-ROUND-6 P3 — an SMS draft is either whole or refused. Never a cut-off message.
+ *
+ * The sms-draft route used to `text.slice(0, 140)`, which cut a long draft mid-word, and a reply cut at
+ * the token cap went out as written. Returns the draft only when the model finished (`stop_reason` is
+ * not 'max_tokens'), it fits `maxChars` as written, and it ends in a complete sentence; otherwise null,
+ * and the caller refuses. Wording is untouched — this only decides whether the draft is whole.
+ */
+export function finishSms(raw: string | null | undefined, maxChars: number, stopReason?: string | null): string | null {
+  if (stopReason === 'max_tokens') return null
+  const text = (raw ?? '').trim().replace(/^["“']+|["”']+$/g, '').trim()
+  if (!text || text.length > maxChars) return null
+  const sentences = completeSentences(text)
+  if (sentences.length === 0) return null
+  // the whole draft must be complete sentences — no unfinished tail after the last terminator
+  const covered = sentences.join(' ').replace(/\s+/g, ' ')
+  return covered === text.replace(/\s+/g, ' ') ? text : null
+}

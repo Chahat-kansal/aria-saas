@@ -907,11 +907,13 @@ export async function generateDeliverable(
   if (!resolvedTitle) {
     const titleRes = await client.messages.create({
       model: 'claude-haiku-4-5-20251001',
-      max_tokens: 60,
+      // FIX-ROUND-6 P3 — 60 → 100 headroom; a title cut at the cap is not used (fallback title instead).
+      max_tokens: 100,
       messages: [{ role: 'user', content: 'Write a short 4-6 word title for this deliverable. Task: "' + taskPrompt + '". Kind: ' + resolvedKind + '. Return only the title, no quotes.' }],
     })
     addUsage(usage, titleRes.usage)
-    resolvedTitle = titleRes.content[0].type === 'text' ? titleRes.content[0].text.trim() : 'Business Overview'
+    const titleText = titleRes.stop_reason === 'max_tokens' ? '' : titleRes.content.filter(b => b.type === 'text').map(b => (b as { text: string }).text).join('').trim()
+    resolvedTitle = titleText || 'Business Overview'
   }
 
   // Step 5: Generate HTML

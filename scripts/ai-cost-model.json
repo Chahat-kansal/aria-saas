@@ -76,6 +76,17 @@
       "basis": "DELTA ONLY. The empty-array placeholders ([]) become ~30-40 token sentences only when that input is empty; Haiku 4.5 $1/M input. 0.5 / 1.5 / 5 reel-idea loads per business per day. Output unchanged (max_tokens 1500)."
     },
     {
+      "key": "fix_round_6_small_caps_raised",
+      "label": "FIX-ROUND-6 P3 — output caps raised so owner/customer text is never cut: price-intelligence tip 60->200 (sonnet), query-agent summary 80->200, sms-draft 100->200, barcode-lookup 100->200, deliverable title 60->100 (haiku)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0008,
+      "usdPerBusinessPerDayMid": 0.0063,
+      "usdPerBusinessPerDayHigh": 0.0463,
+      "basis": "DELTA ONLY, output tokens; a cap only costs more when the model runs past the old one. price-intelligence (Sonnet $15/M out, fires only when a cart has no other suggestion): low 5 calls x 10 extra tokens / mid 20 x 20 / high 50 x 60 = $0.00075 / $0.006 / $0.045. Haiku 4.5 ($5/M out) combined: query-agent summary ~2/day, sms-draft ~1/day, barcode cleanup ~2/day, deliverable title ~0.1/day, low 5 x 2 / mid 5 x 10 / high 5 x 50 extra tokens = $0.00005 / $0.00025 / $0.00125. Inputs unchanged. Text cut at a cap is now dropped (insight/summary/tip/title/barcode) or refused (SMS), never shown.",
+      "rateCaveat": "Rates from cost.ts PRICING (Sonnet 4.6 $3/$15, Haiku 4.5 $1/$5). Call volumes are assumptions; none of the five calls has a measuredJobs row isolating it."
+    },
+    {
       "key": "fix_round_5_page_insight_max_tokens_200",
       "label": "FIX-ROUND-5 P5 — /api/aria/page-insight output cap 80 -> 200 tokens so a 1-2 sentence insight is never cut off (sonnet)",
       "source": "estimate",

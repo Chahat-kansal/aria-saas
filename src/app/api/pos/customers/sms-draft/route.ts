@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
+import { finishSms } from '@/lib/aria/insight-text'
 
 const anthropic = new Anthropic();
 
@@ -32,7 +33,8 @@ async function _POST(req: Request) {
   try {
     const msg = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
-      max_tokens: 100,
+      // FIX-ROUND-6 P3 — headroom for a full 140-char draft (100 tokens could still cut a long one).
+      max_tokens: 200,
       messages: [{
         role: 'user',
         content: `Write a friendly SMS for an Australian retail customer. Max 140 chars. No emojis. Australian English.
@@ -41,8 +43,13 @@ ${segment === 'At Risk' ? 'They haven\'t visited in a while — win them back.' 
 Return ONLY the message text, nothing else.`,
       }],
     });
-    const text = msg.content[0]?.type === 'text' ? msg.content[0].text.trim() : '';
-    return NextResponse.json({ message: text.slice(0, 140) });
+    const raw = msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('');
+    // FIX-ROUND-6 P3 — never a cut-off SMS. This used to `slice(0, 140)` (mid-word) and pass a reply cut
+    // at the token cap straight through. A draft that is not whole is refused: no message, so the
+    // staff member's text box is left as it was (the client only fills it when `message` is set).
+    const text = finishSms(raw, 140, msg.stop_reason);
+    if (!text) return NextResponse.json({ message: null, error: "Aria's draft came back incomplete, so it wasn't used. Write the message yourself or try again." });
+    return NextResponse.json({ message: text });
   } catch (e) {
     console.error('[sms-draft]', e);
     return NextResponse.json({ message: `Hi ${customer_name}, we miss you! Pop in and see what\'s new.` });

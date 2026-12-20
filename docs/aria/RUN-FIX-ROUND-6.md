@@ -148,6 +148,43 @@ so the first render uses Melbourne until the row loads (same as RUN-FIX-ROUND-5 
 
 ---
 
+## P3 — Small output caps that could cut owner/customer-facing text
+
+| site | was | now | guard |
+|---|---|---|---|
+| `api/aria/price-intelligence` (POS upsell tip, Sonnet + web search) | 60 | 200 | text read by block type (with web_search on, `content[0]` is usually the tool call — the old read got nothing); `finishInsight` → complete, link-free sentences or no tip |
+| `lib/aria/agents/query-agent.ts` summary (Haiku) | 80 | 200 | `finishInsight`; nothing complete → the existing "N rows returned" summary |
+| `api/pos/customers/sms-draft` (Haiku) | 100 **+ `text.slice(0, 140)`** | 200 | **`finishSms`** (new, in insight-text.ts): `stop_reason='max_tokens'`, > 140 chars, or an unfinished tail → **refused**: `{ message: null, error: "…came back incomplete…" }`. The client only fills the text box when `message` is set, so a refused draft leaves the box as it was — nothing cut can be sent. Wording of drafts unchanged. |
+| `api/products/barcode-lookup` JSON cleanup (Haiku) | 100 | 200 | a reply cut at the cap is not parsed; the raw Open Food Facts name/category stand (never a half product name in `global_products`) |
+| `lib/aria/deliverables.ts:910` title (Haiku) | 60 | 100 | a title cut at the cap → the existing "Business Overview" fallback |
+
+The other two barcode-lookup routes (`aria/`, `pos/import/`) make no model call. `deliverables.ts:151` (150) untouched.
+
+**RULE 11.** `scripts/ai-cost-model.json` entry `fix_round_6_small_caps_raised`: low/mid/high **$0.0008 / $0.0063 /
+$0.0463** per business per day (output-token delta only; volumes assumed). `npx tsx scripts/ai-cost-model.ts`: AI as-is
+**$1.2094 → $1.2157 /business/day**.
+
+**Tests.** `src/lib/aria/fix-round-6-caps.test.ts` (13): finishSms (complete kept, quotes dropped; cap-cut refused even
+when it reads finished; over-length refused not sliced; unfinished tail refused); the real sms-draft route with a mocked
+model (complete → returned whole; cap-cut → `message: null` + reason; 160-char complete draft → refused); the real
+queryAgent (cap-cut summary → row count; complete summary kept); source checks for each cap + guard.
+
+**Mutation checks — 3 of 3 caught.** finishSms ignores `stop_reason` → 1 red · query-agent ships the raw summary → 2 red
+· sms-draft back to `slice(0, 140)` → 2 red.
+
+**Sibling sweep (listed, not changed).** Other caps ≤ 128 on prose: **11** — parcel-insights 120, first-insight 120,
+cash-flow/analysis 120, quick-promo-suggest 120, market-prices 120, reorder-agent 128, pricing-agent 100 ×2,
+labour-optimisation 100, schedule-agent 120; privacy-guard 60 is a classifier (not prose). `price-intelligence` builds a
+system prompt with business context and never sends it (unused `systemPrompt`) — listed.
+
+**Gates.** tsc 0 · vitest 525 files / 4,484 green · eslint 0 on changed files · eval:ask 45/45 · canon pass · build
+skipped (order) · no push.
+
+**NOT done.** No live model call was made (all model replies mocked). The POS SMS modal shows no message when a draft
+is refused — the staff member simply gets no draft; a visible "incomplete" note would be a UI wording change (not made).
+
+---
+
 ### P1 classification table (file:line on main · class · purpose)
 
 ```

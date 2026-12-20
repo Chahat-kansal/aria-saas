@@ -46,7 +46,9 @@ async function _GET(req: Request) {
     try {
       const msg = await anthropic.messages.create({
         model: 'claude-haiku-4-5-20251001',
-        max_tokens: 100,
+        // FIX-ROUND-6 P3 — 100 could cut the JSON mid-name; 200 fits it. A reply cut at the cap is not
+        // used at all (the raw Open Food Facts values stand) — never a half product name.
+        max_tokens: 200,
         messages: [{
           role: 'user',
           content: `Clean up this product name and category for an Australian retail POS system.
@@ -56,7 +58,7 @@ Raw category: "${offResult.category}"
 Return JSON only: {"name":"cleaned full product name","category":"single category word e.g. Beer & Cider, Wine, Spirits, Soft Drinks, Snacks, Confectionery, Dairy, Bakery, Frozen"}`,
         }],
       });
-      const raw = msg.content[0].type === 'text' ? msg.content[0].text : '';
+      const raw = msg.stop_reason === 'max_tokens' ? '' : msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('');
       const parsed = parseLLMJsonOr<{ name?: string; category?: string }>(raw, {}, 'barcode-lookup');
       cleanName = parsed.name || cleanName;
       cleanCategory = parsed.category || cleanCategory;

@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
+import { finishInsight } from '@/lib/aria/insight-text'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
@@ -135,11 +136,15 @@ async function _POST(req: Request) {
   const resp = 
 await trackAICall({ route: 'aria/price-intelligence', model: 'claude-sonnet-4-6', businessId: resolvedBid, purpose: 'price-intelligence' }, () => anthropic.messages.create({
         model: 'claude-sonnet-4-6',
-        max_tokens: 60,
+        // FIX-ROUND-6 P3 — 60 cut the tip mid-sentence (web search answers run long); 200 fits one full
+        // sentence, and finishInsight below ships complete sentences only, or nothing.
+        max_tokens: 200,
         tools: [{ type: 'web_search_20250305' as const, name: 'web_search' }],
         messages: [{ role: 'user', content: `Cart: ${itemNames}. Total: A$${cartTotal.toFixed(2)}. One 1-sentence upsell tip for staff. Be specific, short, Australian.` }],
       }));
-      const txt = resp.content[0].type === 'text' ? resp.content[0].text.trim() : null;
+      // Text read by block type: with web_search on, content[0] is usually the tool call, not text.
+      const raw = resp.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('');
+      const txt = finishInsight(raw);
       if (txt) aiSuggestion = txt;
     } catch { /* silent */ }
   }

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { finishInsight } from '@/lib/aria/insight-text'
 
 export type QueryAgentResult = {
   question: string
@@ -94,12 +95,15 @@ export async function queryAgent(question: string, businessId: string): Promise<
     try {
       const sumRes = await client.messages.create({
         model: 'claude-haiku-4-5-20251001',
-        max_tokens: 80,
+        // FIX-ROUND-6 P3 — 80 could cut the one-sentence summary; 200 fits it, and only complete
+        // sentences are kept (else the row-count summary stands).
+        max_tokens: 200,
         temperature: 0,
         system: SUMMARY_SYSTEM,
         messages: [{ role: 'user', content: JSON.stringify(rows.slice(0, 5)) }],
       })
-      summary = sumRes.content.filter((b: { type: string; text?: string }) => b.type === 'text').map((b: { type: string; text?: string }) => b.text ?? '').join('').trim()
+      const rawSummary = sumRes.content.filter((b: { type: string; text?: string }) => b.type === 'text').map((b: { type: string; text?: string }) => b.text ?? '').join('').trim()
+      summary = finishInsight(rawSummary) ?? summary
     } catch (e) { console.warn('[query-agent] summary generation failed, using row count:', e) }
 
     return {
