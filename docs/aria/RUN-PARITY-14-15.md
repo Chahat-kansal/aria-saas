@@ -137,3 +137,9 @@ supplier helper — then turn "Supplier website helper" on in Aria capabilities.
   Supplier sites differ: the generic selectors (email/password fields, an "Add to cart"-style button, a qty input) will not fit every site — per-site `selectors` can be
   set through the API (`selectors` in the POST body) but the page has no editor for them yet. A site behind SSO on another domain is blocked by the allow-list (by design).
   Run history lives in `aria_action_log`; a dedicated runs table would be DDL (not needed yet).
+
+## LIVE PROOF (rolled-back DO blocks against production, Sip, 21 Dec 2026 — nothing persisted)
+- The exact writes the new code makes are accepted by the live constraints: `agent_settings` upsert of `owner_capabilities` (enabled=false, config jsonb);
+  `aria_data_exports` queued → building → ready with path `<business_id>/<export_id>.zip`; `aria_privacy_settings` upsert of `chat_retention_days=90`.
+- The table's own CHECK rejects an export path under another business's prefix (`wrong_prefix_rejected=t`) — the DB backs the code's one-business rule.
+- Not proven live: a full export upload to the bucket, a signed URL, a real remote-browser session, a real phone install (no session/device/keys in this sandbox).
