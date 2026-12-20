@@ -9,6 +9,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { checkPrivacyFull } from '@/lib/community/privacy-guard'
 import { checkAbuseRegex } from '@/lib/community/abuse-guard'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — owner replies in a market chat.
+const OwnerChatBody = z.object({ chat_id: zId.nullish(), text: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 
 interface ChatMessage { from: 'member' | 'owner'; text: string; ts: string }
@@ -50,7 +55,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { chat_id?: string; text?: string }
+  const bodyParse = await validateOptionalBody(req, OwnerChatBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { chat_id?: string; text?: string }
   if (!body.chat_id || !body.text) return NextResponse.json({ error: 'chat_id and text required' }, { status: 400 })
   const text = String(body.text).trim().slice(0, 1000)
   if (!text) return NextResponse.json({ error: 'Message is empty.' }, { status: 400 })

@@ -6,6 +6,11 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember, getCommunityMember } from '@/lib/community/session'
 import { checkPrivacyFull } from '@/lib/community/privacy-guard'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed customer app (DM a business). The handler keeps its own 400.
+const DmBody = z.object({ business_id: zId.nullish(), text: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 interface DmMessage {
   from: 'member' | 'owner'
@@ -60,7 +65,9 @@ export async function GET(req: Request) {
 // Privacy filter applied before insert. Flagged messages are logged and rejected.
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { business_id?: string; text?: string }
+    const bodyParse = await validateOptionalBody(req, DmBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { business_id?: string; text?: string }
     if (!body.business_id || !body.text) {
       return NextResponse.json({ error: 'business_id and text required' }, { status: 400 })
     }

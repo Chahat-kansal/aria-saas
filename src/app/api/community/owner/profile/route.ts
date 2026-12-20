@@ -6,6 +6,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 B6 — owner edits the community profile (website, bio). null clears the website.
+const OwnerProfileBody = z.object({ website: z.string().nullish(), community_bio: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 
 // Outbound-link safety — strip whitespace, require https, reject junk.
@@ -47,7 +52,9 @@ async function _PUT(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { website?: string | null; community_bio?: string }
+  const bodyParse = await validateOptionalBody(req, OwnerProfileBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { website?: string | null; community_bio?: string }
   const patch: Record<string, unknown> = {}
 
   if (body.website !== undefined) {

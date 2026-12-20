@@ -6,6 +6,21 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { notifyNewPost } from '@/lib/community/notifications'
+import { z } from 'zod'
+import { validateBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — create a post (community create page). The handler keeps its own 'required' 400.
+const CommunityPostBody = z.object({
+  business_id: zId.nullish(),
+  post_type: z.string().nullish(),
+  title: z.string().nullish(),
+  body: z.string().nullish(),
+  media_url: z.string().nullish(),
+  thumbnail_url: z.string().nullish(),
+  is_story: zFlag.nullish(),
+  scheduled_for: z.string().nullish(),
+  location_tag: z.union([z.string(), z.number()]).nullish(),
+}).passthrough()
 
 async function verifyBiz(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, bid: string) {
   const { data } = await supabase.from('businesses').select('id').eq('id', bid).eq('user_id', userId).single()
@@ -17,7 +32,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as {
+  const bodyParse = await validateBody(req, CommunityPostBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     business_id: string
     post_type: 'update' | 'offer' | 'reel' | 'tip'
     title?: string

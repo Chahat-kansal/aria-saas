@@ -9,6 +9,16 @@ import { notifyEngagement } from '@/lib/community/notifications'
 import { batchResolveMemberCustomerLinks } from '@/lib/community/loyalty-link'
 import { getLifetimePointsBatch } from '@/lib/community/points'
 import { pointsToLevel } from '@/lib/community/levels'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — like/save/view/share/comment from the installed customer app. The handler keeps its own 400.
+const EngagementBody = z.object({
+  post_id: zId.nullish(),
+  type: z.string().nullish(),
+  comment_text: z.union([z.string(), z.number()]).nullish(),
+  parent_id: zId.nullish(),
+}).passthrough()
 
 const VALID_TYPES = new Set(['like', 'comment', 'save', 'view', 'share'])
 
@@ -28,7 +38,9 @@ function commentIsBlocked(text: string): { blocked: boolean; reason?: string } {
 // Body: { post_id, type: like|save|share|view|comment, comment_text? }
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { post_id?: string; type?: string; comment_text?: string; parent_id?: string }
+    const bodyParse = await validateOptionalBody(req, EngagementBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { post_id?: string; type?: string; comment_text?: string; parent_id?: string }
     if (!body.post_id || !body.type || !VALID_TYPES.has(body.type)) {
       return NextResponse.json({ error: 'post_id and a valid type are required.' }, { status: 400 })
     }

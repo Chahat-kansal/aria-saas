@@ -3,6 +3,11 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateBody, zNumeric } from '@/lib/api/validate'
+
+// M21 B6 — presence sync posts the current viewer count.
+const ViewersBody = z.object({ count: zNumeric.nullish() }).passthrough()
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
@@ -24,7 +29,9 @@ export async function POST(req: Request) {
   const streamId = searchParams.get('stream_id')
   if (!streamId) return NextResponse.json({ ok: false })
 
-  const { count } = await req.json() as { count: number }
+  const bodyParse = await validateBody(req, ViewersBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { count } = bodyParse.data as { count: number }
   await supabaseAdmin.from('community_live_streams')
     .update({ viewer_count: count, peak_viewers: count })
     .eq('id', streamId)

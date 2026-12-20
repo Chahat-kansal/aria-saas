@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getCommunityMember } from '@/lib/community/session'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 B6 — the installed customer app turns push off.
+const PushUnsubBody = z.object({ endpoint: z.string().nullish() }).passthrough()
 
 // DELETE — remove a single PushSubscription (by endpoint) for the current member.
 // Body: { endpoint }
@@ -11,7 +16,9 @@ export async function DELETE(req: Request) {
   try {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ error: 'No session' }, { status: 401 })
-    const body = await req.json().catch(() => ({})) as { endpoint?: string }
+    const bodyParse = await validateOptionalBody(req, PushUnsubBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { endpoint?: string }
     if (!body.endpoint) return NextResponse.json({ error: 'endpoint required' }, { status: 400 })
     await supabaseAdmin.from('community_push_subscriptions')
       .delete()

@@ -6,6 +6,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 B6 — start a live stream (owner broadcast page).
+const LiveStartBody = z.object({ title: z.string().nullish() }).passthrough()
 
 const CF_ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID ?? ''
 const CF_TOKEN   = process.env.CLOUDFLARE_STREAM_API_TOKEN ?? ''
@@ -27,7 +32,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'Cloudflare Stream not configured' }, { status: 503 })
   }
 
-  const body = await req.json() as { title?: string }
+  const bodyParse = await validateBody(req, LiveStartBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { title?: string }
   const title = body.title ?? auth.biz.name + ' Live'
 
   // Create Cloudflare live input — EPHEMERAL, no recording ever

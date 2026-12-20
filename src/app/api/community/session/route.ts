@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { getCommunityMember, createCommunityMember, leaveCommunity } from '@/lib/community/session'
 import { limit } from '@/lib/rate-limit'
+import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+
+// M21 B6 — join / account-centre patch from the installed customer app. Every field is read by
+// `typeof`, so the boundary only checks that the body is an object.
+const SessionBody = zJsonObject
 
 // GET — return the current member (or null). Does not create.
 export async function GET() {
@@ -38,7 +43,9 @@ export async function POST(req: Request) {
       )
     }
 
-    const body = await req.json().catch(() => ({} as Record<string, unknown>))
+    const bodyParse = await validateOptionalBody(req, SessionBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data
     const existing = await getCommunityMember()
     if (existing) {
       return NextResponse.json({
@@ -66,7 +73,9 @@ export async function PATCH(req: Request) {
   try {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ error: 'No session' }, { status: 401 })
-    const body = await req.json().catch(() => ({} as Record<string, unknown>))
+    const bodyParse = await validateOptionalBody(req, SessionBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data
 
     const patch: Record<string, unknown> = {}
     if (typeof body.nickname === 'string') patch.nickname = body.nickname.trim().slice(0, 40) || null

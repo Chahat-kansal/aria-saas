@@ -6,6 +6,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — owner blocks a chatter by session token or chat id.
+const OwnerBlockBody = z.object({
+  session_token: z.string().nullish(),
+  reason: z.union([z.string(), z.number()]).nullish(),
+  chat_id: zId.nullish(),
+}).passthrough()
 
 
 // GET — list blocked visitors + pending reports for this business
@@ -31,7 +40,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { session_token?: string; reason?: string; chat_id?: string }
+  const bodyParse = await validateOptionalBody(req, OwnerBlockBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { session_token?: string; reason?: string; chat_id?: string }
 
   // Allow blocking by chat_id (resolve to that thread's member session_token) or directly.
   let token = body.session_token ?? null

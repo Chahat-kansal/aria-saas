@@ -4,11 +4,18 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getCommunityMember } from '@/lib/community/session'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — a customer reports a message. The handler keeps its own 400s (missing, not a uuid).
+const ReportBody = z.object({ message_id: zId.nullish(), business_id: zId.nullish(), reason: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 // Public — an anonymous visitor reports a message. Body: { message_id, business_id, reason? }
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { message_id?: string; business_id?: string; reason?: string }
+    const bodyParse = await validateOptionalBody(req, ReportBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { message_id?: string; business_id?: string; reason?: string }
     if (!body.message_id || !body.business_id) {
       return NextResponse.json({ error: 'message_id and business_id required' }, { status: 400 })
     }
