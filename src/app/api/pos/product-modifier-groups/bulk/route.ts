@@ -3,6 +3,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { ModifierGroup } from '@/lib/pos/modifier-engine'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ product_ids: z.string().optional() }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -19,7 +24,9 @@ export async function GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ cache: {}, modifierGroups: {} })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const idsParam = searchParams.get('product_ids') ?? ''
   const ids = idsParam.split(',').filter(id => id.length > 10).slice(0, 200)
 

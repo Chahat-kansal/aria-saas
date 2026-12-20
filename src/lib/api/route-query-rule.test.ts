@@ -17,8 +17,8 @@ import grandfather from './route-query-grandfather.json'
 // MUTATION CHECK: add `const { searchParams } = new URL(req.url)` to a route that is not on the list
 // (for example src/app/api/customers/route.ts) and "no new route reads a raw query string" goes red.
 
-// Lowered with each migrated batch: 437 (the day the wall went up, M21 batch 6) -> 392 (M21 batch 6, aria).
-const QUERY_CEILING = 392
+// Lowered with each migrated batch: 437 (the day the wall went up, M21 batch 6) -> 392 (M21 batch 6, aria) -> 323 (M21 batch 6, pos).
+const QUERY_CEILING = 323
 
 const ROOT = path.resolve(__dirname, '../../..')
 const API = path.join(ROOT, 'src/app/api')

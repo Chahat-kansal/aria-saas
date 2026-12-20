@@ -3,7 +3,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — a scheduled price change. No in-repo caller, so widened. The handler keeps its own messages.
 const FuturePriceBody = z.object({
@@ -63,7 +66,9 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 }
 
 async function _DELETE(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   await supabase.from('pos_future_prices').delete().eq('id', id).eq('business_id', bid);

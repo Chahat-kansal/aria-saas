@@ -6,7 +6,10 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
-import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zFlag, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ date: z.string().optional() }).passthrough()
 
 // M21 — an AI production plan request, or one manual plan line.
 const ProductionPlanPostBody = z.object({
@@ -44,7 +47,9 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ plans: [] })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ plans: [] })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const date = searchParams.get('date') ?? new Date().toISOString().split('T')[0]
   const { data } = await supabase.from('pos_production_plans')
     .select('*').eq('business_id', bid).eq('plan_date', date).order('product_name')

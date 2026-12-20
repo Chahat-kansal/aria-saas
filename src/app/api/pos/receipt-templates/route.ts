@@ -4,7 +4,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ outlet_id: z.string().optional() }).passthrough()
 
 // M21 — a receipt template. The handler picks, defaults and checks each field itself.
 const ReceiptTemplateBody = z.object({
@@ -42,7 +45,9 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const outletId = searchParams.get('outlet_id')
   let query = supabase.from('pos_receipt_templates').select('*').eq('business_id', bid).order('created_at', { ascending: false })
   if (outletId) query = query.eq('outlet_id', outletId)

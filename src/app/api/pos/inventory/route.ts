@@ -3,7 +3,10 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId } from '@/lib/api/validate'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ outlet_id: z.string().optional() }).passthrough()
 
 // M21 — a stock adjustment at one outlet. adjustment is added straight to items_on_hand, so it
 // must be a real number (a string would concatenate). The handler keeps its own 'required' message.
@@ -29,7 +32,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ ok: true, data: [] })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const outletId = searchParams.get('outlet_id')
 
   let q = supabase

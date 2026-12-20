@@ -11,9 +11,16 @@ import {
   type SaleRow,
   type SaleItemRow,
 } from '@/lib/pos/sales-stats'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ baseline_offset_days: z.string().optional(), ends_at: z.string().optional(), starts_at: z.string().optional() }).passthrough()
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const baselineOffsetDays = Math.max(1, Number(searchParams.get('baseline_offset_days')) || 7)
 
   // Default: today

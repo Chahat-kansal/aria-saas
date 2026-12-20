@@ -9,7 +9,10 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { autoFetchProductImage } from '@/lib/pos/auto-fetch-image'
 import { z } from 'zod'
-import { validateBody, parseBody } from '@/lib/api/validate'
+import { validateBody, parseBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), outlet_id: z.string().optional() }).passthrough()
 
 const ProductBodySchema = z.object({ name: z.string().min(1).max(500) }).passthrough()
 
@@ -105,7 +108,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ products: [], categories: [], sale_keys: [] });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const singleId = searchParams.get('id');
 
   // Single product fetch (for edit page)
@@ -360,7 +365,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
@@ -421,7 +428,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 

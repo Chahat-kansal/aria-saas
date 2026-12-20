@@ -3,6 +3,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { staffPinColumns, isDuplicatePinError, isValidStaffPin } from '@/lib/pos/staff-pin'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // SECURITY-P1 (C-13) — POST/PATCH used to spread the whole request body directly into the DB
 // write, so a client could set any column verbatim (role escalation, PIN tampering on colleagues).
@@ -86,7 +91,9 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
 }
 
 async function _PATCH(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   const body = await req.json();
@@ -102,7 +109,9 @@ async function _PATCH(req: Request, _ctx: unknown, { supabase, businessId: bid }
 }
 
 async function _DELETE(req: Request, _ctx: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   await supabase.from('pos_staff').delete().eq('id', id).eq('business_id', bid);

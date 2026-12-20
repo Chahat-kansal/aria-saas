@@ -157,3 +157,22 @@ writes, parked warehouse, SMS with no caller). None is left for lack of time.
   restored → green.
 - gates: subset tsc 0 · vitest 5354/5354 · eslint 0 · canon rail pass.
 - query list: 437 → 392.
+- commit: `82f01ea`.
+
+## PHASE 6 — query strings: `api/pos` (69 routes)
+
+- moved: the till's read routes — catalogue (products, variants, modifiers, categories, price lists),
+  KDS (kds, stations, active tickets, all-day), reports (sales, cashier, commission, inventory, [type]),
+  stock (inventory, transfers, outlet-transfers, batches, expiry, waste, dead-stock), staff (staff,
+  shifts, timesheets, leave), customers, outlets, suppliers, purchase orders, menu config and the rest.
+  `pos/customers` had a second, renamed destructure (`{ searchParams: sp }`) in the same handler — now
+  `const sp = searchParams` from the one validated read, keys added to its schema.
+- skipped, left listed (B5's rules, applied to query strings too): sale/sales/payments/refund/void/cash/
+  manager-override/users/split/store-credit/layby/returns/tabs/tips/terminal/canopy-pin/loyalty/
+  gift-cards (21), plus `sessions` (till sessions with the cash float), `park` (held carts),
+  `mobile-session` and `permissions/*` (auth) by choice. 12 use inline forms and stay listed.
+- sale path: `products/scan` (barcode lookup at the till) now does one synchronous parse of a handful of
+  string keys before the same query — no network call, no await added.
+- mutation: an inline raw read added to the migrated `pos/waste` → WALL 11b red (1 test); restored → green.
+- gates: subset tsc 0 · vitest 5354/5354 · eslint 0 · canon rail pass.
+- query list: 392 → 323.

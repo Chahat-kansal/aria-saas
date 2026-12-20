@@ -3,6 +3,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ outlet_id: z.string().optional(), station: z.string().optional() }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -19,8 +24,11 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ tickets: [] })
 
   const url = new URL(req.url)
-  const station = url.searchParams.get('station')
-  const outlet_id = url.searchParams.get('outlet_id')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const station = searchParams.get('station')
+  const outlet_id = searchParams.get('outlet_id')
   const cutoff = new Date(Date.now() - 4 * 3600_000).toISOString()
 
   let q = supabase.from('pos_kds_tickets')

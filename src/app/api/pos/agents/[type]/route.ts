@@ -9,7 +9,10 @@ import type { AgentType } from '@/lib/agents/types';
 import { track } from '@/lib/analytics';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateOptionalBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ status: z.string().optional() }).passthrough()
 
 // M21 — an agent action (run_now / approve / reject / snooze / edit_decision / update_settings).
 // The handler keeps its own messages; settings and decision_data are stored as sent.
@@ -161,7 +164,9 @@ async function _GET(req: Request, { params }: Params) {
     const bid = await getBid(supabase, user.id);
     if (!bid) return NextResponse.json({ decisions: [] });
 
-    const { searchParams } = new URL(req.url);
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const status = searchParams.get('status') ?? 'pending';
 
     let q = supabase.from('agent_decisions')

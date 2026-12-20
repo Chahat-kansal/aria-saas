@@ -3,14 +3,20 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ limit: z.string().optional(), offset: z.string().optional() }).passthrough()
+
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const url = new URL(req.url)
-  const limit  = Math.min(Number(url.searchParams.get('limit'))  || 200, 500)
-  const offset = Number(url.searchParams.get('offset')) || 0
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const limit  = Math.min(Number(searchParams.get('limit'))  || 200, 500)
+  const offset = Number(searchParams.get('offset')) || 0
 
   const { data: entries, error: e } = await supabase
     .from('activity_log')

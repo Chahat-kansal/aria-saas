@@ -6,7 +6,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ from: z.string().optional(), id: z.string().optional(), to: z.string().optional() }).passthrough()
 
 // LIVE-REPAIR-5 A4 — PATCH (service role) used `.update(body)`, so a request could rewrite id,
 // business_id or created_at. Writable = live staff_shifts columns (18 Dec 2026) minus those three.
@@ -31,7 +34,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ shifts: [] })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const from = searchParams.get('from') ?? new Date().toISOString().slice(0, 10)
   const to = searchParams.get('to') ?? from
 
@@ -77,7 +82,9 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
 }
 
 async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
@@ -93,7 +100,9 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
 }
 
 async function _DELETE(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

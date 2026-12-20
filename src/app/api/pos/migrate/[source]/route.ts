@@ -5,7 +5,10 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zJsonObject } from '@/lib/api/validate'
+import { validateBody, zJsonObject, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ migration_id: z.string().optional() }).passthrough()
 
 // M21 — a migration action. The handler keeps its own 'Unknown action'.
 const MigrateActionBody = z.object({
@@ -26,7 +29,9 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
 
 async function _GET(req: Request, { params }: Params, { supabase, businessId: bid }: BusinessContext) {
   const { source } = await params;
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const migrationId = searchParams.get('migration_id');
 
   if (migrationId) {

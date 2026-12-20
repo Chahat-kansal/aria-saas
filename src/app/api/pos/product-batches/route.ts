@@ -2,7 +2,10 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), product_id: z.string().optional() }).passthrough()
 
 // M21 — a tracked expiry batch, from the terminal's expiry prompt. Values stored as sent.
 const BatchBody = z.object({
@@ -19,7 +22,9 @@ export async function GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ batches: [] })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const product_id = searchParams.get('product_id')
   const business_id = searchParams.get('business_id')
   if (!product_id || !business_id) return NextResponse.json({ batches: [] })
