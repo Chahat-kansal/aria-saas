@@ -600,3 +600,17 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
   .ax-surface .nav a.on::after{left:10px;right:10px}
   .ax-surface .newbtn{top:16px;right:12px;padding:9px 14px;font-size:13px;white-space:nowrap}
 }
+
+/* PARITY-FEAT-1 P1 — thumbs up/down on an answer. The action row wraps so the thumbs and their
+   "what was wrong" panel stay inside a 500px phone instead of pushing the bubble sideways. */
+.ax-msgacts{flex-wrap:wrap;row-gap:6px}
+.ax-fb{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ax-msgacts .ax-fb .gh{padding:5px 10px}
+.ax-fb .gh.on{background:rgba(45,82,64,.12);border-color:rgba(45,82,64,.45);color:#2D5240}
+.ax-fb-note{font-size:12px;color:var(--ink2)}
+.ax-fb-why{display:flex;flex-direction:column;gap:8px;width:100%;max-width:520px;margin-top:4px;padding:10px 12px;border:1px solid rgba(16,24,40,.1);border-radius:14px}
+.ax-fb-q{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.ax-fb-codes{display:flex;flex-wrap:wrap;gap:6px}
+.ax-fb-why textarea{width:100%;min-width:0;font:inherit;font-size:13px;border:1px solid rgba(16,24,40,.12);border-radius:10px;padding:8px 10px;resize:vertical;background:transparent;color:inherit}
+.ax-fb-acts{display:flex;justify-content:flex-end;gap:8px}
+.ax-fb-acts .go{padding:6px 16px;font-size:12.5px}

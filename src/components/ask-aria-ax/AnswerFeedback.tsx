@@ -1,0 +1,100 @@
+'use client'
+import { useEffect, useState } from 'react'
+import { FEEDBACK_REASON_CODES, FEEDBACK_REASON_LABEL, MAX_FEEDBACK_REASON, type FeedbackReasonCode, type FeedbackRating } from '@/lib/aria/ask/feedback'
+
+/**
+ * PARITY-FEAT-1 P1 (parity row A8) — thumbs up / down on one Aria answer.
+ *
+ * Rendered only when the answer has a stored stamp (`messageTs`) AND a thread id: those are what the
+ * rating is keyed on. An answer without them — one that was never stored, a gate's reply — shows no
+ * thumbs rather than buttons that would save nothing.
+ *
+ * A down-vote opens an optional "what was wrong" (three reasons + other, and a note up to 500
+ * characters). Skipping it still saves the down-vote: the reason helps, it is never a toll.
+ * Every failure says so in place; nothing pretends to have saved.
+ */
+export interface SavedRating { rating: FeedbackRating; reason_code?: string | null; reason?: string | null }
+
+export default function AnswerFeedback({
+  conversationId, messageTs, initial, onSaved,
+}: {
+  conversationId: string
+  messageTs: string
+  initial?: SavedRating | null
+  onSaved?: (r: SavedRating) => void
+}) {
+  const [rating, setRating] = useState<FeedbackRating | null>(initial?.rating ?? null)
+  const [open, setOpen] = useState(false)
+  const [code, setCode] = useState<FeedbackReasonCode | null>((initial?.reason_code as FeedbackReasonCode | null) ?? null)
+  const [note, setNote] = useState(initial?.reason ?? '')
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  // A reopened thread's ratings arrive after the answer has rendered; adopt them once, and never
+  // over a choice the owner has just made in this sitting.
+  useEffect(() => {
+    if (!initial || rating !== null) return
+    setRating(initial.rating)
+    setCode((initial.reason_code as FeedbackReasonCode | null) ?? null)
+    setNote(initial.reason ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial])
+
+  const save = async (r: FeedbackRating, reasonCode: FeedbackReasonCode | null, reason: string | null) => {
+    setSaving(true); setMsg(null)
+    try {
+      const res = await fetch('/api/aria/ask/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversation_id: conversationId, message_ts: messageTs, rating: r, reason_code: reasonCode, reason }),
+      })
+      const j = await res.json().catch(() => ({})) as { error?: string }
+      if (!res.ok) throw new Error(j.error ?? 'Your rating was not saved.')
+      setRating(r)
+      onSaved?.({ rating: r, reason_code: reasonCode, reason })
+      return true
+    } catch (e) {
+      setMsg((e as Error).message)
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const up = async () => {
+    setOpen(false)
+    if (await save('up', null, null)) setMsg('Thanks — noted.')
+  }
+  const down = async () => {
+    if (await save('down', code, note.trim() || null)) setOpen(true)
+  }
+  const sendReason = async () => {
+    if (await save('down', code, note.trim() || null)) { setOpen(false); setMsg('Thanks — this goes on Aria’s fix list.') }
+  }
+
+  return (
+    <span className="ax-fb" role="group" aria-label="Rate this answer">
+      <button type="button" className={'gh' + (rating === 'up' ? ' on' : '')} aria-pressed={rating === 'up'}
+        aria-label="Good answer" disabled={saving} onClick={() => void up()}>👍</button>
+      <button type="button" className={'gh' + (rating === 'down' ? ' on' : '')} aria-pressed={rating === 'down'}
+        aria-label="Bad answer" disabled={saving} onClick={() => void down()}>👎</button>
+      {msg && <span className="ax-fb-note" role="status">{msg}</span>}
+      {open && (
+        <span className="ax-fb-why">
+          <span className="ax-fb-q">What was wrong? (optional)</span>
+          <span className="ax-fb-codes">
+            {FEEDBACK_REASON_CODES.map(c => (
+              <button key={c} type="button" className={'gh' + (code === c ? ' on' : '')} aria-pressed={code === c}
+                onClick={() => setCode(code === c ? null : c)}>{FEEDBACK_REASON_LABEL[c]}</button>
+            ))}
+          </span>
+          <textarea value={note} maxLength={MAX_FEEDBACK_REASON} rows={2} placeholder="e.g. the waste figure was last week’s"
+            onChange={e => setNote(e.target.value)} aria-label="What was wrong" />
+          <span className="ax-fb-acts">
+            <button type="button" className="gh" onClick={() => setOpen(false)} disabled={saving}>Skip</button>
+            <button type="button" className="go" onClick={() => void sendReason()} disabled={saving}>{saving ? 'Saving…' : 'Send'}</button>
+          </span>
+        </span>
+      )}
+    </span>
+  )
+}

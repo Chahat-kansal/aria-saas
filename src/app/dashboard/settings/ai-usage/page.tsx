@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { UsageBreakdown } from '@/components/dashboard/UsageBreakdown'
+import { AnswerFeedbackBacklog } from '@/components/dashboard/AnswerFeedbackBacklog'
 import { formatUsd } from '@/lib/aria/usage-breakdown'
 import { usageCaveat } from '@/lib/aria/ai-usage-month'
 import { centsAxisTick, nonZeroDays, auDayMonth } from '@/lib/ui/usage-chart'
@@ -145,6 +146,9 @@ export default function AiUsagePage() {
 
       {/* PARITY-15A PHASE 4 — 7/30-day usage & spend by feature and model; unknown cost is "unknown", never 0 */}
       <UsageBreakdown />
+
+      {/* PARITY-FEAT-1 P1 — the answers owners marked 👎: Aria's eval / learning backlog. */}
+      <AnswerFeedbackBacklog />
     </div>
   )
 }

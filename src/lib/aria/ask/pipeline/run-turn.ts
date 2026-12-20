@@ -562,6 +562,14 @@ export interface RunTurnOptions {
    * Answered turns only — an admission gate stores no answer, so there is nothing to attach to.
    */
   readonly persistExtras?: (bid: string, result: TurnResult, turnStartedIso: string) => Promise<unknown>
+  /**
+   * PARITY-FEAT-1 P1 — read back the stored `ts` of the answer this turn saved, so the client can
+   * rate it (aria_message_feedback is keyed on it). Supplied by the route (`readAnswerStamp`), like
+   * persistExtras, so the spine stays DB-free in its own tests. The stamp is ADDED to the body as
+   * `message_ts` — additive, every consumer is in this repo, an older client ignores it. Null (no
+   * stored answer this turn, or a failed read) adds nothing: no stamp → no thumbs, never a wrong one.
+   */
+  readonly stampAnswer?: (bid: string, conversationId: string | null, turnStartedIso: string) => Promise<string | null>
 }
 
 /** The spine. The only function the route calls, and the only path to `render()`. */
@@ -670,6 +678,20 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
   opts.onRecord?.(
     recordOf(envelope.bid, outcome.result, outcome.chosen, outcome.grounding, verified, stageMs, t0, understanding, outcome.declined),
   )
+
+  // ── PARITY-FEAT-1 P1 · the stored answer's stamp, so it can be rated ─────────────────────────
+  if (opts.stampAnswer && outcome.result.status === 200 && outcome.result.conversationId) {
+    let messageTs: string | null = null
+    try {
+      messageTs = await opts.stampAnswer(envelope.bid, outcome.result.conversationId, new Date(t0).toISOString())
+    } catch (e) {
+      // Non-fatal, never silent: the answer renders; only its thumbs are missing.
+      console.error('[aria/ask] answer stamp failed:', (e as Error).message)
+    }
+    if (messageTs) {
+      return render({ ...verified, result: { ...verified.result, body: { ...verified.result.body, message_ts: messageTs } } })
+    }
+  }
 
   // ── stage 6 · render — THE ONLY EXIT ─────────────────────────────────────────────────────────
   return render(verified)

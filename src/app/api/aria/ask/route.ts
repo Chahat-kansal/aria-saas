@@ -31,6 +31,7 @@ import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pi
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
+import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
@@ -163,6 +164,8 @@ async function _POST(
       onRecord: recordTurn,
       // PARITY-2A P1 — blocks + follow-ups stored with the answer, so a reopened thread keeps them.
       persistExtras: attachTurnExtras,
+      // PARITY-FEAT-1 P1 — the stored answer's `ts`, added to the body as `message_ts` (thumbs key).
+      stampAnswer: readAnswerStamp,
     },
   )
 }

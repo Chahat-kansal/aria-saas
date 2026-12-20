@@ -34,6 +34,8 @@ import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
+import AnswerFeedback, { type SavedRating } from './AnswerFeedback'
+import { ratingsByTs } from '@/lib/aria/ask/feedback-client'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
@@ -125,6 +127,12 @@ interface Turn {
    */
   alts?: Array<{ answer: Turn; tail: Turn[] }>
   showAlt?: number | null
+  /**
+   * PARITY-FEAT-1 P1 — the stored `ts` of this answer (the route's additive `message_ts` for a live
+   * turn, the stored message's `ts` for a reopened one). The thumbs are keyed on it; absent means
+   * this answer was never stored, so it shows no thumbs.
+   */
+  messageTs?: string
 }
 
 /** PARITY-2A P3 — a stored earlier version (history route `earlier_versions`) → a renderable alt. */
@@ -210,6 +218,8 @@ export default function AskAriaTransition() {
   // It is set ONLY from what the route reports, never guessed.
   const [degraded, setDegraded] = useState<{ note: string; outage: boolean; provider?: string | null } | null>(null)
   const [copied, setCopied] = useState<number | null>(null)
+  // PARITY-FEAT-1 P1 — this thread's saved ratings, by answer stamp (ms since epoch as a string).
+  const [ratings, setRatings] = useState<Record<string, SavedRating>>({})
   // S1 phase 3 — which rendered message is being edited, and its working text.
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null)
   // M11B phase 1 — a plan is being built. Separate from isBusy: the planner is not the stream.
@@ -224,6 +234,18 @@ export default function AskAriaTransition() {
   // PARITY-2A P4 — how Aria talks to this owner on THIS device. Read after mount (localStorage).
   const [talkStyle, setTalkStyle] = useState<TalkStyle>('normal')
   useEffect(() => { setTalkStyle(readTalkStyle()) }, [])
+  // PARITY-FEAT-1 P1 — the owner's saved thumbs for the open thread. A failed read leaves the
+  // thumbs unset (they still work); it never shows a rating that was not read.
+  useEffect(() => {
+    setRatings({})
+    if (!conversationId) return
+    let cancelled = false
+    fetch('/api/aria/ask/feedback?conversation_id=' + encodeURIComponent(conversationId))
+      .then(r => (r.ok ? r.json() : null))
+      .then((j: { feedback?: unknown } | null) => { if (!cancelled && j) setRatings(ratingsByTs(j.feedback)) })
+      .catch(() => { /* unrated is the honest default */ })
+    return () => { cancelled = true }
+  }, [conversationId])
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
@@ -391,6 +413,8 @@ export default function AskAriaTransition() {
           // S3 phase 1 — carried straight from the route. Never synthesised client-side: the
           // client cannot know what was queried, so a client-built anchor set would be a guess.
           provenance: (result?.provenance as ProvenanceInput | null | undefined) ?? undefined,
+          // PARITY-FEAT-1 P1 — additive; an older server sends none and the answer has no thumbs.
+          ...(typeof result?.message_ts === 'string' ? { messageTs: result.message_ts } : {}),
         }
       }
       return updated
@@ -747,7 +771,7 @@ export default function AskAriaTransition() {
   }, [uploading])
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>) => {
     setConversationId(id)
     // M11 phase 1 — the address bar now carries the open thread, so a refresh comes back here.
     syncThreadUrl(id)
@@ -771,6 +795,8 @@ export default function AskAriaTransition() {
       ...(m.role !== 'user' ? storedTurnExtras(m) : {}),
       // PARITY-2A P3 — a regenerated answer reopens with its ‹ 1/2 › switcher.
       ...(m.role !== 'user' && altsFromStored(m.earlier_versions) ? { alts: altsFromStored(m.earlier_versions), showAlt: null } : {}),
+      // PARITY-FEAT-1 P1 — the stored stamp the thumbs are keyed on.
+      ...(m.role !== 'user' && typeof m.ts === 'string' ? { messageTs: m.ts } : {}),
     })))
   }, [])
 
@@ -1517,6 +1543,16 @@ export default function AskAriaTransition() {
                               <button className="gh" onClick={() => regenerateAt(i)} disabled={isBusy}>
                                 Ask again
                               </button>
+                            )}
+                            {/* PARITY-FEAT-1 P1 — thumbs, on a stored answer in a stored thread only. */}
+                            {!readOnly && conversationId && t.messageTs && (
+                              <AnswerFeedback
+                                key={conversationId + t.messageTs}
+                                conversationId={conversationId}
+                                messageTs={t.messageTs}
+                                initial={ratings[String(Date.parse(t.messageTs))] ?? null}
+                                onSaved={r => setRatings(prev => ({ ...prev, [String(Date.parse(t.messageTs!))]: r }))}
+                              />
                             )}
                             {i >= 0 && versionPosition(t) && (() => {
                               const { pos, n } = versionPosition(t)!

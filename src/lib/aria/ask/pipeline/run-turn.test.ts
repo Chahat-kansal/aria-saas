@@ -572,6 +572,50 @@ describe('PARITY-2A P1 · the spine hands every answered turn its extras to stor
   })
 })
 
+describe('PARITY-FEAT-1 P1 · the answer is stamped so it can be rated', () => {
+  it('adds the stored stamp as an additive message_ts; every lane field is untouched', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const stampAnswer = vi.fn(async () => '2026-12-20T09:15:00.123Z')
+    const res = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', { response: 'answer', conversation_id: 'c1' }) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      stampAnswer,
+    })
+    const j = await res.json()
+    expect(j).toEqual({ response: 'answer', conversation_id: 'c1', message_ts: '2026-12-20T09:15:00.123Z' })
+    expect(stampAnswer).toHaveBeenCalledWith('b1', 'c1', expect.any(String))
+  })
+  it('no stamp (nothing stored) adds nothing; a failing read never costs the answer', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const none = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', { response: 'a', conversation_id: 'c1' }) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      stampAnswer: async () => null,
+    })
+    expect(await none.json()).toEqual({ response: 'a', conversation_id: 'c1' })
+    const boom = await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', { response: 'ok', conversation_id: 'c1' }) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      stampAnswer: async () => { throw new Error('db down') },
+    })
+    expect(boom.status).toBe(200)
+    expect((await boom.json()).message_ts).toBeUndefined()
+  })
+  it('a turn with no thread is never stamped', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const stampAnswer = vi.fn(async () => 'x')
+    await runTurn(ENV(), {
+      registry: { council: async () => makeTurnResult('council', { response: 'a' }) },
+      parse: async () => PARSED({ message: 'why are margins down' }),
+      stampAnswer,
+    })
+    expect(stampAnswer).not.toHaveBeenCalled()
+  })
+})
+
 describe('PARITY-2A P5 · "Think it through" opens the EXISTING council gate; Quick changes nothing', () => {
   const Q = 'tell me about thursday staffing'
   it('Quick (absent depth) → the candidate list is exactly what it was', async () => {
