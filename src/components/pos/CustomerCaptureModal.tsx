@@ -47,7 +47,7 @@ export function CustomerCaptureModal({ orderType, onConfirm, onSkip, onClose }: 
         style={{ background: '#111a14', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 16, padding: 24, width: '100%', maxWidth: 380, boxShadow: '0 24px 64px rgba(0,0,0,0.5)' }}>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-          <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 700, margin: 0, fontFamily: "'Fraunces',serif" }}>{title}</h3>
+          <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 700, margin: 0, fontFamily: "var(--font-fraunces, Fraunces),serif" }}>{title}</h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 20 }}>×</button>
         </div>
 

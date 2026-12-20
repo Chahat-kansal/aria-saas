@@ -75,8 +75,11 @@ describe('normalizeImportStatus — /pos/import reads the real /api/integrations
 
   it('a brand-new business (nothing connected) normalises without throwing', async () => {
     connected = false
+    delete process.env.SHOPFRONT_CLIENT_ID
     const s = normalizeImportStatus(await routePayload())
-    expect(s).toEqual({ square: { connected: false }, shopify: { connected: false }, lightspeed: { connected: false } })
+    // FIX-ROUND-8 P1: the payload now also carries `shopfront.available` (additive), so the normalised
+    // shape gained `shopfrontAvailable`. Assertion rewritten to the new shape, not removed.
+    expect(s).toEqual({ square: { connected: false }, shopify: { connected: false }, lightspeed: { connected: false }, shopfrontAvailable: false })
   })
 
   it.each([null, undefined, 'oops', [], { error: 'Unauthorized' }, { square: null, lightspeed_x: 5 }])(
@@ -85,5 +88,38 @@ describe('normalizeImportStatus — /pos/import reads the real /api/integrations
       expect(s.square.connected).toBe(false)
       expect(s.shopify.connected).toBe(false)
       expect(s.lightspeed.connected).toBe(false)
+    })
+})
+
+// FIX-ROUND-8 P1 (phone audit 6, W1) — /pos/import said "RECOMMENDED · one click · Everything transfers
+// automatically" on a deployment where Shopfront cannot connect. The route now says whether it can (a
+// boolean derived from SHOPFRONT_CLIENT_ID — never the value) and the card reads it.
+// MUTATION CHECK: in shopfront-config.ts return `true` unconditionally — "unset → not available" goes red.
+describe('Shopfront availability flag (audit 6 W1)', () => {
+  it('unset SHOPFRONT_CLIENT_ID → the route says not available, and the card gets false', async () => {
+    connected = false
+    const prev = process.env.SHOPFRONT_CLIENT_ID
+    delete process.env.SHOPFRONT_CLIENT_ID
+    try {
+      const raw = await routePayload() as Record<string, unknown>
+      expect(raw.shopfront).toEqual({ available: false })
+      expect(normalizeImportStatus(raw).shopfrontAvailable).toBe(false)
+    } finally { if (prev !== undefined) process.env.SHOPFRONT_CLIENT_ID = prev }
+  })
+
+  it('configured → available, and the payload never carries the client id itself', async () => {
+    connected = false
+    const prev = process.env.SHOPFRONT_CLIENT_ID
+    process.env.SHOPFRONT_CLIENT_ID = 'sf-secret-client-id-xyz'
+    try {
+      const raw = await routePayload()
+      expect(normalizeImportStatus(raw).shopfrontAvailable).toBe(true)
+      expect(JSON.stringify(raw)).not.toContain('sf-secret-client-id-xyz')
+    } finally { if (prev === undefined) delete process.env.SHOPFRONT_CLIENT_ID; else process.env.SHOPFRONT_CLIENT_ID = prev }
+  })
+
+  it.each([null, {}, { shopfront: null }, { shopfront: { available: 'yes' } }])(
+    'an older or malformed body (%j) → null (unknown), so the card makes no claim', (raw) => {
+      expect(normalizeImportStatus(raw).shopfrontAvailable).toBeNull()
     })
 })

@@ -537,6 +537,15 @@ html.intro-pending body {
   body[data-fab-state="hidden"] .aria-fab-brain {
     transform: translateX(72px) !important; opacity: 0 !important; pointer-events: none !important;
   }
+  /* FIX-ROUND-8 P4 (phone audit 6, W6) — a page's own right-docked floating control (`m-float-dodge`, e.g.
+     Website chat's "Preview widget") follows the same rule as the 🧠/A buttons (FabDodge writes
+     data-float-state): it slides to a 16px tab at the right edge while it would cover text or a field, and
+     hides while a field has focus. --m-dock-offset = its distance from the right edge (default 24px). */
+  .m-float-dodge { transition: transform 220ms ease, opacity 220ms ease; }
+  body[data-float-state="tucked"] .m-float-dodge { transform: translateX(calc(100% + var(--m-dock-offset, 24px) - 16px)) !important; opacity: 0.85; }
+  body[data-float-state="hidden"] .m-float-dodge {
+    transform: translateX(calc(100% + var(--m-dock-offset, 24px))) !important; opacity: 0 !important; pointer-events: none !important;
+  }
 }
 
 /* FIX-ROUND-3B — `m-example-ph`: an input whose placeholder is an EXAMPLE, drawn faint and italic so it

@@ -351,10 +351,12 @@ export const MAX_STORED_FOLLOWUPS = 6
 export interface TurnExtras {
   blocks?: AskBlock[]
   followups?: string[]
+  /** BRAIN-3 P2 — the turn's figure→ledger map, stored inside the message's `provenance`. */
+  evidence?: unknown
 }
 
 /** What is worth storing from a turn, or null when there is nothing. Pure. */
-export function extrasOf(result: Pick<TurnResult, 'blocks' | 'followups'>): TurnExtras | null {
+export function extrasOf(result: Pick<TurnResult, 'blocks' | 'followups'> & { provenance?: TurnResult['provenance'] }): TurnExtras | null {
   const out: TurnExtras = {}
   const blocks = Array.isArray(result.blocks) ? result.blocks.filter(b => b && typeof b === 'object') : []
   if (blocks.length > 0) {
@@ -365,7 +367,9 @@ export function extrasOf(result: Pick<TurnResult, 'blocks' | 'followups'>): Turn
     ? result.followups.filter((f): f is string => typeof f === 'string' && f.trim().length > 0).slice(0, MAX_STORED_FOLLOWUPS)
     : []
   if (followups.length > 0) out.followups = followups
-  return out.blocks || out.followups ? out : null
+  const evidence = (result.provenance as { evidence?: unknown } | null | undefined)?.evidence
+  if (evidence && typeof evidence === 'object') out.evidence = evidence
+  return out.blocks || out.followups || out.evidence ? out : null
 }
 
 /**
@@ -384,7 +388,13 @@ export function withTurnExtras(
     if (typeof m.ts !== 'string' || m.ts < turnStartedIso) return null
     if (m.blocks !== undefined || m.followups !== undefined) return null
     const next = messages.slice()
-    next[i] = { ...m, ...extras }
+    // BRAIN-3 P2 — evidence goes INSIDE the stored provenance (what a reopened thread hands the
+    // renderer), never as a top-level key; blocks/followups as before.
+    const { evidence, ...rest } = extras
+    const prov = m.provenance ?? { anchors: [], anchorLabels: {} }
+    next[i] = evidence
+      ? { ...m, ...rest, provenance: { ...prov, evidence } as typeof prov }
+      : { ...m, ...rest }
     return { messages: next, index: i }
   }
   return null
@@ -399,7 +409,7 @@ export type AttachOutcome = 'attached' | 'nothing_to_store' | 'too_large' | 'no_
  */
 export async function attachTurnExtras(
   businessId: string,
-  result: Pick<TurnResult, 'blocks' | 'followups' | 'conversationId'>,
+  result: Pick<TurnResult, 'blocks' | 'followups' | 'conversationId'> & { provenance?: TurnResult['provenance'] },
   turnStartedIso: string,
 ): Promise<AttachOutcome> {
   const conversationId = result.conversationId

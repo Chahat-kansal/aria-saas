@@ -37,6 +37,8 @@ import { loadTurnGoal, linkThreadToGoal } from '@/lib/aria/goals/goals'
 import { threadPrivacy } from '@/lib/aria/privacy/incognito'
 import { saveTurnAttachments, linkFilesToThread } from '@/lib/aria/files/library'
 import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/settings'
+import { persistTurnLedger } from '@/lib/aria/evidence/ledger'
+import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
@@ -212,6 +214,9 @@ async function _POST(
         if (cid && linkGoalId) await linkThreadToGoal(b, cid, linkGoalId)
         return readAnswerStamp(b, cid, started)
       },
+      // BRAIN-3 P2 — the rows behind this turn's figures. waitUntil: never delays or fails the answer;
+      // persistTurnLedger never throws and logs every failure. businessId is withBusinessContext's.
+      persistEvidence: (bid, conversationId, ledger) => { waitUntil(persistTurnLedger(ledger, bid, conversationId)) },
     },
   ))
 }

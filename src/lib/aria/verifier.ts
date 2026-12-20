@@ -1,3 +1,4 @@
+import { isDerivedFigure, matchesAny } from './evidence/number-matcher'
 /**
  * MS15 PHASE 3 — THE VERIFIER.
  *
@@ -59,8 +60,8 @@ export interface VerifierResult {
 }
 
 // ── tolerances ───────────────────────────────────────────────────────────────────────────────────
-/** Anchors are matched within 0.5% — a rounded citation of a real figure is not a fabrication. */
-const ANCHOR_TOLERANCE = 0.005
+/** Anchors are matched within 0.5% — a rounded citation of a real figure is not a fabrication.
+ *  BRAIN-3 P2: the rule now lives in evidence/number-matcher.ts as 'symmetric_half_pct'. */
 
 /** Cost tiers too weak to support a stated margin. `catalogue` is the fabricated price*0.4 tier. */
 const WEAK_COST_TIERS = new Set(['catalogue', 'unknown'])
@@ -113,30 +114,9 @@ export function isDietarySafetyQuestion(question: string): boolean {
  * (identity laundering), and the operand list is capped so a huge tool result cannot make every
  * number derivable.
  */
-const DERIVATION_OPERAND_CAP = 60
-export function isDerivedFigure(value: number, operands: number[], opts: { percent: boolean; decimals: number }): boolean {
-  const ops = [...new Set(operands.filter(n => Number.isFinite(n) && n !== 0))].slice(0, DERIVATION_OPERAND_CAP)
-  if (ops.length === 0) return false
-  const tol = Math.max(0.5 * Math.pow(10, -opts.decimals), Math.abs(value) * 0.0005)
-  const hit = (c: number) => Number.isFinite(c) && Math.abs(c - value) <= tol
-  if (!opts.percent) {
-    const sum = ops.reduce((x, y) => x + y, 0)
-    if (ops.length >= 3 && (hit(sum) || hit(sum / ops.length))) return true
-  }
-  for (let i = 0; i < ops.length; i++) {
-    for (let j = 0; j < ops.length; j++) {
-      if (i === j) continue
-      const a = ops[i]!, b = ops[j]!
-      if (opts.percent) {
-        if (hit(((a - b) / b) * 100) || hit(Math.abs(((a - b) / b) * 100)) || hit((a / b) * 100)) return true
-      } else {
-        if (j > i && (hit(a + b) || hit(Math.abs(a - b)) || hit((a + b) / 2))) return true
-        if (Math.abs(a) >= 2 && Math.abs(b) >= 2 && (hit(a * b) || hit(a / b))) return true
-      }
-    }
-  }
-  return false
-}
+// BRAIN-3 P2 — the body moved, unchanged, to evidence/number-matcher.ts (the one number-matcher).
+// Re-exported here so every existing import of it keeps working.
+export { isDerivedFigure }
 
 /** Allergen and dietary-safety questions: model output may never answer these, gated or not. */
 // NOTE the plurals and the trailing-stem forms: the first version of this pattern used
@@ -165,11 +145,8 @@ function parseFigure(raw: string): number | null {
 }
 
 function matchesAnyAnchor(value: number, anchors: number[]): boolean {
-  return anchors.some(a => {
-    if (a === value) return true
-    const scale = Math.max(Math.abs(a), Math.abs(value), 1)
-    return Math.abs(a - value) / scale <= ANCHOR_TOLERANCE
-  })
+  // BRAIN-3 P2 — the one number-matcher, with this verifier's own (0.5%, symmetric) rule.
+  return matchesAny(value, anchors, 'symmetric_half_pct')
 }
 
 /** Word-boundary presence of a name in text, case-insensitive. */

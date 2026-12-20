@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { matchesAny } from './evidence/number-matcher'
 
 // FAB-FIX-2 — reusable single-model GROUND GUARD. Mirrors the GROUNDING-TEETH-V2 number-strip logic
 // (src/lib/aria/response-validator.ts → stripUngroundedNumbers / RISKY_NUMERIC_RE) but is STANDALONE and
@@ -11,7 +12,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 // multiplier comparisons, and bare count + data-noun (>=10).
 const RISKY_NUMERIC_RE = /(\$\s?[\d,]+(?:\.\d+)?)|(\b\d[\d,]*(?:\.\d+)?\s?dollars?\b)|(\b\d{1,3}(?:\.\d+)?\s?%)|(\b\d+(?:\.\d+)?\s?[x×]\s?(?:higher|lower|more|less))|(\b\d{2,}(?:,\d{3})*\s?(?:customers?|sales|orders?|transactions?|bookings?|reviews?|visits?|sign[\s-]?ups?))/gi
 
-const TOLERANCE = 0.02
+// BRAIN-3 P2 — the 2% rule lives in evidence/number-matcher.ts as 'relative_2pct'.
 
 export interface GuardResult {
   text: string         // healed output (strip removes ungrounded sentences; redact removes ungrounded tokens; flag = unchanged)
@@ -29,7 +30,7 @@ export interface GuardOptions {
 }
 
 function grounded(v: number, allowed: number[]): boolean {
-  return allowed.some(n => n === v || (n > 0 && Math.abs(n - v) / n <= TOLERANCE))
+  return matchesAny(v, allowed, 'relative_2pct')
 }
 
 function isPercentToken(token: string): boolean { return /%\s*$/.test(token.trim()) }

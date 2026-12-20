@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'rgba(255,255,255,0.07)', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#8B5CF6', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' }
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'rgba(255,255,255,0.07)', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' }
 const CATEGORY_ICON: Record<string, string> = { INVENTORY: '📦', STAFFING: '👥', CUSTOMERS: '👤', PROMOTIONS: '💸', SOCIAL: '📱', FINANCE: '💰', COMPLIANCE: '⚖️', GENERAL: '⚡' }
 const PRIORITY_COLOR = {
   urgent:    { bg: 'rgba(239,68,68,0.08)',  border: 'rgba(239,68,68,0.25)',  accent: '#EF4444', label: '🔴 Needs attention' },

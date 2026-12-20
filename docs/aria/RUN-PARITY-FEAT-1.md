@@ -290,3 +290,18 @@ compile error, but not a pass either: it must be run before push.
 - `/api/aria/memory` still uses its own `getBid` resolver for GET/POST/DELETE (grandfathered); the new
   PATCH and every new route here use `withBusinessContext`.
 - Goal progress from the ledger (metric → canonical query) is the natural next phase.
+
+## Merge of `main` (a9b0432, BRAIN-1+3) into `parity-feat-1`
+Three conflicts, all resolved by keeping BOTH sides (both sprints add options to the same spine):
+- `ask/route.ts` — imports and options: `stampAnswer` (this sprint) and `persistEvidence` (BRAIN-3) both
+  passed to `runTurn`.
+- `pipeline/run-turn.ts` — both option declarations; in the body, BRAIN-3's evidence hand-off now runs
+  **before** this sprint's answer stamp, because the stamp's path returns early — the other order would
+  have silently skipped the evidence ledger on every stamped (i.e. every stored) answer.
+- `strategies/main.ts` — meaning-recall merge, then BRAIN-3's ledger record of the context figures.
+
+**Gates on the merged tree:** tsc 0 · vitest **540 files / 4708 tests green** (single worker; two
+earlier multi-worker runs each had different tests time out at 5 s under machine load — 3, then 1 —
+all in files this branch does not touch, all passing alone and on `main`) · eval:ask **52/52 pass^5**
+(BRAIN-3 added 7 tasks) · eslint 0 · one-exit + provenance guards pass · canon rail run after commit.
+`npm run build` still not verified here (sandbox memory — see Final gates).

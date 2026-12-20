@@ -17,7 +17,7 @@ interface Loc {
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#8B5CF6',
+  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#7FB897',
   border: 'rgba(255,255,255,0.07)',
 }
 const fmt = (n: number) => 'A$' + Math.abs(n).toLocaleString('en-AU', { maximumFractionDigits: 0 })
@@ -184,7 +184,7 @@ export default function LocationsPage() {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {[7, 30, 90].map(p => (
             <button key={p} onClick={() => setPeriod(p)}
-              style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid ' + (period === p ? C.violet : C.border), background: period === p ? 'rgba(139,92,246,0.1)' : 'transparent', color: period === p ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid ' + (period === p ? C.violet : C.border), background: period === p ? 'rgba(127,184,151,0.1)' : 'transparent', color: period === p ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               {p}d
             </button>
           ))}
@@ -371,7 +371,7 @@ export default function LocationsPage() {
 
           {/* ── Upgrade prompt for solo stores ──────────────── */}
           {isSolo && (
-            <div style={{ marginTop: 20, background: 'linear-gradient(135deg,rgba(139,92,246,0.08),rgba(29,158,117,0.06))', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 14, padding: '28px 32px' }}>
+            <div style={{ marginTop: 20, background: 'linear-gradient(135deg,rgba(127,184,151,0.08),rgba(29,158,117,0.06))', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 14, padding: '28px 32px' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
                 <div style={{ fontSize: 40, flexShrink: 0 }}>🏪</div>
                 <div>

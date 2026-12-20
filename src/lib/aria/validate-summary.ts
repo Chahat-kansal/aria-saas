@@ -1,4 +1,5 @@
 import { extractNumbers, RISKY_NUMERIC_RE } from './response-validator'
+import { matchesAny } from './evidence/number-matcher'
 
 // SUMMARIZER-FIX-1: source-traceability filter for summary key_decisions / key_concerns.
 // A numeric claim may only be recorded if it traces to the SOURCES corpus — the owner's own
@@ -28,7 +29,7 @@ export function filterUngrounded(items: string[], sources: string): FilterResult
     for (const m of matches) {
       const v = parseFloat(m.replace(/[^0-9.]/g, ''))
       if (!isFinite(v)) continue
-      const ok = corpusNumbers.some(n => n === v || (n > 0 && Math.abs(n - v) / n <= 0.02))
+      const ok = matchesAny(v, corpusNumbers, 'relative_2pct') // BRAIN-3 P2 — the one number-matcher
       if (!ok) { grounded = false; break }
     }
     if (grounded) kept.push(item)

@@ -217,7 +217,7 @@ export default function OnlineOrderingPage() {
                 <span>${((item.price || 0) * item.qty).toFixed(2)}</span>
               </div>
             ))}
-            <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 8, paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', fontSize: 16 }}>
+            <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 8, paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', fontSize: 16 }}>
               <span>Total</span><span>${(Number(selected.total)||0).toFixed(2)}</span>
             </div>
           </div>
@@ -264,7 +264,7 @@ function OrderCard({ order, selected, onClick, elapsedStr }: { order: OnlineOrde
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
         <span style={{ fontSize: 13, color: '#F0F4F0' }}>{order.customer_name}</span>
-        <span style={{ fontSize: 13, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: '#7FB897' }}>${(Number(order.total)||0).toFixed(2)}</span>
+        <span style={{ fontSize: 13, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: '#7FB897' }}>${(Number(order.total)||0).toFixed(2)}</span>
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
         <span style={{ fontSize: 11, color: 'var(--text-secondary,#A8B5A8)' }}>{order.fulfillment_type === 'delivery' ? '🚗' : '🏪'} {elapsedStr}</span>

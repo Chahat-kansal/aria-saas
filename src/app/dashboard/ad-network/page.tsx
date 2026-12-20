@@ -129,7 +129,7 @@ export default function AdNetworkPage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 22, gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>In-Store Ad Network</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>In-Store Ad Network</h1>
           <p style={{ fontSize: 13, color: C.muted, margin: '4px 0 0' }}>Sell your customer display + kiosk screen space to local brands. Pure-margin income.</p>
         </div>
         <button onClick={() => { setEditId(null); setForm({ ...blankForm }); setShowForm(true) }}
@@ -148,7 +148,7 @@ export default function AdNetworkPage() {
         ].map(m => (
           <div key={m.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
             <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{m.label}</p>
-            <p style={{ fontSize: 22, fontWeight: 700, color: m.color, margin: '6px 0 0', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{m.value}</p>
+            <p style={{ fontSize: 22, fontWeight: 700, color: m.color, margin: '6px 0 0', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{m.value}</p>
           </div>
         ))}
       </div>

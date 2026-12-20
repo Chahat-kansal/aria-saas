@@ -214,7 +214,7 @@ export default function LoyaltyPage() {
                     <td style={{ padding: '9px 12px', fontWeight: 600 }}>{c.name}</td>
                     <td style={{ padding: '9px 12px', color: 'var(--text-secondary)' }}>{c.phone ?? '—'}</td>
                     <td style={{ padding: '9px 12px', fontWeight: 700, color: '#7FB897' }}>A${(c.total_spent ?? 0).toFixed(2)}</td>
-                    <td style={{ padding: '9px 12px', color: '#8B5CF6' }}>{c.points_balance ?? 0}</td>
+                    <td style={{ padding: '9px 12px', color: '#7FB897' }}>{c.points_balance ?? 0}</td>
                     <td style={{ padding: '9px 12px', color: '#F59E0B' }}>{c.stamps_count ?? 0}</td>
                     <td style={{ padding: '9px 12px', color: 'var(--text-secondary)' }}>{c.visit_count ?? 0}</td>
                     <td style={{ padding: '9px 12px', color: 'var(--text-tertiary)' }}>

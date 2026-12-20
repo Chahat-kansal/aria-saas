@@ -62,3 +62,37 @@ export function weatherPlaceLabel({ hasCoords, place }: { hasCoords: boolean; pl
   const p = (place ?? '').trim()
   return p || 'your area'
 }
+
+/**
+ * FIX-ROUND-8 P2 (phone audit 6, W3) — /dashboard/daily-briefing said "All items well-stocked" and
+ * "Low stock items 0" for a shop with no products in Aria. Same class as N3: zero low-stock items out of
+ * zero products is not a verdict. The briefing snapshot already carries `product_count`; an older snapshot
+ * (history rows, cached briefings) without it reads as unknown — no claim either way.
+ */
+export interface BriefingStock {
+  /** Executive-summary line, or null for no line. */
+  bullet: string | null
+  /** "Low stock items" tile value. */
+  tileValue: string
+  /** Tile sub-line. */
+  tileSub?: string
+}
+
+export function briefingStock(productCount: number | null | undefined, lowCount: number | null | undefined, lowNames: string[] = []): BriefingStock {
+  const low = Number(lowCount) || 0
+  const count = typeof productCount === 'number' && Number.isFinite(productCount) ? productCount : null
+  switch (stockVerdict(count, low)) {
+    case 'low':
+      return {
+        bullet: `${low} item${low > 1 ? 's' : ''} running low on stock${lowNames.length ? `: ${lowNames.slice(0, 2).join(', ')}` : ''}`,
+        tileValue: String(low),
+        tileSub: lowNames[0],
+      }
+    case 'healthy':
+      return { bullet: 'All items well-stocked', tileValue: '0' }
+    case 'no-products':
+      return { bullet: 'No products in Aria yet, so there is no stock to check — add your products to track stock', tileValue: '—', tileSub: 'No products yet' }
+    default:
+      return { bullet: null, tileValue: '—' }
+  }
+}

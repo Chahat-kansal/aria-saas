@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { zeroTone } from '@/lib/ui/zero-tone'
 
 // ── Theme — CSS vars only ─────────────────────────────────────────────
 const C = {
@@ -293,7 +294,7 @@ export default function ParcelTrackingPage() {
         {/* Hero stats */}
         <div className="parcel-hero" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 18 }}>
           {[
-            { label: 'In transit',        value: String(inTransitCt),      Icon: Truck,          color: C.blue },
+            { label: 'In transit',        value: String(inTransitCt),      Icon: Truck,          color: zeroTone(inTransitCt, C.green, C.dim) }, // FIX-ROUND-8 P6 (audit 6 N20/V11): was blue at 0
             { label: 'Active total',      value: String(activeCt),         Icon: Package,        color: C.text  },
             { label: 'Delivered today',   value: String(deliveredTodayCt), Icon: PackageCheck,   color: C.green },
             { label: 'Need attention',    value: String(exceptionCt),      Icon: AlertTriangle,  color: exceptionCt > 0 ? C.red : C.dim },
@@ -543,7 +544,7 @@ export default function ParcelTrackingPage() {
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button onClick={() => predictDelivery(selected.id)} disabled={predLoading}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 7, border: `1px solid ${C.border}`, background: 'transparent', color: C.violet, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: FONT }}>
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 7, border: `1px solid ${C.border}`, background: 'transparent', color: C.green, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: FONT }}>
                       <Sparkles size={13} /> {predLoading ? '…' : 'Predict'}
                     </button>
                     <a href={`/track/${encodeURIComponent(selected.tracking_number)}`} target="_blank" rel="noopener noreferrer"
@@ -561,7 +562,7 @@ export default function ParcelTrackingPage() {
                   </div>
                 </div>
                 {prediction?.prediction && (
-                  <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 10, background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.25)', color: C.violet, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 10, background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.25)', color: C.green, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Sparkles size={14} />
                     {prediction.prediction}
                   </div>

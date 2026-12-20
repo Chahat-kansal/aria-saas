@@ -6,7 +6,7 @@
 import { useEffect } from 'react'
 import {
   decideFabState, rectsIntersect, probePoints, expandRect, FAB_CLEARANCE_PX,
-  FAB_SELECTOR, FAB_STATE_ATTR, INTERACTIVE_SELECTOR, type Rect,
+  FAB_SELECTOR, FAB_STATE_ATTR, INTERACTIVE_SELECTOR, FLOAT_DODGE_SELECTOR, FLOAT_STATE_ATTR, type Rect,
 } from '@/lib/ui/fab-dodge'
 
 let mounted = 0
@@ -29,9 +29,11 @@ function isFab(el: Element): boolean {
   return !!el.closest(FAB_SELECTOR) || !!el.closest('.aria-brain-drawer')
 }
 
-/** True when text or a control sits under any sample point of the buttons' home position. */
-function covering(): boolean {
-  const fabs = Array.from(document.querySelectorAll<HTMLElement>(FAB_SELECTOR))
+/** True when text or a control sits under any sample point of the buttons' home position.
+ *  FIX-ROUND-8 P4 — `selector` lets the same probe run for a page's own floating control (`m-float-dodge`);
+ *  the default is the 🧠/A buttons, unchanged. Floating controls never count as content under each other. */
+function covering(selector: string = FAB_SELECTOR): boolean {
+  const fabs = Array.from(document.querySelectorAll<HTMLElement>(selector))
   for (const fab of fabs) {
     const home = homeRect(fab)
     if (home.right <= home.left) continue
@@ -39,7 +41,7 @@ function covering(): boolean {
     const zone = expandRect(home, FAB_CLEARANCE_PX)
     for (const [x, y] of probePoints(home)) {
       if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue
-      const stack = document.elementsFromPoint(x, y).filter(e => !isFab(e))
+      const stack = document.elementsFromPoint(x, y).filter(e => !isFab(e) && !e.closest(FLOAT_DODGE_SELECTOR))
       const under = stack[0]
       if (!under || under === document.body || under === document.documentElement) continue
       if (under.closest(INTERACTIVE_SELECTOR)) return true
@@ -66,14 +68,20 @@ function install(): () => void {
   const apply = () => {
     raf = undefined
     const active = document.activeElement
+    const inputFocused = !!active && active !== document.body && !!(active as Element).matches?.(FIELD_SELECTOR)
     const state = decideFabState({
       phone: mq.matches,
-      inputFocused: !!active && active !== document.body && !!(active as Element).matches?.(FIELD_SELECTOR),
+      inputFocused,
       scrolling,
       covering: mq.matches && !scrolling ? covering() : false,
     })
     if (!mq.matches) document.body.removeAttribute(FAB_STATE_ATTR)
     else document.body.setAttribute(FAB_STATE_ATTR, state)
+    // FIX-ROUND-8 P4 (audit 6 W6) — the page's own floating control, same rule. Only when the page has one.
+    if (!mq.matches || !document.querySelector(FLOAT_DODGE_SELECTOR)) document.body.removeAttribute(FLOAT_STATE_ATTR)
+    else document.body.setAttribute(FLOAT_STATE_ATTR, decideFabState({
+      phone: true, inputFocused, scrolling, covering: !scrolling ? covering(FLOAT_DODGE_SELECTOR) : false,
+    }))
   }
   const schedule = () => { if (raf === undefined) raf = window.requestAnimationFrame(apply) }
 
@@ -113,6 +121,7 @@ function install(): () => void {
     window.clearTimeout(mutTimer)
     if (raf !== undefined) window.cancelAnimationFrame(raf)
     document.body.removeAttribute(FAB_STATE_ATTR)
+    document.body.removeAttribute(FLOAT_STATE_ATTR)
   }
 }
 

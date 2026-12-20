@@ -21,7 +21,7 @@ import type { LaneExpectation } from './graders'
  *   planner — whether the action-planner lane stages a pending action (Approve card) for a recorded plan
  */
 
-export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock' | 'planner'
+export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock' | 'planner' | 'substrate'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -115,7 +115,43 @@ export interface FactsTask extends Base {
   checks: TextCheck[]
 }
 
-export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask | FactsTask
+/**
+ * BRAIN-1 P3 — the BUSINESS SNAPSHOT, built by the real builder over fixture rows, graded against a hand
+ * count of those rows AND against the canonical helpers queried directly (lane `substrate`).
+ */
+export interface SnapshotTask extends Base {
+  kind: 'snapshot'
+  /** UTC instant "now". */
+  at: string
+  tz: string
+  tables: Record<string, Array<Record<string, unknown>>>
+  /** Tables whose reads fail (proves unknown ≠ 0). */
+  fail?: string[]
+  /** Dotted fact paths → expected value (null = must be unknown). */
+  expect: Record<string, unknown>
+  /** Paths that must appear in unknown_fields. */
+  expectUnknown?: string[]
+  /** Takings windows also re-queried directly through getRevenueForRange and compared. */
+  direct?: Array<'today' | 'week_to_date' | 'last_7d' | 'last_28d' | 'month_to_date'>
+}
+
+/**
+ * BRAIN-3 P3 — the EVIDENCE LEDGER: a main-lane answer through guardMainAnswer() with the turn's ledger,
+ * then the spine's figure map over the text that ships. Every figure left must carry a source id.
+ */
+export interface LedgerTask extends Base {
+  kind: 'ledger'
+  question: string
+  raw: string
+  anchors: number[]
+  /** Ledger rows the lane recorded: what each tool returned. */
+  sources: Array<{ sourceId: string; toolName: string; result: unknown }>
+  /** Expected figure → status (and optionally its source ids) in the SHIPPED text. */
+  expectFigures?: Record<string, { status: string; sourceIds?: string[] }>
+  checks: TextCheck[]
+}
+
+export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask | FactsTask | SnapshotTask | LedgerTask
 
 const SIP_ANCHORS = [954.00, 4446.90, 209.97, 863.20, 34, 12, 68]
 const XMAS_FROM_19_DEC = [

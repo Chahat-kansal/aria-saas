@@ -36,7 +36,7 @@ export default function AboutPage() {
           <p style={{ fontSize: 12, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#7FB897', marginBottom: 16, fontWeight: 600 }}>
             About
           </p>
-          <h1 style={{ fontSize: 48, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em', margin: '0 0 24px', fontFamily: "'Fraunces',Georgia,serif" }}>
+          <h1 style={{ fontSize: 48, fontWeight: 800, lineHeight: 1.1, letterSpacing: '-0.03em', margin: '0 0 24px', fontFamily: "var(--font-fraunces, Fraunces),Georgia,serif" }}>
             Built for Australian<br />small business
           </h1>
           <div style={{ width: 48, height: 3, background: '#7FB897', borderRadius: 2 }} />

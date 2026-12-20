@@ -75,7 +75,7 @@ export function AdRotator({ businessId, rotateMs = 12000, variant = 'display' }:
         <p style={{
           fontSize: isKiosk ? 16 : 17, fontWeight: 600, margin: '4px 0 2px',
           color: isKiosk ? '#F0F4F0' : 'rgba(237,232,255,0.9)',
-          fontFamily: isKiosk ? 'Fraunces, serif' : 'inherit',
+          fontFamily: isKiosk ? 'var(--font-fraunces, Fraunces), serif' : 'inherit',
           fontStyle: isKiosk ? 'italic' : 'normal',
         }}>{ad.ad_title}</p>
         {ad.ad_body && (

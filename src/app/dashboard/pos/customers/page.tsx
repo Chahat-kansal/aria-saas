@@ -119,7 +119,7 @@ export default function CustomersPage() {
                   <td style={{ padding: '9px 12px', color: 'var(--text-secondary)', fontFamily: 'monospace', fontSize: 11 }}>{c.phone ?? '—'}</td>
                   <td style={{ padding: '9px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{timeAgo(c.last_visit_at)}</td>
                   <td style={{ padding: '9px 12px', fontWeight: 700, color: '#7FB897' }}>A${(c.total_spent ?? 0).toFixed(0)}</td>
-                  <td style={{ padding: '9px 12px', color: '#8B5CF6', fontWeight: 600 }}>{c.points_balance ?? 0}</td>
+                  <td style={{ padding: '9px 12px', color: '#7FB897', fontWeight: 600 }}>{c.points_balance ?? 0}</td>
                   <td style={{ padding: '9px 12px', color: '#F59E0B', fontWeight: 600 }}>{c.stamps_count ?? 0}</td>
                   <td style={{ padding: '9px 12px' }}>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -171,7 +171,7 @@ export default function CustomersPage() {
                 <div style={{ color: 'var(--text-tertiary)' }}>Spent</div>
               </div>
               <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 18, fontWeight: 800, color: '#8B5CF6' }}>{selected.points_balance ?? 0}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: '#7FB897' }}>{selected.points_balance ?? 0}</div>
                 <div style={{ color: 'var(--text-tertiary)' }}>Points</div>
               </div>
               <div style={{ textAlign: 'center' }}>

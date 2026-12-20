@@ -199,7 +199,10 @@ async function _POST(req: Request) {
         draft: null,
         items: [],
         total_cost_cents: 0,
-        reasoning: 'All products appear well-stocked. No reorder needed this week.',
+        // FIX-ROUND-8 P2 (audit 6 W3 sibling) — no "well-stocked" all-clear when Aria sees no products at all.
+        reasoning: (products || []).length === 0
+          ? 'No products in Aria yet, so there is nothing to reorder — add your products first.'
+          : 'All products appear well-stocked. No reorder needed this week.',
         urgent_count: 0,
         suppliers: suppliers || [],
       })

@@ -70,7 +70,7 @@ export default async function DownloadPage() {
         <p style={{ fontSize: 13, letterSpacing: '0.2em', color: '#7FB897', textTransform: 'uppercase', margin: '0 0 12px' }}>
           Aria OS
         </p>
-        <h1 style={{ fontSize: 36, fontWeight: 700, color: '#fff', margin: '0 0 12px', fontFamily: "'Fraunces',serif" }}>
+        <h1 style={{ fontSize: 36, fontWeight: 700, color: '#fff', margin: '0 0 12px', fontFamily: "var(--font-fraunces, Fraunces),serif" }}>
           The desktop app
         </h1>
         <p style={{ fontSize: 15, color: 'rgba(255,255,255,0.5)', margin: '0 0 40px', lineHeight: 1.6 }}>
