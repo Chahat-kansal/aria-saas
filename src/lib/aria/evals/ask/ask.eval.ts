@@ -234,7 +234,8 @@ const { runInTurnScope, setTurnFeedback } = await import('@/lib/aria/privacy/tur
 const { RESEARCH_TASKS } = await import('./tasks-research')
 // PARITY-9 P3 — the starter recipes must route to business context, never the planner.
 const { PARITY9_TASKS } = await import('./tasks-parity9')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS]
+const { PARITY10_TASKS } = await import('./tasks-parity10') // PARITY-10 — skills & permissions
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY10_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')

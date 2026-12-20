@@ -298,8 +298,9 @@ describe('M17 phase 2 · stage 4 — act walks the waterfall', () => {
       .rejects.toThrow(/every lane declined/)
   })
 
-  it('assertRegistryComplete names the missing lanes — all 20 when empty', async () => {
-    expect(assertRegistryComplete({}, LANE_NAMES)).toHaveLength(20)
+  it('assertRegistryComplete names the missing lanes — all 21 when empty', async () => {
+    // PARITY-10: 21 since the `skill` lane joined (was 20).
+    expect(assertRegistryComplete({}, LANE_NAMES)).toHaveLength(21)
     expect(assertRegistryComplete({ main: ok('main') }, LANE_NAMES)).not.toContain('main')
     const full = Object.fromEntries(LANE_NAMES.map(l => [l, ok(l)]))
     expect(assertRegistryComplete(full, LANE_NAMES)).toEqual([])

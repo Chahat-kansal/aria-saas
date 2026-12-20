@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric, zJsonObject } from '@/lib/api/validate'
+import { summariseBasSales } from '@/lib/bas/sales-totals'
 
 // M21 — a saved BAS run: the period and its computed totals. The handler keeps its own messages.
 const BasExportBody = z.object({
@@ -33,60 +34,11 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
     .lte('created_at', endsAt)
     .limit(10000)
 
-  let totalSales = 0
-  let totalGst = 0
-  let totalWet = 0
-  let totalLct = 0
-  let totalOther = 0
-  let gstFreeSales = 0
-  // INTEL-COMPUTE-3 — a no-breakdown sale used to be silently trusted as 100% GST (overstating
-  // 1A the instant a GST-free/WET/LCT sale ever lacks a breakdown, and structurally incapable of
-  // ever counting toward gst_free_sales/G3 no matter what it actually was). Tracked separately here
-  // instead of guessed either way — honest "unclassified", not a fabricated classification.
-  let noBreakdownCount = 0
-  let noBreakdownValue = 0
-
-  for (const s of sales ?? []) {
-    totalSales += Number(s.total_amount) || 0
-    const breakdown = (Array.isArray(s.tax_breakdown) ? s.tax_breakdown : []) as Array<{ code?: string; tax_amount?: number; taxable_amount?: number }>
-    if (breakdown.length === 0) {
-      noBreakdownCount++
-      noBreakdownValue += Number(s.tax_amount) || 0
-      totalGst += Number(s.tax_amount) || 0
-      continue
-    }
-    let lineHadGst = false
-    for (const b of breakdown) {
-      const amount = Number(b.tax_amount) || 0
-      if (b.code === 'GST') { totalGst += amount; lineHadGst = true }
-      else if (b.code === 'WET') totalWet += amount
-      else if (b.code === 'LCT') totalLct += amount
-      else if (b.code === 'GST_FREE' || b.code === 'EXPORT' || b.code === 'INPUT_TAXED') gstFreeSales += Number(b.taxable_amount) || 0
-      else totalOther += amount
-    }
-    if (!lineHadGst && breakdown.every(b => b.code === 'GST_FREE' || b.code === 'EXPORT' || b.code === 'INPUT_TAXED')) {
-      gstFreeSales += Number(s.subtotal) || 0
-    }
-  }
-
+  // PARITY-10 P1 — the totals loop moved to src/lib/bas/sales-totals.ts (one implementation, shared
+  // with the BAS-prep skill). Same fields, same rounding, same no-breakdown disclosure (INTEL-COMPUTE-3).
   return NextResponse.json({
     period: { starts_at: startsAt, ends_at: endsAt },
-    sales_count: (sales ?? []).length,
-    total_sales: +totalSales.toFixed(2),
-    total_gst_collected: +totalGst.toFixed(2),
-    total_wet_collected: +totalWet.toFixed(2),
-    total_lct_collected: +totalLct.toFixed(2),
-    total_other_tax: +totalOther.toFixed(2),
-    gst_free_sales: +gstFreeSales.toFixed(2),
-    bas_g1: +totalSales.toFixed(2),
-    bas_1a: +(totalGst + totalWet + totalLct + totalOther).toFixed(2),
-    bas_g3: +gstFreeSales.toFixed(2),
-    // INTEL-COMPUTE-3 — sales with no stored tax_breakdown are currently counted as standard GST
-    // (matches this business's real data — every sale to date is standard 10% GST, confirmed live)
-    // but that is an assumption, not a verified fact per sale. Surfaced here so the export isn't
-    // silently treating "unknown" as "definitely GST" without disclosure.
-    no_breakdown_sales_count: noBreakdownCount,
-    no_breakdown_sales_value: +noBreakdownValue.toFixed(2),
+    ...summariseBasSales(sales ?? []),
   })
 }
 

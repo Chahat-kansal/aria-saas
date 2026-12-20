@@ -21,6 +21,7 @@ import type { StrategyRegistry } from '../pipeline/run-turn'
 import { savePlanStrategy } from './save-plan'
 import { pendingActionStrategy } from './pending-action'
 import { agentComposerStrategy } from './agent-composer'
+import { skillStrategy } from './skill'
 import { actionPlannerStrategy } from './action-planner'
 import { inventoryAgentStrategy } from './inventory-agent'
 import { navFastpathStrategy } from './nav-fastpath'
@@ -40,6 +41,7 @@ import { mainStrategy } from './main'
 export const DISPATCHED_LANES: readonly LaneName[] = [
   'save_plan',
   'pending_action',
+  'skill',
   'agent_composer',
   'action_planner',
   'inventory_agent',
@@ -55,6 +57,7 @@ export const DISPATCHED_LANES: readonly LaneName[] = [
 export const STRATEGIES: StrategyRegistry = {
   save_plan: savePlanStrategy,
   pending_action: pendingActionStrategy,
+  skill: skillStrategy,
   agent_composer: agentComposerStrategy,
   action_planner: actionPlannerStrategy,
   inventory_agent: inventoryAgentStrategy,

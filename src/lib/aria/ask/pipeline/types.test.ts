@@ -34,6 +34,10 @@ const EXITS: Array<{ line: number; lane: LaneName; status: number; body: Record<
   { line: 505, lane: 'pending_action', status: 200, body: { response: '⚠️ This affects 40 items.', conversation_id: 'c1', intent: 'action_request', action: { action: 'mass_confirm', affected: 40 }, cost_usd_cents: 0 } },
   { line: 517, lane: 'pending_action', status: 200, body: { response: 'Action failed: nope', conversation_id: 'c1', intent: 'action_executed', action: { type: 'execution_result', ok: false }, cost_usd_cents: 0 } },
   { line: 599, lane: 'pending_action', status: 200, body: { response: 'Done — 3 items updated.', conversation_id: 'c1', intent: 'action_executed', action: { type: 'execution_result', ok: true }, blocks: [{ type: 'lead', content: 'Done' }], followups: [], used_council: true, cost_usd_cents: 0 } },
+  // PARITY-10 P1 — the `skill` lane's exit (strategies/skill.ts). Not a route.ts line: the lane was added
+  // after the move, so its "line" is a fixture id outside route.ts's range. This is why the exit count is
+  // 29 and the lane count 21 below (they were 28 and 20 before the lane existed).
+  { line: 9001, lane: 'skill', status: 200, body: { response: '**BAS prep — Q2 FY2027**', conversation_id: 'c1', intent: 'skill', action: null, cost_usd_cents: 0, tool_calls: [], used_council: false, skill: { id: 'bas' }, served_by: 'skill' } },
   { line: 633, lane: 'agent_composer', status: 200, body: { response: "Couldn't stage the agent", conversation_id: 'c1', intent: 'action_request', action: null, cost_usd_cents: 0 } },
   { line: 636, lane: 'agent_composer', status: 200, body: { response: "Here's the agent", conversation_id: 'c1', intent: 'action_request', action: { action: 'fork', planned: {}, propose_only: false }, cost_usd_cents: 0 } },
   { line: 705, lane: 'action_planner', status: 200, body: { response: "Couldn't stage the action", conversation_id: 'c1', intent: 'action_request', action: null, cost_usd_cents: 0 } },
@@ -57,13 +61,13 @@ const EXITS: Array<{ line: number; lane: LaneName; status: number; body: Record<
 describe('M17 phase 1 · the 28 exits map onto TurnResult losslessly', () => {
   it('there are exactly 28 exits, and the fixture set is all of them', () => {
     // Anti-vacuity: if someone trims the fixtures to make a later assertion pass, this fails first.
-    expect(EXITS.length).toBe(28)
-    expect(new Set(EXITS.map(e => e.line)).size).toBe(28)
+    expect(EXITS.length).toBe(29) // PARITY-10: +1 for the skill lane (was 28)
+    expect(new Set(EXITS.map(e => e.line)).size).toBe(29)
   })
 
-  it('covers all 20 lanes — no lane is left untested', () => {
+  it('covers all 21 lanes — no lane is left untested', () => {
     const covered = new Set(EXITS.map(e => e.lane))
-    expect(LANE_NAMES.length).toBe(20)
+    expect(LANE_NAMES.length).toBe(21) // PARITY-10: + 'skill' (was 20)
     for (const lane of LANE_NAMES) expect(covered.has(lane), 'lane not covered by a fixture: ' + lane).toBe(true)
   })
 

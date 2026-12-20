@@ -1,0 +1,88 @@
+# RUN — PARITY-10 SKILLS & PERMISSIONS
+
+Branch `parity-10-skills` (worktree `/home/claude/wt/skills`), branched from `main` at `984b5ef`.
+Parity rows J1–J3, A18, I3, I5, L4, P2. Not pushed (brief: never push; the coordinator merges).
+
+## SUMMARY (one screen)
+
+_(filled in at the end of the run)_
+
+---
+
+## PREFLIGHT — what already existed (reports understate)
+
+- `aria_skills` already carries `kind ('skill'|'agent')`, `allowed_tools text[]`, `data_scope jsonb`,
+  `share_token` (ARIA-AGENTS-1a, applied live — checked via information_schema 21 Dec). 24 live rows, all
+  `kind='skill', built_in=true` (the six personas × 4 businesses). No DDL is needed for skills.
+- The six personas are injected by `strategies/main.ts` §4b; owner-built agents (`kind='agent'`) by the
+  MS13 composer. Both untouched (RULE 0).
+- GST-on-sales totals existed TWICE: `api/pos/bas-export` (stored tax breakdown, honest no-breakdown
+  disclosure) and `agents/bas-agent.ts` (price × 1/11 and supplier_invoices × 1/11 for 1B). The skill uses
+  the first, moved into `src/lib/bas/sales-totals.ts` so the route and the skill share one copy.
+- Supplier order: `generateReplenishmentDrafts` (inventory/replenishment-agent.ts) — drafts only, never sends.
+- Roster pricing: `hydrateShiftCosts` + `summariseRoster` (staff/roster.ts → award-pay engine).
+- Cost: `resolveCostBatch` + `isCostUsableForMargin` (the canonical resolver and its back-calculated-cost rail).
+- Revenue: `getRevenueSnapshot` (canonical venue-day revenue).
+- Permissions: `pos/check-permission.ts` (`ROLE_PERMISSION_DEFAULTS`, `resolveRolePermissions`,
+  `pos_custom_roles`). Ask's `withBusinessContext` resolves the OWNER's business only.
+- No table for per-tool permission states exists (checked: businesses jsonb columns, `*permission*` tables).
+
+## ENVIRONMENT NOTE — full-project `tsc` cannot run in this sandbox
+
+`npx tsc --noEmit` on the whole project was OOM-killed (exit 137) five times, at heap 5.2–6.4 GB with up to
+7 GB free (8 GB box shared with other agents). The gate used instead, every phase: a **scoped** `tsc -p`
+over every file this branch changed or added plus `src/app/api/aria/ask/route.ts` (the pipeline's consumer),
+following their imports (`/tmp/p10tsc.sh`). **The full-project tsc has NOT been run on this branch** — the
+pre-push hook / Vercel build is where it will first run.
+
+---
+
+## PHASE 1 — Real job skills (J1)
+
+**Changes**
+- `src/lib/aria/skills/{types,registry,runners,invoke}.ts` (new) — a skill = instructions + allowed tools +
+  output template + cost tier + a CODE runner. Six built-ins: `/bas` BAS prep, `/order` weekly supplier
+  order, `/roster` next week's roster, `/menu` menu costing, `/close` end-of-day, `/reviews` review replies.
+- `src/lib/aria/ask/strategies/skill.ts` (new) — the `skill` lane: runs the runner, records every figure in
+  the turn's evidence ledger, and for BAS starts the worksheet through the BRAIN-8 artifact engine with the
+  skill's own figures as the ledger (`EngineDeps.ledgerSources`), the same way the deliverable lane starts one.
+- `pipeline/types.ts` (+1 lane `skill`), `anchors.ts` (its anchor-plan reason), `strategies/index.ts`
+  (registered), `run-turn.ts` decide(): offered right after `pending_action` when the message starts `/word`;
+  the lane DECLINES a word it does not know.
+- `src/lib/aria-tools.ts` — `run_skill` tool (same runner), so the main lane can run a skill from plain words.
+- `src/lib/bas/sales-totals.ts` (new) — the bas-export loop, moved; `api/pos/bas-export/route.ts` calls it
+  (same JSON keys and order — asserted).
+- `scripts/ai-cost-model.json` — `parity10_job_skills`: runners $0; only /bas's worksheet spends (existing
+  artifact maker). Model total after: **AI as-is $1.5017/biz/day** (mid adds ~$0.007).
+- Tests: `skills/skills.test.ts` (9); `types.test.ts` / `run-turn.test.ts` rewritten to 21 lanes / 29 exits
+  (comments say why). Eval: `tasks-parity10.ts` (17 tasks, wired by one import line in ask.eval.ts).
+
+**Grounding decisions**
+- 1A is **unknown** when sales carry no GST at all (no breakdown and no tax_amount) — the export screen's
+  rule sums those as $0, which the skill must not present as a GST total. Partial → "at least $X".
+- 1B is always unknown (needs bills) — the bas-agent's supplier_invoices × 1/11 guess is not repeated.
+- Menu margins: only costs that pass `isCostUsableForMargin`; others are named as unknown.
+- Roster: rolled forward on the venue's wall clock (DST-safe, tested across 4 Apr 2027); inactive staff and
+  approved leave dropped and named; unpriced shifts say "no pay rate", never $0. Nothing saved.
+- Order: saved as DRAFT purchase orders through the existing engine; "Nothing has been sent" is stated.
+- Reviews: deterministic drafts (thank / ask to get in touch / apologise) — no offers, no refunds, no $.
+
+**Sweep** — GST-on-sales loops: 2 (bas-export moved into the shared helper; bas-agent.ts left — different
+method, different consumer, listed). `Record<LaneName` totality sites: 1 (anchors.ts, updated).
+Lane-count assertions: 3 (types.test ×2, run-turn.test ×1, updated).
+
+**Mutation** — `noTax` forced to 0 → `p10.skill.bas.cafe` went red on 4 grades (1A eq, no-GST count eq,
+"1A unknown" must, "never $0.00" mustNot). Restored → 17/17.
+
+**Gates** — scoped tsc 0 (18 files) · vitest pipeline+strategies+agents+tool-schema 291/291, skills 9/9 ·
+eslint 0 · canon-rail-guard pass · `eval:ask` **358/378 pass^5** (floor 323; all 17 new tasks pass; the 20
+failures are the pre-existing bench failures) · full tsc OOM (see note) · hook: not run (no push).
+
+**Found, not fixed — URGENT for its own sprint:** `summariseBasSales` (moved byte-identical from
+bas-export) counts a sale whose breakdown is entirely GST-free TWICE in G3 (by `taxable_amount`, then again
+by `subtotal`). Asserted as current behaviour in skills.test.ts with a comment. It changes a BAS figure, so
+it is a money/compliance change → PARKED.
+
+**Discovered** — the bench's `pos_sale_items` rows carry no top-level `business_id`/`created_at`, so the
+replenishment engine sees no velocity in the eval ("10 products had no sales"); the order eval proves the
+honest path and "nothing sent", not the sizing maths.

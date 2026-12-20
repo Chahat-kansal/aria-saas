@@ -60,6 +60,7 @@ export const LANE_NAMES = [
   'rate_limited_minute',    // 424   — per-minute question cap, 429
   'cost_ceiling',           // 434   — daily AI budget ceiling, 402
   'pending_action',         // 468/505/517/599 — the confirm-and-execute lane (4 exits)
+  'skill',                  // PARITY-10 — `/bas`, `/order`, … : a job skill's code runner, and teach-a-job
   'agent_composer',         // 633/636 — MS13 describe-an-agent card (2 exits)
   'action_planner',         // 705/714/730 — plan / stage / clarify (3 exits)
   'inventory_agent',        // 760/773 — INV-AGENT-1 fast-path (2 exits)

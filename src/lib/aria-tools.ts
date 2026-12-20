@@ -434,6 +434,20 @@ NEVER refuse on schema errors — system has self-healing fallback.`,
     description: 'Identified profit leaks for this business with monthly loss amounts and recommendations. Use for "where am I losing money" or profit leak questions.',
     input_schema: { type: 'object', properties: {}, required: [] },
   },
+  // PARITY-10 P1 — a built-in JOB SKILL, run by code (src/lib/aria/skills/runners.ts): the same runner
+  // the owner's `/bas`, `/order`… invoke. Returns the filled template + its figures. Never sends, posts,
+  // publishes or changes a price, roster or stock level; the supplier order is saved as DRAFT POs only.
+  {
+    name: 'run_skill',
+    description: 'Run one of Aria\'s built-in job skills and return its finished result: bas (BAS prep — GST totals for the quarter), order (draft this week\'s supplier order as draft POs, nothing sent), roster (next week\'s roster rolled forward and priced against the award — a proposal, not saved), menu (menu costing and margin review), close (today\'s end-of-day summary), reviews (draft replies to unanswered Google reviews — drafts only). Quote its text and figures exactly.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        skill: { type: 'string', enum: ['bas', 'order', 'roster', 'menu', 'close', 'reviews'], description: 'Which job skill to run' },
+      },
+      required: ['skill'],
+    },
+  },
 ];
 
 function getWeekKey(dateStr: string): string {
@@ -1708,6 +1722,16 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return getReviews(inp as { period: string }, businessId);
     case 'get_profit_leaks':
       return getProfitLeaks(businessId);
+
+    case 'run_skill': {
+      // PARITY-10 P1 — the same runner the `skill` lane calls; the business id is the server's, never the model's.
+      const { findJobSkill } = await import('@/lib/aria/skills/registry')
+      const { runJobSkill } = await import('@/lib/aria/ask/strategies/skill')
+      const skill = findJobSkill(String((inp as { skill?: unknown }).skill ?? ''))
+      if (!skill) return { error: 'unknown skill', available: ['bas', 'order', 'roster', 'menu', 'close', 'reviews'] }
+      const out = await runJobSkill(skill, businessId, '/' + skill.slash)
+      return { skill: skill.id, name: skill.name, text: out.text, figures: Object.fromEntries(out.figures.map(f => [f.key, f.value])), unknown: out.unknown, next_step: out.proposal ?? null }
+    }
 
     case 'web_search': {
       // PARITY-RESEARCH P1 — one entry point for every web search: provider by env (Anthropic's

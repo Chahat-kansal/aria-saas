@@ -43,6 +43,7 @@ import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/ans
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import { detectArtifactRequest } from '@/lib/artifacts/kinds'
+import { isSkillInvocation } from '@/lib/aria/skills/invoke'
 import type { NoticeRef } from '@/lib/aria/notice-context'
 import type { TalkStyle } from '@/lib/aria/talk-style'
 import type { AnswerDepth } from '@/lib/aria/answer-depth'
@@ -237,6 +238,12 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   if (input.conversationId && isConfirmation(u.message)) {
     out.push(candidate('pending_action', 'conversationId && isConfirmation()', fired))
   }
+
+  // PARITY-10 P1 — `/bas`, `/order`, `/roster`, `/menu`, `/close`, `/reviews`: a job skill's code runner.
+  // Offered right after a pending confirmation, before anything that could answer the request with
+  // prose. Pure (a regex on the message); the lane DECLINES a slash it does not know, so an owner's
+  // taught skill or an unknown `/word` falls through to the lanes below exactly as before.
+  if (isSkillInvocation(u.message)) out.push(candidate('skill', 'SKILL_SLASH', fired))
 
   // BRAIN-8 — "make me a menu / a deck / a letter / a PDF report": the ARTIFACT MAKER, which runs inside
   // the existing `deliverable` lane (same lane identity, so the anchor plan, turn record and registry are

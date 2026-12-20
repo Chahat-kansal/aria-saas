@@ -82,6 +82,8 @@ export const ANCHOR_PLAN: Readonly<Record<LaneName, string | null>> = {
   pending_action: 'the confirmation path restates an action the owner already approved; the figures '
     + 'in it came from the stored action row, not from this turn',
   agent_composer: 'composes an agent definition — no business figure is in the response',
+  skill: 'a job skill computes its own figures in code from this business\'s rows and records each one in '
+    + 'the turn\'s evidence ledger (strategies/skill.ts) — the lean anchor set would check them against nothing they came from',
   save_plan: 'the [ARIA_SAVE_PLAN] sentinel makes no model call, spends nothing and returns no figure',
   rate_limited_user: GATE_PLAIN,
   bad_request: GATE_PLAIN,
