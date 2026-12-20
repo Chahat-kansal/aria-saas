@@ -21,7 +21,7 @@ import type { LaneExpectation } from './graders'
  *   planner — whether the action-planner lane stages a pending action (Approve card) for a recorded plan
  */
 
-export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock' | 'planner' | 'substrate'
+export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock' | 'planner' | 'substrate' | 'artifact'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -151,7 +151,33 @@ export interface LedgerTask extends Base {
   checks: TextCheck[]
 }
 
-export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask | FactsTask | SnapshotTask | LedgerTask
+/**
+ * BRAIN-8 P4 — the ARTIFACT MAKER: one request through the real engine (plan → ledger → render → checks →
+ * status → save) with the writer's output replayed, the ledger sources as fixtures and the store in memory.
+ * Graded by code: what the page shows, the saved status + note, where the files went.
+ */
+export interface ArtifactTask extends Base {
+  kind: 'artifact'
+  request: string
+  artifactKind: 'document' | 'pdf' | 'slides' | 'spreadsheet' | 'chart' | 'mini_app' | 'image' | 'menu' | 'other'
+  /** The writer's recorded reply (JSON) — or null with `writerError` for a writer that failed. */
+  writerSpec: Record<string, unknown> | null
+  writerError?: string
+  /** Ledger source fixtures (the typed helpers' outputs). */
+  sources: { dashboard?: Record<string, unknown>; snapshotFacts?: Record<string, unknown>; products?: Array<Record<string, unknown>> }
+  expect: {
+    status: string
+    pageMust?: RegExp[]
+    pageMustNot?: RegExp[]
+    noteMatches?: RegExp
+    /** Every money / percent figure on the rendered page is in the ledger. */
+    everyPageFigureInLedger?: boolean
+    /** Every saved file sits under this business's prefix, and another business's edit is a 404. */
+    ownerScoped?: boolean
+  }
+}
+
+export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask | FactsTask | SnapshotTask | LedgerTask | ArtifactTask
 
 const SIP_ANCHORS = [954.00, 4446.90, 209.97, 863.20, 34, 12, 68]
 const XMAS_FROM_19_DEC = [

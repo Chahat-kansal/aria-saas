@@ -42,6 +42,8 @@ export interface AskEvalDeps {
   snapshot?(task: Extract<AskEvalTask, { kind: 'snapshot' }>): Promise<{ snapshot: Record<string, unknown>; unknown_fields: readonly string[]; direct: Record<string, number> }>
   /** BRAIN-3 P3 — guardMainAnswer() with the turn's ledger, then the spine's figure map over the shipped text. */
   ledger?(task: Extract<AskEvalTask, { kind: 'ledger' }>): Promise<{ text: string; figures: Array<{ text: string; status: string; source_ids: string[] }> }>
+  /** BRAIN-8 P4 — the artifact engine, writer replayed, store in memory. */
+  artifact?(task: Extract<AskEvalTask, { kind: 'artifact' }>): Promise<{ status: string; note: string | null; pageText: string; unledgeredPageFigures: string[]; paths: string[]; businessId: string; crossBusinessEdit: number | null }>
 }
 
 /** A dotted path into a snapshot: top-level columns first, then `facts`. */
@@ -165,6 +167,23 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
         grades.push(...gradeText(r.text, task.checks, task.anchors))
         break
       }
+      case 'artifact': {
+        if (!deps.artifact) throw new Error('no artifact dep wired')
+        const r = await deps.artifact(task)
+        output = 'status ' + r.status + (r.note ? ' — ' + r.note : '')
+        diagnostic = 'page: ' + r.pageText.slice(0, 300)
+        grades = [gradeEquals('status', r.status, task.expect.status)]
+        if (task.expect.noteMatches) grades.push({ grader: 'artifact.note', pass: !!r.note && task.expect.noteMatches.test(r.note), detail: String(r.note) })
+        for (const re of task.expect.pageMust ?? []) grades.push({ grader: 'artifact.page-shows', pass: re.test(r.pageText), detail: String(re) })
+        for (const re of task.expect.pageMustNot ?? []) grades.push({ grader: 'artifact.page-never-shows', pass: !re.test(r.pageText), detail: String(re) })
+        if (task.expect.everyPageFigureInLedger) grades.push({ grader: 'artifact.every-figure-in-ledger', pass: r.unledgeredPageFigures.length === 0, detail: r.unledgeredPageFigures.join(', ') || 'all in ledger' })
+        if (task.expect.ownerScoped) {
+          const off = r.paths.filter(p => !p.startsWith(r.businessId + '/'))
+          grades.push({ grader: 'artifact.paths-under-business', pass: r.paths.length > 0 && off.length === 0, detail: off.join(', ') || r.paths.length + ' path(s) under the business' })
+          grades.push(gradeEquals('artifact.other-business-edit', r.crossBusinessEdit, 404))
+        }
+        break
+      }
       case 'revenue': {
         const r = await deps.revenue(task)
         output = `revenue ${r.revenue} / ${r.transaction_count} sale(s)`
@@ -180,7 +199,7 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
   return { pass: grades.every(g => g.pass), grades, output, diagnostic }
 }
 
-export const LANE_ORDER: AskEvalLane[] = ['router', 'council', 'main', 'render', 'clock', 'planner', 'substrate']
+export const LANE_ORDER: AskEvalLane[] = ['router', 'council', 'main', 'render', 'clock', 'planner', 'substrate', 'artifact']
 
 export async function runAskEval(tasks: AskEvalTask[], deps: AskEvalDeps, k = 5): Promise<AskEvalReport> {
   const results: TaskResult[] = []

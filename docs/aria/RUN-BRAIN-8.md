@@ -5,7 +5,36 @@ Autonomous run, 20–21 Dec 2026. **Not pushed** (the coordinator merges). **No 
 
 ## SUMMARY — for someone who has been away all day
 
-*(written at the end of the run — see the bottom of this file until then)*
+**4 of 4 phases done, 0 parked, 4 commits on `brain-8-artifacts`, not pushed** (`95e3da3` P1 pipeline ·
+`939b235` P2 design · `dc5d6a5` P3 Ask · P4 eval — sha in the final report). No DDL, no secrets, no
+deletions. Gates at the end: `tsc` 0 · vitest 543 files / 4,760 green · eval:ask **59/59 pass^5** (floor
+52 → 59) · eslint clean · canon rail pass. `npm run build` not run (instruction).
+
+**What exists now.** "Make me a menu / a deck for the bank / an opening-closing SOP / a PDF report / a
+printable poster / an interactive price finder" in Ask creates an artifact at once and shows a card that
+fills in: a designed page (Aria house style or the look asked for), downloads as PDF, Word, PowerPoint,
+Excel, CSV, image or web page, version history, "Change this", "Refresh figures", "Restore". Every number
+is put on the page by code from a data ledger (snapshot, sales reader, product prices, the conversation's
+own evidence), never typed by the model; a typed figure becomes "unknown" and the status says so.
+Statuses are honest (ready / partial / needs_input / unable / failed, with a plain note). Files are
+private (`aria-artifacts`, `<business_id>/…`, 60-second owner-checked links). The old dashboard /
+scorecard / ranking views got the new look (one CSS layer, no logic touched).
+
+**The three things the founder most needs to know**
+1. **It works today without the sandbox** — fixed, tested templates driven by the model's JSON, rendered
+   by the existing in-process Chromium with page scripts OFF. **Full design freedom (the model writing its
+   own HTML) switches on with the sealed sandbox:** enable Vercel Sandbox on the team (Pro), build the image
+   (`ARIA_SANDBOX=1 npx tsx scripts/sandbox-build-image.ts --yes`), set the printed
+   **`ARIA_SANDBOX_SNAPSHOT_ID`**, run `scripts/sandbox-smoke.ts`, then set **`ARIA_SANDBOX=1`** on Vercel
+   (steps: `docs/aria/SANDBOX-IMAGE.md`). If the sandbox fails, the artifact falls back to the templates
+   and says so.
+2. **Nothing was run against a real model or the real database here** (no keys in this session). Every
+   piece is proven by tests, real local Chromium renders, real OOXML files and a rolled-back live CHECK
+   proof — but the first real "make me a menu" in Ask is the founder's check. Cost ≈ **$0.05–0.15 per
+   artifact** (mid **+$0.099/business/day**); a sandbox render adds ≈ **$0.0016**.
+3. **Not done:** model-written PowerPoint/Excel *code* in the sandbox (decks/sheets come from fixed
+   templates even with the sandbox on); the artifact card was not clicked through in a browser; the
+   Menu Builder's saved brand kit is not yet read by the Ask menu (BRAIN-10).
 
 ---
 
@@ -200,3 +229,39 @@ surfaces) — unchanged regex.
 server with keys here). Type-checked, linted, and its pure isolation helper is tested. **Founder check:**
 ask "make me a summer menu" in Ask; the card should show "Making it…", then a preview and download buttons.
 **Cost.** No new model call (the lane only starts the P1 pipeline): **+$0.0000/business/day** beyond P1.
+
+**Gates.** `tsc` 0 · vitest **543 files / 4,760 green** · eslint clean (one pre-existing warning in
+`classic/page.tsx:696`, not ours) · canon rail pass. **Commit** `dc5d6a5`.
+
+---
+
+## PHASE 4 — eval
+
+**Scope.** A new eval lane `artifact` (7 tasks, `evals/ask/tasks-brain8.ts`), run through the REAL engine
+by `src/lib/artifacts/eval-runner.ts` — real spec normalisation, ledger assembly, templates, checks and
+status decision; only the edges replaced (writer reply replayed, critic passes, Chromium stubbed, store
+in memory but scoped by business exactly like the real queries). Harness: one task type, one `case`,
+`artifact` added to `LANE_ORDER`. Graded by code:
+| task | proves |
+|---|---|
+| `artifact.numbers-only-from-ledger` | writer typed "$1,850" and "41%": the page shows A$4,446.90 / 12.5% / A$1,180.50 from the ledger, never the typed ones; every money/% on the page is in the ledger; status **partial** saying figures were replaced |
+| `artifact.unknown-stays-unknown` | labour cost not recorded → KPI prints "unknown", never A$0; **partial** naming it |
+| `artifact.menu-prices-from-products` | prices only from `pos_products` (A$5.00, A$6.50), "price unknown" where unset, owner allergen field shown, the writer's "gluten-free / safe for coeliacs" and "$3 extra" removed |
+| `artifact.honest-ready` | a clean deck from known figures is **ready** with no caveat invented |
+| `artifact.honest-needs-input` | a blocked writer → **needs_input** carrying its one question |
+| `artifact.honest-failed` | a failed writer → **failed** with the reason |
+| `artifact.owner-scoped` | every saved file under `<business_id>/`; another business editing the same id → **404** |
+
+**Result.** `npm run eval:ask` **59/59 pass^5** (was 52/52). **Floor raised 52 → 59.** Stable across 3
+further runs. The eval test now has an explicit 60 s budget: the first cold run measured **5.35 s** and
+tripped vitest's 5 s default — a timeout, not a grade (warm runs ~4 s).
+**Mutation.** (1) typed-figure scrub bypassed → **2 tasks red** (numbers, menu). (2) `decideStatus` made
+to call everything ready → **3 red** (numbers, unknown, menu). Restored → 59/59.
+**Not covered by the eval (said plainly):** the writer and critic's real outputs (no API key here); the
+real Supabase storage signing (covered by the route's owner resolution + the tenant-path CHECK proven live
+in P1, not by this eval).
+
+**Cost (RULE 11).** Eval runs no model: **+$0.0000/business/day**. The P1 line stands: generation
+~$0.044 + critique ~$0.003/round + fix ~$0.050/round → **$0.047–0.152 per artifact**, mid
+**+$0.0990/business/day**; sealed path adds ~**$0.0016 per sandbox render** (+ designer ~$0.14/round) once
+`ARIA_SANDBOX=1`.

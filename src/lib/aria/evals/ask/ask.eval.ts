@@ -101,7 +101,10 @@ const { actionPlannerStrategy } = await import('@/lib/aria/ask/strategies/action
 const { ASK_EVAL_TASKS: BENCH_TASKS } = await import('./tasks')
 // BRAIN-1+3 P3 — the substrate + ledger tasks live in their own file (the bench in tasks.ts is grown by another session).
 const { BRAIN13_TASKS } = await import('./tasks-brain13')
-const ASK_EVAL_TASKS = [...BENCH_TASKS, ...BRAIN13_TASKS]
+// BRAIN-8 P4 — the artifact maker's tasks (lane `artifact`).
+const { BRAIN8_TASKS } = await import('./tasks-brain8')
+const { runArtifactEvalTask } = await import('@/lib/artifacts/eval-runner')
+const ASK_EVAL_TASKS = [...BENCH_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
@@ -220,6 +223,9 @@ const deps: Deps = {
     for (const key of t.direct ?? []) direct[key] = Math.round((await getRevenueForRange(BID, win[key].start, win[key].end, t.tz)).revenue * 100) / 100
     return { snapshot: s as unknown as Record<string, unknown>, unknown_fields: s.unknown_fields, direct }
   },
+  async artifact(t) {
+    return runArtifactEvalTask(t)
+  },
   async ledger(t) {
     // As the spine runs it: the lane records its tool rows → guardMainAnswer(ledger) → the spine records
     // the grounding (recordGrounding) → the figure map over the text that SHIPS.
@@ -241,8 +247,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 52/52 after BRAIN-1+3 P3 (snapshot facts = rows and = the canonical helper; every shipped figure carries a ledger source_id; unknown stays unknown in the snapshot and in the answer — 7 tasks, tasks-brain13.ts). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 52
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 52/52 after BRAIN-1+3 P3 (snapshot facts = rows and = the canonical helper; every shipped figure carries a ledger source_id; unknown stays unknown in the snapshot and in the answer — 7 tasks, tasks-brain13.ts); 59/59 after BRAIN-8 P4 (artifact numbers only from the ledger, unknown stays unknown, honest statuses, owner-scoped files — 7 tasks, tasks-brain8.ts). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 59
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {
@@ -261,5 +267,7 @@ describe('npm run eval:ask', () => {
 
     const floor = Number(process.env.ARIA_ASK_EVAL_FLOOR ?? String(BASELINE_FLOOR))
     expect(report.passK, `pass^${k} ${report.passK}/${report.total} is below the floor of ${floor}`).toBeGreaterThanOrEqual(floor)
-  })
+  // BRAIN-8 P4 — explicit budget. The run is ~4 s warm, but a COLD run (first transform of the artifact
+  // engine's document libraries) measured 5.35 s and tripped vitest's 5 s default: a timeout, not a grade.
+  }, 60_000)
 })
