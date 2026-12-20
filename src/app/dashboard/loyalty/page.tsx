@@ -107,8 +107,8 @@ export default function LoyaltyPage() {
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Configure your points or stamps program, view performance, and manage rewards.</p>
       </header>
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(232,237,231,0.08)' }}>
+      {/* Tabs — FIX-ROUND-8 P4 (audit 6 W5): `m-tab-scroll` — on a phone the 7 tabs scroll inside the strip, not the page. */}
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(232,237,231,0.08)' }}>
         {(['overview','members','tiers','referrals','rewards','offers','config'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
             style={{ padding: '9px 16px', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: tab === t ? 700 : 400, color: tab === t ? '#7FB897' : 'var(--text-secondary, #A8B5A8)', borderBottom: tab === t ? '2px solid #7FB897' : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>

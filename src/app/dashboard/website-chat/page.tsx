@@ -704,7 +704,9 @@ Blowout"/>
 
       {/* Live preview */}
       {/* FIX-ROUND-3B — `m-bottom-bar`: on a phone the floating 🧠/A buttons lift above this control (they covered it). */}
-      <div className="m-bottom-bar fixed bottom-6 right-6 z-30">
+      {/* FIX-ROUND-8 P4 (audit 6 W6) — `m-float-dodge`: and this control itself tucks off the Greeting field (FabDodge rule).
+          Not while the preview is open: then the owner asked to see it over the page. */}
+      <div className={`m-bottom-bar ${previewOpen ? '' : 'm-float-dodge '}fixed bottom-6 right-6 z-30`}>
         <button onClick={() => setPreviewOpen(p => !p)}
           className="text-xs font-medium px-3 py-2 rounded-xl border border-[rgba(255,255,255,0.1)] text-[rgba(255,255,255,0.5)] hover:text-white bg-[#13131a] transition-colors">
           {previewOpen ? 'Hide preview' : 'Preview widget'}

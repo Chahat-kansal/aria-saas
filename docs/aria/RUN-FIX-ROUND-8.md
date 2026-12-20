@@ -60,3 +60,29 @@ _(written at the end of the run)_
 - Rail: `src/lib/ui/phone-audit-6.test.ts` W4 — layout loads it; no inline `fontFamily` names Fraunces outside the var (terminal exempt).
 - Mutation: drop `${fraunces.variable}` from `<body>` → 1 red; put SEO's h1 back to `'Fraunces, serif'` → 1 red. Restored, 2/2.
 - Not verified in a browser (no cloud browser by order; build skipped, so the Google font fetch at build time is not exercised here).
+- Gates: tsc 0 · vitest phone-audit-6 + font-stack 9/9 · eslint 0 errors (13 pre-existing warnings). Commit (P3) `7631ac9`.
+
+## P4 — W5 Loyalty tabs · W6 floating Preview button · W8 "menu" on a shop
+
+- W5 `app/dashboard/loyalty/page.tsx` — the tab row gets the existing `m-tab-scroll` helper (≤640px: one row that
+  scrolls inside itself; the page no longer scrolls sideways).
+  Sweep: dashboard files with `setTab(`/`setActiveTab(` and no scroll/wrap helper — 9 (warehouse ×3 parked vertical,
+  settings, staff/[id], recipes, bas, gift-cards, Prompt55Extensions). Not touched: no audit row says they overflow
+  (most have 2–4 tabs); listed for the next phone pass.
+- W6 the general rule, not a per-page nudge: `lib/ui/fab-dodge.ts` + `components/ui/FabDodge.tsx` — a page's own
+  floating control marked `m-float-dodge` is probed with the SAME covering test as the 🧠/A buttons and gets
+  `data-float-state` from the same `decideFabState` (tucked while it would cover text/a field or while scrolling;
+  hidden while a field has focus). `globals.css` (≤640px only): tucked = slides to a 16px tab at the right edge
+  (still tappable), hidden = off. Floating controls never count as the content under each other. Opt-in, because
+  the wholesale cart bar (`m-bottom-bar`) is meant to sit over content. Website chat's Preview control opts in
+  only while the preview is closed (when open, the owner asked to see it). `m-bottom-bar` kept (still lifts the 🧠/A).
+  Old assertion in `fab-clearance.test.ts` rewritten to the new className template (comment says why).
+- W8 `lib/industry/vertical-copy.ts` + `components/settings/TradingHoursEditor.tsx` — new `tradingHoursShownOn`:
+  retail "Shown on your online shop and booking pages", café/restaurant "Shown on your menu and booking pages".
+  **The public `/menu/<slug>` URL path is left as is** — changing it breaks printed QR codes and shared links.
+  Sweep "your menu" on owner pages: 5. Fixed 1 (surcharge-ban "the table below is your menu as it stands" →
+  "shows your prices as they stand", all verticals). Left: recipes ×2, RecipeInsightsTab, CafeSetupModal (café-only
+  surfaces), agents "analyse your menu" (the menu-engineering agent's own name/feature).
+- Tests: `phone-audit-6.test.ts` W5/W6/W8 (+5). Mutations: drop `m-tab-scroll` → 1 red; FabDodge `covering(FLOAT…)` →
+  `covering()` → 1 red; retail copy back to "menu" → 1 red. Restored 8/8; `src/lib/ui` + `src/lib/industry` 387/387.
+- Not verified on a phone (no cloud browser by order): the tuck geometry on Website chat at 500px is the founder check.

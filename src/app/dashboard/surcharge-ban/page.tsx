@@ -320,7 +320,7 @@ export default function SurchargeBanPage() {
 
               <p style={{ margin: '10px 0 0', color: 'rgba(255,255,255,0.68)', fontSize: 13.5, lineHeight: 1.6 }}>
                 {impact.summary.recovery_pct === 0
-                  ? 'You lose nothing on 1 October, so Aria proposes no price change. The table below is your menu as it stands.'
+                  ? 'You lose nothing on 1 October, so Aria proposes no price change. The table below shows your prices as they stand.' /* FIX-ROUND-8 P4 (W8 sibling): was "your menu" — wrong word for a shop */
                   : 'Recovering what you stop collecting needs a ' + impact.summary.recovery_pct + '% rise. Choose how much of it to pass on.'}
               </p>
 

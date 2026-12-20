@@ -43,3 +43,45 @@ describe('W4 — Fraunces is loaded, and inline stacks use the loaded face', () 
     expect(off).toEqual([])
   })
 })
+
+describe('W5 — Loyalty tab strip scrolls in place, not the page', () => {
+  it('the 7-tab row carries m-tab-scroll (≤640px: nowrap + overflow-x inside the strip)', () => {
+    const p = src('app/dashboard/loyalty/page.tsx')
+    expect(p).toMatch(/<div className="m-tab-scroll" style=\{\{ display: 'flex', gap: 4, borderBottom/)
+    const css = src('app/globals.css')
+    expect(css).toMatch(/\.m-tab-scroll \{\s*display: flex !important; flex-wrap: nowrap !important; overflow-x: auto !important;/)
+  })
+})
+
+describe('W6 — a page\'s own floating control dodges content like the 🧠/A buttons', () => {
+  it('Website chat\'s Preview widget control opts in (except while the preview is open)', () => {
+    const p = src('app/dashboard/website-chat/page.tsx')
+    expect(p).toMatch(/className=\{`m-bottom-bar \$\{previewOpen \? '' : 'm-float-dodge '\}fixed bottom-6 right-6 z-30`\}/)
+  })
+  it('FabDodge probes m-float-dodge with the same rule and writes data-float-state', () => {
+    const d = src('components/ui/FabDodge.tsx')
+    expect(d).toMatch(/covering\(FLOAT_DODGE_SELECTOR\)/)
+    expect(d).toMatch(/setAttribute\(FLOAT_STATE_ATTR, decideFabState\(/)
+    expect(d).toMatch(/!e\.closest\(FLOAT_DODGE_SELECTOR\)/) // never counts itself as the content under it
+  })
+  it('CSS tucks it to a tab while covering and hides it while a field has focus (phone only)', () => {
+    const css = src('app/globals.css')
+    const phone = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(phone).toMatch(/body\[data-float-state="tucked"\] \.m-float-dodge \{ transform: translateX\(/)
+    expect(phone).toMatch(/body\[data-float-state="hidden"\] \.m-float-dodge \{[^}]*pointer-events: none/)
+  })
+})
+
+describe('W8 — trading-hours help text uses the business-type word', () => {
+  it('retail says "online shop", café says "menu"', async () => {
+    const { verticalCopy } = await import('@/lib/industry/vertical-copy')
+    expect(verticalCopy('retail').tradingHoursShownOn).toBe('Shown on your online shop and booking pages')
+    expect(verticalCopy(null).tradingHoursShownOn).not.toMatch(/menu/)
+    expect(verticalCopy('cafe').tradingHoursShownOn).toMatch(/menu/)
+  })
+  it('the editor renders it and no longer hard-codes "menu"', () => {
+    const ed = src('components/settings/TradingHoursEditor.tsx')
+    expect(ed).toMatch(/\{vc\.tradingHoursShownOn\}, and used by Aria/)
+    expect(ed).not.toMatch(/Shown on your menu/)
+  })
+})
