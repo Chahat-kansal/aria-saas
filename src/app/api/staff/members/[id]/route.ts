@@ -43,6 +43,8 @@ const StaffMemberPatchBody = z.object({
   passport_expiry_date: z.string().nullish(),
   portal_enabled: z.boolean().nullish(),
   right_to_work_verified: z.boolean().nullish(),
+  // FIX-MONEY-1 P9 — sent by the payroll page's "tax-free threshold" checkbox; never written before.
+  tax_free_threshold: z.boolean().nullish(),
   pay_rate_dollars: zNumeric.nullish(),
   pay_rate_cents: zNumeric.nullish(),
   superannuation_rate: zNumeric.nullish(),
@@ -96,7 +98,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   for (const f of textFields) {
     if (f in body) update[f] = body[f] === '' ? null : body[f]
   }
-  for (const f of ['portal_enabled','right_to_work_verified']) {
+  // FIX-MONEY-1 P9 — staff_members.tax_free_threshold (boolean, default true) decides the PAYG scale
+  // payroll withholds at; this route silently dropped it, so the payroll page's checkbox never saved.
+  for (const f of ['portal_enabled','right_to_work_verified','tax_free_threshold']) {
     if (typeof body[f] === 'boolean') update[f] = body[f]
   }
   if (body.pay_rate_dollars !== undefined) {

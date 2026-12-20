@@ -3,13 +3,11 @@ import { todayAEST, toAESTStart } from '@/lib/date-au'
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types'
 import { BaseAgent } from './base-agent'
 import { sendSMS } from '@/lib/clicksend'
+import { auPublicHolidayDates } from '@/lib/au-public-holidays'
 
-// Australian public holidays 2026 (national + key states)
-const PUBLIC_HOLIDAYS_2026: string[] = [
-  '2026-01-01', '2026-01-26', '2026-04-03', '2026-04-04',
-  '2026-04-05', '2026-04-06', '2026-04-25', '2026-06-08',
-  '2026-12-25', '2026-12-26', '2026-12-28',
-]
+// Australian public holidays (VIC, whole-day). FIX-MONEY-1: was a hand-typed 2026-only list; now
+// read from the ONE official-source table (src/lib/au-public-holidays.ts). Name kept for the call site.
+const PUBLIC_HOLIDAYS_2026: string[] = auPublicHolidayDates('VIC')
 
 function isPublicHoliday(date: Date): boolean {
   const d = date.toISOString().slice(0, 10)

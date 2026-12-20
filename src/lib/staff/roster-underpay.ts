@@ -13,10 +13,13 @@
  *
  * Pure. Unknown pay → status "unknown", never "ok".
  */
-import { AU_AWARD_RATES } from './award-rates'
+import { AU_AWARD_RATES, awardKindFor, type AwardKind } from './award-rates'
+import { PENALTY_MULTIPLIERS } from './roster'
 import type { DayType, DraftShift, PricedRoster, PricedShift } from './roster-price'
 
-export type AwardKind = keyof typeof AU_AWARD_RATES
+// FIX-MONEY-1 P2 — AwardKind and awardKindFor moved to award-rates.ts; re-exported here unchanged.
+export { awardKindFor }
+export type { AwardKind }
 
 export interface RateOnFile {
   rate_type: string
@@ -36,13 +39,6 @@ export interface UnderpayCheck {
   reasons: string[]
 }
 
-const HOSPITALITY = ['cafe', 'café', 'restaurant', 'bakery', 'bar', 'pub', 'hospitality', 'hotel', 'catering', 'takeaway']
-
-export function awardKindFor(industry: string | null | undefined): AwardKind {
-  const i = String(industry ?? '').toLowerCase()
-  return HOSPITALITY.some(h => i.includes(h)) ? 'hospitality' : 'retail'
-}
-
 const DAY_WORDS: Record<DayType, string> = { weekday: 'weekday', saturday: 'Saturday', sunday: 'Sunday', public_holiday: 'public holiday' }
 
 /** Lowest award level × that award's multiplier for the day type, in cents. */
@@ -60,7 +56,7 @@ export function awardFloorCents(award: AwardKind, dayType: DayType): number {
 export function paidHourlyCents(costCents: number, p: PricedShift): number | null {
   if (!(costCents > 0) || !(p.hours > 0)) return null
   const equivHours = p.overtime_hours > 0
-    ? Math.min(p.hours, 8) + Math.min(p.overtime_hours, 2) * 1.5 + Math.max(p.overtime_hours - 2, 0) * 2
+    ? Math.min(p.hours, 8) + Math.min(p.overtime_hours, 2) * PENALTY_MULTIPLIERS.overtime_1 + Math.max(p.overtime_hours - 2, 0) * PENALTY_MULTIPLIERS.overtime_2
     : p.hours
   return Math.round(costCents / equivHours)
 }

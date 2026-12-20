@@ -1,4 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { awardDayOf, awardMultipliers } from './award-rates'
+import { priceShiftPay, type PayFlag } from './award-pay'
+import { awardContextFor, DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
 
 export interface PayrollLineItem {
   staff_member_id: string | null
@@ -17,6 +20,11 @@ export interface PayrollLineItem {
   timesheet_ids: string[]
   ytd_gross_cents: number
   penalty_extra_cents?: number
+  /** FIX-MONEY-1 P2 — shift dates whose public-holiday status the holiday table cannot answer (past
+   *  its coverage). Their penalty was paid at the calendar-day rate; the owner must check them. */
+  holiday_unknown_dates?: string[]
+  /** FIX-MONEY-1 P8 — what the verified-award engine could not confirm for this person's shifts. */
+  pay_flags?: PayFlag[]
   bank_bsb: string | null
   bank_account: string | null
   bank_account_name: string | null
@@ -75,65 +83,85 @@ function withholdingForPeriod(grossCents: number, payFrequency: string, taxFreeT
 
 
 // ─── Fair Work Penalty Rates (Australian retail/hospitality) ──────────────
-// Source: Fair Work Commission General Retail Industry Award 2020
-export function getPenaltyMultiplier(date: string, startHour: number): number {
-  const d = new Date(date + 'T12:00:00')
-  const dow = d.getDay() // 0=Sun, 6=Sat
-  const isPublicHoliday = checkPublicHoliday(date)
-
-  if (isPublicHoliday) return 2.25  // 225% public holiday
-  if (dow === 0) return 2.0          // 200% Sunday
-  if (dow === 6) return 1.25         // 125% Saturday
-  if (startHour >= 18 || startHour < 6) return 1.15  // 115% evening/early
-  return 1.0                         // ordinary time
+// FIX-MONEY-1 P2 — every multiplier is read from src/lib/staff/award-rates.ts by the business's
+// award (businesses.industry) and state (businesses.business_state). This function used to
+// hard-code Sunday 2.0 / Saturday 1.25 / public holiday 2.25 / evening 1.15 while the award table
+// said Sunday 1.50 (retail) / 1.75 (hospitality), and to detect holidays with its own month/day
+// rules (no Easter, no King's Birthday, no substitute days, Melbourne Cup in every state). Holidays
+// now come from the official table in src/lib/au-public-holidays.ts.
+function penaltyDetail(date: string, startHour: number, ctx: AwardContext): { multiplier: number; holiday_unknown: boolean } {
+  const { day_type, holiday_unknown } = awardDayOf(date, ctx.state)
+  const m = awardMultipliers(ctx.award)
+  // Evening/early loading applies to ordinary weekdays only — unchanged from the original order.
+  if (day_type === 'weekday' && (startHour >= 18 || startHour < 6)) return { multiplier: m.evening, holiday_unknown }
+  return { multiplier: m[day_type], holiday_unknown }
 }
 
-// Australian public holidays (national + vic approximation)
-function checkPublicHoliday(date: string): boolean {
-  const d = new Date(date + 'T12:00:00')
-  const month = d.getMonth() + 1
-  const day = d.getDate()
-  const dow = d.getDay()
-
-  // Fixed national holidays
-  if (month === 1 && day === 1) return true   // New Year's Day
-  if (month === 1 && day === 26) return true  // Australia Day
-  if (month === 4 && day === 25) return true  // Anzac Day
-  if (month === 12 && day === 25) return true // Christmas Day
-  if (month === 12 && day === 26) return true // Boxing Day
-
-  // Easter (approximate — Good Friday/Easter Monday)
-  // Melbourne Cup first Tuesday in November
-  if (month === 11 && dow === 2 && day <= 7) return true
-
-  return false
+/** ⚠ LEGACY (FIX-MONEY-1 P8): reads the unverified two-award table in award-rates.ts. Payroll does NOT
+ *  pay with it any more — applyPenaltyRates uses the verified engine in award-pay.ts. Kept for its
+ *  existing callers' tests; do not use it to pay anyone. */
+export function getPenaltyMultiplier(date: string, startHour: number, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): number {
+  return penaltyDetail(date, startHour, ctx).multiplier
 }
 
 export function applyPenaltyRates(
   lines: PayrollLineItem[],
-  timesheets: Array<{ clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number }>
+  timesheets: Array<{
+    clock_in: string; clock_out: string | null; staff_member_id: string | null; total_pay_cents: number
+    /** FIX-MONEY-1 P8/P10 — the timesheet's own rate and paid hours; the pay is computed from these. */
+    pay_rate_cents?: number | null; hours_worked?: number | null
+  }>,
+  /** The business's award(s) + state, and its timezone (so a Sunday-morning shift in Melbourne is a
+   *  Sunday, not the Saturday its UTC timestamp reads as). Omitted timezone = the timestamp's own clock. */
+  opts: { ctx?: AwardContext; timezone?: string | null } = {},
 ): PayrollLineItem[] {
+  const ctx = opts.ctx ?? DEFAULT_AWARD_CONTEXT
   return lines.map(line => {
     const staffShifts = timesheets.filter(t => t.staff_member_id === line.staff_member_id)
-    let penaltyExtra = 0
-
+    const unknownDates = new Set<string>()
+    const flags = new Set<PayFlag>()
+    // FIX-MONEY-1 P8 + P10 — each worked hour is priced ONCE by the verified-award engine
+    // (award-pay.ts): its day/time penalty, or its overtime rate, never both stacked, and never below
+    // the award for this person's employment type. The old code multiplied total_pay_cents — which
+    // for 66 historical timesheets already carried an hours-based OT bump — by the weekend loading,
+    // so the two compounded; and it paid NO overtime at all on rows without the bump.
+    let enginePay = 0
     for (const shift of staffShifts) {
-      const date = shift.clock_in.slice(0, 10)
-      const startHour = new Date(shift.clock_in).getHours()
-      const multiplier = getPenaltyMultiplier(date, startHour)
-      if (multiplier > 1.0) {
-        // Extra pay on top of base
-        penaltyExtra += Math.round(Number(shift.total_pay_cents) * (multiplier - 1.0))
-      }
+      if (!shift.clock_out) continue
+      const rate = Number(shift.pay_rate_cents) || line.hourly_rate_cents || null
+      const pay = priceShiftPay({
+        start: shift.clock_in, end: shift.clock_out,
+        paidHours: shift.hours_worked != null ? Number(shift.hours_worked) : undefined,
+        rateCents: rate, employmentType: line.employment_type, awards: ctx.awards, state: ctx.state,
+        timezone: 'timezone' in opts ? (opts.timezone ?? 'Australia/Melbourne') : null,
+      })
+      enginePay += pay.cents
+      for (const f of pay.flags) flags.add(f)
+      for (const d of pay.unknown_dates) unknownDates.add(d)
     }
 
-    const newGross = line.gross_pay_cents + penaltyExtra
+    // Never less than what the timesheets already recorded (the engine is >= that by construction:
+    // every percentage is >= the ordinary column) — kept as a guard, not a second loading.
+    const newGross = Math.max(enginePay, line.gross_pay_cents)
+    const penaltyExtra = Math.max(0, newGross - line.gross_pay_cents)
     const newSuper = Math.round(newGross * line.superannuation_rate / 100)
     const newTax = withholdingForPeriod(newGross, line.pay_frequency, line.tax_free_threshold)
     const newNet = Math.max(0, newGross - newTax)
 
-    return { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
+    const out: PayrollLineItem = { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
+    if (unknownDates.size) out.holiday_unknown_dates = [...unknownDates].sort()
+    if (flags.size) out.pay_flags = [...flags]
+    return out
   })
+}
+
+/** A staff member's account number, from either column (no schema change — FIX-MONEY-1 P4). */
+export function staffAccountNumber(m: { bank_account_number?: string | null; bank_account?: string | null } | null | undefined): string | null {
+  for (const v of [m?.bank_account_number, m?.bank_account]) {
+    const t = String(v ?? '').trim()
+    if (t) return t
+  }
+  return null
 }
 
 // ─── Build Payroll Run ─────────────────────────────────────────────────────
@@ -154,7 +182,7 @@ export async function buildPayrollRun(
 
   const { data: members } = await supabaseAdmin
     .from('staff_members')
-    .select('id, first_name, last_name, position, employment_type, pay_frequency, superannuation_rate, pay_rate_cents, tax_free_threshold, ytd_gross_cents, bank_bsb, bank_account, bank_account_name')
+    .select('id, first_name, last_name, position, employment_type, pay_frequency, superannuation_rate, pay_rate_cents, tax_free_threshold, ytd_gross_cents, bank_bsb, bank_account, bank_account_number, bank_account_name')
     .in('id', memberIds.length ? memberIds : ['00000000-0000-0000-0000-000000000000'])
 
   const memberMap = new Map((members ?? []).map(m => [String(m.id), m]))
@@ -198,7 +226,9 @@ export async function buildPayrollRun(
       staff_member_id: member ? String(member.id) : null,
       staff_name: member ? `${member.first_name} ${member.last_name}` : agg.staff_name,
       position: member?.position ?? 'Staff',
-      employment_type: member?.employment_type ?? 'casual',
+      // FIX-MONEY-1 P8 — was `?? 'casual'`: an unmatched timesheet was silently priced as casual.
+      // Unknown stays unknown; the award engine then pays the higher column and flags it.
+      employment_type: member?.employment_type ?? 'unknown',
       pay_frequency: payFreq,
       hours_worked: Math.round(agg.hours_worked * 100) / 100,
       hourly_rate_cents: agg.pay_rate_cents,
@@ -211,7 +241,10 @@ export async function buildPayrollRun(
       timesheet_ids: agg.timesheet_ids,
       ytd_gross_cents: ytdGross + grossCents,
       bank_bsb: member?.bank_bsb ?? null,
-      bank_account: member?.bank_account ?? null,
+      // FIX-MONEY-1 P4 — the staff profile and members PATCH write bank_account_number; this read
+      // only bank_account, so a number entered on the profile never reached the ABA file. Both are
+      // read: bank_account_number first (the column the UI edits), bank_account as the fallback.
+      bank_account: staffAccountNumber(member),
       bank_account_name: member?.bank_account_name ?? (member ? `${member.first_name} ${member.last_name}` : null),
       tax_free_threshold: taxFree,
     })
@@ -227,9 +260,21 @@ export async function buildPayrollRun(
     clock_out: t.clock_out ? String(t.clock_out) : null,
     staff_member_id: t.staff_member_id ? String(t.staff_member_id) : null,
     total_pay_cents: Number(t.total_pay_cents) || 0,
+    pay_rate_cents: t.pay_rate_cents != null ? Number(t.pay_rate_cents) : null,
+    hours_worked: t.hours_worked != null ? Number(t.hours_worked) : null,
   }))
 
-  return applyPenaltyRates(lines, timesheetsForPenalty)
+  // FIX-MONEY-1 P2 — the business's award, state and timezone, read once (RULE 7: a failed read
+  // throws rather than paying the run under the wrong award).
+  const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses')
+    .select('industry, business_state, timezone').eq('id', businessId).maybeSingle()
+  if (bizErr) throw new Error('businesses read failed: ' + bizErr.message)
+  const b = (biz ?? {}) as { industry?: string | null; business_state?: string | null; timezone?: string | null }
+
+  return applyPenaltyRates(lines, timesheetsForPenalty, {
+    ctx: awardContextFor(b.industry, b.business_state),
+    timezone: b.timezone ?? null,
+  })
 }
 
 // ─── Save Payroll Run ──────────────────────────────────────────────────────
@@ -287,14 +332,34 @@ export async function savePayrollRun(
 }
 
 // ─── Generate ABA File (Australian Banking Association) ───────────────────
+/**
+ * FIX-MONEY-1 P4 — why an ABA file cannot be generated for this business, or null when it can.
+ * The header and every trace record name the business's own BSB and account (the account the
+ * payments come from). They used to default to '000-000' / '000000000' — a fake account a bank
+ * would reject at best. No business bank account is recorded anywhere in the schema today
+ * (businesses has no bank columns), so this refuses until one is.
+ */
+export function abaBusinessAccountProblem(business: { bank_bsb?: string | null; bank_account?: string | null } | null | undefined): string | null {
+  const bsb = String(business?.bank_bsb ?? '').replace(/[\s-]/g, '')
+  const acct = String(business?.bank_account ?? '').replace(/\s/g, '')
+  if (!bsb || !acct) {
+    return "Can't create the bank file: your business's own bank account (BSB and account number) isn't recorded in Aria yet. The bank file must name the account the pay comes from — Aria will not put a placeholder account in it."
+  }
+  if (!/^\d{6}$/.test(bsb)) return "Can't create the bank file: the business BSB must be 6 digits."
+  if (!/^\d{1,9}$/.test(acct)) return "Can't create the bank file: the business account number must be 1–9 digits."
+  return null
+}
+
 export function generateABA(
   lines: PayrollLineItem[],
-  business: { name: string; abn?: string; bank_bsb?: string; bank_account?: string },
+  business: { name: string; abn?: string; bank_bsb?: string | null; bank_account?: string | null },
   periodEnd: string,
   description: string = 'PAYROLL',
 ): string {
-  const bsb = (business.bank_bsb ?? '000-000').replace('-', '')
-  const account = (business.bank_account ?? '000000000').padStart(9, '0')
+  const problem = abaBusinessAccountProblem(business)
+  if (problem) throw new Error(problem)
+  const bsb = String(business.bank_bsb).replace(/[\s-]/g, '')
+  const account = String(business.bank_account).replace(/\s/g, '').padStart(9, '0')
   const businessName = business.name.toUpperCase().slice(0, 26).padEnd(26, ' ')
   const date = new Date(periodEnd).toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '')
   const desc = description.toUpperCase().slice(0, 12).padEnd(12, ' ')

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
+import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa' }
 const INP = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
@@ -36,7 +37,7 @@ export default function PayrollPage() {
   })
   const [expanded, setExpanded] = useState<string | null>(null)
   const [tab, setTab] = useState<'runs' | 'settings'>('runs')
-  const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; bank_bsb: string | null; bank_account: string | null; bank_account_name: string | null; tax_free_threshold: boolean }>>([])
+  const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; bank_bsb: string | null; bank_account: string | null; bank_account_number?: string | null; bank_account_name: string | null; tax_free_threshold: boolean }>>([])
   const [savingStaff, setSavingStaff] = useState<string | null>(null)
   const [bankEdits, setBankEdits] = useState<Record<string, { bsb: string; account: string; account_name: string; tax_free: boolean }>>({})
 
@@ -56,7 +57,7 @@ export default function PayrollPage() {
         setStaffList(d.members ?? [])
         const edits: typeof bankEdits = {}
         for (const m of d.members ?? []) {
-          edits[m.id] = { bsb: m.bank_bsb ?? '', account: m.bank_account ?? '', account_name: m.bank_account_name ?? `${m.first_name} ${m.last_name}`, tax_free: m.tax_free_threshold !== false }
+          edits[m.id] = { bsb: m.bank_bsb ?? '', account: m.bank_account_number ?? m.bank_account ?? '', account_name: m.bank_account_name ?? `${m.first_name} ${m.last_name}`, tax_free: m.tax_free_threshold !== false }
         }
         setBankEdits(edits)
       })
@@ -79,10 +80,16 @@ export default function PayrollPage() {
   const approve = async (runId: string) => {
     if (!confirm('Approve this payroll run? This will update YTD figures for all staff.')) return
     setApproving(runId)
-    await fetch('/api/staff/payroll/approve', {
+    const res = await fetch('/api/staff/payroll/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ run_id: runId }),
     })
+    // FIX-MONEY-1 P3 — the response was discarded, so a failed approval (every one, while the route
+    // wrote an email into a uuid column) looked like nothing happened. Say what the server said.
+    if (!res.ok) {
+      const j = await res.json().catch(() => null) as { error?: string } | null
+      alert(j?.error ?? `Approval failed (${res.status})`)
+    }
     await load()
     setApproving(null)
   }
@@ -96,10 +103,23 @@ export default function PayrollPage() {
     const e = bankEdits[staffId]
     if (!e) return
     setSavingStaff(staffId)
-    await stepUpFetch(`/api/staff/members/${staffId}`, {
+    // FIX-MONEY-1 P4 — this sent `bank_account`, which PATCH /api/staff/members/[id] does not write
+    // (it writes bank_account_number), so the account number was silently dropped while the BSB was
+    // saved. And because the members list does not return bank fields, the form starts empty and
+    // `e.bsb || null` overwrote an existing BSB with null. Now: the column the route writes, and only
+    // the fields the owner actually filled in (clearing stays on the staff profile page).
+    const patch: Record<string, unknown> = { tax_free_threshold: e.tax_free }
+    if (e.bsb.trim()) patch.bank_bsb = e.bsb.trim()
+    if (e.account.trim()) patch.bank_account_number = e.account.trim()
+    if (e.account_name.trim()) patch.bank_account_name = e.account_name.trim()
+    const res = await stepUpFetch(`/api/staff/members/${staffId}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bank_bsb: e.bsb || null, bank_account: e.account || null, bank_account_name: e.account_name || null, tax_free_threshold: e.tax_free }),
+      body: JSON.stringify(patch),
     })
+    if (!res.ok) {
+      const j = await res.json().catch(() => null) as { error?: string } | null
+      alert(j?.error ?? `Saving bank details failed (${res.status})`)
+    }
     setSavingStaff(null)
   }
 
@@ -265,7 +285,29 @@ export default function PayrollPage() {
                             <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>⚡ Fair Work penalty rates applied</p>
                             {(run.line_items ?? []).filter(l => (l as any).penalty_extra_cents > 0).map((l, i) => (
                               <p key={i} style={{ fontSize: 11, color: C.muted }}>
-                                {l.staff_name}: +{$((l as any).penalty_extra_cents)} weekend/evening penalty
+                                {l.staff_name}: +{$((l as any).penalty_extra_cents)} award penalty, overtime and minimum-rate top-up
+                              </p>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* FIX-MONEY-1 P2 — dates the public-holiday table cannot answer (past its coverage) */}
+                        {(run.line_items ?? []).some(l => ((l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []).length > 0) && (
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                            <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>Public-holiday status unknown — check before approving</p>
+                            <p style={{ fontSize: 11, color: C.muted }}>
+                              Aria&apos;s holiday list does not cover {[...new Set((run.line_items ?? []).flatMap(l => (l as { holiday_unknown_dates?: string[] }).holiday_unknown_dates ?? []))].sort().join(', ')}. Shifts on those dates were paid at their weekday/Saturday/Sunday rate; if any was a public holiday, the public-holiday penalty is missing.
+                            </p>
+                          </div>
+                        )}
+
+                        {/* FIX-MONEY-1 P8 — what the award engine could not confirm (each priced at the higher rate) */}
+                        {(run.line_items ?? []).some(l => ((l as { pay_flags?: string[] }).pay_flags ?? []).length > 0) && (
+                          <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: `1px solid rgba(245,158,11,0.2)` }}>
+                            <p style={{ fontSize: 12, color: C.amber, fontWeight: 600, marginBottom: 4 }}>Check before approving</p>
+                            {(run.line_items ?? []).filter(l => ((l as { pay_flags?: string[] }).pay_flags ?? []).length > 0).map((l, i) => (
+                              <p key={i} style={{ fontSize: 11, color: C.muted }}>
+                                {l.staff_name}: {((l as { pay_flags?: string[] }).pay_flags ?? []).map(f => PAY_FLAG_TEXT[f as PayFlag] ?? f).join('; ')}
                               </p>
                             ))}
                           </div>

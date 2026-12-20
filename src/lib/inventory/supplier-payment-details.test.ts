@@ -136,7 +136,11 @@ describe('assessBankChangeContext — SCAM-QW5', () => {
     expect(state(assessBankChangeContext({ receivedAt: monAm, timezone: tz }), 'risky_timing')).toBe('clear')
     const eve = assessBankChangeContext({ receivedAt: new Date('2026-12-24T10:00:00+11:00'), timezone: tz })
     expect(eve.find(s => s.id === 'risky_timing')?.text).toContain('the day before a public holiday')
-    expect(state(assessBankChangeContext({ receivedAt: new Date('2027-03-02T10:00:00+11:00'), timezone: tz }), 'risky_timing')).toBe('unknown')
+    // FIX-MONEY-1 — this asserted 2027-03-02 was 'unknown' because the VIC holiday list ended in 2026.
+    // The list now reads src/lib/au-public-holidays.ts (VIC covered to 2028-12-31), so 2027-03-02 (an
+    // ordinary Tuesday) is now KNOWN and clear, and "past the list" moved to 2029.
+    expect(state(assessBankChangeContext({ receivedAt: new Date('2027-03-02T10:00:00+11:00'), timezone: tz }), 'risky_timing')).toBe('clear')
+    expect(state(assessBankChangeContext({ receivedAt: new Date('2029-03-06T10:00:00+11:00'), timezone: tz }), 'risky_timing')).toBe('unknown')
   })
 
   it('the card carries flagged signals in its reason and every signal in its rows', () => {

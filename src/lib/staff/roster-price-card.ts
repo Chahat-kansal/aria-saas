@@ -13,6 +13,7 @@
 import { formatWindow, type FigureKind, type FigureReceipt } from '@/lib/aria/figure-receipt'
 import type { PricedRoster, PricedShift } from './roster-price'
 import { AU_AWARD_RATES } from './award-rates'
+import { PAY_FLAG_TEXT, type PayFlag } from './award-pay'
 import type { AwardKind, UnderpayCheck } from './roster-underpay'
 import type { CoverNeed } from './roster-cover'
 
@@ -38,6 +39,8 @@ export interface PriceCard {
   pay_checks?: PayChecks
   /** P4 — leave landing on rostered shifts, with ranked cover. Draft only: nobody is messaged (D3). */
   cover?: CoverNeed[]
+  /** FIX-MONEY-1 P8 — what the award engine could not confirm, with how many shifts it affects. */
+  pay_flags?: Array<{ flag: PayFlag; text: string; shifts: number }>
 }
 
 export interface PayChecks {
@@ -62,10 +65,10 @@ export function buildPayChecks(checks: UnderpayCheck[], award: AwardKind): PayCh
   }
 }
 
-export const SRC_WAGES = 'roster draft × pay rate on file (staff_pay_rates, else staff_members.pay_rate_cents) × roster penalty multipliers'
+export const SRC_WAGES = 'roster draft × pay rate on file (staff_pay_rates, else staff_members.pay_rate_cents) × verified award penalty/overtime rates, never below the award minimum (award-pay.ts)'
 export const SRC_FORECAST = 'labour_demand_forecast · adjusted_predicted_revenue'
 export const SRC_IDEAL = 'labour_demand_forecast · optimal_labour_cost'
-export const SRC_OVERTIME = 'roster draft · weekday hours past 8 per shift'
+export const SRC_OVERTIME = 'roster draft · hours past 8 per shift'
 
 const money = (cents: number) => (cents < 0 ? '−' : '') + '$' + (Math.abs(cents) / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -123,7 +126,11 @@ export function buildPriceCard(priced: PricedRoster, weekStart: string, computed
     figure: fig('shift_' + s.id, s.staff_name + ' ' + s.date, 'money', s.cost_cents, SRC_WAGES, weekWindow([s.date]), computedAt, 'no pay rate on file'),
   }))
 
-  return { week_start: weekStart, headline, costliest, computed_at: computedAt }
+  const flagCounts = new Map<PayFlag, number>()
+  for (const s of priced.shifts) for (const f of s.pay_flags ?? []) flagCounts.set(f, (flagCounts.get(f) ?? 0) + 1)
+  const pay_flags = [...flagCounts].map(([flag, shifts]) => ({ flag, text: PAY_FLAG_TEXT[flag], shifts }))
+
+  return { week_start: weekStart, headline, costliest, computed_at: computedAt, ...(pay_flags.length ? { pay_flags } : {}) }
 }
 
 /** Every figure on the card that shows a number, flattened — what the untraced-figure test walks. */

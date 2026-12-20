@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, toAESTStart, toAESTWallClock, toAESTHourStart } from '@/lib/date-au'
+import { formatLocalHour, todayAEST, toAESTStart, toAESTWallClock, toAESTHourStart } from '@/lib/date-au'
 import type { AgentType, AgentRunResult } from './types'
 import { BaseAgent } from './base-agent'
 import { sendSMS } from '@/lib/clicksend'
@@ -63,6 +63,31 @@ function isInHoliday(date: Date, holidays: Array<{ start: Date; end: Date }>): b
 
 function roundToHalf(n: number): number {
   return Math.ceil(n * 2) / 2
+}
+
+/**
+ * FIX-MONEY-1 P5 — labour_demand_forecast.required_staff_count is an INTEGER column, and the agent
+ * wrote roundToHalf() values (1.5, 2.5 …). PostgREST rejects a fractional value for an integer
+ * (22P02 invalid input syntax for type integer: "1.5") and the batch upsert's error was never
+ * read, so every 100-row batch containing a half failed whole — the table has 0 rows in
+ * production and the priced-roster card has never had a forecast to price against.
+ * The column is a headcount: you cannot roster half a person, so a demand of 1.5 staff needs 2
+ * people on the floor — round UP. The fractional staff-hours still drive optimal_labour_cost
+ * (labour-hours × rate), which is a numeric column and keeps its precision.
+ */
+/**
+ * FIX-MONEY-1 P11 — the early-finish offer SMS. The text is unchanged; only the times are formatted:
+ * block hours are venue-local 24-hour integers (the forecast grid's hours), and this used to append
+ * "pm" to them ("17pm"). The weekday is read from the date itself (UTC noon), not the server clock.
+ */
+export function earlyFinishMessage(firstName: string, date: string, startHour: number, endHour: number, businessName: string): string {
+  const dayName = new Date(date + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })
+  return 'Hi ' + firstName + '! ' + dayName + ' ' + formatLocalHour(startHour) + ' is looking quiet at ' + businessName + '. Would you like to finish at ' + formatLocalHour(startHour) + ' instead of ' + formatLocalHour(endHour) + '? Your weekly pay won\'t be affected — we\'ll schedule you extra hours next week 💚'
+}
+
+export function requiredHeadcount(requiredStaff: number): number {
+  const n = Math.max(0, Number(requiredStaff) || 0)
+  return n === 0 ? 0 : Math.ceil(n - 1e-9)
 }
 
 interface StaffMember {
@@ -273,7 +298,7 @@ export class LabourOptimisationAgent extends BaseAgent {
             event_adjustment_pct: eventAdj,
             school_holiday_adjustment_pct: holidayAdj,
             adjusted_predicted_revenue: Math.round(adjustedRevenue * 100) / 100,
-            required_staff_count: requiredStaff,
+            required_staff_count: requiredHeadcount(requiredStaff),
             optimal_labour_cost: Math.round(optimalCost * 100) / 100,
           })
         }
@@ -281,9 +306,11 @@ export class LabourOptimisationAgent extends BaseAgent {
 
       // Batch upsert forecast
       for (let i = 0; i < forecastRows.length; i += 100) {
-        await supabaseAdmin
+        // FIX-MONEY-1 P5 — the error was discarded (RULE 7); a rejected batch is now reported.
+        const { error: fcErr } = await supabaseAdmin
           .from('labour_demand_forecast')
           .upsert(forecastRows.slice(i, i + 100), { onConflict: 'business_id,forecast_date,hour_of_day' })
+        if (fcErr) errors.push(new Error('labour_demand_forecast upsert failed: ' + fcErr.message))
       }
 
       // STEP 6: Fetch current roster (pos_timesheets next 14 days)
@@ -377,9 +404,8 @@ export class LabourOptimisationAgent extends BaseAgent {
         if (!target) continue
 
         const saving = blockHours * Number(target.hourly_rate ?? 25)
-        const dayName = new Date(block.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long' })
         const firstName = target.first_name
-        const msg = 'Hi ' + firstName + '! ' + dayName + ' ' + block.start_hour + 'pm is looking quiet at ' + businessName + '. Would you like to finish at ' + block.start_hour + 'pm instead of ' + block.end_hour + 'pm? Your weekly pay won\'t be affected — we\'ll schedule you extra hours next week 💚'
+        const msg = earlyFinishMessage(firstName, block.date, block.start_hour, block.end_hour, businessName)
 
         await supabaseAdmin.from('labour_optimisation_actions').insert({
           business_id,

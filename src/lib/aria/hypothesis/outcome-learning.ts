@@ -336,16 +336,20 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
       }
     } catch { verdict = 'unknown' }
 
-    await supabaseAdmin.from('aria_autopilot_actions')
+    const { error: verdictErr } = await supabaseAdmin.from('aria_autopilot_actions')
       .update({ outcome: verdict })
       .eq('id', rowId)
+    if (verdictErr) console.error('[outcome-learning] outcome write failed:', verdictErr.message)
 
     // Update linked aria_actions to 'completed'
+    // FIX-MONEY-1 P7 (TS-DEFECT-1) — aria_actions, not aria_autopilot_actions: no status CHECK there,
+    // and 'completed' is a live, read status of that table — kept. Only the discarded error changed.
     if (row.action_id) {
-      await supabaseAdmin.from('aria_actions')
+      const { error: actErr } = await supabaseAdmin.from('aria_actions')
         .update({ status: 'completed', updated_at: now.toISOString() })
         .eq('id', row.action_id as string)
         .eq('business_id', businessId)
+      if (actErr) console.error('[outcome-learning] aria_actions completion failed:', actErr.message)
     }
 
     // Write learning_signal to most recent aria_ai_calls for this business's council agents

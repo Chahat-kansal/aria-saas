@@ -1,4 +1,5 @@
 import { BaseAgent } from './base-agent';
+import { auPublicHolidayDates, auPublicHolidaysFor } from '@/lib/au-public-holidays';
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
 
 const REVENUE_PER_CASHIER_PER_HOUR = 200; // AUD
@@ -12,20 +13,15 @@ function getDaypart(hour: number): string {
   return 'evening';
 }
 
-// Australian public holidays 2026 (AEST) — excluded from baseline avg to avoid skew
-const AU_PUBLIC_HOLIDAYS_2026 = new Set([
-  '2026-01-01', '2026-01-26', '2026-04-03', '2026-04-06',
-  '2026-04-25', '2026-06-08', '2026-11-03', '2026-12-25',
-  '2026-12-26', '2026-12-28',
-]);
+// Australian public holidays (VIC, whole-day) — excluded from baseline avg to avoid skew.
+// FIX-MONEY-1: was a hand-typed 2026-only Set + name map; now read from the ONE official-source
+// table (src/lib/au-public-holidays.ts), which covers 2026–2027 for every state and 2028 for VIC.
+// The variable name is kept so the call sites below are unchanged.
+const AU_PUBLIC_HOLIDAYS_2026 = new Set(auPublicHolidayDates('VIC'));
 
-const AU_HOLIDAY_NAMES: Record<string, string> = {
-  '2026-01-01': "New Year's Day", '2026-01-26': 'Australia Day',
-  '2026-04-03': 'Good Friday', '2026-04-06': 'Easter Monday',
-  '2026-04-25': 'ANZAC Day', '2026-06-08': "King's Birthday",
-  '2026-11-03': 'Melbourne Cup', '2026-12-25': 'Christmas Day',
-  '2026-12-26': 'Boxing Day', '2026-12-28': 'Boxing Day (observed)',
-};
+const AU_HOLIDAY_NAMES: Record<string, string> = Object.fromEntries(
+  auPublicHolidaysFor('VIC').map(h => [h.date, h.name]),
+);
 
 interface StaffRow { id: string; name: string; role: string; hourly_rate_cents?: number | null; rsa_expiry?: string | null; max_hours_week?: number | null; availability?: Record<string, number[][]> | null; }
 interface ShiftAssignment { staff_id: string; staff_name: string; hour: number; day: string; hourly_rate_cents: number; reasoning: string; }
