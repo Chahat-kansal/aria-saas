@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -183,7 +184,7 @@ export default function DocumentsPage() {
               </div>
               <div>
                 <label className="block text-xs text-[rgba(255,255,255,.5)] mb-1.5">File *</label>
-                <input ref={fileRef} type="file" required
+                <CatchInput label="Visa document" busy={uploading} ref={fileRef} required
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-[rgba(255,255,255,.7)] file:mr-3 file:text-xs file:bg-[#7F77DD]/20 file:text-[#c4c0f7] file:border-0 file:rounded-lg file:px-3 file:py-1 file:cursor-pointer" />
               </div>
               {uploadError && <p className="text-xs text-red-400 bg-red-500/10 rounded-lg px-3 py-2">{uploadError}</p>}

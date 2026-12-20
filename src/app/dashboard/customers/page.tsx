@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Papa from 'papaparse'
@@ -316,7 +317,7 @@ export default function CustomersPage() {
             <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{filtered.length} {showArchived ? 'archived' : 'active'}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input type="file" ref={fileRef} accept=".csv" style={{ display: 'none' }} onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]) }} />
+            <CatchInput label="Customer CSV" ref={fileRef} accept=".csv" style={{ display: 'none' }} onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]) }} />
             <button onClick={() => fileRef.current?.click()} style={BTN('ghost')}>↑ Import CSV</button>
             <button onClick={recalcSegments} disabled={recalcLoading} style={BTN('ghost')} aria-label="Recalculate RFM segments">{recalcLoading ? 'Scoring…' : '↻ Segments'}</button>
             <button onClick={() => openForm('add')} style={BTN('primary')}>+ Add customer</button>

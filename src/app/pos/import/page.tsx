@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { readConnectResult } from '@/lib/integrations/connect-result';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
@@ -308,7 +309,7 @@ export default function ImportPage() {
 
             {/* Upload zone */}
             <div style={{ padding: '20px 22px', borderBottom: csvPhase !== 'idle' ? `1px solid ${C.border}` : 'none' }}>
-              <input ref={fileRef} type="file" accept=".csv,.txt" onChange={handleFileSelect} style={{ display: 'none' }} id="csv-file-input" />
+              <CatchInput label="Products CSV" ref={fileRef} accept=".csv,.txt" onChange={handleFileSelect} style={{ display: 'none' }} id="csv-file-input" />
               <div
                 onClick={() => fileRef.current?.click()}
                 style={{ border: `2px dashed ${csvFileName ? C.sage : C.dim}`, borderRadius: 12, padding: '28px 20px', textAlign: 'center', cursor: 'pointer', transition: 'all 200ms', background: csvFileName ? 'rgba(127,184,151,0.05)' : 'transparent' }}>

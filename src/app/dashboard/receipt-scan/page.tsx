@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { useRouter } from 'next/navigation';
@@ -229,7 +230,7 @@ export default function ReceiptScanPage() {
               Choose file
             </button>
           </div>
-          <input ref={inputRef} type="file" accept="image/*,.pdf" className="hidden"
+          <CatchInput label="Receipt or invoice" ref={inputRef} accept="image/*,.pdf" className="hidden"
             onChange={e => handleFiles(e.target.files)} />
         </div>
       )}

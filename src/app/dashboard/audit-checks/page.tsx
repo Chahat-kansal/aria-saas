@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AuditScoreCard } from '@/components/dashboard/Prompt55Extensions'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -154,7 +155,7 @@ export default function AuditChecksPage() {
                         style={{ marginTop: 10, width: '100%', padding: '7px 10px', background: 'rgba(255,255,255,0.04)', border: '1px solid ' + ((notes[t.id] ?? '').trim() ? 'rgba(127,184,151,0.3)' : 'rgba(239,68,68,0.4)'), borderRadius: 7, color: '#e8ede7', fontSize: 12, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box' }} />
                     )}
                     <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <input ref={el => { fileRefs.current[t.id] = el }} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(t.id, f) }} />
+                      <CatchInput label="Audit evidence photo" ref={el => { fileRefs.current[t.id] = el }} accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadPhoto(t.id, f) }} />
                       <button type="button" onClick={() => fileRefs.current[t.id]?.click()}
                         style={{ padding: '5px 10px', borderRadius: 6, border: '1px solid ' + S.border, background: 'transparent', color: S.dim, fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>
                         📷 {uploadedPhotos[t.id] ? 'Replace photo' : 'Add photo'}

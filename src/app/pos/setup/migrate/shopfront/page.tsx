@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -92,7 +93,7 @@ export default function ShopfrontMigratePage() {
                   ) : (
                     <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Click to upload {label}</span>
                   )}
-                  <input id={`file-${label}`} type="file" accept=".csv" style={{ display: 'none' }} onChange={e => set(e.target.files?.[0] ?? null)} />
+                  <CatchInput label={label + ' CSV'} id={`file-${label}`} accept=".csv" style={{ display: 'none' }} onChange={e => set(e.target.files?.[0] ?? null)} />
                 </div>
               </div>
             ))}

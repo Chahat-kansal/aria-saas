@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect } from 'react'
 
 export interface CartItemForSplit {
@@ -365,7 +366,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
                   {ocrLoading ? 'Scanning receipt…' : 'Drop image or click to upload'}
                 </p>
-                <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) runOcr(f) }} />
+                <CatchInput label="Receipt to split" busy={ocrLoading} ref={fileRef} accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) runOcr(f) }} />
               </div>
 
               {ocrItems.length > 0 && (

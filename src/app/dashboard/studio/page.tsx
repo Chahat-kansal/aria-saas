@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 import { LiquidBurst } from '@/components/motion/LiquidHeart'
@@ -260,7 +261,7 @@ export default function AriaStudioPage() {
             <button className="btn btn-w" onClick={()=>setTab('console')}>✨ Start creating</button>
             <button className="btn btn-g" onClick={()=>setTab('how')}>How it works</button>
             <button className="btn btn-g" onClick={()=>fileRef.current?.click()} disabled={uploading}>↑ {uploading?'Uploading…':'Upload image'}</button>
-            <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f);e.target.value=''}}/>
+            <CatchInput label="Image to edit" busy={uploading} ref={fileRef} accept="image/*" style={{display:'none'}} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f);e.target.value=''}}/>
           </div>
         </div>
         <div className="ars-hero-tiles" style={{marginTop:44,display:'flex',gap:44,flexWrap:'wrap'}}>
@@ -1117,7 +1118,7 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
           </button>
           {imageUrl&&<button onClick={()=>setImageUrl('')} style={{fontSize:11,padding:'5px 10px',borderRadius:7,border:'none',background:'rgba(239,68,68,0.1)',color:'rgba(239,68,68,0.7)',cursor:'pointer',fontFamily:'inherit'}}>✕ Remove</button>}
         </div>
-        <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e=>{ const f=e.target.files?.[0]; if(f) uploadImage(f); e.target.value='' }}/>
+        <CatchInput label="Video start image" ref={fileRef} accept="image/*" style={{display:'none'}} onChange={e=>{ const f=e.target.files?.[0]; if(f) uploadImage(f); e.target.value='' }}/>
       </div>
 
       <button onClick={generate} disabled={generating||!videoPrompt.trim()} className="btn btn-w" style={{fontSize:15,padding:'14px 28px',borderRadius:14}}>

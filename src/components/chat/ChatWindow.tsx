@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
@@ -573,7 +574,7 @@ export function ChatWindow({ conversationId }: Props) {
             </div>
           )}
           <div className="flex gap-2 items-end bg-[#1f1f2a] border border-white/10 rounded-2xl px-3 py-2 focus-within:border-[#6C63FF]/50 transition-colors">
-            <input ref={fileRef} type="file" className="hidden" accept="image/*,.pdf,.txt,.csv,.md" onChange={e => e.target.files?.[0] && uploadFile(e.target.files[0])} />
+            <CatchInput label="Chat attachment" busy={uploading} ref={fileRef} className="hidden" accept="image/*,.pdf,.txt,.csv,.md" onChange={e => e.target.files?.[0] && uploadFile(e.target.files[0])} />
             <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-[#888899] hover:text-white flex-shrink-0 text-base leading-none pb-0.5">
               {uploading ? <span className="animate-spin inline-block text-sm">⟳</span> : '📎'}
             </button>

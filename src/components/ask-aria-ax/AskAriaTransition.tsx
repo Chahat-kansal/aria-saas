@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAriaStream } from './useAriaStream'
 import AriaAvatarMount from './AriaAvatarMount'
@@ -2007,9 +2008,8 @@ export default function AskAriaTransition() {
 
                 {/* ASK-PARITY-1 P3 — the CHAT attachment: images, PDFs, spreadsheets, text, up to five,
                     sent with the next question to /api/aria/ask as multipart — the classic page's path. */}
-                <input
+                <CatchInput primary label="Ask Aria attachment" onSuggest={setInput}
                   ref={chatFileInputRef}
-                  type="file"
                   multiple
                   hidden
                   accept={ATTACH_ACCEPT}
@@ -2034,9 +2034,8 @@ export default function AskAriaTransition() {
 
                 {/* The receipt/invoice reader the 📎 used to be — kept (RULE 0), now named for what
                     it does: same route (/api/aria/ask/upload), same FormData shape, same summary. */}
-                <input
+                <CatchInput label="Receipt or invoice photo" busy={uploading}
                   ref={fileInputRef}
-                  type="file"
                   hidden
                   accept="image/jpeg,image/png,image/webp"
                   onChange={e => { const f = e.target.files?.[0]; if (f) void uploadFile(f) }}
