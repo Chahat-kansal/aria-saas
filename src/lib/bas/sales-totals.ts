@@ -57,15 +57,19 @@ export function summariseBasSales(sales: readonly BasSaleRow[]): BasSalesTotals 
       continue
     }
     let lineHadGst = false
+    let saleFreeTaxable = 0
     for (const b of breakdown) {
       const amount = Number(b.tax_amount) || 0
       if (b.code === 'GST') { totalGst += amount; lineHadGst = true }
       else if (b.code === 'WET') totalWet += amount
       else if (b.code === 'LCT') totalLct += amount
-      else if (b.code === 'GST_FREE' || b.code === 'EXPORT' || b.code === 'INPUT_TAXED') gstFreeSales += Number(b.taxable_amount) || 0
+      else if (b.code === 'GST_FREE' || b.code === 'EXPORT' || b.code === 'INPUT_TAXED') { const ta = Number(b.taxable_amount) || 0; gstFreeSales += ta; saleFreeTaxable += ta }
       else totalOther += amount
     }
-    if (!lineHadGst && breakdown.every(b => b.code === 'GST_FREE' || b.code === 'EXPORT' || b.code === 'INPUT_TAXED')) {
+    // BAS-G3-FIX-1 — an all-GST-free sale was counted twice (its lines' taxable_amount above, then its
+    // subtotal here), so $50 read as $100 in G3. The subtotal is now only the fallback for a breakdown
+    // that carries no taxable_amount at all.
+    if (!lineHadGst && saleFreeTaxable === 0 && breakdown.every(b => b.code === 'GST_FREE' || b.code === 'EXPORT' || b.code === 'INPUT_TAXED')) {
       gstFreeSales += Number(s.subtotal) || 0
     }
   }

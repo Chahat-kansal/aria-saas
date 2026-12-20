@@ -17,12 +17,15 @@ describe('PARITY-10 P1 · the BAS totals moved out of the export route are the s
     ])
     expect(t).toEqual({
       sales_count: 4, total_sales: 322, total_gst_collected: 13, total_wet_collected: 29, total_lct_collected: 0,
-      // ⚠️ FOUND, NOT FIXED (moved byte-identical from bas-export): a sale whose breakdown is ALL GST-free
-      // is counted twice in G3 — once by taxable_amount, again by subtotal — so $50 reads as $100. The
-      // fix changes a figure the BAS screen shows; recorded in docs/aria/RUN-PARITY-10.md for its own sprint.
-      total_other_tax: 0, gst_free_sales: 100, bas_g1: 322, bas_1a: 42, bas_g3: 100,
+      // BAS-G3-FIX-1 — an all-GST-free $50 sale is $50 in G3 (it used to be counted twice: $100).
+      total_other_tax: 0, gst_free_sales: 50, bas_g1: 322, bas_1a: 42, bas_g3: 50,
       no_breakdown_sales_count: 1, no_breakdown_sales_value: 3,
     })
+  })
+  it('BAS-G3-FIX-1 — a GST-free breakdown with no taxable_amount still counts its subtotal once', () => {
+    const t = summariseBasSales([{ total_amount: 40, subtotal: 40, tax_amount: 0, tax_breakdown: [{ code: 'GST_FREE' }] }])
+    expect(t.gst_free_sales).toBe(40)
+    expect(t.bas_g3).toBe(40)
   })
   it('the export route returns period + exactly these fields, in this order (its JSON shape is unchanged)', async () => {
     const { readFileSync } = await import('node:fs')
