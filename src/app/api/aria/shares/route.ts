@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { capabilityAllowed, capabilityOffText } from '@/lib/aria/capabilities'
 import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { validateBody } from '@/lib/api/validate'
@@ -41,6 +42,8 @@ async function _POST(req: Request, _ctx: unknown, { businessId, userId }: Busine
   if ('error' in parsed) return parsed.error
   const b = parsed.data
   if (!isSubjectKind(b.kind)) return NextResponse.json({ error: 'kind must be artifact, conversation or goal' }, { status: 400, headers: NO_STORE })
+  // PARITY-14+15 P2 — the owner's Share links switch: no NEW links while off (existing links are not revoked by it).
+  if (!(await capabilityAllowed(businessId, 'sharing'))) return NextResponse.json({ error: capabilityOffText('sharing'), disabled: true }, { status: 403, headers: NO_STORE })
   try {
     const { share, token, title } = await createShare({
       businessId, userId, kind: b.kind, subjectId: b.id, mode: b.mode, role: b.role, email: b.email, expiresDays: b.expires_days,

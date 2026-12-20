@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 import { NextResponse } from 'next/server'
+import { capabilityAllowed, capabilityOffText } from '@/lib/aria/capabilities'
 import { waitUntil } from '@vercel/functions'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { detectArtifactRequest, provisionalTitle } from '@/lib/artifacts/kinds'
@@ -29,6 +30,8 @@ export async function POST(req: Request) {
   if (request.length < 3) return NextResponse.json({ error: 'Say what you would like made.' }, { status: 400, headers: NO_STORE })
   const rl = await rateLimit('artifact:create:' + c.bid, 20, 3600)
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
+  // PARITY-14+15 P2 — the owner's Documents & files switch.
+  if (!(await capabilityAllowed(c.bid, 'artifacts'))) return NextResponse.json({ error: capabilityOffText('artifacts'), disabled: true }, { status: 403, headers: NO_STORE })
 
   const asked = detectArtifactRequest(request)
   const kind: ArtifactKind = typeof body.kind === 'string' && (ARTIFACT_KINDS as readonly string[]).includes(body.kind) ? body.kind as ArtifactKind : asked?.kind ?? 'pdf'

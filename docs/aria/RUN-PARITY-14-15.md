@@ -48,3 +48,42 @@ _(written at the end of the run — see bottom of this file until then)_
 - **decision (two implementations)**: manifest `scope: '/'` (not `/owner/`) so a share landing on `/dashboard/ask-aria` stays inside the installed app; the worker's own scope stays `/owner/` (it only controls owner pages; subresource caching still works because a worker intercepts every fetch its pages make).
 - **cost**: no LLM call. Tile = 5 paged revenue reads + 2 counts per view (owner-initiated, 60 s refresh while open).
 - **NOT done**: not exercised on a real phone (no device here) — owner should: open `/owner/sip-ff5055` on Android Chrome → Install; long-press icon → "Today so far"; share a PDF from Files → Aria; open a delivery → Add to calendar. iOS Safari does **not** support `share_target` (a platform limit) — the share path is Android/Chrome-only; everything else works on iPhone. Staff interviews in the calendar: no hiring data exists, so only deliveries. Native home-screen widgets (outside a PWA) are out of reach for a web app; the pinned tile + icon shortcut is the PWA equivalent.
+
+## PHASE 2 — admin: capability switches, default depth per role, retention, full export, security check (P3, P6, P7, P9)
+
+- **files**: `src/lib/aria/capabilities.ts` (+test), `api/aria/capabilities`, `api/aria/retention` + `lib/aria/privacy/retention.ts`,
+  `lib/aria/export/{zip,data-export}.ts` (+test), `api/aria/exports`, `api/cron/data-exports` (+ h17 dispatcher line), `api/cron/retention-purge`,
+  `lib/security/security-check.ts` (+test), `api/aria/security-check`, pages `dashboard/settings/{capabilities,security-check}` (+ title layouts, `page-titles.ts`),
+  Sidebar (2 links), `audit.ts` (4 new action names, additive type), `answer-depth.ts` (`hasDeviceDepthChoice`), `AskAriaTransition.tsx` (default depth fetch).
+  **Gates added (one line each, execution layer):** `search/index.ts` (runWebSearch + fetch_url), `ask/strategies/main.ts` (web tools not offered when off + the model told why),
+  `connectors/ask-tools.ts` (not offered + refused at call), `voice/{tts,stt,token}` (403 `voice_off` → client keeps the phone's own voice),
+  `aria/artifacts` POST + `ask/strategies/deliverable.ts` (makes nothing, says so), `aria/shares` POST (no new links).
+- **P3 capability switches**: web search · premium voice · connected services · documents & files · share links · supplier website helper.
+  Stored in `agent_settings` (`owner_capabilities`, enabled=false — autonomy/council/cron readers filter enabled rows, same as `owner_channels`).
+  Defaults keep today's behaviour (all on) except the NEW browser helper (off). An unreadable setting = defaults, never "off". PATCH owner-only, audit-logged.
+- **P9 default depth per role** (owner / manager / staff → Quick or Think it through). Applied in Ask only when the device has never chosen; a device choice still wins.
+- **P6 retention**: owner picks chat / files / evidence keep-periods (the live CHECK's values). **Saving records the choice; the purge is built but NOT scheduled** (see PARKED).
+- **P6 download everything**: owner-only + step-up, 1/hour/business, queued → built after the response (waitUntil) → zip of 33 tables as CSV + JSON + README + manifest,
+  in the private `aria-exports` bucket under `<business_id>/`, 10-minute signed links, expires in 7 days (h17 sweeper removes the zip, marks `expired`, retries stuck builds).
+  Scope enforced twice: every read is built by ONE function with `.eq('business_id')`, and every page of rows is asserted to be that business's before it is kept.
+  Dropped from the zip: tokens, secrets, passwords, PIN hashes, OTPs, ciphertext columns, staff bank/BSB/TFN. Customer PII decrypted as the existing export does.
+  CSV cells that start with = + - @ are prefixed (spreadsheet-formula injection). A table that cannot be read is NAMED in the README, never shipped empty.
+  The SCAM-5 export alarm is told (customer + staff counts). ZIP written in-house (node:zlib deflate + CRC-32; no new dependency).
+- **P7 security check**: 2-step sign-in (Supabase admin MFA factors), devices (live sessions RPC → sightings fallback), recent sign-ins, team logins,
+  connected services (and which need reconnecting), live share links, exports in 30 days, capability state. Each fact unreadable → **unknown**, never green.
+  Read-only; no auth behaviour changed (RULE 13 — no smoke run needed: no auth/session/middleware/RLS code changed; the new routes use the existing `withBusinessContext` door).
+- **sweep**: capability gate sites — web search call sites 2 (`aria-tools.ts` web_search + fetch_url both go through the gated `runWebSearch`/`runFetchTool`); research task runner
+  (`api/aria/research`) uses `runWebSearch` too → gated; `startArtifact` callers 2 (both gated); `createShare` callers 1 (gated); voice routes 3 (all gated); connector Ask entry points 2 (gated).
+  Other export routes: `/api/account/export` (kept as is), payroll/timesheet CSV exports (out of scope, untouched). `logAuditEvent` action type: 4 added, 0 renamed.
+- **mutation**: (1) removed the runWebSearch gate → 1 red; (2) removed `assertOneBusiness` from the export read → 1 red. Restored, green.
+- **gates**: tsc 0 (phase-2 tree) · vitest 115 files / 1,246 tests in the touched areas · eslint 0 · canon rail pass · build NOT run · hook not run.
+- **cost**: no new LLM call. The web-search gate is one `agent_settings` read per search/turn-with-web-tools; the depth default one read per Ask page load on a device with no choice.
+
+### PARKED from phase 2
+1. **Scheduling the retention purge (deletion).** `/api/cron/retention-purge` is built and inert until `ARIA_RETENTION_PURGE=on`, and is in **no** dispatcher.
+   Why parked: `aria_retention_purge()` deletes evidence past `retain_until` for **every** business (the 180-day default nobody chose), share links revoked/expired
+   > 90 days, and rule firings > 2 years — that is a deletion policy for the founder, not for an unattended run. To switch on: set `ARIA_RETENTION_PURGE=on` and add
+   `{ name: 'retention-purge', fn: … }` to a dispatcher. The settings page says plainly that removal is not switched on yet.
+2. **Export bucket limit**: `aria-exports` allows 10 MB per object. A business whose zip is bigger gets a clear "over the 10 MB limit" failure. Raising it is a storage setting (founder).
+3. **`/api/aria/autonomy` POST** updates `mode` on every `agent_settings` row of the business, including the non-agent `owner_capabilities`/`owner_channels` rows
+   (harmless: `mode` is unused on them, and resolveAutonomy ignores enabled=false rows). Noted, not changed (autonomy route is outside this sprint).

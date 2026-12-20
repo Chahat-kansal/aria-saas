@@ -47,7 +47,7 @@ import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
-import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
+import { readAnswerDepth, hasDeviceDepthChoice, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
 // PARITY-RESEARCH P2 — the "Search the web" switch.
 import { readWebMode, writeWebMode } from '@/lib/aria/search/web-mode'
 // PARITY-RESEARCH P3 — a research task's live progress inside the thread.
@@ -275,7 +275,16 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
-  useEffect(() => { setDepth(readAnswerDepth()) }, [])
+  useEffect(() => {
+    setDepth(readAnswerDepth())
+    // PARITY-14+15 P2 (P9) — no choice on this device yet → the owner's default for this role.
+    if (hasDeviceDepthChoice()) return
+    let cancelled = false
+    fetch('/api/aria/capabilities').then(r => (r.ok ? r.json() : null))
+      .then((j: { my_default_depth?: unknown } | null) => { if (!cancelled && j && (j.my_default_depth === 'think' || j.my_default_depth === 'quick')) setDepth(j.my_default_depth) })
+      .catch(() => { /* Quick, exactly as before */ })
+    return () => { cancelled = true }
+  }, [])
   const chooseDepth = useCallback((d: AnswerDepth) => { setDepth(d); writeAnswerDepth(d) }, [])
   // PARITY-RESEARCH P2 — "Search the web", per device. Off sends nothing and changes nothing.
   const [webMode, setWebMode] = useState(false)

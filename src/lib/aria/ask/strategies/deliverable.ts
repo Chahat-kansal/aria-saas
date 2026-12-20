@@ -23,6 +23,7 @@ import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 import { waitUntil } from '@vercel/functions'
 import { detectArtifactRequest, provisionalTitle } from '@/lib/artifacts/kinds'
 import { generateArtifact, startArtifact } from '@/lib/artifacts/engine'
+import { capabilityAllowed } from '@/lib/aria/capabilities'
 
 export const deliverableStrategy: StrategyFn = async ({ input, understanding, grounding, strategy }) => {
   const { bid, userId, message, conversationId } = input
@@ -34,6 +35,25 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
   // in the minute a designed, checked document takes. On any error here the lane carries on to its
   // legacy behaviour exactly as before.
   const artifactAsk = strategy?.reason?.startsWith('ARTIFACT_REQUEST') ? detectArtifactRequest(message) : null
+  // PARITY-14+15 P2 — the owner's Documents & files switch. Off → this lane says so in plain words and
+  // makes nothing (no artifact row, no legacy deliverable, no model call). Only a turn that would have
+  // made a document reaches here, so an ordinary question is unaffected.
+  const wouldMake = !!artifactAsk || (!!classifyDeliverableKind(message) && !features.isMultiDomain && ariaIntent.intent_type === 'artifact_request' && !features.isSpreadsheetRequest)
+  if (wouldMake && !(await capabilityAllowed(bid, 'artifacts'))) {
+    // Same rail as every lane: the reply is checked for day counts before the thread is saved.
+    const responseText = (await checkLaneDayCounts('deliverable', bid, 'Making documents and files is switched off for this business, so I haven\'t made one. '
+      + 'You can turn it back on in Settings › Aria capabilities — or ask me the question and I\'ll answer it here instead.')).text
+    let savedConvId = conversationId
+    try {
+      savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent))
+    } catch (e) {
+      console.error('[aria/ask] upsertConversation failed (artifacts off):', (e as Error).message)
+    }
+    return makeTurnResult('deliverable', {
+      response: responseText, conversation_id: savedConvId ?? conversationId, intent: 'deliverable', action: null,
+      cost_usd_cents: 0, downloads: null, tool_calls: [], used_council: false, served_by: 'deliverable',
+    })
+  }
   if (artifactAsk) {
     try {
       const title = provisionalTitle(artifactAsk, message)
