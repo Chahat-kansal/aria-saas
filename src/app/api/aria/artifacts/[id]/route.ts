@@ -30,6 +30,8 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
         id: head.id, title: head.title, kind: head.output_kind, status: head.status, status_note: head.status_note,
         stale, html: head.render_html, created_at: head.created_at, request: head.task_prompt,
         engine: (head.data_snapshot as { engine?: string } | null)?.engine ?? null,
+        // PARITY-7/8 — which design the artifact is (reel, board, live_numbers, tool_app…): the card picks its view by it.
+        layout: (head.data_snapshot as { layout?: string } | null)?.layout ?? null,
       },
       versions: withFormats.concat(versions.slice(12).map(v => ({ id: v.id, version_no: v.version_no, status: v.status, status_note: v.status_note, created_at: v.created_at, created_by: v.created_by, edit_instruction: v.edit_instruction, evidence_turn_id: v.evidence_turn_id, formats: [], current: v.id === head.current_version_id }))),
     }, { headers: NO_STORE })

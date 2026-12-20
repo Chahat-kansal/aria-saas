@@ -6,7 +6,7 @@
 // in a kpis/chart/table block — and code substitutes the ledger's value at render time.
 
 import {
-  ARTIFACT_KINDS, ARTIFACT_LAYOUTS,
+  ARTIFACT_KINDS, ARTIFACT_LAYOUTS, isArtifactSize, isDedicatedLayout,
   type ArtifactKind, type ArtifactLayout, type ArtifactSpec, type ArtifactTheme, type SpecBlock, type SpecSlide,
 } from './types'
 import { PALETTES } from './design/tokens'
@@ -78,7 +78,10 @@ export const LAYOUT_FOR_KIND: Record<ArtifactKind, ArtifactLayout> = {
 export function normaliseSpec(raw: unknown, fallback: { kind: ArtifactKind; layout?: ArtifactLayout; title: string }): ArtifactSpec {
   const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const kind = oneOf(s.kind, ARTIFACT_KINDS, fallback.kind)
-  const layout = oneOf(s.layout, ARTIFACT_LAYOUTS, fallback.layout ?? LAYOUT_FOR_KIND[kind])
+  const wanted = oneOf(s.layout, ARTIFACT_LAYOUTS, fallback.layout ?? LAYOUT_FOR_KIND[kind])
+  // PARITY-7/8 — the board / live-numbers / tool-app layouts have their own pipelines; a spec may not
+  // switch itself into one (or out of one) — the caller's layout stands.
+  const layout = isDedicatedLayout(wanted) && wanted !== fallback.layout ? (fallback.layout ?? LAYOUT_FOR_KIND[kind]) : wanted
   const blocks = (Array.isArray(s.blocks) ? s.blocks : []).map(normaliseBlock).filter((b): b is SpecBlock => !!b).slice(0, MAX_BLOCKS)
   const slides: SpecSlide[] = (Array.isArray(s.slides) ? s.slides : []).slice(0, MAX_SLIDES).map(r => {
     const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
@@ -106,6 +109,7 @@ export function normaliseSpec(raw: unknown, fallback: { kind: ArtifactKind; layo
     theme: normaliseTheme(s.theme, layout),
     blocks,
     slides: layout === 'deck' ? slides : undefined,
+    size: isArtifactSize(s.size) && (layout === 'poster' || layout === 'menu' || layout === 'reel') ? s.size : undefined,
     gaps,
     blocked,
   }

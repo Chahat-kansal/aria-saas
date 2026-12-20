@@ -27,7 +27,9 @@ import { renderArtifactHtml } from './render/html'
 import { checkRenderedText, htmlToText } from './guards'
 import { formatFigure } from './design/format'
 import { specFigureKeys, LAYOUT_FOR_KIND } from './spec'
-import { formatsFor } from './kinds'
+import { formatsFor, detectArtifactSize } from './kinds'
+import { loadBrandKit, type BrandKit } from './design/brand-kit'
+import { viewportFor, freezeReelHtml } from './design/sizes'
 import { writeSpec, critiquePage, writeSourceHtml, type ModelSpend } from './writer'
 import { buildDocx, buildPptx, buildXlsx, buildCsv } from './export/office'
 import { bindModelHtml, isSandboxEnabled, renderBoundHtmlInSandbox } from './sandbox-path'
@@ -43,7 +45,14 @@ export interface EngineDeps {
   writeSpec?: typeof writeSpec
   critiquePage?: typeof critiquePage
   writeSourceHtml?: typeof writeSourceHtml
-  renderInProcess?: (html: string, layout: ArtifactLayout) => Promise<{ pdf: Buffer; png: Buffer | null }>
+  renderInProcess?: (html: string, layout: ArtifactLayout, view?: { width: number; height: number } | null) => Promise<{ pdf: Buffer; png: Buffer | null }>
+  /**
+   * PARITY-7/8 — the model call for the dedicated pipelines (board draft, mini-app spec). Default: the
+   * cheap-tier writer in dedicated.ts. Evals replay a recorded reply through it.
+   */
+  draftDedicated?: (p: { businessId: string; layout: 'board' | 'tool_app'; request: string; catalogue: string; prior?: Record<string, unknown> | null; instruction?: string | null }) => Promise<{ data: Record<string, unknown> | null; error: string | null; cost_cents?: number }>
+  /** PARITY-7 P1 — the brand kit reader (default: businesses + the default Menu Builder config). */
+  loadBrandKit?: (businessId: string) => Promise<BrandKit>
   sandboxEnabled?: () => boolean
   renderInSandbox?: typeof renderBoundHtmlInSandbox
   persistLedger?: typeof persistArtifactLedger
@@ -72,11 +81,16 @@ export interface ArtifactOutcome {
   issues: ArtifactCheckIssue[]
 }
 
-async function defaultRenderInProcess(html: string, layout: ArtifactLayout): Promise<{ pdf: Buffer; png: Buffer | null }> {
+async function defaultRenderInProcess(html: string, layout: ArtifactLayout, view?: { width: number; height: number } | null): Promise<{ pdf: Buffer; png: Buffer | null }> {
   const { renderHtmlInProcess } = await import('@/lib/aria/deliverable-pdf')
   const wide = layout === 'deck' ? 1280 : layout === 'dashboard' ? 1123 : 794
+  // PARITY-7 P1 — a sized poster/menu/reel prints and screenshots at its own canvas.
+  if (view) return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: view.width, height: view.height }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: Math.max(view.height, 400) })
   return renderHtmlInProcess(html, { preferCSSPageSize: true, javaScriptEnabled: false, png: true, viewport: { width: wide, height: 1123 }, margin: { top: '0', bottom: '0', left: '0', right: '0' }, pngMaxHeight: layout === 'deck' ? 2200 : 3400 })
 }
+
+/** PARITY-7 P2 — the still a reel prints as (the title card, fully in). */
+export const REEL_POSTER_T = 1.2
 
 /** Plain-English status note from what actually happened. Pure (tested). */
 export function decideStatus(p: {
@@ -140,6 +154,12 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   const ledger: ArtifactLedger = built.ledger
   const catalogue = ledgerCatalogue(ledger, formatFigure)
 
+  // 1b. BRAND KIT (PARITY-7 P1) — applied to every page. A failed read is said, never hidden.
+  let brand: BrandKit | null = null
+  let brandNote: string | null = null
+  try { brand = await (deps.loadBrandKit ?? loadBrandKit)(input.businessId) } catch (e) { brandNote = 'Your brand kit could not be read (' + (e as Error).message.slice(0, 100) + '), so the house style was used.'; console.error('[artifacts/engine] brand kit:', (e as Error).message) }
+  const renderOpts = { businessName: deps.businessName, tz: deps.tz, now: deps.now?.(), brand }
+
   // 2. PLAN
   let spec: ArtifactSpec | null = null
   let writerError: string | null = null
@@ -147,6 +167,11 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
   else {
     const w = await (deps.writeSpec ?? writeSpec)({ businessId: input.businessId, request: input.request, kind: input.kind, layout: input.layout, catalogue, prior: input.baseSpec ?? null, editInstruction: input.editInstruction ?? null }, spend)
     spec = w.spec; writerError = w.error
+    // PARITY-7 P1 — a size the owner named ("A-frame", "Instagram story") stands unless the writer chose one.
+    if (spec && !spec.size && (spec.layout === 'poster' || spec.layout === 'menu' || spec.layout === 'reel')) {
+      const named = detectArtifactSize(input.editInstruction || input.request)
+      if (named) spec = { ...spec, size: named }
+    }
   }
 
   // 3–5. SOURCE → RENDER → CHECK → LOOK AND FIX
@@ -177,16 +202,17 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
           if (r.ok) { pdf = r.pdf; png = r.png; pdfError = null; renderedBy = 'sandbox' }
           else { usedSandboxFallback = 'the sealed renderer failed: ' + (r.error ?? 'unknown error').slice(0, 100); modelHtml = null }
         } else usedSandboxFallback = 'the free-form designer failed: ' + (src.error ?? '').slice(0, 100)
-        if (usedSandboxFallback) { roundIssues = []; pageHtml = renderArtifactHtml(spec, ledger, roundIssues, { businessName: deps.businessName, tz: deps.tz, now: deps.now?.() }).html }
+        if (usedSandboxFallback) { roundIssues = []; pageHtml = renderArtifactHtml(spec, ledger, roundIssues, renderOpts).html }
       } else {
-        pageHtml = renderArtifactHtml(spec, ledger, roundIssues, { businessName: deps.businessName, tz: deps.tz, now: deps.now?.() }).html
+        pageHtml = renderArtifactHtml(spec, ledger, roundIssues, renderOpts).html
       }
       html = pageHtml!
       roundIssues.push(...checkRenderedText(htmlToText(html), ledger))
 
       if (renderedBy !== 'sandbox' || usedSandboxFallback) {
         try {
-          const r = await (deps.renderInProcess ?? defaultRenderInProcess)(html, spec.layout)
+          const printHtml = spec.layout === 'reel' ? freezeReelHtml(html, REEL_POSTER_T) : html
+          const r = await (deps.renderInProcess ?? defaultRenderInProcess)(printHtml, spec.layout, viewportFor(spec))
           pdf = r.pdf; png = r.png; pdfError = null; renderedBy = 'in_process'
         } catch (e) { pdf = null; png = null; pdfError = (e as Error).message; renderedBy = 'in_process' }
       }
@@ -249,6 +275,10 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
 
   let status = decided.status
   let note = decided.note
+  if (brandNote && (status === 'ready' || status === 'partial')) note = ((note ? note + ' ' : '') + brandNote).slice(0, 1500)
+  // PARITY-7 P1 — a brand colour that was not used (too light to read) is said, without changing the status.
+  const brandRefused = issuesAll.find(i => i.code === 'contrast' && /^your brand colour/.test(i.detail))
+  if (brandRefused && (status === 'ready' || status === 'partial')) note = ((note ? note + ' ' : '') + brandRefused.detail.charAt(0).toUpperCase() + brandRefused.detail.slice(1) + '.').slice(0, 1500)
   if (fileErrors.length && (status === 'ready' || status === 'partial')) {
     status = 'partial'
     note = ((note ? note + ' ' : '') + 'Some files could not be made: ' + fileErrors.join('; ') + '.').slice(0, 1500)
@@ -269,7 +299,7 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
     }
   }
   const main = stored.find(f => f.name === 'artifact.pdf') ?? stored.find(f => f.name === 'artifact.html') ?? null
-  const formats = stored.map(f => f.name.replace(/^artifact\./, '')).filter((f): f is ArtifactFormat => (['pdf', 'png', 'html', 'docx', 'pptx', 'xlsx', 'csv'] as string[]).includes(f))
+  const formats = stored.map(f => f.name.replace(/^artifact\./, '')).filter((f): f is ArtifactFormat => (['pdf', 'png', 'html', 'docx', 'pptx', 'xlsx', 'csv', 'mp4', 'gif'] as string[]).includes(f))
   if (stored.length === 0 && (status === 'ready' || status === 'partial')) { status = 'failed'; note = note ?? 'Nothing could be saved.' }
   const sourceText = html && Buffer.byteLength(html) <= 1_048_576 ? html : null
   const sourcePath = !sourceText ? stored.find(f => f.name === 'artifact.html')?.path ?? stored.find(f => f.name === 'spec.json')?.path ?? null : null
@@ -293,7 +323,7 @@ async function runPipeline(artifactId: string, input: RunInput, deps: EngineDeps
     render_html: html,
     error_message: status === 'failed' ? (note ?? 'failed').slice(0, 500) : null,
     data_snapshot: {
-      engine: 'brain-8', version_no: versionNo, formats, rendered_by: renderedBy, look_rounds: lookRounds,
+      engine: 'brain-8', version_no: versionNo, formats, layout: spec?.layout ?? input.layout, rendered_by: renderedBy, look_rounds: lookRounds,
       evidence_turn_id: evidenceTurnId, figures_used: usedFigs, tables_used: usedTables, unknown: ledger.unknown,
       issues: issuesAll.slice(0, 30),
     },

@@ -238,7 +238,9 @@ const { PARITY11_TASKS } = await import('./tasks-parity11')
 // PARITY-12 — proactive co-owner tasks (schedules in the venue zone, the rule gate, quiet hours, unverified senders).
 const { PROACTIVE_TASKS } = await import('./tasks-proactive')
 const { proactiveEval } = await import('@/lib/aria/proactive/eval-compute')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY11_TASKS, ...PROACTIVE_TASKS]
+// PARITY-7/8 — design, motion, board, live numbers, mini-apps (own file).
+const { PARITY78_TASKS } = await import('./tasks-parity78')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY11_TASKS, ...PROACTIVE_TASKS, ...PARITY78_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')

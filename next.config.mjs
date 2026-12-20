@@ -62,6 +62,7 @@ const nextConfig = {
       '@sparticuz/chromium',
       'puppeteer-core',
       'sharp',
+      'ffmpeg-static',
     ],
     serverSourceMaps: false,
     outputFileTracingExcludes: {
@@ -79,6 +80,9 @@ const nextConfig = {
     outputFileTracingIncludes: {
       '/api/reels/render': ['./src/remotion/**/*'],
       '/api/aria/deliverable-pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+      // PARITY-7 — the size renderer and the reel video need Chromium; the video also needs ffmpeg.
+      '/api/aria/artifacts/[id]/sizes': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/aria/artifacts/[id]/video': ['./node_modules/@sparticuz/chromium/bin/**', './node_modules/ffmpeg-static/ffmpeg'],
     },
   },
   typescript: {
