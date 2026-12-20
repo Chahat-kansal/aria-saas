@@ -1,0 +1,31 @@
+import type { AskEvalTask } from './tasks'
+
+/**
+ * OTHER-AI-45 — rivals' mechanics rebuilt on the ledger (docs/aria/OTHER-AI-45.md). Each phase adds its tasks here.
+ *   P1 · Money found never credits Aria without a holdout; walk-in regulars come from the POS.
+ */
+const SRC = 'OTHER-AI-45 (21 Dec 2026) — founder: "best features of other AIs, never copy — anchor on the venue ledger"'
+
+const compute = (id: string, title: string, input: Record<string, unknown>, eq: Array<[string, unknown]>): AskEvalTask =>
+  ({ kind: 'compute', id: 'otherai.' + id, lane: 'facts', topic: 'actions', title, source: SRC, subject: 'otherai', input, eq }) as AskEvalTask
+
+const route = (id: string, title: string, message: string, expect: Record<string, unknown>): AskEvalTask =>
+  ({ kind: 'route', id: 'otherai.route.' + id, lane: 'router', topic: 'routing', source: SRC, title, message, intent: { type: 'question' }, ariaIntent: { intent_type: 'metric_query' }, expect }) as AskEvalTask
+
+export const OTHERAI_TASKS: AskEvalTask[] = [
+  /* ── P1 ── */
+  route('saved', '"How much has Aria saved me this month?" runs Money found (skill lane, $0), not a model guess', 'How much has Aria saved me this month?', { first: 'skill' }),
+  route('regulars', '"Who usually comes in on Fridays?" runs the walk-in regulars brief (skill lane)', 'Who usually comes in on Fridays?', { first: 'skill' }),
+  route('regulars-control', 'CONTROL — "Which regulars stopped coming in?" is a lapsed-customer question, not the brief', 'Which regulars stopped coming in?', { notFirst: ['skill'] }),
+  compute('money.no-holdout', 'MONEY FOUND — a "worked" verdict is still not credited as saved by Aria (no holdout → unknown)',
+    { check: 'money_found', since: '2026-12-01', outcomes: [{ category: 'sales', recommendation_detail: 'Promo', baseline_metric_cents: 100000, outcome_30d_cents: 150000, outcome_verdict: 'worked', outcome_checked_at: '2026-12-10T00:00:00Z' }] },
+    [['saved', null], ['checked', 1]]),
+  compute('money.roster-unknown', 'MONEY FOUND — a roster edit with no price is unknown, never $0',
+    { check: 'money_found', since: '2026-12-01', edits: [{ created_at: '2026-12-05T00:00:00Z', before_cents: null, after_cents: 1000, week_start: '2026-12-08' }] },
+    [['roster_change', null], ['roster_unknown', 1]]),
+  compute('regulars.venue-day', 'REGULARS — 9am Friday Melbourne (22:00Z Thursday) counts as a Friday visit',
+    { check: 'regulars', weekday: 5, today: '2026-12-25', names: { c1: 'Jess' },
+      sales: [{ id: 'a', customer_id: 'c1', created_at: '2026-12-10T22:00:00Z' }, { id: 'b', customer_id: 'c1', created_at: '2026-12-17T22:00:00Z' }],
+      items: [{ sale_id: 'a', product_name: 'Flat white', quantity: 1 }] },
+    [['names', 'Jess'], ['first_usual', 'Flat white']]),
+]

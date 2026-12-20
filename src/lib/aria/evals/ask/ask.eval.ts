@@ -247,7 +247,10 @@ const { PARITY10_TASKS } = await import('./tasks-parity10') // PARITY-10 — ski
 // PARITY-3+13 — input everywhere & voice (receipt never writes stock, money needs the tap, language follows the owner).
 const { INPUTVOICE_TASKS } = await import('./tasks-inputvoice')
 const { inputVoiceEval } = await import('@/lib/aria/input/eval-compute')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY11_TASKS, ...PROACTIVE_TASKS, ...PARITY10_TASKS, ...INPUTVOICE_TASKS]
+// OTHER-AI-45 — other AIs' mechanics rebuilt on the ledger.
+const { OTHERAI_TASKS } = await import('./tasks-otherai')
+const { otherAiEval } = await import('@/lib/aria/otherai/eval-compute')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY11_TASKS, ...PROACTIVE_TASKS, ...PARITY10_TASKS, ...INPUTVOICE_TASKS, ...OTHERAI_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
@@ -472,6 +475,7 @@ const deps: Deps = {
       case 'money': case 'hours': return { error: 'subject not modelled' }
       case 'proactive': return proactiveEval(i)
       case 'inputvoice': return inputVoiceEval(i)
+      case 'otherai': return otherAiEval(i)
     }
   },
   async lane(t) {

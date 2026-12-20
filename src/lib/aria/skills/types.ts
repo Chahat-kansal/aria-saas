@@ -22,6 +22,8 @@ export type SkillCostTier = 'free' | 'cheap' | 'standard'
 
 /** What a skill's template produces. Drives the card icon and the eval graders. */
 export type SkillOutputKind = 'worksheet' | 'order_draft' | 'roster_proposal' | 'margin_review' | 'close_summary' | 'reply_drafts'
+  // OTHER-AI-45 P1 — Money Found (/saved) and the walk-in regulars brief (/regulars).
+  | 'proof_ledger' | 'regulars_brief'
 
 /** A PermissionFlag from src/lib/pos/check-permission.ts — the role gate for running the skill (P4). */
 export type SkillRoleFlag =

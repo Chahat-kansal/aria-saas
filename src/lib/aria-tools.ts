@@ -439,11 +439,11 @@ NEVER refuse on schema errors — system has self-healing fallback.`,
   // publishes or changes a price, roster or stock level; the supplier order is saved as DRAFT POs only.
   {
     name: 'run_skill',
-    description: 'Run one of Aria\'s built-in job skills and return its finished result: bas (BAS prep — GST totals for the quarter), order (draft this week\'s supplier order as draft POs, nothing sent), roster (next week\'s roster rolled forward and priced against the award — a proposal, not saved), menu (menu costing and margin review), close (today\'s end-of-day summary), reviews (draft replies to unanswered Google reviews — drafts only). Quote its text and figures exactly.',
+    description: 'Run one of Aria\'s built-in job skills and return its finished result: bas (BAS prep — GST totals for the quarter), order (draft this week\'s supplier order as draft POs, nothing sent), roster (next week\'s roster rolled forward and priced against the award — a proposal, not saved), menu (menu costing and margin review), close (today\'s end-of-day summary), reviews (draft replies to unanswered Google reviews — drafts only), saved (money found: what changed after approved actions; "saved by Aria" stays unknown without a holdout), regulars (walk-in regulars for today: usual order, days since last visit). Quote its text and figures exactly.',
     input_schema: {
       type: 'object',
       properties: {
-        skill: { type: 'string', enum: ['bas', 'order', 'roster', 'menu', 'close', 'reviews'], description: 'Which job skill to run' },
+        skill: { type: 'string', enum: ['bas', 'order', 'roster', 'menu', 'close', 'reviews', 'saved', 'regulars'], description: 'Which job skill to run' },
       },
       required: ['skill'],
     },
@@ -1735,7 +1735,7 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       const { findJobSkill } = await import('@/lib/aria/skills/registry')
       const { runJobSkill } = await import('@/lib/aria/ask/strategies/skill')
       const skill = findJobSkill(String((inp as { skill?: unknown }).skill ?? ''))
-      if (!skill) return { error: 'unknown skill', available: ['bas', 'order', 'roster', 'menu', 'close', 'reviews'] }
+      if (!skill) return { error: 'unknown skill', available: ['bas', 'order', 'roster', 'menu', 'close', 'reviews', 'saved', 'regulars'] }
       const out = await runJobSkill(skill, businessId, '/' + skill.slash)
       return { skill: skill.id, name: skill.name, text: out.text, figures: Object.fromEntries(out.figures.map(f => [f.key, f.value])), unknown: out.unknown, next_step: out.proposal ?? null }
     }

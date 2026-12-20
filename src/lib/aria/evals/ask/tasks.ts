@@ -203,6 +203,8 @@ export interface ComputeTask extends Base {
     | 'proactive'
     // PARITY-3+13 — input everywhere & voice (lib/aria/input/eval-compute.ts).
     | 'inputvoice'
+    // OTHER-AI-45 — rivals' mechanics on the ledger (lib/aria/otherai/eval-compute.ts).
+    | 'otherai'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]

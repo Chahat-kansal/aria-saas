@@ -7,6 +7,7 @@
  */
 import type { JobSkill, JobSkillCard } from './types'
 import { runBasPrep, runSupplierOrder, runNextWeekRoster, runMenuCosting, runEndOfDay, runReviewReplies } from './runners'
+import { runMoneyFound, runRegulars } from './runners-ledger'
 
 export const JOB_SKILLS: readonly JobSkill[] = [
   {
@@ -56,6 +57,24 @@ export const JOB_SKILLS: readonly JobSkill[] = [
     allowedTools: ['google_reviews (read)'],
     output: 'reply_drafts', template: 'reviewer · stars · quote · draft reply',
     costTier: 'free', roleFlag: 'can_manage_customers', run: runReviewReplies,
+  },
+  // OTHER-AI-45 P1 — Thanx/Toast's "proof of results", on the ledger: what changed after what you approved.
+  {
+    id: 'saved', slash: 'saved', aliases: ['money-found', 'proof', 'roi'], name: 'Money found', icon: '💰',
+    description: 'What changed after the things you approved — roster edits after the cost card, and 30-day checks on approved actions.',
+    instructions: 'Read the roster cost before and after each edit you made once the cost card was shown, and the 7-day takings at approval vs 30 days later for each approved action. Label each figure for what it is; "saved by Aria" stays unknown until there is a comparison group.',
+    allowedTools: ['aria_outcomes (read)', 'aria_autopilot_actions roster edits (read)'],
+    output: 'proof_ledger', template: 'saved (unknown until a holdout) · roster edits · 30-day checks',
+    costTier: 'free', roleFlag: 'can_view_reports', run: runMoneyFound,
+  },
+  // OTHER-AI-45 P1 — SevenRooms' pre-shift guest brief, for walk-ins: regulars from the POS, no bookings needed.
+  {
+    id: 'regulars', slash: 'regulars', aliases: ['preshift', 'pre-shift', 'who-is-coming'], name: 'Walk-in regulars', icon: '☕',
+    description: 'Who usually comes in on this weekday, their usual order and how long since they were last in.',
+    instructions: 'From the last 8 weeks of completed sales with a customer attached, list customers who came in on two or more of this weekday, their most-ordered item and the days since their last visit. Names only — no contact details.',
+    allowedTools: ['pos_sales (completed, read)', 'pos_sale_items (read)', 'pos_customers (name only)'],
+    output: 'regulars_brief', template: 'name · visits on this weekday · usual order · days since last visit',
+    costTier: 'free', roleFlag: 'can_manage_customers', run: runRegulars,
   },
 ]
 

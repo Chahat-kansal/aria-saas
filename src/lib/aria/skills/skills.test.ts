@@ -75,7 +75,8 @@ describe('PARITY-10 P1 · invoking a skill', () => {
     expect(isSkillInvocation('what is /bas')).toBe(false)
   })
   it('every built-in has instructions, allowed tools, a template and a cost tier — a skill, not a persona', () => {
-    expect(JOB_SKILLS.map(s => s.id)).toEqual(['bas', 'order', 'roster', 'menu', 'close', 'reviews'])
+    // OTHER-AI-45 P1 — two more built-ins: 'saved' (Money found) and 'regulars' (walk-in regulars brief).
+    expect(JOB_SKILLS.map(s => s.id)).toEqual(['bas', 'order', 'roster', 'menu', 'close', 'reviews', 'saved', 'regulars'])
     for (const s of JOB_SKILLS) {
       const c = jobSkillCard(s)
       expect(c.instructions.length, s.id).toBeGreaterThan(40)

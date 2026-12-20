@@ -19,7 +19,7 @@ import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { findJobSkill, slashOf, jobSkillCard } from '@/lib/aria/skills/registry'
-import { TEACH_RE } from '@/lib/aria/skills/invoke'
+import { TEACH_RE, naturalSkillSlug } from '@/lib/aria/skills/invoke'
 import type { JobSkill, SkillRunOutput } from '@/lib/aria/skills/types'
 
 /** The figures as one flat object — the ledger row's result and the artifact ledger's evidence row. */
@@ -81,8 +81,9 @@ async function teach(c: Parameters<StrategyFn>[0]) {
 export const skillStrategy: StrategyFn = async (c) => {
   const { input, grounding, ledger } = c
   const { bid, userId, message, conversationId } = input
-  const slug = slashOf(message)
-  if (!slug && TEACH_RE.test(message)) return teach(c)
+  // OTHER-AI-45 P1 — a plain-words ask for /saved or /regulars resolves to that skill's slash.
+  const slug = slashOf(message) ?? naturalSkillSlug(message)
+  if (!slashOf(message) && TEACH_RE.test(message)) return teach(c)
   let skill = findJobSkill(slug)
   // PARITY-10 P2 — an owner-taught skill whose job starts from a built-in (e.g. their own Monday order on
   // top of /order): the built-in's runner runs, then their steps are listed with it. A taught skill with no
