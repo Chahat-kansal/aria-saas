@@ -1,4 +1,5 @@
 'use client';
+import { planLabel } from '@/lib/plans/plan-badge';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -10,6 +11,7 @@ interface Business {
   address: string | null;
   city: string | null;
   plan: string;
+  subscription_status?: string | null; trial_ends_at?: string | null; stripe_subscription_id?: string | null; plan_override_by?: string | null;
   owner_name: string | null;
   created_at: string;
   onboarding_complete: boolean;
@@ -61,7 +63,7 @@ export default function BusinessesPage() {
 
       const { data: bizList } = await supabase
         .from('businesses')
-        .select('id, name, industry, address, city, plan, owner_name, created_at, onboarding_complete')
+        .select('id, name, industry, address, city, plan, owner_name, created_at, onboarding_complete, subscription_status, trial_ends_at, stripe_subscription_id, plan_override_by')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
 
@@ -169,7 +171,8 @@ export default function BusinessesPage() {
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <span className="text-[10px] px-2.5 py-1 rounded-full font-medium"
                         style={{ background: plan.bg, color: plan.text }}>
-                        {plan.label}
+                        {/* FIX-ROUND-4A P5 — the shared plan label ("Pro trial" during a trial), same as the sidebar. */}
+                        {planLabel(biz)}
                       </span>
                     </div>
                   </div>

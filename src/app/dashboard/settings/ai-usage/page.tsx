@@ -8,6 +8,7 @@ import { formatUsd } from '@/lib/aria/usage-breakdown'
 import { usageCaveat } from '@/lib/aria/ai-usage-month'
 import { centsAxisTick, nonZeroDays } from '@/lib/ui/usage-chart'
 import { loadJson } from '@/lib/ui/load-json'
+import { planLabel } from '@/lib/plans/plan-badge'
 
 interface Usage {
   tier: string; budget_cents: number; sonnet_used_cents: number; total_this_month_cents: number; percent_used: number
@@ -74,7 +75,7 @@ export default function AiUsagePage() {
             <div style={card}>
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Premium budget</div>
               <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-primary)', marginTop: 6 }}>{fmt(usage.budget_cents)}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2, textTransform: 'capitalize' }}>{usage.tier} plan</div>
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2, textTransform: 'capitalize' }}>{/* FIX-ROUND-4A P5 — the shared plan label (was the subscription tier, "starter", during a Pro trial). */}{business ? planLabel(business) : usage.tier} plan</div>
             </div>
             <div style={card}>
               <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Premium used</div>

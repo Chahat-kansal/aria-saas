@@ -9,10 +9,21 @@
  */
 import { getEffectivePlan, isTrialing, trialExpired, type PlanInputs } from '@/lib/plans/resolve-plan'
 
+/**
+ * FIX-ROUND-4A P5 (phone audit 3, row 61) — THE ONE PLAN LABEL. The sidebar said "Pro trial" while
+ * Settings › Businesses, Profile and AI usage printed the raw `businesses.plan` ("Starter") for the
+ * same business. getEffectivePlan is what the feature gates enforce, so every surface names that:
+ * an active trial → "Pro trial", otherwise the effective plan, capitalised.
+ */
+export function planLabel(b: PlanInputs | null | undefined): string {
+  if (b && !b.plan_override_by && isTrialing(b.subscription_status) && !trialExpired(b.trial_ends_at)) return 'Pro trial'
+  const p = getEffectivePlan(b)
+  return p.charAt(0).toUpperCase() + p.slice(1)
+}
+
 export interface PlanBadge { title: string; sub: string }
 
 export function planBadge(b: PlanInputs | null | undefined): PlanBadge {
-  const plan = (b?.plan ?? 'starter').toString().trim() || 'starter'
   const effective = getEffectivePlan(b)
   if (b && !b.plan_override_by && isTrialing(b.subscription_status) && !trialExpired(b.trial_ends_at)) {
     const ends = b.trial_ends_at
@@ -20,6 +31,7 @@ export function planBadge(b: PlanInputs | null | undefined): PlanBadge {
       : null
     return { title: 'Pro trial', sub: ends ? `All features unlocked until ${ends}` : 'All features unlocked during your trial' }
   }
-  if (effective === 'pro') return { title: `${plan} plan`, sub: 'All features unlocked' }
-  return { title: `${plan} plan`, sub: 'Upgrade to unlock more' }
+  // FIX-ROUND-4A P5 — the title is the shared label (effective plan), not the raw column.
+  if (effective === 'pro') return { title: `${planLabel(b)} plan`, sub: 'All features unlocked' }
+  return { title: `${planLabel(b)} plan`, sub: 'Upgrade to unlock more' }
 }

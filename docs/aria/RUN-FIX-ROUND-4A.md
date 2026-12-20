@@ -164,3 +164,34 @@ red) and 3 unit tests red.
 **NOT done.** Register-open / float facts ("the register opened Sat 19 Dec with a A$200 float") are
 not in the lifecycle read; adding a cash-session read to the hot Ask path was declined — the answer
 states only what the lifecycle counted.
+
+Commit: `0127969`.
+
+---
+
+## PHASE 5 — one plan label everywhere (row 61)
+
+**Live:** `plan='starter'`, `subscription_status='trial'`, `trial_ends_at=2026-12-27`; no
+`business_subscriptions` row. `getEffectivePlan()` (what the feature gates enforce) = **pro** during
+the trial, so the sidebar's "Pro trial" was the true one; the others printed the raw column.
+
+**Changes.** `planLabel()` added to the existing `lib/plans/plan-badge.ts` (no new module): active
+trial → "Pro trial", else the effective plan capitalised. Used by the sidebar badge title (via
+`planBadge`), Settings › Businesses, /profile (select gains the 4 trial/override columns — all exist),
+/businesses (same), AI usage's plan line.
+
+**Sibling sweep.** Raw plan renders in app/components: 6 hits — 4 owner surfaces fixed + sidebar;
+`admin/costs` (admin table of the raw column — correct as is); `dashboard/billing` has its own local
+`planLabel` beside "Free trial ends …" — billing/money surface, NOT changed (PARK, money).
+`app/(dashboard)/settings/SettingsClient.tsx` reads `/api/user`'s plan — legacy `/settings` route,
+listed, not changed.
+
+**Mutation check.** trial branch removed from `planLabel` → 1 red; /profile reverted → 1 red.
+**Test changed:** `plan-badge.test.ts` "paid pro" now expects `'Pro plan'` (was `'pro plan'`; the
+sidebar renders it `capitalize`, so the pixels are unchanged) — reason written in the test.
+
+**Gates.** tsc 0 · vitest 498 / 4192 · eslint 0 · canon pass.
+
+**PARKED (money).** AI usage's *budget* during a Pro trial is the Starter default (US$10: no
+`business_subscriptions` row → `PLAN_DEFAULTS.starter`). The label now says "Pro trial plan" above a
+Starter-sized budget; which budget a trial should get is an entitlement decision for the founder.

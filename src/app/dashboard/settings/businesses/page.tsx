@@ -1,4 +1,5 @@
 'use client';
+import { planLabel } from '@/lib/plans/plan-badge';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -162,7 +163,8 @@ export default function BusinessesSettingsPage() {
 
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold capitalize ${planClass}`}>
-                          {biz.plan}
+                          {/* FIX-ROUND-4A P5 — the shared plan label ("Pro trial" during a trial), not the raw column. */}
+                          {planLabel(biz)}
                         </span>
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold capitalize ${statusClass}`}>
                           {biz.subscription_status ?? 'active'}

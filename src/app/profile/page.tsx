@@ -4,6 +4,7 @@
 //   page bg #f7f7f5 · cards bg-white, border rgba(0,0,0,.08/.06), header strip #fafaf8 · inputs #fafaf8 / rgba(0,0,0,.1)
 //   text #1a1a16 / rgba(26,26,22,.6/.5/.45/.4/.35) · hover rgba(0,0,0,.04) · danger strip #fff8f8, border red-100
 //   "not me" alert red-50/red-200/red-800 · links + focus #2563eb · password button gradient #2563eb→#1d4ed8 · ok text emerald-600
+import { planLabel } from '@/lib/plans/plan-badge';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -16,6 +17,7 @@ interface Business {
   name: string;
   industry: string | null;
   plan: 'starter' | 'growth' | 'pro';
+  subscription_status?: string | null; trial_ends_at?: string | null; stripe_subscription_id?: string | null; plan_override_by?: string | null;
   created_at: string;
 }
 
@@ -66,7 +68,7 @@ export default function ProfilePage() {
 
       const { data, error } = await supabase
         .from('businesses')
-        .select('id,name,industry,plan,created_at')
+        .select('id,name,industry,plan,created_at,subscription_status,trial_ends_at,stripe_subscription_id,plan_override_by')
         .eq('user_id', user.id)
         .order('created_at', { ascending: true });
 
@@ -275,7 +277,8 @@ export default function ProfilePage() {
                 </div>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
                   style={{ background: `${PLAN_COLOR[b.plan]}18`, color: PLAN_COLOR[b.plan] }}>
-                  {b.plan.charAt(0).toUpperCase() + b.plan.slice(1)}
+                  {/* FIX-ROUND-4A P5 — the shared plan label, the same words as the sidebar. */}
+                  {planLabel(b)}
                 </span>
               </div>
             ))}
