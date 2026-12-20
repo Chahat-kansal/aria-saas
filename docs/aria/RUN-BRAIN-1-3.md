@@ -98,3 +98,86 @@ canon rail pass · `npm run build` skipped (sprint instruction) · hook did not 
   aggregate RPC or paging in the canonical helper (revenue domain).
 - `buildAskAriaContext`'s takings reads discard their `error` (a failed read was a $0 day). The snapshot path checks errors; the
   fallback path is unchanged.
+
+**P1 amended before P2 (local, unpushed) — a measurement error of my own, recorded loudly (RULE 16 #5).** The P1 canon-rail
+check was run as `--base=main` while HEAD was still `main`; the rail scans `base...HEAD` (commits), so it scanned an EMPTY diff
+and printed "Pass". Re-run after the commit, it found 2 violations in P1's code: `direct-cost-read` (a `cost_price` select) and
+`ad-hoc-revenue-sum` (a comment naming `total_amount` + the labour `.reduce`). Fix: cost share now goes through the canonical
+`resolveCostBatch` tiers (recorded = outlet / last_delivery / purchase_order; catalogue = estimate; the ×0.4 residue is refused by
+the resolver → no cost), with a guard because that helper swallows its read error (no entry for any active product ⇒ unknown, not
+0%) — 1 new test; and the comment was reworded. P1 was amended (`7039126` → `35cac0d`) and the rail re-run against the real diff:
+Pass. P1's tree was then re-verified in an isolated worktree (tsc + full vitest), see the gates line in the summary.
+
+## PHASE 2 — Evidence ledger + one verifier (BRAIN-3)
+
+**files changed**
+- `src/lib/aria/evidence/number-matcher.ts` (new) — THE one matcher: `matchFigure`/`matchesAny` with the two legacy rules named
+  (`relative_2pct`, `symmetric_half_pct`), `findDerivation` / `isDerivedFigure` (moved from verifier.ts unchanged, now also says
+  WHICH operands), `extractAnswerFigures`, `matchFiguresToLedger` (sourced / derived / absence / unknown, with source ids),
+  `redactUnknownFigures`.
+- `src/lib/aria/evidence/ledger.ts` (new) — `TurnLedger` (per-turn entries, unique sanitised source ids, numbers walked
+  structurally), `ledgerRows` (CHECK-bounded: oversize result → `{_truncated, bytes, numbers}` with the sha256 of the FULL
+  original), `persistTurnLedger` (admin client; conversation id written only if it is this business's; never throws).
+- `src/lib/aria/evidence/turn-evidence.ts` (new) — `buildTurnEvidence` / `withEvidence`: `provenance.evidence =
+  { turn_id, figures[{text,value,status,source_ids,derivation?}], sources[{source_id,tool_name,computed_at,row_count}] }`.
+- **Adapters onto the one matcher (no verdict changes — each keeps ITS tolerance):** `verifier.ts` (`matchesAnyAnchor`; re-exports
+  `isDerivedFigure`), `ground-guard.ts` (`grounded`), `response-validator.ts` (2 inline sites), `validate-summary.ts`,
+  `figure-provenance.ts` (`matchAnchor`).
+- `src/lib/aria/ask/pipeline/run-turn.ts` — one `TurnLedger` per turn (`randomUUID` turn id) handed to every lane via
+  `StrategyContext.ledger`; after verify the spine records every anchor query that RAN and the lane's own provenance, maps the
+  answer's figures, attaches `provenance.evidence`, and hands the ledger to `opts.persistEvidence` — only when the answer stated
+  figures. Any error in this block ships the verified answer unchanged.
+- `src/lib/aria/ask/strategies/main.ts` — records `context:ask` (business aggregates from `buildAskAriaContext`; no history,
+  memories or customer names) and every tool call `tool:<name>:<n>`; passes the ledger to `guardMainAnswer`.
+- `src/lib/aria/ask/pipeline/verify.ts` — `guardMainAnswer` takes `ledger`, returns `figures` + `unknownFigures`; **on a figure
+  refusal, each unbacked figure is replaced IN PLACE by "unknown" ("an unknown %" for a percentage)** and the text is re-judged;
+  only if that cannot explain the verdict does the verifier's canned refusal ship (fallback). Allergen refusal unchanged.
+- `src/lib/aria/ask/pipeline/turn-persistence.ts` — `attachTurnExtras` stores the evidence INSIDE the stored message's
+  `provenance`, so a reopened thread keeps it.
+- `src/app/api/aria/ask/route.ts` — `persistEvidence` → `waitUntil(persistTurnLedger(...))`.
+- `src/app/api/aria/evidence/route.ts` (new) — `GET ?turn_id&source_id…`, `withBusinessContext`, every read filtered on the
+  owner's business id; result preview capped at 24 KB and the cap stated.
+- `src/lib/aria/figure-provenance.ts` + `src/components/ask-aria-ax/AnswerMarkdown.tsx` (the TRUST-1 receipt) — a figure the
+  ledger backs is **verified from the ledger** (its own sentence + receipt with the source's computed_at) where no anchor could vouch
+  for it; evidence never downgrades an anchor match. The receipt panel gains "Show the rows behind this", which reads the ledger
+  rows for that turn (loading · rows · "Not recorded yet… try again" — the write is off the answer path).
+- Tests: `src/lib/aria/evidence/evidence.test.ts` (12), 2 spine tests in `run-turn.test.ts`, `verify.test.ts` rewritten case + 1.
+
+**Found by the P3 eval while P2 was still uncommitted, fixed in P2:** the judge inside `guardMainAnswer` read ledger/tool numbers
+as derivation OPERANDS without the cents→dollars reading its anchors get, so "$1,060 + $420 = $1,480" over `revenue_cents` columns
+was refused while the matcher called it derived — the redaction found nothing to replace and the canned refusal shipped. The two
+now read operands the same way (verify.ts, one line + 1 unit test; mutation: reverting it → that test red, and eval task
+`ledger.derived-figure-sourced` red). Pre-existing on the main lane for any sum over cents columns.
+
+**Test rewritten (standing table):** `verify.test.ts` "replaces an invented figure with the verifier's own refusal" asserted the
+canned "I couldn't confirm…". Rewritten to assert the in-place "unknown" (sprint instruction), with the reason in the test file.
+
+**live proof (production, rolled back):** rows produced by `ledgerRows()` (one normal, one truncated-shape) inserted in a `DO`
+block → `inserted=2`; a duplicate (business, turn, source) → `unique_violation`; an UPDATE of `result` → `check_violation`
+(append-only trigger); block raised `ROLLBACK-OK`; `select count(*) from aria_evidence_ledger` = 0 afterwards.
+
+**sibling sweep:** inline tolerance matchers — 7 copies before (5 files); **0 left in src/lib/aria**. 1 left outside the domain:
+`src/lib/manager/review.ts:40` (`|a−v| < 0.01 || rel < 0.02`, strict — a THIRD rule) — listed, not migrated (manager domain).
+`isDerivedFigure` importers: verifier.ts (re-export), pipeline/verify.ts — unchanged imports.
+
+**mutation check** (each reverted): M1 relative rule 2%→3% → 1 red (the new matcher boundary test; **the legacy suites had no 2%
+boundary test** — recorded); M2 redaction disabled → 3 red; M3 spine drops evidence → 1 red; M4 renderer ignores evidence → 2 red.
+
+**gates:** tsc 0 · vitest full suite green (534 files) · eslint changed files clean · eval:ask 45/45 · canon rail pass (committed
+diff) · build skipped (instruction) · hook not run (no push).
+
+**NOT done, and why**
+- The COUNCIL lane's figures are mapped only against what the spine records for it (its stored provenance + the spine's anchor
+  queries); the council's internal advisor/tool reads are not ledger rows yet. Its existing Check 6 / strip behaviour and its canned
+  "not enough verified data" fallbacks are UNCHANGED (message wording on another lane; the brief's "unknown" rule was applied where
+  the ledger exists — the main lane).
+- The two tolerances (2% relative vs 0.5% symmetric) still disagree, now visibly in one file. Unifying them changes verdicts — a
+  founder decision, not a sweep.
+- Not exercised through a browser (no session here). What to check: ask "how many flat whites last week" on /ax; a figure from a
+  tool should underline as verified with "From …"; tapping it → "Show the rows behind this" lists the tool row.
+
+**discovered**
+- On the MAIN lane, the live response carried **no `provenance` at all**, so with TRUST-1's `markUntraced` every $/% figure in a
+  main-lane answer takes the "Not traced" path until reload — even correct tool figures (read from the code path: main.ts's body has no `provenance` key, AskAriaTransition passes `result.provenance`, segmentFigures flags with no anchors; not observed in a browser). The ledger evidence fixes that for figures the
+  ledger backs.
+- `resolveCostBatch` and `summariseCostQuality` discard their query errors (RULE 7) — inventory domain, listed.

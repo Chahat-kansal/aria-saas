@@ -210,11 +210,35 @@ describe('M18 phase 2 · verifyAnswer', () => {
 describe('ASK-QUALITY-2 P1 · guardMainAnswer', () => {
   const G = (set: TurnAnchorSet = SET()): TurnGrounding => ({ kind: 'full', ctx: null, anchorSet: set })
 
-  it('replaces an invented figure with the verifier\'s own refusal', () => {
-    const g = guardMainAnswer({ text: 'Revenue today was $1,480.00 — a strong day.', question: 'What was revenue today?', grounding: G() })
+  // BRAIN-3 P2 — CHANGED, deliberately (sprint: "unknown ⇒ 'unknown', never a canned hedge"). This test
+  // used to assert the whole answer was replaced by the verifier's canned "I couldn't confirm part of
+  // that answer…". Now only the figure nothing backs is replaced, in place, by "unknown"; the canned
+  // refusal survives only as the fallback when redaction cannot explain the verdict (next test).
+  it('replaces an invented figure IN PLACE with "unknown" — not the whole answer with a canned hedge', () => {
+    const g = guardMainAnswer({ text: 'You took $822.40 today and $1,480.00 yesterday.', question: 'How did I go?', grounding: G() })
     expect(g.refused).toBe('figure')
     expect(g.text).not.toContain('1,480')
-    expect(g.text).toMatch(/couldn't confirm/i)
+    expect(g.text).not.toMatch(/couldn't confirm/i)
+    expect(g.text).toBe('You took $822.40 today and unknown yesterday.')
+    expect(g.unknownFigures).toEqual(['$1,480.00'])
+    // The figure that IS backed keeps its source.
+    expect(g.figures.find(f => f.raw === '$822.40')).toMatchObject({ status: 'sourced', sourceIds: ['anchors'] })
+  })
+
+  it('BRAIN-3 P2 — a sum of two ledger figures stated in DOLLARS (rows hold cents) is derived, not refused', () => {
+    const g = guardMainAnswer({
+      text: 'Flat whites and lattes made $1,480.00 together.', question: 'Together?', grounding: G(),
+      ledger: [{ sourceId: 'tool:a:1', numbers: [106000] }, { sourceId: 'tool:a:2', numbers: [42000] }],
+    })
+    expect(g.refused).toBeNull()
+    expect(g.text).toBe('Flat whites and lattes made $1,480.00 together.')
+    expect(g.figures[0]).toMatchObject({ status: 'derived' })
+  })
+
+  it('an unbacked percentage reads "an unknown %", and the rest of the sentence stays', () => {
+    const g = guardMainAnswer({ text: 'Sales are up 37% on last week.', question: 'How are sales trending?', grounding: G() })
+    expect(g.refused).toBe('figure')
+    expect(g.text).toBe('Sales are up an unknown % on last week.')
   })
 
   it('replaces a generated allergen answer, whatever it says', () => {
