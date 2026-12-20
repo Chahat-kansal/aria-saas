@@ -12,6 +12,7 @@ import { todaysBrief, shortBrief, buildWeeklyRecap } from '@/lib/aria/proactive/
 import { venueClock } from '@/lib/aria/proactive/schedule'
 import { runKey } from '@/lib/aria/proactive/run-key'
 import { checkConditionAlerts } from '@/lib/aria/intelligence/alerts'
+import { runInboxFlowsTick } from '@/lib/inbox/flow-runner'
 
 /**
  * PARITY-12 P3 — THE PROACTIVE TICK. Runs from every hourly dispatcher (no new vercel.json cron: 23 stay 23).
@@ -34,7 +35,7 @@ async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
   const now = new Date()
-  const report = { policy: 0, watchers: 0, nudged: 0, held_quiet: 0, briefs: 0, recaps: 0, errors: [] as string[] }
+  const report = { policy: 0, watchers: 0, inbox_flows: 0, nudged: 0, held_quiet: 0, briefs: 0, recaps: 0, errors: [] as string[] }
 
   // ── 1 · policy ──────────────────────────────────────────────────────────────────────────────────
   const [{ data: ruleBiz, error: rErr }, { data: grantBiz, error: gErr }] = await Promise.all([
@@ -56,6 +57,14 @@ async function _GET(req: Request) {
     try { report.watchers += await checkConditionAlerts(bid) }
     catch (e) { report.errors.push('watchers ' + bid + ': ' + (e as Error).message) }
   }
+
+  // ── 1c · inbox automations (INBOX-1 P4) — waits resuming, schedules on the venue clock, and reactions to
+  // new sales / bookings / low stock, read from the ledger AFTER the fact (never in the sale path).
+  try {
+    const ib = await runInboxFlowsTick(now)
+    report.inbox_flows = ib.steps
+    report.errors.push(...ib.errors)
+  } catch (e) { report.errors.push('inbox flows: ' + (e as Error).message) }
 
   // ── opted-in owners ─────────────────────────────────────────────────────────────────────────────
   const { data: optedIn, error: oErr } = await supabaseAdmin.from('agent_settings').select('business_id').eq('agent_type', 'owner_channels')

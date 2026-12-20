@@ -36,3 +36,12 @@ _(filled in at the end of the run)_
 - sibling sweep: existing pipeline/deal code: 0 (grep "deal" in lib + routes found only quote-builder/wholesale orders, which are documents, not a pipeline).
 - mutation: same-stage no-op removed + unknown-value folded → 2 tests red; restored green.
 - gates: vitest green; scoped tsc 0; eslint 0; full tsc still contended (see summary).
+
+## PHASE 4 — automations + flows
+- files: src/lib/inbox/flows.ts (model, validation, matching, schedule, templates), flow-runner.ts (execution, conversation/tag triggers, hourly tick), api/inbox/flows (GET/PUT/DELETE), components/inbox/FlowsTab.tsx (builder), after-ingest (automations run BEFORE auto-reply and can claim), threads/[id] PATCH (a tag a person adds starts "tag" automations), cron/proactive-tick step 1c (no new cron), service.replyAsPerson (a proposal keeps its category), types (InboxMessage.category).
+- Triggers: message · keyword · new_customer · tag · sale · booking · schedule (venue clock) · low_stock. Steps: reply · draft · tag · assign · create_deal · wait · condition · handoff · webhook.
+- Rules: every automation starts OFF and "send on its own" OFF → reply steps become DRAFTS in the thread, webhooks are not called. Sale/booking messages are MARKETING (consent rail), and a person tapping Send on that draft keeps it marketing. Templates fill {name}/{business} only. Webhooks: public https only (guardUrl SSRF list), 5s timeout, no redirects. Waits resume on the hourly tick (granularity: one hour — stated in the UI). POS events: first tick only sets the cursor (nothing historical fires — forward-only); low stock fires once per product per venue day. Every run is logged (last 50) and shown under Automations.
+- DECISION: no @xyflow/react (absent; shared node_modules across parallel agents; 375px) → vertical step-chain builder with up/down/remove.
+- sibling sweep: other automation engines — winback_automations (table, loyalty win-back), marketing/automation-count.ts, standing rules (PARITY-12). None runs on inbox conversations; not touched. 0 conflicts.
+- mutation: auto-send gate bypassed (2 sites) → 3 tests red; restored green.
+- gates: vitest (inbox 42 tests + cron 5) green; scoped tsc 0 (now includes proactive-tick); eslint 0 errors.

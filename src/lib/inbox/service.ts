@@ -72,7 +72,11 @@ export async function replyAsPerson(args: {
   const row = await getThread(args.businessId, args.threadId)
   if (!row) throw Object.assign(new Error('Conversation not found'), { status: 404 })
   const [settings, name, state] = await Promise.all([loadSettings(args.businessId), businessName(args.businessId), threadStateOf(args.businessId, args.threadId)])
-  const outcome = await sendOnChannel({ businessId: args.businessId, businessName: name, row, text: args.text, settings, category: 'transactional', customerId: state.customer_id })
+  // A proposal keeps the category it was made with: an automation's marketing message stays marketing
+  // (consent + opt-out checked) even when a person is the one who taps Send.
+  const proposal = args.proposalId ? row.messages.find(m => m.id === args.proposalId) : null
+  const category = proposal?.category === 'marketing' ? 'marketing' : 'transactional'
+  const outcome = await sendOnChannel({ businessId: args.businessId, businessName: name, row, text: args.text, settings, category, customerId: state.customer_id })
   const msg: Partial<InboxMessage> = {
     role: 'assistant', content: args.text.trim(), by: args.by, channel: channelOf(row), staff_id: args.staffId ?? null, staff_name: args.staffName ?? null,
     status: outcome.status, error: outcome.error, timestamp: new Date().toISOString(),
@@ -80,7 +84,7 @@ export async function replyAsPerson(args: {
   const updated = args.proposalId
     ? await updateMessage(args.businessId, args.threadId, args.proposalId, msg)
     : await appendMessages(args.businessId, args.threadId, [{ id: randomUUID(), ...(msg as InboxMessage) }])
-  if (outcome.status === 'sent') {
+  if (outcome.status === 'sent' && category === 'transactional') {
     await patchThreadState(args.businessId, args.threadId, () => ({ mode: 'human', auto_count: 0, status: 'pending', last_read_at: new Date().toISOString() }))
   }
   await pingInbox(args.businessId, args.threadId)

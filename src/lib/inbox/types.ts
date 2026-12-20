@@ -42,6 +42,8 @@ export interface InboxMessage {
   intent?: string
   /** Email only: the subject line, so a reply threads as "Re: …". */
   subject?: string | null
+  /** A proposal made by an automation to a customer who did not write first is MARKETING — sending it keeps that category (consent rail). */
+  category?: 'transactional' | 'marketing'
 }
 
 export type ThreadStatus = 'open' | 'pending' | 'closed'

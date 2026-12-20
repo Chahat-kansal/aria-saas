@@ -12,6 +12,7 @@ import { channelOf, pingInbox } from '@/lib/inbox/channels'
 import { whatsappWindowOpen } from '@/lib/inbox/pure'
 import { draftReply } from '@/lib/inbox/copilot'
 import { kbFor } from '@/lib/inbox/after-ingest'
+import { runConversationFlows } from '@/lib/inbox/flow-runner'
 import type { ThreadState } from '@/lib/inbox/types'
 
 type Ctx = { params: { id: string } }
@@ -58,8 +59,15 @@ async function _PATCH(req: Request, { params }: Ctx, { businessId }: BusinessCon
   if (v.data.mode) { patch.mode = v.data.mode; if (v.data.mode === 'ai') { patch.auto_count = 0; patch.handoff_note = null } }
   if (v.data.tags) patch.tags = [...new Set(v.data.tags.map(t => t.toLowerCase()))]
   if (v.data.handoff_note !== undefined) patch.handoff_note = v.data.handoff_note
+  const before = await threadStateOf(businessId, row.id)
   const state = await patchThreadState(businessId, row.id, () => patch)
   await pingInbox(businessId, row.id)
+  // INBOX-1 P4 — a tag added by a person starts any "tag" automation for it.
+  const added = (patch.tags ?? []).filter(t => !before.tags.includes(t))
+  for (const tag of added) {
+    await runConversationFlows({ businessId, threadId: row.id, channel: channelOf(row), text: '', created: false, customerId: state.customer_id, name: row.visitor_name, tags: state.tags, tag })
+      .catch(e => console.error('[inbox] tag automations failed:', (e as Error).message))
+  }
   return NextResponse.json({ state })
 }
 

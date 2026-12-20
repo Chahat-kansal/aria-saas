@@ -14,6 +14,7 @@ import { pingInbox, sendOnChannel } from './channels'
 import { autoReplyGate, wantsHuman } from './pure'
 import { draftReply } from './copilot'
 import { businessName, threadStateOf } from './service'
+import { runConversationFlows } from './flow-runner'
 import type { IngestResult, InboundMessage } from './ingest'
 import type { InboxSettings, ThreadState } from './types'
 
@@ -64,7 +65,15 @@ export async function afterCustomerMessage(r: IngestResult, m: InboundMessage): 
     r.state = await patchThreadState(m.businessId, r.threadId, () => ({ mode: 'human', handoff_note: 'The customer asked for a person.' }))
     return
   }
-  const claimed = false // P4: automations run here first and may claim the message
+  let claimed = false
+  try {
+    const row = r.row
+    const res = await runConversationFlows({
+      businessId: m.businessId, threadId: r.threadId, channel: m.channel, text: m.text, created: r.created,
+      customerId: r.state.customer_id, name: row?.visitor_name ?? m.name ?? null, tags: r.state.tags,
+    })
+    claimed = res.claimed
+  } catch (e) { console.error('[inbox] automations failed:', (e as Error).message) }
   if (m.trusted === false) return
   const settings = await loadSettings(m.businessId)
   r.state = await threadStateOf(m.businessId, r.threadId)
