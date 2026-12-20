@@ -49,6 +49,9 @@ import { extractFeatures, firedFeatures, STRATEGIC_QUESTION_RE, MULTI_DOMAIN_TRI
 import { render } from './render'
 import { ANCHOR_PLAN, emptyAnchorSet, loadAnchorSet } from './anchors'
 import { verifyAnswer } from './verify'
+import { randomUUID } from 'node:crypto'
+import { TurnLedger } from '@/lib/aria/evidence/ledger'
+import { buildTurnEvidence, withEvidence } from '@/lib/aria/evidence/turn-evidence'
 import {
   makeTurnResult,
   withVerification,
@@ -96,6 +99,12 @@ export interface StrategyContext {
   readonly understanding: Understanding
   readonly grounding: TurnGrounding
   readonly strategy: Strategy
+  /**
+   * BRAIN-3 P2 — the turn's evidence ledger. A figure-bearing lane records each tool/query result it
+   * showed the model (`ledger.record(...)`); the spine maps the answer's figures to these after verify.
+   * Optional so lanes and tests that predate it compile and behave exactly as before.
+   */
+  readonly ledger?: TurnLedger
 }
 
 /**
@@ -431,6 +440,8 @@ export async function act(
    * behind them. Omitted (tests, other callers) → loaded lazily exactly as before.
    */
   prefetched?: Promise<TurnAnchorSet>,
+  /** BRAIN-3 P2 — handed to every lane offered the turn. */
+  ledger?: TurnLedger,
 ): Promise<ActOutcome> {
   const declined: LaneName[] = []
   // ⚠️ MEMOISED FOR THE WHOLE TURN. See `ground()`'s `load` parameter: the anchor set is identical
@@ -448,7 +459,7 @@ export async function act(
       )
     }
     const grounding = await ground(input, u, strategy, load)
-    const result = await fn({ input, understanding: u, grounding, strategy })
+    const result = await fn({ input, understanding: u, grounding, strategy, ...(ledger ? { ledger } : {}) })
     if (result) return { result, chosen: strategy, grounding, declined }
     declined.push(strategy.name)
   }
@@ -581,6 +592,12 @@ export interface RunTurnOptions {
    * Answered turns only — an admission gate stores no answer, so there is nothing to attach to.
    */
   readonly persistExtras?: (bid: string, result: TurnResult, turnStartedIso: string) => Promise<unknown>
+  /**
+   * BRAIN-3 P2 — store the turn's evidence ledger. Supplied by the route, which runs it from
+   * `waitUntil` so it can never delay or fail the answer. Called (not awaited) only when the turn
+   * recorded something.
+   */
+  readonly persistEvidence?: (bid: string, conversationId: string | null, ledger: TurnLedger) => void
 }
 
 /** The spine. The only function the route calls, and the only path to `render()`. */
@@ -664,19 +681,33 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
 
   // ── stages 2 + 4 · ground, then act ──────────────────────────────────────────────────────────
   const tAct = Date.now()
-  const outcome = await act(candidates, opts.registry, input, understanding, anchorPrefetch)
+  const ledger = new TurnLedger(randomUUID())
+  const outcome = await act(candidates, opts.registry, input, understanding, anchorPrefetch, ledger)
   mark('act', tAct)
 
   // ── stage 5 · verify ─────────────────────────────────────────────────────────────────────────
   const tVerify = Date.now()
-  const verified = verify(outcome.result, outcome.grounding, input.message)
+  const verifiedRaw = verify(outcome.result, outcome.grounding, input.message)
+  // BRAIN-3 P2 — the evidence ledger. The spine records what EVERY lane was grounded on (each anchor
+  // query that ran, and the lane's own stored provenance); the lane has already recorded its tool
+  // results. Then every figure in the answer is mapped to the rows behind it and carried, additively,
+  // as `provenance.evidence`. Never fails the turn: any error here ships the verified result unchanged.
+  let verified = verifiedRaw
+  try {
+    recordGrounding(ledger, outcome.grounding, outcome.result)
+    const evidence = buildTurnEvidence(ledger, outcome.result.text, input.message)
+    if (evidence) verified = { ...verifiedRaw, result: withEvidence(verifiedRaw.result, evidence) }
+  } catch (e) {
+    console.error('[aria/ask] evidence mapping failed (answer unaffected):', (e as Error).message)
+  }
   mark('verify', tVerify)
 
   // ── PARITY-2A P1 · the answer's charts and chips go into the stored thread ─────────────────
-  if (opts.persistExtras && (outcome.result.blocks?.length || outcome.result.followups?.length)) {
+  const hasEvidence = !!(verified.result.body.provenance as { evidence?: unknown } | undefined)?.evidence
+  if (opts.persistExtras && (outcome.result.blocks?.length || outcome.result.followups?.length || hasEvidence)) {
     const tPersist = Date.now()
     try {
-      await opts.persistExtras(envelope.bid, outcome.result, new Date(t0).toISOString())
+      await opts.persistExtras(envelope.bid, verified.result, new Date(t0).toISOString())
     } catch (e) {
       // Non-fatal, never silent: the answer still renders; only the reopen loses its charts.
       console.error('[aria/ask] persist extras failed:', (e as Error).message)
@@ -690,8 +721,43 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
     recordOf(envelope.bid, outcome.result, outcome.chosen, outcome.grounding, verified, stageMs, t0, understanding, outcome.declined),
   )
 
+  // BRAIN-3 P2 — the rows behind this turn's figures, stored off the answer path (route: waitUntil).
+  // Only a turn whose answer stated figures has anything to show behind them; a figure-free turn writes no rows.
+  if (opts.persistEvidence && ledger.size > 0 && hasEvidence) {
+    try { opts.persistEvidence(envelope.bid, verified.result.conversationId ?? input.conversationId ?? null, ledger) }
+    catch (e) { console.error('[aria/ask] evidence persist hand-off failed (answer unaffected):', (e as Error).message) }
+  }
+
   // ── stage 6 · render — THE ONLY EXIT ─────────────────────────────────────────────────────────
   return render(verified)
+}
+
+/**
+ * BRAIN-3 P2 — what every lane was grounded on, into the ledger: one row per anchor query that RAN
+ * (its figures, row count and receipt time), and one for the lane's own provenance when it carried one
+ * (the council's wider anchor block). A query that failed is not a source — it returned nothing.
+ */
+export function recordGrounding(ledger: TurnLedger, grounding: TurnGrounding, result: TurnResult): void {
+  for (const q of grounding.anchorSet.queries) {
+    if (!q.ran) continue
+    ledger.record({
+      sourceId: 'anchor:' + q.name,
+      toolName: 'anchor_query',
+      params: { query: q.name },
+      result: { figures: q.anchors.map(a => ({ value: a.value, label: a.label, ...(a.receipt ? { receipt: a.receipt } : {}) })), ...(q.note ? { note: q.note } : {}) },
+      rowCount: q.rows,
+      computedAt: q.anchors.find(a => a.receipt)?.receipt?.computedAt,
+    })
+  }
+  if (result.provenance && result.provenance.anchors.length > 0) {
+    ledger.record({
+      sourceId: result.lane + ':provenance',
+      toolName: 'lane_provenance',
+      params: { lane: result.lane },
+      result: { anchors: result.provenance.anchors, anchorLabels: result.provenance.anchorLabels, ...(result.provenance.receipts ? { receipts: result.provenance.receipts } : {}) },
+      rowCount: result.provenance.anchors.length,
+    })
+  }
 }
 
 function recordOf(

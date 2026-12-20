@@ -19,7 +19,7 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   return (
     <div className="rounded-xl p-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
       <p className="text-xs uppercase tracking-wide mb-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{label}</p>
-      <p className="text-2xl font-medium" style={{ fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{value}</p>
+      <p className="text-2xl font-medium" style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{value}</p>
       {sub && <p className="text-xs mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{sub}</p>}
     </div>
   )
@@ -107,8 +107,8 @@ export default function LoyaltyPage() {
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Configure your points or stamps program, view performance, and manage rewards.</p>
       </header>
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(232,237,231,0.08)' }}>
+      {/* Tabs — FIX-ROUND-8 P4 (audit 6 W5): `m-tab-scroll` — on a phone the 7 tabs scroll inside the strip, not the page. */}
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(232,237,231,0.08)' }}>
         {(['overview','members','tiers','referrals','rewards','offers','config'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
             style={{ padding: '9px 16px', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: tab === t ? 700 : 400, color: tab === t ? '#7FB897' : 'var(--text-secondary, #A8B5A8)', borderBottom: tab === t ? '2px solid #7FB897' : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>

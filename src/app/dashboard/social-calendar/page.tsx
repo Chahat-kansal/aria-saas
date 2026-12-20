@@ -116,7 +116,7 @@ export default function SocialCalendarPage() {
   const C = {
     bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
     muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-    border: 'rgba(255,255,255,0.07)', violet: '#8B5CF6', green: '#22C55E',
+    border: 'rgba(255,255,255,0.07)', violet: '#7FB897', green: '#22C55E',
   }
 
   return (
@@ -129,7 +129,7 @@ export default function SocialCalendarPage() {
         <div style={{ display: 'flex', gap: 8 }}>
           {(['calendar', 'list'] as const).map(v => (
             <button key={v} onClick={() => setView(v)}
-              style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid ' + (view === v ? C.violet : C.border), background: view === v ? 'rgba(139,92,246,0.12)' : 'transparent', color: view === v ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+              style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid ' + (view === v ? C.violet : C.border), background: view === v ? 'rgba(127,184,151,0.12)' : 'transparent', color: view === v ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
               {v}
             </button>
           ))}
@@ -153,7 +153,7 @@ export default function SocialCalendarPage() {
             <input type="datetime-local" value={newPostDate} onChange={e => setNewPostDate(e.target.value)}
               style={{ padding: '9px 12px', background: 'rgba(255,255,255,0.06)', border: '1px solid ' + C.border, borderRadius: 8, color: C.text, fontSize: 13, fontFamily: 'inherit' }} />
             <button onClick={generateContent} disabled={generating}
-              style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.4)', background: 'rgba(139,92,246,0.12)', color: C.violet, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: generating ? 0.6 : 1 }}>
+              style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.4)', background: 'rgba(127,184,151,0.12)', color: C.violet, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: generating ? 0.6 : 1 }}>
               {generating ? '✨ Writing...' : '✨ AI Generate'}
             </button>
           </div>
@@ -206,8 +206,8 @@ export default function SocialCalendarPage() {
                 const isSelected = selectedDay === day
                 return (
                   <div key={day} onClick={() => setSelectedDay(isSelected ? null : day)}
-                    style={{ minHeight: 80, borderRight: '1px solid ' + C.border, borderBottom: '1px solid ' + C.border, padding: '6px 8px', cursor: 'pointer', background: isSelected ? 'rgba(139,92,246,0.08)' : isToday ? 'rgba(255,255,255,0.03)' : 'transparent', transition: 'background 0.1s' }}>
-                    <div style={{ fontSize: 12, fontWeight: isToday ? 700 : 500, color: isToday ? C.violet : C.text, marginBottom: 4, width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: isToday ? 'rgba(139,92,246,0.2)' : 'transparent' }}>
+                    style={{ minHeight: 80, borderRight: '1px solid ' + C.border, borderBottom: '1px solid ' + C.border, padding: '6px 8px', cursor: 'pointer', background: isSelected ? 'rgba(127,184,151,0.08)' : isToday ? 'rgba(255,255,255,0.03)' : 'transparent', transition: 'background 0.1s' }}>
+                    <div style={{ fontSize: 12, fontWeight: isToday ? 700 : 500, color: isToday ? C.violet : C.text, marginBottom: 4, width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: isToday ? 'rgba(127,184,151,0.2)' : 'transparent' }}>
                       {day}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -236,7 +236,7 @@ export default function SocialCalendarPage() {
                 <div style={{ color: C.muted, textAlign: 'center', padding: '24px 0', fontSize: 13 }}>
                   No posts scheduled
                   <button onClick={() => { setNewPostDate(year + '-' + String(month + 1).padStart(2,'0') + '-' + String(selectedDay).padStart(2,'0') + 'T09:00'); setShowScheduler(true) }}
-                    style={{ display: 'block', margin: '12px auto 0', padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.1)', color: C.violet, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    style={{ display: 'block', margin: '12px auto 0', padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.1)', color: C.violet, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                     + Add post
                   </button>
                 </div>

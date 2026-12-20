@@ -1339,7 +1339,7 @@ export default function SeoPage() {
     <div style={{ minHeight: '100vh', background: '#0E1411', padding: '32px 24px' }}>
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <AriaSays businessId={business?.id ?? null} page="seo" />
-        <h1 style={{ fontSize: 28, fontWeight: 700, color: '#fff', marginBottom: 6, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>SEO</h1>
+        <h1 style={{ fontSize: 28, fontWeight: 700, color: '#fff', marginBottom: 6, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>SEO</h1>
         <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', marginBottom: 24 }}>Analyse your site, track rankings, and copy AI-generated fixes directly into your CMS.</p>
 
         {/* Website connection panel */}

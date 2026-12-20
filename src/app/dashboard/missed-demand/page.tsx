@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { AriaSays } from '@/components/dashboard/AriaSays';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
+import { zeroTone } from '@/lib/ui/zero-tone';
 
 interface MissedItem {
   id: string;
@@ -169,7 +170,7 @@ export default function MissedDemandPage() {
         <div className="grid grid-cols-3 gap-4">
           {[
             { label: 'Total Logged', value: items.length, color: '#fff' },
-            { label: 'Pending Analysis', value: pending, color: '#fbbf24' },
+            { label: 'Pending Analysis', value: pending, color: zeroTone(pending, '#fbbf24') }, // FIX-ROUND-8 P6 (audit 6 V11): amber only when something is pending
             { label: 'Analysed', value: analysed, color: '#1D9E75' },
           ].map(stat => (
             <div key={stat.label} className="rounded-xl p-4 border"

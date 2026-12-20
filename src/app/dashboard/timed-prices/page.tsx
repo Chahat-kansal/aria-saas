@@ -5,7 +5,7 @@ interface Product { id: string; name: string; price: number | null }
 interface Schedule { id: string; product_id: string; product_name: string; original_price: number | null; timed_price: number | null; days_of_week: number[] | null; start_time: string | null; end_time: string | null; label: string | null; is_active: boolean }
 
 const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#A78BFA', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
 
 function isActiveNow(s: Schedule) {
   if (!s.is_active || !s.days_of_week || !s.start_time || !s.end_time) return false
@@ -116,7 +116,7 @@ export default function TimedPricesPage() {
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                       <p style={{ fontSize: 14, fontWeight: 700 }}>{s.product_name}</p>
-                      {s.label && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(167,139,250,0.15)', color: C.violet, fontWeight: 700 }}>{s.label}</span>}
+                      {s.label && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: C.violet, fontWeight: 700 }}>{s.label}</span>}
                       {live && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.2)', color: C.green, fontWeight: 700 }}>● Active now</span>}
                     </div>
                     <p style={{ fontSize: 12, color: C.dim }}>

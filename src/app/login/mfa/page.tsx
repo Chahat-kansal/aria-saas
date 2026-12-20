@@ -82,7 +82,7 @@ function MfaChallenge() {
   return (
     <div style={{ minHeight: '100vh', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ width: '100%', maxWidth: 400, background: '#fff', borderRadius: 20, padding: 28 }}>
-        <div style={{ fontFamily: 'Fraunces, serif', fontStyle: 'italic', fontSize: 24, color: GREEN }}>One more step</div>
+        <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', fontSize: 24, color: GREEN }}>One more step</div>
         <p style={{ fontSize: 14, color: '#4b5563', marginTop: 8, lineHeight: 1.5 }}>
           You turned on an authenticator app for this account. Enter the 6-digit code it shows for Aria.
         </p>

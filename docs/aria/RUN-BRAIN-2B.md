@@ -318,3 +318,40 @@ restored → 293.
 **Cost** — no model call or prompt change. +$0.0000/business/day.
 
 **Gates** tsc 0 · vitest 533 / 4,581 · eslint 0 · canon pass · eval **293/314** (floor 285 → 293).
+
+---
+
+## MERGE — `main` (BRAIN-1+3 merged locally: snapshot, evidence ledger, 7 substrate eval tasks)
+
+Coordinator instruction: merge main, combine the task lists, set the floor to the merged passing count.
+
+**Conflicts (6 files), resolved by union — nothing of either side dropped:**
+- `ask/business-context.ts` — main's `viaSnapshot()` takings reads + this branch's `business_state` select
+  and reorder-level low-stock read.
+- `ask/pipeline/verify.ts` — main's ledger anchors/operands (and cents→dollars on operands) + this branch's
+  P6 percentage anchors/derivation and GST operands; ledger numbers also ground percentages (they are data).
+- `ask/strategies/main.ts` — this branch's state-aware day-count clock + main's per-tool ledger records.
+- Eval: `tasks.ts` (lanes `substrate` + the bench's five; task unions), `harness.ts` (both dep sets, all
+  case blocks, LANE_ORDER), `ask.eval.ts` (main's legacy import renamed `LEGACY_TASKS` — it collided with
+  `BENCH_TASKS`; a duplicate `getRevenueForRange` import removed).
+
+**Two problems the merge exposed, fixed:**
+1. Main's `snapshot` dep overwrote `db.tables.pos_sales` without restoring it, so every bench task after it
+   saw an empty sales table (−32 tasks). It now restores in `finally`.
+2. The full 321-task run **killed its worker** (RSS 5.4 GB, heap ~150 MB). Cause: `date-au` built a new
+   `Intl.DateTimeFormat` on every `offsetMinutes()` / `businessNow()` call — ICU state outside the JS heap
+   — and P3's per-row venue-day bucketing plus BRAIN-1's per-row snapshot bucketing call it thousands of
+   times. **`src/lib/date-au.ts` now caches the formatters per zone/option set** (same options, same output —
+   a production memory/CPU win on every month-of-sales tool call too). The bench also stops retaining
+   written rows (only table+op are graded) and silences pipeline logs during the run
+   (`ARIA_ASK_EVAL_VERBOSE=1` to see them). `ARIA_ASK_EVAL_RANGE=a-b` runs a slice (debug, no floor).
+
+**Merged result: 300 / 321 pass^5** (293 bench + 7 substrate; the 21 failures are exactly the pre-merge
+21). Floor **52 (main) / 293 (branch) → 300**.
+
+**Gates** tsc 0 · vitest 537 / 4,647 · eslint 0 · eval 300/321 · canon: `--base=main` **pass** (this
+branch's own lines). `--working-tree` during the merge reported 8 `supabase-error-not-read` lines in
+`business-context.ts` — pre-existing lines (present on both `main` and this branch before the merge,
+checked) that fall inside hunks main's BRAIN-1+3 edits re-wrote, so the merge diff shows them as "new";
+they are not this sprint's, and are listed rather than touched
+(RULE 14: report what the rail flags that you did not write).

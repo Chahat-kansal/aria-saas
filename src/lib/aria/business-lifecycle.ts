@@ -229,6 +229,26 @@ const _cache = new Map<string, { at: number; value: BusinessLifecycle }>()
 export async function getBusinessLifecycle(businessId: string, tz?: string | null): Promise<BusinessLifecycle> {
   const hit = _cache.get(businessId)
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value
+  // BRAIN-1 P1 — on a miss, read the BUSINESS SNAPSHOT (one row + one indexed watermark read when it
+  // is fresh) instead of the eight count queries. Its counts come from readLifecycleCounts() above, so
+  // this is the same reader, stored. counts_read_at is the snapshot's compute time — when the counts
+  // were actually read, never "now" (ASK-SETUP-FIX). FALLBACK: any snapshot failure, or a snapshot
+  // whose lifecycle counts are unknown, reads the counts directly exactly as before.
+  // Dynamic import: the snapshot module imports this one.
+  try {
+    const { getBusinessSnapshot, lifecycleFromSnapshot } = await import('./snapshot/business-snapshot')
+    const read = await getBusinessSnapshot(businessId, tz ? { tz } : {})
+    const fromSnap = lifecycleFromSnapshot(read.snapshot, tz)
+    if (fromSnap) {
+      // Cached from the snapshot's OWN compute time, so the counts are never older than TTL_MS in
+      // total (snapshot age + cache age) — the 5-minute contract this cache already had.
+      const at = new Date(read.snapshot.computed_at).getTime()
+      _cache.set(businessId, { at: Number.isFinite(at) ? at : Date.now(), value: fromSnap })
+      return fromSnap
+    }
+  } catch (e) {
+    console.error('[lifecycle] snapshot read failed, reading counts directly:', (e as Error).message)
+  }
   const counts = await readLifecycleCounts(businessId, tz)
   const value: BusinessLifecycle = { ...deriveLifecycle(counts, tz), counts_read_at: new Date().toISOString() }
   _cache.set(businessId, { at: Date.now(), value })

@@ -10,6 +10,7 @@ import {
   Layers, Mic, Star, Search,
 } from 'lucide-react'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
+import { zeroTone } from '@/lib/ui/zero-tone'
 
 const TimelineEditor = dynamic(
   () => import('@/components/reels/TimelineEditor').then(m => m.TimelineEditor),
@@ -507,7 +508,8 @@ export default function ReelStudioPage() {
         </div>
         <div style={{ display: 'flex', gap: T.sp.xl, fontSize: 12 }}>
           <span style={{ color: T.textDim }}><span style={{ color: T.text, fontWeight: 600 }}>{monthlyReels}</span> reels this month</span>
-          <span style={{ color: T.gold, fontWeight: 700 }}>${totalSpent.toFixed(2)} AUD spent</span>
+          {/* FIX-ROUND-8 P6 (audit 6 V11) — gold only once something has been spent */}
+          <span style={{ color: zeroTone(totalSpent, T.gold, T.textDim), fontWeight: 700 }}>${totalSpent.toFixed(2)} AUD spent</span>
         </div>
       </header>
 

@@ -1108,7 +1108,7 @@ export default function MenuBuilderClient({ businessId, slug: _slug, businessNam
 
       {/* Topbar */}
       <div style={{ height: 48, display: 'flex', alignItems: 'center', gap: 8, padding: '0 14px', background: C.card, borderBottom: '1px solid ' + C.border, flexShrink: 0, zIndex: 20 }}>
-        <span style={{ fontWeight: 800, fontSize: 14, color: C.accent, letterSpacing: '-0.5px', fontFamily: "'Fraunces',Georgia,serif", fontStyle: 'italic' }}>aria</span>
+        <span style={{ fontWeight: 800, fontSize: 14, color: C.accent, letterSpacing: '-0.5px', fontFamily: "var(--font-fraunces, Fraunces),Georgia,serif", fontStyle: 'italic' }}>aria</span>
         <span style={{ fontSize: 12, color: C.muted }}>Menu ·</span>
         <span style={{ fontSize: 13, fontWeight: 600, color: C.ink }}>{businessName}</span>
         <div style={{ flex: 1 }} />

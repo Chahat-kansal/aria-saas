@@ -31,6 +31,8 @@ import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pi
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
+import { persistTurnLedger } from '@/lib/aria/evidence/ledger'
+import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
@@ -163,6 +165,9 @@ async function _POST(
       onRecord: recordTurn,
       // PARITY-2A P1 — blocks + follow-ups stored with the answer, so a reopened thread keeps them.
       persistExtras: attachTurnExtras,
+      // BRAIN-3 P2 — the rows behind this turn's figures. waitUntil: never delays or fails the answer;
+      // persistTurnLedger never throws and logs every failure. businessId is withBusinessContext's.
+      persistEvidence: (bid, conversationId, ledger) => { waitUntil(persistTurnLedger(ledger, bid, conversationId)) },
     },
   )
 }

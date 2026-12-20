@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
 import { toAESTStart, toAESTEnd, businessToday, addDaysYmd } from '@/lib/date-au'
+import { basQuarterFacts, netGstLabel } from '@/lib/aria/bas-quarter-facts'
 
 // ATO quarter definitions
 export interface BasQuarter {
@@ -255,6 +256,15 @@ export class BasAgent extends BaseAgent {
         .eq('id', business_id)
         .maybeSingle()
 
+      // FIX-ROUND-8 P5 (audit 6 W7) — the model was never told today's date, so it called a running quarter
+      // "ended" and suggested lodging a nil return mid-quarter. Status / days left / real due date are computed
+      // here (venue-local date, same default zone getCurrentQuarter uses) and given as facts (RULE 19).
+      const quarterFacts = basQuarterFacts({
+        periodStart: period_start.toISOString().slice(0, 10),
+        periodEnd: period_end.toISOString().slice(0, 10),
+        due: dueDate.toISOString().slice(0, 10),
+        today: businessToday(),
+      })
       handoverSummary = await this.claudeReason({
         system: 'You are an Australian tax expert writing concise BAS handover notes for accountant review.',
         user: 'Write a concise BAS handover summary (3-4 sentences) for an Australian accountant:\n' +
@@ -262,11 +272,12 @@ export class BasAgent extends BaseAgent {
           'Quarter: ' + q + '\n' +
           'Period: ' + period_start.toISOString().slice(0, 10) + ' to ' + period_end.toISOString().slice(0, 10) + '\n' +
           'Due: ' + dueDate.toISOString().slice(0, 10) + '\n' +
+          quarterFacts.promptLines.join('\n') + '\n' +
           'G1 Total Sales: $' + g1TotalSales.toFixed(0) + '\n' +
           'G3 GST-free: $' + g3GstFreeSales.toFixed(0) + '\n' +
           '1A GST on sales: $' + field1aGstOnSales.toFixed(0) + '\n' +
           '1B GST credits: $' + field1bGstCredits.toFixed(0) + '\n' +
-          'Net GST: $' + netGst.toFixed(0) + (netGst > 0 ? ' (payable)' : ' (refund)') + '\n' +
+          'Net GST: $' + netGst.toFixed(0) + netGstLabel(netGst) + '\n' +
           'W1 Wages: $' + w1TotalSalaryWages.toFixed(0) + '\n' +
           'W2 PAYG: $' + w2AmountsWithheld.toFixed(0) + '\n' +
           'Total payable: $' + totalPayable.toFixed(0) + '\n' +

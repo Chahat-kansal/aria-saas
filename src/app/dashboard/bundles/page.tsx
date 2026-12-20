@@ -22,7 +22,7 @@ interface ProductLookup { id: string; name: string }
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
   text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
-  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#A78BFA',
+  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897',
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -92,7 +92,7 @@ export default function BundlesPage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 22, gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>AI bundle builder</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>AI bundle builder</h1>
           <p style={{ fontSize: 13, color: C.muted, margin: '4px 0 0' }}>Aria finds products that sell together and builds profitable bundles. You approve every one.</p>
         </div>
         <button onClick={generate} disabled={generating}
@@ -110,7 +110,7 @@ export default function BundlesPage() {
         ].map(m => (
           <div key={m.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
             <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{m.label}</p>
-            <p style={{ fontSize: 22, fontWeight: 700, color: m.color, margin: '6px 0 0', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{m.value}</p>
+            <p style={{ fontSize: 22, fontWeight: 700, color: m.color, margin: '6px 0 0', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{m.value}</p>
           </div>
         ))}
       </div>
@@ -139,7 +139,7 @@ export default function BundlesPage() {
                   <p style={{ fontSize: 11, color: b.source === 'aria' ? C.violet : C.muted, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', margin: 0 }}>
                     {b.source === 'aria' ? '✦ Aria suggested' : 'Owner created'}
                   </p>
-                  <h3 style={{ fontSize: 18, fontWeight: 700, margin: '4px 0 6px', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{b.bundle_name}</h3>
+                  <h3 style={{ fontSize: 18, fontWeight: 700, margin: '4px 0 6px', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{b.bundle_name}</h3>
                   {b.bundle_pitch && <p style={{ fontSize: 12, color: C.muted, margin: '0 0 12px', lineHeight: 1.5 }}>{b.bundle_pitch}</p>}
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
@@ -183,7 +183,7 @@ export default function BundlesPage() {
             {active.map(b => (
               <div key={b.id} className="m-stack" style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 14, alignItems: 'center' }}>
                 <div>
-                  <p style={{ fontSize: 14, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{b.bundle_name}</p>
+                  <p style={{ fontSize: 14, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{b.bundle_name}</p>
                   <p style={{ fontSize: 11, color: C.dim, margin: '2px 0 0' }}>{bundleProductNames(b).join(' · ')}</p>
                 </div>
                 <div>

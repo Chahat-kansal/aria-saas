@@ -34,7 +34,7 @@ interface Insights {
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
   text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
-  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#A78BFA',
+  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897',
 }
 
 const inp: React.CSSProperties = {
@@ -154,7 +154,7 @@ export default function InStoreDashboardPage() {
       <AriaSays businessId={bid || null} page="in-store" />
 
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>Aria In-Store Kiosk</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>Aria In-Store Kiosk</h1>
         <p style={{ fontSize: 13, color: C.muted, margin: '4px 0 0' }}>A conversational AI customers talk to in the shop — tablet or their phone via QR.</p>
       </div>
 
@@ -172,7 +172,7 @@ export default function InStoreDashboardPage() {
           ].map(m => (
             <div key={m.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
               <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{m.label}</p>
-              <p style={{ fontSize: 22, fontWeight: 700, color: m.color, margin: '6px 0 0', fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{m.value}</p>
+              <p style={{ fontSize: 22, fontWeight: 700, color: m.color, margin: '6px 0 0', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{m.value}</p>
             </div>
           ))}
         </div>

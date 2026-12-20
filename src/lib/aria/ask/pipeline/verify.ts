@@ -52,6 +52,7 @@ import { extractNumbers } from '@/lib/aria/response-validator'
 import { reconcileDayCounts, type DayCountCorrection } from '@/lib/aria/day-count-check'
 import type { UpcomingDate } from '@/lib/aria/venue-clock'
 import type { TurnGrounding, TurnResult, Verification } from './types'
+import { matchFiguresToLedger, redactUnknownFigures, type EvidenceNumbers, type FigureSource } from '@/lib/aria/evidence/number-matcher'
 
 /**
  * STAGE 5. Pure, synchronous, no database, no model.
@@ -216,6 +217,12 @@ export interface MainGuardInput {
    * reused — not a second implementation). Absent → nothing is changed (unknown stays unknown).
    */
   readonly upcoming?: readonly UpcomingDate[]
+  /**
+   * BRAIN-3 P2 — the turn's evidence-ledger rows (tool results, anchor queries, the context block),
+   * already reduced to their numbers. Every one also grounds; their source ids are what each figure
+   * in `figures` points at. Absent → the anchors and `shown` are matched exactly as before.
+   */
+  readonly ledger?: readonly EvidenceNumbers[]
 }
 
 export interface MainGuardOutcome {
@@ -226,6 +233,31 @@ export interface MainGuardOutcome {
   readonly verification: Verification
   /** P2 — day counts rewritten to the venue clock's (empty when none were wrong, or when refused). */
   readonly dayCounts: readonly DayCountCorrection[]
+  /**
+   * BRAIN-3 P2 — figures the verifier refused that were replaced IN PLACE with "unknown" (the rest of
+   * the answer kept), instead of replacing the whole answer with the canned refusal. Empty otherwise.
+   */
+  readonly unknownFigures: readonly string[]
+  /** BRAIN-3 P2 — every figure in the shipped text, mapped to the ledger rows behind it. */
+  readonly figures: readonly FigureSource[]
+}
+
+/**
+ * BRAIN-3 P2 — the evidence the main guard matches against, as ledger-shaped rows: the spine's anchors,
+ * every tool-result number (operands too), the prose the model was shown (grounds a figure, never an
+ * operand — ASK-QUALITY-2 P8's rule), plus the turn's real ledger rows when the lane recorded them.
+ */
+export function mainGuardEvidence(input: Pick<MainGuardInput, 'grounding' | 'shown' | 'ledger'>): EvidenceNumbers[] {
+  const rows: EvidenceNumbers[] = []
+  const anchors = input.grounding.anchorSet.figures.map(f => f.value)
+  if (anchors.length) rows.push({ sourceId: 'anchors', numbers: anchors })
+  const data: number[] = []
+  for (const d of input.shown?.data ?? []) numbersInData(d, data)
+  if (data.length) rows.push({ sourceId: 'shown_data', numbers: data })
+  const prose: number[] = []
+  for (const p of input.shown?.prose ?? []) if (p) prose.push(...extractNumbers(p))
+  if (prose.length) rows.push({ sourceId: 'shown_prose', numbers: prose, asOperand: false })
+  return [...(input.ledger ?? []), ...rows]
 }
 
 /** Every finite number inside a tool result, read structurally — never via a regex over its JSON. */
@@ -252,30 +284,56 @@ export function guardMainAnswer(input: MainGuardInput): MainGuardOutcome {
   const operands: number[] = [...input.grounding.anchorSet.figures.map(f => f.value)]
   for (const d of input.shown?.data ?? []) numbersInData(d, operands)
   operands.push(...extractNumbers(input.question ?? ''))
+  // BRAIN-3 P2 — the turn's ledger rows ground too (with their cents read as dollars), and are operands
+  // unless the row says otherwise. Absent ledger → `extraAnchors` and `operands` are exactly as before.
+  const ledgerNums = (input.ledger ?? []).flatMap(l => l.numbers)
+  for (const l of input.ledger ?? []) if (l.asOperand !== false) operands.push(...l.numbers)
+  // BRAIN-3 P2 — operands get the same cents→dollars reading the anchors get (`withCents` above), the
+  // rule the one matcher applies to every ledger row. Without it a sum of two tool figures stated in
+  // dollars ("$1,060 + $420 = $1,480" over revenue_cents columns) was refused here while the matcher
+  // called it derived — the two disagreed, and the canned refusal shipped (eval ledger.derived-figure-sourced).
+  operands.push(...operands.filter(n => Number.isInteger(n) && Math.abs(n) >= 100).map(n => n / 100))
+  const extraAnchors = withCents.concat(ledgerNums, ledgerNums.filter(n => Number.isInteger(n) && Math.abs(n) >= 100).map(n => n / 100))
   // BRAIN-2B P6 — GST is one eleventh of a GST-inclusive figure (and 10% of an exclusive one): when the
   // turn is about GST, "the GST in today's $519.50 is $47.23" is arithmetic on a real figure.
   if (/\bGST\b|\bBAS\b/i.test((input.question ?? '') + ' ' + (input.text ?? ''))) operands.push(11, 10)
   // BRAIN-2B P6 — a PERCENTAGE is grounded by a percentage the model was shown, a number in the
-  // turn's data or the owner's own words — never by a bare number anywhere in the system prompt.
+  // turn's data / ledger or the owner's own words — never by a bare number anywhere in the system prompt.
   const percentAnchors: number[] = []
   for (const p of input.shown?.prose ?? []) {
     if (!p) continue
     for (const m of p.matchAll(/(-?\d[\d,]*(?:\.\d+)?)\s?%/g)) percentAnchors.push(Number(m[1].replace(/,/g, '')))
   }
   for (const d of input.shown?.data ?? []) numbersInData(d, percentAnchors)
-  percentAnchors.push(...extractNumbers(input.question ?? ''))
+  percentAnchors.push(...ledgerNums, ...extractNumbers(input.question ?? ''))
   const text = input.text ?? ''
   // …and DERIVED only from figures the answer itself states (its non-% numbers), the spine's labelled
   // anchors and the owner's own numbers — a % change shows its two sides, a share shows its whole.
   const pctOps: number[] = [...input.grounding.anchorSet.figures.map(f => f.value), ...extractNumbers(input.question ?? '')]
   for (const m of text.matchAll(/(?:A?\$\s?)?(-?\d[\d,]*(?:\.\d+)?)(?!\s?%|\d)/g)) pctOps.push(Number(m[1].replace(/,/g, '')))
   if (/\bGST\b|\bBAS\b/i.test((input.question ?? '') + ' ' + text)) pctOps.push(11, 10)
-  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, withCents, operands, percentAnchors, pctOps)
+  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, extraAnchors, operands, percentAnchors, pctOps)
+  const evidence = mainGuardEvidence(input)
+  const ownerNumbers = extractNumbers(input.question ?? '')
   if (!verification.ran || verification.verdict !== 'refused' || !safeResponse) {
     // P2 — day counts are corrected on text that SHIPS; a refused text has none left to correct.
     const dc = reconcileDayCounts(text, [...(input.upcoming ?? [])])
-    return { text: dc.text, refused: null, verification, dayCounts: dc.corrections }
+    return { text: dc.text, refused: null, verification, dayCounts: dc.corrections, unknownFigures: [], figures: matchFiguresToLedger(dc.text, evidence, ownerNumbers) }
   }
   const allergen = (verification.note ?? '').startsWith('ALLERGEN')
-  return { text: safeResponse, refused: allergen ? 'allergen' : 'figure', verification, dayCounts: [] }
+  if (allergen) return { text: safeResponse, refused: 'allergen', verification, dayCounts: [], unknownFigures: [], figures: [] }
+  // BRAIN-3 P2 — UNKNOWN STAYS "UNKNOWN", NEVER A CANNED HEDGE. A figure nothing backs is replaced in
+  // place by the word "unknown"; everything the owner can rely on stays. Only if that leaves the verdict
+  // unexplained (the refusal was not about a figure the matcher can see — e.g. an unknown entity) does
+  // the verifier's own refusal ship, as before.
+  const mapped = matchFiguresToLedger(text, evidence, ownerNumbers)
+  const { text: redacted, redacted: gone } = redactUnknownFigures(text, mapped)
+  const recheck = gone.length > 0
+    ? judge(redacted.trim(), 'main', input.grounding, input.question, extraAnchors, operands).verification
+    : null
+  if (gone.length > 0 && recheck && recheck.ran && recheck.verdict !== 'refused') {
+    const dc = reconcileDayCounts(redacted, [...(input.upcoming ?? [])])
+    return { text: dc.text, refused: 'figure', verification, dayCounts: dc.corrections, unknownFigures: gone, figures: matchFiguresToLedger(dc.text, evidence, ownerNumbers) }
+  }
+  return { text: safeResponse, refused: 'figure', verification, dayCounts: [], unknownFigures: [], figures: [] }
 }

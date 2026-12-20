@@ -123,7 +123,7 @@ export default function ProvisioningPage() {
 
         {/* Heading */}
         <h1 style={{
-          fontFamily: 'Fraunces, Georgia, serif',
+          fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif',
           fontStyle: 'italic',
           fontSize: 'clamp(1.75rem, 5vw, 2.5rem)',
           fontWeight: 600,

@@ -219,7 +219,7 @@ export function SandwichBuilder({ product, onClose, onConfirm }: SandwichBuilder
           <img src={product.image_url} alt="" style={{ width: 36, height: 36, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ color: '#fff', fontSize: 15, fontWeight: 700, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: "'Fraunces',serif" }}>{product.name}</p>
+          <p style={{ color: '#fff', fontSize: 15, fontWeight: 700, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: "var(--font-fraunces, Fraunces),serif" }}>{product.name}</p>
           <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, margin: 0 }}>
             Step {state.currentStep + 1} of {totalSteps}
           </p>
@@ -270,7 +270,7 @@ export function SandwichBuilder({ product, onClose, onConfirm }: SandwichBuilder
                 transition={{ duration: duration.fast }}>
 
                 <div style={{ marginBottom: 16 }}>
-                  <h2 style={{ color: currentGroup?.color ?? '#7FB897', fontSize: 17, fontWeight: 700, margin: '0 0 4px', fontFamily: "'Fraunces',serif" }}>
+                  <h2 style={{ color: currentGroup?.color ?? '#7FB897', fontSize: 17, fontWeight: 700, margin: '0 0 4px', fontFamily: "var(--font-fraunces, Fraunces),serif" }}>
                     {'isInstructions' in currentStep ? 'Special Instructions' : currentStep.name}
                     {currentGroup?.is_required && <span style={{ color: '#ef4444', marginLeft: 4 }}>*</span>}
                   </h2>
@@ -334,7 +334,7 @@ export function SandwichBuilder({ product, onClose, onConfirm }: SandwichBuilder
         </button>
 
         <div style={{ flex: 1, textAlign: 'center' }}>
-          <span style={{ color: '#7FB897', fontSize: 15, fontWeight: 800, fontFamily: "'Fraunces',serif", fontStyle: 'italic' }}>
+          <span style={{ color: '#7FB897', fontSize: 15, fontWeight: 800, fontFamily: "var(--font-fraunces, Fraunces),serif", fontStyle: 'italic' }}>
             A${total.toFixed(2)}
           </span>
         </div>

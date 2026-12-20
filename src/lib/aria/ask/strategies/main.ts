@@ -79,7 +79,7 @@ import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { buildNavGrounding } from '@/lib/aria/nav-grounding'
 import { extractAction, extractBlocks, stripBlocks, stripAction, upsertConversation, provenanceTail, provenanceOf } from '../pipeline/turn-persistence'
 
-export const mainStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
+export const mainStrategy: StrategyFn = async ({ input, understanding, grounding, ledger }) => {
   const {
     bid, userId, supabase, message: rawMessage, conversationId, clientMessages, attachments,
     branchIntent, signal, onToken,
@@ -103,6 +103,26 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
     : intent.complexity === 'complex' ? 'standard'
     : 'quick'
   const ctx = await buildAskAriaContext(bid, conversationId ?? undefined, ctxScope)
+  // BRAIN-3 P2 — the business figures this lane's prompt is built from, as ONE ledger source. Business
+  // aggregates only (no conversation history, memories or customer names).
+  ledger?.record({
+    sourceId: 'context:ask',
+    toolName: 'buildAskAriaContext',
+    params: { scope: ctxScope },
+    result: {
+      revenue_today_cents: ctx.revenue_today_cents,
+      revenue_week_cents: ctx.revenue_week_cents,
+      revenue_month_cents: ctx.revenue_month_cents,
+      monthly_comparison: ctx.monthly_comparison,
+      avg_daily_revenue: ctx.avg_daily_revenue,
+      busiest_hour: ctx.busiest_hour,
+      prediction: ctx.prediction,
+      top_products_month: ctx.top_products_month,
+      low_stock_items: ctx.low_stock_items,
+      loyalty_stats: ctx.loyalty_stats,
+      pending_purchase_orders: ctx.pending_purchase_orders,
+    },
+  })
 
   // Pre-compute weekly tracking data for target/same-week questions (injected into system prompt)
   let weeklyTrackingBlock = ''
@@ -1261,6 +1281,16 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // the owner's own words, every tool result). See guardMainAnswer() in pipeline/verify.ts.
   // BRAIN-2B P2 — the business's own state's holidays (was Victoria's for every venue).
   const mainUpcoming = venueClock(ctx.timezone, new Date(), normaliseAuState(ctx.business_state) ?? 'VIC').upcoming_dates
+  // BRAIN-3 P2 — every tool result the model read this turn is a ledger source.
+  toolResult.tool_calls.forEach((t, i) => {
+    ledger?.record({
+      sourceId: 'tool:' + t.name + ':' + (i + 1),
+      toolName: t.name,
+      params: (t.input && typeof t.input === 'object' ? t.input : { input: t.input }) as Record<string, unknown>,
+      result: t.result,
+      rowCount: Array.isArray((t.result as { rows?: unknown } | null)?.rows) ? ((t.result as { rows: unknown[] }).rows.length) : null,
+    })
+  })
   const mainGuard = guardMainAnswer({
     text: cleanResponse,
     question: message,
@@ -1271,9 +1301,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     },
     // ASK-QUALITY-2 P2 — the venue clock in the business's own zone (ctx.timezone, already resolved).
     upcoming: mainUpcoming,
+    ...(ledger ? { ledger: ledger.numbers() } : {}),
   })
   if (mainGuard.refused) {
-    console.warn('[aria/ask] main-lane answer refused by verify():', mainGuard.refused, mainGuard.verification.ran ? mainGuard.verification.note : '', 'business', bid)
+    console.warn('[aria/ask] main-lane answer refused by verify():', mainGuard.refused, mainGuard.verification.ran ? mainGuard.verification.note : '', mainGuard.unknownFigures.length ? 'unknown in place: ' + mainGuard.unknownFigures.join(', ') : '', 'business', bid)
     cleanResponse = mainGuard.text
   } else if (mainGuard.dayCounts.length > 0) {
     console.warn('[aria/ask] main-lane day-count corrected:', JSON.stringify(mainGuard.dayCounts), 'business', bid)

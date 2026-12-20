@@ -165,7 +165,7 @@ export default function SurchargeBanPage() {
 
   return (
     <div style={{ padding: '28px 24px 64px', maxWidth: 940, margin: '0 auto' }}>
-      <h1 style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 30, margin: 0, color: '#fff' }}>
+      <h1 style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 30, margin: 0, color: '#fff' }}>
         Card surcharging changes on 1 October
       </h1>
 
@@ -242,13 +242,13 @@ export default function SurchargeBanPage() {
               <div style={{ display: 'flex', gap: 26, marginTop: 14, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>Until 30 September</div>
-                  <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
+                  <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                     {a.interchange_before.pct.toFixed(2)}%
                   </div>
                 </div>
                 <div>
                   <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>From 1 October</div>
-                  <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
+                  <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
                     {a.interchange_after.pct.toFixed(2)}%
                   </div>
                 </div>
@@ -263,13 +263,13 @@ export default function SurchargeBanPage() {
                 <div style={{ display: 'flex', gap: 26, marginTop: 12, flexWrap: 'wrap' }}>
                   <div>
                     <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>{a.interchange_after_range.low.basis}</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
                       {a.interchange_after_range.low.pct.toFixed(2)}%
                     </div>
                   </div>
                   <div>
                     <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>{a.interchange_after_range.high.basis}</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                       {a.interchange_after_range.high.pct.toFixed(2)}%
                     </div>
                   </div>
@@ -320,7 +320,7 @@ export default function SurchargeBanPage() {
 
               <p style={{ margin: '10px 0 0', color: 'rgba(255,255,255,0.68)', fontSize: 13.5, lineHeight: 1.6 }}>
                 {impact.summary.recovery_pct === 0
-                  ? 'You lose nothing on 1 October, so Aria proposes no price change. The table below is your menu as it stands.'
+                  ? 'You lose nothing on 1 October, so Aria proposes no price change. The table below shows your prices as they stand.' /* FIX-ROUND-8 P4 (W8 sibling): was "your menu" — wrong word for a shop */
                   : 'Recovering what you stop collecting needs a ' + impact.summary.recovery_pct + '% rise. Choose how much of it to pass on.'}
               </p>
 

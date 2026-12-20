@@ -258,6 +258,17 @@
       "usdPerBusinessPerDayHigh": 0.011,
       "basis": "NEW call site on the existing page-insight path. ~1,500 input (cached system prompt + business context, priced uncached) + ~60 output tokens at Sonnet $3/$15 per M ≈ $0.0054 per call. Calls/business/day: low 0 (no audits recorded → deterministic text, no call — today's live state) / mid 0.5 / high 2 (1 h per-page browser cache).",
       "rateCaveat": "Sonnet 4.6 per cost.ts PRICING ($3/$15)."
+    },
+    {
+      "key": "fix_round_8_bas_quarter_facts",
+      "label": "FIX-ROUND-8 P5 — BAS handover prompt carries today / quarter status / days left / real due date (lib/aria/bas-quarter-facts.ts)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0002,
+      "usdPerBusinessPerDayMid": 0.0003,
+      "usdPerBusinessPerDayHigh": 0.0006,
+      "basis": "DELTA ONLY, input tokens. Three fact lines ~95 tokens on the existing bas_compliance handover call (Sonnet $3/M input = $0.000285 per call). Calls/business/day: low 0.7 / mid 1 (daily cron) / high 2 (cron + an owner Regenerate). Output unchanged (maxTokens 400). No new call path.",
+      "rateCaveat": "Sonnet 4.6 per cost.ts PRICING ($3/$15)."
     }
   ],
   "nonAiCosts": [

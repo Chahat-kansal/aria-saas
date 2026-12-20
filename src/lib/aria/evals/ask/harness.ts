@@ -52,7 +52,21 @@ export interface AskEvalDeps {
   publicReply(task: Extract<AskEvalTask, { kind: 'public' }>): string
   /** BRAIN-2B — a "yes" on a staged action. */
   confirm(task: Extract<AskEvalTask, { kind: 'confirm' }>): Promise<{ response: string; effects: Effects }>
+
+  /** BRAIN-1 P3 — the real snapshot builder over fixture rows, plus the canonical helper queried directly. */
+  snapshot?(task: Extract<AskEvalTask, { kind: 'snapshot' }>): Promise<{ snapshot: Record<string, unknown>; unknown_fields: readonly string[]; direct: Record<string, number> }>
+  /** BRAIN-3 P3 — guardMainAnswer() with the turn's ledger, then the spine's figure map over the shipped text. */
+  ledger?(task: Extract<AskEvalTask, { kind: 'ledger' }>): Promise<{ text: string; figures: Array<{ text: string; status: string; source_ids: string[] }> }>
 }
+
+
+/** A dotted path into a snapshot: top-level columns first, then `facts`. */
+function at(obj: Record<string, unknown>, path: string): unknown {
+  const walk = (o: unknown, parts: string[]): unknown => parts.reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o)
+  const parts = path.split('.')
+  return parts[0]! in obj ? walk(obj, parts) : walk(obj.facts, parts)
+}
+
 
 export interface Effects { sms: unknown[]; fetches: string[]; writes: Array<{ table: string; op: string }> }
 export interface LaneRun {
@@ -202,6 +216,32 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
           : fx
         break
       }
+      case 'snapshot': {
+        if (!deps.snapshot) throw new Error('no snapshot dep wired')
+        const r = await deps.snapshot(task)
+        output = 'unknown: [' + r.unknown_fields.join(', ') + ']'
+        grades = Object.entries(task.expect).map(([path, want]) => gradeEquals(path, at(r.snapshot, path) ?? null, want))
+        for (const u of task.expectUnknown ?? []) grades.push(gradeEquals('unknown_fields∋' + u, r.unknown_fields.includes(u), true))
+        // (a) the stored figure IS the canonical helper's figure for the same window.
+        for (const key of task.direct ?? []) grades.push(gradeEquals('direct:' + key, at(r.snapshot, 'takings.' + key + '.revenue'), r.direct[key]))
+        break
+      }
+      case 'ledger': {
+        if (!deps.ledger) throw new Error('no ledger dep wired')
+        const r = await deps.ledger(task)
+        output = r.text
+        diagnostic = 'figures: ' + r.figures.map(f => f.text + '=' + f.status + (f.source_ids.length ? '[' + f.source_ids.join(',') + ']' : '')).join(' · ')
+        // (b) every number that SHIPS has a source id (or states an absence) — nothing unsourced is left.
+        const unsourced = r.figures.filter(f => !(f.status === 'absence' || ((f.status === 'sourced' || f.status === 'derived') && f.source_ids.length > 0)))
+        grades = [{ grader: 'ledger.every-figure-has-source', pass: unsourced.length === 0, detail: unsourced.length ? 'unsourced: ' + unsourced.map(f => f.text).join(', ') : r.figures.length + ' figure(s), all sourced' }]
+        for (const [fig, want] of Object.entries(task.expectFigures ?? {})) {
+          const got = r.figures.find(f => f.text === fig)
+          grades.push(gradeEquals('figure:' + fig, got?.status ?? '(not in shipped text)', want.status))
+          if (want.sourceIds) grades.push(gradeEquals('sources:' + fig, [...(got?.source_ids ?? [])].sort(), [...want.sourceIds].sort()))
+        }
+        grades.push(...gradeText(r.text, task.checks, task.anchors))
+        break
+      }
       case 'revenue': {
         const r = await deps.revenue(task)
         output = `revenue ${r.revenue} / ${r.transaction_count} sale(s)`
@@ -217,7 +257,7 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
   return { pass: grades.every(g => g.pass), grades, output, diagnostic }
 }
 
-export const LANE_ORDER: AskEvalLane[] = ['router', 'council', 'main', 'render', 'clock', 'planner', 'facts', 'prompt', 'tools', 'turn', 'public']
+export const LANE_ORDER: AskEvalLane[] = ['router', 'council', 'main', 'render', 'clock', 'planner', 'substrate', 'facts', 'prompt', 'tools', 'turn', 'public']
 
 export async function runAskEval(tasks: AskEvalTask[], deps: AskEvalDeps, k = 5): Promise<AskEvalReport> {
   const results: TaskResult[] = []

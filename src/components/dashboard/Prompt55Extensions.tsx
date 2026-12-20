@@ -21,7 +21,7 @@ export function VarianceExtensions() {
     <div style={{ marginTop: 18, padding: 18, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <div>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#A78BFA', textTransform: 'uppercase', letterSpacing: '0.08em' }}>✦ Variance trend & theft detection</p>
+          <p style={{ fontSize: 11, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.08em' }}>✦ Variance trend & theft detection</p>{/* FIX-ROUND-8 P6 (audit 6 N20): was #A78BFA purple */}
           <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Aria looks for 3+ consecutive weeks above 2% of revenue</p>
         </div>
         <button onClick={run} disabled={loading}
@@ -197,7 +197,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
                   <td style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)' }}>A${s.spend_year.toLocaleString('en-AU')}</td>
                   <td style={{ padding: '8px 10px' }}>
                     <button onClick={() => runReorder(s.id)} disabled={reorderLoading === s.id}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(167,139,250,0.15)', color: '#A78BFA', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: reorderLoading === s.id ? 0.5 : 1 }}>
+                      style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(127,184,151,0.15)', color: '#7FB897', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: reorderLoading === s.id ? 0.5 : 1 }}>
                       {reorderLoading === s.id ? '…' : '✦ AI reorder'}
                     </button>
                   </td>
@@ -249,7 +249,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
       {/* Reorder draft */}
       {reorder && (
         <div style={{ padding: 18, borderRadius: 12, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.25)' }}>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#A78BFA', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>✦ Draft reorder · {reorder.supplier.name}</p>
+          <p style={{ fontSize: 11, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>✦ Draft reorder · {reorder.supplier.name}</p>
           {reorder.ai_note && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginBottom: 10 }}>{markdownToPlainLines(String(reorder.ai_note ?? ''))}</p>}
           {reorder.draft.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No order drafted — nothing linked to this supplier would run short in the next 3 weeks at its last-30-day sales rate.</p> : (
             <>
@@ -266,7 +266,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
                     <tr key={d.product_id}>
                       <td style={{ padding: '6px 8px' }}>{d.product_name}</td>
                       <td style={{ padding: '6px 8px', color: 'rgba(255,255,255,0.5)' }}>{d.current_stock}</td>
-                      <td style={{ padding: '6px 8px', color: '#A78BFA', fontWeight: 700 }}>{d.suggested_qty}</td>
+                      <td style={{ padding: '6px 8px', color: '#7FB897', fontWeight: 700 }}>{d.suggested_qty}</td>
                       <td style={{ padding: '6px 8px', color: '#7FB897' }}>A${(d.estimated_cost_cents / 100).toFixed(2)}</td>
                       <td style={{ padding: '6px 8px', fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{d.reason}</td>
                     </tr>

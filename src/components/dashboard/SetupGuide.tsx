@@ -88,7 +88,7 @@ export function SetupGuide() {
       <div className="flex items-center justify-between mb-3">
         <div>
           <h2 className="text-sm font-semibold"
-            style={{ fontFamily: "'Fraunces', Georgia, serif", fontStyle: 'italic', color: '#E8EDE7' }}>
+            style={{ fontFamily: "var(--font-fraunces, Fraunces), Georgia, serif", fontStyle: 'italic', color: '#E8EDE7' }}>
             Get started
           </h2>
           <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>

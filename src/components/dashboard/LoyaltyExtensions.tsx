@@ -267,7 +267,7 @@ export function ReferralsTab() {
           <div style={{ borderRadius: 10, border: '1px solid rgba(255,255,255,0.05)', overflow: 'hidden' }}>
             {referrals.slice(0, 20).map(r => (
               <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: 12 }}>
-                <span style={{ fontFamily: 'monospace', color: '#A78BFA' }}>{r.referral_code ?? '—'}</span>
+                <span style={{ fontFamily: 'monospace', color: '#7FB897' }}>{r.referral_code ?? '—'}</span>
                 <span style={{ color: 'rgba(255,255,255,0.5)' }}>{new Date(r.referral_date).toLocaleDateString('en-AU')}</span>
                 <span style={{ color: '#7FB897' }}>+{r.referrer_points_awarded ?? 0} / +{r.referred_points_awarded ?? 0}</span>
               </div>

@@ -339,7 +339,7 @@ export default function CashFlowPage() {
           ))}
           {([14, 30, 60] as const).map(h => (
             <button key={h} onClick={() => setHorizon(h)}
-              style={{ padding: '6px 12px', borderRadius: 8, border: horizon === h ? '1px solid ' + C.amber : '1px solid ' + C.border, background: horizon === h ? 'rgba(245,158,11,0.1)' : 'transparent', color: horizon === h ? C.amber : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 12px', borderRadius: 8, border: horizon === h ? '1px solid ' + C.violet : '1px solid ' + C.border, background: horizon === h ? 'rgba(127,184,151,0.1)' : 'transparent', color: horizon === h ? C.violet : C.muted, /* FIX-ROUND-8 P6 (audit 6 N20): selected horizon on sage like Chart/Table (was amber) */ fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               {h}d
             </button>
           ))}

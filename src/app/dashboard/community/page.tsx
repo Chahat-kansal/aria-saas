@@ -284,7 +284,7 @@ export default function CommunityOwnerPage() {
 
       <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 20 }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, letterSpacing: '-0.01em', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Aria Community</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, letterSpacing: '-0.01em', fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Aria Community</h1>
           <p style={{ fontSize: 13, color: C.dim, margin: '4px 0 0' }}>Post updates, offers, 24-hour stories, videos, and reels to your followers.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

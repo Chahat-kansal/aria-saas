@@ -171,7 +171,7 @@ export default function CustomerProfilePage() {
             ].map(({ label, value }) => (
               <div key={label} className="rounded-xl p-3" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
                 <div className="text-xs mb-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{label}</div>
-                <div className="text-lg font-medium" style={{ fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{value}</div>
+                <div className="text-lg font-medium" style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{value}</div>
               </div>
             ))}
           </div>
