@@ -95,6 +95,11 @@ export interface TurnInput {
    * the turn to the main tool loop (the council has no web tools) and tells it to search first.
    */
   readonly webMode?: boolean
+  /**
+   * PARITY-10 P3 — records the owner @-mentioned in the composer: `{ type, id }` only, re-read server-side
+   * by id AND business id (src/lib/aria/mentions.ts). Absent/empty changes nothing.
+   */
+  readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -305,8 +310,13 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // unchecked (RULE 6 ALLERGEN HARD RULE). It falls through to `main`, whose guard refuses it.
   const dietarySafety = isDietarySafetyQuestion(u.message)
 
+  // PARITY-10 P3 — a question that @-mentions a record is about THIS business by definition, and only the
+  // main lane is handed the mentioned records (strategies/main.ts) — so it skips the general lane and the
+  // council, and is answered by main with the records and the tools.
+  const hasMentions = (input.mentions?.length ?? 0) > 0
+
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',
@@ -339,8 +349,8 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
   // PARITY-RESEARCH P2 — "Search the web" on: the council has no web tools, so a web-mode turn skips
   // it and is answered by the main tool loop, which searches. Off (every existing client) → unchanged.
-  if (input.webMode === true) {
-    // no council candidate; fall through to the remaining lanes
+  if (input.webMode === true || hasMentions) {
+    // no council candidate; fall through to the remaining lanes (PARITY-10 P3: nor for an @-mention)
   } else if (setupStep && !setupOverview) {
     out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))
   } else if (setupOverview || (!f.isBrevityQuestion && !f.isDataLookup && (f.isStrategicQuestion || u.ariaIntent.intent_type === 'analytical' || thinkCouncil))) {
@@ -570,6 +580,8 @@ export interface ParsedTurn {
   readonly depth?: AnswerDepth
   /** PARITY-RESEARCH P2 — see TurnInput.webMode. */
   readonly webMode?: boolean
+  /** PARITY-10 P3 — see TurnInput.mentions. */
+  readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
 }
 
 /** What the route knows before it has read the body. */

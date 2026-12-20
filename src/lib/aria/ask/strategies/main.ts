@@ -801,6 +801,14 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   systemPrompt += turnGoalFact()
   // FEEDBACK-LEARN-1 P1 — the owner marked the previous answer 👎: the fact + correct-or-ask ('' otherwise).
   systemPrompt += turnFeedbackFact()
+  // PARITY-10 P3 — records the owner @-mentioned, re-read by id + business id ('' when none). A failed read
+  // is logged and the turn goes on without them — never a guessed record.
+  if (input.mentions?.length) {
+    try {
+      const { mentionContextBlock } = await import('@/lib/aria/mentions')
+      systemPrompt += await mentionContextBlock(bid, input.mentions)
+    } catch (e) { console.error('[aria/ask] mention read failed (answered without them):', (e as Error).message) }
+  }
 
   // 4. Add troubleshoot addendum if needed
   if (intent.type === 'troubleshoot' || intent.type === 'escalate') {

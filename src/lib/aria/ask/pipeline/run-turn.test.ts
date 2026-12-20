@@ -681,3 +681,25 @@ describe('BRAIN-3 P2 · runTurn maps every figure to a ledger source', () => {
     expect(persist).not.toHaveBeenCalled()
   })
 })
+
+describe('PARITY-10 · skills and @-mentions in decide()', () => {
+  const PID = '11111111-2222-4333-8444-555555555555'
+  it('an @-mentioned record keeps the question off the general lane and the council — main answers with the record', async () => {
+    const msg = 'Is @Flat White selling?'
+    const u = await understandingFor(msg, INTENT({ type: 'general' }), ARIA({ intent_type: 'analytical' }))
+    const without = decide(u, INPUT({ message: msg })).map(c => c.name)
+    const withRef = decide(u, INPUT({ message: msg, mentions: [{ type: 'product', id: PID }] })).map(c => c.name)
+    expect(without[0]).toBe('general') // the control: same words, no mention
+    expect(withRef).not.toContain('general')
+    expect(withRef).not.toContain('council')
+    expect(withRef[withRef.length - 1]).toBe('main')
+  })
+  it('a skill slash and "save this as a skill" offer the skill lane first; a question about a skill does not', async () => {
+    for (const msg of ['/bas', '/monday-order', 'save this as a skill called Monday order']) {
+      const u = await understandingFor(msg, INTENT({ type: 'general' }), ARIA({ intent_type: 'general' }))
+      expect(decide(u, INPUT({ message: msg }))[0].name, msg).toBe('skill')
+    }
+    const u = await understandingFor('what skills do you have?', INTENT({ type: 'general' }), ARIA({ intent_type: 'general' }))
+    expect(decide(u, INPUT({ message: 'what skills do you have?' })).map(c => c.name)).not.toContain('skill')
+  })
+})

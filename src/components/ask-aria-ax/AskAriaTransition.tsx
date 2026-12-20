@@ -11,6 +11,7 @@ import MadeForYouRoom from './rooms/MadeForYouRoom'
 import VoiceInput from '@/components/aria/VoiceInput'
 import ChatSuggestions from '@/components/aria/ChatSuggestions'
 import { SkillPicker } from '@/components/aria/SkillPicker'
+import { ComposerAssist, type MentionPick } from './ComposerAssist'
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import AuditLogCard from '@/components/aria/AuditLogCard'
 import { segmentFigures } from '@/lib/aria/figure-provenance'
@@ -279,6 +280,8 @@ export default function AskAriaTransition() {
   const chooseDepth = useCallback((d: AnswerDepth) => { setDepth(d); writeAnswerDepth(d) }, [])
   // PARITY-RESEARCH P2 — "Search the web", per device. Off sends nothing and changes nothing.
   const [webMode, setWebMode] = useState(false)
+  // PARITY-10 P3 — records @-mentioned in the next question (sent as { type, id } only).
+  const [mentions, setMentions] = useState<MentionPick[]>([])
   useEffect(() => { setWebMode(readWebMode()) }, [])
   const toggleWebMode = useCallback(() => { setWebMode(v => { writeWebMode(!v); return !v }) }, [])
   // PARITY-RESEARCH P3 — "Research": a long, multi-step web research task on the background runner.
@@ -438,6 +441,8 @@ export default function AskAriaTransition() {
     // S2 phase 5 — the thought has been sent, so it is no longer a draft.
     clearDraft(conversationId)
     if (files.length > 0) { setAttachedFiles([]); setAttachNote(null) }
+    const sentMentions = mentions
+    if (sentMentions.length > 0) setMentions([])
     // PARITY-2A P3 — asking always continues from the LATEST answers, so any older version on screen
     // snaps back first; what is shown then matches what the server's thread actually holds.
     setTurns(prev => [...prev.map(t => (t.showAlt != null ? { ...t, showAlt: null } : t)), { role: 'user', text: shownAs ?? userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
@@ -451,6 +456,8 @@ export default function AskAriaTransition() {
       depth,
       // PARITY-RESEARCH P2 — additive and only when on; an older server ignores it.
       ...(webMode ? { web_search: true } : {}),
+      // PARITY-10 P3 — additive; an older server ignores it.
+      ...(sentMentions.length ? { mentions: sentMentions.map(m => ({ type: m.type, id: m.id })) } : {}),
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
       // PARITY-FEAT-1 P4 — a NEW chat started in a goal; an existing thread carries its own.
       ...(!threadId && goalId && !privateMode ? { goal_id: goalId } : {}),
@@ -523,7 +530,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId, webMode])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId, webMode, mentions])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -1819,10 +1826,12 @@ export default function AskAriaTransition() {
                 {attachNote && <span className="ax-attach-note" role="status">{attachNote}</span>}
               </div>
             )}
-            <div className="box">
+            <div className="box" style={{ position: 'relative' }}>
+              {/* PARITY-10 P3 — `/` lists skills, `@` finds a product, staff member, supplier or customer. */}
+              <ComposerAssist value={input} onChange={v => { setInput(v); writeDraft(conversationId, v) }} mentions={mentions} onMentionsChange={setMentions} />
               <textarea
                 rows={1}
-                placeholder="Ask Aria anything…"
+                placeholder="Ask Aria anything… ( / for skills, @ for a record )"
                 aria-label="Message Aria"
                 data-shortcut="composer"
                 value={input}

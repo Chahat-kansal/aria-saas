@@ -26,6 +26,7 @@ export const maxDuration = 300
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { isValidNoticeId, isValidNoticeSource, type NoticeRef } from '@/lib/aria/notice-context'
 import { runTurn, type ParsedTurn } from '@/lib/aria/ask/pipeline/run-turn'
+import { parseMentions, type MentionRef } from '@/lib/aria/mentions'
 import { STRATEGIES } from '@/lib/aria/ask/strategies'
 import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pipeline/admission'
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
@@ -72,6 +73,8 @@ const TurnBody = z.object({
   // PARITY-FEAT-1 P4 — a NEW chat started inside a goal. Additive; an older client sends none.
   // z.unknown — an odd value must never refuse the turn; only a string is used.
   goal_id: z.unknown().optional(),
+  // PARITY-10 P3 — @-mentioned records: [{ type, id }]. z.unknown — parseMentions drops anything odd.
+  mentions: z.unknown().optional(),
 }).passthrough()
 
 /**
@@ -99,6 +102,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   let talkStyle: TalkStyle = 'normal'
   let depth: AnswerDepth = 'quick'
   let webMode = false
+  let mentions: MentionRef[] = []
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await req.formData()
@@ -107,6 +111,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     talkStyle = parseTalkStyle(formData.get('talk_style'))
     depth = parseAnswerDepth(formData.get('depth'))
     webMode = formData.get('web_search') === 'true'
+    try { mentions = parseMentions(JSON.parse(String(formData.get('mentions') ?? '[]'))) } catch { mentions = [] /* an unreadable field is no mentions — never a refused turn */ }
     if (extras && formData.get('goal_id')) extras.goalId = String(formData.get('goal_id'))
 
     const files = formData.getAll('files') as File[]
@@ -137,6 +142,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     talkStyle = parseTalkStyle(body.talk_style)
     depth = parseAnswerDepth(body.depth)
     webMode = body.web_search === true
+    mentions = parseMentions(body.mentions)
     if (extras && typeof body.goal_id === 'string') extras.goalId = body.goal_id
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
@@ -151,7 +157,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   // route.ts:368 — see the note above.
   if (!message && attachments.length > 0) message = 'Please analyse the attached file(s).'
 
-  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(webMode ? { webMode } : {}) }
+  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}) }
 }
 
 /**

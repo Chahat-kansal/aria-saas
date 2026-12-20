@@ -127,3 +127,38 @@ THIS business's chat" went red (1). Restored → 5/5.
 
 **Gates** — scoped tsc 0 (26 files) · vitest ask/*, skills, council 414/414 · eslint 0 · eval p10 21/21 ·
 canon-rail-guard: see P2 commit (it diffs commits, not the working tree).
+
+---
+
+## PHASE 3 — `/` and `@` in the Ask composer (A18, J3)
+
+**Changes**
+- `src/components/ask-aria-ax/ComposerAssist.tsx` (new) + `composer-tokens.ts` — typing `/` as the whole box
+  lists the job skills and the owner's taught skills (from /api/aria/skills); typing `@word` searches this
+  business's products, staff, suppliers and customers (200 ms debounce). Tap to pick: 44 px rows, the list
+  sits above the box, picked records are removable chips (44 px remove target), Close, Escape. Honest states:
+  searching / the search failed / nothing called "x".
+- `AskAriaTransition.tsx` — one state (`mentions`), the component inside the box, `mentions` sent with the
+  question as `{ type, id }` only and cleared after sending; the placeholder says "/ for skills, @ for a record".
+- `src/app/api/aria/mentions/route.ts` (new) — withBusinessContext (owner's business, server-resolved), 5 of
+  each kind, ilike with `%`/`_` escaped.
+- `src/lib/aria/mentions.ts` (new) — `parseMentions` (known types, uuid ids, dedupe, cap 8, never refuses a
+  turn), `mentionContextBlock` re-reads each by id AND business id with the MINIMUM fields (staff: name, role,
+  employment type, status; customers: name, visits, spend, last visit — never pay, bank, TFN, visa, phone,
+  email, notes), names a record that did not resolve instead of guessing.
+- `api/aria/ask/route.ts` — `mentions` accepted (JSON and multipart), passed as `ParsedTurn.mentions`.
+- `run-turn.ts` — `TurnInput.mentions`; a mentioned question skips the general lane and the council (only
+  main is handed the records). `strategies/main.ts` — appends the block after the feedback fact.
+
+**Sweep** — places a turn's input is built: 2 (ask route parse, proactive/ask-text.ts — the latter sends no
+mentions, so the field is optional). Lanes that would answer without the block: general + council (both skipped).
+
+**Mutation** — (1) dropped `business_id` from the product re-read → the tenant test went red (1). (2) forced
+`hasMentions=false` → the decide() test went red (1). Both restored.
+
+**Gates** — scoped tsc 0 (32 files) · vitest src/lib/aria + api/aria + components 2447/2448 — the one failure,
+`goals.test.ts` "pause → inactive", passes alone (26/26) and on the unchanged tree: load-dependent flake, not
+this phase · eslint 0.
+
+**NOT done** — no keyboard arrow-key navigation in the lists (tap and Enter-to-send only); the classic Ask
+page (`/dashboard/ask-aria/classic`) does not get `/`/`@` (it is the retired surface).
