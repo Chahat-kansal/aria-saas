@@ -131,3 +131,30 @@ takings in ordinary chats → the card appears above the composer after the next
 Aria remembers*; "Make it a rule" → it shows under house rules and the next answer follows it.
 No nightly pass (on-write covers it; a nightly re-run would only matter for 👎s rated while memory was
 paused — deliberate: those should not be learned from).
+
+Commit: `fa49e98`.
+
+## PHASE 3 — each 👎 exportable as a draft eval case (`npm run eval:from-feedback`)
+
+**SCOPE.** `lib/aria/feedback/eval-export.ts` (new): `downvoteToDraft` = stored 👎 (loadDownvotes — private
+chats excluded) → `buildFeedbackSnapshot` → `toEvalCaseDraft` (the shape feedback-snapshot.ts already
+defined; used, not re-written) + owner reason/note, model, provider, incomplete flag, rated-at and a
+thread ref; `renderReview` = the markdown a person reads ("Drafts only — not in the eval floor", a
+`good` slot per case). **Emails and phone numbers are masked** in question, answer and note; no user ids.
+`scripts/eval-from-feedback.ts` + `package.json` `eval:from-feedback`: `--business=<uuid> [--days=90]`,
+loads `.env.local` if present, **read-only**, writes `scripts/out/eval-drafts/feedback-<id8>-<date>.{md,json}`
+(`scripts/out/` is already gitignored → never pushed). Exit 0 written · 1 read failed · **2 could not run**
+(no id / no env) — never a silent success.
+
+**NOT-SCOPE.** Nothing is added to `evals/ask/*.ts` or the floor; no `good` is generated (that is the
+human judgement feedback-snapshot.ts reserves for a person); no model call.
+
+**VERIFY.** `eval-export.test.ts` (6): draft shape, masking, unreproducible → none, review text, the
+script writes only under `scripts/out/eval-drafts` with no DB write and no eval-task path, the npm
+script wiring. Ran the script here without env → `⊘ could not run … (.env.local)`, exit 2.
+**Mutation checks (red):** masking removed → 2 red; output dir moved to `docs/` → 1 red.
+
+**NOT done.** Not run against the live database: there is no service key in this environment, and
+production has **0** feedback rows today anyway. To run: `npm run eval:from-feedback -- --business=ff5055a0-c351-4ada-817a-1804961035f3`.
+
+**Gates.** tsc 0 · vitest 557 files / 4900 tests · eslint 0 · eval:ask 307/328 · canon pass.
