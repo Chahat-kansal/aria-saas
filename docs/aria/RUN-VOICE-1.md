@@ -1,0 +1,86 @@
+# RUN-VOICE-1 — server voice, hands-busy mode, phone line, "Connect voice"
+
+Branch `voice-1` (worktree `/home/claude/wt/voice`, from `main` @ `c51d1bb`). Autonomous (RULE 20).
+**Not pushed** (sprint instruction: never push). No DDL. No secrets printed.
+
+Founder's instruction (verbatim): *"Build the feature don't pick anything just build it in such a way
+that you just need to connect the account and that's it."*
+
+## SUMMARY (read this first)
+
+_Filled in at the end of the run._
+
+---
+
+## PREFLIGHT
+
+**What already existed (RULE 16 #3 — reports understate):**
+
+| piece | where | state |
+|---|---|---|
+| Mic button | `src/components/aria/VoiceInput.tsx` | Web Speech API only, en-AU, returns `null` where the browser has no recogniser (Firefox). Used by the default Ask surface (2×) and the classic page. |
+| Read-aloud | `src/lib/aria/headTTSBridge.ts` → `AriaTalkingHead` | `window.speechSynthesis` only (kokoro worker disabled in `initVoice`). Lip-sync by viseme schedule. |
+| Per-device mute | `src/lib/aria/avatar-mute.ts` + `AskAriaTransition.tsx` | Built in ASK-PARITY-1 P5. Muted → the avatar is handed `''`. |
+| Approval path | `src/lib/aria/action-approval.ts` + `ActionApprovalCard` | approve = `POST /api/aria/ask {message:'confirm'}`; reject = `/api/aria/ask/action {intent:'cancel'}`; `proposeOnly` cards offer no Approve. |
+| ElevenLabs | `src/app/api/social/generate-voiceover/route.ts` | Social voiceovers only; reads `ELEVENLABS_API_KEY`. Its default voice id is reused, not copied into a second constant. |
+| Twilio | `src/app/api/twilio/webhook/route.ts` | Retired (410). SMS is ClickSend. Untouched. |
+| Customer-facing brain | `src/app/api/public/widget/chat/route.ts` | Guarded public chat: dietary questions answered by code, prices/stock rendered from structured fields (`public-chat-guard.ts`). |
+| Decisions | `createDecision()` + `/api/owner/decisions` | Approve only flips status ("EXECUTE HOOK: <kind>" seam). |
+| `aria-voice-guide.ts` | protected (RULE 5) | NOT touched. It is a system prompt, unrelated to speech. |
+
+**Tables touched (read live 20 Dec 2026, project `nxfzippunqvqsvkmwtjv`):**
+- `aria_ai_calls` — `provider` CHECK has no speech vendor → rows use `provider='other'`, vendor in
+  `model_provider` (unconstrained). `role` CHECK includes `other`. `cost_tag` regex
+  `^[a-z0-9][a-z0-9_:.-]{0,63}$`. `cost_usd_micros ≥ 0 or NULL`.
+- `aria_autopilot_actions` — status CHECK `pending|approved|rejected|executed|dismissed|expired|superseded`;
+  domain CHECK `money|people|growth|supply|compliance`; priority `urgent|important|routine`.
+- `widget_configs` — read only (chat_token, enabled, allowed_domain).
+- **No voice/call/phone table exists.** Nothing here needs one to work; see PARKED for what a table
+  would add.
+
+**Docs read live for request shapes (WebFetch, 20 Dec 2026)** — Deepgram listen/speak/auth-grant/
+tts-models/websocket-auth; Azure short-audio STT + TTS REST; ElevenLabs STT/TTS-stream/tokens/models;
+Plivo GetInput/Speak/make-a-call/signature-validation (+ the plivo-node SDK's `v3Security.js` source,
+ported because the docs page contradicts itself). Every point the docs did not settle is marked
+UNVERIFIED in the adapter that depends on it.
+
+---
+
+## PHASES
+
+### GATE NOTE — read before trusting any "tsc 0" below
+
+Full-project `npx tsc --noEmit` was **OOM-killed (exit 137) on every attempt** during the phases:
+this 8 GB host runs several agents' tsc/vitest at once, and the kernel kills the largest process
+(ours, ~3.2 GB RSS at death) whenever available memory dips. It never reported an error — it never
+finished. Per phase the type gate was therefore a **subset project** (`tsconfig.voice-check.json`,
+not committed): every new voice file + every file that imports a changed module
+(AskAriaTransition, classic/ax/ask-aria pages, AriaTalkingHead, AriaFloatingPanel, TalkToAria,
+settings page) and their transitive imports — 0 errors. The full-project result on the final merged
+tree is recorded in the SUMMARY. `npm run build` skipped (sprint instruction).
+
+### PHASE 1 — provider-agnostic speech layer (`src/lib/voice/`)
+- **Files:** types, languages, select, pricing, log, status, speakable, providers/{deepgram,azure,
+  elevenlabs,shared}, telephony/{status,recording-consent}; routes `/api/voice/{status,token,stt,tts}`;
+  tests select/providers/pricing + `api/voice/voice-routes.test.ts`; `scripts/ai-cost-model.json`
+  (+2 nonAiCosts rows, $0 while inert).
+- **Selection:** `VOICE_PROVIDER` override (`browser` = off-switch) → else first configured of
+  Deepgram → Azure → ElevenLabs → per language, first that supports it → none = `null` = the
+  existing browser path. Presence only; values never leave the adapter's own header.
+- **Ledger:** every call writes `aria_ai_calls` with `provider='other'`, vendor in `model_provider`
+  (the live `provider` CHECK has no speech vendor), `cost_tag voice:*`, `cost_usd_micros` from dated
+  list prices — NULL when duration unknown, never 0.
+- **Reused, not copied:** `cleanForSpeech` (headTTSBridge) for server text; the ElevenLabs default
+  voice id already used by social voiceovers; `withBusinessContext` (owner auth, canonical resolver).
+- **Sweep:** `grep -rlE "deepgram|AZURE_SPEECH|single-use-token|/v1/speak"` outside src/lib/voice → 0.
+  ElevenLabs direct callers outside the layer: 1 (`social/generate-voiceover`, voiceover-to-storage,
+  different job — left alone, listed).
+- **Mutation:** made selection ignore env presence → **10 tests red** (incl. the route "inert without
+  keys" test). Restored.
+- **RULE 11:** `npx tsx scripts/ai-cost-model.ts` → AI $1.2191/biz/day unchanged; voice rows
+  $0.0000/biz/day (inert). When connected (estimates in the json basis): Deepgram $0.356/day,
+  Azure $0.468/day, ElevenLabs $0.427/day, Plivo $0.195/day + unknown speech-recognition charge.
+- **UNVERIFIED (marked in code):** Deepgram raw-audio Content-Type; Deepgram JWT on a browser socket;
+  Azure regional STT host + voices/list + `riff-16khz-16bit-mono-pcm`; ElevenLabs speed field,
+  voices shape, realtime socket URL, Scribe language list.
+
