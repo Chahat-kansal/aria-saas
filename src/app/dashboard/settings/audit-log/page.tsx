@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { supabase } from '@/lib/supabase';
+import { AuDateInput } from '@/components/ui/AuDateInput';
 
 interface AuditLog {
   id: string;
@@ -186,7 +187,7 @@ export default function AuditLogPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-[13px] text-[rgba(255,255,255,0.85)]">
                       <span className="font-semibold text-white">{item.who}</span> · {item.what}
-                      {item.flagged && <span className="ml-2 text-[10px] font-semibold px-2 py-0.5 rounded-full text-red-400 bg-red-400/10">Check this</span>}
+                      {item.flagged && <span className="ml-2 inline-block whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full text-red-400 bg-red-400/10">Check this</span>}
                     </p>
                     {item.where && <p className="text-[11px] text-[rgba(255,255,255,0.35)] mt-0.5">{item.where}</p>}
                   </div>
@@ -202,7 +203,7 @@ export default function AuditLogPage() {
         <h2 className="text-sm font-semibold text-white mb-3">Raw audit records</h2>
 
         {/* Filters */}
-        <div className="flex gap-3 mb-5">
+        <div className="flex flex-wrap gap-3 mb-5">
           <select
             value={filterAction}
             onChange={e => setFilterAction(e.target.value)}
@@ -213,8 +214,9 @@ export default function AuditLogPage() {
               <option key={a} value={a}>{ACTION_LABELS[a]?.label ?? a}</option>
             ))}
           </select>
-          <input
-            type="date"
+          {/* FIX-ROUND-3B — shows dd/mm/yyyy on any browser locale; value stays ISO */}
+          <AuDateInput
+            aria-label="Filter by date"
             value={filterDate}
             onChange={e => setFilterDate(e.target.value)}
             className="text-[12px] bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-[rgba(255,255,255,0.7)] outline-none"
@@ -239,8 +241,9 @@ export default function AuditLogPage() {
             No audit events found.
           </div>
         ) : (
-          <div className="m-table-scroll bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)] rounded-2xl overflow-hidden">
+          <div className="m-table-scroll m-table-cards bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)] rounded-2xl overflow-hidden">
             {/* FIX-MOBILE-2 — `m-table-scroll`: the records table scrolls inside its card on a phone (IP column was cut off). */}
+            {/* FIX-ROUND-3B — `m-table-cards`: on a phone each record is a labelled card instead (data-label per cell). */}
             <table className="w-full">
               <thead>
                 <tr className="border-b border-[rgba(255,255,255,0.05)]">
@@ -261,23 +264,23 @@ export default function AuditLogPage() {
                         i === logs.length - 1 ? 'border-0' : ''
                       }`}
                     >
-                      <td className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.4)] whitespace-nowrap">
+                      <td data-label="Timestamp" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.4)] whitespace-nowrap">
                         {new Date(log.created_at).toLocaleString('en-AU', {
                           day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
                         })}
                       </td>
-                      <td className="px-4 py-3">
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${meta.color}`}>
+                      <td data-label="Action" className="px-4 py-3">
+                        <span className={`whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full ${meta.color}`}>
                           {meta.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.5)] capitalize">
+                      <td data-label="Resource" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.5)] capitalize">
                         {log.resource_type.replace('_', ' ')}
                       </td>
-                      <td className="px-4 py-3 text-[10px] text-[rgba(255,255,255,0.3)] font-mono">
+                      <td data-label="Resource ID" className="px-4 py-3 text-[10px] text-[rgba(255,255,255,0.3)] font-mono">
                         {log.resource_id ? log.resource_id.slice(0, 8) + '…' : '—'}
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.3)]">
+                      <td data-label="IP Address" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.3)]">
                         {log.ip_address ?? '—'}
                       </td>
                     </tr>

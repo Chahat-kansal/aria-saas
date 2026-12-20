@@ -131,7 +131,9 @@ export default function ProfilePage() {
             </svg>
             Dashboard
           </Link>
-          <div className="flex items-center flex-wrap gap-2">
+          {/* FIX-ROUND-3B (row 30) — min-w-0/max-w-full let this group wrap inside a phone's width instead of
+              pushing "Sign out everywhere…" past the right edge. */}
+          <div className="flex items-center flex-wrap gap-2 min-w-0 max-w-full">
             <button onClick={handleSignOut} disabled={signingOut}
               title="Sign out of Aria in this browser only. Your other devices stay signed in."
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[rgba(255,255,255,.1)] text-xs text-[var(--text-secondary,rgba(255,255,255,.6))] hover:bg-[rgba(255,255,255,.06)] disabled:opacity-50 transition-colors">
@@ -141,7 +143,7 @@ export default function ProfilePage() {
               {signingOut ? 'Signing out…' : 'Sign out of this device'}
             </button>
             {confirmAll ? (
-              <span className="flex items-center gap-2 text-xs">
+              <span className="flex items-center flex-wrap gap-2 text-xs min-w-0">
                 <span className="text-red-300">Sign out every device, including this one?</span>
                 <button onClick={handleSignOutAllDevices} disabled={signingOut}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-red-500 hover:bg-red-600 disabled:opacity-50 transition-colors">

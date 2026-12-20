@@ -1,18 +1,11 @@
 'use client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { normalizeImportStatus, type ImportStatus } from '@/lib/integrations/import-status';
 
 const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444', amber:'#F59E0B' };
 
-interface IntegrationStatus {
-  connected: boolean;
-  sync_status?: string;
-  last_synced_at?: string | null;
-  product_count?: number;
-  shop_name?: string;
-  store_url?: string;
-  account_id?: string;
-}
+// IntegrationStatus moved to src/lib/integrations/import-status.ts (ImportIntegrationStatus) — FIX-ROUND-3B P1.
 
 interface ImportResult { imported: number; updated: number; skipped: number; total: number; }
 interface Duplicate {
@@ -38,7 +31,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 export default function ImportPage() {
   const [bid, setBid]                     = useState<string | null>(null);
-  const [status, setStatus]               = useState<{ square: IntegrationStatus; shopify: IntegrationStatus; lightspeed: IntegrationStatus } | null>(null);
+  const [status, setStatus]               = useState<ImportStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
 
   // Shopify form
@@ -83,7 +76,7 @@ export default function ImportPage() {
         setBid(d.business_id);
         fetch(`/api/integrations/status?business_id=${d.business_id}`)
           .then(r => r.json())
-          .then(s => { setStatus(s); setLoadingStatus(false); })
+          .then(s => { setStatus(normalizeImportStatus(s)); setLoadingStatus(false); })
           .catch(() => setLoadingStatus(false));
       } else setLoadingStatus(false);
     }).catch(() => setLoadingStatus(false));
@@ -111,7 +104,7 @@ export default function ImportPage() {
       setResults(r => ({ ...r, [platform]: d }));
 
       const newStatus = await fetch(`/api/integrations/status?business_id=${bid}`).then(r => r.json());
-      setStatus(newStatus);
+      setStatus(normalizeImportStatus(newStatus));
 
       const dupRes = await fetch('/api/pos/import/deduplicate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) });
       const dupData = await dupRes.json();
@@ -451,15 +444,15 @@ export default function ImportPage() {
                   <p style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Square</p>
                   {loadingStatus ? (
                     <p style={{ fontSize: 12, color: C.dim }}>Checking connection…</p>
-                  ) : status?.square.connected ? (
-                    <p style={{ fontSize: 12, color: C.green }}>✓ Connected · {status.square.product_count} products imported · Last sync: {fmtTime(status.square.last_synced_at)}</p>
+                  ) : status?.square?.connected ? (
+                    <p style={{ fontSize: 12, color: C.green }}>✓ Connected · {status.square.product_count ?? '—'} products imported · Last sync: {fmtTime(status.square.last_synced_at)}</p>
                   ) : (
                     <p style={{ fontSize: 12, color: C.dim }}>Not connected</p>
                   )}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                {status?.square.connected ? (
+                {status?.square?.connected ? (
                   <button onClick={() => runImport('square')} disabled={importing === 'square' || !bid}
                     style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: importing === 'square' ? 0.6 : 1 }}>
                     {importing === 'square' ? 'Importing…' : '↻ Import Products'}
@@ -484,8 +477,8 @@ export default function ImportPage() {
                   <p style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Shopify</p>
                   {loadingStatus ? (
                     <p style={{ fontSize: 12, color: C.dim }}>Checking connection…</p>
-                  ) : status?.shopify.connected ? (
-                    <p style={{ fontSize: 12, color: C.green }}>✓ {status.shopify.shop_name || status.shopify.store_url} · {status.shopify.product_count} products · Last sync: {fmtTime(status.shopify.last_synced_at)}</p>
+                  ) : status?.shopify?.connected ? (
+                    <p style={{ fontSize: 12, color: C.green }}>✓ {status.shopify.shop_name || status.shopify.store_url} · {status.shopify.product_count ?? '—'} products · Last sync: {fmtTime(status.shopify.last_synced_at)}</p>
                   ) : (
                     <p style={{ fontSize: 12, color: C.dim }}>Not connected</p>
                   )}
@@ -493,12 +486,12 @@ export default function ImportPage() {
               </div>
               <button onClick={() => setShopifyExpanded(e => !e)}
                 style={{ padding: '9px 20px', borderRadius: 9, border: `1px solid rgba(120,190,60,0.4)`, background: shopifyExpanded ? 'rgba(120,190,60,0.15)' : 'transparent', color: '#78BE3C', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                {status?.shopify.connected ? '↻ Re-import' : 'Connect Shopify'}
+                {status?.shopify?.connected ? '↻ Re-import' : 'Connect Shopify'}
               </button>
             </div>
             {shopifyExpanded && (
               <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14, borderTop: `1px solid ${C.border}`, paddingTop: 18 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
                   <div>
                     <label style={lCls}>Store URL</label>
                     <input value={shopifyUrl} onChange={e => setShopifyUrl(e.target.value)} placeholder="yourstore.myshopify.com" style={iCls} />
@@ -529,8 +522,8 @@ export default function ImportPage() {
                   <p style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Lightspeed</p>
                   {loadingStatus ? (
                     <p style={{ fontSize: 12, color: C.dim }}>Checking connection…</p>
-                  ) : status?.lightspeed.connected ? (
-                    <p style={{ fontSize: 12, color: C.green }}>✓ Account {status.lightspeed.account_id} · {status.lightspeed.product_count} products · Last sync: {fmtTime(status.lightspeed.last_synced_at)}</p>
+                  ) : status?.lightspeed?.connected ? (
+                    <p style={{ fontSize: 12, color: C.green }}>✓ Account {status.lightspeed.account_id ?? '—'} · {status.lightspeed.product_count ?? '—'} products · Last sync: {fmtTime(status.lightspeed.last_synced_at)}</p>
                   ) : (
                     <p style={{ fontSize: 12, color: C.dim }}>Not connected</p>
                   )}
@@ -538,12 +531,12 @@ export default function ImportPage() {
               </div>
               <button onClick={() => setLsExpanded(e => !e)}
                 style={{ padding: '9px 20px', borderRadius: 9, border: `1px solid rgba(245,158,11,0.4)`, background: lsExpanded ? 'rgba(245,158,11,0.1)' : 'transparent', color: C.amber, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                {status?.lightspeed.connected ? '↻ Re-import' : 'Connect Lightspeed'}
+                {status?.lightspeed?.connected ? '↻ Re-import' : 'Connect Lightspeed'}
               </button>
             </div>
             {lsExpanded && (
               <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14, borderTop: `1px solid ${C.border}`, paddingTop: 18 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
                   <div>
                     <label style={lCls}>Account ID</label>
                     <input value={lsAccount} onChange={e => setLsAccount(e.target.value)} placeholder="123456" style={iCls} />

@@ -15,7 +15,7 @@ interface Product {
   pos_categories?: { name: string; color: string } | null;
 }
 
-const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444' };
+const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#7FB897', green:'#00B140', red:'#EF4444' };
 
 const EMPTY_FORM = {
   name: '', sku: '', barcode: '', description: '',
@@ -269,11 +269,11 @@ export default function ProductsPage() {
                   ? `✨ Aria is fetching images for ${data.queued} products. Refresh in 30 seconds to see them.`
                   : 'All products already have images.')
               }}
-              style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', color: '#006AFF', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               ✨ Find images
             </button>
             <button data-tour="add_product" onClick={() => router.push('/pos/products/new')}
-              style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '9px 20px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.4)', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
               + Add Product
             </button>
           </div>
@@ -294,7 +294,7 @@ export default function ProductsPage() {
           <div style={{ display: 'flex', gap: 4 }}>
             {(['all', 'active', 'inactive', 'drafts'] as const).map(s => (
               <button key={s} onClick={() => setFilterStatus(s)}
-                style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${filterStatus === s ? C.violet : C.border}`, background: filterStatus === s ? 'rgba(139,92,246,0.15)' : 'transparent', color: filterStatus === s ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+                style={{ padding: '7px 14px', borderRadius: 8, border: `1px solid ${filterStatus === s ? C.violet : C.border}`, background: filterStatus === s ? 'rgba(127,184,151,0.15)' : 'transparent', color: filterStatus === s ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
                 {s === 'drafts' ? '📝 Drafts' : s}
               </button>
             ))}
@@ -310,7 +310,7 @@ export default function ProductsPage() {
                 <option value="delete">Delete</option>
               </select>
               <button onClick={applyBulk} disabled={!bulkAction}
-                style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: C.violet, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: bulkAction ? 1 : 0.4 }}>
+                style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.4)', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: bulkAction ? 1 : 0.4 }}>
                 Apply
               </button>
             </div>
@@ -319,11 +319,13 @@ export default function ProductsPage() {
 
         {/* Table */}
         {/* FIX-MOBILE-2 — `m-table-scroll`: on a phone the table scrolls inside its card (Price / Actions were cut off). */}
-        <div className="m-table-scroll" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
+        {/* FIX-ROUND-3B — `m-table-cards`: on a phone each row becomes a labelled card (data-label on every cell), so
+            nothing sits off the right edge at all; select-all stays reachable via the `m-keep` header cell. */}
+        <div className="m-table-scroll m-table-cards" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#FAFAFA', borderBottom: `1px solid ${C.border}` }}>
-                <th style={{ width: 40, padding: '10px 14px' }}>
+                <th className="m-keep" style={{ width: 40, padding: '10px 14px' }}>
                   <input type="checkbox" checked={allSelected} onChange={toggleAll} style={{ accentColor: C.violet, width: 14, height: 14 }} />
                 </th>
                 {['Status','Product','Category','Cost','Inventory','Price','Actions'].map(h => (
@@ -359,14 +361,14 @@ export default function ProductsPage() {
                         style={{ accentColor: C.violet, width: 14, height: 14 }} />
                     </td>
                     {/* Status dot */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td data-label="Status" style={{ padding: '10px 12px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <div style={{ width: 7, height: 7, borderRadius: '50%', background: p.is_active ? C.green : C.dim, flexShrink: 0 }} />
                         <span style={{ fontSize: 10, color: p.is_active ? C.green : C.dim }}>{p.is_active ? 'Active' : 'Inactive'}</span>
                       </div>
                     </td>
                     {/* Product */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td data-label="Product" style={{ padding: '10px 12px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {p.image_url
                           ? <img src={p.image_url} alt="" style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
@@ -378,20 +380,20 @@ export default function ProductsPage() {
                       </div>
                     </td>
                     {/* Category */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td data-label="Category" style={{ padding: '10px 12px' }}>
                       {p.pos_categories
                         ? <span style={{ fontSize: 10, padding: '3px 8px', borderRadius: 99, background: `${p.pos_categories.color}20`, color: p.pos_categories.color, border: `1px solid ${p.pos_categories.color}40`, fontWeight: 700 }}>{p.pos_categories.name}</span>
                         : <span style={{ fontSize: 11, color: C.dim }}>—</span>}
                     </td>
                     {/* Cost + margin */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td data-label="Cost" style={{ padding: '10px 12px' }}>
                       <p style={{ fontSize: 12, color: C.muted, fontFamily: "'JetBrains Mono',monospace" }}>
                         {p.cost_price != null ? `A$${Number(p.cost_price).toFixed(2)}` : '—'}
                       </p>
                       {margin != null && <p style={{ fontSize: 10, color: margin > 20 ? C.green : '#F59E0B' }}>{margin.toFixed(1)}%</p>}
                     </td>
                     {/* Inventory */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td data-label="Inventory" style={{ padding: '10px 12px' }}>
                       {!p.track_stock
                         ? <span style={{ fontSize: 11, color: C.dim }}>Untracked</span>
                         : <span style={{ fontSize: 13, fontWeight: 600, color: lowStock ? C.red : C.text, fontFamily: "'JetBrains Mono',monospace" }}>
@@ -401,13 +403,13 @@ export default function ProductsPage() {
                           </span>}
                     </td>
                     {/* Price */}
-                    <td style={{ padding: '10px 12px' }}>
+                    <td data-label="Price" style={{ padding: '10px 12px' }}>
                       <span style={{ fontSize: 15, fontWeight: 800, color: C.text, fontFamily: "'JetBrains Mono',monospace" }}>A${Number(p.price).toFixed(2)}</span>
                       {(variantCounts[p.id] ?? 0) > 0 && <span style={{ marginLeft: 6, fontSize: 9, padding: '2px 6px', borderRadius: 99, background: 'rgba(0,106,255,0.12)', color: C.violet, fontWeight: 700 }}>{variantCounts[p.id]} sizes</span>}
                     </td>
                     {/* Actions */}
-                    <td style={{ padding: '10px 12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <td data-label="Actions" style={{ padding: '10px 12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         {filterStatus === 'drafts' ? (
                           <Link href={`/pos/products/new?id=${p.id}&step=2`}
                             style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid rgba(139,92,246,0.3)`, background: 'rgba(139,92,246,0.08)', color: C.violet, fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
@@ -532,7 +534,7 @@ export default function ProductsPage() {
                       <div style={{ display: 'flex', gap: 8 }}>
                         <input value={variantForm.barcode} onChange={e => setVariantForm(f => ({ ...f, barcode: e.target.value }))} placeholder="Barcode (optional)" style={{ ...iCls, flex: 2 }} />
                         <input value={variantForm.stock_quantity} onChange={e => setVariantForm(f => ({ ...f, stock_quantity: e.target.value }))} type="number" min="0" placeholder="Stock qty" style={{ ...iCls, flex: 1 }} />
-                        <button onClick={saveVariant} disabled={variantSaving || !variantForm.name.trim()} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: C.violet, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: variantSaving || !variantForm.name.trim() ? 0.5 : 1 }}>
+                        <button onClick={saveVariant} disabled={variantSaving || !variantForm.name.trim()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.4)', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: variantSaving || !variantForm.name.trim() ? 0.5 : 1 }}>
                           {variantSaving ? '…' : 'Add'}
                         </button>
                       </div>
@@ -565,7 +567,7 @@ export default function ProductsPage() {
                   Cancel
                 </button>
                 <button onClick={saveProduct} disabled={saving || !form.name.trim() || !form.price}
-                  style={{ padding: '8px 22px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving || !form.name.trim() || !form.price ? 0.5 : 1 }}>
+                  style={{ padding: '8px 22px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.4)', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving || !form.name.trim() || !form.price ? 0.5 : 1 }}>
                   {saving ? 'Saving…' : modal.mode === 'add' ? 'Add Product' : 'Save Changes'}
                 </button>
               </div>
@@ -620,7 +622,7 @@ export default function ProductsPage() {
                 Cancel
               </button>
               <button onClick={importCSV} disabled={importing}
-                style={{ padding: '8px 22px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: importing ? 0.6 : 1 }}>
+                style={{ padding: '8px 22px', borderRadius: 9, border: '1px solid rgba(127,184,151,0.4)', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: importing ? 0.6 : 1 }}>
                 {importing ? 'Importing…' : `Import ${csvRows.length} Products`}
               </button>
             </div>

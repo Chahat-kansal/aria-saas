@@ -130,7 +130,8 @@ export function AriaAwarenessBar() {
         <>
           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${DOT[priority]}`} />
           <p className={`text-xs flex-1 min-w-0 ${TEXT[priority]}`}>
-            <span className="font-medium text-[rgba(255,255,255,0.35)] mr-1">Aria:</span>
+            {/* FIX-ROUND-3B (N16) — a real space after the label: the text read "Aria:No reorder alerts…" when copied or read aloud. */}
+            <span className="font-medium text-[rgba(255,255,255,0.35)]">Aria:</span>{' '}
             {insight.insight}
           </p>
           {(() => {

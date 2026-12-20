@@ -98,6 +98,21 @@ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 .drop{border:1.5px dashed rgba(255,255,255,.13);border-radius:14px;cursor:pointer;transition:all .2s;}
 .drop.over{border-color:rgba(127,184,151,.5);background:rgba(127,184,151,.04);}
 .drop:hover{border-color:rgba(255,255,255,.24);}
+@media (max-width:640px){
+/* FIX-ROUND-3B — on a phone the marketing hero filled the whole first screen (phone audit row 44):
+   compact it so the Start / How it works / Upload buttons and the tabs are visible on arrival.
+   Nothing is removed; the mode tiles become one wrapped line of small chips. */
+.ars .ars-hero{padding:18px 16px 16px!important;}
+.ars .ars-hero-badge{margin-bottom:12px!important;}
+.ars .ars-hero-h1{font-size:26px!important;margin:0 0 8px!important;}
+.ars .ars-hero-sub{font-size:13px!important;line-height:1.5!important;margin:0 0 14px!important;}
+.ars .ars-hero .btn{padding:9px 16px;}
+.ars .ars-hero-tiles{margin-top:14px!important;gap:6px!important;}
+.ars .ars-hero-tiles>div{padding:4px 10px;border-radius:100px;border:1px solid rgba(255,255,255,.08);}
+.ars .ars-hero-tiles>div>div:first-child{font-size:11px!important;margin:0!important;}
+.ars .ars-hero-tiles>div>div:last-child{display:none;}
+.ars .ars-tabs{padding-left:8px!important;}
+}
 .pw{height:2px;background:rgba(255,255,255,.07);border-radius:1px;overflow:hidden;margin-top:12px;}
 .pf{height:100%;width:4%;background:linear-gradient(90deg,#2D5240,#7FB897);border-radius:1px;animation:progress 48s ease-in-out forwards;}
 .tab{padding:11px 20px;font-size:13px;font-weight:500;cursor:pointer;border:none;background:transparent;color:rgba(237,232,227,.38);border-bottom:2px solid transparent;transition:all .2s;font-family:'Inter',sans-serif;}
@@ -221,17 +236,17 @@ export default function AriaStudioPage() {
       )}
 
       {/* HERO */}
-      <div style={{borderBottom:'1px solid rgba(255,255,255,0.07)',padding:'52px 40px 44px',position:'relative',overflow:'hidden'}}>
+      <div className="ars-hero" style={{borderBottom:'1px solid rgba(255,255,255,0.07)',padding:'52px 40px 44px',position:'relative',overflow:'hidden'}}>
         <div style={{position:'relative',maxWidth:740}}>
-          <div className="fu1" style={{display:'inline-flex',alignItems:'center',gap:8,padding:'5px 14px',borderRadius:100,border:'1px solid rgba(127,184,151,0.22)',background:'rgba(127,184,151,0.055)',marginBottom:22}}>
+          <div className="fu1 ars-hero-badge" style={{display:'inline-flex',alignItems:'center',gap:8,padding:'5px 14px',borderRadius:100,border:'1px solid rgba(127,184,151,0.22)',background:'rgba(127,184,151,0.055)',marginBottom:22}}>
             <span style={{width:6,height:6,borderRadius:'50%',background:'#7FB897',animation:'pulse 2s infinite',display:'inline-block'}}/>
             <span style={{fontSize:11,fontWeight:600,letterSpacing:'0.08em',textTransform:'uppercase',color:'#7FB897'}}>✦ Aria Studio · AI Image Generator</span>
           </div>
-          <h1 className="fu2" style={{fontFamily:"'Playfair Display',serif",fontSize:50,fontWeight:400,lineHeight:1.1,margin:'0 0 18px',color:'#ede8e3',letterSpacing:'-0.02em'}}>
+          <h1 className="fu2 ars-hero-h1" style={{fontFamily:"'Playfair Display',serif",fontSize:50,fontWeight:400,lineHeight:1.1,margin:'0 0 18px',color:'#ede8e3',letterSpacing:'-0.02em'}}>
             Create marketing images<br/>
             <em style={{color:'rgba(237,232,227,0.38)',fontStyle:'italic'}}>that actually sell</em>
           </h1>
-          <p className="fu3" style={{fontSize:15,color:'rgba(237,232,227,0.42)',lineHeight:1.75,margin:'0 0 30px',maxWidth:530}}>
+          <p className="fu3 ars-hero-sub" style={{fontSize:15,color:'rgba(237,232,227,0.42)',lineHeight:1.75,margin:'0 0 30px',maxWidth:530}}>
             Generate professional promo banners, posters and social content in seconds.
             Describe your vision in plain English — Aria handles the rest.
           </p>
@@ -242,7 +257,7 @@ export default function AriaStudioPage() {
             <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f);e.target.value=''}}/>
           </div>
         </div>
-        <div style={{marginTop:44,display:'flex',gap:44,flexWrap:'wrap'}}>
+        <div className="ars-hero-tiles" style={{marginTop:44,display:'flex',gap:44,flexWrap:'wrap'}}>
           {[['Fast mode','Quick generation · great quality'],['Pro mode','Maximum quality · complex scenes'],['6 Visual styles','Photo, illustration, neon & more'],[assets.length+' Images','In your library']].map(([k,v])=>(
             <div key={k}><div style={{fontSize:13,fontWeight:600,color:'#ede8e3',marginBottom:2}}>{k}</div><div style={{fontSize:11,color:'rgba(237,232,227,0.32)'}}>{v}</div></div>
           ))}
@@ -250,7 +265,7 @@ export default function AriaStudioPage() {
       </div>
 
       {/* TABS */}
-      <div style={{borderBottom:'1px solid rgba(255,255,255,0.07)',paddingLeft:40,display:'flex',gap:2,position:'relative',zIndex:1}}>
+      <div className="ars-tabs m-tab-scroll" style={{borderBottom:'1px solid rgba(255,255,255,0.07)',paddingLeft:40,display:'flex',gap:2,position:'relative',zIndex:1}}>
         <button className={'tab'+(tab==='console'?' on':'')} onClick={()=>setTab('console')}>✨ Generate</button>
         <button className={'tab'+(tab==='library'?' on':'')} onClick={()=>setTab('library')}>
           Library{assets.length>0&&<span style={{marginLeft:7,fontSize:10,padding:'1px 7px',borderRadius:10,background:'rgba(127,184,151,0.13)',color:'#7FB897'}}>{assets.length}</span>}

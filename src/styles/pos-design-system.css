@@ -856,3 +856,45 @@ html[data-theme="light"] .pos-shell [style*="isolation: isolate"] {
     top: 12% !important; bottom: auto !important;
   }
 }
+
+/* FIX-ROUND-3B (20 Dec 2026) — POS on a phone, second pass (phone audit rows 20, 21, 31).
+   Additive only; scoped to phones (below Tailwind's `sm`, where the terminal shows its own
+   bottom tab bar). Desktop and tablet unchanged. */
+@media (max-width: 639px) {
+  /* The owner's 🧠 Aria Brain button is a dashboard widget. On POS phone screens it sat over the
+     products table and the terminal grid with nowhere clear to park, so it is hidden here; the
+     insights stay one tap away via the POS menu → Dashboard. Desktop/tablet POS still shows it. */
+  body:has(.pos-shell) .aria-fab-brain,
+  body:has(.pos-shell) .aria-brain-drawer { display: none !important; }
+
+  /* Terminal top bar: the register actions wrap onto their own full-width row under the title
+     instead of scrolling inside a 60%-wide strip that clipped "Close reg." at the edge. */
+  .pos-term-actions {
+    flex: 1 1 100% !important; max-width: 100% !important;
+    flex-wrap: wrap !important; justify-content: flex-end; row-gap: 6px; overflow: visible !important;
+  }
+  /* Quick-sale row (+ Item, + Note, 🔍, % Disc, + Cust., Customise, layout): wrap, never clip. */
+  .pos-term-quickrow { flex-wrap: wrap !important; row-gap: 6px; }
+  .pos-term-cust { width: 88px !important; }
+
+  /* The terminal's floating "Scan customer cart" and Ask Aria buttons sat on the bottom tab bar
+     (Products / Cart / Aria). Lift both above it, make them compact, and give the product grid
+     bottom room so its last row scrolls clear of them. */
+  .pos-term-scango {
+    bottom: calc(64px + 10px + env(safe-area-inset-bottom, 0px)) !important; left: 10px !important;
+    height: 36px !important; padding: 0 12px !important; font-size: 12px !important;
+  }
+  .pos-term-askfab {
+    bottom: calc(64px + 10px + env(safe-area-inset-bottom, 0px)) !important; right: 10px !important;
+    width: 44px !important; height: 44px !important;
+  }
+  .pos-product-grid { padding-bottom: 64px !important; }
+
+  /* Every other POS records table (≈48 pages: history, sessions, customers, suppliers, transfers…)
+     had no phone handling at all and ran off the right edge. On a phone the table becomes its own
+     horizontal scroll box, so the page never scrolls sideways. Tables already handled by the
+     FIX-MOBILE-2 / FIX-ROUND-3B helpers (`m-table-scroll`, `m-table-cards`) are left alone. */
+  .pos-shell :not(.m-table-scroll):not(.m-table-cards) > table {
+    display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+}

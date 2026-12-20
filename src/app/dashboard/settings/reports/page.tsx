@@ -288,7 +288,8 @@ export default function ScheduledReportsPage() {
           <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       ) : reports.length === 0 ? (
-        <div style={{ color: 'rgba(255,255,255,0.4)', padding: '60px 0', textAlign: 'center' }}>
+        // FIX-ROUND-3B — `m-fab-clear`: on a phone the floating 🧠/A buttons covered this line; room below lets it scroll clear.
+        <div className="m-fab-clear" style={{ color: 'rgba(255,255,255,0.4)', padding: '60px 0', textAlign: 'center' }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>📅</div>
           <p>No scheduled reports yet. Create one to automatically email PDF reports.</p>
         </div>
