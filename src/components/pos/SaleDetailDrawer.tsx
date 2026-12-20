@@ -198,6 +198,7 @@ export default function SaleDetailDrawer({ saleId, onClose, onVoided }: Props) {
             )}
 
             {/* Actions */}
+            {/* revenue-rail: not-revenue — UI action gating: a voided sale cannot be voided/refunded again */}
             {data.sale.status !== 'voided' && (
               <div className="flex gap-2 pt-2">
                 <button onClick={() => setEditOpen(true)} className="flex-1 py-2 rounded-xl text-sm font-medium" style={{ border: '1px solid rgba(127,184,151,0.2)', color: '#7FB897' }}>

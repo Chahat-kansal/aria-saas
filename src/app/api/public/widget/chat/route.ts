@@ -140,7 +140,7 @@ export async function POST(req: Request) {
       const { data: items } = await supabaseAdmin.from('pos_sale_items')
         .select('product_name, quantity, pos_sales!inner(business_id, created_at, status)')
         .eq('pos_sales.business_id', businessId)
-        .neq('pos_sales.status', 'voided')
+        .eq('pos_sales.status', 'completed')
         .gte('pos_sales.created_at', since).limit(2000)
       const counts: Record<string, number> = {}
       for (const r of (items ?? []) as Array<{ product_name: string | null; quantity: number | null }>) {

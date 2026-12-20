@@ -52,7 +52,7 @@ async function _POST(req: Request) {
   if (sale.customer_id) {
     const { data: past } = await supabase.from('pos_sales')
       .select('id, created_at, total_amount').eq('business_id', bid)
-      .eq('customer_id', sale.customer_id).neq('status', 'voided')
+      .eq('customer_id', sale.customer_id).eq('status', 'completed')
       .order('created_at', { ascending: false }).limit(20);
     const list = (past ?? []) as PastSale[];
     customerHistory = {

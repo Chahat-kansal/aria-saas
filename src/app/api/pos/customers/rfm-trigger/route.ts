@@ -27,7 +27,7 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
   const { data: salesRaw } = await supabase.from('pos_sales')
     .select('customer_id,total_amount,created_at')
     .eq('business_id', bid)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', twelveMonthsAgo.toISOString())
     .not('customer_id', 'is', null)
     .limit(20000);

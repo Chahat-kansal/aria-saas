@@ -39,7 +39,7 @@ async function _POST(req: Request) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
   const { data: recentSales } = await supabaseAdmin
     .from('pos_sales').select('id')
-    .eq('business_id', business_id).gte('created_at', thirtyDaysAgo).neq('status', 'voided').limit(100)
+    .eq('business_id', business_id).gte('created_at', thirtyDaysAgo).eq('status', 'completed').limit(100)
   const saleIds = (recentSales ?? []).map(s => s.id)
   const { data: topSales } = saleIds.length > 0
     ? await supabaseAdmin.from('pos_sale_items').select('product_name, quantity').in('sale_id', saleIds).limit(50)

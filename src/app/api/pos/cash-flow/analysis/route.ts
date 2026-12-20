@@ -43,7 +43,7 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
     .from('pos_sales')
     .select('total_amount, created_at')
     .eq('business_id', bid)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', fromStr)
 
   // Current balances across all bank accounts

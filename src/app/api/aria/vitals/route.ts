@@ -27,7 +27,7 @@ export async function GET() {
       .from('pos_sales')
       .select('total_amount')
       .eq('business_id', biz.id)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', todayStartIso)
 
     const revenue_today = (sales ?? []).reduce((s, r) => s + Number(r.total_amount || 0), 0)

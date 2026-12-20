@@ -64,6 +64,7 @@ export async function GET(req: Request) {
         .eq('business_id', camp.business_id)
         .in('customer_id', seqCustIds)
         .gt('created_at', camp.created_at)
+        // revenue-rail: parked — sequence stop-on-return decides who gets the next send (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
         .neq('status', 'voided')
         .limit(500)
       for (const sale of sales ?? []) {
@@ -201,7 +202,7 @@ async function updateRevenue() {
         .eq('business_id', camp.business_id as string)
         .gt('created_at', row.sent_at)
         .lt('created_at', windowEnd)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
       if (sales?.length) {
         returned.add(row.customer_id)
         revenue += sales.reduce((s, x) => s + Number(x.total_amount ?? 0), 0)

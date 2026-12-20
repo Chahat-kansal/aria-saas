@@ -77,7 +77,7 @@ export function periodRange(period: Period, dateStr?: string): { start: string; 
 async function soldByProduct(sb: SupabaseClient, bid: string, start: string, end: string): Promise<Map<string, { name: string; sold: number }>> {
   const { data } = await sb.from('pos_sale_items')
     .select('product_id, product_name, quantity, returned_quantity, pos_sales!inner(business_id, created_at, status)')
-    .eq('pos_sales.business_id', bid).neq('pos_sales.status', 'voided')
+    .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', start).lte('pos_sales.created_at', end).limit(40000)
   const m = new Map<string, { name: string; sold: number }>()
   for (const r of (data ?? []) as Array<{ product_id: string | null; product_name: string | null; quantity: number | null; returned_quantity: number | null }>) {
@@ -97,7 +97,7 @@ async function soldByProduct(sb: SupabaseClient, bid: string, start: string, end
 async function soldDetailByProduct(sb: SupabaseClient, bid: string, start: string, end: string): Promise<Map<string, { name: string; units: number; revenue: number; cost: number; costed_revenue: number }>> {
   const { data } = await sb.from('pos_sale_items')
     .select('product_id, product_name, quantity, returned_quantity, line_total, unit_price, cost_price, pos_sales!inner(business_id, created_at, status)')
-    .eq('pos_sales.business_id', bid).neq('pos_sales.status', 'voided')
+    .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', start).lte('pos_sales.created_at', end).limit(40000)
   const m = new Map<string, { name: string; units: number; revenue: number; cost: number; costed_revenue: number }>()
   for (const r of (data ?? []) as Array<{ product_id: string | null; product_name: string | null; quantity: number | null; returned_quantity: number | null; line_total: number | null; unit_price: number | null; cost_price: number | null }>) {

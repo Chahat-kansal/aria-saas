@@ -46,11 +46,13 @@ export async function GET(req: Request) {
     // GROUNDING — derive "lapsed" from real purchases: everyone who has ever bought, minus anyone who
     // bought within the window. Both sets come straight from pos_sales (non-voided).
     const { data: recent } = await sb.from('pos_sales')
+      // revenue-rail: parked — win-back SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
       .select('customer_id').eq('business_id', cfg.business_id).neq('status', 'voided')
       .not('customer_id', 'is', null).gte('created_at', cutoff).limit(20000)
     const recentSet = new Set((recent ?? []).map(r => r.customer_id as string))
 
     const { data: ever } = await sb.from('pos_sales')
+      // revenue-rail: parked — win-back SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
       .select('customer_id').eq('business_id', cfg.business_id).neq('status', 'voided')
       .not('customer_id', 'is', null).limit(20000)
     const lapsedIds = [...new Set((ever ?? []).map(r => r.customer_id as string))].filter(id => !recentSet.has(id))

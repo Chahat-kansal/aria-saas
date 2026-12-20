@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
     supabaseAdmin.from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', fourteenDaysAgo),
 
     // slow_day domain: daily-bucketing method (computed separately)

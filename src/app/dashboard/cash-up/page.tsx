@@ -174,7 +174,7 @@ export default function CashUpPage() {
         setOpeningFloat(String(Number(openRes.session.opening_float)))
       }
       const sales = ((salesRes.sales ?? []) as Array<{ total_amount: number; payment_method: string; status: string }>)
-        .filter(s => s.status !== 'voided')
+        .filter(s => s.status === 'completed')
       const cashSales = sales.filter(s => s.payment_method === 'cash')
         .reduce((t, s) => t + Number(s.total_amount ?? 0), 0)
       const cardSales = sales.filter(s => s.payment_method !== 'cash')

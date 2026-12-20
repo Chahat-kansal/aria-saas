@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { encryptCustomerPII } from '@/lib/aria/customer-pii'
+import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
 async function _GET(_req: Request, { params }: { params: Promise<{ id: string }> | { id: string } }, { supabase, businessId: bid }: BusinessContext) {
   const { id } = 'then' in params ? await params : params
@@ -22,7 +23,8 @@ async function _GET(_req: Request, { params }: { params: Promise<{ id: string }>
     .select('id, total_amount, payment_method, created_at, pos_sale_items(product_name, quantity, unit_price)')
     .eq('business_id', bid)
     .eq('customer_id', id)
-    .neq('status', 'voided')
+    // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — purchase history list: completed sales and refund rows, never held carts.
+    .in('status', REPORTABLE_STATUSES)
     .order('created_at', { ascending: false })
     .limit(20)
 

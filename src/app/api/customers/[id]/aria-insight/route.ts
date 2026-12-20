@@ -43,7 +43,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     .from('pos_sale_items')
     .select('product_name, quantity')
     .in('sale_id',
-      (await supabaseAdmin.from('pos_sales').select('id').eq('customer_id', params.id).eq('business_id', customer.business_id).neq('status', 'voided').limit(50)).data?.map((s: { id: string }) => s.id) ?? []
+      (await supabaseAdmin.from('pos_sales').select('id').eq('customer_id', params.id).eq('business_id', customer.business_id).eq('status', 'completed').limit(50)).data?.map((s: { id: string }) => s.id) ?? []
     )
 
   const productMap: Record<string, number> = {}

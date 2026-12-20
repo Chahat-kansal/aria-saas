@@ -28,6 +28,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
     .from('pos_sales')
     .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, business_id, receipt_token, pos_customers(name)')
     .eq('id', sale_id)
+    // revenue-rail: not-revenue — one receipt by id: a refund receipt is a real receipt
     .neq('status', 'voided')
     .maybeSingle()
 

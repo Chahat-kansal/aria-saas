@@ -475,7 +475,7 @@ async function _POST(req: Request): Promise<Response> {
     if (page === 'cash-flow') {
       const { data: sales } = await supabase.from('pos_sales')
         .select('total_amount, created_at, status')
-        .eq('business_id', business_id).neq('status', 'voided')
+        .eq('business_id', business_id).eq('status', 'completed')
         .gte('created_at', thirtyDaysAgo).limit(2000);
       const { data: expenses } = await supabase.from('business_expenses')
         .select('label, amount').eq('business_id', business_id);

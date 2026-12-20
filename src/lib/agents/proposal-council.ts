@@ -637,8 +637,8 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
   const todayStart = new Date(toAESTStart(todayAEST())) // TZ-1: true AEST-midnight instant
   const yesterday = new Date(todayStart); yesterday.setDate(yesterday.getDate() - 1)
   const [todaySalesRes, yestSalesRes, cashRes, agentPerfRes] = await Promise.all([
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', todayStart.toISOString()).neq('status', 'voided'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', yesterday.toISOString()).lt('created_at', todayStart.toISOString()).neq('status', 'voided'),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', todayStart.toISOString()).eq('status', 'completed'),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', yesterday.toISOString()).lt('created_at', todayStart.toISOString()).eq('status', 'completed'),
     supabaseAdmin.from('cash_flow_forecasts').select('ending_balance').eq('business_id', business_id).order('forecast_date', { ascending: false }).limit(1).maybeSingle(),
     supabaseAdmin.from('agent_decisions').select('agent_type, outcome').eq('business_id', business_id).eq('status', 'auto_executed').gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
   ])

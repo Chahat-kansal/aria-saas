@@ -67,7 +67,7 @@ async function _GET(req: Request, { params }: Params) {
           .from('pos_sales')
           .select('total_amount, served_by, outlet_id')
           .eq('business_id', business.id)
-          .neq('status', 'voided')
+          .eq('status', 'completed')
           .gte('created_at', from)
           .lte('created_at', to);
 

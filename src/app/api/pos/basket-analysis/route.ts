@@ -25,7 +25,7 @@ async function _GET() {
   const { data } = await supabase.from('pos_sale_items')
     .select('sale_id, product_id, product_name, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
-    .neq('pos_sales.status', 'voided')
+    .eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', since)
     .limit(20000);
 

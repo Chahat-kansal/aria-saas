@@ -75,7 +75,7 @@ export class ReorderAgent extends BaseAgent {
       const { data: recentSales } = await this.supabase.from('pos_sales')
         .select('id,created_at')
         .eq('business_id', business_id)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
         .gte('created_at', cutoff)
         .limit(2000);
       const recentSaleIds = (recentSales ?? []).map(s => s.id);
@@ -107,7 +107,7 @@ export class ReorderAgent extends BaseAgent {
       // Fetch 90-day sales for trend calculation
       const cutoff90 = new Date(Date.now() - 90 * 86400000).toISOString();
       const { data: sales90 } = await this.supabase.from('pos_sales')
-        .select('id').eq('business_id', business_id).neq('status', 'voided')
+        .select('id').eq('business_id', business_id).eq('status', 'completed')
         .gte('created_at', cutoff90).limit(5000);
       const sold90d = new Map<string, number>();
       if ((sales90 ?? []).length > 0) {

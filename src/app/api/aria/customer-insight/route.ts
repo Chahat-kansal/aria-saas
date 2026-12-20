@@ -35,7 +35,7 @@ async function _POST(req: Request) {
     .select('total_amount,created_at,payment_method')
     .eq('business_id', (customer as Record<string, unknown>).business_id as string)
     .eq('customer_id', customer_id)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .order('created_at', { ascending: false })
     .limit(10)
 

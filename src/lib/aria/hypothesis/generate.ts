@@ -54,8 +54,8 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
 
   const [bizRes, salesRes, sales7dRes, productsRes, customersRes, memoryRes, weightsRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,industry_subtype,city,timezone').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount,payment_method,created_at,served_by').eq('business_id', businessId).neq('status', 'voided').gte('created_at', day30ago).order('created_at'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).neq('status', 'voided').gte('created_at', day7ago),
+    supabaseAdmin.from('pos_sales').select('total_amount,payment_method,created_at,served_by').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago).order('created_at'),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago),
     // MS10 PHASE 3 — cost via resolveCostBatch (see the low-margin filter below).
     supabaseAdmin.from('pos_products').select('id,name,price,stock_quantity,low_stock_threshold,reorder_point,is_active,track_stock').eq('business_id', businessId).eq('is_active', true),
     supabaseAdmin.from('pos_customers').select('segment,rfm_score_total,days_since_visit,lifetime_value_cents').eq('business_id', businessId),

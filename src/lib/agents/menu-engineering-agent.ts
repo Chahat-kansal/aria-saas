@@ -81,7 +81,7 @@ export class MenuEngineeringAgent extends BaseAgent {
         .from('pos_sales')
         .select('id,created_at')
         .eq('business_id', business_id)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
         .gte('created_at', thirtyDaysAgo.toISOString())
         .limit(5000)
       const bizSales = bizSalesRaw ?? []

@@ -61,7 +61,7 @@ async function _GET(req: Request) {
     .from('pos_sales')
     .select('id')
     .eq('business_id', business_id)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', cutoff30)
     .limit(3000)
 

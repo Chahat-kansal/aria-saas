@@ -80,7 +80,7 @@ export async function computeAvT(
   const linkedPids = linked.map(r => (r.product_id ?? r.linked_product_id) as string)
   const { data: saleRows } = await sb.from('pos_sale_items')
     .select('product_id, quantity, returned_quantity, line_total, pos_sales!inner(business_id, created_at, status)')
-    .eq('pos_sales.business_id', businessId).neq('pos_sales.status', 'voided')
+    .eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', rangeStart).lte('pos_sales.created_at', rangeEnd)
     .in('product_id', linkedPids).limit(40000)
   const soldMap = new Map<string, { units: number; revenue: number }>()

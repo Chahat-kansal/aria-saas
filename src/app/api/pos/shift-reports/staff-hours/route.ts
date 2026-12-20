@@ -38,7 +38,7 @@ async function _GET(req: Request) {
     .limit(5000);
 
   const ts = (timesheets ?? []) as TS[];
-  const sl = ((sales ?? []) as Sale[]).filter(s => s.status !== 'voided');
+  const sl = ((sales ?? []) as Sale[]).filter(s => s.status === 'completed');
 
   const perStaff: Record<string, { name: string; hours: number; pay_cents: number; revenue: number; sessions: number }> = {};
   for (const t of ts) {

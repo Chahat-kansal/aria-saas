@@ -1,0 +1,198 @@
+# RUN — FIX-ROUND-6 (autonomous)
+
+Branch `fix-round-6` from `main` = `a92c9d2`, worktree `/home/claude/wt/round6`. NOT pushed (sprint order: never push).
+`npm run build` skipped by sprint order. No DDL. No row edits. Read-only SQL only (project nxfzippunqvqsvkmwtjv).
+
+## SUMMARY (read this first)
+
+_(written at the end of the run)_
+
+---
+
+## P1 — Revenue filters (RULE 6)
+
+**Scope.** Every remaining voided-exclusion filter in `src` (non-test), all spellings: `.neq('status','voided')`,
+`.neq('pos_sales.status','voided')` (joined item reads — RUN-FIX-SWEEP-A's "84" missed this form),
+`status !== 'voided'` (client and server filters), and one SQL string `status != 'voided'`.
+Comment-only mentions (25) are history notes, not filters, and were left alone.
+
+**Count — 111 code occurrences on `main`** (82 `.neq('status')` · 15 `.neq('pos_sales.status')` · 13 `!== 'voided'` ·
+1 SQL text), in 81 files. Classified line by line (table kept in this log below):
+
+| class | n | what happened |
+|---|---|---|
+| REV — revenue / sales-total / sales-volume read | **84** | → `status = 'completed'` (`.eq('status','completed')`, `.eq('pos_sales.status','completed')`, `=== 'completed'`, SQL text `= 'completed'`) |
+| NET — money reconciliation that netted refund rows | **6** | → `.in('status', REPORTABLE_STATUSES)` (the rail's completed + refunded): Xero sync ×2 + Xero auto-sync (daily receipts journal), open-session payment totals, cash-movements fallback balance, customer purchase-history list. Refunds still net exactly as before; drafts / open tabs / part-paid splits no longer count. |
+| KEEP — non-revenue, stays with a `revenue-rail: not-revenue` comment | **15** | UI action gating ×2 (a voided sale can't be voided again), void-search list, single public receipt by id (a refund receipt is real), `pos_sale_splits` status ×3 (other table), suspicious-transaction flags ×5 in weekly-data (read every live row on purpose), council cache epoch, business records export (status column carried per row), referral "brand-new member" check (conservative) |
+| PARK — customer contact / loyalty money, stays with a `revenue-rail: parked` comment | **6** | see below |
+
+**Parked (customer contact or loyalty money — RULE 20; each should become `completed`, but that changes who gets a message / points):**
+- `cron/marketing-automations` :90 — review-request SMS audience.
+- `cron/loyalty-winback` :49, :54 — win-back SMS audience ("lapsed" = no non-voided sale in window).
+- `cron/send-scheduled-campaigns` :67 — sequence stop-on-return (decides who gets the next send).
+- `aria/nps` :106 — NPS survey SMS audience.
+- `lib/loyalty/referrals.ts` :108 — referral points award gate.
+Live effect today is tiny (below), so these are safe to leave for a human, not urgent.
+
+**Live data (read-only, all businesses).** `pos_sales` by status: completed 1,808 ($34,407.77) · voided 102 ·
+**draft 2 ($9.00)** · refunded 1 ($0.00). So the REV switch removes $9.00 of held carts (and one $0 refund row) from
+the figures that used to include them. No other status exists live.
+
+**Notable REV fixes.** `page-insight` cash-flow branch (the one RUN-FIX-ROUND-5 listed) · Ask `business-context`
+today/week/month/last-month/top-items/recent ×6 · Ask query tool (`aria-tools` generic sales query: injected default is
+now `status='completed'`; an explicit status still wins; guard event renamed `completed_filter_injected`) · `pos/dashboard`
+today tile · `cash-sessions/[id]` and `sessions` PATCH session totals (session-scoped; refund rows carry no
+`session_id`; cash refunds are subtracted separately from `pos_sale_returns`) · `inventory/reports` ×2 — these net
+returns with `returned_quantity`, so the old filter ALSO counted the negative refund-row items: returns were subtracted
+twice; now once · `schema-registry` completeness SQL text.
+Client filters over `/api/pos/sales` (cash-flow ×2, cash-up, staff page) → `=== 'completed'`; that route already
+defaults to `status='completed'`, so they change nothing today, they just stop advertising the wrong rule.
+
+**Rail.** `src/lib/pos/revenue-voided-rail.test.ts` (4): scans all of `src` (non-test) for every spelling; any
+occurrence without a `revenue-rail: not-revenue|parked` marker on its line or the line directly above fails; detector
+unit-tests for each spelling and the marker rules; the exception list is pinned at 15 + 6 so growing it is a reviewed
+edit. canon-rail-guard still blocks a new literal `.neq('status','voided')` in a diff (the test builds its fixture by
+concatenation so it does not trip that rule itself).
+
+**Test rewritten (old behaviour).** `deliverables-grounding.test.ts` asserted exactly ONE `neq('voided')` left in
+aria-tools (the query guard). Now asserts zero and that the guard injects `completed`; why is written in the test.
+
+**Mutation check — caught.** `lib/aria/context.ts:37` reverted to `.neq('status','voided')` → rail test 1 red
+(`lib/aria/context.ts:37`). Restored.
+
+**Sibling sweep.** All 111 code occurrences classified (0 left unclassified; rail test proves it). Comment-only: 25 (left).
+
+**Gates.** tsc 0 (first run OOM-killed while another tsc ran in the sandbox; retried clean) · vitest 523 files /
+4,443 green (after the rewrite) · eslint 0 errors on changed files (1 pre-existing hooks warning in cash-flow page,
+same on main) · eval:ask 45/45 pass^5 · canon-rail-guard pass (`--working-tree`) · build skipped (order) · no push.
+
+**NOT done.** Day boundaries / server-local hours in these same reads were not touched in P1 (P2 covers the named
+ones). Not exercised in a browser. Sites switched from neq to completed use rolling windows, not the canonical helper,
+because they need rows (hours, customers, items), not just a total; migrating them to getRevenueForRange would change
+their windows.
+
+**Discovered (not changed).**
+- Xero sync / prepare / auto-sync use **UTC** day boundaries (`T00:00:00.000Z`) — an AU venue's "day" posted to Xero
+  is 10–11 h off. Money posting → needs its own slice.
+- `pos/dashboard`, `live-staffing`, `pricing-intelligence`, `hourly-heatmap`-style routes bucket by server-local hour
+  (`setHours`, `getHours`) — UTC on Vercel.
+- `cash-sessions/[id]` subtracts refunds from `pos_sale_returns` while `return-engine` writes `pos_returns` — two
+  return tables; whether cash refunds reach the drawer maths is unverified.
+
+---
+
+### P1 classification table (file:line on main · class · purpose)
+
+```
+src/app/api/aria/bundle-builder/route.ts:75	REV	item co-purchase volume
+src/app/api/aria/customer-insight/route.ts:38	REV	customer spend history
+src/app/api/aria/daily-narrative/route.ts:50	REV	7d revenue
+src/app/api/aria/daily-narrative/route.ts:51	REV	30d revenue
+src/app/api/aria/dynamic-pricing/route.ts:76	REV	item sales volume
+src/app/api/aria/live-intelligence/route.ts:81	REV	today revenue
+src/app/api/aria/nps/route.ts:106	PARK	NPS survey SMS audience (customer contact)
+src/app/api/aria/page-insight/route.ts:478	REV	cash-flow insight revenue
+src/app/api/aria/sale-insight/route.ts:55	REV	customer lifetime value
+src/app/api/aria/staff-profitability/route.ts:37	REV	revenue per labour hour
+src/app/api/aria/staff-schedule/route.ts:43	REV	hourly revenue for schedule
+src/app/api/aria/vitals/route.ts:30	REV	revenue vital
+src/app/api/aria/winback-message/route.ts:42	REV	top products (sale ids)
+src/app/api/business/export/route.ts:64	KEEP	records export: every row carries its status column; drafts/refunds are records, not a revenue figure
+src/app/api/community/owner/ai-draft/route.ts:49	REV	best-seller items
+src/app/api/community/owner/marketer/plan/route.ts:87	REV	best-seller items
+src/app/api/cron/[task]/route.ts:70	REV	revenue by staff/outlet
+src/app/api/cron/clv-outcomes/route.ts:43	REV	customer spend after
+src/app/api/cron/clv-outcomes/route.ts:51	REV	customer visit count after
+src/app/api/cron/flash-outcomes/route.ts:50	REV	revenue after intervention
+src/app/api/cron/flash-outcomes/route.ts:58	REV	transactions after intervention
+src/app/api/cron/loyalty-winback/route.ts:49	PARK	win-back SMS audience (customer contact)
+src/app/api/cron/loyalty-winback/route.ts:54	PARK	win-back SMS audience (customer contact)
+src/app/api/cron/marketing-automations/route.ts:90	PARK	review-request SMS audience (customer contact)
+src/app/api/cron/rfm-daily/route.ts:34	REV	RFM monetary/frequency
+src/app/api/cron/send-scheduled-campaigns/route.ts:67	PARK	sequence stop-on-return decides who gets the next send (customer contact)
+src/app/api/cron/send-scheduled-campaigns/route.ts:204	REV	campaign attributed revenue
+src/app/api/cron/xero-auto-sync/route.ts:115	NET	daily receipts journal (refund rows net, as before)
+src/app/api/customers/[id]/aria-insight/route.ts:46	REV	items a customer bought
+src/app/api/loyalty/aria-insight/route.ts:30	REV	member revenue
+src/app/api/loyalty/aria-insight/route.ts:31	REV	non-member revenue
+src/app/api/pos/basket-analysis/route.ts:28	REV	basket co-occurrence
+src/app/api/pos/cart-intelligence/route.ts:155	REV	co-purchase volume
+src/app/api/pos/cash-flow/analysis/route.ts:46	REV	cash-flow revenue
+src/app/api/pos/cash-movements/route.ts:39	NET	cash drawer balance fallback (cash refunds net, as before)
+src/app/api/pos/cash-sessions/[id]/route.ts:40	REV	session cash/card sales (refunds subtracted separately from pos_sale_returns)
+src/app/api/pos/customer-greet/route.ts:62	REV	greet visit/spend history
+src/app/api/pos/customers/[id]/route.ts:25	NET	purchase history list: completed sales and refund rows, never held carts
+src/app/api/pos/customers/rfm-trigger/route.ts:30	REV	RFM monetary/frequency
+src/app/api/pos/dashboard/route.ts:18	REV	today revenue tile
+src/app/api/pos/display-suggestions/route.ts:49	REV	customer purchase history for suggestions
+src/app/api/pos/hourly-heatmap/route.ts:15	REV	hourly revenue
+src/app/api/pos/live-staffing/route.ts:33	REV	this-hour revenue
+src/app/api/pos/live-staffing/route.ts:40	REV	same-hour baseline
+src/app/api/pos/portfolio/route.ts:43	REV	per-venue revenue
+src/app/api/pos/pricing-intelligence/route.ts:27	REV	hourly revenue
+src/app/api/pos/revenue-comparison/route.ts:13	REV	revenue comparison
+src/app/api/pos/sessions/route.ts:70	NET	open-session payment totals (refund rows net, as before)
+src/app/api/pos/sessions/route.ts:239	REV	session cash/card totals (session-scoped; refund rows carry no session_id)
+src/app/api/pos/shift-reports/staff-hours/route.ts:41	REV	revenue per staff
+src/app/api/pos/splits/[id]/pay/route.ts:50	KEEP	pos_sale_splits status, not pos_sales revenue
+src/app/api/pos/splits/[id]/route.ts:62	KEEP	pos_sale_splits status, not pos_sales revenue
+src/app/api/pos/splits/route.ts:62	KEEP	pos_sale_splits status, not pos_sales revenue
+src/app/api/pos/xero-sync/prepare/route.ts:61	NET	daily receipts journal (refund rows net, as before)
+src/app/api/pos/xero-sync/route.ts:73	NET	daily receipts journal (refund rows net, as before)
+src/app/api/public/instore/chat/route.ts:334	REV	co-purchase volume
+src/app/api/public/receipt/[sale_id]/route.ts:31	KEEP	one receipt by id: a refund receipt is a real receipt
+src/app/api/public/widget/chat/route.ts:143	REV	best-seller items
+src/app/api/recipes/waste-impact/route.ts:40	REV	sales volume (sale ids)
+src/app/api/reels/ideas/route.ts:76	REV	7d vs prior revenue
+src/app/api/warehouse/ai-order-suggestions/route.ts:72	REV	sales velocity (sale ids)
+src/app/api/warehouse/delivery-schedule/route.ts:64	REV	sales velocity (sale ids)
+src/app/dashboard/cash-flow/page.tsx:99	REV	client filter over /api/pos/sales (server already returns completed)
+src/app/dashboard/cash-flow/page.tsx:185	REV	client filter over /api/pos/sales (server already returns completed)
+src/app/dashboard/cash-up/page.tsx:177	REV	client filter over /api/pos/sales (server already returns completed)
+src/app/dashboard/staff/page.tsx:558	REV	client filter over /api/pos/sales (server already returns completed)
+src/app/pos/sales/page.tsx:90	KEEP	UI action gating: a voided sale cannot be voided/refunded again
+src/app/pos/void/page.tsx:32	KEEP	voidable-sales search list, not a total
+src/components/pos/SaleDetailDrawer.tsx:201	KEEP	UI action gating: a voided sale cannot be voided/refunded again
+src/lib/agents/inventory-financing-agent.ts:206	REV	revenue
+src/lib/agents/inventory-financing-agent.ts:245	REV	sales velocity (sale ids)
+src/lib/agents/inventory-financing-agent.ts:315	REV	historical revenue
+src/lib/agents/inventory-financing-agent.ts:664	REV	December revenue
+src/lib/agents/menu-engineering-agent.ts:84	REV	sales volume (sale ids)
+src/lib/agents/proposal-council.ts:640	REV	today revenue
+src/lib/agents/proposal-council.ts:641	REV	yesterday revenue
+src/lib/agents/reorder-agent.ts:78	REV	sales velocity (sale ids)
+src/lib/agents/reorder-agent.ts:110	REV	sales velocity (sale ids)
+src/lib/agents/waste-elimination-agent.ts:125	REV	units sold
+src/lib/agents/waste-elimination-agent.ts:365	REV	units sold
+src/lib/agents/waste-elimination-agent.ts:436	REV	units sold
+src/lib/aria-tools.ts:820	REV	Ask query tool default for sales rows (no explicit status)
+src/lib/aria/agents/rostering-agent.ts:47	REV	day/hour revenue averages
+src/lib/aria/answer-council.ts:677	KEEP	cache epoch: newest sale of any live status invalidates the council cache (broader is the point)
+src/lib/aria/ask/business-context.ts:167	REV	today revenue
+src/lib/aria/ask/business-context.ts:168	REV	week revenue
+src/lib/aria/ask/business-context.ts:169	REV	month revenue
+src/lib/aria/ask/business-context.ts:184	REV	top items
+src/lib/aria/ask/business-context.ts:197	REV	recent transactions shown as sales
+src/lib/aria/ask/business-context.ts:219	REV	last month revenue
+src/lib/aria/context.ts:37	REV	velocity revenue
+src/lib/aria/data-quality.ts:30	REV	count of real sales for the data-quality score
+src/lib/aria/goal-context.ts:36	REV	week revenue vs target
+src/lib/aria/goal-context.ts:37	REV	yesterday revenue
+src/lib/aria/hypothesis/counterfactual.ts:55	REV	30d revenue
+src/lib/aria/hypothesis/counterfactual.ts:56	REV	7d revenue
+src/lib/aria/hypothesis/generate.ts:57	REV	30d sales
+src/lib/aria/hypothesis/generate.ts:58	REV	7d revenue
+src/lib/aria/open-loops.ts:62	REV	revenue for loop outcome
+src/lib/aria/schema-registry.ts:178	REV	completeness-check SQL text for revenue by DOW
+src/lib/inventory/avt.ts:83	REV	units sold (theoretical usage)
+src/lib/inventory/reports.ts:80	REV	net units sold (returned_quantity already nets returns)
+src/lib/inventory/reports.ts:100	REV	units/revenue/margin (returned_quantity already nets returns)
+src/lib/loyalty/referrals.ts:77	KEEP	"brand-new member" check: any live sale, held carts included, means not brand new (conservative)
+src/lib/loyalty/referrals.ts:108	PARK	referral points award gate (loyalty money) — should be completed; awarding is not changed unattended
+src/lib/reports/weekly-data.ts:329	KEEP	suspicious-transaction flags read every live row on purpose
+src/lib/reports/weekly-data.ts:333	KEEP	suspicious-transaction flags read every live row on purpose
+src/lib/reports/weekly-data.ts:337	KEEP	suspicious-transaction flags read every live row on purpose
+src/lib/reports/weekly-data.ts:341	KEEP	suspicious-transaction flags read every live row on purpose
+src/lib/reports/weekly-data.ts:347	KEEP	suspicious-transaction flags read every live row on purpose
+src/lib/staff/workforce-brain.ts:36	REV	revenue per labour
+```

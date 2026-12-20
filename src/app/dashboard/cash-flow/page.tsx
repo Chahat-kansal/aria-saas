@@ -96,7 +96,7 @@ export default function CashFlowPage() {
     try {
       const salesRes = await fetch('/api/pos/sales?business_id=' + business.id + '&limit=500')
       const salesData = await salesRes.json() as { sales?: Array<{ created_at: string; total_amount: number; status: string }> }
-      const sales = (salesData.sales ?? []).filter(s => s.status !== 'voided')
+      const sales = (salesData.sales ?? []).filter(s => s.status === 'completed')
       setSalesCount(sales.length)
 
       // INTEL-COMPUTE-4 — /api/pos/sales now defaults to status='completed' server-side (fixed in
@@ -182,7 +182,7 @@ export default function CashFlowPage() {
       try {
         const lyRes = await fetch('/api/pos/sales?business_id=' + business!.id + '&limit=500&from=' + lyStart.toISOString() + '&to=' + lyEnd.toISOString())
         const lyData = await lyRes.json() as { sales?: Array<{ created_at: string; total_amount: number; status: string }> }
-        const lySales = (lyData.sales ?? []).filter(s => s.status !== 'voided')
+        const lySales = (lyData.sales ?? []).filter(s => s.status === 'completed')
         // INTEL-COMPUTE-4 — was raw new Date(...).toISOString() (UTC), same misattribution bug.
         const lyByDay: Record<string, number> = {}
         for (const s of lySales) {

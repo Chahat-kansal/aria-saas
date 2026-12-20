@@ -72,7 +72,7 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
   const { data: items } = await supabaseAdmin.from('pos_sale_items')
     .select('sale_id, product_id, pos_sales!inner(business_id, created_at, status)')
     .eq('pos_sales.business_id', bid)
-    .neq('pos_sales.status', 'voided')
+    .eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', since)
     .limit(20000)
 

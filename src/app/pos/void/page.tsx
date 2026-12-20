@@ -29,6 +29,7 @@ export default function VoidPage() {
     try {
       const r = await fetch(`/api/pos/sales?q=${encodeURIComponent(q)}&limit=15`);
       const d = await r.json();
+      // revenue-rail: not-revenue — voidable-sales search list, not a total
       setResults((d.sales ?? []).filter((s: Sale) => s.status !== 'voided'));
     } catch { setResults([]); }
     setSearching(false);

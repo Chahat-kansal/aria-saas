@@ -7,6 +7,7 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 import { sumSaleGst } from '@/lib/pos/sales-stats'
+import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
 // M21 — preparing a Xero sync preview for one day; an empty body means today.
 const XeroPrepareBody = z.object({
@@ -58,7 +59,8 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
     .from('pos_sales')
     .select('id, total_amount, tax_amount, tax_total, subtotal, payment_method, status')
     .eq('business_id', bid)
-    .neq('status', 'voided')
+    // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — daily receipts journal (refund rows net, as before).
+    .in('status', REPORTABLE_STATUSES)
     .gte('created_at', dayStart)
     .lte('created_at', dayEnd)
 

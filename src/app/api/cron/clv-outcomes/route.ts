@@ -40,7 +40,7 @@ export async function GET(req: Request) {
           .select('total_amount')
           .eq('business_id', score.business_id)
           .eq('customer_id', score.customer_id)
-          .neq('status', 'voided')
+          .eq('status', 'completed')
           .gte('created_at', score.intervention_sent_at)
           .lte('created_at', windowEnd),
         supabaseAdmin
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
           .select('*', { count: 'exact', head: true })
           .eq('business_id', score.business_id)
           .eq('customer_id', score.customer_id)
-          .neq('status', 'voided')
+          .eq('status', 'completed')
           .gte('created_at', score.intervention_sent_at)
           .lte('created_at', windowEnd),
       ]);

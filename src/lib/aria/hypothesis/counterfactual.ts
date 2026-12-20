@@ -52,8 +52,8 @@ export async function simulateCounterfactual(businessId: string, scenario: strin
 
   const [bizRes, sales30Res, sales7Res, prodRes, custRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,industry_subtype,city').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).neq('status', 'voided').gte('created_at', day30ago),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).neq('status', 'voided').gte('created_at', day7ago),
+    supabaseAdmin.from('pos_sales').select('total_amount,created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago),
     // MS10 PHASE 3 — through the resolver. MS8 moved this off the zeroed `cost` column onto
     // cost_price; MS9 then established cost_price itself is a fabricated price*0.4 on most rows.
     // resolveCostBatch (3 queries per business, so no N-fan-out concern on this cron path) ranks a

@@ -69,7 +69,7 @@ async function _POST(req: Request) {
     .from('pos_sales')
     .select('id, created_at')
     .eq('business_id', business_id)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', cutoff90)
     .limit(5000)
 

@@ -27,7 +27,7 @@ export async function assessDataQuality(businessId: string): Promise<DataQuality
         supabaseAdmin.from('pos_sales')
           .select('id', { count: 'exact', head: true })
           .eq('business_id', businessId)
-          .neq('status', 'voided')
+          .eq('status', 'completed')
           .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
         supabaseAdmin.from('pos_customers')
           .select('id', { count: 'exact', head: true })

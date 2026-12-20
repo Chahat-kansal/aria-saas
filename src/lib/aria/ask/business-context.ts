@@ -164,9 +164,9 @@ export async function buildAskAriaContext(
     actionsExecutedRes,
   ] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,timezone').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).neq('status', 'voided'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).neq('status', 'voided'),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).neq('status', 'voided'),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed'),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed'),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed'),
     supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name)').eq('business_id', businessId).lt('items_on_hand', 5).limit(10),
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
@@ -181,7 +181,7 @@ export async function buildAskAriaContext(
     supabaseAdmin.from('pos_sale_items')
       .select('product_name, line_total, quantity, pos_sales!inner(business_id, status, created_at)')
       .eq('pos_sales.business_id', businessId)
-      .neq('pos_sales.status', 'voided')
+      .eq('pos_sales.status', 'completed')
       .gte('pos_sales.created_at', monthStartIso)
       .limit(500),
     // Top customers by total spent
@@ -194,7 +194,7 @@ export async function buildAskAriaContext(
     supabaseAdmin.from('pos_sales')
       .select('total_amount, payment_method, created_at')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .order('created_at', { ascending: false })
       .limit(10),
     // Pending purchase orders
@@ -216,7 +216,7 @@ export async function buildAskAriaContext(
     supabaseAdmin.from('pos_sales')
       .select('total_amount')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', lastMonthStartIso)
       .lt('created_at', monthStartIso),
     // Subscription tier

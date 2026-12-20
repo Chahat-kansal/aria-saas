@@ -12,7 +12,7 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
     .from('pos_sales')
     .select('created_at, total_amount')
     .eq('business_id', bid)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', thirtyDaysAgo)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

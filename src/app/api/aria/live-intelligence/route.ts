@@ -78,7 +78,7 @@ async function _GET(_req: Request) {
   const todayStart = new Date(toAESTStart(todayAEST())) // TZ-1: true AEST-midnight instant
   const { data: todaySales } = await supabaseAdmin
     .from('pos_sales').select('total_amount, created_at')
-    .eq('business_id', bid).neq('status', 'voided')
+    .eq('business_id', bid).eq('status', 'completed')
     .gte('created_at', todayStart.toISOString())
 
   const todayRevenue = (todaySales ?? []).reduce((s, r) => s + (Number(r.total_amount) || 0), 0)

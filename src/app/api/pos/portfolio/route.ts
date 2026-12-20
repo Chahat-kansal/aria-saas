@@ -40,7 +40,7 @@ async function _GET() {
       .from('pos_sales')
       .select('business_id,total_amount,status,created_at')
       .in('business_id', ids)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', startIso),
     supabase
       .from('pos_products')

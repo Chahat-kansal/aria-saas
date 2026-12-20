@@ -103,6 +103,7 @@ async function _POST(req: Request) {
 
   const { data: recentSales } = await supabaseAdmin.from('pos_sales')
     .select('customer_id').eq('business_id', business_id)
+    // revenue-rail: parked — NPS survey SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
     .gte('created_at', thirtyDaysAgo).neq('status', 'voided').not('customer_id', 'is', null)
 
   const customerIds = [...new Set((recentSales ?? []).map(s => s.customer_id as string))]

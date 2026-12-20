@@ -59,7 +59,7 @@ export const POST = withErrorCapture('pos/customer-greet', async (req: Request) 
       .select('id, total_amount, created_at')
       .eq('business_id', businessId)
       .eq('customer_id', customer.id)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .order('created_at', { ascending: false })
       .limit(10)
 

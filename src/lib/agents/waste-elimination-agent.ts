@@ -122,7 +122,7 @@ export class WasteEliminationAgent extends BaseAgent {
             .select('quantity, pos_sales!inner(created_at, business_id, status)')
             .eq('product_id', product.id)
             .gte('pos_sales.created_at', twelveWeeksAgo)
-            .neq('pos_sales.status', 'voided')
+            .eq('pos_sales.status', 'completed')
             .eq('pos_sales.business_id', business_id)
 
           // Group by day and filter to same dow
@@ -362,7 +362,7 @@ export class WasteEliminationAgent extends BaseAgent {
         .select('quantity, pos_sales!inner(created_at, business_id, status)')
         .eq('product_id', pred.product_id)
         .gte('pos_sales.created_at', midnightToday.toISOString())
-        .neq('pos_sales.status', 'voided')
+        .eq('pos_sales.status', 'completed')
         .eq('pos_sales.business_id', business_id)
 
       const actualSoFar = (salesItems ?? []).reduce((s, i) => s + Number(i.quantity ?? 0), 0)
@@ -433,7 +433,7 @@ export class WasteEliminationAgent extends BaseAgent {
         .select('quantity, pos_sales!inner(created_at, business_id, status)')
         .eq('product_id', pred.product_id)
         .gte('pos_sales.created_at', midnightToday.toISOString())
-        .neq('pos_sales.status', 'voided')
+        .eq('pos_sales.status', 'completed')
         .eq('pos_sales.business_id', business_id)
 
       const actualSold = (salesItems ?? []).reduce((s, i) => s + Number(i.quantity ?? 0), 0)

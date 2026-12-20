@@ -37,7 +37,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
   // Compute totals from sales in this session
   const { data: sessionSales } = await supabase.from('pos_sales')
     .select('id, total_amount, payment_method, status')
-    .eq('business_id', bid).eq('session_id', id).neq('status', 'voided')
+    .eq('business_id', bid).eq('session_id', id).eq('status', 'completed')
 
   const total_cash_sales = (sessionSales ?? []).filter(s => s.payment_method === 'cash').reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0)
   const total_card_sales = (sessionSales ?? []).filter(s => s.payment_method !== 'cash').reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0)

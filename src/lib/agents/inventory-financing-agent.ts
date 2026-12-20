@@ -203,7 +203,7 @@ export class InventoryFinancingAgent extends BaseAgent {
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', business_id)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
         .gte('created_at', cutoff.toISOString()),
       supabaseAdmin
         .from('business_expenses')
@@ -242,7 +242,7 @@ export class InventoryFinancingAgent extends BaseAgent {
       .from('pos_sales')
       .select('id')
       .eq('business_id', business_id)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', cutoff)
       .limit(2000)
 
@@ -312,7 +312,7 @@ export class InventoryFinancingAgent extends BaseAgent {
       .from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', business_id)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', cutoff.toISOString())
       .limit(10000)
 
@@ -661,7 +661,7 @@ export class InventoryFinancingAgent extends BaseAgent {
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', business_id)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
         .gte('created_at', lastDecStart)
         .lte('created_at', lastDecEnd)
         .limit(5000)

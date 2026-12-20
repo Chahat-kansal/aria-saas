@@ -59,6 +59,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   if (sale.status === 'voided') return NextResponse.json({ error: 'Cannot split a voided sale' }, { status: 400 })
 
   // Reject if splits already exist
+  // revenue-rail: not-revenue — pos_sale_splits status, not pos_sales revenue
   const { count } = await supabase.from('pos_sale_splits').select('id', { count: 'exact', head: true }).eq('sale_id', sale_id).neq('status', 'voided')
   if ((count ?? 0) > 0) return NextResponse.json({ error: 'Splits already exist — delete them first to re-split' }, { status: 409 })
 

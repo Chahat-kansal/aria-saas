@@ -74,6 +74,7 @@ export async function captureReferral(businessId: string, refCodeRaw: string, re
 
   // Only brand-new members can be referred — an existing customer can't retroactively apply a code.
   const { count: priorSales } = await supabaseAdmin.from('pos_sales')
+    // revenue-rail: not-revenue — "brand-new member" check: any live sale, held carts included, means not brand new (conservative)
     .select('id', { count: 'exact', head: true }).eq('customer_id', referee.customer_id).eq('business_id', businessId).neq('status', 'voided')
   if ((priorSales ?? 0) > 0) return { ok: false, reason: 'not_new' }
 
@@ -105,6 +106,7 @@ export async function evaluateReferrals(refereeCustomerId: string, businessId: s
 
   // Confirm a real, non-voided purchase exists (defensive — the sale hook already guarantees one).
   const { count: sales } = await supabaseAdmin.from('pos_sales')
+    // revenue-rail: parked — referral points award gate (loyalty money) — should be completed; awarding is not changed unattended. See docs/aria/RUN-FIX-ROUND-6.md P1
     .select('id', { count: 'exact', head: true }).eq('customer_id', refereeCustomerId).eq('business_id', businessId).neq('status', 'voided')
   if ((sales ?? 0) < 1) return
 

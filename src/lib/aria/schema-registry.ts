@@ -175,7 +175,7 @@ export const SCHEMA_REGISTRY: Record<string, RegistryEntry> = {
       'Skip any DOW with fewer than 3 distinct calendar days (28d window always satisfies this).',
     completeness_check:
       'SELECT DATE(created_at) AS d, EXTRACT(DOW FROM created_at) AS dow, SUM(total_amount) AS daily_rev ' +
-      "FROM pos_sales WHERE business_id = $bid AND status != 'voided' " +
+      "FROM pos_sales WHERE business_id = $bid AND status = 'completed' " +
       'GROUP BY d, dow ORDER BY d DESC LIMIT 10',
   },
 }

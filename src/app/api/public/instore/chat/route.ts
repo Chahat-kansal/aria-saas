@@ -331,7 +331,7 @@ export async function POST(req: Request) {
                 .select('sale_id, pos_sales!inner(business_id, created_at, status)')
                 .eq('product_id', seedId)
                 .eq('pos_sales.business_id', business_id)
-                .neq('pos_sales.status', 'voided')
+                .eq('pos_sales.status', 'completed')
                 .gte('pos_sales.created_at', since)
                 .limit(200)
               const saleIds = (salesWithSeed ?? []).map((r: { sale_id: string }) => r.sale_id).filter(Boolean)

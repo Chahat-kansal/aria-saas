@@ -59,7 +59,7 @@ export async function getOpenLoops(businessId: string): Promise<OpenLoop[]> {
       .from('pos_sales')
       .select('total_amount, created_at')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', salesFrom)
     const saleRows = (sales ?? []) as Array<{ total_amount: number | null; created_at: string }>
 

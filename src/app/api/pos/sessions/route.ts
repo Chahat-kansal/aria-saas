@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { openedByLabel, openedAtLabel } from '@/lib/pos/session-header'
+import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
 async function getBusinessId(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -67,7 +68,8 @@ async function _GET(req: Request) {
       .select('payment_method,total_amount')
       .eq('business_id', bid)
       .gte('created_at', session.opened_at)
-      .neq('status', 'voided');
+      // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — open-session payment totals (refund rows net, as before).
+      .in('status', REPORTABLE_STATUSES);
 
     const payment_totals: Record<string, number> = {};
     for (const s of (salesData || [])) {
@@ -236,7 +238,7 @@ async function _PATCH(req: Request) {
     if (sessionMeta?.opened_at) {
       const { data: sales } = await supabase.from('pos_sales')
         .select('payment_method, total_amount')
-        .eq('business_id', bid).eq('session_id', session_id).neq('status', 'voided');
+        .eq('business_id', bid).eq('session_id', session_id).eq('status', 'completed');
       let cashTotal = 0, cardTotal = 0;
       for (const sale of sales ?? []) {
         const amt = Number(sale.total_amount ?? 0);

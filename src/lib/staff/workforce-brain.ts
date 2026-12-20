@@ -33,7 +33,7 @@ export async function runWorkforceInsights(businessId: string): Promise<void> {
   const [salesQ, timesheetsQ, staffingRulesQ] = await Promise.all([
     supabase.from('pos_sales')
       .select('total_amount').eq('business_id', businessId)
-      .neq('status', 'voided').gte('created_at', since),
+      .eq('status', 'completed').gte('created_at', since),
     supabase.from('pos_timesheets')
       .select('staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents')
       .eq('business_id', businessId).gte('clock_in', since).not('clock_out', 'is', null),

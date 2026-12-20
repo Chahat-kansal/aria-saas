@@ -34,7 +34,7 @@ export async function buildBusinessContext(
   const obsCutoff = new Date(Date.now() - 14 * 86400_000).toISOString()
 
   const [salesQ, obsQ] = await Promise.all([
-    supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).neq('status', 'voided').gte('created_at', cutoff),
+    supabase.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', cutoff),
     supabase.from('aria_actions').select('category, source, payload, created_at, status, title, reason').eq('business_id', businessId).or(OWNER_VISIBLE_ACTIONS_OR /* MOBILE-CHECK-2 F2 */).gte('created_at', obsCutoff).order('created_at', { ascending: false }).limit(30),
   ])
 

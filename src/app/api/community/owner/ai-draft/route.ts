@@ -46,7 +46,7 @@ async function _POST(req: Request) {
       .order('updated_at', { ascending: false }).limit(30),
     supabaseAdmin.from('pos_sale_items')
       .select('product_name, quantity, pos_sales!inner(business_id, created_at, status)')
-      .eq('pos_sales.business_id', bid).neq('pos_sales.status', 'voided')
+      .eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed')
       .gte('pos_sales.created_at', new Date(Date.now() - 30 * 86400000).toISOString()).limit(500),
   ])
 

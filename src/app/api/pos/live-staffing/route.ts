@@ -30,14 +30,14 @@ async function _GET() {
   const hourEnd = new Date(now); hourEnd.setHours(hour, 59, 59, 999);
   const { data: currentSales } = await supabase.from('pos_sales')
     .select('total_amount, created_at, status')
-    .eq('business_id', bid).neq('status', 'voided')
+    .eq('business_id', bid).eq('status', 'completed')
     .gte('created_at', todayStart.toISOString()).lte('created_at', hourEnd.toISOString());
   const currentRev = (currentSales ?? []).reduce((a, s: SaleRow) => a + Math.max(0, Number(s.total_amount ?? 0)), 0);
 
   // Same hour over last 4 weeks
   const { data: pastSales } = await supabase.from('pos_sales')
     .select('total_amount, created_at, status')
-    .eq('business_id', bid).neq('status', 'voided')
+    .eq('business_id', bid).eq('status', 'completed')
     .gte('created_at', fourWeeksAgo.toISOString())
     .lt('created_at', todayStart.toISOString());
   const sameHourSales = ((pastSales ?? []) as SaleRow[]).filter(s => {

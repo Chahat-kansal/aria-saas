@@ -555,7 +555,7 @@ function PerformanceTab({ bid }: { bid: string }) {
       fetch(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`).then(r => r.json()),
     ]).then(([sl, ts]) => {
       const sm: Record<string, { revenue: number; count: number }> = {}
-      ;(sl.sales ?? []).filter((s: Record<string, unknown>) => s.status !== 'voided' && s.served_by).forEach((s: Record<string, unknown>) => {
+      ;(sl.sales ?? []).filter((s: Record<string, unknown>) => s.status === 'completed' && s.served_by).forEach((s: Record<string, unknown>) => {
         const k = s.served_by as string; sm[k] = sm[k] ?? { revenue: 0, count: 0 }; sm[k].revenue += Number(s.total_amount ?? 0); sm[k].count++
       })
       const hm: Record<string, number> = {}

@@ -326,24 +326,29 @@ export async function gatherWeeklyData(
       addFlag(s, 'VOID_AFTER_HOURS', `Sale voided at ${h}:00 local time, outside the 07:00–23:00 operating window.`)
     }
     // b. LARGE_DISCOUNT: discount > 30% of subtotal
+    // revenue-rail: not-revenue — suspicious-transaction flags read every live row on purpose
     if (s.status !== 'voided' && sub > 0 && disc / sub > 0.30) {
       addFlag(s, 'LARGE_DISCOUNT', `${((disc / sub) * 100).toFixed(0)}% discount applied (threshold: 30%).`)
     }
     // c. HIGH_VALUE_CASH: cash payment over $200
+    // revenue-rail: not-revenue — suspicious-transaction flags read every live row on purpose
     if (s.status !== 'voided' && (s.payment_method ?? '').toLowerCase() === 'cash' && total > 200) {
       addFlag(s, 'HIGH_VALUE_CASH', `Cash payment of $${total.toFixed(2)} exceeds $200 threshold.`)
     }
     // d. NO_CUSTOMER_HIGH_VALUE: no linked customer, total > $150
+    // revenue-rail: not-revenue — suspicious-transaction flags read every live row on purpose
     if (s.status !== 'voided' && !s.customer_id && total > 150) {
       addFlag(s, 'NO_CUSTOMER_HIGH_VALUE', `$${total.toFixed(2)} sale processed without a linked customer record.`)
     }
     // e. UNUSUAL_HOUR: non-voided sale before 06:00 or after 23:00
+    // revenue-rail: not-revenue — suspicious-transaction flags read every live row on purpose
     if (s.status !== 'voided' && (h < 6 || h > 23)) {
       addFlag(s, 'UNUSUAL_HOUR', `Sale processed at ${h}:00 local time, outside normal operating hours (06:00–23:00).`)
     }
     // f. REFUND_NO_MATCH: refund with no matching completed sale in same session
     if (s.status === 'refunded') {
       const sessionSales = s.session_id ? (sessionMap.get(s.session_id) ?? []) : []
+      // revenue-rail: not-revenue — suspicious-transaction flags read every live row on purpose
       const hasMatch = sessionSales.some(o => o.id !== s.id && o.status !== 'refunded' && o.status !== 'voided')
       if (!hasMatch) {
         addFlag(s, 'REFUND_NO_MATCH', `Refunded sale has no matching completed sale in the same session.`)

@@ -44,7 +44,7 @@ export async function generateRosterDraft(
     supabaseAdmin.from('pos_sales')
       .select('total_amount,created_at')
       .eq('business_id', businessId)
-      .neq('status', 'voided')
+      .eq('status', 'completed')
       .gte('created_at', new Date(Date.now() - 56 * 86400_000).toISOString())
       .limit(2000),
     supabaseAdmin.from('staff_leave')

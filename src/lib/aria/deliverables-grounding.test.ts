@@ -143,10 +143,13 @@ describe('deliverables — no invented figures', () => {
 })
 
 describe('revenue filters in the tool lane (RULE 6)', () => {
-  it('aria-tools.ts keeps != voided only in the generic query guard; parallel-tasks has none', () => {
+  // FIX-ROUND-6 P1 — this used to assert exactly ONE neq('voided') left (the generic query guard).
+  // That guard's injected default is now status='completed' (RULE 6), so the file has none.
+  it('aria-tools.ts has no != voided filter (query guard injects completed); parallel-tasks has none', () => {
     const tools = readFileSync(join(__dirname, '..', 'aria-tools.ts'), 'utf8')
     const hits = tools.match(/\.neq\(\s*'(pos_sales\.)?status',\s*'voided'\s*\)/g) ?? []
-    expect(hits).toHaveLength(1)
+    expect(hits).toHaveLength(0)
+    expect(tools).toMatch(/if \(!\('status' in filters\)\) \{\s*query = query\.eq\('status', 'completed'\)/)
     const tasks = readFileSync(join(__dirname, 'parallel-tasks.ts'), 'utf8')
     expect(tasks).not.toMatch(/\.neq\(\s*'status',\s*'voided'\s*\)/)
   })

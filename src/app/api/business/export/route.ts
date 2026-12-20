@@ -61,6 +61,7 @@ async function _GET(req: Request) {
     supabaseAdmin.from('pos_sales')
       .select('id, sale_number, total_amount, payment_method, status, customer_id, created_at, pos_sale_items(product_name, quantity, unit_price, line_total)')
       .eq('business_id', business_id)
+      // revenue-rail: not-revenue — records export: every row carries its status column; drafts/refunds are records, not a revenue figure
       .neq('status', 'voided')
       .order('created_at', { ascending: true })
       .limit(50000),

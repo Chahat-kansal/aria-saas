@@ -31,7 +31,7 @@ async function _GET(req: Request) {
   // Get all sales last 12 months grouped by customer
   const { data: salesRaw } = await supabase.from('pos_sales')
     .select('customer_id,total_amount,created_at')
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', twelveMonthsAgo.toISOString())
     .not('customer_id', 'is', null)
     .limit(50000);

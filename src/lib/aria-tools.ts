@@ -813,12 +813,14 @@ async function queryBusinessData(input: Record<string, unknown>, businessId: str
     }
   }
 
-  // SQL-GUARD-1 Guard 2: inject voided filter ONLY when no explicit status filter was provided
+  // SQL-GUARD-1 Guard 2: inject a status filter ONLY when no explicit status filter was provided
   // (previously unconditional — an explicit status filter, e.g. status='voided', was contradicted by the neq)
+  // FIX-ROUND-6 P1 (RULE 6) — the injected default is now status='completed' (was neq 'voided', which
+  // handed the model held carts, open tabs and refund rows as "sales"). An explicit status still wins.
   if (entity === 'sales') {
     if (!('status' in filters)) {
-      query = query.neq('status', 'voided');
-      logGuardEvent(businessId, 'voided filter injected on pos_sales (no status filter in query)', 'guard_fired:voided_filter_injected');
+      query = query.eq('status', 'completed');
+      logGuardEvent(businessId, 'completed filter injected on pos_sales (no status filter in query)', 'guard_fired:completed_filter_injected');
     }
   }
   if (entity === 'products' && !filters.is_active && !filters.status) query = query.neq('is_active', false);

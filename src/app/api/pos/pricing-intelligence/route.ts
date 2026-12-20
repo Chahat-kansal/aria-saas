@@ -24,7 +24,7 @@ async function _GET() {
   const since = new Date(Date.now() - 28 * 86400_000).toISOString();
   const { data } = await supabase.from('pos_sales')
     .select('total_amount, created_at, status')
-    .eq('business_id', bid).neq('status', 'voided').gte('created_at', since).limit(20000);
+    .eq('business_id', bid).eq('status', 'completed').gte('created_at', since).limit(20000);
 
   const rows = (data ?? []) as SaleRow[];
   const hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, revenue: 0, count: 0 }));

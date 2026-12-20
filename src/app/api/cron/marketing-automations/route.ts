@@ -87,6 +87,7 @@ async function _GET(req: Request) {
       .from('pos_sales')
       .select('customer_id,business_id,total_amount')
       .gte('created_at', twoHoursAgo)
+      // revenue-rail: parked — review-request SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
       .neq('status', 'voided')
       .not('customer_id', 'is', null)
       .gte('total_amount', 20)

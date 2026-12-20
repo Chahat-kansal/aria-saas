@@ -47,7 +47,7 @@ export async function GET(req: Request) {
         .from('pos_sales')
         .select('total_amount')
         .eq('business_id', intervention.business_id)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
         .gte('created_at', windowStart)
         .lte('created_at', windowEnd);
 
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
         .from('pos_sales')
         .select('*', { count: 'exact', head: true })
         .eq('business_id', intervention.business_id)
-        .neq('status', 'voided')
+        .eq('status', 'completed')
         .gte('created_at', windowStart)
         .lte('created_at', windowEnd);
 

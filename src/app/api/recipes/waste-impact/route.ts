@@ -37,7 +37,7 @@ async function _GET(req: Request) {
       .select('id')
       .eq('business_id', business_id)
       .gte('created_at', sevenDaysAgo)
-      .neq('status', 'voided'),
+      .eq('status', 'completed'),
   ]);
 
   const wasteLogs = wasteRes.data ?? [];

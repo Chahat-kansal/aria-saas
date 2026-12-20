@@ -27,8 +27,8 @@ async function _POST(req: Request) {
     supabaseAdmin.from('pos_loyalty_transactions').select('customer_id').eq('business_id', business_id).eq('type', 'earn').gte('created_at', d30),
     supabaseAdmin.from('pos_loyalty_config').select('*').eq('business_id', business_id).maybeSingle(),
     supabaseAdmin.from('pos_loyalty_transactions').select('type, reward_redeemed').eq('business_id', business_id).limit(5000),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).not('customer_id', 'is', null).neq('status', 'voided').gte('created_at', d30),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).is('customer_id', null).neq('status', 'voided').gte('created_at', d30),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).not('customer_id', 'is', null).eq('status', 'completed').gte('created_at', d30),
+    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).is('customer_id', null).eq('status', 'completed').gte('created_at', d30),
   ])
 
   const enrolled = enrolledRes.count ?? 0

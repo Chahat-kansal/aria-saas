@@ -10,7 +10,7 @@ async function sumSales(bid: string, from: string, to: string): Promise<number> 
     .from('pos_sales')
     .select('total_amount')
     .eq('business_id', bid)
-    .neq('status', 'voided')
+    .eq('status', 'completed')
     .gte('created_at', from)
     .lte('created_at', to)
   return (data ?? []).reduce((s, r) => s + (Number((r as { total_amount?: number }).total_amount) || 0), 0)

@@ -87,6 +87,7 @@ export default function SalesPage() {
                     <div style={{ fontSize: 20, fontWeight: 700 }}>A${selected.total_amount.toFixed(2)}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    {/* revenue-rail: not-revenue — UI action gating: a voided sale cannot be voided/refunded again */}
                     {selected.status !== 'voided' && (
                       <button onClick={() => voidSale(selected.id)}
                         style={{ fontSize: 11, padding: '5px 10px', borderRadius: 8, background: 'rgba(239,68,68,0.1)', color: C.red, border: `1px solid rgba(239,68,68,0.3)`, cursor: 'pointer', fontFamily: 'inherit' }}>

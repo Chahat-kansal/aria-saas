@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -36,7 +37,8 @@ async function _GET() {
       .select('id, total_amount, sale_number, created_at')
       .eq('business_id', bid)
       .eq('payment_method', 'cash')
-      .neq('status', 'voided')
+      // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — cash drawer balance fallback (cash refunds net, as before).
+      .in('status', REPORTABLE_STATUSES)
       .gte('created_at', today.toISOString())
     const movements = (todaySales ?? []).map(s => ({
       id: `sale:${s.id}`,

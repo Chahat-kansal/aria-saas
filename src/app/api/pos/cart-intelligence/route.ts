@@ -152,7 +152,7 @@ async function _POST(req: NextRequest) {
       const since = new Date(Date.now() - 60 * 86400_000).toISOString()
       const { data: salesWithItem } = await supabase.from('pos_sale_items')
         .select('sale_id, pos_sales!inner(business_id, created_at, status)')
-        .eq('pos_sales.business_id', business_id).neq('pos_sales.status', 'voided')
+        .eq('pos_sales.business_id', business_id).eq('pos_sales.status', 'completed')
         .gte('pos_sales.created_at', since).in('product_id', cartIds).limit(2000)
       const saleIds = Array.from(new Set(((salesWithItem ?? []) as Array<{ sale_id: string | null }>).map(r => r.sale_id).filter(Boolean) as string[]))
       if (saleIds.length >= 3) {

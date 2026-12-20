@@ -674,6 +674,7 @@ async function getDataEpoch(businessId: string): Promise<string> {
       .from('pos_sales')
       .select('created_at')
       .eq('business_id', businessId)
+      // revenue-rail: not-revenue — cache epoch: newest sale of any live status invalidates the council cache (broader is the point)
       .neq('status', 'voided')
       .order('created_at', { ascending: false })
       .limit(1)
