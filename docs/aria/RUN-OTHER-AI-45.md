@@ -2,8 +2,28 @@
 
 Branch `other-ai-45` (worktree `/home/claude/wt/otherai`), from `main` @ 384ebc5. Autonomous (RULE 20). Not pushed (brief).
 
-## SUMMARY
-(written at the end)
+## SUMMARY (one screen)
+
+**7 of 7 phases done (P0 list + P1–P6 builds), 0 parked as phases, 11 of 48 list items parked with reasons.** Branch `other-ai-45`, NOT pushed (brief).
+Commits: P0 `bcbf4eb` · P1 `519f7b9` · P2 `1e66aac` · P3 `265a8b3` · P4 `d19cdd1` · P5 `4f76f23` · P6 `385b22a` · merge main `add6b62` · floor + summary (this commit).
+**Moved from missing to built: list items #30–#37** (`docs/aria/OTHER-AI-45.md`). 29 items were already built by earlier sprints and are cited, not rebuilt.
+
+What the owner gets (all code on the ledger — **no new LLM call, +$0.0000/business/day**):
+- **"How much has Aria saved me?"** (`/saved`) — roster edits after the cost card and 30-day checks on approved actions; **"saved by Aria" says unknown** until a comparison group exists.
+- **"Who usually comes in on Fridays?"** (`/regulars`) — walk-in regulars from POS sales: usual order, days since, overdue.
+- **"When oat milk drops below par, tell me"** / **"text me if voids go over 5"** — a watcher checked **hourly**, delivered only to the owner.
+- **Floating Ask knows the record** on a staff member's page (it sent the page and the server never read it — fixed).
+- **"Hire a closer / buyer / roster keeper / host"** — a named role that runs the real job skill at the venue's hour and leaves the result in Jobs; drafts only.
+- **Goals measured from the ledger** (sales, average sale, new customers; others unknown with the reason) + **"Draft a campaign for this goal"** → an offer-free SMS draft in Decisions; nothing sent.
+- **Aria opens Ask with one item for this point in the day** — and stays quiet during service.
+
+**Three things to know**
+1. **Nothing new needs a key or DDL.** Watcher and role messages use the owner's existing channel settings (Rules & alerts); without opt-in they arrive as push only.
+2. **Two real bugs found and fixed:** the floating Ask's page context was never read by the server; condition alerts were checked once a day (h08) although the cron comment said hourly — now hourly. Also `revenue_below` alerts counted held drafts/refunds as takings (now completed sales only).
+3. **Full-project `tsc` was OOM-killed (137) three times** on the shared 8 GB box; every phase passed a scoped tsc over all changed files and their imports. **`npm run build` was not run** (brief). Both are owed by whoever pushes. Nothing was exercised in a browser — DB behaviour proven with rolled-back DO blocks and read-only SQL.
+
+Gates on the final tree: scoped tsc 0 · eslint 0 · canon-rail pass · vitest **609 files / 5,463 tests** · **eval:ask 451/471 pass^5** (floor 430 → **451**, +21 tasks, 0 regressions).
+
 
 ## P0 — the list
 `docs/aria/OTHER-AI-45.md`: 48 numbered items — 29 already built (file cited), 8 BUILD NOW (#30–#37), 11 parked with reasons.
