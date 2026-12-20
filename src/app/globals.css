@@ -483,4 +483,28 @@ html.intro-pending body {
   /* A designer canvas keeps its own scroll box (it is wider than a phone) with usable height. */
   .m-stack > .m-canvas { overflow: auto !important; min-height: 360px; max-height: 70vh; }
   .m-full { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
+
+  /* FIX-ROUND-3B — `m-table-cards`: a records table becomes one labelled card per row on a phone,
+     so no column sits off the right edge (scrolling inside the box still hid Cost → Actions).
+     Each <td> carries data-label="…" which is printed as its label. The header row is visually
+     hidden (still read by screen readers) except a cell marked `m-keep` (e.g. select-all).
+     A cell with colspan (empty / loading states) spans the card and stays centred. */
+  .m-table-cards { overflow: visible !important; }
+  .m-table-cards > table { min-width: 0 !important; width: 100% !important; }
+  .m-table-cards > table, .m-table-cards > table > tbody, .m-table-cards > table > tbody > tr { display: block; width: 100%; }
+  .m-table-cards > table > thead > tr { display: flex; }
+  .m-table-cards > table > thead > tr > th:not(.m-keep) {
+    position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .m-table-cards > table > tbody > tr { padding: 8px 0; border-bottom: 1px solid var(--divider, rgba(127,184,151,0.12)); }
+  .m-table-cards > table > tbody > tr > td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 6px 14px !important; text-align: right; min-width: 0; overflow-wrap: anywhere;
+  }
+  .m-table-cards > table > tbody > tr > td[data-label]::before {
+    content: attr(data-label); flex-shrink: 0; text-align: left;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-tertiary, #6E7E73);
+  }
+  .m-table-cards > table > tbody > tr > td[colspan] { display: block; text-align: center; white-space: normal; }
 }

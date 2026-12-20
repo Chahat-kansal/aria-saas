@@ -38,3 +38,31 @@ _(filled in at the end of the run)_
 - **Gates:** tsc 0 · vitest 461 files / 3956 tests green · eslint clean.
 - **Not verified in a browser** — no session in this environment. Owner check: open `/pos/import` on a
   phone, wait 5 s, page must stay up and show "Not connected" for all three.
+
+## PHASE 2 — POS on a phone (audit rows 20, 21, 31-POS)
+
+- **/pos/products (row 20):** the table was in `m-table-scroll` (scrolls inside its card) — the audit
+  still saw Cost → Actions off-screen and a truncated empty-state line. New generic helper
+  `m-table-cards` (globals.css, ≤640px): each row becomes a labelled card from `data-label` on every
+  `<td>`; header visually hidden except the `m-keep` select-all cell; `colspan` empty/loading rows span
+  and wrap. Actions wrap right-aligned. Off-palette blue `#006AFF` → sage `#7FB897` text and forest
+  `#2D5240` filled buttons (+ Add Product, Apply, Save, Import, variant save); active filter pill tint sage.
+- **🧠 Aria Brain FAB on POS phones (rows 20/21/31):** hidden on POS screens below `sm` (it is the owner
+  dashboard widget and had no clear parking spot over the table/grid). Still on desktop/tablet POS and on
+  every dashboard page; POS phone menu → Dashboard reaches it. The "A" talk button was already excluded on `/pos`.
+- **/pos/terminal (row 21), additive only:** six className tokens added (no markup/logic removed):
+  `pos-term-topbar`, `pos-term-actions`, `pos-term-quickrow`, `pos-term-cust`, `pos-term-askfab`,
+  `pos-term-scango` (+ `aria-label` on Scan). CSS in `pos-design-system.css` (<640px): register actions
+  wrap to their own full-width row (no more clipped "Close reg."), quick-sale row wraps, "+ Cust." input
+  88px; "Scan customer cart" and Ask Aria orb lifted above the 64px bottom tab bar (they sat on it) and
+  compacted; product grid gets 64px bottom room. Sale path untouched — no handler, state or await changed.
+- **Sibling sweep:** POS pages with a `<table>` and no phone handling: **48** (history, sessions, customers,
+  suppliers, transfers, close, stocktake, …). Fixed generically: on phones `.pos-shell` tables not already
+  in `m-table-scroll`/`m-table-cards` become their own horizontal scroll box. 8 pages already had handling.
+- **Test:** `src/app/pos/products/mobile-cards.test.ts` (3) — every header has a matching `data-label` in
+  order; wrapper opts in; helper lives in the phone media block.
+  **Mutation:** removed `data-label="Cost"` ⇒ 1 red. Restored.
+- **Gates:** tsc 0 · vitest 462 files / 3959 green · eslint 0 errors (2 pre-existing `<img>` warnings).
+- **Not verified in a rendered browser** (no session here). Owner check at 390–500px: /pos/products
+  (cards, no sideways scroll), /pos/terminal (Close reg. fully visible on row 2, + Cust. readable,
+  bottom tabs uncovered).

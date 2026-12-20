@@ -2674,7 +2674,7 @@ export default function TerminalPage() {
 {/* Low stock banner removed — visible in Dashboard instead */}
 
       {/* ── TOP BAR ───────────────────────────────────────────────── */}
-      <div className="flex-shrink-0 flex items-center px-3 gap-2" style={{ minHeight: 46, background: 'var(--terminal-glass-3,rgba(11,20,16,0.85))', borderBottom: '1px solid var(--terminal-sage-rim,rgba(127,184,151,0.18))', backdropFilter: 'blur(20px) saturate(1.4)', WebkitBackdropFilter: 'blur(20px) saturate(1.4)', position: 'relative', zIndex: 2, flexWrap: 'wrap', paddingTop: 6, paddingBottom: 6 }}>
+      <div className="pos-term-topbar flex-shrink-0 flex items-center px-3 gap-2" style={{ minHeight: 46, background: 'var(--terminal-glass-3,rgba(11,20,16,0.85))', borderBottom: '1px solid var(--terminal-sage-rim,rgba(127,184,151,0.18))', backdropFilter: 'blur(20px) saturate(1.4)', WebkitBackdropFilter: 'blur(20px) saturate(1.4)', position: 'relative', zIndex: 2, flexWrap: 'wrap', paddingTop: 6, paddingBottom: 6 }}>
         {/* Hamburger — mobile only, opens sidebar */}
         <button className="sm:hidden flex-shrink-0" onClick={() => window.dispatchEvent(new CustomEvent('pos-open-sidebar'))}
           style={{ padding: '6px 8px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -2694,7 +2694,8 @@ export default function TerminalPage() {
         <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 400 }} className="hidden sm:inline">{businessName}</span>
         <div style={{ flex: 1 }} />
         {/* Register quick actions — right side of top bar */}
-        <div className="flex gap-1 items-center overflow-x-auto" style={{ flexShrink: 0, flexWrap: 'nowrap', maxWidth: '60%', scrollbarWidth: 'none' }}>
+        {/* FIX-ROUND-3B — `pos-term-actions`: on a phone this row wraps under the title instead of clipping "Close reg." */}
+        <div className="pos-term-actions flex gap-1 items-center overflow-x-auto" style={{ flexShrink: 0, flexWrap: 'nowrap', maxWidth: '60%', scrollbarWidth: 'none' }}>
           {!registerLoading && parkedSales.length > 0 && (
             <button onClick={() => setShowParked(true)} className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0" style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-default)', background: 'var(--bg-surface)' }}>
               Parked ({parkedSales.length})
@@ -2907,7 +2908,8 @@ export default function TerminalPage() {
           </div>
 
           {/* Quick sale row — + Item, + Note, 🔍, % Discount, + Customer, Global select */}
-          <div className="px-3 py-1.5 flex gap-1.5 items-center" style={{ borderBottom: '1px solid var(--border-subtle, #1C1928)' }}>
+          {/* FIX-ROUND-3B — `pos-term-quickrow`: wraps on a phone so "+ Cust." is never clipped */}
+          <div className="pos-term-quickrow px-3 py-1.5 flex gap-1.5 items-center" style={{ borderBottom: '1px solid var(--border-subtle, #1C1928)' }}>
             <button onClick={() => { setCustomItemForm(f => ({ ...f, isNote: false })); setShowCustomItem(true); }}
               title="Custom item"
               className="flex items-center justify-center gap-1 text-xs rounded-lg transition-colors whitespace-nowrap"
@@ -2957,7 +2959,7 @@ export default function TerminalPage() {
                 <>
                   <input value={customerSearch} onChange={e => setCustomerSearch(e.target.value)}
                     placeholder="+ Cust."
-                    className="text-xs rounded-lg px-2 py-1 outline-none"
+                    className="pos-term-cust text-xs rounded-lg px-2 py-1 outline-none"
                     style={{ border: '1px dashed var(--border-strong)', color: 'var(--text-secondary)', background: 'transparent', width: 62 }} />
                   {customerResults.length > 0 && (
                     <div className="absolute top-full mt-1 left-0 rounded-xl shadow-xl z-30 overflow-hidden w-48" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}>
@@ -4768,14 +4770,14 @@ export default function TerminalPage() {
       )}
 
       {/* Ask Aria FAB — bottom-right corner */}
-      <Link href="/pos/ask" className="ask-aria-fab" aria-label="Ask Aria">
+      <Link href="/pos/ask" className="ask-aria-fab pos-term-askfab" aria-label="Ask Aria">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"/>
         </svg>
       </Link>
 
       {/* Scan-and-Go: redeem a customer's self-checkout cart */}
-      <button onClick={() => setScanGoOpen(true)} title="Scan customer cart"
+      <button onClick={() => setScanGoOpen(true)} title="Scan customer cart" aria-label="Scan customer cart" className="pos-term-scango"
         style={{ position: 'fixed', bottom: 18, left: 18, zIndex: 50, height: 44, padding: '0 16px', borderRadius: 12, border: '1.5px solid #0a0a0a', background: '#d9f54e', color: '#0a0a0a', fontSize: 13, fontWeight: 800, cursor: 'pointer', boxShadow: '3px 3px 0 #0a0a0a' }}>
         🛒 Scan customer cart
       </button>
