@@ -1,4 +1,5 @@
 'use client'
+import { activeAutomationCount } from '@/lib/marketing/automation-count'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -30,6 +31,8 @@ export default function WinbackPage() {
   const [selected, setSelected] = useState<Record<string, boolean>>({})
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [automations, setAutomations] = useState<Automation[]>([])
+  // FIX-ROUND-4A P6 — a failed automations read is unknown, not "0 active".
+  const [automationsRead, setAutomationsRead] = useState(true)
   const [loading, setLoading] = useState(true)
   const [composePrompt, setComposePrompt] = useState('')
   const [composing, setComposing] = useState(false)
@@ -63,6 +66,7 @@ export default function WinbackPage() {
     setCustomers(lapsed)
     setCampaigns(campR.campaigns ?? campR.data ?? [])
     setAutomations(autoR.automations ?? [])
+    setAutomationsRead(Array.isArray(autoR.automations))
     setSequences(seqR.sequences ?? [])
     const init: Record<string, boolean> = {}
     lapsed.forEach(c => { if (c.phone || c.email) init[c.id] = true })
@@ -160,7 +164,7 @@ export default function WinbackPage() {
         {(['campaigns', 'sequences', 'automations'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
             style={{ padding: '10px 18px', border: 'none', borderBottom: '2px solid ' + (tab === t ? C.violet : 'transparent'), background: 'transparent', color: tab === t ? C.text : C.muted, fontSize: 13, fontWeight: tab === t ? 600 : 400, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize', transition: 'color 0.2s ease' }}>
-            {t === 'campaigns' ? `Campaigns (${campaigns.length})` : t === 'sequences' ? `Sequences (${sequences.length})` : `Automations (${automations.filter(a => a.is_active).length} active)`}
+            {t === 'campaigns' ? `Campaigns (${campaigns.length})` : t === 'sequences' ? `Sequences (${sequences.length})` : `Automations (${(automationsRead ? activeAutomationCount(automations) : null) ?? '—'} active)`}
           </button>
         ))}
       </div>

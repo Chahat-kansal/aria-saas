@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { activeAutomationCount } from '@/lib/marketing/automation-count'
 
 interface Campaign { id: string; name: string; type: string; channel: string; status: string; sent_count: number; recipients_count: number; scheduled_at: string | null; completed_at: string | null; aria_generated: boolean; target_segment: string | null; message: string; created_at: string; unsubscribe_count?: number; revenue_attributed_cents?: number }
 interface Template { id: string; name: string; type: string; channel: string; sms_body: string; is_global: boolean }
@@ -28,6 +30,18 @@ export default function MarketingPage() {
   const [ariaInsight, setAriaInsight] = useState<string>('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
+  // FIX-ROUND-4A P6 — the real automation count (was a hard-coded '2'). null = could not be read → "—".
+  const { business } = useBusinessContext()
+  const [activeAutomations, setActiveAutomations] = useState<number | null>(null)
+  useEffect(() => {
+    if (!business?.id) return
+    let cancelled = false
+    fetch('/api/aria/winback-automations?business_id=' + business.id)
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('automations ' + r.status)))
+      .then((d: { automations?: Array<{ is_active?: boolean | null }> }) => { if (!cancelled) setActiveAutomations(activeAutomationCount(d.automations)) })
+      .catch(e => { console.error('[marketing] automation count unavailable', e); if (!cancelled) setActiveAutomations(null) })
+    return () => { cancelled = true }
+  }, [business?.id])
 
   // Create form state
   const [step, setStep] = useState(1)
@@ -182,7 +196,7 @@ export default function MarketingPage() {
               { label: 'Campaigns this month', value: String(thisMonth.length) },
               { label: 'Total SMS sent', value: totalSent.toLocaleString() },
               { label: 'Completed campaigns', value: String(campaigns.filter(c => c.status === 'completed').length) },
-              { label: 'Active automations', value: '2' },
+              { label: 'Active automations', value: activeAutomations == null ? '—' : String(activeAutomations) },
             ].map((card, i) => (
               <div key={i} style={{ background: 'var(--bg-elevated,#1A2620)', borderRadius: 10, padding: '14px 16px', border: '1px solid rgba(232,237,231,0.07)' }}>
                 <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>{card.label}</p>

@@ -195,3 +195,26 @@ sidebar renders it `capitalize`, so the pixels are unchanged) — reason written
 **PARKED (money).** AI usage's *budget* during a Pro trial is the Starter default (US$10: no
 `business_subscriptions` row → `PLAN_DEFAULTS.starter`). The label now says "Pro trial plan" above a
 Starter-sized budget; which budget a trial should get is an entitlement decision for the founder.
+
+Commit: `4df4d29`.
+
+---
+
+## PHASE 6 — one automation count (row 45)
+
+**Truth.** Marketing's "Active automations 2" was a literal `'2'` in `marketing/page.tsx`. The only
+automation store is `winback_automations` (live: the one table matching `%automation%`); the audited
+business has 0 rows → 0 active. Winback's "0 active" was right.
+
+**Changes.** NEW `src/lib/marketing/automation-count.ts` (`activeAutomationCount`, null = unknown).
+Marketing fetches `/api/aria/winback-automations` and shows the count, "—" when unreadable. Winback
+uses the same helper and shows "—" when its read failed (it showed 0). The route's read now checks its
+error (RULE 7) and answers 503 instead of returning the four all-off DEFAULTS as if saved — consumers:
+winback page + marketing page only (dashboard pages, not a cached PWA), both handle it.
+
+**Sibling sweep.** `'Active automations'` / hard-coded stat values in marketing: 1 hit, fixed.
+Automation counts elsewhere: winback tab label (fixed). 0 others.
+
+**Mutation check.** marketing page reverted → 1 red.
+
+**Gates.** tsc 0 · vitest 499 / 4196 · eslint 0 · canon pass.

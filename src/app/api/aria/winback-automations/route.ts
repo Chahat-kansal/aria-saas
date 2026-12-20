@@ -38,7 +38,13 @@ async function _GET(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: existing } = await supabaseAdmin.from('winback_automations').select('*').eq('business_id', business_id)
+  const { data: existing, error: readErr } = await supabaseAdmin.from('winback_automations').select('*').eq('business_id', business_id)
+  // FIX-ROUND-4A P6 — RULE 7: a failed read returned the four DEFAULTS (all off) as if they were the
+  // business's saved state, i.e. a silent "0 active". Now an error the pages show as unknown.
+  if (readErr) {
+    console.error('[winback-automations] read failed:', readErr.message)
+    return NextResponse.json({ error: 'Automations could not be read just now' }, { status: 503 })
+  }
 
   const automations = DEFAULTS.map(def => {
     const found = (existing ?? []).find((e: { trigger_type: string }) => e.trigger_type === def.trigger_type)
