@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, X, Trash2 } from 'lucide-react'
+import { velocityTilt } from '@/components/motion/enhancers'
 
 export interface Skill {
   id: string
@@ -249,7 +250,7 @@ export function SkillPicker({ onRun }: { onRun?: (slash: string) => void } = {})
                       <p style={{ fontSize: 10, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Jobs Aria does for you</p>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
                         {jobs.map(j => (
-                          <div key={j.id} style={{ padding: '10px 12px', borderRadius: 10, background: C.surfaceHi, border: `1px solid ${C.borderSoft}` }}>
+                          <div key={j.id} ref={velocityTilt} style={{ padding: '10px 12px', borderRadius: 10, background: C.surfaceHi, border: `1px solid ${C.borderSoft}` }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                               <div style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }} aria-hidden>{j.icon}</div>
                               <button onClick={() => setOpenJob(openJob === j.id ? null : j.id)} aria-expanded={openJob === j.id}
@@ -321,7 +322,8 @@ export function SkillPicker({ onRun }: { onRun?: (slash: string) => void } = {})
 
 function SkillRow({ skill, onToggle, onDelete }: { skill: Skill; onToggle: () => void; onDelete?: () => void }) {
   return (
-    <div style={{
+    // MICRO-10 09 — skill cards tilt with pointer velocity and settle (mouse/pen on a full-tier device).
+    <div ref={velocityTilt} style={{
       display: 'flex', alignItems: 'center', gap: 12,
       padding: '10px 12px', borderRadius: 10,
       background: skill.enabled ? 'rgba(127,184,151,0.06)' : C.surfaceHi,

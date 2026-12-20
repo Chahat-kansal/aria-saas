@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { INK, BORDER, FONT_MONO } from '@/app/owner/theme'
+import { useTabPill } from '@/components/motion/TabPill'
 
 const TABS = [
   { key: 'today', label: 'Today', href: '' },
@@ -18,14 +19,17 @@ export function OwnerBottomNav({ slug }: { slug: string }) {
     : pathname?.startsWith(base + '/jobs') ? 'jobs'
     : pathname?.startsWith(base + '/aria') ? 'aria'
     : 'today'
+  // MICRO-10 04 — the filled pill glides to the tab you go to.
+  const pill = useTabPill<HTMLDivElement>(active)
   return (
-    <div style={{ display: 'flex', borderTop: '1px solid ' + BORDER, background: '#fff' }}>
+    <div ref={pill} style={{ display: 'flex', borderTop: '1px solid ' + BORDER, background: '#fff' }}>
       {TABS.map(t => {
         const isActive = t.key === active
         return (
           <Link
             key={t.key}
             href={'/owner/' + slug + t.href}
+            aria-current={isActive ? 'page' : undefined}
             style={{
               flex: 1, textAlign: 'center', padding: '14px 0', fontSize: 13, fontWeight: 600,
               textDecoration: 'none',

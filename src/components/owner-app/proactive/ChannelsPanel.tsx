@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { INK, SUBTEXT, BORDER, ACCENT } from '@/app/owner/theme'
+import { ToggleSquash } from '@/components/motion/ToggleSquash'
 
 /**
  * PARITY-12 P3 — how Aria reaches the owner: channels (each says whether it is connected), what Aria sends
@@ -27,12 +28,8 @@ const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-betwe
 const sel: React.CSSProperties = { minHeight: 44, fontSize: 16, borderRadius: 8, border: '1px solid ' + BORDER, padding: '0 8px', background: '#fff' }
 
 function Toggle({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
-      style={{ width: 52, height: 32, minWidth: 52, borderRadius: 16, border: 'none', padding: 3, cursor: disabled ? 'not-allowed' : 'pointer', background: on ? INK : BORDER, opacity: disabled ? 0.5 : 1 }}>
-      <span style={{ display: 'block', width: 26, height: 26, borderRadius: 13, background: on ? ACCENT : '#fff', transform: on ? 'translateX(20px)' : 'none', transition: 'transform .15s' }} />
-    </button>
-  )
+  // MICRO-10 01 — the same switch (role, name, state, disabled), now with the squash-and-stretch thumb.
+  return <ToggleSquash checked={on} onChange={onChange} label={label} disabled={disabled} />
 }
 
 export function ChannelsPanel() {

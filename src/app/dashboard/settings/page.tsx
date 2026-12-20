@@ -4,6 +4,9 @@ import { useStepUp } from '@/components/security/useStepUp'
 import { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'
 import ConnectVoiceCard from '@/components/voice/ConnectVoiceCard'
 import VoiceSettings from '@/components/voice/VoiceSettings'
+import { useTabPill } from '@/components/motion/TabPill'
+import { ProgressButton } from '@/components/motion/ProgressButton'
+import { HoldToConfirm } from '@/components/motion/HoldToConfirm'
 
 interface Business { id: string; name: string; industry: string; abn?: string; city?: string; address?: string; phone?: string; google_place_id?: string | null; google_average_rating?: number | null; google_total_reviews?: number | null; google_reviews_last_synced?: string | null }
 interface Outlet { id: string; name: string; address: string | null; phone: string | null; is_active: boolean; is_global: boolean; }
@@ -22,6 +25,8 @@ interface FeatureRow { key: string; label: string; description: string; enabled:
 
 export default function DashboardSettingsPage() {
   const [tab,     setTab]     = useState(0)
+  // MICRO-10 04 — the active tab's underline glides to the tab you pick.
+  const tabPill = useTabPill<HTMLDivElement>(tab, 'underline')
   const [biz,     setBiz]     = useState<Business | null>(null)
   const [name,    setName]    = useState('')
   const [abn,     setAbn]     = useState('')
@@ -138,10 +143,12 @@ export default function DashboardSettingsPage() {
 
   async function downloadData() {
     setDownloading(true)
+    // MICRO-10 06 — reports whether the file was produced, so the button can show ✓ or ✕.
+    let ok = false
     try {
       // AUTH-HARDEN-1 P3 — the export asks the owner to confirm it's them (passkey/code/password).
       const res = await stepUpFetch('/api/account/export')
-      if (!res.ok) { setDownloading(false); return }
+      if (!res.ok) { setDownloading(false); return false }
       const blob = await res.blob()
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -149,8 +156,10 @@ export default function DashboardSettingsPage() {
       a.download = 'aria-data-export.json'
       a.click()
       URL.revokeObjectURL(url)
+      ok = true
     } catch { /* silent */ }
     setDownloading(false)
+    return ok
   }
 
   async function deleteAccount() {
@@ -196,9 +205,9 @@ export default function DashboardSettingsPage() {
       {stepUpSheet}
 
       {/* Tab bar */}
-      <div style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>
+      <div ref={tabPill} style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>
         {TABS.map((t, i) => (
-          <button key={t} onClick={() => setTab(i)}
+          <button key={t} onClick={() => setTab(i)} aria-pressed={tab === i}
             style={{ padding: '9px 16px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: tab === i ? 700 : 400, color: tab === i ? 'var(--text-primary)' : 'var(--text-secondary)', borderBottom: tab === i ? '2px solid var(--violet)' : '2px solid transparent', marginBottom: -1 }}>
             {t}
           </button>
@@ -292,10 +301,11 @@ export default function DashboardSettingsPage() {
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.6 }}>
               Export all your business data, customers, sales, and Aria conversations as a JSON file.
             </div>
-            <button onClick={downloadData} disabled={downloading}
+            {/* MICRO-10 06 — the button becomes the progress: spinner while preparing, then ✓ or ✕. */}
+            <ProgressButton onRun={downloadData} disabled={downloading} workingLabel="Preparing…" successLabel="Downloaded" errorLabel="Didn’t download"
               style={{ padding: '9px 20px', borderRadius: 8, border: '1px solid var(--divider)', background: 'var(--bg-base)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: downloading ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: downloading ? 0.6 : 1 }}>
               {downloading ? '⏳ Preparing…' : '⬇ Download my data'}
-            </button>
+            </ProgressButton>
           </div>
 
           {/* Delete */}
@@ -309,11 +319,14 @@ export default function DashboardSettingsPage() {
               onChange={e => setDeleteConfirm(e.target.value)}
               placeholder="DELETE MY DATA" />
             {deleteError && <p style={{ fontSize: 12, color: '#ef4444', marginBottom: 10 }}>{deleteError}</p>}
-            <button onClick={deleteAccount}
+            {/* MICRO-10 02 — an EXTRA deliberate step on top of the typed confirmation, never instead of it:
+                the button stays disabled until DELETE MY DATA is typed, then must be held (or tapped twice). */}
+            <HoldToConfirm onConfirm={() => void deleteAccount()} armedLabel="Tap again to delete"
+              hint="Press and hold to delete, or tap twice."
               disabled={deleting || deleteConfirm !== 'DELETE MY DATA'}
               style={{ padding: '9px 20px', borderRadius: 8, border: 'none', background: deleteConfirm === 'DELETE MY DATA' ? '#ef4444' : 'var(--bg-elevated)', color: deleteConfirm === 'DELETE MY DATA' ? '#fff' : 'var(--text-tertiary)', fontSize: 13, fontWeight: 700, cursor: (deleting || deleteConfirm !== 'DELETE MY DATA') ? 'not-allowed' : 'pointer', fontFamily: 'inherit', transition: 'background 200ms' }}>
-              {deleting ? 'Deleting…' : 'Delete Account'}
-            </button>
+              {deleting ? 'Deleting…' : 'Hold to delete account'}
+            </HoldToConfirm>
           </div>
         </div>
       )}

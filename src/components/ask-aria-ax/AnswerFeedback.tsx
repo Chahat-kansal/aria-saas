@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { FEEDBACK_REASON_CODES, FEEDBACK_REASON_LABEL, MAX_FEEDBACK_REASON, type FeedbackReasonCode, type FeedbackRating } from '@/lib/aria/ask/feedback'
+import { LiquidBurst } from '@/components/motion/LiquidHeart'
 
 /**
  * PARITY-FEAT-1 P1 (parity row A8) — thumbs up / down on one Aria answer.
@@ -93,7 +94,7 @@ export default function AnswerFeedback({
   return (
     <span className="ax-fb" role="group" aria-label="Rate this answer">
       <button type="button" className={'gh' + (rating === 'up' ? ' on' : '')} aria-pressed={rating === 'up'}
-        aria-label="Good answer" disabled={saving} onClick={() => void up()}>👍</button>
+        aria-label="Good answer" disabled={saving} onClick={() => void up()} style={{ position: 'relative' }}>👍<LiquidBurst active={rating === 'up'} /></button>
       <button type="button" className={'gh' + (rating === 'down' ? ' on' : '')} aria-pressed={rating === 'down'}
         aria-label="Bad answer" disabled={saving} onClick={() => void down()}>👎</button>
       {msg && <span className="ax-fb-note" role="status">{msg}</span>}

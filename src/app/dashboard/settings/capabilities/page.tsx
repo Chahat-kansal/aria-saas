@@ -1,6 +1,8 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
+import { ToggleSquash } from '@/components/motion/ToggleSquash'
+import { ProgressButton } from '@/components/motion/ProgressButton'
 
 // PARITY-14+15 P2 (P3, P6, P9) — what Aria may do, how long it keeps things, and "download everything".
 // Mobile-first: one column, 44px targets, works at 375px. Every save shows its real result; a failed
@@ -71,6 +73,7 @@ export default function CapabilitiesSettingsPage() {
     if (!r.ok) setNote(j.error ?? 'The export couldn’t start.')
     await loadExports().catch(() => undefined)
     setBusy(null)
+    return r.ok
   }
 
   return (
@@ -87,8 +90,9 @@ export default function CapabilitiesSettingsPage() {
           {!caps.can_edit && <p style={sub}>Only the owner can change these.</p>}
           {(Object.keys(caps.labels) as Cap[]).map(k => (
             <label key={k} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 0', borderTop: '1px solid var(--divider)', minHeight: 44 }}>
-              <input type="checkbox" role="switch" aria-checked={caps.capabilities[k]} checked={caps.capabilities[k]} disabled={!caps.can_edit || busy === k}
-                onChange={e => patchCaps({ capabilities: { [k]: e.target.checked } }, k)} style={{ width: 24, height: 24, marginTop: 2, accentColor: '#2D5240' }} />
+              {/* MICRO-10 01 — was a checkbox styled as a switch; now the squash switch (same role, name, state, disabled). */}
+              <ToggleSquash checked={caps.capabilities[k]} label={caps.labels[k].title} disabled={!caps.can_edit || busy === k}
+                onChange={v => patchCaps({ capabilities: { [k]: v } }, k)} />
               <span><span style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>{caps.labels[k].title}</span><br /><span style={sub}>{caps.labels[k].detail}</span></span>
             </label>
           ))}
@@ -134,7 +138,8 @@ export default function CapabilitiesSettingsPage() {
       <section style={card} aria-labelledby="exp-h">
         <h2 id="exp-h" style={h2}>Download everything</h2>
         <p style={sub}>A zip of every table — sales, products, customers, staff, rosters, Aria’s conversations and decisions — as spreadsheets (CSV) and JSON. Passwords, keys and staff bank/tax numbers are left out. The link works for 7 days.</p>
-        <button style={{ ...btn, marginTop: 12 }} disabled={busy === 'export'} onClick={startExport}>{busy === 'export' ? 'Starting…' : 'Make my export'}</button>
+        {/* MICRO-10 06 — the button becomes the progress: spinner while it starts, then ✓ or ✕. */}
+        <ProgressButton style={{ ...btn, marginTop: 12 }} disabled={busy === 'export'} onRun={startExport} workingLabel="Starting…" successLabel="Export started" errorLabel="Couldn’t start">Make my export</ProgressButton>
         {exportsList && exportsList.length > 0 && (
           <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0' }}>
             {exportsList.map(e => (

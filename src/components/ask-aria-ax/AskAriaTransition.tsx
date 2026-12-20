@@ -57,6 +57,10 @@ import { readWebMode, writeWebMode } from '@/lib/aria/search/web-mode'
 import { ResearchJobCard } from './ResearchJobCard'
 import { JobStrip } from './JobStrip'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
+// MICRO-10 — micro-interactions (pill glide, magnetic send, origin-aware menu, skeleton handoff).
+import { magnetic, originPop } from '@/components/motion/enhancers'
+import { useTabPill } from '@/components/motion/TabPill'
+import { SkeletonHandoff, SkeletonLines } from '@/components/motion/SkeletonHandoff'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
 import { spokenToRequest } from '@/lib/voice/spoken-request'
@@ -279,6 +283,9 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
+  // MICRO-10 04 — the rooms pill and the Quick/Think switch glide to the one you pick.
+  const roomPill = useTabPill<HTMLElement>(room)
+  const depthPill = useTabPill<HTMLSpanElement>(depth)
   useEffect(() => {
     setDepth(readAnswerDepth())
     // PARITY-14+15 P2 (P9) — no choice on this device yet → the owner's default for this role.
@@ -1359,7 +1366,7 @@ export default function AskAriaTransition() {
       {/* No brand mark: the dashboard sidebar already carries one, and two collided on screen.
           The pill below is ARIA'S OWN ROOMS, not app navigation — the sidebar still owns that.
           Every tab switches a real room. "Routines" is gone; see RUN-MS17.md. */}
-      <nav className="nav">
+      <nav className="nav" ref={roomPill}>
         {ROOMS.map(r => (
           <a
             key={r.id}
@@ -1523,7 +1530,7 @@ export default function AskAriaTransition() {
             {isBusy ? (
               <button className="send stop" onClick={cancel} aria-label="Stop generating">■</button>
             ) : (
-              <button className="send" onClick={() => void ask(welcomeInput)}>↑</button>
+              <button className="send" ref={magnetic} onClick={() => void ask(welcomeInput)}>↑</button>
             )}
           </div>
 
@@ -1608,7 +1615,7 @@ export default function AskAriaTransition() {
               >⤓</button>
               <button aria-label="Your threads" onClick={() => setThreadsOpen(v => !v)}>⋯</button>
               {exportOpen && (
-                <div className="ax-export" role="menu">
+                <div className="ax-export" role="menu" ref={originPop}>
                   <button role="menuitem" onClick={() => exportThread('md')}>Markdown (.md)</button>
                   <button role="menuitem" onClick={() => exportThread('html')}>Document (.html)</button>
                   <button role="menuitem" onClick={() => exportThread('print')}>Print or save as PDF</button>
@@ -1740,6 +1747,9 @@ export default function AskAriaTransition() {
                           {/* S1 PHASE 8 — real markdown. Provenance is wrapped INSIDE the rendered
                               elements (table cells included), so a number in a table keeps its
                               truth tier and click-to-source exactly as one in a paragraph does. */}
+                          {/* MICRO-10 05 — while Aria is thinking (no text yet) a few shimmering lines hold the
+                              answer's place; the first words replace them in the same spot, no jump. */}
+                          <SkeletonHandoff loading={!!t.streaming && !live} skeleton={<SkeletonLines n={3} />}>
                           <AnswerMarkdown
                             text={live}
                             streaming={t.streaming}
@@ -1748,6 +1758,7 @@ export default function AskAriaTransition() {
                             openSrc={openSrc}
                             onToggleSrc={setOpenSrc}
                           />
+                          </SkeletonHandoff>
                           {t.streaming && !live && stage === 'thinking' && stageLabel && (
                             <span className="stage-label" aria-live="polite" style={{ opacity: 0.7, fontSize: '0.92em' }}>{stageLabel}</span>
                           )}
@@ -1934,7 +1945,7 @@ export default function AskAriaTransition() {
 
                 {/* PARITY-2A P5 — one switch, no model names. Think opens the council and the thinking path
                     that already exist; it takes longer and costs more, so it is never the default. */}
-                <span className="ax-seg" role="group" aria-label="How hard Aria thinks">
+                <span className="ax-seg" role="group" aria-label="How hard Aria thinks" ref={depthPill}>
                   <button className={depth === 'quick' ? 'on' : ''} aria-pressed={depth === 'quick'}
                     title="Quick — Aria’s usual answer" onClick={() => chooseDepth('quick')}>Quick</button>
                   <button className={depth === 'think' ? 'on' : ''} aria-pressed={depth === 'think'}
@@ -2045,7 +2056,7 @@ export default function AskAriaTransition() {
                 {isBusy ? (
                   <button className="send2 stop" onClick={cancel} aria-label="Stop generating">■</button>
                 ) : (
-                  <button className="send2" onClick={() => void ask(input)} aria-label="Send">↑</button>
+                  <button className="send2" ref={magnetic} onClick={() => void ask(input)} aria-label="Send">↑</button>
                 )}
               </div>
             </div>

@@ -1,6 +1,7 @@
 'use client'
 import { INK, BORDER, DOMAIN_LABELS } from '@/app/owner/theme'
 import { DOMAINS } from '@/lib/owner-app/decisions'
+import { useTabPill } from '@/components/motion/TabPill'
 
 export function DomainChips({
   counts, active, onChange,
@@ -10,14 +11,17 @@ export function DomainChips({
   onChange: (domain: string) => void
 }) {
   const chips = [{ key: 'all', label: 'All' }, ...DOMAINS.map(d => ({ key: d, label: DOMAIN_LABELS[d] }))]
+  // MICRO-10 04 — the filled chip glides to the one you tap (scroll-aware).
+  const pill = useTabPill<HTMLDivElement>(active)
   return (
-    <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+    <div ref={pill} style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
       {chips.map(c => {
         const isActive = c.key === active
         const count = counts[c.key] ?? 0
         return (
           <button
             key={c.key}
+            aria-pressed={isActive}
             onClick={() => onChange(c.key)}
             style={{
               flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6,

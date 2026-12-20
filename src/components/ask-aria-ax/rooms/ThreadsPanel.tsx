@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { searchGrow } from '@/components/motion/enhancers'
 
 /**
  * Conversation history — list, open, rename, pin, delete, and search.
@@ -67,6 +68,8 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
       if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
         returnFocusRef.current = document.activeElement
       }
+      // MICRO-10 08 — the search box opens out of its icon (no-op under reduced motion).
+      searchGrow(searchRef.current)
       const t = setTimeout(() => searchRef.current?.focus(), 30)
       return () => clearTimeout(t)
     }

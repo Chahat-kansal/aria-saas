@@ -1,5 +1,6 @@
 'use client'
 import { actionMoneyLines, type ActionProposal } from '@/lib/aria/action-approval'
+import { HoldToConfirm } from '@/components/motion/HoldToConfirm'
 
 /**
  * PARITY-2A PHASE 2 — APPROVE / EDIT / REJECT, IN THE CONVERSATION (decision #12).
@@ -63,6 +64,12 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
         <div className="pf">
           {proposeOnly ? (
             <button className="go" onClick={onSavePlan} disabled={busy}>Save as plan</button>
+          ) : money.length > 0 ? (
+            // MICRO-10 02 — a proposal that moves money asks for one more deliberate act: hold Approve (or
+            // tap it twice). This is IN FRONT OF the existing path, never instead of it: the same onApprove,
+            // the same server gate, and nothing runs until it fires.
+            <HoldToConfirm className="go" onConfirm={onApprove} disabled={busy} armedLabel="Tap again to approve"
+              hint="Hold Approve, or tap it twice — money moves only after this.">{busy ? 'Working…' : 'Approve'}</HoldToConfirm>
           ) : (
             <button className="go" onClick={onApprove} disabled={busy}>{busy ? 'Working…' : 'Approve'}</button>
           )}

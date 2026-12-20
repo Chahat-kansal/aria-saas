@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
+import { SkeletonHandoff } from '@/components/motion/SkeletonHandoff';
 
 type Priority = 'urgent' | 'high' | 'medium' | 'low';
 type ActionStatus = 'pending' | 'approved' | 'ignored' | 'completed' | 'edited';
@@ -360,11 +361,13 @@ export function MorningCommandCentre() {
               )}
             </div>
 
-            {liveLoading && !live ? (
+            {/* MICRO-10 05 — the skeleton tiles and the real tiles share one cell, so the figures land where
+                the placeholders were (crossfade, no jump). Same three states as before: loading, live, nothing. */}
+            <SkeletonHandoff loading={!!(liveLoading && !live)} skeleton={
               <div className="grid gap-2 sm:grid-cols-3">
                 {[1,2,3].map(i => <div key={i} className="h-16 animate-pulse rounded-xl bg-white/5" />)}
               </div>
-            ) : live ? (
+            }>{live ? (
               <>
                 {live.live_summary && (
                 <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -438,7 +441,7 @@ export function MorningCommandCentre() {
                   </div>
                 )}
               </>
-            ) : null}
+            ) : null}</SkeletonHandoff>
           </Panel>
         )}
 
