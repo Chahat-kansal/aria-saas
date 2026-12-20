@@ -2,8 +2,17 @@
 
 Branch `inbox-1` (worktree `/home/claude/wt/inbox`), from main `014e14a`. Not pushed (coordinator merges).
 
-## SUMMARY (written last — see bottom of file for per-phase detail)
-_(filled in at the end of the run)_
+## SUMMARY (written last — per-phase detail below)
+**Done: P1–P5 (P1+P2 in one commit — see note). Parked: the pgvector half of KB search + the dedicated tables (DDL drafted, ddl-pack 15). Commits: 355ac6f · dc6eef3 · 3b4d7c9 · f4f4e76 (+ this log). Not pushed.**
+
+What the owner gets at **/dashboard/inbox/conversations** (sidebar "Messages", and a button on Customer inbox): one inbox for SMS, email, WhatsApp and the website chat; threads linked to the customer record; real round-robin assignment; open / waiting / closed; internal notes; take over from Aria / hand back; drafts to approve; live updates (Realtime broadcast + 30s poll). "✨ Draft with Aria" writes a reply from the live menu, stock, hours, bookings and knowledge base — prices/stock rendered by code, allergens never by the model. Auto-reply is OFF per channel until switched on (cap 3 per conversation, 30/hour per business, instant handoff). Pipeline board for catering/events/large orders/wholesale. Automation builder (8 triggers incl. POS sale/booking/low stock, 9 steps) — every send is a draft unless that automation is set to send on its own. Knowledge base (also searches the Website chat FAQs).
+
+**The three things to know**
+1. **Switch-ons (env names only):** SMS — CLICKSEND_USERNAME, CLICKSEND_API_KEY, CLICKSEND_INBOUND_SECRET (+ the business's number in Messages → Settings). Email — RESEND_API_KEY, RESEND_INBOX_WEBHOOK_SECRET (a second Resend inbound webhook → /api/webhooks/inbox-email) + the inbox address in Settings. WhatsApp — WHATSAPP_PROVIDER=meta, META_WA_TOKEN, META_WA_APP_SECRET, META_WA_VERIFY_TOKEN (optional META_WA_PHONE_NUMBER_ID, META_WA_API_VERSION) + phone number ID in Settings. Website chat needs nothing new.
+2. **Security fix inside the website chat:** the public widget updated conversations by the browser-supplied id with NO business check (another business's thread could be overwritten) and overwrote stored history with the browser's copy. Both fixed (business-scoped, append-only). Also found, NOT fixed: no CORS headers on /api/public/* — the embedded widget's cross-origin POST may not work on a customer's own website (unverified; needs a browser test).
+3. **Full-tree `tsc` never completed in this sandbox** — killed (137) 6× by the shared 6 GB memory cgroup with parallel agents. A scoped tsc over every changed file + transitive imports = 0 errors; full vitest 617 files / 5509 tests green (one later run had 2 unrelated 5s timeouts under load that pass alone); eval:ask 472/492, floor 451 → 472. **Run full `tsc` on merge.**
+
+Not verified in a browser (no dev server here). The owner should check: the Messages page at 375px, a ClickSend test SMS landing as a thread, Draft with Aria on it.
 
 ## PREFLIGHT (live, 21 Dec 2026)
 - No inbox/thread/deal/pipeline/knowledge/flow table exists. `widget_conversations` (0 rows; UNIQUE business_id+visitor_id; messages jsonb; visitor name/email/phone; booking_id) is reused as THE thread for every channel. `social_inbox` (0 rows) has no thread/assignment columns — not used.
@@ -55,3 +64,11 @@ _(filled in at the end of the run)_
 - mutation: title weighting removed → 1 KB test red; restored green.
 - gates: vitest (21 files/142 tests in the touched areas) green; scoped tsc 0; eslint 0 errors.
 - FOUND BY THE FULL VITEST RUN: searchKb used Promise.all, so when the first read failed the second read's rejection was unhandled (vitest "Unhandled Rejection" from after-ingest.test). Fixed (sequential reads) and the test mock completed; folded into this phase's commit (amended before any push).
+
+## DISCOVERED (changes later sprints)
+- /api/public/* has no CORS (middleware rate-limits only) — embedded widget cross-origin POST likely blocked; needs a browser check + an OPTIONS/CORS decision (customer-facing → human present).
+- Legacy /api/widget/chat (api_key route) still upserts by visitor_id with history sliced to 12 messages — not touched (RULE 0 / scope); its threads are still visible in the inbox.
+- owner-whatsapp (PARITY-12) parses a generic {from, body}; with WHATSAPP_PROVIDER=meta an OWNER messaging Aria on WhatsApp would arrive at inbox-whatsapp as a customer thread instead. Route Meta owner numbers to handleOwnerMessage in a follow-up.
+- Assignment does not notify the staff member, and staff cannot reply from the staff portal (inbox is owner-dashboard only).
+- Website-chat history from the browser is still used as model context for a conversation with nothing stored (prompt-injection surface: fake assistant turns). Now only on a thread's first turn.
+- Auto-reply/automation waits are hourly (proactive-tick); a 15-minute cadence needs a cron (paid plan allows it).
