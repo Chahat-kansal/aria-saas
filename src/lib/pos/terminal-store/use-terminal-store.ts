@@ -7,17 +7,24 @@
  * batching that the replaced `useState` setter would have had. See store.ts for why this is not
  * Zustand's `useStore` (useSyncExternalStore), and terminal-store.test.ts for the proof.
  *
+ * The reducer runs at render time and keeps the SAME version number when no key differs from what
+ * the last render read — so React renders, sees no hook state changed, and bails out without a
+ * commit. That is useState's own rule for a batch that nets to no change (set A→B→A), and it is
+ * what keeps commit counts identical, not just render counts.
+ *
  * The store lives in a ref: one per mounted terminal, gone when it unmounts — same lifetime as the
  * useState it replaces.
  */
 import { useReducer, useRef } from 'react';
 import { createTerminalStore, type TerminalStoreHandle } from './store';
 
-const bump = (n: number) => n + 1;
-
 export function useTerminalStore(): TerminalStoreHandle {
-  const [, force] = useReducer(bump, 0);
   const ref = useRef<TerminalStoreHandle | null>(null);
+  const [, force] = useReducer(
+    (version: number) => (ref.current !== null && ref.current.changedSinceRender() ? version + 1 : version),
+    0,
+  );
   if (ref.current === null) ref.current = createTerminalStore(force as () => void);
+  ref.current.markRendered();
   return ref.current;
 }

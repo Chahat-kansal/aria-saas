@@ -123,6 +123,15 @@ export interface TerminalStoreHandle {
   slice<T>(key: TerminalKey, initial: T): [T, Dispatch<SetStateAction<T>>];
   /** Snapshot of one slice's keys, e.g. for a replay test or a debug panel. */
   getSlice(name: TerminalSliceName): Record<string, unknown>;
+  /**
+   * Render bookkeeping for use-terminal-store.ts — NOT for page code.
+   * `markRendered()` records the state this render reads; `changedSinceRender()` is true when some
+   * key differs (Object.is) from that record. Together they give React's per-hook "net change"
+   * rule: a batch that ends where it started (A→B→A) renders and then bails out WITHOUT committing,
+   * exactly as the 149 useStates did. (Without this, P1's register replay committed 9× vs 7×.)
+   */
+  markRendered(): void;
+  changedSinceRender(): boolean;
 }
 
 /**
@@ -134,6 +143,7 @@ export function createTerminalStore(notify: () => void): TerminalStoreHandle {
   const store = createStore<TerminalState>()(() => ({}));
   const setters = new Map<TerminalKey, Dispatch<SetStateAction<unknown>>>();
   let silent = false;
+  let rendered: TerminalState = store.getState();
   store.subscribe(() => { if (!silent) notify(); });
 
   function setterFor(key: TerminalKey): Dispatch<SetStateAction<unknown>> {
@@ -159,8 +169,17 @@ export function createTerminalStore(notify: () => void): TerminalStoreHandle {
         // Registration happens during the first render: it must not schedule a render.
         silent = true;
         try { store.setState({ [key]: initial } as TerminalState); } finally { silent = false; }
+        // Registration happens inside the render that is reading the state: it is part of it.
+        rendered = store.getState();
       }
       return [store.getState()[key] as T, setterFor(key) as Dispatch<SetStateAction<T>>];
+    },
+    markRendered() { rendered = store.getState(); },
+    changedSinceRender() {
+      const cur = store.getState();
+      if (cur === rendered) return false;
+      for (const k of Object.keys(cur) as TerminalKey[]) if (!Object.is(cur[k], rendered[k])) return true;
+      return false;
     },
     getSlice(name: TerminalSliceName): Record<string, unknown> {
       const state = store.getState();

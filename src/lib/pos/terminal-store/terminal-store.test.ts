@@ -70,6 +70,7 @@ function Harness({ decls, probe, onClick }: { decls: Decl[]; probe: Probe; onCli
 }
 
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+const net = async () => { await Promise.resolve(); await tick(0); }; // stands in for an awaited fetch
 
 async function run(decls: Decl[], onClick: (s: Setters) => void | Promise<void>, clicks = 1) {
   const host = document.createElement('div');
@@ -160,6 +161,15 @@ describe('M22 mechanism — store setter == useState setter', () => {
     expect(r.neu.snapshots.at(-1)!.cart).toEqual([1, 2, 1, 2]);
   });
 
+  it('a batch that nets to no change (A→B→A after an await) renders but does not commit — useState\'s rule', async () => {
+    const r = await compare(KEYS3, async s => {
+      await net();
+      s.search('b'); s.search('x'); s.processing(true); s.processing(false);
+    }, 2);
+    expectIdentical(r);
+    expect(r.old.commits).toBe(r.old.mount.commits);
+  });
+
   it('setter identity is stable across renders (no effect/useCallback churn)', async () => {
     const r = await run(KEYS3.map(d => ({ ...d, store: true })), s => { s.search('a'); }, 3);
     expect(r.setters.length).toBeGreaterThan(1);
@@ -202,7 +212,7 @@ describe('M22 slices — shape', () => {
 });
 
 /** Which slices are migrated onto the store so far. Each phase adds its slices here. */
-const MIGRATED_SLICES: TerminalSliceName[] = [];
+const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings'];
 
 describe('M22 declarations — the page against the pre-M22 baseline', () => {
   const page = parseStateDecls(readFileSync(PAGE, 'utf8'));
@@ -227,4 +237,85 @@ describe('M22 declarations — the page against the pre-M22 baseline', () => {
       expect({ name: d.name, form: d.form }).toEqual({ name: d.name, form: migrated.has(d.name) ? 'slice' : 'useState' });
     }
   });
+});
+
+/* ── Layer 3: per-slice replay of the page's own setter sequences ─────────────────────────────── */
+
+/** The slice's real keys with their real baseline initial values (evaluated from the baseline text). */
+function sliceDecls(name: TerminalSliceName) {
+  const DEFAULT_GIFT_CARD_WARN_AMOUNT = 100; // value irrelevant to the comparison; same for OLD and NEW
+  return (TERMINAL_SLICES[name] as readonly string[]).map(key => {
+    const b = baseline.decls.find(d => d.name === key)!;
+    const initial = new Function('DEFAULT_GIFT_CARD_WARN_AMOUNT', 'return (' + b.init + ');')(DEFAULT_GIFT_CARD_WARN_AMOUNT);
+    return { key, initial };
+  });
+}
+/** setter by variable name, as the page calls it: S('setRegisterError')(...) */
+const S = (s: Setters) => (setterName: string) => {
+  const b = baseline.decls.find(d => d.setter === setterName);
+  if (!b) throw new Error('no such setter on the page: ' + setterName);
+  return s[b.name];
+};
+
+const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<void>>> = {
+  // submitClock (success then auto-close timer), as written on the page
+  staff: async s => {
+    const set = S(s);
+    set('setShowClockModal')(true); set('setClockPin')('1234'); set('setClockMode')('out');
+    set('setClockLoading')(true); set('setClockResult')(null);
+    await net();
+    set('setClockResult')('Clocked out'); set('setClockPin')('');
+    setTimeout(() => { set('setShowClockModal')(false); set('setClockResult')(null); }, 5);
+    set('setClockLoading')(false);
+    // switchCashier
+    set('setCashierName')('Sam'); set('setSwitchingCashier')(true);
+    await net();
+    set('setShowCashierModal')(false); set('setCashierName')('');
+    set('setSwitchingCashier')(false);
+    set('setServedBy')('Sam'); set('setPosUserId')('u1'); set('setCanOverridePrice')(true);
+    set('setTrainingMode')(true); set('setTrainingOffTimer')(7); set('setTrainingMode')((t: unknown) => !t);
+  },
+  // openRegister (error path then success path), closeRegister
+  register: async s => {
+    const set = S(s);
+    set('setRegisterLoading')(false); set('setShowRegisterModal')(true); set('setOpeningFloat')('150');
+    set('setOpeningRegister')(true); set('setRegisterError')(null);
+    await net();
+    set('setRegisterError')('Failed to open register'); set('setOpeningRegister')(false);
+    set('setOpeningRegister')(true); set('setRegisterError')(null);
+    await net();
+    set('setRegisterSession')({ id: 's1', status: 'open', opening_float: 150, opened_at: 'x', opened_by: null });
+    set('setShowRegisterModal')(false); set('setOpeningRegister')(false);
+    set('setShowCloseModal')(true); set('setClosingFloat')('300'); set('setClosingRegister')(true);
+    await net();
+    set('setShowCloseModal')(false); set('setClosingFloat')(''); set('setClosingRegister')(false);
+  },
+  // layout / grid order / Aria chat / missed demand — the settings handlers' shapes
+  settings: async s => {
+    const set = S(s);
+    set('setShowMobileBanner')(true); set('setLayout')('shelf'); set('setTerminalLayoutOverride')('grid');
+    set('setProductGridOrder')({ c1: ['a', 'b'] });
+    set('setProductGridOrder')((prev: unknown) => { if (!prev) return null; const next = { ...(prev as Record<string, string[]>) }; delete next.c1; return Object.keys(next).length ? next : null; });
+    set('setGridCustomising')(true);
+    set('setAriaOpen')(true); set('setChatInput')('hi');
+    set('setChatMessages')((m: unknown) => [...(m as unknown[]), { role: 'user', content: 'hi', ts: 1 }]);
+    set('setChatInput')(''); set('setChatLoading')(true);
+    await net();
+    set('setChatMessages')((m: unknown) => [...(m as unknown[]), { role: 'assistant', content: 'ok', ts: 2 }]);
+    set('setChatLoading')(false);
+    set('setShowMissedModal')(true); set('setMissedName')('oat milk'); set('setMissedQty')('2'); set('setMissedNote')('n');
+    set('setSavingMissed')(true); await net(); set('setSavingMissed')(false); set('setShowMissedModal')(false);
+    set('setShowQuickPanel')((v: unknown) => !v); set('setShowCafeSetup')(true); set('setShowShortcutsModal')(true);
+    set('setReceiptTemplate')({ id: 't' }); set('setPosSettings')({ x: 1 });
+  },
+};
+
+describe('M22 slices — replay of the page\'s own sequences: OLD (useState) vs NEW (store) vs half-migrated', () => {
+  for (const name of Object.keys(SLICE_REPLAYS) as TerminalSliceName[]) {
+    it(`${name}: identical committed state after every render, identical render/commit counts`, async () => {
+      const r = await compare(sliceDecls(name), SLICE_REPLAYS[name]!, 2);
+      expectIdentical(r);
+      expect(r.old.commits).toBeGreaterThan(r.old.mount.commits + 2); // the replay really drove renders
+    });
+  }
 });

@@ -71,3 +71,33 @@ Two plausible implementations, no instruction → took the one that preserves ob
   discovered           Zustand's own React binding is NOT a drop-in for 149 useStates on one component; any later
                        sprint that extracts children and subscribes them with `useStore(handle.store, sel)` must
                        re-measure render counts — a child on uSES re-renders on the sync lane.
+
+---
+
+## PHASE 1 — slices `staff` (13) · `register` (9) · `settings` (19) onto the store — 41 of 149
+
+  files changed        terminal/page.tsx (41 declarations `useState` → `posStore.slice('<name>', …)`, + 1 import,
+                       + `const posStore = useTerminalStore()` as the first line of TerminalPage) ·
+                       store.ts / use-terminal-store.ts (net-change rule, below) · terminal-store.test.ts
+  FOUND AND FIXED IN THIS PHASE — a real difference the P0 harness had not exercised:
+                       the `register` replay (openRegister error-then-success, as on the page) gave OLD 9 renders /
+                       **7 commits**, NEW 9 renders / **9 commits**. A batch that ends where it started (e.g.
+                       `setRegisterError('…')` … `setRegisterError(null)`) makes useState render and then bail out
+                       WITHOUT committing; the store's version counter always moved, so it committed (children
+                       re-rendered, no-deps layout effects ran). Fix: the reducer keeps the same version when no key
+                       differs (Object.is) from what the last render read → React bails out exactly as before.
+                       New mechanism test for the A→B→A case. After the fix: identical render AND commit counts.
+  sibling sweep        `useState` declarations in the three slices: 41 expected, 41 migrated (script asserts the
+                       count); 108 remain on useState (asserted by the "exactly the migrated slices" test)
+  replay               staff = submitClock (+ auto-close timer) + switchCashier + training toggle; register =
+                       openRegister fail→success + closeRegister; settings = layout, grid-order reset updater, Aria
+                       chat round-trip, missed-demand save, panels. Each OLD vs NEW vs half-migrated, 2 clicks.
+  mutation check       (A) net-change rule disabled → 2 red (A→B→A test, register replay); (B) `openingFloat`
+                       initial '200'→'20' on the page → 1 red (declarations); (C) `clockPin` put back on useState →
+                       1 red (migrated-slice set). All restored → 17/17.
+  gates                scoped tsc 0 (full tsc: OOM 137 again, other agents) · vitest 615/5,564 green · eslint 0 errors,
+                       **13 new `react-hooks/exhaustive-deps` warnings** (the plugin knows useState setters are stable
+                       but cannot know store setters are; stability is proven by the "setter identity" test — deps
+                       arrays deliberately NOT edited: that would be a code change beyond the declaration) ·
+                       canon-rail-guard Pass · build not run (brief)
+  NOT done, and why    no handler, effect or JSX line touched.

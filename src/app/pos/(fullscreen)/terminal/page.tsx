@@ -62,6 +62,8 @@ import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
+// M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
+import { useTerminalStore } from '@/lib/pos/terminal-store/use-terminal-store';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface Product {
@@ -166,6 +168,8 @@ type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'p
    TERMINAL
 ═══════════════════════════════════════════════════════════════════ */
 export default function TerminalPage() {
+  // M22 POS-STORE — every `posStore.slice(...)` below is the useState it replaced: same name, type, initial.
+  const posStore = useTerminalStore();
   /* ── Data ─────────────────────────────────────────────────────── */
   const [products,       setProducts]       = useState<Product[]>([]);
   // O(1) barcode/SKU lookup — rebuilt whenever products list changes
@@ -190,15 +194,15 @@ export default function TerminalPage() {
   const [lowStockItems,  setLowStockItems]  = useState<Product[]>([]);
   const [lowStockDismissed, setLowStockDismissed] = useState(false);
   const [recentSales,    setRecentSales]    = useState<RecentSale[]>([]);
-  const [showMobileBanner, setShowMobileBanner] = useState(false);
+  const [showMobileBanner, setShowMobileBanner] = posStore.slice('showMobileBanner', false);
   const { showToast, ToastContainer } = useToast();
 
   /* ── Clock In/Out ─────────────────────────────────────────────── */
-  const [showClockModal,  setShowClockModal]  = useState(false);
-  const [clockPin,        setClockPin]        = useState('');
-  const [clockMode,       setClockMode]       = useState<'in' | 'out'>('in');
-  const [clockResult,     setClockResult]     = useState<string | null>(null);
-  const [clockLoading,    setClockLoading]    = useState(false);
+  const [showClockModal,  setShowClockModal]  = posStore.slice('showClockModal', false);
+  const [clockPin,        setClockPin]        = posStore.slice('clockPin', '');
+  const [clockMode,       setClockMode]       = posStore.slice<'in' | 'out'>('clockMode', 'in');
+  const [clockResult,     setClockResult]     = posStore.slice<string | null>('clockResult', null);
+  const [clockLoading,    setClockLoading]    = posStore.slice('clockLoading', false);
 
   const submitClock = async () => {
     if (!clockPin.trim() || clockLoading) return;
@@ -297,8 +301,8 @@ export default function TerminalPage() {
   const [discountVal,    setDiscountVal]    = useState('');
 
   /* ── Commission / sale attribution ───────────────────────────── */
-  const [servedBy,       setServedBy]       = useState<string>('');
-  const [posUserId,      setPosUserId]      = useState<string | null>(null);
+  const [servedBy,       setServedBy]       = posStore.slice<string>('servedBy', '');
+  const [posUserId,      setPosUserId]      = posStore.slice<string | null>('posUserId', null);
 
   /* ── Payment ──────────────────────────────────────────────────── */
   const [payMethod,      setPayMethod]      = useState<PayMethod>('card');
@@ -326,15 +330,15 @@ export default function TerminalPage() {
   const [directDepositName,   setDirectDepositName]   = useState('');
 
   /* ── Register ─────────────────────────────────────────────────── */
-  const [registerSession,   setRegisterSession]   = useState<RegisterSession | null>(null);
-  const [registerLoading,   setRegisterLoading]   = useState(true);
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [openingFloat,      setOpeningFloat]      = useState('200');
-  const [openingRegister,   setOpeningRegister]   = useState(false);
-  const [closingRegister,   setClosingRegister]   = useState(false);
-  const [showCloseModal,    setShowCloseModal]    = useState(false);
-  const [closingFloat,      setClosingFloat]      = useState('');
-  const [registerError,     setRegisterError]     = useState<string | null>(null);
+  const [registerSession,   setRegisterSession]   = posStore.slice<RegisterSession | null>('registerSession', null);
+  const [registerLoading,   setRegisterLoading]   = posStore.slice('registerLoading', true);
+  const [showRegisterModal, setShowRegisterModal] = posStore.slice('showRegisterModal', false);
+  const [openingFloat,      setOpeningFloat]      = posStore.slice('openingFloat', '200');
+  const [openingRegister,   setOpeningRegister]   = posStore.slice('openingRegister', false);
+  const [closingRegister,   setClosingRegister]   = posStore.slice('closingRegister', false);
+  const [showCloseModal,    setShowCloseModal]    = posStore.slice('showCloseModal', false);
+  const [closingFloat,      setClosingFloat]      = posStore.slice('closingFloat', '');
+  const [registerError,     setRegisterError]     = posStore.slice<string | null>('registerError', null);
 
   /* ── Variants/modifiers ───────────────────────────────────────── */
   const [variantModal,     setVariantModal]     = useState<VariantModalState | null>(null);
@@ -352,24 +356,24 @@ export default function TerminalPage() {
   const [mobileTab,        setMobileTab]        = useState<'products' | 'cart' | 'aria'>('products');
 
   /* ── Product grid layout prefs ────────────────────────────────── */
-  const [productGridOrder, setProductGridOrder] = useState<Record<string, string[]> | null>(null);
-  const [gridCustomising,  setGridCustomising]  = useState(false);
+  const [productGridOrder, setProductGridOrder] = posStore.slice<Record<string, string[]> | null>('productGridOrder', null);
+  const [gridCustomising,  setGridCustomising]  = posStore.slice('gridCustomising', false);
 
   /* ── Aria chat ────────────────────────────────────────────────── */
-  const [ariaOpen,       setAriaOpen]       = useState(false);
-  const [chatInput,      setChatInput]      = useState('');
-  const [chatMessages,   setChatMessages]   = useState<AriaChatMsg[]>([]);
+  const [ariaOpen,       setAriaOpen]       = posStore.slice('ariaOpen', false);
+  const [chatInput,      setChatInput]      = posStore.slice('chatInput', '');
+  const [chatMessages,   setChatMessages]   = posStore.slice<AriaChatMsg[]>('chatMessages', []);
   // Weight-based pricing modal
   const [weightModal, setWeightModal] = useState<{ product: Product } | null>(null);
   const [weightInput, setWeightInput] = useState('');
-  const [chatLoading,    setChatLoading]    = useState(false);
+  const [chatLoading,    setChatLoading]    = posStore.slice('chatLoading', false);
 
   /* ── Missed sale ──────────────────────────────────────────────── */
-  const [showMissedModal, setShowMissedModal] = useState(false);
-  const [missedName,      setMissedName]      = useState('');
-  const [missedQty,       setMissedQty]       = useState('1');
-  const [missedNote,      setMissedNote]      = useState('');
-  const [savingMissed,    setSavingMissed]    = useState(false);
+  const [showMissedModal, setShowMissedModal] = posStore.slice('showMissedModal', false);
+  const [missedName,      setMissedName]      = posStore.slice('missedName', '');
+  const [missedQty,       setMissedQty]       = posStore.slice('missedQty', '1');
+  const [missedNote,      setMissedNote]      = posStore.slice('missedNote', '');
+  const [savingMissed,    setSavingMissed]    = posStore.slice('savingMissed', false);
 
   /* ── Age verification ──────────────────────────────────────────── */
   const [ageVerified,    setAgeVerified]    = useState(false);
@@ -416,7 +420,7 @@ export default function TerminalPage() {
   const customerRef = useRef<Customer | null>(null);
 
   /* ── Quick access panel ───────────────────────────────────────── */
-  const [showQuickPanel,   setShowQuickPanel]   = useState(false);
+  const [showQuickPanel,   setShowQuickPanel]   = posStore.slice('showQuickPanel', false);
 
   /* ── Expiry tracking ──────────────────────────────────────────── */
   const [expiryPrompt, setExpiryPrompt] = useState<{
@@ -446,16 +450,16 @@ export default function TerminalPage() {
   const [processingRefund, setProcessingRefund] = useState(false);
 
   /* ── Cashier switch ───────────────────────────────────────────── */
-  const [showCashierModal, setShowCashierModal] = useState(false);
-  const [cashierName,      setCashierName]      = useState('');
-  const [switchingCashier, setSwitchingCashier] = useState(false);
+  const [showCashierModal, setShowCashierModal] = posStore.slice('showCashierModal', false);
+  const [cashierName,      setCashierName]      = posStore.slice('cashierName', '');
+  const [switchingCashier, setSwitchingCashier] = posStore.slice('switchingCashier', false);
 
   /* ── Receipt reprint ──────────────────────────────────────────── */
   const [reprintSale,      setReprintSale]      = useState<any>(null);
 
   /* ── Default receipt template (from Canva editor) ─────────────── */
-  const [receiptTemplate, setReceiptTemplate] = useState<ReceiptTemplate | null>(null);
-  const [posSettings, setPosSettings] = useState<ReceiptSettings | undefined>(undefined);
+  const [receiptTemplate, setReceiptTemplate] = posStore.slice<ReceiptTemplate | null>('receiptTemplate', null);
+  const [posSettings, setPosSettings] = posStore.slice<ReceiptSettings | undefined>('posSettings', undefined);
 
   /* ── Terminal view state ────────────────────────────────────────── */
   const [terminalView,     setTerminalView]     = useState<'pos' | 'checkout' | 'confirm'>('pos');
@@ -465,11 +469,11 @@ export default function TerminalPage() {
   const [contextMenu,      setContextMenu]      = useState<{ product: Product; x: number; y: number } | null>(null);
 
   // Layout system — additive
-  const [currentLayout, setLayout] = useState<TerminalLayout>('grid');
+  const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
   const [recentProductIds, setRecentProductIds] = useState<string[]>([]);
   const [businessType, setBusinessType] = useState<string>('liquor');
-  const [terminalLayoutOverride, setTerminalLayoutOverride] = useState<TerminalLayout | null>(null);
-  const [showCafeSetup, setShowCafeSetup] = useState(false);
+  const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
+  const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
   const [modifierModalProduct,  setModifierModalProduct]  = useState<Product | null>(null);
   // Sandwich/food builder (Sprint C) — additive, cafe-only
@@ -486,7 +490,7 @@ export default function TerminalPage() {
   const [modifierPicker, setModifierPicker] = useState<null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }>(null);
   const [priceOverride, setPriceOverride] = useState<null | { index: number; line: CartItem }>(null);
   const [editNotesState, setEditNotesState] = useState<null | { index: number; line: CartItem }>(null);
-  const [canOverridePrice, setCanOverridePrice] = useState(false);
+  const [canOverridePrice, setCanOverridePrice] = posStore.slice('canOverridePrice', false);
   useEffect(() => {
     fetch('/api/pos/users/me-permissions')
       .then(r => r.json())
@@ -520,11 +524,11 @@ export default function TerminalPage() {
   const [manualDiscountAmt, setManualDiscountAmt] = useState(0)
 
   // Training mode — additive
-  const [trainingMode, setTrainingMode] = useState(false);
-  const [trainingOffTimer, setTrainingOffTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [trainingMode, setTrainingMode] = posStore.slice('trainingMode', false);
+  const [trainingOffTimer, setTrainingOffTimer] = posStore.slice<ReturnType<typeof setTimeout> | null>('trainingOffTimer', null);
 
   // Keyboard shortcuts help modal — additive
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = posStore.slice('showShortcutsModal', false);
 
   function toggleTrainingMode() {
     const newVal = !trainingMode;
