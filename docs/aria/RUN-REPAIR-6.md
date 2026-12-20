@@ -45,3 +45,17 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
   a disallowed status); 4 cases.
 - **Mutation.** Put `'disconnected'` back in each route in turn → 2 red each time. Restored.
 - **Sweep.** `'disconnected'` written to `pos_oauth_integrations`: **2** (both fixed); 0 others in src.
+
+## PHASE 3 — admin impersonate reads `businesses.owner_email` — **PARKED (authorisation)**
+
+- **Premise verified.** `businesses` has no `owner_email` (information_schema: `email`, `weekly_report_email`).
+  `admin/businesses/page.tsx:82` therefore always sends `user_email: ''` and `/api/admin/impersonate` answers 400
+  on every request. Impersonation is broken today — it fails closed.
+- **Why parked, not fixed.** Live read: 6 businesses, **2** have `email`, and only **1** of those equals the
+  owner's `auth.users.email`. The impersonate route generates a magic link for whatever `user_email` the client
+  sends. Switching the page to `biz.email` would make impersonation "work" — and for the mismatching business it
+  would mint a sign-in link for a DIFFERENT account (or fail), while the audit log records the intended
+  `user_id`. That is an authorisation change, which the standing table parks.
+- **The correct fix (needs a human):** `/api/admin/impersonate` should resolve the email server-side with
+  `db.auth.admin.getUserById(user_id)` and ignore any client-supplied email; the page then needs no email at
+  all. Code edit was made, then reverted — **nothing committed for this phase** except this log entry.
