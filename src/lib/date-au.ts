@@ -153,6 +153,17 @@ export function businessNow(timezone?: string | null, at: Date = new Date()): Bu
 }
 
 /**
+ * FIX-MONEY-1 P11 — a venue-LOCAL hour of day (0–24, already in the venue's timezone) as a clock
+ * time people read: 17 → "5pm", 12 → "12pm", 0 or 24 → "12am", 9 → "9am". The early-finish SMS used
+ * to append "pm" to the raw 24-hour number ("17pm"). (owner-patterns.ts and customer-patterns.ts
+ * each carry a private copy of this rule; they are listed in RUN-FIX-MONEY-1, not migrated here.)
+ */
+export function formatLocalHour(hour: number): string {
+  const h = ((Math.floor(Number(hour) || 0) % 24) + 24) % 24
+  return (h % 12 || 12) + (h < 12 ? 'am' : 'pm')
+}
+
+/**
  * The business's date string only — the common case.
  *
  * Delegates to `todayAEST`, which is this module's single source of a business date. Kept as a

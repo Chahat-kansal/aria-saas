@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, toAESTStart, toAESTWallClock, toAESTHourStart } from '@/lib/date-au'
+import { formatLocalHour, todayAEST, toAESTStart, toAESTWallClock, toAESTHourStart } from '@/lib/date-au'
 import type { AgentType, AgentRunResult } from './types'
 import { BaseAgent } from './base-agent'
 import { sendSMS } from '@/lib/clicksend'
@@ -75,6 +75,16 @@ function roundToHalf(n: number): number {
  * people on the floor — round UP. The fractional staff-hours still drive optimal_labour_cost
  * (labour-hours × rate), which is a numeric column and keeps its precision.
  */
+/**
+ * FIX-MONEY-1 P11 — the early-finish offer SMS. The text is unchanged; only the times are formatted:
+ * block hours are venue-local 24-hour integers (the forecast grid's hours), and this used to append
+ * "pm" to them ("17pm"). The weekday is read from the date itself (UTC noon), not the server clock.
+ */
+export function earlyFinishMessage(firstName: string, date: string, startHour: number, endHour: number, businessName: string): string {
+  const dayName = new Date(date + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })
+  return 'Hi ' + firstName + '! ' + dayName + ' ' + formatLocalHour(startHour) + ' is looking quiet at ' + businessName + '. Would you like to finish at ' + formatLocalHour(startHour) + ' instead of ' + formatLocalHour(endHour) + '? Your weekly pay won\'t be affected — we\'ll schedule you extra hours next week 💚'
+}
+
 export function requiredHeadcount(requiredStaff: number): number {
   const n = Math.max(0, Number(requiredStaff) || 0)
   return n === 0 ? 0 : Math.ceil(n - 1e-9)
@@ -394,9 +404,8 @@ export class LabourOptimisationAgent extends BaseAgent {
         if (!target) continue
 
         const saving = blockHours * Number(target.hourly_rate ?? 25)
-        const dayName = new Date(block.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long' })
         const firstName = target.first_name
-        const msg = 'Hi ' + firstName + '! ' + dayName + ' ' + block.start_hour + 'pm is looking quiet at ' + businessName + '. Would you like to finish at ' + block.start_hour + 'pm instead of ' + block.end_hour + 'pm? Your weekly pay won\'t be affected — we\'ll schedule you extra hours next week 💚'
+        const msg = earlyFinishMessage(firstName, block.date, block.start_hour, block.end_hour, businessName)
 
         await supabaseAdmin.from('labour_optimisation_actions').insert({
           business_id,

@@ -4,35 +4,31 @@
 
 ## SUMMARY
 
-**7 phases done · 0 phases parked · 7 commits on `fix-money-1` (NOT pushed, NOT merged).**
-`6c92824` P1 holidays · `dc4f882` P2 award table · `9bfd29f` P3 approval uuid · `1b652c8` P4 bank/ABA ·
-`0a3c27f` P5 forecast headcount · `84f1496` P6 roster link · `f1309e0` P7 TS-DEFECT-1.
-Final tree: vitest **403+ files / 3,367 tests green**; canon rail pass on every commit; eslint 0 on
-every changed file. **Full-project `tsc` could not run on this box** (heap > 4 GB, OOM-killed at
-6 GB while other agents share 8 GB). Every phase passed a scoped tsc instead (changed files + all
-they import, ~1,260 files). **Run full `npx tsc --noEmit` and `npm run build` before merging.**
+**11 phases done · 0 parked · on `fix-money-1` (NOT pushed). main 46ae73c merged in.**
+P1 `6c92824` holidays · P2 `dc4f882` award table wiring · P3 `9bfd29f` approval uuid · P4 `1b652c8`
+bank/ABA · P5 `0a3c27f` forecast headcount · P6 `84f1496` roster link · P7 `f1309e0` TS-DEFECT-1 ·
+P8 `33c8acb` **verified award rates, never below the award** · P9 `81a17e7` tax-free threshold saves ·
+P10 `0f4282e` OT/weekend once per hour · P11 (see git log) SMS times.
+**Full-project tsc 0**, vitest 3,989 green, eslint 0, canon rail pass on the merged tree.
 
 **The three things to know**
-1. **Sunday pay goes down.** Roster and payroll paid Sunday at 2.00×; both now read the award table:
-   **1.50× retail, 1.75× hospitality** (chosen by `businesses.industry`). The table's values were
-   never verified against current Fair Work pay guides — hospitality's 1.75 looks like the *casual*
-   rate, and the table has no casual/permanent split. That is your call (PARKED P2-a). Payroll also
-   now uses the venue's timezone (a 9 am Melbourne Sunday was being paid as Saturday) and the real
-   state holidays (it had no Easter, no King's Birthday, and paid Melbourne Cup everywhere).
-2. **The ABA bank file now refuses to generate** — for every business — with a plain sentence,
-   because there is nowhere to store the business's own BSB/account (it was writing 000-000 /
-   000000000). Needs DDL: PARKED P4-a has the columns. Payroll approval also never worked (email
-   into a uuid → 500 every time; 0 runs exist, so nothing historical is affected) — fixed.
-3. **Holidays now run to 2027 for every state and 2028 for VIC**, from Fair Work / business.vic.gov.au;
-   past that they answer *unknown* and the payroll page warns before approval. Fair Work has not
-   published 2028 for the other states yet — re-run this when it does. Worth a five-minute
-   human spot-check of the 2027 table against the Fair Work page (read via a summariser).
+1. **Pay now comes from the CURRENT awards, read 2026-12-20 from the Fair Work award library**
+   (Retail MA000004, Hospitality MA000009, Restaurant MA000119, Fast Food MA000003), by employment
+   type, every hour at no less than the award. P2's lowered Sunday is superseded. The old table was
+   stale (Level 1 $23.23 vs $27.81 now; 1.15× "evening" under-paid retail's 125%). Anything unknown —
+   employment type, which award, classification level, holiday status, an unreadable cell — is paid at
+   the HIGHER rate and flagged on the roster card and the payroll page. Three cells could not be
+   verified (hospitality/restaurant public-holiday OT; hospitality/restaurant casual OT) → never below
+   2.0×. Rate table with sources: PHASE 8.
+2. **Cafés are probably on the Restaurant award, not Hospitality** — the engine treats a café as
+   "Restaurant or Hospitality, not confirmed" and pays the higher. Setting the award per business is
+   a product decision (and probably a column).
+3. **The ABA file still refuses for every business** until the business bank columns exist (PARKED
+   P4-a, DDL). Payroll approval works now (it 500'd on every attempt before).
 
-**Parked**: P2-a award values (money) · P4-a business bank columns (DDL) · P4-b members PATCH ignores
-`tax_free_threshold` (the payroll page's tax-free checkbox has never saved) · P5 early-finish SMS says
-"17pm" (wording). **Correction for CLAUDE.md**: TS-DEFECT-1 lists three `aria_autopilot_actions`
-writers; two of them write `aria_actions` (no CHECK, `completed` valid there) — only the campaigns
-cron was broken.
+**Parked**: P4-a business bank columns (DDL). **Earlier parks now resolved**: P2-a (→ P8), P4-b (→ P9),
+the "17pm" SMS (→ P11). **Correction for CLAUDE.md**: TS-DEFECT-1's table — 2 of its 3 writers write
+`aria_actions`, not `aria_autopilot_actions`.
 
 ---
 
@@ -429,3 +425,24 @@ under-paid retail's 125% after 6pm.
   overtime (`otHours = 0`) → both red. Restored, green.
 - **not changed**: `timesheets/route.ts` still stores `overtime_cents` as an informational figure;
   `roster.ts applyOvertimePenalty` is now unused (kept, legacy export).
+
+---
+
+## PHASE 11 — early-finish SMS times read as clock times (format only)
+
+- **files**: `src/lib/date-au.ts` (`formatLocalHour`), `src/lib/agents/labour-optimisation-agent.ts`
+  (`earlyFinishMessage`, sentence unchanged), `src/lib/agents/early-finish-sms.test.ts` (new)
+- **premise**: TRUE — `block.start_hour + 'pm'` on venue-local 24-hour integers (forecast grid hours
+  6–22): "Friday 17pm is looking quiet… finish at 17pm instead of 19pm?". Now "5pm … 7pm". The weekday
+  is read from the date at UTC noon instead of the server's clock. No other word changed (the test
+  pins the whole sentence).
+- **sweep**: raw `'am'/'pm'` concatenations: 2 others, both already 12-hour (`BestTimesHeatmap.tsx`;
+  `pos/agents/schedule/page.tsx` — whose `fmtHour(0)` gives "0am", out of this domain, listed).
+  Private copies of the same rule in `owner-patterns.ts` / `customer-patterns.ts` — listed, not migrated.
+- **mutation**: raw `+ 'pm'` restored → red. Restored, green.
+
+---
+
+## FINAL GATES (merged tree, after P11)
+- **full-project `npx tsc --noEmit` (6 GB heap) = 0** · vitest **471 files / 3,989 tests** green ·
+  eslint 0 on every changed file · canon rail pass. `npm run build` not run (per instruction).
