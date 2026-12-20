@@ -104,3 +104,27 @@ export async function parseBody<T extends z.ZodTypeAny>(
   if (!result.success) return { ok: false, issues: result.error.issues }
   return { ok: true, data: result.data }
 }
+
+// ── M21 B6 — the query-string boundary ───────────────────────────────────────────────────────────
+// A route reads its query string through validateQuery() instead of `new URL(req.url).searchParams`.
+// The schema names every key the route reads (the house rule above applies: passthrough, optional,
+// widen when in doubt). The route keeps reading `searchParams.get('k')` exactly as before, from the
+// `params` this returns — the SAME URLSearchParams, so get / getAll / has behave identically.
+
+/** The query string as an object: each key's FIRST value — exactly what `searchParams.get()` returns. */
+export function queryObject(params: URLSearchParams): Record<string, string> {
+  const out: Record<string, string> = {}
+  params.forEach((value, key) => { if (!(key in out)) out[key] = value })
+  return out
+}
+
+/** Validates the request's query string against a schema. Same result shape as validateBody(), plus `params`. */
+export function validateQuery<T extends z.ZodTypeAny>(
+  req: Request,
+  schema: T,
+): { data: z.infer<T>; params: URLSearchParams } | { error: NextResponse } {
+  const params = new URL(req.url).searchParams
+  const result = validateInput(queryObject(params), schema)
+  if ('error' in result) return result
+  return { data: result.data, params }
+}

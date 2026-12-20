@@ -7,9 +7,12 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { parseFeedback, findRatedAnswer, questionBefore, excerpt } from '@/lib/aria/ask/feedback'
 import type { ThreadMessage } from '@/lib/aria/conversation-branch'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { waitUntil } from '@vercel/functions'
 import { proposeRulesFromFeedback } from '@/lib/aria/feedback/rule-proposals'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ backlog: z.string().optional(), conversation_id: z.string().optional() }).passthrough()
 
 // WALL 11 — the body is read through a schema. Loose on purpose: parseFeedback() below is the rule
 // (it mirrors the table's CHECKs and words each refusal for the owner).
@@ -95,8 +98,11 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid, userId }: B
 
 async function _GET(req: Request, _ctx: unknown, { businessId: bid, userId }: BusinessContext) {
   const url = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
 
-  if (url.searchParams.get('backlog') === '1') {
+  if (searchParams.get('backlog') === '1') {
     const { data: rows, error } = await supabaseAdmin
       .from('aria_message_feedback')
       .select('id, conversation_id, message_ts, reason_code, reason, created_at, updated_at')
@@ -152,7 +158,7 @@ async function _GET(req: Request, _ctx: unknown, { businessId: bid, userId }: Bu
     return NextResponse.json({ items, down_count: items.length, up_count: upErr ? null : (upCount ?? 0) })
   }
 
-  const conversationId = url.searchParams.get('conversation_id')
+  const conversationId = searchParams.get('conversation_id')
   if (!conversationId) return NextResponse.json({ error: 'conversation_id or backlog=1 required' }, { status: 400 })
   const { data, error } = await supabaseAdmin
     .from('aria_message_feedback')

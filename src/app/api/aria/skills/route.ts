@@ -6,9 +6,12 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { skillEnabledForIndustry } from '@/lib/aria/industry-skills'
 import { z } from 'zod'
-import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+import { validateOptionalBody, zFlag, validateQuery } from '@/lib/api/validate'
 import { JOB_SKILLS, jobSkillCard } from '@/lib/aria/skills/registry'
 import { editTaughtScope, isTaughtRow, type TaughtScope } from '@/lib/aria/skills/taught'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — a new custom skill, as the skill picker's form sends it. The handler keeps its own messages.
 const CreateSkillBody = z.object({
@@ -182,7 +185,9 @@ async function _PUT(req: Request, _context: unknown, { businessId: bid }: Busine
 
 // DELETE — only custom skills (built-ins are protected)
 async function _DELETE(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

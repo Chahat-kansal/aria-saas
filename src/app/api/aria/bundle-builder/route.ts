@@ -12,7 +12,10 @@ import { parseLLMJsonOr } from '@/lib/ai-json'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { guardOutput } from '@/lib/aria/ground-guard'
 import { z } from 'zod'
-import { validateBody, zNumeric } from '@/lib/api/validate'
+import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), id: z.string().optional() }).passthrough()
 
 // M21 — approve / reject / archive a bundle, or edit its name, pitch or price. The handler keeps 'id required'.
 const BundlePatchBody = z.object({
@@ -35,7 +38,9 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
 // ── GET — list bundles (active + pending)
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
 
   // Public mode: business_id query param + no auth = active bundles only (for kiosk)
   // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — `times_sold` (an internal sales figure) is no longer sent
@@ -251,7 +256,9 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
 
 // ── DELETE
 async function _DELETE(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   await supabaseAdmin.from('product_bundles').delete().eq('id', id).eq('business_id', bid)

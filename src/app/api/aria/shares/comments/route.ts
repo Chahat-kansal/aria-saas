@@ -4,9 +4,12 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { isSubjectKind, ShareError } from '@/lib/sharing/shares'
 import { addOwnerComment, listOwnerComments } from '@/lib/sharing/comments'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), kind: z.string().optional() }).passthrough()
 
 // PARITY-9 P4 (O4) — the owner's side of comments on a shared chat, document or goal. Business from the
 // canon rail; another business's item is a 404 (checkSubject).
@@ -19,9 +22,12 @@ function fail(e: unknown) {
 
 async function _GET(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
   const url = new URL(req.url)
-  const kind = url.searchParams.get('kind')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const kind = searchParams.get('kind')
   if (!isSubjectKind(kind)) return NextResponse.json({ error: 'kind must be artifact, conversation or goal' }, { status: 400, headers: NO_STORE })
-  try { return NextResponse.json({ comments: await listOwnerComments(businessId, kind, url.searchParams.get('id') ?? '') }, { headers: NO_STORE }) }
+  try { return NextResponse.json({ comments: await listOwnerComments(businessId, kind, searchParams.get('id') ?? '') }, { headers: NO_STORE }) }
   catch (e) { return fail(e) }
 }
 

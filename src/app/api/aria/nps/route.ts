@@ -8,7 +8,10 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sendSMS } from '@/lib/clicksend'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 // M21 — which business to run the NPS survey for. The handler keeps its own 'business_id required'.
 const SendNpsBody = z.object({
@@ -27,7 +30,9 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id') ?? await getBid(supabase, user.id)
   if (!business_id) return NextResponse.json({ score: null, total: 0 })
 

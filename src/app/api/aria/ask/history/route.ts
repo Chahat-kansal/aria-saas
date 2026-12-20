@@ -6,6 +6,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { renderPathWithVersions, type ThreadMessage } from '@/lib/aria/conversation-branch'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), messages: z.string().optional(), msg_limit: z.string().optional(), msg_offset: z.string().optional() }).passthrough()
 
 /**
  * S2B PHASES 1 & 2 — the thread list, and restoring one.
@@ -42,8 +47,11 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ conversations: [] })
 
   const url = new URL(req.url)
-  const withMessages = url.searchParams.get('messages') === 'true'
-  const id = url.searchParams.get('id')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const withMessages = searchParams.get('messages') === 'true'
+  const id = searchParams.get('id')
 
   if (id) {
     const { data } = await supabaseAdmin
@@ -70,8 +78,8 @@ async function _GET(req: Request) {
     const all = renderPathWithVersions(
       (Array.isArray(data.messages) ? data.messages : []) as ThreadMessage[],
     )
-    const offset = Math.max(0, Number(url.searchParams.get('msg_offset') ?? 0) || 0)
-    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('msg_limit') ?? MESSAGE_PAGE) || MESSAGE_PAGE))
+    const offset = Math.max(0, Number(searchParams.get('msg_offset') ?? 0) || 0)
+    const limit = Math.min(200, Math.max(1, Number(searchParams.get('msg_limit') ?? MESSAGE_PAGE) || MESSAGE_PAGE))
 
     // newest-last window: the tail of the thread is what the owner wants to see first
     const end = Math.max(0, all.length - offset)

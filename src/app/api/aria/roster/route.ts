@@ -13,7 +13,10 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — generate a roster for one week (a YYYY-MM-DD string; defaults to this week). The handler keeps its own messages.
 const RosterGenerateBody = z.object({
@@ -263,7 +266,9 @@ Return ONLY a valid JSON object with this exact structure:
 }
 
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
@@ -285,7 +290,9 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
 }
 
 async function _DELETE(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
   const { error } = await supabase.from("pos_roster_templates").delete().eq("id", id).eq("business_id", bid);

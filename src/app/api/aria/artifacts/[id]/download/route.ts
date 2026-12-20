@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { isArtifactFormat, readHead, signArtifactFile } from '@/lib/artifacts/store'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ format: z.string().optional(), v: z.string().optional() }).passthrough()
 
 // BRAIN-8 — the ONLY way to open an artifact file. The signed-in owner's business is resolved
 // server-side; the version is re-read under it; only then is the browser redirected to a 60-second
@@ -14,12 +19,15 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const c = await artifactCaller()
   if (!c.ok) return c.res
   const url = new URL(req.url)
-  const format = url.searchParams.get('format') ?? 'pdf'
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const format = searchParams.get('format') ?? 'pdf'
   if (!isArtifactFormat(format)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
   try {
     const head = await readHead(c.bid, String(params?.id ?? ''))
     if (!head) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
-    let v = Number(url.searchParams.get('v'))
+    let v = Number(searchParams.get('v'))
     if (!Number.isInteger(v) || v < 1) {
       const cur = (head.data_snapshot as { version_no?: number } | null)?.version_no
       if (!cur) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })

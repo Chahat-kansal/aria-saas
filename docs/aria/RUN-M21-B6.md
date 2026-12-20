@@ -117,3 +117,43 @@ which type-checks those files and everything they import. Whole-repo tsc is re-a
 - mutation: a raw-read handler added to `slack/send` → wall red (1 test); restored → 7 green.
 - gates: subset tsc 0 · vitest 5344/5344 · eslint 0 · canon rail pass.
 - list: 188 → 178.
+- commit: `372edca`.
+
+### Body wall after P1–P4: 178 left, all on purpose
+
+pos 63 (B5's money/void/refund/gift-card/loyalty/PIN skips) · warehouse 34 (parked) · loyalty 23 ·
+aria 15 (B2's list) · integrations 6 · public 10 · owner 3 · bookings 3 · billing 3 · gift-cards 3 ·
+stripe 3 · staff-portal 2 · staff 2 · auth 2 · inventory 1 (login) · agents/reputation/request,
+cx/[slug]/auth, reels/fal-webhook, social/google/post, webhooks/clicksend-inbound, widget/chat (1 each).
+Every one of them is a skip by rule (money, loyalty, auth/PIN, tokens, outside consumers, whole-body
+writes, parked warehouse, SMS with no caller). None is left for lack of time.
+
+## PHASE 5 — WALL 11b (query strings) + `validateQuery` + the `api/aria` query batch (45 routes)
+
+- the wall: `readsRawQuery()` in `src/lib/api/route-input-rule.ts` recognises the four raw forms the
+  tree uses (inline `new URL(req.url).searchParams`, destructured `{ searchParams } = new URL(req.url)`,
+  `req.nextUrl.searchParams`, and a local bound to `new URL(req.url)` whose `.searchParams` is read —
+  writes to an outbound URL are not reads). `src/lib/api/route-query-rule.test.ts` (new) sweeps every
+  route on every push; `route-query-grandfather.json` (new) lists the **437** routes that read a raw query
+  string on the day the wall went up; the list can only shrink (same three checks as WALL 11).
+  Sanity check of the predicate: every route containing `searchParams.get/getAll/has/entries/forEach/keys`
+  is on the list (0 missed).
+- the helper: `validateQuery(req, schema)` + `queryObject()` in `validate.ts` (additive). It validates the
+  first value of each key (exactly what `searchParams.get` returns) and hands back the SAME
+  `URLSearchParams`, so a migrated route keeps every `searchParams.get('k')` line unchanged. That matters
+  twice: behaviour is identical by construction, and WALL `authz-shape-rule` (which looks for
+  `searchParams.get('business_id') ?? getBid(` shapes) still sees exactly what it saw before.
+- the batch: 45 `api/aria` routes. Mechanical, checked: the destructure/local line is replaced by
+  `validateQuery` + `const searchParams = qp.params`; the schema names every key the file reads as an
+  optional string, unknown keys kept. 14 `api/aria` routes use inline forms and stay listed.
+- honest limit: these schemas declare the keys and enforce "string" — which a query value always is. They
+  refuse nothing today. What the batch buys is the wall (a new raw read fails the suite) and one named
+  place per route where a key can be tightened (an enum, a uuid, a number) by a later batch that has read
+  that route's callers.
+- tests: `validate.test.ts` +4 (first value like get(); same params so getAll/has unchanged; empty is {};
+  a refused value is a 400). Predicate tests: 7 raw forms caught, 4 non-reads ignored.
+- mutation: (a) the raw destructure put back into `aria/actions` → WALL 11b red (1 test); (b)
+  `queryObject` changed to keep the LAST value → "takes each key's first value" red (1 test); both
+  restored → green.
+- gates: subset tsc 0 · vitest 5354/5354 · eslint 0 · canon rail pass.
+- query list: 437 → 392.

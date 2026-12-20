@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { SOURCE_ID_RE } from '@/lib/aria/evidence/ledger'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ source_id: z.string().optional(), turn_id: z.string().optional() }).passthrough()
 
 /**
  * BRAIN-3 P2 — "show where this came from": the evidence-ledger rows behind one figure of one turn.
@@ -22,8 +27,11 @@ const PREVIEW_BYTES = 24_000
 
 async function _GET(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
   const url = new URL(req.url)
-  const turnId = url.searchParams.get('turn_id') ?? ''
-  const sourceIds = url.searchParams.getAll('source_id').filter(s => SOURCE_ID_RE.test(s)).slice(0, MAX_SOURCES)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const turnId = searchParams.get('turn_id') ?? ''
+  const sourceIds = searchParams.getAll('source_id').filter(s => SOURCE_ID_RE.test(s)).slice(0, MAX_SOURCES)
   if (!UUID_RE.test(turnId)) return NextResponse.json({ error: 'turn_id must be a uuid' }, { status: 400 })
 
   let q = supabaseAdmin

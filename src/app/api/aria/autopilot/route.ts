@@ -14,6 +14,11 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { readOutcomeFields } from '@/lib/aria/autopilot-outcome'
 import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), status: z.string().optional() }).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -31,7 +36,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ actions: [] });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const status = searchParams.get("status") ?? "pending";
 
   const now = new Date().toISOString()
@@ -161,7 +168,9 @@ Generate 5-10 realistic, specific actions based on the data provided. Return ONL
 }
 
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid, userId }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
 

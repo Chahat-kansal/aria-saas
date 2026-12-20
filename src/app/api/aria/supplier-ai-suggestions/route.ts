@@ -7,7 +7,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zFlag } from '@/lib/api/validate'
+import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 // M21 — accept or dismiss one suggestion. `accepted` is stored as sent; the handler keeps its
 // own 'id required'.
@@ -29,7 +32,10 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const url = new URL(req.url)
-  const requestedBid = url.searchParams.get('business_id')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const requestedBid = searchParams.get('business_id')
   const bid = requestedBid ?? await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
   // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the read below is on the ADMIN client; a caller-supplied

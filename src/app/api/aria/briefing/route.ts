@@ -19,6 +19,11 @@ import { pickCanonicalBriefing } from '@/lib/aria/briefing-guard'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
 import { shapeBriefingRecs, setupCoachRecs, setupCoachBriefing } from '@/lib/aria/briefing-recs'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ businessId: z.string().optional(), force: z.string().optional(), force_refresh: z.string().optional(), fresh: z.string().optional() }).passthrough()
 
 // BRAIN-QUALITY-3 — which card colour/icon family each setup step belongs to in the modal.
 const SETUP_CATEGORY: Record<SetupStep['key'], BriefingRec['category']> = {
@@ -123,7 +128,9 @@ async function _GET(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const businessId = searchParams.get('businessId');
   if (!businessId) return NextResponse.json({ error: 'businessId required' }, { status: 400 });
   const forceRefresh = searchParams.get('fresh') === 'true'
