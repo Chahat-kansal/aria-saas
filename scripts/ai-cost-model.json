@@ -313,6 +313,17 @@
       "usdPerBusinessPerDayHigh": 0.0078,
       "basis": "DELTA ONLY, input tokens. ~260 tokens per web turn (owner switch on, or a question about prices elsewhere / competitors / rules / weather / news). Sonnet 4.6 $3/M = $0.00078 per turn, Haiku $0.00026. Low 2 Haiku turns/day, mid 2 Sonnet turns/day, high 10 Sonnet turns/day. The searches those turns run are priced in parity_research_web_search, not here. The citation pass is deterministic code — no model call.",
       "rateCaveat": "Sonnet 4.6 / Haiku 4.5 per cost.ts PRICING."
+    },
+    {
+      "key": "parity_research_task",
+      "label": "PARITY-RESEARCH P3 — research mode: plan (Haiku) + 3–5 searches + up to 3 page reads + cited report (Sonnet 4.6), per task capped",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.05,
+      "usdPerBusinessPerDayHigh": 1.0,
+      "basis": "Per task: plan ~300 in / 150 out Haiku = $0.001; 3–5 searches at ~$0.02 each (see parity_research_web_search) = $0.06–0.10; 3 page reads at ~$0.005 = $0.015; report ~12,000 in / 1,500 out Sonnet 4.6 = $0.059. Typical task ≈ $0.14–0.18. Hard cap per task ARIA_RESEARCH_TASK_CAP_CENTS (default 50¢), enforced before every search/read with a reserve kept for the report; at most 2 running per business. Low 0 tasks/day; mid 0.3 tasks/day (~2 a week); high 2 tasks/day at the cap.",
+      "rateCaveat": "Sonnet 4.6 $3/$15, Haiku 4.5 $1/$5 per cost.ts PRICING; $10 per 1,000 searches (docs, 20 Dec 2026). The task's actual total is stored on its document (data_snapshot.cost_usd_micros) and every call is in aria_ai_calls (cost_tag search:research for searches/reads; agent_key research_plan / research_synthesis for the model calls)."
     }
   ],
   "nonAiCosts": [

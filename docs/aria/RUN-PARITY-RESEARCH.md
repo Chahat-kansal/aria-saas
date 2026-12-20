@@ -85,3 +85,31 @@ _Written incrementally; see the per-phase sections below._
 **RULE 11.** + `parity_research_web_turn_facts` (mid $0.0016/biz/day). ai-cost-model as-is **$1.3441 → $1.3457/biz/day**.
 
 **NOT DONE / NOT VERIFIED.** The chip and the switch were **not rendered in a browser** (no cloud browser, no dev session in this run) — the chip markup is exercised only through its pure helpers. The founder should check: Ask → "Search the web" on → ask "what are cafés in Fitzroy charging for a flat white" → expect "web · site" chips that open the page, and no chip on the owner's own figures.
+
+**COMMIT.** `97340d4`.
+
+## PHASE 3 — research mode (background job, progress in Ask, cited document, cancel, cost cap)
+
+**SCOPE.**
+- `src/lib/aria/research/engine.ts` — `runResearchTask`: **plan** (Haiku, JSON queries, defended parse) → **search** each query through the P1 layer (`cost_tag 'search:research'`, so the daily search cap and the ledger apply) → **read** up to 3 pages (quoted ones first) → **write** (Sonnet 4.6) a Markdown report whose `[n]` markers become links to the numbered sources, plus a "Sources (web)" list. Real steps are written to `aria_user_tasks.steps` as they happen.
+- Caps: ≤5 searches (≤8), ≤3 pages (≤5), per-task cost cap `ARIA_RESEARCH_TASK_CAP_CENTS` (default 50 ¢; a task may ask for less, never more), with a reserve kept for the report. Running cost = the search layer's ledger rows (`cost_usd_micros`) + the gateway's `cost_cents`; an unknown (Tavily) cost marks the total "known part only", never a false total.
+- Cancel: re-read before every step; a cancelled task never gets its status overwritten (store `.neq('status','cancelled')`); what was found is saved as a **partial** document with a note.
+- Honesty: a report with no inline citation, a dropped out-of-range `[n]`, a cost-cap stop or a search-limit stop each make the document `partial` with a `status_note` (the table's honest-note CHECK requires one). No sources at all → task `failed` with the reason (e.g. the search-limit sentence), no document.
+- Web-only by construction: business figures are never loaded; the prompt says so (RULE 19) and the document's header line says "figures here are from the web sources cited, not from your business data".
+- Output: `aria_task_outputs` `output_kind 'document'`, `kind_detail 'research'`, `render_html` (escaped Markdown → HTML, http(s) links only), `data_snapshot` {markdown, sources, searches, pages_read, cost_usd_micros, cap, web_only}.
+- Runner: `/api/aria/process-user-task` branches on `spec.kind === 'research'` before the generic deliverable path (same durable mechanism: `aria_user_tasks` + `waitUntil` dispatch, 300 s). Push notification on done/failed (owner asked for it — the job_done rule).
+- Routes: `POST /api/aria/research` (withBusinessContext; refuses up front when search is not connected, the day's search limit is spent, or 2 research tasks already run), `GET|PATCH /api/aria/research/[id]` (progress; cancel only a queued/running task; scoped to the caller's business).
+- UI (additive): "Research" button beside "Search the web" (uses the composer text); `ResearchJobCard` polls every 3 s, shows the real steps and Cancel, and when done fetches the document through the existing `/api/aria/deliverables?id=` read so it renders in the existing deliverable card. The Jobs tab lists it too (same table).
+- `AgentKey` + `research_plan`, `research_synthesis` (and their entries in the two exhaustive maps in router.ts / agents.ts).
+
+**NOT-SCOPE.** Mixing the owner's till/roster figures into the report (F4's full vision) — not built: it would put business numbers into a web document and needs its own grounding design. Restoring the progress card on a reopened thread (the report itself is in Made for you and the Jobs tab). Code-execution analysis inside research. Email on completion (`notify_email: false`; push only).
+
+**SWEEP.** Writers of `aria_user_tasks` that dispatch the runner: 4 (background-task lane, owner jobs POST, standing-jobs-scan, and now research) — all through `/api/aria/process-user-task`. Readers of `spec`: the runner only. Cancel paths: 2 (owner jobs PATCH and research PATCH) — both set `status='cancelled'`, which the engine honours.
+
+**MUTATIONS.** (1) `cancelled()` forced false → "CANCEL — the owner cancels mid-run…" red (1/10). (2) cost-cap check removed from the search loop → "COST CAP — searching stops…" red (1/10). Restored: 15/15 (10 engine + 5 wiring).
+
+**GATES.** vitest related: 81 files / 996 tests + 24 files / 201 tests (gateway, cost, jobs, api/aria) green. Scoped tsc over every changed file incl. both new routes: 0. eslint changed: 0.
+
+**RULE 11.** + `parity_research_task` (low $0 / mid $0.05 / high $1.00 per business per day; typical task ≈ $0.14–0.18, hard cap 50 ¢). ai-cost-model as-is **$1.3457 → $1.3957/biz/day**.
+
+**NOT VERIFIED.** No research task was run against the live stack (no paid calls; no session). The founder should check: Ask → type "should I open on Sundays in Fitzroy?" → Research → steps tick through → Cancel works mid-run → a finished task shows the report card with numbered links and a Sources list; Jobs tab shows the same task.

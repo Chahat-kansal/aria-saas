@@ -32,6 +32,43 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (task.status !== 'queued') return NextResponse.json({ ok: true, status: task.status })
 
   const bid = business_id ?? task.business_id
+
+  // PARITY-RESEARCH P3 — a research task runs the research engine (plan → searches → pages → cited
+  // report) on this same durable runner, instead of generateDeliverable. Every other task is unchanged.
+  // The task's business is the ROW's business — a body business_id that disagrees is refused.
+  const spec = (task.spec ?? {}) as { kind?: string }
+  if (spec.kind === 'research') {
+    if (bid !== task.business_id) return NextResponse.json({ error: 'business mismatch' }, { status: 400 })
+    const { runResearchTask } = await import('@/lib/aria/research/engine')
+    const { liveResearchDeps } = await import('@/lib/aria/research/store')
+    try {
+      const outcome = await runResearchTask(
+        { id: task.id as string, business_id: task.business_id as string, status: task.status as string, title: task.title as string, task_prompt: task.task_prompt as string, spec: spec as never },
+        await liveResearchDeps(),
+      )
+      await recordEvent({ business_id: bid, entity_type: 'job', entity_id: task_id, event_type: outcome.status === 'failed' ? 'job_failed' : 'job_completed', actor: 'cron' })
+      if (outcome.status !== 'cancelled') {
+        const { data: b, error: slugErr } = await supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle()
+        if (slugErr) console.error('[process-user-task] research: slug read failed (push link falls back to /owner//jobs):', slugErr.message)
+        void notifyOwner({
+          business_id: bid, subject_type: 'job', subject_id: task_id, reason: outcome.status === 'done' ? 'job_done' : 'job_failed',
+          title: outcome.status === 'done' ? 'Research ready: ' + (task.title as string) : 'Research didn\'t finish',
+          body: outcome.status === 'done' ? 'Your research report is ready to open.' : (outcome.note ?? 'Tap to see what went wrong.'),
+          url: '/owner/' + ((b?.slug as string) ?? '') + '/jobs',
+        }).catch(() => {})
+      }
+      return NextResponse.json({ ok: outcome.status !== 'failed', ...outcome })
+    } catch (err) {
+      const msg = (err as Error).message
+      const failedAt = new Date().toISOString()
+      const { error: upErr } = await supabaseAdmin.from('aria_user_tasks').update({ status: 'failed', error_message: msg.slice(0, 500), completed_at: failedAt, updated_at: failedAt })
+        .eq('id', task_id).neq('status', 'cancelled')
+      if (upErr) console.error('[process-user-task] research failure could not be recorded:', upErr.message)
+      await recordEvent({ business_id: bid, entity_type: 'job', entity_id: task_id, event_type: 'job_failed', actor: 'cron' })
+      return NextResponse.json({ ok: false, error: msg }, { status: 500 })
+    }
+  }
+
   const startedAt = new Date().toISOString()
   // OWNER-APP PH-2 — steps here are deliberately a single real step, not a fabricated multi-stage
   // checklist: generateDeliverable() is one opaque async call from this route's perspective, with

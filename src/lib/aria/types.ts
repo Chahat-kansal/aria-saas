@@ -37,6 +37,9 @@ export type AgentKey =
   // SCAM-QW1 — the "pause before you pay" checker's one cheap-model pass (owner-submitted content
   // only; never stored). Own key so its spend is attributable. No CHECK on agent_key (see above).
   | 'scam_check'
+  // PARITY-RESEARCH P3 — the research task's two model calls (plan the searches; write the report).
+  // Own keys so research spend is attributable. No CHECK on agent_key (see above).
+  | 'research_plan' | 'research_synthesis'
 
 export type AgentRole = 'agent' | 'judge' | 'data' | 'narrative' | 'classify' | 'chat' | 'export' | 'analysis' | 'other' | 'document' | 'forecast'
 
