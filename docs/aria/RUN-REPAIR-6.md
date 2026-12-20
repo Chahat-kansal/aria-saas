@@ -59,3 +59,20 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
 - **The correct fix (needs a human):** `/api/admin/impersonate` should resolve the email server-side with
   `db.auth.admin.getUserById(user_id)` and ignore any client-supplied email; the page then needs no email at
   all. Code edit was made, then reverted — **nothing committed for this phase** except this log entry.
+
+## PHASE 4 — editing a house rule wrote a rejected `source_type`
+
+- **Premise verified (live CHECK dump).** `aria_business_memory_source_type_check` =
+  `conversation|action_outcome|signal|manual|owner_stated|onboarding`; `editHouseRule` passed `'owner_edited'`.
+- **Real-DB proof (rolled-back DO block):** insert with `owner_edited` → **23514**; `owner_stated` → OK.
+  So every edit failed at step 1 (insert of the new version) and the owner's new wording never saved; the old
+  rule stayed in force (no data loss, but the edit was a silent no-op returning `{ ok:false }`).
+- **Change.** `src/lib/aria/house-rules.ts`: the new version is written with `owner_stated` (it IS the
+  owner's statement; the replacement is already recorded by `superseded_by`).
+- **Test.** `house-rules.test.ts`'s fake now enforces the live CHECK on insert; +2 tests (edit succeeds and is
+  `owner_stated`; no source-type literal in the module is outside the CHECK).
+- **Mutation.** Back to `'owner_edited'` → **4 red** — including the two PRE-EXISTING edit tests, which had
+  passed all along against the bug because their fake did not model the CHECK (failure pattern #1).
+- **Sweep.** `createHouseRule` callers: 3 (`onboarding`, `owner_stated`, the edit) — all allowed now. Other
+  `source_type` writers to `aria_business_memory` (memory route `manual`, pattern/causal `signal`, memory-writer
+  and extract `conversation`): all allowed. **0** further violations.
