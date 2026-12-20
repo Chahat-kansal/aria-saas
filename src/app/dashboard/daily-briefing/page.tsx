@@ -380,7 +380,7 @@ export default function DailyBriefingPage() {
         {/* Header */}
         <div className="m-wrap" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, gap: 12 }}>
           <div>
-            <h1 style={{ fontFamily: "'Fraunces', Georgia, serif", fontStyle: 'italic', fontSize: 28, fontWeight: 700, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-fraunces, Fraunces), Georgia, serif", fontStyle: 'italic', fontSize: 28, fontWeight: 700, margin: 0 }}>
               {greeting}{firstName ? `, ${firstName}` : ''}.
             </h1>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>

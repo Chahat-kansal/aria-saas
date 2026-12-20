@@ -295,7 +295,7 @@ export default function DeliveryPage() {
                   ].map(({ label, value, warn }) => (
                     <div key={label} style={{ background: C.card, borderRadius: 12, padding: '14px 16px' }}>
                       <p style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>{label}</p>
-                      <p style={{ fontSize: 20, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color: warn ? C.amber : C.green }}>{value}</p>
+                      <p style={{ fontSize: 20, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: warn ? C.amber : C.green }}>{value}</p>
                     </div>
                   ))}
                 </div>
@@ -371,7 +371,7 @@ export default function DeliveryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: C.amber, marginBottom: 4 }}>
               <span>Platform commission</span><span>-${(Number(selected.commission) || 0).toFixed(2)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', fontSize: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', fontSize: 16 }}>
               <span>Net payout</span><span style={{ color: C.green }}>${(Number(selected.net_payout) || 0).toFixed(2)}</span>
             </div>
           </div>

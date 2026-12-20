@@ -216,7 +216,7 @@ export default function BasPage() {
                       <div style={{ height: 1, background: 'rgba(255,255,255,0.08)', margin: '12px 0' }} />
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: 14, color: '#7FB897', fontWeight: 700 }}>1A GST on sales</span>
-                        <span style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>${Number(currentDraft.field_1a_gst_on_sales).toFixed(2)}</span>
+                        <span style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>${Number(currentDraft.field_1a_gst_on_sales).toFixed(2)}</span>
                       </div>
                     </div>
 
@@ -229,12 +229,12 @@ export default function BasPage() {
                       <div style={{ height: 1, background: 'rgba(255,255,255,0.08)', margin: '12px 0' }} />
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
                         <span style={{ fontSize: 14, color: '#7FB897', fontWeight: 700 }}>1B GST credits</span>
-                        <span style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>${Number(currentDraft.field_1b_gst_credits).toFixed(2)}</span>
+                        <span style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>${Number(currentDraft.field_1b_gst_credits).toFixed(2)}</span>
                       </div>
                       <div style={{ height: 1, background: 'rgba(255,255,255,0.08)', margin: '12px 0' }} />
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: 15, color: gstTone(Number(currentDraft.net_gst)), fontWeight: 700 }}>Net GST</span>
-                        <span style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 22, color: gstTone(Number(currentDraft.net_gst)) }}>
+                        <span style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: gstTone(Number(currentDraft.net_gst)) }}>
                           ${Math.abs(Number(currentDraft.net_gst)).toFixed(2)}{Number(currentDraft.net_gst) < 0 ? ' refund' : ''}
                         </span>
                       </div>
@@ -248,13 +248,13 @@ export default function BasPage() {
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ fontSize: 14, color: '#7FB897', fontWeight: 700 }}>W2 Tax withheld</span>
-                        <span style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>${Number(currentDraft.w2_amounts_withheld).toFixed(2)}</span>
+                        <span style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 18, color: '#7FB897' }}>${Number(currentDraft.w2_amounts_withheld).toFixed(2)}</span>
                       </div>
                     </div>
 
                     <div style={{ background: 'rgba(45,82,64,0.15)', border: '1px solid rgba(45,82,64,0.4)', borderRadius: 14, padding: 20 }}>
                       <h4 style={{ color: 'rgba(127,184,151,0.7)', fontSize: 11, fontWeight: 700, margin: '0 0 10px', textTransform: 'uppercase', letterSpacing: 1 }}>Total Payable to ATO</h4>
-                      <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 36, color: '#7FB897', marginBottom: 6 }}>
+                      <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 36, color: '#7FB897', marginBottom: 6 }}>
                         ${Number(currentDraft.total_payable).toFixed(2)}
                       </div>
                       <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Due {auDate(currentDraft.due_date)}</div>
@@ -367,7 +367,7 @@ export default function BasPage() {
               )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#7FB897' }}>
+                <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#7FB897' }}>
                   ${totalSuperOwed.toFixed(0)} <span style={{ fontSize: 14, fontStyle: 'normal', color: 'rgba(255,255,255,0.4)' }}>total owed</span>
                 </div>
               </div>

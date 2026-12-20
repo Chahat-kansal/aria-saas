@@ -121,7 +121,7 @@ export default function LeavePage() {
           { label: 'Staff on leave today', value: leave.filter(l => l.status==='approved' && l.start_date <= todayStr && l.end_date >= todayStr).length, color: '#60a5fa' },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '14px 16px' }}>
-            <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color }}>{value}</p>
+            <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color }}>{value}</p>
             <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>{label}</p>
           </div>
         ))}

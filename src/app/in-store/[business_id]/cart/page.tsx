@@ -147,7 +147,7 @@ export default function ScanAndGoCart() {
   if (phase === 'paid') return wrap(
     <div style={{ textAlign: 'center', paddingTop: 60 }}>
       <div style={{ fontSize: 64 }}>✅</div>
-      <h1 style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Paid — thank you!</h1>
+      <h1 style={{ fontSize: 28, fontWeight: 800, fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Paid — thank you!</h1>
       <p style={{ color: INK_SOFT, fontSize: 15 }}>Your items are all sorted. Have a great day.</p>
     </div>
   )
@@ -165,7 +165,7 @@ export default function ScanAndGoCart() {
 
   return wrap(
     <div>
-      <h1 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 4px', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Scan as you shop</h1>
+      <h1 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 4px', fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Scan as you shop</h1>
       <p style={{ fontSize: 13, color: INK_SOFT, margin: '0 0 16px' }}>Scan each item, then show one code at the till.</p>
 
       {scanning ? (

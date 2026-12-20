@@ -244,7 +244,7 @@ export default function MarketplaceOwnerPage() {
 
       <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, letterSpacing: '-0.01em', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Marketplace</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, letterSpacing: '-0.01em', fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Marketplace</h1>
           <p style={{ fontSize: 13, color: C.dim, margin: '4px 0 0' }}>List products on Aria Community. Customers message you to buy — no online payments, pay in person.</p>
         </div>
         <button onClick={() => { setComposing(true); resetForm() }}

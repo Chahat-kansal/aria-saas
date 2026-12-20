@@ -19,7 +19,7 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   return (
     <div className="rounded-xl p-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
       <p className="text-xs uppercase tracking-wide mb-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{label}</p>
-      <p className="text-2xl font-medium" style={{ fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{value}</p>
+      <p className="text-2xl font-medium" style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{value}</p>
       {sub && <p className="text-xs mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{sub}</p>}
     </div>
   )

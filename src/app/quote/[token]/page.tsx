@@ -68,7 +68,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
         <div style={{ background: '#fff', borderRadius: 16, padding: '32px', marginBottom: 16, borderBottom: '4px solid #2D5240' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
             <div>
-              <h1 style={{ fontSize: 26, fontWeight: 700, color: '#2D5240', fontFamily: 'Fraunces,Georgia,serif', fontStyle: 'italic', margin: '0 0 6px' }}>
+              <h1 style={{ fontSize: 26, fontWeight: 700, color: '#2D5240', fontFamily: 'var(--font-fraunces, Fraunces),Georgia,serif', fontStyle: 'italic', margin: '0 0 6px' }}>
                 {biz?.name ?? 'Quote'}
               </h1>
               {biz?.abn && <p style={{ fontSize: 12, color: '#6b7c72', margin: '0 0 2px' }}>ABN {biz.abn}</p>}

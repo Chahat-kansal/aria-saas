@@ -137,7 +137,7 @@ export default function TimesheetsPage() {
           { label: 'Overtime shifts', value: String(overtimeCount), color: overtimeCount > 0 ? C.red : C.muted },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '12px 14px' }}>
-            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'Fraunces, serif', fontStyle: 'italic', color }}>{value}</div>
+            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color }}>{value}</div>
             <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{label}</div>
           </div>
         ))}

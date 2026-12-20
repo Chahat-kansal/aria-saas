@@ -24,7 +24,7 @@ export default async function WelcomePage({ params, searchParams }: { params: { 
   return (
     <div style={{ minHeight: '100vh', background: CREAM, color: INK, fontFamily: 'Inter, system-ui, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 18px', textAlign: 'center', fontFamily: "'Fraunces', serif", fontStyle: 'italic' }}>Welcome in 👋</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 18px', textAlign: 'center', fontFamily: "var(--font-fraunces, Fraunces), serif", fontStyle: 'italic' }}>Welcome in 👋</h1>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <Link href={`/in-store/${biz}`} style={card}>
             <div style={{ fontSize: 34, marginBottom: 8 }}>💬</div>

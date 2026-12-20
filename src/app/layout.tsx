@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Cormorant, Outfit, JetBrains_Mono } from 'next/font/google';
+import { Cormorant, Outfit, JetBrains_Mono, Fraunces } from 'next/font/google';
 import './globals.css';
 import '@/styles/aria-tokens.css';
 import '@/styles/aria-landing.css';
@@ -43,6 +43,17 @@ const outfit = Outfit({
 const mono = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-mono',
+  display: 'swap',
+});
+
+// FIX-ROUND-8 P3 (phone audit 6, W4) — the design system's branding/totals face (CLAUDE.md: "Fraunces italic
+// for branding/totals") was named in ~45 files but never loaded on the dashboard, so headings and figures
+// fell to the browser's Times italic. Loaded here the same way as the others; it is a variable font, so one
+// file per style covers every weight in use (400–800). Inline stacks read `var(--font-fraunces, Fraunces)`.
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  style: ['normal', 'italic'],
+  variable: '--font-fraunces',
   display: 'swap',
 });
 
@@ -209,7 +220,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 })();
 `}} />
       </head>
-      <body className={`${cormorant.variable} ${outfit.variable} ${mono.variable} font-sans antialiased`}>
+      <body className={`${cormorant.variable} ${outfit.variable} ${mono.variable} ${fraunces.variable} font-sans antialiased`}>
         {/* Anti-flash: restore theme before paint */}
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('pos_theme');if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})()` }} />
         <PostHogProvider>

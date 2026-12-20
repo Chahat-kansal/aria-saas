@@ -283,7 +283,7 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
                 <img src={product.image_url} alt="" style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }} />
               )}
               <div style={{ flex: 1 }}>
-                <h2 style={{ color: '#fff', fontSize: 18, fontWeight: 700, margin: 0, fontFamily: "'Fraunces', serif" }}>{product.name}</h2>
+                <h2 style={{ color: '#fff', fontSize: 18, fontWeight: 700, margin: 0, fontFamily: "var(--font-fraunces, Fraunces), serif" }}>{product.name}</h2>
                 <p style={{ color: '#7FB897', fontSize: 14, margin: '3px 0 0', fontFamily: "'Manrope',sans-serif" }}>
                   Base A${product.price.toFixed(2)}
                 </p>
@@ -420,7 +420,7 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
             <button onClick={handleConfirm} disabled={!valid || loading}
               style={{ width: '100%', padding: '14px', borderRadius: 12, border: 'none', cursor: valid && !loading ? 'pointer' : 'not-allowed', background: valid ? 'linear-gradient(135deg,#2D5240,#7FB897)' : 'rgba(255,255,255,0.1)', color: '#fff', fontSize: 15, fontWeight: 800, fontFamily: "'Manrope',sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'space-between', transition: 'opacity 0.15s', opacity: valid ? 1 : 0.5 }}>
               <span>Add to Cart</span>
-              <span style={{ fontFamily: "'Fraunces',serif", fontStyle: 'italic' }}>A${total.toFixed(2)}</span>
+              <span style={{ fontFamily: "var(--font-fraunces, Fraunces),serif", fontStyle: 'italic' }}>A${total.toFixed(2)}</span>
             </button>
           </div>
         </motion.div>

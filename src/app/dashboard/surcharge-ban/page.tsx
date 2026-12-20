@@ -165,7 +165,7 @@ export default function SurchargeBanPage() {
 
   return (
     <div style={{ padding: '28px 24px 64px', maxWidth: 940, margin: '0 auto' }}>
-      <h1 style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 30, margin: 0, color: '#fff' }}>
+      <h1 style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 30, margin: 0, color: '#fff' }}>
         Card surcharging changes on 1 October
       </h1>
 
@@ -242,13 +242,13 @@ export default function SurchargeBanPage() {
               <div style={{ display: 'flex', gap: 26, marginTop: 14, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>Until 30 September</div>
-                  <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
+                  <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                     {a.interchange_before.pct.toFixed(2)}%
                   </div>
                 </div>
                 <div>
                   <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>From 1 October</div>
-                  <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
+                  <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
                     {a.interchange_after.pct.toFixed(2)}%
                   </div>
                 </div>
@@ -263,13 +263,13 @@ export default function SurchargeBanPage() {
                 <div style={{ display: 'flex', gap: 26, marginTop: 12, flexWrap: 'wrap' }}>
                   <div>
                     <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>{a.interchange_after_range.low.basis}</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
                       {a.interchange_after_range.low.pct.toFixed(2)}%
                     </div>
                   </div>
                   <div>
                     <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>{a.interchange_after_range.high.basis}</div>
-                    <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
+                    <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                       {a.interchange_after_range.high.pct.toFixed(2)}%
                     </div>
                   </div>

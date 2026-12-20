@@ -41,3 +41,22 @@ _(written at the end of the run)_
   in round 3A), training game copy, video prompts, replenishment comment: not claims about a shop's stock.
 - Not done: the greeting ("Good morning") uses the browser clock — right on an Australian phone; left as is.
 - Mutation: `case 'no-products'` renamed (falls to default) → 1 red; restored 21/21.
+- Gates: tsc 0 · vitest all-clear-verdict 21/21 · eslint 0 errors. Commit (P2) `37ecd6c`.
+
+## P3 — W4 load Fraunces
+
+- CLAUDE.md design system checked: "Fraunces italic for branding/totals" — so the face is meant to show; loading it is the fix.
+- `src/app/layout.tsx` — `Fraunces` from `next/font/google`, `style: ['normal','italic']`, `variable: '--font-fraunces'`,
+  `display: 'swap'`, on `<body>` beside the other three. Variable font (font-data: weights 100–900 + `variable`), so no weight
+  list: every weight in use (400–800) is covered by one file per style.
+- next/font serves a generated family name, so a literal `'Fraunces'` never matches it. Codemod (string values on
+  `fontFamily` lines only): `Fraunces` → `var(--font-fraunces, Fraunces)`, rest of each stack unchanged. **101 stacks in 45 files.**
+  Passes round 7's font-stack rail (var has a fallback; generic family outside the var).
+- Not changed, and why: `app/pos/(fullscreen)/terminal/page.tsx:2116` (1 stack, "Floor Plan — Select Table") — CLAUDE.md:
+  terminal page edits additive only; a string edit is not additive. HTML strings that open in a new window / PDF / email
+  (`dashboard/in-store/page.tsx:133` poster, `lib/aria/thread-export.ts`, `lib/menu/*`) — no `--font-fraunces` there;
+  public menu pages already link Fraunces from Google Fonts themselves. `styles/aria-tokens.css` uses
+  `var(--font-display, 'Fraunces')` = Cormorant by design.
+- Rail: `src/lib/ui/phone-audit-6.test.ts` W4 — layout loads it; no inline `fontFamily` names Fraunces outside the var (terminal exempt).
+- Mutation: drop `${fraunces.variable}` from `<body>` → 1 red; put SEO's h1 back to `'Fraunces, serif'` → 1 red. Restored, 2/2.
+- Not verified in a browser (no cloud browser by order; build skipped, so the Google font fetch at build time is not exercised here).

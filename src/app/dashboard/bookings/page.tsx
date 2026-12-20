@@ -315,7 +315,7 @@ export default function BookingsPage() {
           { label: 'Services offered', value: services.length, color: C.muted },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '14px 16px' }}>
-            <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'Fraunces,serif', fontStyle: 'italic', color }}>{value}</p>
+            <p style={{ fontSize: 22, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces),serif', fontStyle: 'italic', color }}>{value}</p>
             <p style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{label}</p>
           </div>
         ))}
