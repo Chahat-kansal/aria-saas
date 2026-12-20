@@ -63,6 +63,9 @@ describe('ASK-LATENCY-1 item 2 — getBusinessContext overlaps its sections', ()
     const idx = order.map(k => keys.indexOf(k))
     expect([...idx].sort((a, b) => a - b)).toEqual(idx)
     expect(json.house_rules).toEqual(['never discount coffee'])
-    expect(json.weather).toEqual({ temp_c: 20 })
+    // FIX-ROUND-3A P5 — the weather block now also carries a _note (venue calendar days; and, when the
+    // business has no city/suburb, that this is the Melbourne default). Was toEqual({ temp_c: 20 }).
+    expect(json.weather).toMatchObject({ temp_c: 20 })
+    expect(String((json.weather as { _note?: string })._note)).toMatch(/calendar days/)
   })
 })

@@ -191,3 +191,70 @@ the empty response).
 daily council (one multi-agent run per business per day). Not changed; the page now says it isn't scheduled.
 **Discovered:** Sip's 2026-12-19 session is stuck at `status='running'` since 20:00 UTC (never completed) — not in this
 slice, listed for whoever owns the council.
+
+---
+
+## PHASE 5 — Ask "How did I go this week?": 50 s and three false claims (audit N7, + N9)
+
+**Which lane answered — traced in `aria_ai_calls` (business `324375ca…`, 19 Dec 21:01–21:02 UTC):**
+classifiers 21:01:39–40 (~2 s) → context reads → `health_signals`/`goal_context` 21:01:46 → four Haiku advisors in
+parallel (growth 9.2 s, strategy 10.4 s, risk 12.0 s, **context 16.4 s**) → `advisor_guard` stripped one weather
+paragraph → `council_synthesis` 9.0 s → `ask_aria_router` **lane=council, reason=ariaIntent=analytical, 40.5 s**
+server-side; ~50 s on the phone with streaming.
+
+**Why it was slow.** The business has never sold (lifecycle stage `setup`). ASK-LATENCY-1 already answers overview
+questions from a setup business with the deterministic setup coach ($0, no model), but `SETUP_OVERVIEW_RE` did not
+match "How did I **go** this week?" — so five models ran to say there is no trading yet. **Fix:** the matcher now covers
+"how did I/we go|do|track this|last|over the week|month|fortnight" and "how has my week/month/business… been".
+Deliberately NOT "how did I go today?" — that is a data lookup for a trading business and keeps its lane. A setup
+business now gets the coach (one cached lifecycle read); a trading business still gets the council as before.
+
+**Why "industry not set" — the coordinator's premise was contradicted by the database.** `businesses.industry` IS
+**NULL** for the audit business (read 20 Dec; `business_model='product'`). It is not the missing/renamed-column
+class: the council's context selects `*` and passed `industry: null` faithfully. The falsehood is a *mismatch*: every
+surface treats null as retail (FIX-HONESTY-1 dashboard default), so the owner sees "Retail" while the model was only
+told `null`. **Fix (RULE 19, the fact not a ban):** context now carries `industry_effective: "retail"` and an
+`industry_note` saying Aria treats the business as retail and to say it that way. Sweep for wrong `businesses`
+columns across `src`: out of time for a repo-wide sweep in this phase — listed below.
+
+**Why "Your POS is wired and ready".** The model was given `pos_enabled: true` and nothing else. **Fix:** context now
+carries `active_products` (a head count) and `pos_readiness` — "Aria POS is switched on, but there are 0 active
+products, so nothing can be rung up until products are added."
+
+**Where "Tomorrow hits 36°C" came from.** `get-weather-context.ts` (OpenWeather, the council's weather) bucketed slots
+by `floor((dt − now)/24 h)`, so **"Tomorrow" was "24–48 hours from now"**, not the venue's tomorrow, and other days
+were named in the server's UTC zone. The dashboard card (open-meteo) reads the calendar tomorrow — two different
+windows, so they could disagree. Also: the business has no city/suburb, so the council's weather was Melbourne's by
+default with nothing saying so. **Fix:** NEW pure `groupForecastByVenueDay()` (`src/lib/aria/ask/context-facts.ts`)
+groups by the venue calendar date (each entry gains `date`, `slots`); `getWeatherContext(…, tz)` takes the venue zone;
+the context's weather `_note` says the days are venue calendar days, to quote rain chance with temperature, and — when
+there is no city/suburb — that it is the Melbourne default. Three invented figures in the weather "business impact"
+lines removed ("foot traffic down 20–40%", "drops 25–35%… by a third", "by 20%"). **Not proven:** the actual
+OpenWeather numbers for 20–21 Dec were not retrievable, so whether the 36°C came from the rolling window or was real
+is inferred from the code, not observed.
+
+**N9 — "How do I add my products?" said where, not how.** `setupStepAnswer` now adds a **How** list for
+`add_products` using the labels the pages really show (checked: "+ Add Product" and "Import CSV" on `/pos/products`;
+`/pos/import/scan` scan-to-add).
+
+**Eval.** New task kind `facts` (grades what the council is TOLD, via the pure builders) + 5 tasks:
+`facts.industry-null-is-retail`, `facts.control-industry-set`, `facts.pos-no-products-not-ready`,
+`facts.weather-tomorrow-is-venue-tomorrow` (16-slot fixture: venue tomorrow 24°C/63% rain, day-after 36°C),
+`facts.how-did-i-go-is-overview`. **Floor raised 34 → 39; 39/39 pass^5.**
+
+**Tests rewritten (standing table).** `get-business-context.latency.test.ts` asserted the weather block `toEqual({
+temp_c: 20 })`; it now asserts the block is kept (`toMatchObject`) plus the new `_note`, with the reason in the file.
+
+**Mutation checks (all red).** Rolling-window bucketing restored → eval 38/39 (weather task: `"temp_high_c":36`).
+POS 0-products branch removed → eval 38/39. Overview phrase removed → eval 38/39 + 2 red in council-latency.test.ts.
+HOW list removed → 1 red in setup-step.test.ts.
+
+**Gates.** tsc 0 · vitest 465 files / 3994 green · eslint clean · **eval:ask 39/39 (floor 39)** · canon pass.
+
+**RULE 11.** Council context +~120 input tokens × 5 Haiku calls ≈ +$0.0006 per council turn; a setup-stage "how did I
+go this week" now costs $0 instead of ≈ $0.05 (≈31k in / 4.3k out across 4 advisors + synthesis). No new model call.
+
+**NOT done.** Repo-wide sweep of `businesses` selects for wrong/missing columns (the coordinator's FIX-COLUMNS-1 class)
+— not done; this phase found the "industry" claim was not that class. The dashboard weather card and the council use
+two different providers (open-meteo vs OpenWeather) — now the same calendar day, still two sources. Not rendered live
+(no real Ask call was made — it costs money and needs a session).

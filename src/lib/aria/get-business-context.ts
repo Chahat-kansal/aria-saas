@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, zoneAbbreviation } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { getWeatherContext } from './get-weather-context'
+import { industryFacts, posReadinessFact } from '@/lib/aria/ask/context-facts'
 import { CANONICAL_COLS } from './schema-registry'
 import { getEffectivePlan } from '@/lib/plans/resolve-plan'
 import { computeGoalContext } from '@/lib/aria/goal-context'
@@ -42,8 +43,19 @@ export async function getBusinessContext(businessId: string): Promise<string> {
   // old code used ('retail', 'Melbourne'); a weather error is still raised where it always was.
   const businessQ = Promise.resolve(db.from('businesses').select('*').eq('id', businessId).single())
   const weatherP = businessQ.then(r => r.data as Record<string, any> | null, () => null)
-    .then(b => getWeatherContext(b?.industry ?? 'retail', b?.city ?? b?.suburb ?? 'Melbourne'))
+    .then(b => getWeatherContext(b?.industry ?? 'retail', b?.city ?? b?.suburb ?? 'Melbourne', 'AU', tz))
   weatherP.catch(() => {})
+  // FIX-ROUND-3A P5 — whether the weather is the venue's own or the Melbourne default (no city/suburb
+  // on the row), so the council never presents Melbourne's forecast as the venue's.
+  const weatherIsDefaultP = businessQ.then(r => { const b = r.data as Record<string, any> | null; return !(b?.city ?? b?.suburb) }, () => true)
+  // FIX-ROUND-3A P5 — active product count, so "is the POS ready?" is a fact, not a guess from
+  // pos_enabled alone (audit N7: "Your POS is wired and ready" with 0 products). null = unreadable.
+  const activeProductsP: Promise<number | null> = Promise.resolve(
+    db.from('pos_products').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('is_active', true)
+  ).then(r => {
+    if (r.error) { console.error('[get-business-context] product count failed:', r.error.message); return null }
+    return r.count ?? 0
+  }, () => null)
 
   // ASK-LATENCY-1 item 2 — THE INDEPENDENT SECTIONS START HERE, NOT ONE AFTER ANOTHER.
   //
@@ -566,6 +578,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
   // city = biz?.city ?? biz?.suburb ?? 'Melbourne', industry = biz?.industry ?? 'retail' — computed
   // from the same row inside `weatherP` above (ASK-LATENCY-1 item 2).
   const weather  = await weatherP
+  const weatherIsDefault = await weatherIsDefaultP
+  const activeProducts = await activeProductsP
+  const identity = biz ? industryFacts(biz) : null
 
   // MS14 PHASE 6 — HOUSE RULES for the council/briefing lane, which carried NO memory of ANY
   // kind before this (the ASK-ARIA-AUDIT-1 finding: memories reached only the fat ask lane). This
@@ -602,6 +617,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     business: biz ? {
       name:             biz.name,
       industry:         biz.industry,
+      // FIX-ROUND-3A P5 (audit N7 "industry not set") — what the app actually treats the business as.
+      industry_effective: identity?.industry_effective,
+      industry_note:    identity?.industry_note,
       city:             biz.city ?? biz.suburb ?? 'AU',
       owner_name:       biz.owner_name ?? biz.contact_name ?? 'the owner',
       plan:             biz.plan,
@@ -609,6 +627,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       effective_plan:   getEffectivePlan(biz),
       plan_note:        'effective_plan is what the business can ACCESS now. Never recommend a Pro/Growth-only action to a starter business without noting it requires an upgrade.',
       pos_enabled:      biz.pos_enabled ?? false,
+      // FIX-ROUND-3A P5 (audit N7 "POS wired and ready") — readiness as a fact.
+      active_products:  activeProducts,
+      pos_readiness:    posReadinessFact({ pos_enabled: !!biz.pos_enabled, active_products: activeProducts }),
       entity_type:      biz.entity_type ?? null,
       business_model:   biz.business_model ?? null,
       year_established: biz.year_established ?? null,
@@ -761,7 +782,11 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       recommendation: topLeakData.recommendation,
       summary: 'Top profit leak: ' + topLeakData.title + ' — costing $' + Number(topLeakData.monthly_loss ?? 0).toFixed(0) + '/month. ' + (topLeakData.recommendation ?? ''),
     } : null,
-    weather: weather ?? { _note: 'Weather data unavailable — proceeding without weather context.' },
+    weather: weather
+      ? (weatherIsDefault
+        ? { ...weather, _note: 'This business has no city or suburb saved, so this is the MELBOURNE forecast used as a default — not necessarily the venue\u2019s weather. Say so if you mention it. forecast_48h days are the venue\u2019s calendar days; quote rain_chance alongside temperature.' }
+        : { ...weather, _note: 'forecast_48h days are the venue\u2019s calendar days; quote rain_chance alongside temperature.' })
+      : { _note: 'Weather data unavailable — proceeding without weather context.' },
     // THREE-TABLE NOTE — prevents split-brain when reading recommendation counts:
     //   aria_actions          = CANONICAL queue (~235 pending for Sip); UI: Autopilot/Brain panel
     //   aria_autopilot_actions = secondary table (~1 pending for Sip); UI: aria-os/status, inbox, wins

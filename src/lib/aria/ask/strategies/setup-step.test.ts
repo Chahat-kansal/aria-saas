@@ -32,6 +32,13 @@ describe('setupStepAnswer', () => {
     // the next two steps, never the same one twice
     expect(a.match(/\/pos\/products/g)).toHaveLength(1)
   })
+  // FIX-ROUND-3A P5 — phone audit 2 N9: the answer said WHERE, not HOW.
+  it('add_products says HOW, in the labels the pages show', () => {
+    const a = setupStepAnswer(add, steps.filter(s => !s.done))
+    expect(a).toMatch(/\+ Add Product/)
+    expect(a).toMatch(/Import CSV/)
+    expect(a).toContain('(/pos/import/scan)')
+  })
   it('says so when the step is already done', () => {
     expect(setupStepAnswer({ ...add, done: true }, [])).toMatch(/already done/)
   })

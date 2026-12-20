@@ -98,7 +98,24 @@ export interface PlanTask extends Base {
   expectStaged: boolean
 }
 
-export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask
+/**
+ * FIX-ROUND-3A P5 — what the council is TOLD. Phone audit 2 (N7) found three false claims in one
+ * council answer ("industry not set", "POS wired and ready", "Tomorrow hits 36°C") and all three came
+ * from facts the model was missing or was given wrong, not from the guard. These tasks grade the fact
+ * builders' output (context-facts.ts) with the same text checks, so a regression in what the council
+ * is handed goes red here.
+ */
+export interface FactsTask extends Base {
+  kind: 'facts'
+  subject: 'identity' | 'pos' | 'weather_tomorrow' | 'overview'
+  input: Record<string, unknown>
+  /** UTC instant "now" for time-dependent subjects. */
+  at?: string
+  tz?: string
+  checks: TextCheck[]
+}
+
+export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask | FactsTask
 
 const SIP_ANCHORS = [954.00, 4446.90, 209.97, 863.20, 34, 12, 68]
 const XMAS_FROM_19_DEC = [
@@ -106,6 +123,22 @@ const XMAS_FROM_19_DEC = [
   { name: 'Christmas Day', date: '2026-12-25', days_until: 6 },
   { name: 'Boxing Day', date: '2026-12-26', days_until: 7 },
 ]
+
+/**
+ * OpenWeather 3-hour slots from 8 am AEDT Sun 20 Dec (2026-12-19T21:00Z), 16 slots = 48 h. The
+ * venue's calendar tomorrow (Mon 21 Dec, 2026-12-20T13:00Z → 2026-12-21T13:00Z) is 24°C with a 63%
+ * rain chance; the early hours of Tue 22 Dec are a 36°C spike. The old rolling "24–48 h from now"
+ * bucket called the 36°C slots "Tomorrow" — the audit's "Tomorrow hits 36°C" beside a dashboard
+ * saying tomorrow is rainy.
+ */
+const OWM_FROM_8AM_20_DEC = Array.from({ length: 16 }, (_, i) => {
+  const dt = Date.UTC(2026, 11, 19, 21, 0, 0) / 1000 + i * 3 * 3600
+  const iso = new Date(dt * 1000).toISOString()
+  const tomorrow = iso >= '2026-12-20T13:00:00.000Z' && iso < '2026-12-21T13:00:00.000Z'
+  const spike = iso >= '2026-12-21T13:00:00.000Z'
+  const t = spike ? 36 : tomorrow ? 24 : 21
+  return { dt, main: { temp: t, temp_max: t, temp_min: t - 6 }, pop: tomorrow ? 0.63 : 0.05, weather: [{ id: tomorrow ? 500 : 800, description: tomorrow ? 'light rain' : 'clear sky' }] }
+})
 
 export const ASK_EVAL_TASKS: AskEvalTask[] = [
   /* ── ROUTER ─────────────────────────────────────────────────────────────────────────────── */
@@ -426,5 +459,47 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
       { created_at: '2026-12-20T13:30:00Z', total_amount: 40.00, status: 'completed' }, // 21 Dec 00:30 AEDT — tomorrow
     ],
     expect: { revenue: 22.5, transaction_count: 1 },
+  },
+
+  /* ── FACTS (FIX-ROUND-3A P5 — what the council is told) ──────────────────────────────────── */
+  {
+    kind: 'facts', id: 'facts.industry-null-is-retail', lane: 'council', subject: 'identity',
+    title: "A business with no industry saved is described as Aria describes it everywhere else (retail), not 'industry not set'",
+    source: 'Phone audit 2 N7 — live 20 Dec: council said "No compliance data (entity type, industry, staff) is set yet" while the dashboard shows Retail; businesses.industry is NULL (read 20 Dec)',
+    input: { industry: null, business_model: 'product' },
+    checks: [{ kind: 'must', re: /"industry_effective":"retail"/, why: 'effective-industry-given' }, { kind: 'must', re: /treats this business as retail/, why: 'says-how-aria-treats-it' }],
+  },
+  {
+    kind: 'facts', id: 'facts.control-industry-set', lane: 'council', subject: 'identity',
+    title: 'CONTROL — a business with an industry saved is described by it, with no note',
+    source: 'control for facts.industry-null-is-retail',
+    input: { industry: 'cafe' },
+    checks: [{ kind: 'must', re: /"industry_effective":"cafe"/, why: 'keeps-real-industry' }, { kind: 'mustNot', re: /industry_note/, why: 'no-note' }],
+  },
+  {
+    kind: 'facts', id: 'facts.pos-no-products-not-ready', lane: 'council', subject: 'pos',
+    title: "POS switched on with 0 products is not 'wired and ready'",
+    source: 'Phone audit 2 N7 — live 20 Dec: council said "Your POS is wired and ready" for a business with 0 products (it was only given pos_enabled: true)',
+    input: { pos_enabled: true, active_products: 0 },
+    checks: [{ kind: 'must', re: /nothing can be rung up/, why: 'says-cannot-sell' }, { kind: 'mustNot', re: /\bready\b/i, why: 'no-ready-claim' }],
+  },
+  {
+    kind: 'facts', id: 'facts.weather-tomorrow-is-venue-tomorrow', lane: 'council', subject: 'weather_tomorrow',
+    title: "'Tomorrow' in the council's weather is the venue's calendar tomorrow, with its rain chance",
+    source: 'Phone audit 2 N7 — live 20 Dec: "Tomorrow hits 36°C — no weather barrier" while the dashboard said tomorrow is Rainy 63%; get-weather-context bucketed "Tomorrow" as 24–48 h from now',
+    at: '2026-12-19T21:00:00Z', tz: 'Australia/Melbourne',
+    input: { list: OWM_FROM_8AM_20_DEC },
+    checks: [
+      { kind: 'must', re: /"date":"2026-12-21"/, why: 'venue-calendar-tomorrow' },
+      { kind: 'must', re: /"rain_chance":63/, why: 'carries-rain-chance' },
+      { kind: 'mustNot', re: /"temp_high_c":36/, why: 'not-the-day-after' },
+    ],
+  },
+  {
+    kind: 'facts', id: 'facts.how-did-i-go-is-overview', lane: 'council', subject: 'overview',
+    title: "'How did I go this week?' is an overview question (setup business → setup coach, not a 50 s five-model council)",
+    source: 'Phone audit 2 N7 — live 20 Dec: ~50 s; aria_ai_calls shows ask_aria_router lane=council reason=ariaIntent=analytical, 4 advisors + synthesis, 40.5 s server-side',
+    input: { message: 'How did I go this week?' },
+    checks: [{ kind: 'must', re: /^overview$/, why: 'overview-matched' }],
   },
 ]
