@@ -92,3 +92,29 @@ labelled untrusted, not validated against the ledger; the other ~34 aria_autopil
 - Sweep: approve paths for aria_autopilot_actions → 2 (both wired); `pos_xero` / `xero-sync/approve` act on a
   different queue (xero_sync_queue) — untouched.
 - Gates: scoped tsc (`tsconfig.p2.json`, P1+P2 set) 0 · targeted vitest green · eslint clean.
+
+## PHASE 3 — Aria tool-use (Ask reads connected services; writes become approval cards)
+
+SCOPE: two deferred tools, `connector_search(query)` → the ≤5 connected tools that fit, with input schemas
+and "runs now / needs the owner's approval first"; `connector_call(tool, input)` → the broker. Added to Ask's
+tool list (main and slim paths) ONLY when the business has a connection (one indexed read per turn); ~430
+tokens, not ~3,000 for 20 eager definitions. Never-tools are not even listed. Routed in `executePOSTool`
+(so every Ask lane/tool runner reaches the broker) and intercepted in main.ts's executeTool with the owner's
+user id for the audit row. File transfer into Ask (E8): `gmail_get_attachment` and `gdrive_get_file` turn a
+PDF / CSV / XLSX / Google Doc / Google Sheet into text through the existing `parseAttachment` (no 2nd parser);
+out of Aria: `gdrive_save_doc` (Doc from text/markdown, Sheet from CSV — D8) is an approval card.
+
+NOT-SCOPE: a Drive/Gmail picker button in the Ask composer (AskAriaTransition.tsx is shared; the conversational
+path works: "open the invoice on the dairy email"); Google Slides export; ledger contradiction check.
+
+- Eval (`tasks-parity11.ts`, 5 tasks, one import line in ask.eval.ts + one additive topic line in tasks.ts /
+  harness.ts): TOKEN never in the prompt (+ tools offered) · SEARCH lists tools, not secrets, hides Never ·
+  WRITE → proposal, "nothing sent" · NEVER blocks with reason · ISOLATION another business → not connected.
+  Fixture: one Gmail connection on the `setup` bench business added at import (fixtures.ts untouched).
+- **eval:ask full run: 328/348 pass^5** (main was 323/343 → +5 new, 0 regressions; floor 323 holds).
+- **Mutation check:** connector tools not added in main.ts + Never-tools listed → 2 eval tasks FAIL (token/
+  tools-offered and search-hides-Never). Restored → 5/5.
+- Unit: ask-tools.test.ts 7 (the brief's three example questions rank the right tool first; size budget).
+- RULE 11: `parity11_connector_tools` added to scripts/ai-cost-model.json — AI as-is **$1.4947 → $1.5257
+  /biz/day (+$0.031 mid)**; $0 for a business with nothing connected.
+- Gates: scoped tsc (`tsconfig.p3.json`) 0 · eslint clean · targeted vitest green · eval floor holds.

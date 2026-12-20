@@ -316,6 +316,17 @@
       "rateCaveat": "Sonnet 4.6 / Haiku 4.5 per cost.ts PRICING."
     },
     {
+      "key": "parity11_connector_tools",
+      "label": "PARITY-11 P3 — Ask carries connector_search + connector_call (~430 tokens) when the business has a connected service, plus connector results read back",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0043,
+      "usdPerBusinessPerDayMid": 0.031,
+      "usdPerBusinessPerDayHigh": 0.13,
+      "basis": "DELTA ONLY, input tokens; $0 for a business with nothing connected (no tools added, no call). Tool definitions measured at ~1,700 chars ≈ 430 tokens per turn. Low: 10 Haiku turns/day ($0.0043). Mid: 10 Sonnet turns ($0.0129) + 2 connector reads returning ~3,000 tokens each ($0.018) = $0.031. High: 30 Sonnet turns ($0.0387) + 10 reads ($0.09) = $0.13. Results are capped at 12,000 chars per read. No new model call: the connector tools run inside the existing Ask tool loop.",
+      "rateCaveat": "Sonnet 4.6 $3/M, Haiku 4.5 $1/M input per cost.ts PRICING."
+    },
+    {
       "key": "parity_research_task",
       "label": "PARITY-RESEARCH P3 — research mode: plan (Haiku) + 3–5 searches + up to 3 page reads + cited report (Sonnet 4.6), per task capped",
       "source": "estimate",

@@ -38,6 +38,7 @@
 const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'send_sms_now'])
 
 import { makeTurnResult } from '../pipeline/types'
+import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
@@ -1010,6 +1011,14 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     }
     effectiveSystemPrompt = slimSystemPrompt(ctx.business_name)
   }
+  // PARITY-11 P3 — a business with connected outside services (Gmail, Calendar, Xero, Drive…) gets
+  // two small deferred tools, connector_search + connector_call, on every path (slim included). Their
+  // definitions are ~400 tokens; the services' own tools load only when searched. No credential is
+  // ever in the prompt or a tool result (the broker scrubs them).
+  if (!features.isImageRequest && await businessHasConnectors(bid)) {
+    const have = new Set(effectiveTools.map(t => (t as { name: string }).name))
+    effectiveTools = [...effectiveTools, ...CONNECTOR_ASK_TOOLS.filter(t => !have.has(t.name))]
+  }
   // BRAIN-2B P2 — the slim lookup prompt carried NO date at all ("days until Christmas?", "are we open?"
   // went to a model that did not know today). Its system prompt stays byte-identical (PROMPT-CACHE-1
   // measures and caches it); the venue facts travel with the question instead.
@@ -1128,6 +1137,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       // them and return a not-executed notice so Aria proposes the change and asks the owner to confirm via
       // the action flow, rather than silently changing a price or sending a message mid-answer.
       executeTool: (name, input) => {
+        if (CONNECTOR_ASK_TOOL_NAMES.has(name)) return handleConnectorAskTool(name, input, bid, userId ?? null)
         if (GATED_TOOL_WRITES.has(name)) {
           const verb = name === 'update_product_price' ? 'change a price' : name === 'send_email_now' ? 'send an email' : 'send an SMS'
           return Promise.resolve({ not_executed: true, requires_confirmation: true, tool: name, message: `For safety I don't ${verb} automatically. Confirm and I'll do it.` })
