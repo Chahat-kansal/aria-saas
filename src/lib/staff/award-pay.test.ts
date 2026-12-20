@@ -50,7 +50,9 @@ function* cases() {
   for (const award of AWARDS) for (const emp of ['full_time', 'casual', null] as const) for (let i = 0; i < 40; i++) {
     const day = days[Math.floor(rnd() * days.length)]
     const startH = Math.floor(rnd() * 20)
-    const len = 2 + Math.floor(rnd() * 7) // ≤ 8h, so the property is about penalties, not overtime
+    // FIX-MONEY-1 P10 — up to 12h: past 8h the engine pays overtime, which must never fall below the
+    // hour's own penalty floor either (the oracle checks the penalty floor for every hour).
+    const len = 2 + Math.floor(rnd() * 11)
     const end = new Date(Date.parse(day + 'T' + String(startH).padStart(2, '0') + ':00:00Z') + len * 3600000).toISOString().slice(0, 16)
     const rate = [1500, 2200, 2781, 3000, 4200][Math.floor(rnd() * 5)]
     yield { award, emp, start: day + 'T' + String(startH).padStart(2, '0') + ':00', end, rate }

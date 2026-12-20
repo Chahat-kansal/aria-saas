@@ -410,3 +410,22 @@ under-paid retail's 125% after 6pm.
   (First run timed out on the route's cold import — a `beforeAll` warm-up fixed the test, not the code.)
 - **sweep**: other payroll-page fields the route drops: none left (bank fields fixed in P4).
 - **gates**: eslint 0 · vitest members 3/3 · full tsc at the end of the run.
+
+---
+
+## PHASE 10 — overtime and weekend loading computed once per hour (landed inside P8)
+
+- **already done (standing table: report, don't invent scope)**: the P8 engine prices each worked
+  hour once — its day/time penalty, or, past 8 hours, `max(penalty, overtime rate)` — so loadings
+  never stack, and payroll no longer multiplies `total_pay_cents` (which for **66 of 135** historical
+  timesheets already carried the old hours-based OT bump) by a weekend multiplier. It also fixes the
+  opposite error: rows WITHOUT the bump were paid **no overtime at all** by payroll.
+- **this commit**: the never-below-award property test now generates shifts up to 12h (was ≤ 8h), so
+  overtime hours are inside the property too; still 480 cases, still green.
+- **tests** (`payroll-penalty.test.ts`, "P10" block): a 10h Sunday at $30 with an old $330 bumped
+  timesheet pays **$480** (8 × $45 + 2 × $60 Sunday OT 200%) — not $495 (330 × 1.5, stacked); a 10h
+  weekday with no bump pays $330 (8 × $30 + 2 × $45).
+- **mutation**: (a) stack OT on top of the penalty (`penalty + ot`) → both P10 tests red; (b) no
+  overtime (`otHours = 0`) → both red. Restored, green.
+- **not changed**: `timesheets/route.ts` still stores `overtime_cents` as an informational figure;
+  `roster.ts applyOvertimePenalty` is now unused (kept, legacy export).
