@@ -165,7 +165,7 @@ export default function InStoreDashboardPage() {
             { label: 'Conversations', value: insights.metrics.conversations, color: C.green },
             { label: 'Questions answered', value: insights.metrics.questions_answered, color: C.text },
             { label: 'Items recommended', value: insights.metrics.items_recommended, color: C.text },
-            { label: vc.kioskIdeasMetric, value: insights.metrics.recipes_suggested, color: C.violet },
+            { label: vc.kioskIdeasMetric, value: insights.metrics.recipes_suggested, color: C.green },
             { label: 'Emails captured', value: insights.metrics.emails_captured, color: C.green },
             // FIX-HONESTY-1 — with no kiosk conversations there is nothing to have missed: —, not A$0.
             { label: 'Missed demand', value: insights.metrics.conversations > 0 ? 'A$' + insights.metrics.missed_demand_value_aud.toFixed(0) : '—', color: insights.metrics.missed_demand_value_aud > 0 ? C.red : C.dim },

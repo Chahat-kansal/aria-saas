@@ -151,9 +151,9 @@ export default function VariancePage() {
               onClick={() => setView(v)}
               className="text-xs px-3 py-2 rounded-xl transition-colors capitalize"
               style={{
-                background: view === v ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)',
-                color: view === v ? '#8B5CF6' : 'rgba(255,255,255,0.4)',
-                border: view === v ? '1px solid rgba(139,92,246,0.3)' : '1px solid rgba(255,255,255,0.08)',
+                background: view === v ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.04)',
+                color: view === v ? '#7FB897' : 'rgba(255,255,255,0.4)',
+                border: view === v ? '1px solid rgba(127,184,151,0.3)' : '1px solid rgba(255,255,255,0.08)',
               }}
             >
               {v}

@@ -123,10 +123,10 @@ export default function InventoryPage() {
       </div>
 
       {/* AI insight card */}
-      <div style={{ marginBottom: 18, padding: 14, borderRadius: 10, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.2)' }}>
+      <div style={{ marginBottom: 18, padding: 14, borderRadius: 10, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: insight?.insight ? 8 : 0 }}>
-          <p style={{ fontSize: 11, fontWeight: 700, color: C.violet, textTransform: 'uppercase', letterSpacing: '0.08em' }}>✦ Inventory insight</p>
-          <button onClick={runInsight} disabled={insightLoading} style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: 'rgba(167,139,250,0.2)', color: C.violet, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: insightLoading ? 0.5 : 1 }}>
+          <p style={{ fontSize: 11, fontWeight: 700, color: C.green, textTransform: 'uppercase', letterSpacing: '0.08em' }}>✦ Inventory insight</p>
+          <button onClick={runInsight} disabled={insightLoading} style={{ padding: '5px 12px', borderRadius: 6, border: 'none', background: 'rgba(127,184,151,0.16)', color: C.green, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: insightLoading ? 0.5 : 1 }}>
             {insightLoading ? 'Analysing…' : insight ? 'Refresh' : 'Run analysis'}
           </button>
         </div>

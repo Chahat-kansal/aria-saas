@@ -592,7 +592,7 @@ export default function ReelStudioPage() {
 
             {/* Upload Own Video */}
             <input ref={uploadRef} type="file" accept="video/*" style={{ display: 'none' }} onChange={e => e.target.files?.[0] && handleVideoUpload(e.target.files[0])} aria-label="Upload your own video" />
-            <div style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)', borderRadius: T.r.lg, padding: T.sp.md + 'px ' + T.sp.lg + 'px' }}>
+            <div style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)', borderRadius: T.r.lg, padding: T.sp.md + 'px ' + T.sp.lg + 'px' }}>
               <SectionLabel>Upload Your Own Video</SectionLabel>
               {uploadedVideoUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: T.sp.sm }}>
@@ -601,8 +601,8 @@ export default function ReelStudioPage() {
                   <button onClick={() => { setUploadedVideoUrl(null); setLatestVideo(null) }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.textDim, display: 'flex' }} aria-label="Remove uploaded video"><X size={14} /></button>
                 </div>
               ) : (
-                <button onClick={() => uploadRef.current?.click()} disabled={uploadingVideo} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: T.sp.sm, width: '100%', padding: T.sp.md + 'px', borderRadius: T.r.sm, border: '1.5px dashed rgba(124,58,237,0.4)', background: 'transparent', cursor: uploadingVideo ? 'wait' : 'pointer', color: T.textMid, fontFamily: T.font, fontSize: 12, minHeight: 48 }}>
-                  {uploadingVideo ? <Loader2 size={14} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Upload size={14} color="#7c3aed" />}
+                <button onClick={() => uploadRef.current?.click()} disabled={uploadingVideo} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: T.sp.sm, width: '100%', padding: T.sp.md + 'px', borderRadius: T.r.sm, border: '1.5px dashed rgba(127,184,151,0.4)', background: 'transparent', cursor: uploadingVideo ? 'wait' : 'pointer', color: T.textMid, fontFamily: T.font, fontSize: 12, minHeight: 48 }}>
+                  {uploadingVideo ? <Loader2 size={14} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Upload size={14} color="#7FB897" />}
                   {uploadingVideo ? 'Uploading…' : 'Skip AI — upload your own'}
                 </button>
               )}

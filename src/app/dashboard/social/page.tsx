@@ -7,7 +7,10 @@ import { loadJson } from '@/lib/ui/load-json';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#8B5CF6', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
+// FIX-ROUND-7 P7 (phone audit 5, N20) — design-system colours (FIX-ROUND-4B rule): accents/tints → sage
+// #7FB897 (the old `violet` key now holds sage, so every accent follows); filled buttons with white text →
+// forest #2D5240 (~8:1). Platform brand colours (Instagram pink etc.) are kept.
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897', forest: '#2D5240', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
 
 interface SocialPost { id: string; platform: string; status: string; caption: string; hashtags: string[]; image_url: string | null; image_prompt: string | null; image_credit: string | null; scheduled_for: string | null; published_at: string | null; aria_reasoning: string | null; industry_context: string | null; reel_concept: string | null; reel_script: string | null; content_calendar_month: string | null; created_at: string; video_url: string | null; post_type: string | null; fal_request_id: string | null; reel_cost_aud: number | null; reel_duration_seconds: number | null; reel_mode: string | null; reel_style: string | null; }
 interface Providers { image: { stability_ai: boolean; dalle3: boolean; unsplash: boolean }; video: { runway: boolean; replicate: boolean }; voiceover: { elevenlabs: boolean } }
@@ -763,20 +766,20 @@ export default function SocialPage() {
       {/* Reels enable banner — shown until dismissed or enabled */}
       {!reelsEnabled && !reelsBannerDismissed && (
         <div style={{
-          background: 'rgba(245,158,11,0.07)', border: '1px solid rgba(245,158,11,0.25)',
+          background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)',
           borderRadius: 12, padding: '12px 16px', marginBottom: 14,
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
         }}>
-          <span style={{ fontSize: 13, color: '#F59E0B', fontWeight: 600 }}>
+          <span style={{ fontSize: 13, color: '#7FB897', fontWeight: 600 }}>
             🎬 AI Reels available — generate short videos for your posts ($0.56–$1.68 per Reel, metered monthly)
           </span>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
             <button onClick={enableReels} disabled={reelsLoading}
-              style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#F59E0B', color: '#0f1117', fontSize: 12, fontWeight: 700, cursor: reelsLoading ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: C.forest, color: '#fff', fontSize: 12, fontWeight: 700, cursor: reelsLoading ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
               {reelsLoading ? 'Enabling…' : 'Enable Reels'}
             </button>
             <button onClick={() => setReelsBannerDismissed(true)}
-              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(245,158,11,0.3)', background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
               Dismiss
             </button>
           </div>
@@ -825,7 +828,7 @@ export default function SocialPage() {
             Tick &quot;✦ Aria Community&quot; on any scheduled post to also publish it to your in-store followers — the only channel Aria fully owns.
           </p>
         </div>
-        <a href="/dashboard/community/marketer" style={{ fontSize: 12, fontWeight: 700, color: '#A78BFA', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+        <a href="/dashboard/community/marketer" style={{ fontSize: 12, fontWeight: 700, color: '#7FB897', textDecoration: 'none', whiteSpace: 'nowrap' }}>
           Use Aria Marketer →
         </a>
       </div>
@@ -839,7 +842,7 @@ export default function SocialPage() {
           const unread = t === 'inbox' ? inboxItems.filter(m => !m.is_read).length : 0
           return (
             <button key={t} onClick={() => setActiveTab(t)}
-              style={{ padding: '10px 18px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: activeTab === t ? 700 : 400, color: activeTab === t ? '#8B5CF6' : C.muted, borderBottom: activeTab === t ? '2px solid #8B5CF6' : '2px solid transparent', marginBottom: -1 }}>
+              style={{ padding: '10px 18px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: activeTab === t ? 700 : 400, color: activeTab === t ? C.violet : C.muted, borderBottom: activeTab === t ? '2px solid ' + C.violet : '2px solid transparent', marginBottom: -1 }}>
               {label}
               {unread > 0 && <span style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 99, background: '#EF4444', color: '#fff', fontWeight: 700 }}>{unread}</span>}
             </button>
@@ -850,12 +853,12 @@ export default function SocialPage() {
       {/* PHOTO LIBRARY TAB */}
       {activeTab === 'library' && (
         <div>
-          <div style={{ marginBottom: 20, padding: '16px 20px', background: 'rgba(139,92,246,0.06)', borderRadius: 14, border: '1px solid rgba(139,92,246,0.15)' }}>
+          <div style={{ marginBottom: 20, padding: '16px 20px', background: 'rgba(127,184,151,0.06)', borderRadius: 14, border: '1px solid rgba(127,184,151,0.15)' }}>
             <p style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>📸 Your Business Photo Library</p>
             <p style={{ fontSize: 13, color: C.muted, marginBottom: 12 }}>Upload your own photos — Aria will use them when generating posts and the monthly calendar. Your photos = authentic content that customers trust.</p>
             <input ref={fileInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} onChange={e => uploadMedia(e.target.files)} />
             <button onClick={() => fileInputRef.current?.click()} disabled={uploadingMedia}
-              style={{ padding: '10px 20px', background: '#8B5CF6', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, cursor: 'pointer', fontSize: 14 }}>
+              style={{ padding: '10px 20px', background: '#2D5240', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, cursor: 'pointer', fontSize: 14 }}>
               {uploadingMedia ? '⏳ Uploading & analysing…' : '+ Upload photos / videos'}
             </button>
             <span style={{ fontSize: 12, color: C.dim, marginLeft: 12 }}>JPG, PNG, MP4 — up to 20MB each</span>
@@ -868,7 +871,7 @@ export default function SocialPage() {
               <textarea value={libCaption} onChange={e => setLibCaption(e.target.value)} rows={2} placeholder="Save a reusable caption…"
                 style={{ width: '100%', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff', fontSize: 12, fontFamily: 'inherit', resize: 'vertical', marginBottom: 8 }} />
               <button onClick={() => saveLibAsset('caption')} disabled={savingLibAsset || !libCaption.trim()}
-                style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: savingLibAsset || !libCaption.trim() ? 0.5 : 1, marginBottom: 8 }}>+ Save caption</button>
+                style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: savingLibAsset || !libCaption.trim() ? 0.5 : 1, marginBottom: 8 }}>+ Save caption</button>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {savedAssets.filter(a => a.asset_type === 'caption').slice(0, 4).map(a => (
                   <p key={a.id} style={{ fontSize: 11, color: C.muted, padding: '4px 0' }}>· {a.content?.slice(0, 80)}</p>
@@ -880,7 +883,7 @@ export default function SocialPage() {
               <input value={libHashtags} onChange={e => setLibHashtags(e.target.value)} placeholder={vc.socialHashtagPlaceholder}
                 style={{ width: '100%', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff', fontSize: 12, fontFamily: 'inherit', marginBottom: 8 }} />
               <button onClick={() => saveLibAsset('hashtag_set')} disabled={savingLibAsset || !libHashtags.trim()}
-                style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: savingLibAsset || !libHashtags.trim() ? 0.5 : 1, marginBottom: 8 }}>+ Save set</button>
+                style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: savingLibAsset || !libHashtags.trim() ? 0.5 : 1, marginBottom: 8 }}>+ Save set</button>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {savedAssets.filter(a => a.asset_type === 'hashtag_set').slice(0, 4).map(a => (
                   <p key={a.id} style={{ fontSize: 11, color: C.muted, padding: '4px 0' }}>· {a.content}</p>
@@ -925,7 +928,7 @@ export default function SocialPage() {
                     <p style={{ fontSize: 11, color: C.muted, marginBottom: 6, lineHeight: 1.4 }}>{m.aria_description || m.filename}</p>
                     {m.tags?.length > 0 && (
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
-                        {m.tags.map(t => <span key={t} style={{ fontSize: 10, padding: '1px 6px', borderRadius: 99, background: 'rgba(139,92,246,0.15)', color: '#8B5CF6' }}>{t}</span>)}
+                        {m.tags.map(t => <span key={t} style={{ fontSize: 10, padding: '1px 6px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: '#7FB897' }}>{t}</span>)}
                       </div>
                     )}
                     <button onClick={() => deleteMedia(m.id)} style={{ fontSize: 11, color: C.red, background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}>Remove</button>
@@ -940,7 +943,7 @@ export default function SocialPage() {
       {/* MONTHLY CALENDAR TAB */}
       {activeTab === 'calendar' && (
         <div>
-          <div style={{ marginBottom: 20, padding: '20px 24px', background: 'rgba(139,92,246,0.06)', borderRadius: 14, border: '1px solid rgba(139,92,246,0.15)' }}>
+          <div style={{ marginBottom: 20, padding: '20px 24px', background: 'rgba(127,184,151,0.06)', borderRadius: 14, border: '1px solid rgba(127,184,151,0.15)' }}>
             <p style={{ fontWeight: 700, fontSize: 16, marginBottom: 4 }}>✨ Generate a full month of posts</p>
             <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>
               Aria plans your entire month using your sales data, upcoming events, and {mediaLibrary.length > 0 ? `your ${mediaLibrary.length} uploaded photos` : 'your business info'}. Each post is ready to approve and schedule.
@@ -969,7 +972,7 @@ export default function SocialPage() {
                 </select>
               </div>
               <button onClick={generateCalendar} disabled={generatingCalendar || connectedPlatforms.length === 0}
-                style={{ padding: '10px 24px', background: (generatingCalendar || connectedPlatforms.length === 0) ? 'rgba(139,92,246,0.5)' : '#8B5CF6', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, cursor: connectedPlatforms.length === 0 ? 'not-allowed' : 'pointer', fontSize: 14 }}>
+                style={{ padding: '10px 24px', background: (generatingCalendar || connectedPlatforms.length === 0) ? 'rgba(127,184,151,0.5)' : '#2D5240', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, cursor: connectedPlatforms.length === 0 ? 'not-allowed' : 'pointer', fontSize: 14 }}>
                 {generatingCalendar ? '✨ Planning your month…' : connectedPlatforms.length === 0 ? 'Connect an account first' : '✨ Generate month of posts'}
               </button>
             </div>
@@ -998,7 +1001,7 @@ export default function SocialPage() {
           <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
             {(['unread','all','replied'] as const).map(f => (
               <button key={f} onClick={() => setInboxFilter(f)}
-                style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: inboxFilter === f ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.04)', color: inboxFilter === f ? '#A78BFA' : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+                style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: inboxFilter === f ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.04)', color: inboxFilter === f ? '#7FB897' : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
                 {f}
               </button>
             ))}
@@ -1013,8 +1016,8 @@ export default function SocialPage() {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {inboxItems.map(m => (
-                  <div key={m.id} style={{ padding: '12px 16px', borderRadius: 10, background: m.is_read ? 'rgba(255,255,255,0.02)' : 'rgba(139,92,246,0.05)', border: '1px solid ' + (m.is_read ? 'rgba(255,255,255,0.05)' : 'rgba(139,92,246,0.2)'), display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                    <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(139,92,246,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 14 }}>
+                  <div key={m.id} style={{ padding: '12px 16px', borderRadius: 10, background: m.is_read ? 'rgba(255,255,255,0.02)' : 'rgba(127,184,151,0.05)', border: '1px solid ' + (m.is_read ? 'rgba(255,255,255,0.05)' : 'rgba(127,184,151,0.2)'), display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                    <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'rgba(127,184,151,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontSize: 14 }}>
                       {m.platform === 'instagram' ? '📷' : m.platform === 'facebook' ? '📘' : m.platform === 'linkedin' ? '💼' : '💬'}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1042,7 +1045,7 @@ export default function SocialPage() {
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 20 }}>
                 {[
-                  { label: 'Posts (30d)', value: analytics.summary.count, color: '#A78BFA' },
+                  { label: 'Posts (30d)', value: analytics.summary.count, color: '#7FB897' },
                   { label: 'Impressions', value: analytics.summary.totals.impressions.toLocaleString(), color: '#60A5FA' },
                   { label: 'Reach', value: analytics.summary.totals.reach.toLocaleString(), color: '#7FB897' },
                   { label: 'Engagement %', value: analytics.summary.engagement_rate.toFixed(1) + '%', color: '#F59E0B' },
@@ -1069,7 +1072,7 @@ export default function SocialPage() {
                   </div>
                   <div style={{ flex: 1 }}>
                     <p style={{ fontSize: 10, color: C.muted }}>Text only</p>
-                    <p style={{ fontSize: 16, fontWeight: 700, color: '#A78BFA' }}>{analytics.summary.by_type.text}</p>
+                    <p style={{ fontSize: 16, fontWeight: 700, color: '#7FB897' }}>{analytics.summary.by_type.text}</p>
                   </div>
                 </div>
               </div>
@@ -1081,7 +1084,7 @@ export default function SocialPage() {
                   {[
                     { label: 'Reels (30d)', value: posts.filter(p => (p as any).post_type === 'reel' && p.status === 'published').length, color: '#F59E0B' },
                     { label: 'Image posts', value: posts.filter(p => (p as any).post_type !== 'reel' && p.status === 'published').length, color: '#60A5FA' },
-                    { label: 'Stories posted', value: posts.filter(p => (p as any).post_type === 'story').length, color: '#A78BFA' },
+                    { label: 'Stories posted', value: posts.filter(p => (p as any).post_type === 'story').length, color: '#7FB897' },
                   ].map(s => (
                     <div key={s.label} style={{ flex: 1, background: 'rgba(255,255,255,0.03)', borderRadius: 10, padding: '10px 12px' }}>
                       <p style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{s.label}</p>
@@ -1101,7 +1104,7 @@ export default function SocialPage() {
                 <div style={{ marginTop: 20 }}>
                   <p style={{ fontSize: 11, color: C.muted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Best times to post</p>
                   <button onClick={() => { setActiveTab('posts'); setSocialTab('best-times') }}
-                    style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.08)', color: '#A78BFA', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                     Open best-times analysis →
                   </button>
                 </div>
@@ -1180,7 +1183,7 @@ export default function SocialPage() {
         <span style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginRight: 6 }}>Type</span>
         {(['posts', 'reels'] as const).map(t => (
           <button key={t} onClick={() => setReelsSection(t)}
-            style={{ padding: '6px 14px', background: reelsSection === t ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.04)', border: 'none', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: reelsSection === t ? 700 : 500, color: reelsSection === t ? '#F59E0B' : C.muted, fontFamily: 'inherit' }}>
+            style={{ padding: '6px 14px', background: reelsSection === t ? 'rgba(127,184,151,0.14)' : 'rgba(255,255,255,0.04)', border: 'none', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: reelsSection === t ? 700 : 500, color: reelsSection === t ? C.violet : C.muted, fontFamily: 'inherit' }}>
             {t === 'posts' ? '📝 Feed posts' : '🎬 Reels'}
           </button>
         ))}
@@ -1198,8 +1201,8 @@ export default function SocialPage() {
             <span style={{ fontWeight: 700 }}>Aria can make:</span>
             {([
               ['Images', providers.image.stability_ai || providers.image.dalle3 || providers.image.unsplash, C.violet],
-              ['Video', providers.video.runway || providers.video.replicate, C.blue],
-              ['Voice-over', providers.voiceover.elevenlabs, C.amber],
+              ['Video', providers.video.runway || providers.video.replicate, C.violet],
+              ['Voice-over', providers.voiceover.elevenlabs, C.violet],
             ] as const).map(([label, on, col]) => (
               <span key={label} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 99, fontWeight: 600, background: on ? col + '15' : 'transparent', color: on ? col : C.dim, border: '1px solid ' + (on ? col + '60' : C.border) }}>
                 {on ? '✓' : '○'} {label}
@@ -1217,7 +1220,7 @@ export default function SocialPage() {
             { label: 'Replicate', active: providers.video.replicate, group: 'video' },
             { label: 'ElevenLabs', active: providers.voiceover.elevenlabs, group: 'voice' },
           ].map(({ label, active, group }) => {
-            const col = group === 'image' ? C.violet : group === 'video' ? C.blue : C.amber;
+            const col = C.violet; void group; // N20 — one status colour (sage), not a colour per vendor group
             return (
               <span key={label} style={{ fontSize: 11, padding: '3px 10px', borderRadius: 99, fontWeight: 600, border: ('1px solid ' + active ? col + '60' : C.border), background: active ? col + '15' : 'transparent', color: active ? col : C.dim }}>
                 {active ? '✓' : '○'} {label}
@@ -1333,7 +1336,7 @@ export default function SocialPage() {
           </div>
           <div style={{ textAlign: 'right' }}>
             <button onClick={generate} disabled={generating || !bid || connectedPlatforms.length === 0}
-              style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: connectedPlatforms.length === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: (generating || connectedPlatforms.length === 0) ? 0.55 : 1 }}>
+              style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: C.forest, color: '#fff', fontSize: 13, fontWeight: 700, cursor: connectedPlatforms.length === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: (generating || connectedPlatforms.length === 0) ? 0.55 : 1 }}>
               {generating ? '✨ Generating…' : '+ Generate new'}
             </button>
             {connectedPlatforms.length === 0 && (
@@ -1370,7 +1373,7 @@ export default function SocialPage() {
                       <PlatformBadge platform={post.platform} />
                       {post.post_type && post.post_type !== 'image' && (
                         <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99,
-                          background: post.post_type === 'reel' ? 'rgba(59,130,246,0.15)' : 'rgba(139,92,246,0.15)',
+                          background: post.post_type === 'reel' ? 'rgba(59,130,246,0.15)' : 'rgba(127,184,151,0.15)',
                           color: post.post_type === 'reel' ? C.blue : C.violet, fontWeight: 700 }}>
                           {post.post_type === 'reel' ? '🎬 Reel' : '⏱ Story (24h)'}
                         </span>
@@ -1388,7 +1391,7 @@ export default function SocialPage() {
                     {post.image_url ? (
                       <img src={post.image_url} alt="" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 10, flexShrink: 0 }} onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                     ) : (
-                      <div style={{ width: 80, height: 80, borderRadius: 10, background: 'rgba(139,92,246,0.08)', border: ('1px dashed ' + C.border), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}>📷</div>
+                      <div style={{ width: 80, height: 80, borderRadius: 10, background: 'rgba(127,184,151,0.08)', border: ('1px dashed ' + C.border), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}>📷</div>
                     )}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontSize: 11, color: C.dim, marginBottom: 4 }}>Suggested image:</p>
@@ -1443,14 +1446,14 @@ export default function SocialPage() {
                   {!editingId && post.hashtags.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 12 }}>
                       {post.hashtags.map(h => (
-                        <span key={h} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: 'rgba(139,92,246,0.1)', color: C.violet }}>#{h.replace(/^#+/, '')}</span>
+                        <span key={h} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.1)', color: C.violet }}>#{h.replace(/^#+/, '')}</span>
                       ))}
                     </div>
                   )}
 
                   {/* Aria reasoning */}
                   {post.aria_reasoning && (
-                    <div style={{ background: 'rgba(139,92,246,0.06)', borderRadius: 10, padding: '10px 14px', marginBottom: 12 }}>
+                    <div style={{ background: 'rgba(127,184,151,0.06)', borderRadius: 10, padding: '10px 14px', marginBottom: 12 }}>
                       <p style={{ fontSize: 12, color: C.muted }}><span style={{ color: C.violet }}>💡 Why this works:</span> {post.aria_reasoning}</p>
                       {post.industry_context && <p style={{ fontSize: 11, color: C.dim, marginTop: 4 }}>🎯 {post.industry_context}</p>}
                     </div>
@@ -1469,7 +1472,7 @@ export default function SocialPage() {
                     {editingId === post.id ? (
                       <>
                         <button onClick={() => approve(post.id)}
-                          style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: C.violet, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                          style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: C.forest, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                           ✓ Save & Approve
                         </button>
                         <button onClick={() => setEditingId(null)}
@@ -1484,7 +1487,7 @@ export default function SocialPage() {
                           ✏️ Edit
                         </button>
                         <button onClick={() => approve(post.id)}
-                          style={{ padding: '7px 18px', borderRadius: 8, border: 'none', background: C.violet, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                          style={{ padding: '7px 18px', borderRadius: 8, border: 'none', background: C.forest, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                           ✓ Approve & Schedule
                         </button>
                         <button onClick={() => skip(post.id)}
@@ -1644,7 +1647,7 @@ export default function SocialPage() {
               <div style={{ display: 'flex', gap: 6 }}>
                 {['friendly','professional','casual','excited'].map(v => (
                   <button key={v} onClick={() => setPrefs(p => ({ ...p, brand_voice: v }))}
-                    style={{ padding: '6px 14px', borderRadius: 20, border: ('1px solid ' + prefs.brand_voice === v ? C.violet : C.border), background: prefs.brand_voice === v ? 'rgba(139,92,246,0.15)' : 'transparent', color: prefs.brand_voice === v ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+                    style={{ padding: '6px 14px', borderRadius: 20, border: ('1px solid ' + prefs.brand_voice === v ? C.violet : C.border), background: prefs.brand_voice === v ? 'rgba(127,184,151,0.15)' : 'transparent', color: prefs.brand_voice === v ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
                     {v}
                   </button>
                 ))}
@@ -1656,7 +1659,7 @@ export default function SocialPage() {
               <div style={{ display: 'flex', gap: 6 }}>
                 {[['daily','Daily'],['3x_week','3× week'],['weekly','Weekly'],['on_demand','Only when I ask']].map(([v, l]) => (
                   <button key={v} onClick={() => setPrefs(p => ({ ...p, post_frequency: v }))}
-                    style={{ padding: '6px 12px', borderRadius: 20, border: ('1px solid ' + prefs.post_frequency === v ? C.violet : C.border), background: prefs.post_frequency === v ? 'rgba(139,92,246,0.15)' : 'transparent', color: prefs.post_frequency === v ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    style={{ padding: '6px 12px', borderRadius: 20, border: ('1px solid ' + prefs.post_frequency === v ? C.violet : C.border), background: prefs.post_frequency === v ? 'rgba(127,184,151,0.15)' : 'transparent', color: prefs.post_frequency === v ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                     {l}
                   </button>
                 ))}
@@ -1681,7 +1684,7 @@ export default function SocialPage() {
               <label style={S}>Always-on Hashtags</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
                 {prefs.auto_hashtags.map(h => (
-                  <span key={h} style={{ fontSize: 12, padding: '3px 10px', borderRadius: 99, background: 'rgba(139,92,246,0.1)', color: C.violet, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span key={h} style={{ fontSize: 12, padding: '3px 10px', borderRadius: 99, background: 'rgba(127,184,151,0.1)', color: C.violet, display: 'flex', alignItems: 'center', gap: 6 }}>
                     #{h}
                     <button onClick={() => setPrefs(p => ({ ...p, auto_hashtags: p.auto_hashtags.filter(x => x !== h) }))} style={{ background: 'none', border: 'none', color: C.violet, cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: 0 }}>&times;</button>
                   </span>
@@ -1692,7 +1695,7 @@ export default function SocialPage() {
                 placeholder="Type hashtag and press Enter" style={{ ...iS, width: 240 }} />
             </div>
             <button onClick={savePrefs} disabled={prefsSaving}
-              style={{ alignSelf: 'flex-start', padding: '9px 22px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: prefsSaving ? 0.6 : 1 }}>
+              style={{ alignSelf: 'flex-start', padding: '9px 22px', borderRadius: 9, border: 'none', background: C.forest, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: prefsSaving ? 0.6 : 1 }}>
               {prefsSaving ? 'Saving…' : 'Save Preferences'}
             </button>
           </div>
