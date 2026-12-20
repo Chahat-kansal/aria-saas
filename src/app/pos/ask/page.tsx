@@ -8,6 +8,8 @@ import {
 import { AriaArtifact } from '@/components/aria/AriaArtifact'
 import { BlockRenderer } from '@/components/aria/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
+import StagedActionCard from '@/components/aria/StagedActionCard'
+import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 
 const COLORS = ['#006AFF', '#60A5FA', '#00B140', '#F59E0B', '#F87171']
 const MAX_INPUT = 1000
@@ -33,7 +35,7 @@ interface ConvMeta { id: string; title: string; last_message_at: string }
 interface DocumentReadResult { description: string; name: string; previewUrl: string | null }
 type DisplayMsg =
   | { type: 'user'; text: string }
-  | { type: 'aria'; text: string; streaming: boolean; mode?: string; blocks?: AskBlock[]; downloads?: Array<{ filename: string; download_url: string; format: string; rows: number }> }
+  | { type: 'aria'; text: string; streaming: boolean; mode?: string; blocks?: AskBlock[]; downloads?: Array<{ filename: string; download_url: string; format: string; rows: number }>; proposal?: ActionProposal }
   | { type: 'tool'; toolName: string; status: 'running' | 'done'; count?: number }
   | { type: 'error'; text: string }
 
@@ -304,7 +306,9 @@ export default function AskAriaPage() {
     setMessages([]); setHistory([]); setConvId(null); ariaIdxRef.current = -1
   }, [])
 
-  const sendMessage = useCallback(async (content: string) => {
+  // FIX-SWEEP-A P6 — `display` (optional) is what the owner's bubble shows when the sent text is a
+  // control word (an approval's `confirm`, the save-plan sentinel) rather than something they typed.
+  const sendMessage = useCallback(async (content: string, display?: string) => {
     if (!content.trim() || streaming) return
     if (content.length > MAX_INPUT) {
       setInputError(`Your message is too long. Aria works best with specific questions under ${MAX_INPUT} characters. Try asking one question at a time.`)
@@ -320,7 +324,7 @@ export default function AskAriaPage() {
       ? `[Image: ${attachment.name}]\n${attachment.description}\n\nUser question: ${content}`
       : content
 
-    setMessages(prev => [...prev, { type: 'user', text: content + (attachment ? ` 📎 ${attachment.name}` : '') }])
+    setMessages(prev => [...prev, { type: 'user', text: (display ?? content) + (attachment ? ` 📎 ${attachment.name}` : '') }])
     const nextHistory = [...history, { role: 'user' as const, content: fullContent }]
 
     try {
@@ -339,6 +343,9 @@ export default function AskAriaPage() {
         sonnet_percent_used?: number
       }
       const reply = data.response ?? 'No response'
+      // FIX-SWEEP-A P6 — a staged action (`action: { action: 'fork', … }`) is shown as the approval
+      // card instead of being dropped. Undefined when the answer staged nothing.
+      const proposal = proposalFrom(data.action) ?? undefined
       if (data.ai_mode) setAiMode(data.ai_mode)
       if (typeof data.sonnet_percent_used === 'number') setSonnetPct(data.sonnet_percent_used)
 
@@ -385,6 +392,7 @@ export default function AskAriaPage() {
           downloads: data.downloads,
           blocks: data.blocks,
           mode: data.ai_mode,
+          proposal,
         }])
         setHistory(h => [...h, { role: 'user', content: fullContent }, { role: 'assistant', content: reply }])
         setStreaming(false)
@@ -392,7 +400,7 @@ export default function AskAriaPage() {
         return
       }
 
-      setMessages(prev => [...prev, { type: 'aria', text: reply, streaming: false, blocks: data.blocks, mode: data.ai_mode }])
+      setMessages(prev => [...prev, { type: 'aria', text: reply, streaming: false, blocks: data.blocks, mode: data.ai_mode, proposal }])
       setHistory(h => [...h, { role: 'user', content: fullContent }, { role: 'assistant', content: reply }])
       if (!convId) fetchConvs()
     } catch (err) {
@@ -402,6 +410,8 @@ export default function AskAriaPage() {
   }, [streaming, history, convId, fetchConvs, router])
 
   const isEmpty = messages.length === 0
+  // FIX-SWEEP-A P6 — the newest message carrying a staged action; older cards lose their buttons.
+  const lastProposalIdx = messages.reduce((acc, m, k) => (m.type === 'aria' && m.proposal ? k : acc), -1)
 
   return (
     <div style={{ display: 'flex', height: 'calc(100vh - 64px)', fontFamily: "'Manrope',sans-serif", background: 'var(--bg-base)', overflow: 'hidden' }}>
@@ -542,6 +552,19 @@ export default function AskAriaPage() {
                               </a>
                             )
                           })}
+                        </div>
+                      )}
+                      {/* FIX-SWEEP-A P6 — the staged action. Only the newest card keeps its buttons. */}
+                      {!msg.streaming && msg.proposal && (
+                        <div style={{ marginTop: 12 }}>
+                          <StagedActionCard
+                            proposal={msg.proposal}
+                            conversationId={convId}
+                            active={i === lastProposalIdx}
+                            disabled={streaming}
+                            sendTurn={m => void sendMessage(m, m === '[ARIA_SAVE_PLAN]' ? 'Save it as a plan.' : m === 'confirm' ? 'Yes, go ahead.' : undefined)}
+                            prefill={setInput}
+                          />
                         </div>
                       )}
                       {/* Rich blocks below the text bubble, full message-column width */}

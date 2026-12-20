@@ -21,15 +21,19 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 async function bestTimes(business_id: string): Promise<Record<number, number>> {
   const sixtyDaysAgo = new Date(Date.now() - 60 * 86400_000).toISOString()
   // First get this business's post ids
-  const { data: posts } = await supabaseAdmin.from('community_posts')
+  const { data: posts, error: postsErr } = await supabaseAdmin.from('community_posts')
     .select('id').eq('business_id', business_id).gte('published_at', sixtyDaysAgo).limit(500)
+  // FIX-SWEEP-A P13 (RULE 7) — the default schedule is still the fallback, but a failed read is now
+  // logged instead of passing silently for "no engagement data".
+  if (postsErr) console.error('[marketer/plan] best-times posts read failed — using defaults:', postsErr.message)
   const postIds = ((posts ?? []) as Array<{ id: string }>).map(p => p.id)
   const defaultByDow: Record<number, number> = { 0: 11, 1: 9, 2: 9, 3: 10, 4: 12, 5: 16, 6: 11 }
   if (postIds.length === 0) return defaultByDow
 
-  const { data: engs } = await supabaseAdmin.from('community_post_engagement')
+  const { data: engs, error: engErr } = await supabaseAdmin.from('community_post_engagement')
     .select('created_at, engagement_type')
     .in('post_id', postIds).limit(5000)
+  if (engErr) console.error('[marketer/plan] best-times engagement read failed — using defaults:', engErr.message)
   type Eng = { created_at: string; engagement_type: string }
   // Score engagement: like=2, comment=4, save=3, share=3, view=1
   const weight: Record<string, number> = { like: 2, comment: 4, save: 3, share: 3, view: 1 }
@@ -185,7 +189,9 @@ async function _GET(req: Request) {
     .limit(40)
   if (plan_run_id) q = q.eq('plan_run_id', plan_run_id)
 
-  const { data } = await q
+  const { data, error } = await q
+  // FIX-SWEEP-A P13 — a failed read is not "no drafts".
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ drafts: data ?? [] })
 }
 

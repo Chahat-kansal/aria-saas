@@ -69,6 +69,9 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
       <button
         onClick={() => setOpen(o => !o)}
         title="Aria Brain Insights"
+        aria-label="Aria Brain Insights"
+        // FIX-MOBILE-2 — `aria-fab-brain` lets globals.css stack it above the Talk button on phones; desktop unchanged.
+        className="aria-fab-brain"
         style={{
           position: 'fixed', bottom: 180, right: 24, zIndex: 1200,
           width: 48, height: 48, borderRadius: '50%',
@@ -94,7 +97,7 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
 
       {/* Drawer */}
       {open && (
-        <div style={{
+        <div className="aria-brain-drawer" style={{
           position: 'fixed', bottom: 240, right: 24, zIndex: 1200,
           width: 360, maxHeight: '70vh',
           background: 'var(--bg-surface)', border: '1px solid var(--divider)',

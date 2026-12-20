@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { describeUtcCron, WEEKLY_REPORT_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 interface DayData { date: string; revenue: number; transactions: number }
 interface ProductStat { name: string; revenue: number; quantitySold: number }
@@ -126,7 +128,8 @@ export default function WeeklyReportsPage() {
       <div style={{ padding: '16px 16px 0' }}>
         <AriaSays businessId={business?.id ?? null} page="weekly-reports" />
       </div>
-      <div style={{ display: 'flex', flex: 1 }}>
+      {/* FIX-MOBILE-2 — `m-stack`: reports list above the report on a phone (the split left the right half empty). */}
+      <div className="m-stack" style={{ display: 'flex', flex: 1 }}>
       {/* Sidebar */}
       <aside style={{ width: 280, flexShrink: 0, borderRight: '1px solid ' + C.border, padding: 16, overflowY: 'auto' }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Reports</h2>
@@ -159,7 +162,8 @@ export default function WeeklyReportsPage() {
       </aside>
 
       {/* Main */}
-      <main style={{ flex: 1, padding: 28, overflowY: 'auto' }}>
+      {/* FIX-MOBILE-2 — was a second <main> nested inside the dashboard shell's <main>; one landmark per page. */}
+      <section aria-label="Weekly report" className="m-pad" style={{ flex: 1, padding: 28, overflowY: 'auto' }}>
         {generating && (
           <div style={{ marginBottom: 18, padding: 16, borderRadius: 12, background: 'rgba(45,82,64,0.12)', border: '1px solid rgba(127,184,151,0.25)' }}>
             <p style={{ fontSize: 12, fontWeight: 600, color: C.green, marginBottom: 8 }}>✦ Aria is generating your report…</p>
@@ -174,7 +178,7 @@ export default function WeeklyReportsPage() {
           <div style={{ textAlign: 'center', padding: 60 }}>
             <p style={{ fontSize: 36, marginBottom: 8 }}>📊</p>
             <p style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>No reports yet</p>
-            <p style={{ fontSize: 13, color: C.dim, marginBottom: 16 }}>Generated Monday 8 AM AEST. Click above to generate now.</p>
+            <p style={{ fontSize: 13, color: C.dim, marginBottom: 16 }}>{/* FIX-SWEEP-B — was "Generated Monday 8 AM AEST": the weekly report runs from the 22:00 UTC Sunday dispatcher. */}Generated {describeUtcCron(WEEKLY_REPORT_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a week'}. Click above to generate now.</p>
           </div>
         )}
 
@@ -206,7 +210,7 @@ export default function WeeklyReportsPage() {
             </div>
 
             {/* KPI scorecards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 22 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 22 }}>
               {[
                 { label: 'Revenue', value: fmtAud(selected.revenue), delta: revDelta, color: C.green },
                 { label: 'Transactions', value: String(selected.transaction_count ?? 0), delta: txnDelta, color: C.violet },
@@ -248,12 +252,12 @@ export default function WeeklyReportsPage() {
             {selected.narrative?.executive_summary && (
               <div style={{ marginBottom: 22, padding: 18, borderRadius: 12, background: 'rgba(45,82,64,0.12)', border: '1px solid rgba(127,184,151,0.25)' }}>
                 <p style={{ fontSize: 11, color: C.green, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8, fontWeight: 700 }}>✦ Executive summary</p>
-                <p style={{ fontSize: 14, lineHeight: 1.65, color: C.text, whiteSpace: 'pre-wrap' }}>{selected.narrative.executive_summary}</p>
+                <p style={{ fontSize: 14, lineHeight: 1.65, color: C.text, whiteSpace: 'pre-wrap' }}>{markdownToPlainLines(String(selected.narrative.executive_summary ?? ''))}</p>
               </div>
             )}
 
             {/* Two-column: Top products + Customer highlights */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
               {selected.report_data?.topProductsByRevenue && selected.report_data.topProductsByRevenue.length > 0 && (
                 <div style={{ padding: 16, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
                   <p style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Top products by revenue</p>
@@ -286,7 +290,7 @@ export default function WeeklyReportsPage() {
             {selected.narrative?.suspicious_summary && (
               <div style={{ marginBottom: 22, padding: 16, borderRadius: 12, background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.25)' }}>
                 <p style={{ fontSize: 11, color: C.amber, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6, fontWeight: 700 }}>⚠ Flagged transactions</p>
-                <p style={{ fontSize: 12, color: C.text, lineHeight: 1.55 }}>{selected.narrative.suspicious_summary}</p>
+                <p style={{ fontSize: 12, color: C.text, lineHeight: 1.55 }}>{markdownToPlainLines(String(selected.narrative.suspicious_summary ?? ''))}</p>
               </div>
             )}
 
@@ -308,7 +312,7 @@ export default function WeeklyReportsPage() {
             )}
           </>
         )}
-      </main>
+      </section>
       </div>
     </div>
   )

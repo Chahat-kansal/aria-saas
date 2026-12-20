@@ -1,5 +1,6 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { redirect } from 'next/navigation';
+import { currentGreeting, venueHeading } from '@/lib/greeting';
 import Link from 'next/link';
 import { WarehouseDashboard } from '@/components/dashboard/WarehouseDashboard';
 import { MorningCommandCentre } from '@/components/dashboard/MorningCommandCentre';
@@ -48,18 +49,25 @@ export default async function DashboardPage() {
     }
   }
 
-  const industry = business.industry ?? 'professional';
+  // FIX-HONESTY-1 — a business with no industry recorded fell to 'professional' and got the TRADIE
+  // dashboard ("Aria is managing your pipeline", bookings, quotes) — a retail shop saw service-business
+  // widgets. Aria builds for cafés, restaurants and retail; the fallback below already says "any other
+  // industry → RetailDashboard", so a MISSING industry now takes that same default.
+  const industry = business.industry ?? 'retail';
+  // FIX-SWEEP-B — the greeting AND the date heading come from ONE server instant in the venue's zone, so they
+  // always agree (the heading used to be the browser's date).
+  const vh = venueHeading(business.timezone);
 
   if (industry === 'visa') return <VisaDashboard business={business} />;
   if (industry === 'warehouse') return <WarehouseDashboard business={business} />;
   // Retail, café, restaurant — full command centre
   if (industry === 'retail' || industry === 'cafe' || industry === 'restaurant')
-    return <RetailDashboard business={business} />;
+    return <RetailDashboard business={business} greeting={vh.greeting} dateLabel={vh.dateLabel} />;
   if (industry === 'tradie' || industry === 'professional') return <TradieProfessionalDashboard business={business} />;
   if (industry === 'salon' || industry === 'gym') return <SalonGymDashboard business={business} />;
   if (industry === 'realestate') return <RealEstateDashboard business={business} />;
   // Default: use RetailDashboard for any other industry
-  return <RetailDashboard business={business} />;
+  return <RetailDashboard business={business} greeting={vh.greeting} dateLabel={vh.dateLabel} />;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -102,13 +110,15 @@ async function RetailCafeDashboard({ business }: { business: any }) {
   const activeGiftCards = (giftCards ?? []).filter((c: any) => !c.voided_at);
   const giftCardLiability = activeGiftCards.reduce((s: number, c: any) => s + Number(c.balance || 0), 0);
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  // FIX-HONESTY-1 — was now.getHours() on the server (UTC on Vercel): "Good evening" at 5:30am in
+  // Melbourne. The venue's own clock decides, via the one greeting helper.
+  const greeting = 'Good ' + currentGreeting(business.timezone);
 
   return (
     <div className="relative min-h-full p-6">
       <Blobs />
       <div className="relative z-10 max-w-6xl mx-auto space-y-6">
-        <DashHeader greeting={greeting} ownerName={business.owner_name || 'there'} subtitle="Aria is monitoring your store" />
+        <DashHeader greeting={greeting} ownerName={business.owner_name || ''} subtitle="Aria is monitoring your store" />
         <AriaBriefingCard businessId={business.id} />
 
         {/* Stats */}
@@ -157,7 +167,7 @@ async function RetailCafeDashboard({ business }: { business: any }) {
         </div>
 
         <CustomFeaturesSection businessId={business.id} />
-        <AriaChat ownerName={business.owner_name || 'there'} />
+        <AriaChat ownerName={business.owner_name || ''} greeting={greeting} />
       </div>
     </div>
   );
@@ -187,13 +197,15 @@ async function VisaDashboard({ business }: { business: any }) {
   ]);
 
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  // FIX-HONESTY-1 — was now.getHours() on the server (UTC on Vercel): "Good evening" at 5:30am in
+  // Melbourne. The venue's own clock decides, via the one greeting helper.
+  const greeting = 'Good ' + currentGreeting(business.timezone);
 
   return (
     <div className="relative min-h-full p-6">
       <Blobs color1="rgba(37,99,235,0.15)" color2="rgba(124,58,237,0.12)" />
       <div className="relative z-10 max-w-6xl mx-auto space-y-6">
-        <DashHeader greeting={greeting} ownerName={business.owner_name || 'there'} subtitle="VisaAI is monitoring immigration updates" />
+        <DashHeader greeting={greeting} ownerName={business.owner_name || ''} subtitle="VisaAI is monitoring immigration updates" />
         <MorningCommandCentre />
 
         {/* Stats */}
@@ -326,13 +338,15 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
 
   const revenue = (monthBookings ?? []).reduce((s: number, b: any) => s + (b.amount || 0), 0);
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  // FIX-HONESTY-1 — was now.getHours() on the server (UTC on Vercel): "Good evening" at 5:30am in
+  // Melbourne. The venue's own clock decides, via the one greeting helper.
+  const greeting = 'Good ' + currentGreeting(business.timezone);
 
   return (
     <div className="relative min-h-full p-6">
       <Blobs color1="rgba(124,58,237,0.15)" color2="rgba(29,158,117,0.12)" />
       <div className="relative z-10 max-w-6xl mx-auto space-y-6">
-        <DashHeader greeting={greeting} ownerName={business.owner_name || 'there'} subtitle="Aria is managing your pipeline" />
+        <DashHeader greeting={greeting} ownerName={business.owner_name || ''} subtitle="Aria is managing your pipeline" />
         <MorningCommandCentre />
 
         {/* Stats */}
@@ -406,7 +420,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
         </div>
 
         <CustomFeaturesSection businessId={business.id} />
-        <AriaChat ownerName={business.owner_name || 'there'} />
+        <AriaChat ownerName={business.owner_name || ''} greeting={greeting} />
       </div>
     </div>
   );
@@ -437,13 +451,15 @@ async function SalonGymDashboard({ business }: { business: any }) {
 
   const revenue = (monthBookings ?? []).reduce((s: number, b: any) => s + (b.amount || 0), 0);
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  // FIX-HONESTY-1 — was now.getHours() on the server (UTC on Vercel): "Good evening" at 5:30am in
+  // Melbourne. The venue's own clock decides, via the one greeting helper.
+  const greeting = 'Good ' + currentGreeting(business.timezone);
 
   return (
     <div className="relative min-h-full p-6">
       <Blobs color1="rgba(236,72,153,0.12)" color2="rgba(124,58,237,0.1)" />
       <div className="relative z-10 max-w-6xl mx-auto space-y-6">
-        <DashHeader greeting={greeting} ownerName={business.owner_name || 'there'} subtitle="Aria is watching your bookings and clients" />
+        <DashHeader greeting={greeting} ownerName={business.owner_name || ''} subtitle="Aria is watching your bookings and clients" />
         <MorningCommandCentre />
 
         {/* Stats */}
@@ -531,7 +547,7 @@ async function SalonGymDashboard({ business }: { business: any }) {
         </div>
 
         <CustomFeaturesSection businessId={business.id} />
-        <AriaChat ownerName={business.owner_name || 'there'} />
+        <AriaChat ownerName={business.owner_name || ''} greeting={greeting} />
       </div>
     </div>
   );
@@ -562,13 +578,15 @@ async function RealEstateDashboard({ business }: { business: any }) {
 
   const revenue = (monthBookings ?? []).reduce((s: number, b: any) => s + (b.amount || 0), 0);
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  // FIX-HONESTY-1 — was now.getHours() on the server (UTC on Vercel): "Good evening" at 5:30am in
+  // Melbourne. The venue's own clock decides, via the one greeting helper.
+  const greeting = 'Good ' + currentGreeting(business.timezone);
 
   return (
     <div className="relative min-h-full p-6">
       <Blobs color1="rgba(37,99,235,0.12)" color2="rgba(29,158,117,0.1)" />
       <div className="relative z-10 max-w-6xl mx-auto space-y-6">
-        <DashHeader greeting={greeting} ownerName={business.owner_name || 'there'} subtitle="Aria is monitoring your listings and leads" />
+        <DashHeader greeting={greeting} ownerName={business.owner_name || ''} subtitle="Aria is monitoring your listings and leads" />
         <MorningCommandCentre />
 
         {/* Stats */}
@@ -627,7 +645,7 @@ async function RealEstateDashboard({ business }: { business: any }) {
         </div>
 
         <CustomFeaturesSection businessId={business.id} />
-        <AriaChat ownerName={business.owner_name || 'there'} />
+        <AriaChat ownerName={business.owner_name || ''} greeting={greeting} />
       </div>
     </div>
   );
@@ -649,7 +667,7 @@ function DashHeader({ greeting, ownerName, subtitle }: { greeting: string; owner
   return (
     <div className="flex items-start justify-between">
       <div>
-        <h1 className="text-xl font-medium text-white">{greeting}, {ownerName}</h1>
+        <h1 className="text-xl font-medium text-white">{greeting}{ownerName ? ', ' + ownerName : ''}</h1>
         <p className="text-xs text-[rgba(255,255,255,0.35)] mt-0.5">{subtitle}</p>
       </div>
       <Link href="/dashboard/ask-aria"
@@ -811,8 +829,7 @@ function ChurnRisk({ customers }: { customers: any[] | null }) {
   );
 }
 
-function AriaChat({ ownerName }: { ownerName: string }) {
-  const hour = new Date().getHours();
+function AriaChat({ ownerName, greeting }: { ownerName: string; greeting: string }) {
   return (
     <Link href="/dashboard/ask-aria"
       className="block bg-[rgba(29,158,117,0.08)] border border-[rgba(29,158,117,0.2)] rounded-2xl p-5 hover:bg-[rgba(29,158,117,0.12)] transition-colors">
@@ -820,7 +837,10 @@ function AriaChat({ ownerName }: { ownerName: string }) {
         <span className="text-[10px] uppercase tracking-[.15em] text-[#1D9E75] font-medium">Aria</span>
         <span className="w-1.5 h-1.5 rounded-full bg-[#1D9E75] animate-pulse" />
       </div>
-      <p className="text-sm text-[rgba(255,255,255,0.6)]">Good {hour < 12 ? 'morning' : 'afternoon'}, {ownerName}. I&apos;ve been watching your business overnight. Ask me anything or let me run your daily briefing.</p>
+      {/* FIX-HONESTY-1 — was "Good {morning|afternoon}" (it could never say evening, and used the
+          server's UTC hour) and "I've been watching your business overnight", a claim of continuous
+          watching Aria does not perform. Same greeting as the header; no surveillance claim. */}
+      <p className="text-sm text-[rgba(255,255,255,0.6)]">{greeting}{ownerName ? ', ' + ownerName : ''}. Ask me anything about your business, or let me run your daily briefing.</p>
       <p className="text-xs text-[#1D9E75] mt-2">Ask Aria something… →</p>
     </Link>
   );

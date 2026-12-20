@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { describeUtcCron, WEEKLY_REPORT_UTC_CRON, SCHEDULED_REPORTS_UTC_CRON } from '@/lib/cron/describe-schedule'
+import { loadJson } from '@/lib/ui/load-json'
 
 interface Recipient { name: string; email: string }
 interface ScheduledReport {
@@ -50,12 +52,21 @@ export default function ScheduledReportsPage() {
   const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: 'var(--bg-input,rgba(255,255,255,0.05))', border: '1px solid var(--divider,rgba(255,255,255,0.1))', borderRadius: 8, padding: '9px 12px', fontSize: 13, color: 'var(--text-primary,#fff)', outline: 'none', fontFamily: 'inherit' }
   const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' }
 
+  // FIX-MOBILE-2 — RULE 7: a failed read was turned into `{}` and shown as "No scheduled reports yet"
+  // (and a hung request kept "Loading…" up). Now loadJson + a visible error with Retry.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
     if (!business?.id) return
-    setLoading(true)
-    const d = await fetch(`/api/scheduled-reports?business_id=${business.id}`).then(r => r.json()).catch(() => ({}))
-    setReports(d.reports ?? [])
-    setLoading(false)
+    setLoading(true); setLoadError(null)
+    try {
+      const d = await loadJson<{ reports?: ScheduledReport[] }>(`/api/scheduled-reports?business_id=${business.id}`, { what: 'your scheduled reports' })
+      setReports(d.reports ?? [])
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not load scheduled reports.')
+      console.error('[settings/reports] load failed', e)
+    } finally {
+      setLoading(false)
+    }
   }, [business?.id])
 
   useEffect(() => { load() }, [load])
@@ -140,7 +151,13 @@ export default function ScheduledReportsPage() {
             Choose which metrics appear in your Monday morning weekly report email.
             {reportEmail && <span style={{ color: 'rgba(255,255,255,0.35)', marginLeft: 6 }}>Sending to: {reportEmail}</span>}
           </p>
-          <p style={{ fontSize: 11, color: 'rgba(127,184,151,0.7)', marginTop: 4 }}>Cron: every Monday at 10 PM AEST (0 22 * * 0)</p>
+          {/* FIX-HONESTY-1 — was "Cron: every Monday at 10 PM AEST (0 22 * * 0)": raw cron, and wrong.
+              The job runs from the 22:00 UTC dispatcher on UTC Sunday (cron/dispatch/h22, onUTCDay(0)),
+              which is Monday morning in Australia. Said in the venue's clock, DST included. */}
+          {(() => {
+            const d = describeUtcCron(WEEKLY_REPORT_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)
+            return d ? <p style={{ fontSize: 11, color: 'rgba(127,184,151,0.7)', marginTop: 4 }}>Sent {d.text}.</p> : null
+          })()}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8, marginBottom: 16 }}>
           {ALL_KPIS.map(kpi => {
@@ -211,10 +228,13 @@ export default function ScheduledReportsPage() {
               </div>
             )}
             <div>
-              <label style={lbl}>Send time (AEST)</label>
+              {/* FIX-SWEEP-B — was "Send time (AEST)". The hour is stored as fixed UTC+10, and the sender runs once a day
+                  (send-scheduled-reports in the 20:00 UTC dispatcher), so a report goes out on the first daily run after it. */}
+              <label style={lbl}>Earliest send time (AEST, UTC+10)</label>
               <select style={inp} value={form.hour_aest} onChange={e => setForm(f => ({ ...f, hour_aest: Number(e.target.value) }))}>
                 {HOURS.map(h => <option key={h} value={h}>{h === 0 ? '12:00 AM' : h < 12 ? `${h}:00 AM` : h === 12 ? '12:00 PM' : `${h - 12}:00 PM`}</option>)}
               </select>
+              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>Reports are sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
             </div>
           </div>
 
@@ -262,6 +282,11 @@ export default function ScheduledReportsPage() {
 
       {loading ? (
         <div style={{ color: 'rgba(255,255,255,0.4)', padding: '40px 0', textAlign: 'center' }}>Loading…</div>
+      ) : loadError ? (
+        <div role="alert" style={{ padding: '16px 18px', borderRadius: 12, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13, color: '#fca5a5', flex: 1, minWidth: 200 }}>Couldn’t load your scheduled reports: {loadError}</span>
+          <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+        </div>
       ) : reports.length === 0 ? (
         <div style={{ color: 'rgba(255,255,255,0.4)', padding: '60px 0', textAlign: 'center' }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>📅</div>

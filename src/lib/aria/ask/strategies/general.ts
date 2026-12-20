@@ -20,6 +20,7 @@ import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
 import { assembleAriaPrompt } from '@/lib/aria/prompt/assemble'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { loadAnswerHistory, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
 export const generalStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId, clientMessages } = input
@@ -108,9 +109,13 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
       requestSummary: message.slice(0, 100),
     })
 
+    // FIX-SWEEP-A P3 — a "N days" next to a named trade date is checked against the venue clock
+    // BEFORE the thread is saved, so the corrected count is what is shown and stored.
+    generalResult.raw = (await checkLaneDayCounts('general', bid, generalResult.raw)).text
+
     let generalConvId = conversationId
     try {
-      generalConvId = await upsertConversation(bid, userId, conversationId, message, generalResult.raw, 'general', ...provenanceTail(grounding))
+      generalConvId = await upsertConversation(bid, userId, conversationId, message, generalResult.raw, 'general', ...provenanceTail(grounding, input.branchIntent))
     } catch (e) {
       console.error('[aria/ask] upsertConversation failed (general):', (e as Error).message)
     }

@@ -2,17 +2,21 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { toAESTStart, toAESTEnd, businessToday, addDaysYmd } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDailySeries } from '@/lib/pos/daily-series'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase
+  // FIX-SWEEP-A P12 (RULE 7) — a failed read throws (→ 500) instead of reading as "no business".
+  const { data: active, error: activeErr } = await supabase
     .from('user_active_business')
     .select('business_id')
     .eq('user_id', userId)
     .maybeSingle();
+  if (activeErr) throw new Error('active business read failed: ' + activeErr.message);
   if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('businesses')
     .select('id')
     .eq('user_id', userId)
@@ -20,6 +24,7 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
     .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
+  if (error) throw new Error('business read failed: ' + error.message);
   return data?.id ?? null;
 }
 
@@ -32,21 +37,30 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ summary: null, daily: [] });
 
   const { searchParams } = new URL(req.url);
-  const from = searchParams.get('from') ?? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-  const to = searchParams.get('to') ?? new Date().toISOString().slice(0, 10);
+  // FIX-SWEEP-A P12 — the venue's calendar, not the server's. Defaults and day boundaries use the
+  // business's own zone; `?days=N` (additive) asks for the N venue days ending today, zero-filled, so a
+  // client never has to work out "today" from its own or the server's clock.
+  const tz = await resolveBusinessTimezone(bid);
+  const today = businessToday(tz);
+  const daysParam = Number(searchParams.get('days'));
+  const days = Number.isInteger(daysParam) && daysParam > 0 && daysParam <= 92 ? daysParam : null;
+  const from = searchParams.get('from') ?? (days ? addDaysYmd(today, -(days - 1)) : addDaysYmd(today, -30));
+  const to = searchParams.get('to') ?? today;
 
   // INTEL-COMPUTE-2 — status filter was already canonical; boundary was a naive UTC-day string
   // (no offset). toAESTStart/toAESTEnd give the real local trading day, the same canonical boundary
   // getRevenueSnapshot() uses — this feeds RetailDashboard's top-of-page "Revenue today/this week" KPI.
-  const { data: sales } = await supabase
+  const { data: sales, error: salesErr } = await supabase
     .from('pos_sales')
     .select('id, total_amount, tax_amount, discount_amount, payment_method, created_at, status')
     .eq('business_id', bid)
     .in('status', REPORTABLE_STATUSES)
     .not('sale_number', 'is', null)
-    .gte('created_at', toAESTStart(from))
-    .lte('created_at', toAESTEnd(to))
+    .gte('created_at', toAESTStart(from, tz))
+    .lte('created_at', toAESTEnd(to, tz))
     .order('created_at');
+  // FIX-SWEEP-A P12 (RULE 7) — a failed read used to report $0 for the period.
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
 
   const rows = sales ?? [];
   const totalRevenue = rows.reduce((s, r) => s + (r.total_amount ?? 0), 0);
@@ -55,14 +69,8 @@ async function _GET(req: Request) {
   const cashSales = rows.filter(r => r.payment_method === 'cash').reduce((s, r) => s + (r.total_amount ?? 0), 0);
   const cardSales = rows.filter(r => r.payment_method === 'card').reduce((s, r) => s + (r.total_amount ?? 0), 0);
 
-  // Group by day
-  const byDay: Record<string, { date: string; revenue: number; count: number }> = {};
-  for (const row of rows) {
-    const day = row.created_at.slice(0, 10);
-    if (!byDay[day]) byDay[day] = { date: day, revenue: 0, count: 0 };
-    byDay[day].revenue += row.total_amount ?? 0;
-    byDay[day].count += 1;
-  }
+  // FIX-SWEEP-A P12 — grouped by the VENUE's day (was `created_at.slice(0, 10)`, the UTC day).
+  const daily = venueDailySeries(rows, tz, days ? { from, to } : undefined);
 
   return NextResponse.json({
     summary: {
@@ -70,7 +78,9 @@ async function _GET(req: Request) {
       transaction_count: rows.length, cash_sales: cashSales, card_sales: cardSales,
       avg_transaction: rows.length ? totalRevenue / rows.length : 0,
     },
-    daily: Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date)),
+    daily,
+    // FIX-SWEEP-A P12 — additive: the venue's today and the window actually used.
+    today, from, to,
   });
 }
 

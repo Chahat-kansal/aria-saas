@@ -284,7 +284,7 @@ export default function IntelligencePage() {
   }
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: C.bg, color: C.text, fontFamily: 'Manrope, sans-serif' }}>
+    <div className="m-stack m-auto-height" style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: C.bg, color: C.text, fontFamily: 'Manrope, sans-serif' }}>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{ padding: '16px 24px', borderBottom: '1px solid ' + C.border, background: C.surface, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -315,7 +315,7 @@ export default function IntelligencePage() {
         </div>
 
         {/* Category tabs */}
-        <div style={{ display: 'flex', gap: 4, padding: '10px 24px', borderBottom: '1px solid ' + C.border, overflowX: 'auto' }}>
+        <div className="m-tab-scroll" style={{ display: 'flex', gap: 4, padding: '10px 24px', borderBottom: '1px solid ' + C.border, overflowX: 'auto' }}>
           {CATS.map(c => (
             <button key={c} onClick={() => setCat(c)}
               style={{ padding: '6px 14px', borderRadius: 7, border: 'none', background: cat === c ? 'rgba(127,184,151,0.15)' : 'transparent', color: cat === c ? C.green : C.dim, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize', whiteSpace: 'nowrap' }}>
@@ -329,9 +329,10 @@ export default function IntelligencePage() {
           {loading ? <p style={{ color: C.dim, textAlign: 'center', padding: 40 }}>Loading…</p>
             : filtered.length === 0 && hypotheses.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 60, color: C.dim }}>
-                <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(127,184,151,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', color: C.green, fontWeight: 700, fontSize: 20 }}>✓</div>
-                <p style={{ fontSize: 16, fontWeight: 700, color: C.text }}>All clear</p>
-                <p style={{ fontSize: 13, marginTop: 4 }}>No active signals right now.</p>
+                {/* FIX-HONESTY-1 — was "✓ All clear" on a business with no data. No signal is not a
+                    clean result when there is nothing for a signal to come from. */}
+                <p style={{ fontSize: 16, fontWeight: 700, color: C.text }}>No signals right now</p>
+                <p style={{ fontSize: 13, marginTop: 4 }}>Aria raises signals from your sales, stock and customers. If you have not added those yet, there is nothing to raise a signal from.</p>
               </div>
             ) : (
               <>
@@ -419,10 +420,11 @@ export default function IntelligencePage() {
           {/* Footer stats */}
           {stats && (
             <div style={{ marginTop: 30, padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 14 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 14 }}>
                 <div>
                   <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Resolution rate</p>
-                  <p style={{ fontSize: 22, fontWeight: 700, color: C.green }}>{stats.resolution_rate}%</p>
+                  {/* FIX-HONESTY-1 — 0 of 0 is not a 0% resolution rate; it is no rate. */}
+                  <p style={{ fontSize: 22, fontWeight: 700, color: stats.total > 0 ? C.green : C.dim }}>{stats.total > 0 ? stats.resolution_rate + '%' : '—'}</p>
                   <p style={{ fontSize: 10, color: C.muted }}>{stats.resolved} of {stats.total} this month</p>
                 </div>
                 <div>
@@ -456,7 +458,7 @@ export default function IntelligencePage() {
 
       {/* Detail panel */}
       {selected && (
-        <aside style={{ width: 380, borderLeft: '1px solid ' + C.border, background: C.surface, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <aside className="m-full" style={{ width: 380, borderLeft: '1px solid ' + C.border, background: C.surface, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '16px 18px', borderBottom: '1px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
             <div>
               <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: PRIORITY[priorityFor(selected)].color + '20', color: PRIORITY[priorityFor(selected)].color }}>{PRIORITY[priorityFor(selected)].label}</span>

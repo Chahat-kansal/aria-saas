@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface StocktakeItem {
   id: string
@@ -300,7 +301,7 @@ export default function StocktakePage() {
                 <span style={{ fontSize: 16 }}>{ariaInsight.priority === 'high' ? '🔴' : '✦'}</span>
                 <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>Aria Variance Analysis</p>
               </div>
-              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: ariaInsight.classified?.length ? 12 : 0 }}>{ariaInsight.insight}</p>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: ariaInsight.classified?.length ? 12 : 0 }}>{markdownToPlainLines(String(ariaInsight.insight ?? ''))}</p>
               {ariaInsight.classified && ariaInsight.classified.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
                   {ariaInsight.classified.slice(0, 4).map((item, i) => (
@@ -380,7 +381,7 @@ export default function StocktakePage() {
 
           {/* Items table */}
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid ' + C.border, background: 'rgba(255,255,255,0.02)' }}>
                   {['Product', 'Expected', 'Counted', 'Variance'].map(h => (
@@ -416,7 +417,7 @@ export default function StocktakePage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </>
       )}

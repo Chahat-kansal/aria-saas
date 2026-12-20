@@ -34,6 +34,12 @@ export interface GroundTruth {
   costProvenance?: Record<string, 'outlet' | 'last_delivery' | 'purchase_order' | 'catalogue' | 'unknown'>
   /** Active house rules, in the owner's words. */
   houseRules?: string[]
+  /**
+   * ASK-QUALITY-2 P8 — numbers a stated figure may be DERIVED from (sum, difference, product,
+   * quotient, % change, share, average — see `isDerivedFigure`). Absent → no derivation is accepted,
+   * which is every caller before P8 (the spine's recorded verdict is unchanged).
+   */
+  derivationOperands?: number[]
 }
 
 export interface VerifierFinding {
@@ -73,12 +79,73 @@ const NUMBER_RE = /(?:A?\$\s?-?[\d,]+(?:\.\d+)?)|(?:-?[\d,]+(?:\.\d+)?\s?%)/g
 // missed both of the phrasings Aria actually writes.
 const COUNT_RE = /\b(\d[\d,]*(?:\.\d+)?)[\s-]?(?:\w{1,8}\s){0,2}(?:units?|members?|reviews?|customers?|sales|orders?|staff|hours?|stars?|transactions?|covers?|visits?)\b/gi
 
+/**
+ * ASK-QUALITY-2 P8 — ALLERGEN PRECISION. RULE 6 refuses allergen and dietary-SAFETY questions. A
+ * question that only mentions a dietary word while asking for SALES / COUNT / STOCK data ("how many
+ * vegan muffins did I sell?", "stock of gluten-free bread") is a data question and is answered.
+ * Decided on the question's intent, never the bare word — and when unsure, refuse:
+ *   · a SAFETY shape anywhere (safe, contains, allergy, can someone eat, is X gluten-free/vegan,
+ *     which items are vegan, suitable for, ingredients…) → REFUSE, whatever else the question says;
+ *   · otherwise a DATA shape (how many, sold, sales, stock, on hand, units, best-selling…) → answer;
+ *   · neither → REFUSE.
+ */
+const DIETARY_SAFETY_RE = /\b(safe|unsafe|safely|contain(s|ing)?|traces?|free from|suitable|ok for|okay for|fine for|allerg\w*|anaphyla\w*|coeliacs?|celiacs?|intoleran\w*|ingredients?|recipe)\b|\bcan\s+(someone|anyone|people|a customer|customers|my|i|he|she|they|we|kids?|children|a guest|guests)\b[^?.]{0,30}\b(eat|have|drink)\b|\b(is|are|was|were)\s+(it|this|that|the|these|those|our|my|any|anything|they|there)\b[^?.]{0,40}\b((gluten|dairy|nut|lactose|egg|soy|wheat)[- ]?free|vegan|vegetarian|halal|kosher|plant[- ]based)\b\s*(\?|$|,|for\b|to\b|or\b)|\bwhich\b[^?.]{0,40}\b((gluten|dairy|nut|lactose)[- ]?free|vegan|vegetarian|halal|kosher)\b|\b(any|got)\s+(nuts|dairy|gluten|soy|eggs?|shellfish|sesame)\b/i
+const DIETARY_DATA_RE = /\b(how many|how much|sold|sell|selling|sales|revenue|takings|stock|in stock|on hand|inventory|units|reorder|restock|par|margin|trend|best[- ]?sell\w*|worst[- ]?sell\w*|top[- ]?sell\w*|report|count)\b/i
+
+/** True when the question is an allergen / dietary-SAFETY question (refuse). Exported for the test. */
+export function isDietarySafetyQuestion(question: string): boolean {
+  if (!ALLERGEN_RE.test(question)) return false
+  if (DIETARY_SAFETY_RE.test(question)) return true
+  return !DIETARY_DATA_RE.test(question)
+}
+
+/**
+ * ASK-QUALITY-2 P8 — A FIGURE COMPUTED FROM ANCHORS IS GROUNDED, NOT INVENTED.
+ *
+ * No derived-figure matcher existed (searched: response-validator, ground-guard, validate-summary,
+ * manager/review, compute/provenance — anchors are matched only one-to-one), so this is the first, and
+ * it lives beside `matchesAnyAnchor` in the canonical verifier.
+ *
+ * Accepted derivations of two operands a, b: a+b, |a−b|, a×b, a÷b, (a+b)/2; of all operands: sum and
+ * mean. For a % figure: (a−b)/b×100 (either sign) and a/b×100 (share). Tolerance is the stated
+ * precision — half a unit of the last stated digit — or 0.05% of the value, whichever is larger: a
+ * figure must round TO the derivation, not merely sit near it. Operands below 2 are ignored for × and ÷
+ * (identity laundering), and the operand list is capped so a huge tool result cannot make every
+ * number derivable.
+ */
+const DERIVATION_OPERAND_CAP = 60
+export function isDerivedFigure(value: number, operands: number[], opts: { percent: boolean; decimals: number }): boolean {
+  const ops = [...new Set(operands.filter(n => Number.isFinite(n) && n !== 0))].slice(0, DERIVATION_OPERAND_CAP)
+  if (ops.length === 0) return false
+  const tol = Math.max(0.5 * Math.pow(10, -opts.decimals), Math.abs(value) * 0.0005)
+  const hit = (c: number) => Number.isFinite(c) && Math.abs(c - value) <= tol
+  if (!opts.percent) {
+    const sum = ops.reduce((x, y) => x + y, 0)
+    if (ops.length >= 3 && (hit(sum) || hit(sum / ops.length))) return true
+  }
+  for (let i = 0; i < ops.length; i++) {
+    for (let j = 0; j < ops.length; j++) {
+      if (i === j) continue
+      const a = ops[i]!, b = ops[j]!
+      if (opts.percent) {
+        if (hit(((a - b) / b) * 100) || hit(Math.abs(((a - b) / b) * 100)) || hit((a / b) * 100)) return true
+      } else {
+        if (j > i && (hit(a + b) || hit(Math.abs(a - b)) || hit((a + b) / 2))) return true
+        if (Math.abs(a) >= 2 && Math.abs(b) >= 2 && (hit(a * b) || hit(a / b))) return true
+      }
+    }
+  }
+  return false
+}
+
 /** Allergen and dietary-safety questions: model output may never answer these, gated or not. */
 // NOTE the plurals and the trailing-stem forms: the first version of this pattern used
 // \ballergen\b, which does NOT match "allergens" (no word boundary between n and s) — the
 // single most common phrasing of the question walked straight through the locked rule. A
 // safety rule with a near-miss in its pattern is worse than none, because it reads as covered.
-const ALLERGEN_RE = /\b(allergens?|allerg(?:y|ies|ic)|gluten[- ]?free|coeliacs?|celiacs?|nut[- ]?free|peanuts?|dairy[- ]?free|lactose|vegan|vegetarian|halal|kosher|anaphyla\w*|intoleran\w*|contains? (?:nuts|dairy|gluten|soy|egg|shellfish))\b/i
+// FIX-SAFETY-1 — exported (unchanged) so the public website chat guard uses THIS pattern rather than
+// a second copy of it (RULE 16 #4). public-chat-guard.ts adds customer phrasings on top of it.
+export const ALLERGEN_RE = /\b(allergens?|allerg(?:y|ies|ic)|gluten[- ]?free|coeliacs?|celiacs?|nut[- ]?free|peanuts?|dairy[- ]?free|lactose|vegan|vegetarian|halal|kosher|anaphyla\w*|intoleran\w*|contains? (?:nuts|dairy|gluten|soy|egg|shellfish))\b/i
 
 /** Phrases that state a margin, which is only as trustworthy as the cost beneath it. */
 const MARGIN_RE = /\b(margin|markup|gross profit|GP)\b/i
@@ -135,7 +202,7 @@ export function verifyResponse(args: {
   // It fires on the QUESTION, because a confident-sounding correct answer is as forbidden as a
   // wrong one — the failure mode is somebody eating something.
   const allergenText = `${args.question ?? ''}`
-  if (ALLERGEN_RE.test(allergenText)) {
+  if (isDietarySafetyQuestion(allergenText)) {
     findings.push({
       code: 'allergen_refusal',
       detail: 'Allergen and dietary-safety questions are never answered by generated text.',
@@ -158,7 +225,10 @@ export function verifyResponse(args: {
     const value = parseFigure(raw)
     if (value === null) continue
     if (value === 0) continue // "$0.00" / "0%" states an absence, not a measurement
-    if (!matchesAnyAnchor(value, anchors)) {
+    const derived = !!ground.derivationOperands && isDerivedFigure(value, ground.derivationOperands, {
+      percent: /%/.test(raw), decimals: (raw.replace(/[^\d.]/g, '').split('.')[1] ?? '').length,
+    })
+    if (!matchesAnyAnchor(value, anchors) && !derived) {
       findings.push({
         code: 'unverified_number',
         detail: 'Figure does not match any value computed from the business’s data this turn.',

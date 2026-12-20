@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import type { AgentCouncilSession, AgentCouncilProposal } from '@/lib/agents/types'
 import { TruthBadge } from '@/components/ui'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { describeUtcCron, COUNCIL_UTC_CRON } from '@/lib/cron/describe-schedule'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -745,7 +747,7 @@ export default function AgentsPage() {
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #0a1a12 0%, #0d1f18 50%, #0a1a12 100%)', padding: '24px 28px', fontFamily: 'Inter, sans-serif' }}>
+    <div className="m-pad" style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #0a1a12 0%, #0d1f18 50%, #0a1a12 100%)', padding: '24px 28px', fontFamily: 'Inter, sans-serif' }}>
 
       {/* Header */}
       <div style={{ marginBottom: 24 }}>
@@ -758,7 +760,7 @@ export default function AgentsPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: surface, borderRadius: 10, padding: 4, width: 'fit-content' }}>
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 4, marginBottom: 24, background: surface, borderRadius: 10, padding: 4, width: 'fit-content' }}>
         {(['today', 'agents', 'history', 'performance', 'intelligence'] as TabId[]).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             padding: '8px 18px', borderRadius: 8, fontSize: 13, fontWeight: 500, cursor: 'pointer', border: 'none',
@@ -780,7 +782,8 @@ export default function AgentsPage() {
             <div style={{ background: surface, border, borderRadius: 16, padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 40, marginBottom: 12 }}>☀️</div>
               <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: 'rgba(255,255,255,0.6)' }}>
-                Council hasn't run today yet. It runs at 6am AEST automatically.
+                {/* FIX-SWEEP-B — was "It runs at 6am AEST": the council runs from the 20:00 UTC dispatcher, 7 am in a Melbourne summer. */}
+                Council hasn't run today yet. It runs automatically {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.
               </p>
             </div>
           ) : (
@@ -796,7 +799,7 @@ export default function AgentsPage() {
               </div>
 
               {/* Impact cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
                 {[
                   { label: 'Expected revenue lift', value: '$' + Math.round(council.session.projected_revenue_impact), sub: 'today' },
                   { label: 'Expected cost saving', value: '$' + Math.round(council.session.projected_cost_saving), sub: 'this week' },
@@ -926,7 +929,7 @@ export default function AgentsPage() {
       {/* ── ALL AGENTS TAB ───────────────────────────────────────────────────── */}
       {tab === 'agents' && (
         <div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
           {AGENT_CARDS.map(agent => {
             const settings = agentSettings[agent.type] ?? { enabled: true, mode: 'suggest', config: {} }
             const isRunning = runningAgents[agent.type]
@@ -1010,7 +1013,7 @@ export default function AgentsPage() {
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
 
                 {/* BCG 2×2 Matrix */}
                 <div>
@@ -1095,7 +1098,7 @@ export default function AgentsPage() {
                   </div>
 
                   {/* Summary stats */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                     {[
                       { label: 'Scored', value: String(menuScores.length) },
                       { label: 'Stars', value: String(menuScores.filter(s => s.performance_tier === 'star').length) },
@@ -1170,7 +1173,7 @@ export default function AgentsPage() {
                 )}
 
                 {/* 7-day stats */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                   {[
                     { label: 'Interventions (7d)', value: String(flashData.stats_7d.total_interventions) },
                     { label: 'Measured', value: String(flashData.stats_7d.measured_count) },
@@ -1184,7 +1187,7 @@ export default function AgentsPage() {
                   ))}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
                   {/* Intervention log */}
                   <div>
                     <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Recent Interventions</h4>
@@ -1260,7 +1263,7 @@ export default function AgentsPage() {
               <div>
                 {/* Portfolio summary */}
                 {negSummary && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: 'rgba(255,165,0,0.08)', border: '1px solid rgba(255,165,0,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#FFA500', fontWeight: 700, marginBottom: 4 }}>TOTAL OPPORTUNITY</div>
                       <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#FFA500' }}>${(negSummary.total_opportunity_annual ?? 0).toFixed(0)}</div>
@@ -1395,7 +1398,7 @@ export default function AgentsPage() {
             ) : (
               <div>
                 {/* Summary stats */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>WASTE SAVED (30 DAYS)</div>
                     <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>${(wasteData.waste_saved_this_month ?? 0).toFixed(0)}</div>
@@ -1463,7 +1466,7 @@ export default function AgentsPage() {
               <div>
                 {/* Live Labour % */}
                 {labourRealtime && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: labourRealtime.over_threshold ? 'rgba(239,68,68,0.1)' : 'rgba(127,184,151,0.1)', border: '1px solid ' + (labourRealtime.over_threshold ? 'rgba(239,68,68,0.3)' : 'rgba(127,184,151,0.3)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897', fontWeight: 700, marginBottom: 4 }}>LIVE LABOUR %{labourRealtime.over_threshold ? ' ⚠' : ''}</div>
                       <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 28, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897' }}>{labourRealtime.labour_pct}%</div>
@@ -1564,7 +1567,7 @@ export default function AgentsPage() {
             ) : (
               <div>
                 {/* Portfolio summary cards */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'champion' ? '' : 'champion'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 700, marginBottom: 4 }}>CHAMPIONS ⭐</div>
                     <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#F59E0B' }}>{clvPortfolio.champion_count}</div>
@@ -1868,7 +1871,7 @@ export default function AgentsPage() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Summary stats */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
                 {[
                   { label: '7-Day Variance', value: '$' + reconTotalVariance7d.toFixed(0), color: reconTotalVariance7d > 100 ? '#EF4444' : '#7FB897' },
                   { label: 'Open Anomalies', value: String(reconAnomalies.length), color: reconAnomalies.length > 0 ? '#F59E0B' : '#7FB897' },
@@ -1904,7 +1907,7 @@ export default function AgentsPage() {
                         {reconExpandedDay === day.id && (
                           <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.02)', borderRadius: '0 0 8px 8px', marginTop: 2 }}>
                             <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 4px' }}>Bank source: {day.bank_data_source} · Bank total: {day.bank_deposits_total == null ? 'unknown — no bank feed for this day' : `$${Number(day.bank_deposits_total).toFixed(2)}`}</p>
-                            {day.explanation && <p style={{ color: '#7FB897', fontSize: 12, margin: 0 }}>Note: {day.explanation}</p>}
+                            {day.explanation && <p style={{ color: '#7FB897', fontSize: 12, margin: 0 }}>Note: {markdownToPlainLines(String(day.explanation ?? ''))}</p>}
                           </div>
                         )}
                       </div>
@@ -2014,7 +2017,7 @@ export default function AgentsPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Stats row */}
               {repStats && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
                   {[
                     { label: 'Avg Rating', value: repStats.avg_rating ? repStats.avg_rating.toFixed(1) + ' ★' : '—', color: '#F59E0B' },
                     { label: 'Total Reviews', value: String(repStats.total_reviews), color: '#7FB897' },
@@ -2337,7 +2340,7 @@ export default function AgentsPage() {
           </div>
 
           {history.length === 0 ? (
-            <p style={{ color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: 40 }}>No history yet — council runs daily at 6am AEST.</p>
+            <p style={{ color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: 40 }}>No history yet — council runs {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {history.map(session => {
@@ -2401,7 +2404,7 @@ export default function AgentsPage() {
       {tab === 'performance' && (
         <div>
           {/* Metric cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Total actions', value: String(history.reduce((s, h) => s + h.executed_actions, 0)) },
               { label: 'Revenue attributed', value: '$' + Math.round(historyTotals.revenue) },
@@ -2420,7 +2423,7 @@ export default function AgentsPage() {
             <div style={{ padding: '16px 20px', borderBottom: border }}>
               <h3 style={{ color: '#fff', fontSize: 14, fontWeight: 600, margin: 0 }}>Agent ROI — Last 30 days</h3>
             </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: border }}>
                   {['Agent', 'Actions 30d', 'Revenue impact', 'Proposals', 'Status'].map(col => (
@@ -2455,7 +2458,7 @@ export default function AgentsPage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}
@@ -2483,7 +2486,7 @@ export default function AgentsPage() {
                 </div>
                 {intelQuality ? (
                   <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 16 }}>
+                    <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 16 }}>
                       {[
                         { label: 'POS Sales', score: intelQuality.pos_score },
                         { label: 'Customers', score: intelQuality.customer_score },
@@ -2536,7 +2539,7 @@ export default function AgentsPage() {
                       {intelMemories.length === 0 ? 'No memories yet — they build up as you use Ask Aria.' : 'No memories of this type.'}
                     </div>
                   ) : (
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ borderBottom: border }}>
                           {['Kind', 'Memory', 'Topic', 'Importance', ''].map(col => (
@@ -2573,7 +2576,7 @@ export default function AgentsPage() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   )}
                 </div>
               </div>
@@ -2586,7 +2589,7 @@ export default function AgentsPage() {
                 {intelRuns.length === 0 ? (
                   <div style={{ padding: 24, color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center' }}>No council runs yet.</div>
                 ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ borderBottom: border }}>
                         {['Date', 'Mode', 'Model', 'Brains', 'Quality', 'Duration', 'Escalation'].map(col => (
@@ -2619,7 +2622,7 @@ export default function AgentsPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </div>
 
@@ -2636,7 +2639,7 @@ export default function AgentsPage() {
                           <span style={{ fontSize: 11, fontWeight: 600, color: '#7FB897' }}>{new Date(s.conversation_date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                           <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)', textTransform: 'capitalize' }}>{s.mode.replace(/_/g, ' ')}</span>
                         </div>
-                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, marginBottom: 8 }}>{s.summary}</div>
+                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, marginBottom: 8 }}>{markdownToPlainLines(String(s.summary ?? ''))}</div>
                         {s.key_decisions?.length > 0 && (
                           <div style={{ fontSize: 11, color: '#A78BFA', marginBottom: 4 }}>
                             Decided: {s.key_decisions.join(' · ')}

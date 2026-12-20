@@ -1,5 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
+// FIX-SWEEP-A P11 — these windows are computed with the date-au default zone (Melbourne), so their
+// label is that zone's abbreviation for today — AEDT in summer, AEST in winter — never a typed 'AEST'.
+const windowZone = (): string => zoneAbbreviation()
 import type { ComparisonPeriod } from './aria-intent'
 
 export interface FactsPacket {
@@ -77,7 +80,7 @@ function windowPairForPeriod(period: ComparisonPeriod): WindowPair | null {
         current: {
           start: thisMonIso,
           end: new Date(now).toISOString(),
-          label: 'this week (Mon 00:00 AEST → now)',
+          label: `this week (Mon 00:00 ${windowZone()} → now)`,
         },
         comparison: {
           start: swlmStartIso,
@@ -122,7 +125,7 @@ function windowPairForPeriod(period: ComparisonPeriod): WindowPair | null {
         current: {
           start: toAESTStart(todayAEST()),
           end: new Date(now).toISOString(),
-          label: 'today (since midnight AEST)',
+          label: `today (since midnight ${windowZone()})`,
         },
         comparison: null,
         same_length: false,
@@ -178,7 +181,7 @@ export async function buildFactsPacket(
   const current_period_revenue = (currentResult.data ?? []).reduce(
     (s: number, r: { total_amount: number | null }) => s + Number(r.total_amount ?? 0), 0,
   )
-  const current_window = pair?.current.label ?? 'this week (Mon 00:00 AEST → now)'
+  const current_window = pair?.current.label ?? `this week (Mon 00:00 ${windowZone()} → now)`
 
   let comparison_revenue: number | null = null
   let pct_change: string | null = null

@@ -95,6 +95,19 @@ describe('M17 phase 2 · feature extraction', () => {
     expect(f('change the price of coffee', { ariaIntent: ariaOf({ intent_type: 'action' }) }).planTrigger).toBe(true)
   })
 
+  it('ASK-QUALITY-2 P7 — a how-to QUESTION never triggers the planner; a polite request with a value still does', () => {
+    // Live 20 Dec: Aria's own setup chip staged a fake "Not a Supported Action" Approve card.
+    expect(f('How do I add my products?', { ariaIntent: ariaOf({ intent_type: 'action' }) }).planTrigger).toBe(false)
+    expect(f('how can I change the price of coffee').planTrigger).toBe(false)
+    expect(f('where do I add stock').planTrigger).toBe(false)
+    expect(f('how to create a promotion').planTrigger).toBe(false)
+    expect(f('Can I add staff?', { ariaIntent: ariaOf({ intent_type: 'action' }) }).planTrigger).toBe(false)
+    // A concrete value makes it a request phrased politely — still planned.
+    expect(f('Can I create a 10% off promotion for Friday?').planTrigger).toBe(true)
+    // Unchanged: imperative requests.
+    expect(f('add 5 units of oat milk to stock').planTrigger).toBe(true)
+  })
+
   it('isEditIntent needs a value cue for the soft phrases, not for the strong ones', () => {
     expect(f('actually make it 15%').isEditIntent).toBe(true)
     expect(f('actually I think we should chat').isEditIntent).toBe(false)   // no number/%/$

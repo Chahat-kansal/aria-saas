@@ -5,6 +5,10 @@ import { join } from 'node:path'
 const root = join(__dirname, '..', '..', '..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
 const SURFACE = read('src/components/ask-aria-ax/AskAriaTransition.tsx')
+// FIX-HONESTY-1 — the welcome's pill and tagline strings moved to a pure, tested module so the setup
+// stage can stop claiming "Connected" (phone audit, 20 Dec 2026). The copy assertions below now read
+// BOTH files: the surface must route through welcomeCopy(), and the strings live in the module.
+const COPY = read('src/lib/aria/ax-welcome-copy.ts')
 const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 const jsx = (s: string) => code(s).replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
 
@@ -28,7 +32,8 @@ describe('S6 phase 5 · no claim of activity the product is not performing', () 
 
   it('the idle status pill no longer claims to be watching', () => {
     expect(jsx(SURFACE)).not.toMatch(/'Watching your till'/)
-    expect(jsx(SURFACE)).toMatch(/: 'Connected'\)/)
+    expect(jsx(SURFACE)).toMatch(/welcomeCopy\(ctx\?\.stage, null\)\.pill/)
+    expect(code(COPY)).toMatch(/pill: 'Connected'/)
   })
 
   it('"Always on" is gone; the true half of that line stayed', () => {
@@ -37,25 +42,27 @@ describe('S6 phase 5 · no claim of activity the product is not performing', () 
   })
 
   it('AN EMPTY TILL IS STATED AS A FACT, calmly, not apologised for', () => {
-    expect(jsx(SURFACE)).toMatch(/Nothing through the till yet today\./)
+    expect(code(COPY)).toMatch(/Nothing through the till yet today\./)
     // and not overcorrected into a claim of ignorance
-    expect(jsx(SURFACE)).not.toMatch(/I have no data|I can't see anything|nothing to show you/i)
+    expect(jsx(SURFACE) + code(COPY)).not.toMatch(/I have no data|I can't see anything|nothing to show you/i)
   })
 
   it('the real domains are still named — they are backed by real rows', () => {
     // 95 products, 1,802 sales, 4 staff, 51 customers. Dropping these would be a different lie.
-    expect(jsx(SURFACE)).toMatch(/Connected to your till, stock and people\./)
+    // FIX-HONESTY-1: still true for a trading business; the SETUP stage says nothing is connected yet.
+    expect(code(COPY)).toMatch(/Connected to your till, stock and people\./)
   })
 
   it('the takings figure is still shown when there is one', () => {
-    expect(jsx(SURFACE)).toMatch(/'Takings today ' \+ formatAxFigure\(revenue\)/)
+    expect(jsx(SURFACE)).toMatch(/welcomeCopy\(ctx\?\.stage, revenue \? formatAxFigure\(revenue\) : null\)\.tagline/)
+    expect(code(COPY)).toMatch(/'Takings today ' \+ revenueText/)
   })
 
   it('SWEEP — no surviving continuous-activity verb in the surface copy', () => {
     // The class, not the three instances: any first-person claim of ongoing monitoring.
     const banned = [/\bI['’]ve been watching\b/i, /\bwatching your\b/i, /\bmonitoring your\b/i,
                     /\bkeeping an eye on\b/i, /\ball day\b/i, /\balways on\b/i]
-    const offenders = banned.filter(re => re.test(jsx(SURFACE))).map(String)
+    const offenders = banned.filter(re => re.test(jsx(SURFACE) + code(COPY))).map(String)
     expect(offenders, 'unsupported activity claim: ' + offenders.join(', ')).toEqual([])
   })
 
@@ -64,8 +71,9 @@ describe('S6 phase 5 · no claim of activity the product is not performing', () 
     // Mutating the CODE expression, not the bare string: my own explanatory comment contains
     // 'Connected', and a naive replace landed there instead — where jsx() strips it, so the
     // probe passed while proving nothing. Anchoring on the ternary makes it hit real code.
-    const mutated = SURFACE.replace(": 'Connected')", ": 'Watching your till')")
-    expect(mutated).not.toBe(SURFACE)
-    expect(/\bwatching your\b/i.test(jsx(mutated))).toBe(true)
+    // FIX-HONESTY-1: the pill string now lives in ax-welcome-copy.ts, so the probe mutates it there.
+    const mutated = COPY.replace("pill: 'Connected'", "pill: 'Watching your till'")
+    expect(mutated).not.toBe(COPY)
+    expect(/\bwatching your\b/i.test(code(mutated))).toBe(true)
   })
 })

@@ -23,6 +23,10 @@ describe('markdownToPlainLines — a plain-text block never shows markdown synta
     expect(markdownToPlainLines('**Bold** first\n- [A](/a) item\n2. [B](https://x.y/b "t") item').split('\n'))
       .toEqual(['Bold first', 'A item', 'B item'])
   })
+  it('FIX-HONESTY-1: rules and blockquotes never print as syntax (BAS accountant summary)', () => {
+    const md = '## BAS Handover Notes\n**Period:** 1 Oct – 31 Dec\n---\n> Confirm super rate\n***'
+    expect(markdownToPlainLines(md).split('\n')).toEqual(['BAS Handover Notes', 'Period: 1 Oct – 31 Dec', 'Confirm super rate'])
+  })
   it('snake_case survives (italic stripping only at word edges)', () => {
     expect(stripMarkdownToPlainText('pos_sales_total and _really_ this')).toBe('pos_sales_total and really this')
   })

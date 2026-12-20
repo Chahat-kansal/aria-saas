@@ -160,8 +160,14 @@ export function provenanceOf(grounding: TurnGrounding): TurnProvenance | undefin
  */
 export function provenanceTail(
   grounding: TurnGrounding,
-): [undefined, undefined, undefined, TurnProvenance | undefined] {
-  return [undefined, undefined, undefined, provenanceOf(grounding)]
+  /**
+   * ASK-QUALITY-2 P5 — the turn's branch intent (`input.branchIntent`). Before this only `main.ts`
+   * passed it, so "Ask again" on any other lane's answer APPENDED a second question+answer to the
+   * stored thread instead of superseding (found PARITY-2A). Optional: omitted → append, as before.
+   */
+  branch?: { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number },
+): [undefined, undefined, { mode: 'append' | 'regenerate' | 'edit'; editLiveIndex?: number } | undefined, TurnProvenance | undefined] {
+  return [undefined, undefined, branch, provenanceOf(grounding)]
 }
 
 export async function upsertConversation(

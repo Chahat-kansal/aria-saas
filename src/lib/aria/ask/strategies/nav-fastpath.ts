@@ -31,7 +31,7 @@ export const navFastpathStrategy: StrategyFn = async ({ input, understanding, gr
     if (match) {
       const navReply = `You can find **${match.feature}** at \`${match.route}\` in the sidebar.\n\n${match.blurb}.`
       let navConvId = conversationId
-      try { navConvId = await upsertConversation(bid, userId, conversationId, message, navReply, 'navigation', ...provenanceTail(grounding)) } catch (_e) { /* non-fatal */ }
+      try { navConvId = await upsertConversation(bid, userId, conversationId, message, navReply, 'navigation', ...provenanceTail(grounding, input.branchIntent)) } catch (_e) { /* non-fatal */ }
       return makeTurnResult('nav_fastpath', {
         response: navReply,
         conversation_id: navConvId ?? conversationId,

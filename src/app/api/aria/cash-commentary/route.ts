@@ -32,6 +32,13 @@ async function _POST(req: Request) {
   const { business_id, burn_rate, runway_days, lowest_point } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
+  // FIX-SWEEP-A P1 (RULE 7) — the caller must own the business it asks about. Same owned-business
+  // check as the other aria routes (businesses.id + user_id); a business that is not theirs is 404.
+  const { data: owned, error: ownErr } = await supabase
+    .from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).limit(1).maybeSingle()
+  if (ownErr) return NextResponse.json({ error: 'Could not verify business' }, { status: 500 })
+  if (!owned) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
   const runwayText = runway_days !== null && runway_days !== undefined ? runway_days + ' days' : 'positive (no burndown)'
   const prompt = 'Cash flow data for an Australian small business:\n- Daily burn rate: $' + (burn_rate ?? 0).toFixed(2) + '/day\n- Runway: ' + runwayText + '\n- Lowest forecast cash point: $' + (lowest_point ?? 0).toFixed(0) + '\n\nWrite exactly 2 sentences of cash flow commentary. Be specific, practical, and actionable. No fluff or filler phrases.'
 

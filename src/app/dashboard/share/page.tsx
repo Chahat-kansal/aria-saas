@@ -153,7 +153,9 @@ export default function SharePage() {
                 ⚠ Your current poster expires in {daysLeft} day{daysLeft === 1 ? '' : 's'} — reprint it so customers can keep scanning. The QR rotates for security.
               </div>
             )}
-            <p style={{ fontSize: 11, color: C.dim, margin: '10px 0 0', lineHeight: 1.5 }}>QR rotates daily; each printed poster stays valid for 5 days.</p>
+            <p style={{ fontSize: 11, color: C.dim, margin: '10px 0 0', lineHeight: 1.5 }}>{/* FIX-HONESTY-1 — "Print this by the till" sat beside "valid for 5 days" with nothing joining them:
+                a poster printed once goes dead. The consequence is now said (lib/kiosk/tokens.ts mints a 5-day
+                token daily). */}A new code is made every day and each printed copy works for 5 days — reprint it at least every 5 days, or it will stop working.</p>
           </div>
         </div>
 

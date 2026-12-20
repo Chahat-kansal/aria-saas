@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface CashSession {
   id: string
@@ -121,7 +122,7 @@ function AriaInsightPanel({ businessId }: { businessId: string }) {
       </div>
       {insight && (
         <>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: insight.estimated_impact_cents ? 8 : 0 }}>{insight.insight}</p>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: insight.estimated_impact_cents ? 8 : 0 }}>{markdownToPlainLines(String(insight.insight ?? ''))}</p>
           {insight.estimated_impact_cents != null && insight.estimated_impact_cents > 0 && (
             <p style={{ fontSize: 11, color: '#F59E0B', fontWeight: 600 }}>
               Estimated annual impact: A${Math.round(insight.estimated_impact_cents / 100).toLocaleString()}
@@ -264,7 +265,7 @@ export default function CashUpPage() {
       </div>
 
       {/* Today KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 28 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 28 }}>
         {[
           { label: 'Cash sales today', value: todaySales ? fmt(todaySales.cash) : '—', color: C.green },
           { label: 'Card sales today', value: todaySales ? fmt(todaySales.card) : '—', color: '#3B82F6' },
@@ -278,7 +279,7 @@ export default function CashUpPage() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 24 }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 24 }}>
         {/* Cash-up form */}
         <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 14, padding: '24px' }}>
           {result ? (

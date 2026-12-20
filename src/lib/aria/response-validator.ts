@@ -94,6 +94,17 @@ const OWNER_CITATION_RE = /you (mentioned|stated|said|told me|asked|committed|wa
 const NO_GROUNDED_DATA_FALLBACK = "Aria doesn't have enough verified data yet to state specific figures here."
 
 /**
+ * ASK-QUALITY-2 P4 — Check 6's answer when NOTHING in the synthesis could be verified. Replaces
+ * NO_GROUNDED_DATA_FALLBACK + "(… focus on confirmed numbers above.)", which pointed the owner at
+ * figures that had all just been removed (eval task council.hedge-with-nothing-above). Contains no
+ * figure of its own. Exported for the test.
+ */
+export const NOTHING_VERIFIED_TEXT =
+  "I couldn't check the figures in that answer against your records, so I've left them out rather than risk "
+  + 'giving you a wrong number. What I can do instead: ask me for one specific figure — a day, a week or a '
+  + "product (for example, \"What were sales last week?\") — and I'll pull it straight from your sales."
+
+/**
  * GROUNDING-TEETH-V2 Check 6 core (shared by the synthesis validator AND the per-advisor cleaner).
  * Strips any sentence whose $/% number does NOT match a CLEAN ground-truth anchor within 2% — UNLIKE
  * V1's Check 5, the anchor set here is ONLY the verified live-queried values, never the advisor
@@ -404,7 +415,12 @@ Respond now. Call the tool first, then answer. If the question warrants a visual
       const anchorNumbers = anchorNumbersFrom(groundTruthAnchors)
       const { healedText, stripped } = stripUngroundedNumbers(rawResponse, anchorNumbers)
       if (stripped.length > 0) {
-        const finalText = healedText + ' (Some figures couldn\'t be verified — focus on confirmed numbers above.)'
+        // ASK-QUALITY-2 P4 — when EVERY sentence was stripped there are no "confirmed numbers above"
+        // to point at; the old tail told the owner to focus on nothing. Say plainly what could not be
+        // verified and what Aria can do instead. Partial strips keep the existing tail, unchanged.
+        const finalText = healedText === NO_GROUNDED_DATA_FALLBACK
+          ? NOTHING_VERIFIED_TEXT
+          : healedText + ' (Some figures couldn\'t be verified — focus on confirmed numbers above.)'
         await logHeal(businessId, 'fabrication_stripped', true, 'guard_fired:strict_groundtruth_stripped')
         return { blocks, healed: true, healReason: 'fabrication_stripped', healedText: finalText }
       }

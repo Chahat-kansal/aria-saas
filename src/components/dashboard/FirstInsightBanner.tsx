@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 /**
  * FirstInsightBanner — shown to new users after they have at least 1 product.
@@ -66,7 +67,7 @@ export function FirstInsightBanner() {
           {loading ? (
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Analysing your data…</div>
           ) : (
-            <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', lineHeight: 1.6 }}>{insight}</div>
+            <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.82)', lineHeight: 1.6 }}>{markdownToPlainLines(String(insight ?? ''))}</div>
           )}
         </div>
       </div>

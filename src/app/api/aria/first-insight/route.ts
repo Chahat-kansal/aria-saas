@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.json({ insight: null })
 
   const { data: biz } = await supabase
-    .from('businesses').select('name,industry,suburb,state')
+    .from('businesses').select('name,industry,suburb,state:business_state')
     .eq('id', businessId).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ insight: null })
 

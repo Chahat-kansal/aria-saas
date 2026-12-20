@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import QRCode from 'qrcode'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface KioskConfig {
   kiosk_name: string | null
@@ -148,7 +149,8 @@ export default function InStoreDashboardPage() {
             { label: 'Items recommended', value: insights.metrics.items_recommended, color: C.text },
             { label: 'Recipes suggested', value: insights.metrics.recipes_suggested, color: C.violet },
             { label: 'Emails captured', value: insights.metrics.emails_captured, color: C.green },
-            { label: 'Missed demand', value: 'A$' + insights.metrics.missed_demand_value_aud.toFixed(0), color: insights.metrics.missed_demand_value_aud > 0 ? C.red : C.dim },
+            // FIX-HONESTY-1 — with no kiosk conversations there is nothing to have missed: —, not A$0.
+            { label: 'Missed demand', value: insights.metrics.conversations > 0 ? 'A$' + insights.metrics.missed_demand_value_aud.toFixed(0) : '—', color: insights.metrics.missed_demand_value_aud > 0 ? C.red : C.dim },
           ].map(m => (
             <div key={m.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
               <p style={{ fontSize: 11, color: C.muted, margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{m.label}</p>
@@ -159,7 +161,7 @@ export default function InStoreDashboardPage() {
       )}
 
       {/* ── Two-column: config + QR ──────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
         {/* Config */}
         <section style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 16px' }}>Kiosk settings</h2>
@@ -244,11 +246,11 @@ export default function InStoreDashboardPage() {
 
           {insights.aria_insight && (
             <div style={{ padding: '12px 14px', background: 'rgba(127,184,151,0.08)', border: '1px solid ' + C.border, borderRadius: 10, marginBottom: 18, fontSize: 13, color: C.text, lineHeight: 1.5 }}>
-              <span style={{ color: C.green, fontWeight: 700, marginRight: 6 }}>✦ Aria</span>{insights.aria_insight}
+              <span style={{ color: C.green, fontWeight: 700, marginRight: 6 }}>✦ Aria</span>{markdownToPlainLines(String(insights.aria_insight ?? ''))}
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
             <div>
               <p style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 10px' }}>Most asked</p>
               {insights.top_asked.length === 0 ? (

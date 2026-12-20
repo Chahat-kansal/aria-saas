@@ -19,10 +19,12 @@ export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
 
-  const { data: subs } = await supabaseAdmin
+  const { data: subs, error: subsErr } = await supabaseAdmin
     .from('business_subscriptions')
     .select('business_id')
     .in('status', ['active', 'trialing'])
+  // FIX-SWEEP-A P8 (RULE 7) — a failed read used to report a clean run over 0 businesses.
+  if (subsErr) return NextResponse.json({ ok: false, error: 'subscriptions read failed: ' + subsErr.message }, { status: 500 })
   const bizIds = [...new Set((subs ?? []).map((s: { business_id: string }) => s.business_id))]
 
   const since90d = new Date(Date.now() - 90 * 86400000).toISOString()
@@ -40,7 +42,7 @@ export async function GET(req: Request) {
     } catch (e) { errors.push(`scan ${bid}: ${(e as Error).message}`) }
 
     // Unanalyzed high/medium events with a (mostly) complete post window
-    const { data: events } = await supabaseAdmin
+    const { data: events, error: evErr } = await supabaseAdmin
       .from('intelligence_events')
       .select('id, data')
       .eq('business_id', bid)
@@ -50,19 +52,23 @@ export async function GET(req: Request) {
       .lte('triggered_at', until3d)
       .order('triggered_at', { ascending: false })
       .limit(25)
+    // FIX-SWEEP-A P8 — a failed read is recorded, not treated as "nothing to analyse".
+    if (evErr) { errors.push(`events ${bid}: ${evErr.message}`); continue }
 
     for (const ev of (events ?? []) as Array<{ id: string; data: Record<string, unknown> | null }>) {
       try {
         const hyp = await analyzeEvent(ev.id)
         if (!hyp) continue
-        await supabaseAdmin
+        const { error: upErr } = await supabaseAdmin
           .from('intelligence_events')
           .update({ data: { ...(ev.data ?? {}), causal_analysis: hyp } })
           .eq('id', ev.id)
+        // FIX-SWEEP-A P8 — counted as analysed only when the result was actually stored.
+        if (upErr) { errors.push(`store ${ev.id}: ${upErr.message}`); continue }
         analysed++
 
         if (hyp.p_caused_pct >= P_FLOOR) {
-          await supabaseAdmin.from('aria_business_memory').insert({
+          const { error: memErr } = await supabaseAdmin.from('aria_business_memory').insert({
             business_id: bid,
             kind: 'pattern',
             source_type: 'signal',
@@ -71,6 +77,7 @@ export async function GET(req: Request) {
             importance: hyp.p_caused_pct >= 80 ? 4 : 3,
             is_active: true,
           })
+          if (memErr) { errors.push(`pattern ${ev.id}: ${memErr.message}`); continue }
           patternsWritten++
         }
       } catch (e) { errors.push(`analyze ${ev.id}: ${(e as Error).message}`) }

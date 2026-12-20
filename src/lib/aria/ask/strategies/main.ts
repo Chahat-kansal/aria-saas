@@ -67,7 +67,10 @@ import { maybeWriteMemory } from '@/lib/aria/ask/memory-writer'
 import { extractAndStoreMemories, maybeWriteOutcome } from '@/lib/aria/memory/extract'
 import { summariseConversation } from '@/lib/aria/memory/summarize'
 import { validateAndHeal } from '@/lib/aria/response-validator'
-import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au'
+import { guardMainAnswer } from '../pipeline/verify'
+import { reconcileDayCounts } from '@/lib/aria/day-count-check'
+import { venueClock } from '@/lib/aria/venue-clock'
+import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
 import { gateSignals } from '@/lib/aria/signal-gate'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { buildNavGrounding } from '@/lib/aria/nav-grounding'
@@ -124,7 +127,7 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
       const pct = Math.round((currentWeek / wTarget) * 100)
       const gap = wTarget - currentWeek
       lines.push(`  Weekly revenue target: $${wTarget.toFixed(2)}`)
-      lines.push(`  This week (Mon 00:00 AEST → now) revenue vs target: $${currentWeek.toFixed(2)} / $${wTarget.toFixed(2)} = ${pct}%${gap > 0 ? ' (BEHIND by $' + gap.toFixed(2) + ')' : ' (ON TRACK)'}`)
+      lines.push(`  This week (Mon 00:00 ${zoneAbbreviation(ctx.timezone)} → now) revenue vs target: $${currentWeek.toFixed(2)} / $${wTarget.toFixed(2)} = ${pct}%${gap > 0 ? ' (BEHIND by $' + gap.toFixed(2) + ')' : ' (ON TRACK)'}`)
     } else {
       lines.push('  Weekly revenue target: NOT SET')
     }
@@ -954,7 +957,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       : `Sorry, I couldn't generate the image. ${imgResult.error ?? 'Please try again.'}`
     let savedConvId = conversationId
     try {
-      savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'generate_image', ...provenanceTail(grounding))
+      savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'generate_image', ...provenanceTail(grounding, input.branchIntent))
     } catch (e) { console.error('[aria/ask] upsertConversation failed (image):', (e as Error).message) }
     const downloads = imgResult.ok && imgResult.download_url ? [{
       filename: imgResult.filename ?? 'poster.png',
@@ -1064,7 +1067,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
           stoppedConvId = await upsertConversation(
             bid, userId, conversationId, message,
             partial || '(stopped before Aria wrote anything)',
-            'stopped', undefined, true, undefined, provenanceOf(grounding),
+            'stopped', undefined, true, branchIntent, provenanceOf(grounding),
           )
         } catch (persistErr) {
           console.error('[aria/ask] could not persist the stopped turn:', (persistErr as Error).message)
@@ -1132,7 +1135,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       : 'Aria\'s thinking cap is off for a moment — your data is safe and everything else (POS, payments, stock, customers, bookings) keeps working as normal. Give it another go in a bit.'
 
     let outageConvId = conversationId
-    try { outageConvId = await upsertConversation(bid, userId, conversationId, message, reply, 'ai_outage', ...provenanceTail(grounding)) }
+    try { outageConvId = await upsertConversation(bid, userId, conversationId, message, reply, 'ai_outage', ...provenanceTail(grounding, input.branchIntent)) }
     catch (e) { console.error('[aria/ask] outage upsertConversation failed:', (e as Error).message) }
 
     /**
@@ -1226,6 +1229,29 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       `${t.name}(${JSON.stringify(t.input).slice(0, 80)})`
     ).join('; '))
   }
+  // ASK-QUALITY-2 P1 — what verify() refuses does not ship. Applied BEFORE the thread is saved and
+  // before the memory writers read it, so a refused figure is neither shown, stored nor remembered.
+  // Anchors = the spine's anchor set + every number the model was shown (its prompts, its history,
+  // the owner's own words, every tool result). See guardMainAnswer() in pipeline/verify.ts.
+  const mainUpcoming = venueClock(ctx.timezone).upcoming_dates
+  const mainGuard = guardMainAnswer({
+    text: cleanResponse,
+    question: message,
+    grounding,
+    shown: {
+      prose: [systemPrompt, effectiveSystemPrompt, message, typeof userPrompt === 'string' ? userPrompt : '', ...historyMessages.map(m => m.content)],
+      data: toolResult.tool_calls.map(t => t.result),
+    },
+    // ASK-QUALITY-2 P2 — the venue clock in the business's own zone (ctx.timezone, already resolved).
+    upcoming: mainUpcoming,
+  })
+  if (mainGuard.refused) {
+    console.warn('[aria/ask] main-lane answer refused by verify():', mainGuard.refused, mainGuard.verification.ran ? mainGuard.verification.note : '', 'business', bid)
+    cleanResponse = mainGuard.text
+  } else if (mainGuard.dayCounts.length > 0) {
+    console.warn('[aria/ask] main-lane day-count corrected:', JSON.stringify(mainGuard.dayCounts), 'business', bid)
+    cleanResponse = mainGuard.text
+  }
   const historyContent = cleanResponse
 
   // 6. Handle server-side actions
@@ -1269,10 +1295,26 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     }
   }
 
+  // Extract download URLs from any tool that produced one (reports, images, PDFs)
+  const downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = []
+  const downloadProducers = ['generate_report', 'generate_image', 'generate_pdf']
+  for (const tc of toolResult.tool_calls) {
+    if (!downloadProducers.includes(tc.name)) continue
+    const r = tc.result as Record<string, unknown> | null
+    if (r?.ok && typeof r.download_url === 'string') {
+      downloads.push({
+        filename: String(r.filename ?? 'file'),
+        download_url: r.download_url,
+        rows: Number(r.rows ?? 0),
+        format: String(r.format ?? 'xlsx'),
+      })
+    }
+  }
+
   // 7. Save conversation
   let savedConvId = conversationId
   try {
-    savedConvId = await upsertConversation(bid, userId, conversationId, message, historyContent, intent.type, undefined, false, branchIntent, provenanceOf(grounding))
+    savedConvId = await upsertConversation(bid, userId, conversationId, message, historyContent, intent.type, downloads.length > 0 ? downloads : undefined, false, branchIntent, provenanceOf(grounding))
   } catch (e) {
     console.error('[aria/ask] upsertConversation failed:', (e as Error).message, 'conv_id:', conversationId)
   }
@@ -1311,44 +1353,31 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     }
   } catch (e) { console.error('[ask/track-spend] failed', e) }
 
-  // Extract download URLs from any tool that produced one (reports, images, PDFs)
-  const downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = []
-  const downloadProducers = ['generate_report', 'generate_image', 'generate_pdf']
-  for (const tc of toolResult.tool_calls) {
-    if (!downloadProducers.includes(tc.name)) continue
-    const r = tc.result as Record<string, unknown> | null
-    if (r?.ok && typeof r.download_url === 'string') {
-      downloads.push({
-        filename: String(r.filename ?? 'file'),
-        download_url: r.download_url,
-        rows: Number(r.rows ?? 0),
-        format: String(r.format ?? 'xlsx'),
-      })
-    }
-  }
-
-  // Persist downloads in conversation so they survive page reload
-  if (savedConvId && downloads.length > 0) {
-    try {
-      await upsertConversation(bid, userId, savedConvId, message, historyContent, intent.type, downloads, false, branchIntent, provenanceOf(grounding))
-    } catch (e) { console.error('[non-fatal]', e) }
-  }
+  // ASK-QUALITY-2 P5 — the downloads are now stored WITH the turn by the one save above. The second
+  // upsertConversation that used to sit here appended a SECOND question+answer pair whenever a turn
+  // produced a file (found PARITY-2A, main.ts ~1320) — and on a regenerate it superseded the first copy.
 
   // Extract rich blocks from the response if Aria included them
-  let richBlocks = extractBlocks(rawResponse)
+  // ASK-QUALITY-2 P1 — a refused answer carries none of the model's blocks (they are its figures too),
+  // and is not handed to validateAndHeal, whose heals work from the refused rawResponse.
+  let richBlocks = mainGuard.refused ? null : extractBlocks(rawResponse)
   // HEAL-1: validate and self-heal malformed/missing/wrong-type blocks
   // GROUND-1: toolsUsed lets Check 4 catch numeric answers produced with zero tool calls
-  const validated = await validateAndHeal({
-    userMessage: message,
-    blocks: richBlocks,
-    rawResponse,
-    pipelinePath: 'main',
-    businessId: bid,
-    toolsUsed: toolResult.tool_calls.length,
-  })
+  const validated: Awaited<ReturnType<typeof validateAndHeal>> = mainGuard.refused
+    ? { blocks: [], healed: false }
+    : await validateAndHeal({
+      userMessage: message,
+      blocks: richBlocks,
+      rawResponse,
+      pipelinePath: 'main',
+      businessId: bid,
+      toolsUsed: toolResult.tool_calls.length,
+    })
   if (validated.healed) richBlocks = validated.blocks
   // GROUND-1: a grounded re-answer replaces the ungrounded narrative text too
   if (validated.healed && validated.healedText) cleanResponse = validated.healedText
+  // ASK-QUALITY-2 P2 — a heal is new model text; its day counts get the same check.
+  if (validated.healed && validated.healedText) cleanResponse = reconcileDayCounts(cleanResponse, mainUpcoming).text
   // Phase 5.3: Prepend a task_plan block for complex analytical queries to show analysis steps
   if (intent.complexity === 'complex' && richBlocks && richBlocks.length > 0) {
     const analysisPlanBlock: import('@/lib/aria/ask-types').AskBlock = {

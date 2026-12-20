@@ -4,6 +4,8 @@ import { usePathname } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { stopAriaSpeech, initVoice, ensureAudioUnlocked, onSpeakEnd, markBrainDone } from '@/lib/aria/headTTSBridge'
 import { parseAriaTags } from '@/lib/aria/parse-aria-tags'
+import StagedActionCard from '@/components/aria/StagedActionCard'
+import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 
 const AriaTalkingHead = dynamic(
   () => import('@/components/aria/AriaTalkingHead'),
@@ -90,6 +92,11 @@ export default function AriaFloatingPanel({ onClose }: { onClose: () => void }) 
   // id the API returns, so every turn landed on a brand-new conversation — a staged action's
   // confirmation could never find it, and the write silently never executed.
   const [conversationId, setConversationId] = useState<string | null>(null)
+  // FIX-SWEEP-A P6 — the staged action /api/aria/ask returns (`action: { action: 'fork', … }`). This
+  // panel used to read only the text, so the owner heard "Choose how to proceed" with nothing to
+  // choose. Now the same approval card the Ask surface uses; nothing runs without a tap. `seq` keys
+  // the card so a newer proposal gets fresh buttons and the old one is not left actionable.
+  const [staged, setStaged] = useState<{ proposal: ActionProposal; seq: number } | null>(null)
 
   const inputRef  = useRef<HTMLInputElement>(null)
   const recognRef = useRef<AriaRecog | null>(null)
@@ -141,7 +148,7 @@ export default function AriaFloatingPanel({ onClose }: { onClose: () => void }) 
         }),
       })
       const brainMs = Date.now() - t0
-      const data = await res.json() as { reply?: string; response?: string; error?: string; conversation_id?: string }
+      const data = await res.json() as { reply?: string; response?: string; error?: string; conversation_id?: string; action?: unknown }
 
       if (!res.ok || data.error) {
         setError(data.error ?? 'Something went wrong — try again.')
@@ -150,6 +157,10 @@ export default function AriaFloatingPanel({ onClose }: { onClose: () => void }) 
       }
 
       if (data.conversation_id) setConversationId(data.conversation_id)
+      // FIX-SWEEP-A P6 — a newly staged action replaces the card; an answer without one leaves the
+      // last card as it is (its own state says whether it was approved, rejected or is still waiting).
+      const proposal = proposalFrom(data.action)
+      if (proposal) setStaged(prev => ({ proposal, seq: (prev?.seq ?? 0) + 1 }))
       markBrainDone(brainMs)
       const raw = (data.reply ?? data.response ?? '').trim()
       const { clean, mood: m, gesture: g } = parseAriaTags(raw)
@@ -254,6 +265,21 @@ export default function AriaFloatingPanel({ onClose }: { onClose: () => void }) 
         }}>
           {error ?? statusText}
         </p>
+      )}
+
+      {/* FIX-SWEEP-A P6 — the staged action, if the last answer proposed one. Never auto-executes. */}
+      {staged && (
+        <div style={{ width: 'calc(100% - 8px)', maxHeight: 260, overflowY: 'auto', marginBottom: 6 }}>
+          <StagedActionCard
+            key={staged.seq}
+            proposal={staged.proposal}
+            conversationId={conversationId}
+            active
+            disabled={busy}
+            sendTurn={m => void send(m)}
+            prefill={t => { setInput(t); inputRef.current?.focus() }}
+          />
+        </div>
       )}
 
       {/* Input — pill only, frosted glass */}

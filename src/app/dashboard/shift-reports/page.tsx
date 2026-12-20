@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { loadJson } from '@/lib/ui/load-json'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface ShiftReport {
   id: string; session_id: string | null; cashier_name: string | null
@@ -79,30 +81,45 @@ export default function ShiftReportsPage() {
   const [payFrom, setPayFrom] = useState(monthAgo)
   const [payTo, setPayTo] = useState(today)
 
+  // FIX-SWEEP-B — the three reads below used to swallow failures (RULE 7): an error reply became
+  // "No shift reports yet." / an empty labour card / "No timesheets in this window.", and a hung
+  // request sat on "Loading…". loadJson times out and throws; each block shows the error with Retry.
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [labourWeekError, setLabourWeekError] = useState<string | null>(null)
+  const [staffError, setStaffError] = useState<string | null>(null)
+  const [labourAttempt, setLabourAttempt] = useState(0)
+  const [staffAttempt, setStaffAttempt] = useState(0)
   const load = useCallback(async () => {
-    setLoading(true)
+    setLoading(true); setLoadError(null)
     try {
-      const r = await fetch('/api/pos/shift-reports?limit=60')
-      const d = await r.json() as { reports?: ShiftReport[] }
+      const d = await loadJson<{ reports?: ShiftReport[] }>('/api/pos/shift-reports?limit=60', { what: 'your shift reports' })
       setReports(d.reports ?? [])
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Your shift reports could not be read.')
     } finally { setLoading(false) }
   }, [])
   useEffect(() => { load() }, [load])
 
   useEffect(() => {
-    setLabourWeekLoading(true)
-    fetch('/api/pos/shift-reports/labour-this-week')
-      .then(r => r.json())
-      .then((d: LabourWeek) => setLabourWeek(d))
-      .catch(() => {})
-      .finally(() => setLabourWeekLoading(false))
-  }, [])
+    let cancelled = false
+    setLabourWeekLoading(true); setLabourWeekError(null)
+    loadJson<LabourWeek>('/api/pos/shift-reports/labour-this-week', { what: 'labour cost' })
+      .then(d => { if (!cancelled) setLabourWeek(d) })
+      .catch(e => { if (!cancelled) { setLabourWeek(null); setLabourWeekError(e instanceof Error ? e.message : 'Labour cost could not be read.') } })
+      .finally(() => { if (!cancelled) setLabourWeekLoading(false) })
+    return () => { cancelled = true }
+  }, [labourAttempt])
 
   useEffect(() => {
     if (view !== 'staff') return
-    setStaffLoading(true)
-    fetch(`/api/pos/shift-reports/staff-hours?days=${windowDays}`).then(r => r.json()).then(d => { setStaff(d); setStaffLoading(false) }).catch(() => setStaffLoading(false))
-  }, [view, windowDays])
+    let cancelled = false
+    setStaffLoading(true); setStaffError(null)
+    loadJson<StaffSummary>(`/api/pos/shift-reports/staff-hours?days=${windowDays}`, { what: 'staff hours' })
+      .then(d => { if (!cancelled) setStaff(d) })
+      .catch(e => { if (!cancelled) { setStaff(null); setStaffError(e instanceof Error ? e.message : 'Staff hours could not be read.') } })
+      .finally(() => { if (!cancelled) setStaffLoading(false) })
+    return () => { cancelled = true }
+  }, [view, windowDays, staffAttempt])
 
   async function runAnalysis(reportId: string) {
     setAnalysisLoading(reportId)
@@ -150,7 +167,8 @@ export default function ShiftReportsPage() {
         <div style={{ background: S.surface, border: '1px solid ' + (labourWeek && (labourWeek.labour_pct ?? 0) > 30 ? 'rgba(239,68,68,0.3)' : S.border), borderRadius: 14, padding: 18, marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <p style={{ fontSize: 11, color: S.dim, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Labour cost this week</p>
+              {/* FIX-HONESTY-1 — titled "this week" beside a "last 7 days" chip: two different periods. It is the rolling window. */}
+              <p style={{ fontSize: 11, color: S.dim, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Labour cost, last {labourWeek?.days ?? 7} days</p>
               {labourWeek && (labourWeek.labour_pct ?? 0) > 30 && (
                 <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(239,68,68,0.15)', color: S.red, fontWeight: 700 }}>⚠ High &gt;30%</span>
               )}
@@ -162,9 +180,14 @@ export default function ShiftReportsPage() {
             <div style={{ display: 'flex', gap: 12 }}>
               {[1, 2, 3].map(i => <div key={i} style={{ height: 44, flex: 1, borderRadius: 8, background: 'rgba(255,255,255,0.04)', animation: 'pulse 1.5s infinite' }} />)}
             </div>
+          ) : labourWeekError ? (
+            <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, color: S.dim, flex: 1, minWidth: 200 }}>{labourWeekError} Nothing here is a zero — it could not be read.</span>
+              <button onClick={() => setLabourAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid ' + S.border, background: '#2D5240', color: S.green, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+            </div>
           ) : labourWeek ? (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: labourWeek.by_staff.length > 0 ? 14 : 0 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: labourWeek.by_staff.length > 0 ? 14 : 0 }}>
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
                   <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px' }}>Labour cost</p>
                   <p style={{ fontSize: 18, fontWeight: 700, color: S.amber, margin: 0 }}>{fmt(labourWeek.total_labour_dollars)}</p>
@@ -182,7 +205,7 @@ export default function ShiftReportsPage() {
               </div>
 
               {labourWeek.by_staff.length > 0 && (
-                <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid ' + S.border }}>
+                <div className="m-table-scroll" style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid ' + S.border }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead>
                       <tr style={{ background: 'rgba(255,255,255,0.02)' }}>
@@ -261,7 +284,12 @@ export default function ShiftReportsPage() {
       )}
 
       {loading ? <div style={{ textAlign: 'center', padding: 48, color: S.dim }}>Loading…</div>
-        : reports.length === 0 ? (
+        : loadError ? (
+          <div role="alert" style={{ padding: 20, background: S.surface, borderRadius: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: S.dim, flex: 1, minWidth: 200 }}>{loadError} Your shift reports are not shown because they could not be read — not because there are none.</span>
+            <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + S.border, background: '#2D5240', color: S.green, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+          </div>
+        ) : reports.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 48, color: S.dim, background: S.surface, borderRadius: 12 }}>
             <p style={{ fontSize: 15, marginBottom: 8 }}>No shift reports yet.</p>
             <p style={{ fontSize: 13 }}>Reports generate automatically when a register session is closed.</p>
@@ -299,10 +327,10 @@ export default function ShiftReportsPage() {
                       </button>
                     </div>
                   </div>
-                  {r.aria_summary && <p style={{ fontSize: 12, color: S.dim, margin: '10px 0 0', fontStyle: 'italic', lineHeight: 1.5 }}>{r.aria_summary}</p>}
+                  {r.aria_summary && <p style={{ fontSize: 12, color: S.dim, margin: '10px 0 0', fontStyle: 'italic', lineHeight: 1.5 }}>{markdownToPlainLines(String(r.aria_summary ?? ''))}</p>}
 
                   {isExp && (
-                    <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid ' + S.border, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="m-stack" style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid ' + S.border, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                       {r.top_products?.length > 0 && (
                         <div>
                           <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Top products</p>
@@ -372,8 +400,14 @@ export default function ShiftReportsPage() {
               </div>
             </div>
             {staffLoading ? <p style={{ color: S.dim, textAlign: 'center', padding: 24 }}>Loading…</p>
+              : staffError ? (
+                <div role="alert" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13, color: S.dim, flex: 1, minWidth: 200 }}>{staffError}</span>
+                  <button onClick={() => setStaffAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid ' + S.border, background: '#2D5240', color: S.green, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+                </div>
+              )
               : !staff || staff.staff.length === 0 ? <p style={{ color: S.dim, textAlign: 'center', padding: 24 }}>No timesheets in this window.</p> : (
-                <div style={{ borderRadius: 12, border: '1px solid ' + S.border, overflow: 'hidden' }}>
+                <div className="m-table-scroll" style={{ borderRadius: 12, border: '1px solid ' + S.border, overflow: 'hidden' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead>
                       <tr style={{ background: S.surface }}>
@@ -408,7 +442,7 @@ export default function ShiftReportsPage() {
             {compareList.length === 0 ? (
               <p style={{ color: S.dim, textAlign: 'center', padding: 24 }}>Pick 2 shifts from the Shifts tab to compare.</p>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: compareList.length === 2 ? '1fr 1fr' : '1fr', gap: 14 }}>
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: compareList.length === 2 ? '1fr 1fr' : '1fr', gap: 14 }}>
                 {compareList.map(r => (
                   <div key={r.id} style={{ background: S.surface, border: '1px solid ' + S.border, borderRadius: 12, padding: 16 }}>
                     <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{dt(r.shift_start)}</p>

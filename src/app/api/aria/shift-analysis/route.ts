@@ -9,6 +9,9 @@ import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { classifySale } from '@/lib/pos/revenue'
+import { hourOfDayAEST } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
 // M21 — which shift report to analyse. The handler keeps its own messages.
 const ShiftAnalysisBody = z.object({
@@ -23,21 +26,29 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const { report_id } = parsed.data;
   if (!report_id) return NextResponse.json({ error: 'report_id required' }, { status: 400 });
 
-  const { data: report } = await supabase.from('pos_shift_reports')
+  // FIX-SWEEP-A P13 (RULE 7) — a failed read is a 500, not "not found".
+  const { data: report, error: repErr } = await supabase.from('pos_shift_reports')
     .select('*').eq('id', report_id).eq('business_id', bid).maybeSingle();
+  if (repErr) return NextResponse.json({ error: repErr.message }, { status: 500 });
   if (!report) return NextResponse.json({ error: 'not_found' }, { status: 404 });
 
   // Hourly breakdown of revenue within the shift
-  const { data: sales } = await supabase.from('pos_sales')
+  const { data: sales, error: salesErr } = await supabase.from('pos_sales')
     .select('total_amount, created_at, status')
     .eq('business_id', bid)
     .gte('created_at', report.shift_start)
     .lte('created_at', report.shift_end);
+  // FIX-SWEEP-A P13 — a failed read used to hand the model an empty hourly breakdown to analyse.
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 });
 
-  const validSales = ((sales ?? []) as Sale[]).filter(s => s.status !== 'voided');
+  // FIX-SWEEP-A P13 (RULE 6) — completed sales only, via the revenue rail (was `!== 'voided'`, which
+  // counted drafts and open tabs). Hours are the VENUE's clock hours (were UTC hours, presented to the
+  // model as if local — a 9 am Melbourne rush showed as "22").
+  const tz = await resolveBusinessTimezone(bid);
+  const validSales = ((sales ?? []) as Sale[]).filter(s => classifySale(s.status) === 'gross');
   const hourly: Record<string, number> = {};
   for (const s of validSales) {
-    const h = new Date(s.created_at).toISOString().slice(11, 13);
+    const h = String(hourOfDayAEST(s.created_at, tz)).padStart(2, '0');
     hourly[h] = (hourly[h] ?? 0) + Math.max(0, Number(s.total_amount ?? 0));
   }
 
@@ -63,11 +74,13 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   waitUntil((async () => {
     try {
-      await supabaseAdmin.from('aria_ai_calls').insert({
+      const { error: logErr } = await supabaseAdmin.from('aria_ai_calls').insert({
         business_id: bid, agent_key: 'shift_analysis', provider: 'anthropic',
         model_id: 'claude-haiku-4-5-20251001', role: 'analysis',
         input_tokens: inputTokens, output_tokens: outputTokens, success,
       });
+      // FIX-SWEEP-A P13 — RULE 11: an unlogged model call is invisible to the cost ledger.
+      if (logErr) console.error('[shift-analysis] aria_ai_calls row NOT written:', logErr.message);
     } catch (e) { console.error('[non-fatal]', e) }
   })());
 

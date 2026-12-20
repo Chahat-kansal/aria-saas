@@ -65,19 +65,24 @@ export class WasteEliminationAgent extends BaseAgent {
       }
 
       // STEP 2: Fetch business location for weather
-      const { data: biz } = await supabaseAdmin
+      // FIX-SWEEP-A P10 — `latitude,longitude,state` do not exist on businesses (live
+      // information_schema: lat, lng, business_state). PostgREST rejected the whole select, `biz` was
+      // always null, and the weather multiplier never ran for any business. Same columns, real names;
+      // the read's error is now logged instead of silently skipping the weather.
+      const { data: biz, error: bizErr } = await supabaseAdmin
         .from('businesses')
-        .select('latitude,longitude,state')
+        .select('lat,lng,business_state')
         .eq('id', business_id)
         .maybeSingle()
+      if (bizErr) console.error('[waste-elimination] business location read failed:', bizErr.message)
 
       // Fetch weather forecast
       let weatherCode = 0
       let maxTemp = 20
-      if (biz?.latitude && biz?.longitude) {
+      if (biz?.lat && biz?.lng) {
         try {
           const wRes = await fetch(
-            'https://api.open-meteo.com/v1/forecast?latitude=' + biz.latitude + '&longitude=' + biz.longitude +
+            'https://api.open-meteo.com/v1/forecast?latitude=' + biz.lat + '&longitude=' + biz.lng +
             '&daily=weathercode,temperature_2m_max&timezone=Australia%2FSydney&forecast_days=2'
           )
           if (wRes.ok) {

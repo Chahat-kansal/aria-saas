@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { executeAction } from '@/lib/aria/ask/action-executor'
-import type { PlannedAction, ActionType } from '@/lib/aria/ask/action-planner'
+import { isProposeOnly, type PlannedAction, type ActionType } from '@/lib/aria/ask/action-planner'
 import { getRevenueSnapshot, getRevenueForRange, getRevenueComparison } from '@/lib/aria/revenue-snapshot'
 import { detectLosses } from '@/lib/aria/radar/loss-detector'
 import { businessToday } from '@/lib/date-au'
@@ -179,6 +179,15 @@ export async function runPlan(planId: string, businessId: string, userId: string
         const { note, data } = await runRead(cap.id, businessId, (step.action_data ?? {}) as Record<string, unknown>)
         await recordStepOutcome(step.id, businessId, 'ran', note, data)
         outcomes.push({ ...base, result: 'ran', note, data })
+      } else if (isProposeOnly({ type: cap.id })) {
+        // FIX-SWEEP-A P5 — the shared propose-only set, checked here as well as by `cap.gate` above:
+        // if the capability table ever marks one of these 'auto', it is still never executed by Works.
+        // Same outcome as the gate branch — skipped, the row left pending for the approve path.
+        outcomes.push({
+          ...base, result: 'skipped',
+          note: 'Left for you — this change needs your review first. Nothing was done to it.',
+          data: { gate: 'propose_only', gate_reason: 'propose_only_action_type' },
+        })
       } else {
         const res = await executeAction(toPlannedAction(step, cap.id as ActionType), businessId, userId, undefined, step.title ?? undefined, 'owner')
         const data: Record<string, unknown> = {

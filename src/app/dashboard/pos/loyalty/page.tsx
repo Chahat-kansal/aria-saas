@@ -197,7 +197,7 @@ export default function LoyaltyPage() {
         <div style={{ marginTop: 28 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Top Customers by Spend</h2>
           <div style={{ border: '1px solid var(--divider)', borderRadius: 12, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--divider)' }}>
                   {['Name','Phone','Total Spent','Points','Stamps','Visits','Last Visit'].map(h => (
@@ -220,7 +220,7 @@ export default function LoyaltyPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}

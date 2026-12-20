@@ -1,5 +1,7 @@
 'use client'
 import React, { useState, useEffect, useCallback } from 'react'
+import { todayAEST } from '@/lib/date-au'
+import { forecastHasData, anomaliesEmptyMessage } from './honesty'
 
 // WIRE-4 — owner finance: computed P&L + cash-flow forecast + POS reconciliation + expense anomalies.
 const G = '#7FB897', AMBER = '#BA7517', RED = '#E24B4A', DISPLAY = "var(--font-display, 'Cormorant', Georgia, serif)"
@@ -7,7 +9,7 @@ const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border
 const money = (n: number | null | undefined) => n == null ? '—' : (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pct = (n: number | null | undefined) => n == null ? '—' : `${n}%`
 
-interface Pnl { period: { from: string; to: string }; revenue: number; cogs: number; gross_profit: number; gross_margin_pct: number | null; labour: number; operating_expenses: number; external_ai_costs: number; net_profit: number; net_margin_pct: number | null; labour_pct: number | null }
+interface Pnl { period: { from: string; to: string }; revenue: number; cogs: number; gross_profit: number; gross_margin_pct: number | null; labour: number; operating_expenses: number; external_ai_costs: number; external_costs_tracked?: boolean; net_profit: number; net_margin_pct: number | null; labour_pct: number | null }
 interface Forecast { forecast_week: string; predicted_pos_revenue: number; predicted_payroll: number; predicted_supplier_payments: number; predicted_rent_utilities: number; predicted_other_fixed: number; predicted_bas_gst: number; opening_cash_position: number; closing_cash_position: number; risk_level: string; risk_reason: string; actions: Array<{ label: string }> }
 interface Recon { recon_date: string; pos_sales_total: number; pos_cash_total: number; pos_card_total: number; pos_other_total: number; variance_amount: number; variance_pct: number; status: string; bank_data_source: string; notes: string | null }
 interface Anomaly { expense_category: string; expense_description: string; amount: number; expected_range_low: number | null; expected_range_high: number | null; deviation_pct: number | null; possible_causes: string[] | string | null; status: string }
@@ -18,7 +20,9 @@ const riskColor = (r: string) => r === 'high' ? RED : r === 'medium' ? AMBER : G
 const reconColor = (s: string) => (s === 'variance' || s === 'flagged') ? RED : (s === 'balanced' || s === 'reconciled') ? G : 'rgba(255,255,255,0.4)'
 
 export default function FinancePage() {
-  const today = new Date().toISOString().slice(0, 10)
+  // FIX-HONESTY-1 — was new Date().toISOString() (the UTC date): on an Australian phone before
+  // ~10–11am the P&L range ended YESTERDAY. The venue calendar decides what today is.
+  const today = todayAEST()
   const monthStart = today.slice(0, 8) + '01'
   const [from, setFrom] = useState(monthStart)
   const [to, setTo] = useState(today)
@@ -72,17 +76,25 @@ export default function FinancePage() {
                 <PnlLine label="Gross profit" value={money(p.gross_profit)} sub={`${pct(p.gross_margin_pct)} margin`} accent={G} />
                 <PnlLine label={`− Labour ${p.labour_pct != null ? `(${p.labour_pct}%)` : ''}`} value={money(p.labour)} />
                 <PnlLine label="− Operating expenses" value={money(p.operating_expenses)} />
-                <PnlLine label="− AI / external costs" value={money(p.external_ai_costs)} />
+                {/* FIX-HONESTY-1 — this line read "AI / external costs $0.00" beside an AI-usage page showing
+                    spend. It is the business's OWN external service costs, and nothing records them yet,
+                    so an untracked figure is "—", not $0.00. Aria's own AI usage is a separate page. */}
+                <PnlLine label="− External service costs" value={p.external_costs_tracked === false ? '—' : money(p.external_ai_costs)} sub={p.external_costs_tracked === false ? 'not tracked yet' : undefined} />
                 <PnlLine label="Net profit" value={money(p.net_profit)} sub={`${pct(p.net_margin_pct)} margin`} big accent={p.net_profit >= 0 ? G : RED} />
               </div>
             )}
-            <p style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.3)', marginTop: 12 }}>Computed live from pos_sales (completed), timesheets (labour, WIRE-3 basis), business_expenses (by expense date) and AI costs. Not stored.</p>
+            <p style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.3)', marginTop: 12 }}>Worked out live from your completed sales, staff timesheets and the expenses you have entered. Aria&apos;s own AI usage is under <a href="/dashboard/settings/ai-usage" style={{ color: 'rgba(127,184,151,0.8)' }}>Settings › AI usage</a> and is not part of this P&amp;L.</p>
           </div>
 
           {/* Cash flow forecast */}
           <div style={card}>
             <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Cash-flow forecast {f && <span style={{ fontSize: 12, fontStyle: 'normal', color: 'rgba(255,255,255,0.4)', fontFamily: 'inherit' }}>· week of {f.forecast_week}</span>}</h2>
-            {!f ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No forecast yet — hit “Refresh” to generate one from your trends.</p> : (
+            {!f ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No forecast yet — hit “Refresh” to generate one from your trends.</p> : !forecastHasData(f) ? (
+              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 1.6 }}>
+                Not enough data yet. The forecast is built from the last four weeks of completed sales, timesheets and expenses, and there are none — so there is no risk verdict to give.{' '}
+                <a href="/pos/terminal" style={{ color: G }}>Ring up a sale</a> or <a href="/dashboard/cash-flow" style={{ color: G }}>add your costs</a>, then hit “Refresh”.
+              </p>
+            ) : (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
                   <span style={{ padding: '3px 11px', borderRadius: 99, fontSize: 11, fontWeight: 700, background: `${riskColor(f.risk_level)}22`, color: riskColor(f.risk_level), border: `1px solid ${riskColor(f.risk_level)}55`, textTransform: 'uppercase' }}>{f.risk_level} risk</span>
@@ -132,7 +144,7 @@ export default function FinancePage() {
           {/* Expense anomalies (alongside profit leaks) */}
           <div style={card}>
             <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Expense anomalies</h2>
-            {anomalies.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No anomalies — expenses are within their expected ranges. ✓</p> : (
+            {anomalies.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>{anomaliesEmptyMessage((p?.cogs ?? 0) + (p?.operating_expenses ?? 0))}</p> : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {anomalies.map((a, i) => {
                   const causes = Array.isArray(a.possible_causes) ? a.possible_causes : a.possible_causes ? [String(a.possible_causes)] : []

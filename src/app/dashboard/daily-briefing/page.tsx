@@ -8,6 +8,7 @@ import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton'
 import { AriaWhyPanel } from '@/components/dashboard/AriaWhyPanel'
 import type { AriaIntelligenceContract } from '@/lib/aria/contract'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Rec {
   id: string
@@ -503,7 +504,7 @@ export default function DailyBriefingPage() {
             {radarPreview && (
               <div style={{ background: 'rgba(15,15,25,0.96)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: BR, padding: '20px 22px', marginBottom: 14 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 8 }}>{radarPreview.plan.title}</div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 14, lineHeight: 1.6 }}>{radarPreview.plan.recommendation}</div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 14, lineHeight: 1.6 }}>{markdownToPlainLines(String(radarPreview.plan.recommendation ?? ''))}</div>
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>What this will do</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 14 }}>
                   {radarPreview.plan.preview_lines.map((line, i) => (
@@ -550,7 +551,7 @@ export default function DailyBriefingPage() {
                           {'$' + signal.estimated_monthly_loss_aud + '/mo'}
                         </span>
                       </div>
-                      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: '0 0 4px', lineHeight: 1.55 }}>{signal.insight}</p>
+                      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: '0 0 4px', lineHeight: 1.55 }}>{markdownToPlainLines(String(signal.insight ?? ''))}</p>
                       <p style={{ fontSize: 12, color: 'rgba(127,184,151,0.8)', margin: 0, lineHeight: 1.55 }}>{signal.solution}</p>
                     </div>
                     <div style={{ display: 'flex', gap: 7, flexShrink: 0, alignItems: 'center' }}>

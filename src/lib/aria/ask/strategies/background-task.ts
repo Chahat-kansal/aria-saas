@@ -58,7 +58,7 @@ export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding,
         ],
         estimated_seconds: 120,
       }
-      const bgConvId = await upsertConversation(bid, userId, conversationId, message, 'Working on it in the background — I\'ll notify you when done.', 'background_task', ...provenanceTail(grounding)).catch(() => conversationId)
+      const bgConvId = await upsertConversation(bid, userId, conversationId, message, 'Working on it in the background — I\'ll notify you when done.', 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
       return makeTurnResult('background_task', {
         response: 'Working on it in the background — I\'ll notify you when done.',
         conversation_id: bgConvId ?? conversationId,

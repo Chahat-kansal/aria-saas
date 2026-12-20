@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Review { id: string; reviewer_name: string|null; reviewer_avatar: string|null; rating: number|null; comment: string|null; review_date: string|null; has_reply: boolean; reply_text: string|null; ai_drafted_reply: string|null; sentiment: string|null; status: string }
 interface Stats { google_place_id: string|null; average_rating: number|null; total_reviews: number|null; last_synced: string|null; local_count: number; distribution: Record<number, number> }
@@ -161,11 +162,12 @@ export default function ReviewsPage() {
 
           {/* Stats strip */}
           {analytics && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginBottom: 18 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginBottom: 18 }}>
               {[
                 { label: 'Total reviews', v: analytics.total },
                 { label: 'Avg rating', v: avgRating ? `${avgRating}★` : '—' },
-                { label: 'Response rate', v: `${analytics.response_rate}%` },
+                // FIX-HONESTY-1 — 0 reviews is no response rate, not 0%.
+                { label: 'Response rate', v: analytics.total > 0 ? `${analytics.response_rate}%` : '—' },
                 { label: 'Unreplied', v: analytics.unreplied },
                 { label: 'Reputation', v: reputation?.score != null ? `${reputation.score} ${reputation.grade ?? ''}` : '—', color: GC[reputation?.grade ?? 'C'] },
               ].map((c, i) => (
@@ -307,7 +309,7 @@ export default function ReviewsPage() {
             <>
               {/* Comparison table */}
               <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, overflow: 'hidden', marginBottom: 16 }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr style={{ background: 'var(--bg-elevated)' }}>
                     {['Business','Rating','Reviews'].map(h => <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>)}
                   </tr></thead>
@@ -325,13 +327,13 @@ export default function ReviewsPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
 
               {/* AI analysis */}
               <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '18px 20px' }}>
                 <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>🤖 Aria&apos;s Competitive Analysis</p>
-                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 12 }}>{compData.analysis.summary}</p>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 12 }}>{markdownToPlainLines(String(compData.analysis.summary ?? ''))}</p>
                 {compData.analysis.advantages.length > 0 && (
                   <div style={{ marginBottom: 10 }}>
                     <p style={{ fontSize: 11, fontWeight: 700, color: '#22C55E', marginBottom: 6, textTransform: 'uppercase' }}>Your advantages</p>
@@ -371,7 +373,7 @@ export default function ReviewsPage() {
           {npsData && npsData.total > 0 ? (
             <>
               {/* NPS Gauge */}
-              <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 24, background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 16, padding: '24px 28px', marginBottom: 16 }}>
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 24, background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 16, padding: '24px 28px', marginBottom: 16 }}>
                 <div style={{ textAlign: 'center' }}>
                   <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1, color: npsData.score != null && npsData.score >= 50 ? '#22C55E' : npsData.score != null && npsData.score >= 0 ? '#F59E0B' : '#EF4444' }}>{npsData.score ?? '—'}</div>
                   <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6 }}>NPS Score</div>

@@ -1,4 +1,5 @@
 'use client'
+// FIX-SWEEP-B — moved to the app dark palette; old light colours are listed in src/app/profile/page.tsx.
 // AUTH-HARDEN-1 P4 — Devices & sessions. Lists where this account is signed in (or, until the parked
 // DDL lands, where it has been SEEN), "Sign out everywhere else", and per-session sign-out.
 import { useCallback, useEffect, useState } from 'react'
@@ -27,6 +28,9 @@ export default function DevicesPage() {
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // FIX-MOBILE-2 — "Nothing to show yet." flashed for ~1 s before the device list arrived; the empty
+  // state now waits for the first load to finish.
+  const [loaded, setLoaded] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +41,8 @@ export default function DevicesPage() {
       setLoadErr(null); setSource(json.source); setDevices(json.devices ?? [])
     } catch {
       setLoadErr('Could not load your devices right now.')
+    } finally {
+      setLoaded(true)
     }
   }, [])
 
@@ -61,11 +67,11 @@ export default function DevicesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f7f5] p-6">
+    <div className="min-h-screen bg-[var(--bg-base,#0d0d14)] p-6">
       <div className="max-w-2xl mx-auto">
-        <Link href="/profile" className="text-xs text-[rgba(26,26,22,.45)] hover:text-[#1a1a16]">← Account</Link>
-        <h1 className="text-lg font-semibold text-[#1a1a16] mt-4">Devices &amp; sessions</h1>
-        <p className="text-xs text-[rgba(26,26,22,.5)] mt-1">
+        <Link href="/profile" className="text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))] hover:text-[var(--text-primary,#e8ede7)]">← Account</Link>
+        <h1 className="text-lg font-semibold text-[var(--text-primary,#e8ede7)] mt-4">Devices &amp; sessions</h1>
+        <p className="text-xs text-[var(--text-secondary,rgba(255,255,255,.6))] mt-1">
           Don&apos;t recognise one? Sign out everywhere else, then change your password.
         </p>
 
@@ -74,31 +80,32 @@ export default function DevicesPage() {
             className="px-4 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50" style={{ background: '#2D5240' }}>
             {busy ? 'Working…' : 'Sign out everywhere else'}
           </button>
-          <Link href="/profile#password" className="px-4 py-2 rounded-lg text-sm font-medium border border-[rgba(0,0,0,.1)] text-[rgba(26,26,22,.7)]">
+          <Link href="/profile#password" className="px-4 py-2 rounded-lg text-sm font-medium border border-[rgba(255,255,255,.1)] text-[var(--text-secondary,rgba(255,255,255,.6))]">
             Change password
           </Link>
         </div>
-        {msg && <p className={`text-xs mt-3 ${msg.ok ? 'text-emerald-600' : 'text-red-500'}`}>{msg.text}</p>}
+        {msg && <p className={`text-xs mt-3 ${msg.ok ? 'text-emerald-400' : 'text-red-500'}`}>{msg.text}</p>}
 
         {source === 'sightings' && (
-          <p className="text-xs text-[rgba(26,26,22,.5)] mt-4 bg-white border border-[rgba(0,0,0,.08)] rounded-lg p-3">
+          <p className="text-xs text-[var(--text-secondary,rgba(255,255,255,.6))] mt-4 bg-[var(--bg-surface,#13131a)] border border-[rgba(255,255,255,.08)] rounded-lg p-3">
             Showing the devices this account has been <strong>seen</strong> on in the last 90 days. Signing out a single device
             is not switched on yet — &quot;Sign out everywhere else&quot; works now and covers every one of them.
           </p>
         )}
         {loadErr && <p className="text-xs text-red-500 mt-4">{loadErr}</p>}
 
-        <div className="bg-white rounded-2xl border border-[rgba(0,0,0,.08)] shadow-sm mt-4 divide-y divide-[rgba(0,0,0,.05)]">
-          {devices.length === 0 && !loadErr && <p className="px-5 py-4 text-xs text-[rgba(26,26,22,.45)]">Nothing to show yet.</p>}
+        <div className="bg-[var(--bg-surface,#13131a)] rounded-2xl border border-[rgba(255,255,255,.08)] shadow-sm mt-4 divide-y divide-[rgba(255,255,255,.05)]">
+          {!loaded && !loadErr && <p className="px-5 py-4 text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))]">Loading…</p>}
+          {loaded && devices.length === 0 && !loadErr && <p className="px-5 py-4 text-xs text-[var(--text-tertiary,rgba(255,255,255,.4))]">Nothing to show yet.</p>}
           {devices.map((d, i) => (
             <div key={d.session_id ?? `seen-${i}`} className="px-5 py-3.5 flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-[#1a1a16]">
+                <p className="text-sm font-medium text-[var(--text-primary,#e8ede7)]">
                   {d.device}
-                  {d.current && <span className="ml-2 text-[11px] font-semibold text-emerald-600">THIS DEVICE</span>}
-                  {d.strong && <span className="ml-2 text-[11px] text-[rgba(26,26,22,.45)]">verified with code</span>}
+                  {d.current && <span className="ml-2 text-[11px] font-semibold text-emerald-400">THIS DEVICE</span>}
+                  {d.strong && <span className="ml-2 text-[11px] text-[var(--text-tertiary,rgba(255,255,255,.4))]">verified with code</span>}
                 </p>
-                <p className="text-[11px] text-[rgba(26,26,22,.45)] mt-0.5">
+                <p className="text-[11px] text-[var(--text-tertiary,rgba(255,255,255,.4))] mt-0.5">
                   {[d.location, d.ip_masked ? `IP ${d.ip_masked}` : null, `${source === 'sessions' ? 'last active' : 'last seen'} ${when(d.last_active)}`]
                     .filter(Boolean).join(' · ')}
                 </p>

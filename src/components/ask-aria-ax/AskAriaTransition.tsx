@@ -17,10 +17,12 @@ import { segmentFigures } from '@/lib/aria/figure-provenance'
 import { advisorShortfallNote } from '@/lib/aria/council-advisors'
 import { toClipboardMarkdown } from '@/lib/aria/copy-markdown'
 import { readDraft, writeDraft, clearDraft, adoptDraft } from '@/lib/aria/draft-store'
+import { topicPrompt } from '@/lib/aria/ask-topic'
 import { readThreadId, syncThreadUrl, restoreThread, rememberScroll, recallScroll } from '@/lib/aria/thread-session'
 import PlanCard from './PlanCard'
 import { rehydratePlan, type PlanResult, type StoredPlanRow, type StoredStepRow } from '@/lib/aria/works/plan-shape'
 import { formatAxFigure, type AxContext } from '@/lib/aria/ax-context-types'
+import { welcomeCopy } from '@/lib/aria/ax-welcome-copy'
 import type { AutonomyMode, AutonomyState } from '@/lib/aria/autonomy'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
@@ -833,6 +835,24 @@ export default function AskAriaTransition() {
   }, [ask])
 
   /**
+   * FIX-SWEEP-A PHASE 2 — `?topic=` (every AriaSays "Ask more"). Fills the composer with a starting
+   * question about that page; it is NOT sent — the owner did not type it (see lib/aria/ask-topic).
+   * Declared after the draft-restore effect so it runs after it, and it never stomps a real draft,
+   * a thread URL, or a `?q=` that is already being asked. Fires once.
+   */
+  const topicAppliedRef = useRef(false)
+  useEffect(() => {
+    if (topicAppliedRef.current) return
+    if (typeof window === 'undefined') return
+    topicAppliedRef.current = true
+    const params = new URLSearchParams(window.location.search)
+    if (readThreadId(window.location.search) || (params.get('q') ?? '').trim()) return
+    const prompt = topicPrompt(params.get('topic'))
+    if (!prompt || readDraft(null).trim()) return
+    setInput(prompt)
+  }, [])
+
+  /**
    * M11 PHASE 1 — A REFRESH MUST NOT LOSE THE CONVERSATION.
    *
    * Before this, the open thread lived only in `useState`, so F5 returned the owner to the welcome
@@ -983,7 +1003,8 @@ export default function AskAriaTransition() {
     // Aria does not watch anything continuously: it reads the business on load and when asked.
     // 'Connected' is the true version of that and claims no surveillance it isn't doing. The till's
     // actual state belongs in the tagline below, where it can be stated as a fact.
-    : (ctxLoading ? 'Looking at your day' : 'Connected')
+    // FIX-HONESTY-1 — 'Connected' was shown to a business with nothing connected (setup stage).
+    : (ctxLoading ? 'Looking at your day' : welcomeCopy(ctx?.stage, null).pill)
 
   // ── the headline: what Aria actually noticed ────────────────────────────────────────────────
   const noticed = ctx?.noticed ?? []
@@ -997,6 +1018,10 @@ export default function AskAriaTransition() {
     const lead = (ctx?.greeting ? GREETING_WORD[ctx.greeting] : greeting(new Date())) + (name ? ', ' + name + '.' : '.')
     if (ctxUnreadable) return { lead: 'I can’t see your business right now.', em: '' }
     if (ctxLoading) return { lead, em: 'Having a look…' }
+    // FIX-HONESTY-1 — in the setup stage the only "notice" is the next setup step; "One thing stood
+    // out" presented it as a finding about trade that has not happened yet.
+    const setupEm = welcomeCopy(ctx?.stage, null).headlineEm
+    if (setupEm) return { lead, em: setupEm }
     if (noticed.length === 0) return { lead, em: 'Nothing needs you.' }
     // S3 PHASE 5 — the TRUE total, not the length of the capped render list. `noticed` holds at
     // most 6 decisions because that is the panel's page size; counting it told the owner "8 things
@@ -1019,7 +1044,7 @@ export default function AskAriaTransition() {
       ? head.replace(/\.$/, '') + ' — ' + decisions + ' need a decision.'
       : head
     return { lead, em }
-  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctxLoading, ctxUnreadable, noticed.length])
+  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctx?.stage, ctxLoading, ctxUnreadable, noticed.length])
 
   const revenue = ctx?.today.find(f => f.label === 'Revenue today')
   /**
@@ -1120,9 +1145,8 @@ export default function AskAriaTransition() {
                 have no data", which would be its own untruth. Only the continuity claim goes.
                 When the till is empty today, that fact leads, because it is the thing the owner
                 can act on. */}
-            {revenue
-              ? 'Takings today ' + formatAxFigure(revenue) + '. Connected to your till, stock and people.'
-              : 'Nothing through the till yet today. Connected to your till, stock and people.'}
+            {/* FIX-HONESTY-1 — the setup stage no longer claims a connection; see ax-welcome-copy.ts. */}
+            {welcomeCopy(ctx?.stage, revenue ? formatAxFigure(revenue) : null).tagline}
           </div>
 
           <div className="live">

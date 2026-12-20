@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { parseLLMJsonOr } from '@/lib/ai-json'
+import { isDietarySafetyQuestion, containsDietaryClaim } from '@/lib/aria/public-chat-guard'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -31,6 +32,14 @@ export async function POST(req: Request) {
     // proves the caller actually went through this business's kiosk session flow.
     if (!hasValidKioskSession(business_id)) {
       return NextResponse.json({ error: 'session_expired' }, { status: 401 })
+    }
+
+    // FIX-SAFETY-1 P7 — RULE 6 hard rule: a dietary/allergen recipe request ("gluten-free dinner
+    // idea", "nut-free snack") is never answered by the model. The kiosk chat already answered the
+    // customer from structured fields + "please ask staff"; no recipe card is generated for it.
+    // `recipe: null` is the shape KioskClient already handles (it only renders `r.recipe` if set).
+    if (isDietarySafetyQuestion(query)) {
+      return NextResponse.json({ recipe: null, reason: 'dietary_question_ask_staff' })
     }
 
     const { data: config } = await supabaseAdmin
@@ -79,6 +88,14 @@ Return ONLY valid JSON, no markdown:
 
     if (!parsed.recipe_name) {
       return NextResponse.json({ error: 'Could not generate recipe' }, { status: 502 })
+    }
+
+    // FIX-SAFETY-1 P7 — a generated recipe that asserts a dietary claim ("Vegan…", "Gluten-Free…",
+    // "nut-free") is not shown: that is model output making a dietary-safety statement to a customer.
+    // Naming ingredients ("soy sauce", "almonds") is fine and is not caught.
+    if (containsDietaryClaim([parsed.recipe_name, ...(parsed.ingredients ?? [])].join(' \n '))) {
+      console.warn('[instore/recipe] generated recipe made a dietary claim — not shown (RULE 6)')
+      return NextResponse.json({ recipe: null, reason: 'dietary_claim_withheld' })
     }
 
     const matchedProducts = (parsed.matched_ingredient_names ?? [])

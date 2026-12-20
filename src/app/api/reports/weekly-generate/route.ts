@@ -10,6 +10,7 @@ import { generateWeeklyNarrative, type BusinessRow } from '@/lib/reports/weekly-
 import { generateWeeklyPDF } from '@/lib/reports/weekly-pdf'
 import { sendWeeklyReportEmail, saveWeeklyReportRecord } from '@/lib/reports/weekly-email'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { storePrivateFile, absoluteAppUrl } from '@/lib/storage/private-files'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 
@@ -92,15 +93,23 @@ async function _POST(req: Request) {
   log('render-pdf')
   const pdfBuffer = await generateWeeklyPDF(data, narrative, business, weekStart)
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return NextResponse.json({ error: 'Storage not configured' }, { status: 503 })
-  }
-
+  // FIX-SAFETY-1 P3 — the weekly PDF (revenue, suspicious transactions, staff) is PRIVATE: stored in
+  // the private `reports` bucket, linked through the owner-checked /api/files/private route. It was a
+  // public Vercel Blob. The link is absolute because it also goes into the owner's email. The
+  // Vercel Blob token is no longer needed for this upload, so its 503 gate went with it.
   log('upload-pdf', { bytes: pdfBuffer.length })
-  const { put } = await import('@vercel/blob')
-  const filename = `aria-reports/weekly-${business_id}-${weekStartStr}.pdf`
-  const blob = await put(filename, pdfBuffer, { access: 'public', contentType: 'application/pdf' })
-  const pdfUrl = blob.url
+  const stored = await storePrivateFile({
+    area: 'weekly-reports',
+    scope: { kind: 'business', id: business_id },
+    fileName: `weekly-${weekStartStr}.pdf`,
+    body: pdfBuffer,
+    contentType: 'application/pdf',
+  })
+  if (!stored.ok) {
+    console.error('[reports/weekly-generate] private upload failed:', stored.message)
+    return NextResponse.json({ error: 'Storage failed — report not saved' }, { status: 503 })
+  }
+  const pdfUrl = absoluteAppUrl(stored.appPath)
 
   log('send-email')
   const emailSent = await sendWeeklyReportEmail(business, narrative, data, weekStart, pdfBuffer, pdfUrl)

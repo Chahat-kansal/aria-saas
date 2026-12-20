@@ -123,13 +123,13 @@ export default function BundlesPage() {
 
       {/* Pending */}
       <section style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 20, marginBottom: 20 }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Pending approval ({pending.length})</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Pending approval{loading ? '' : ` (${pending.length})`}</h2>{/* FIX-MOBILE-2 — no "(0)" before the data has loaded */}
         {loading ? (
           <p style={{ color: C.muted }}>Loading…</p>
         ) : pending.length === 0 ? (
           <p style={{ color: C.muted, fontSize: 13, padding: '20px 0', textAlign: 'center' }}>No pending bundles. Hit Generate to analyse your basket data.</p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 14 }}>
             {pending.map(b => {
               const saving = Number(b.individual_total) - Number(b.bundle_price)
               const savingPct = b.individual_total > 0 ? (saving / Number(b.individual_total)) * 100 : 0
@@ -181,7 +181,7 @@ export default function BundlesPage() {
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Active bundles ({active.length})</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {active.map(b => (
-              <div key={b.id} style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 14, alignItems: 'center' }}>
+              <div key={b.id} className="m-stack" style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 14, alignItems: 'center' }}>
                 <div>
                   <p style={{ fontSize: 14, fontWeight: 700, margin: 0, fontFamily: 'Fraunces, serif', fontStyle: 'italic' }}>{b.bundle_name}</p>
                   <p style={{ fontSize: 11, color: C.dim, margin: '2px 0 0' }}>{bundleProductNames(b).join(' · ')}</p>

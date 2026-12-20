@@ -196,7 +196,7 @@ export default function WholesaleReviewPage() {
         </div>
 
         {/* 3-column grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}>
           <div style={{ background: '#f5faf7', borderRadius: 6, padding: 14 }}>
             <p style={{ fontSize: 10, fontWeight: 700, color: '#2D5240', textTransform: 'uppercase', letterSpacing: '0.5px', margin: '0 0 8px' }}>Bill To</p>
             {order.customer?.business_name && <p style={{ fontSize: 13, fontWeight: 600, margin: '0 0 2px', color: '#1a1a1a' }}>{order.customer.business_name}</p>}
@@ -219,7 +219,7 @@ export default function WholesaleReviewPage() {
         </div>
 
         {/* Items table */}
-        <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 24 }}>
+        <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 24 }}>
           <thead>
             <tr style={{ background: '#2D5240', color: '#fff' }}>
               <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: 12 }}>Product</th>
@@ -231,7 +231,7 @@ export default function WholesaleReviewPage() {
             </tr>
           </thead>
           <tbody>{itemRowsHtml}</tbody>
-        </table>
+        </table></div>
 
         {/* Totals */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 24 }}>

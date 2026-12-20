@@ -5,6 +5,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropic } from '@/lib/aria/providers/anthropic'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { zoneAbbreviation } from '@/lib/date-au'
 
 async function _POST() {
   const supabase = createServerSupabaseClient()
@@ -29,6 +31,8 @@ async function _POST() {
   }
 
   const now = new Date()
+  // FIX-SWEEP-A P11 — the venue's zone label (AEDT/AEST/ACST/AWST…, DST-correct), not a typed 'AEST'.
+  const venueZone = zoneAbbreviation(await resolveBusinessTimezone(bid), now)
   const todayStr = now.toLocaleDateString('en-AU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Australia/Sydney' })
   const prompt = `TODAY (Sydney time): ${todayStr}
 Business: ${biz?.name} (${biz?.industry}, ${biz?.city ?? 'Australia'})
@@ -46,7 +50,7 @@ Return JSON ONLY — no preamble:
   "target_segment": "champions|loyal|regular|new|at_risk|hibernating|never_returned|needs_attention or null if target_type=all",
   "target_count": 0,
   "message": "SMS message text (max 160 chars). Use {first_name} and {business_name} variables.",
-  "best_send_time": "ISO datetime within next 7 days from TODAY at an optimal time (Tue-Thu 11am-2pm or 5pm-7pm AEST). Use the exact year ${now.getFullYear()} — never use a past year.",
+  "best_send_time": "ISO datetime within next 7 days from TODAY at an optimal time (Tue-Thu 11am-2pm or 5pm-7pm in the business's local time, ${venueZone}). Use the exact year ${now.getFullYear()} — never use a past year.",
   "rationale": "2 sentences explaining why this segment now and what you expect.",
   "predicted_response_rate": 0.0,
   "predicted_revenue_cents": 0

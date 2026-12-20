@@ -17,7 +17,7 @@ async function _GET(_req: Request, { params }: { params: Promise<{ id: string }>
   if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Purchase history (last 20 sales)
-  const { data: sales } = await supabase
+  const { data: sales, error: salesErr } = await supabase
     .from('pos_sales')
     .select('id, total_amount, payment_method, created_at, pos_sale_items(product_name, quantity, unit_price)')
     .eq('business_id', bid)
@@ -27,12 +27,17 @@ async function _GET(_req: Request, { params }: { params: Promise<{ id: string }>
     .limit(20)
 
   // Loyalty transactions (last 20)
-  const { data: loyaltyTx } = await supabase
+  const { data: loyaltyTx, error: loyaltyErr } = await supabase
     .from('pos_loyalty_transactions')
     .select('id, type, points_delta, stamps_delta, reward_redeemed, created_at')
     .eq('customer_id', id)
     .order('created_at', { ascending: false })
     .limit(20)
+
+  // FIX-SWEEP-A P8 (RULE 7) — a failed history read used to come back as "no purchases, no loyalty",
+  // which is a false statement about a real customer. It is now an error, like the customer read above.
+  if (salesErr) return NextResponse.json({ error: salesErr.message }, { status: 500 })
+  if (loyaltyErr) return NextResponse.json({ error: loyaltyErr.message }, { status: 500 })
 
   return NextResponse.json({ customer, sales: sales ?? [], loyalty_transactions: loyaltyTx ?? [] })
 }
@@ -71,13 +76,16 @@ async function _DELETE(_req: Request, { params }: { params: Promise<{ id: string
   const { id } = 'then' in params ? await params : params
 
   // Soft-delete: preserve customer data, just hide from active lists
-  const { data: existing } = await supabase.from('pos_customers').select('id, name, email, phone').eq('id', id).eq('business_id', bid).maybeSingle()
+  const { data: existing, error: readErr } = await supabase.from('pos_customers').select('id, name, email, phone').eq('id', id).eq('business_id', bid).maybeSingle()
+  // FIX-SWEEP-A P8 — a failed read is not "not found".
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { error } = await supabase.from('pos_customers').update({ deleted_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // Audit log — non-fatal
+  // Audit log — non-fatal, but no longer silent: `.catch` only saw a thrown error, never the
+  // `{ error }` Supabase returns (FIX-SWEEP-A P8).
   await Promise.resolve(supabaseAdmin.from('deletion_audit_log').insert({
     table_name: 'pos_customers',
     row_id: id,
@@ -86,7 +94,9 @@ async function _DELETE(_req: Request, { params }: { params: Promise<{ id: string
     performed_by: userId,
     business_id: bid,
     reason: 'owner_deleted',
-  })).catch(() => {})
+  })).then(({ error: auditErr }) => {
+    if (auditErr) console.error('[pos/customers/[id]] deletion audit row NOT written for', id, auditErr.message)
+  }).catch((e: unknown) => console.error('[pos/customers/[id]] deletion audit threw for', id, (e as Error)?.message))
 
   return NextResponse.json({ ok: true })
 }

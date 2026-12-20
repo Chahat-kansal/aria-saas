@@ -117,7 +117,7 @@ export default function ChurnPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {[{ label: 'At risk (30-60d)', value: at_risk.length, color: C.amber }, { label: 'Lapsed (60-90d)', value: lapsed.length, color: '#f97316' }, { label: 'Lost (90d+)', value: lost.length, color: C.red }, { label: 'Customers tracked', value: customers.length, color: '#fff' }].map(s => (
+        {[{ label: 'At risk (30-60d)', value: at_risk.length, color: C.amber }, { label: 'Lapsed (60-90d)', value: lapsed.length, color: '#f97316' }, { label: 'Lost (90d+)', value: lost.length, color: C.red }, { label: 'Away 30+ days', value: customers.length, color: '#fff' }].map(s => (
           <div key={s.label} className="rounded-xl p-4" style={{ background: C.card, border: '1px solid ' + C.border }}>
             <p className="text-xs mb-1" style={{ color: C.muted }}>{s.label}</p>
             <p className="text-2xl font-semibold" style={{ color: s.color }}>{s.value}</p>
@@ -150,7 +150,8 @@ export default function ChurnPage() {
       )}
 
       {/* Slow day chart + Playbook */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+      {/* FIX-MOBILE-2 — `id="slow-day"` so old /dashboard/churn#slow-day links land on this section. */}
+      <div id="slow-day" className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6" style={{ scrollMarginTop: 16 }}>
         <div className="rounded-xl p-5" style={{ background: C.card, border: '1px solid ' + C.border }}>
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -309,9 +310,10 @@ export default function ChurnPage() {
           <a href="/dashboard/winback" className="text-xs" style={{ color: '#1D9E75' }}>Run winback →</a>
         </div>
         {customers.length === 0 ? (
-          <div className="px-5 py-12 text-center" style={{ background: '#0d0d14', color: C.muted }}><p className="text-sm">No at-risk customers. Great retention! 🎉</p></div>
+          <div className="px-5 py-12 text-center" style={{ background: '#0d0d14', color: C.muted }}>{/* FIX-HONESTY-1 — was "Great retention! 🎉" with 0 customers on file. An empty at-risk list
+            says nobody known has been away 30+ days; it says nothing about retention. */}<p className="text-sm">No customers have been away for 30 days or more.</p><p className="text-xs mt-1">Aria can only track customers recorded at the till or in your customer list. <a href="/dashboard/customers" style={{ color: '#1D9E75' }}>See your customers →</a></p></div>
         ) : (
-          <table className="w-full text-sm" style={{ background: '#0d0d14' }}>
+          <div className="m-table-scroll"><table className="w-full text-sm" style={{ background: '#0d0d14' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                 {['Name','Last Visit','Days Ago','Spend','Score'].map(h => <th key={h} className="px-5 py-3 text-left text-xs font-medium" style={{ color: C.muted }}>{h}</th>)}
@@ -332,7 +334,7 @@ export default function ChurnPage() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
     </div>

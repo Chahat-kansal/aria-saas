@@ -7,6 +7,7 @@ import type { StaffMember } from '@/types/staff'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { apiFetch } from '@/lib/api/client'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { tabFromQuery } from '@/lib/ui/query-tab'
 
 const G = '#7FB897', G2 = '#1D9E75'
 const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
@@ -138,7 +139,7 @@ function LabourMetrics({ bid }: { bid: string }) {
   }, [bid])
   const ratio = d.revenue > 0 ? (d.labour / d.revenue) * 100 : 0
   const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
-  const metrics: [string, string, string][] = [['Labour cost (wk)', `$${d.labour.toFixed(0)}`, G], ['Revenue (wk)', `$${d.revenue.toFixed(0)}`, G], ['Hours worked', `${d.hours.toFixed(1)}h`, G], ['Labour ratio', `${ratio.toFixed(1)}%`, rc]]
+  const metrics: [string, string, string][] = [['Labour cost (wk)', `$${d.labour.toFixed(0)}`, G], ['Revenue (wk)', `$${d.revenue.toFixed(0)}`, G], ['Hours worked', `${d.hours.toFixed(1)}h`, G], ['Labour ratio', d.revenue > 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 ? rc : 'rgba(255,255,255,0.4)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
   return (
     <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
       {metrics.map(([label, val, color]) => (
@@ -719,6 +720,12 @@ export default function StaffPage() {
   const { business } = useBusinessContext()
   const bid = business?.id ?? ''
   const [tab, setTab] = useState<Tab>('schedule')
+  // FIX-MOBILE-2 — profit-leaks and intelligence link to /dashboard/staff?tab=performance; the page
+  // ignored ?tab= and always opened Schedule.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('tab')
+    if (q) setTab(tabFromQuery<Tab>(q, ['schedule', 'timesheets', 'performance', 'leave', 'team'], 'schedule'))
+  }, [])
   const TABS: { id: Tab; label: string }[] = [
     { id: 'schedule', label: 'Schedule' },
     { id: 'timesheets', label: 'Timesheets' },
@@ -727,7 +734,7 @@ export default function StaffPage() {
     { id: 'team', label: 'Team' },
   ]
   return (
-    <div style={{ padding: 24, maxWidth: 1280, color: '#e8ede7' }}>
+    <div className="m-pad" style={{ padding: 24, maxWidth: 1280, color: '#e8ede7' }}>
       <AriaSays businessId={business?.id ?? null} page="staff" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
         <div>
@@ -739,7 +746,7 @@ export default function StaffPage() {
       {bid && <LiveWidget bid={bid} />}
       {bid && <ClockWidget bid={bid} />}
       {bid && (tab === 'schedule' || tab === 'timesheets') && <LabourMetrics bid={bid} />}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         {TABS.map(t => <button key={t.id} onClick={() => setTab(t.id)} style={tabBtnStyle(tab === t.id)}>{t.label}</button>)}
         <span style={{ width: 1, height: 18, background: 'rgba(255,255,255,0.08)', margin: '0 2px', flexShrink: 0 }} />
         <Link href="/dashboard/staff/messages" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Messages</Link>

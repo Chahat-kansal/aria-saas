@@ -130,7 +130,7 @@ export class LabourOptimisationAgent extends BaseAgent {
       // STEP 1: Fetch business data
       const { data: biz } = await supabaseAdmin
         .from('businesses')
-        .select('name,latitude,longitude,state,industry')
+        .select('name,latitude:lat,longitude:lng,state:business_state,industry')
         .eq('id', business_id)
         .maybeSingle()
       if (!biz) return { decisions: [], errors: [], duration_ms: Date.now() - t0 }

@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useCountUp } from '@/lib/anim/use-count-up'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 const G = '#1D9E75'
 const CARD: React.CSSProperties = { padding: '16px 20px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }
@@ -13,11 +14,12 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
   const [count, setCount] = useState(0)
   const [flash, setFlash] = useState(false)
   const prevRef = useRef(0)
-  const today = new Date().toISOString().slice(0, 10)
 
   const poll = useCallback(async () => {
     try {
-      const d = await fetch(`/api/pos/reports?from=${today}&to=${today}`).then(r => r.json())
+      // FIX-SWEEP-A P12 — `days=1` is the venue's today, worked out by the server on every poll (it
+      // was the browser's UTC date, fixed at mount, so the ticker also never rolled over at midnight).
+      const d = await fetch('/api/pos/reports?days=1').then(r => r.json())
       const rev: number = d.summary?.total_revenue ?? 0
       const cnt: number = d.summary?.transaction_count ?? 0
       if (prevRef.current > 0 && rev > prevRef.current) {
@@ -28,7 +30,7 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
       setRevenue(rev)
       setCount(cnt)
     } catch (e) { console.error('[silent-catch]', e) }
-  }, [today])
+  }, [])
 
   useEffect(() => {
     poll()
@@ -280,7 +282,7 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
 
   if (!loading && actions.length === 0) return (
     <div style={{ ...CARD, border: '1px solid rgba(29,158,117,0.15)' }}>
-      <p style={{ fontSize: 12, color: G }}>✓ All clear — Aria has no urgent actions for you today</p>
+      <p style={{ fontSize: 12, color: G }}>Aria has no urgent actions for you today</p>
     </div>
   )
 
@@ -299,7 +301,7 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
               <button onClick={() => dismiss(a.id)} disabled={dismissing.has(a.id)}
                 style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1, flexShrink: 0 }}>✕</button>
             </div>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', lineHeight: 1.5, marginBottom: 10 }}>{a.recommendation}</p>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', lineHeight: 1.5, marginBottom: 10 }}>{markdownToPlainLines(String(a.recommendation ?? ''))}</p>
             <a href={`/dashboard/ask-aria?q=${encodeURIComponent(a.title)}`}
               style={{ fontSize: 11, fontWeight: 700, color: G, textDecoration: 'none' }}>Fix with Aria →</a>
           </div>

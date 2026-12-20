@@ -515,6 +515,27 @@ export default function POSShell({ children, businessId, businessName }: {
 
       <main style={{ flex: 1, overflow: 'hidden', minWidth: 0, height: '100dvh', display: 'flex', flexDirection: 'column' }}>
         {/* Mobile top bar removed — terminal has its own topbar; other pages use sidebar nav */}
+        {/* FIX-MOBILE-2 — …but on a phone the sidebar nav is off-screen and nothing opened it outside the
+            terminal, so every other /pos page had no navigation at all. This bar shows only ≤767px
+            (`.pos-mobile-topbar`, pos-design-system.css) and never on the terminal, which keeps its own. */}
+        {!pathname?.startsWith('/pos/terminal') && (
+          <div className="pos-mobile-topbar" style={{ alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-default, rgba(255,255,255,0.08))', background: 'var(--bg-surface)', flexShrink: 0, fontFamily: 'var(--font-ui)' }}>
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              aria-label="Open POS menu"
+              aria-expanded={mobileSidebarOpen}
+              style={{ width: 40, height: 40, borderRadius: 10, border: '1px solid var(--border-default, rgba(255,255,255,0.1))', background: 'transparent', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+            >
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} width={18} height={18} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+              </svg>
+            </button>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{businessName}</span>
+            <a href="/pos/terminal" style={{ fontSize: 12, fontWeight: 700, color: '#7FB897', textDecoration: 'none', padding: '8px 10px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', whiteSpace: 'nowrap' }}>Register</a>
+            <a href="/dashboard" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', textDecoration: 'none', padding: '8px 6px', whiteSpace: 'nowrap' }}>Dashboard</a>
+          </div>
+        )}
         {/* Offline indicator */}
         {!online && (
           <div style={{ background: 'rgba(248,113,113,0.15)', borderBottom: '1px solid rgba(248,113,113,0.3)', padding: '8px 18px', fontSize: 13, color: '#F87171', fontFamily: 'var(--font-ui)', fontWeight: 600, flexShrink: 0 }}>

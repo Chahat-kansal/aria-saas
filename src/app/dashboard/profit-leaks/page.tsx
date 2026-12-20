@@ -5,6 +5,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface Leak {
   id: string; title: string; category: string; description: string;
@@ -52,6 +53,8 @@ export default function ProfitLeaksPage() {
   const { business } = useBusinessContext();
   const router = useRouter();
   const [leaks, setLeaks] = useState<Leak[]>([]);
+  // FIX-HONESTY-1 — completed sales in the last 30 days (null = unknown / not loaded).
+  const [salesCount30, setSalesCount30] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [aiSummary, setAiSummary] = useState('');
   const [lastRunAt, setLastRunAt] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export default function ProfitLeaksPage() {
         if (cancelled) return;
         setLeaks(d.leaks ?? []);
         setHistory(d.history ?? []);
+        setSalesCount30(typeof d.completed_sales_30d === 'number' ? d.completed_sales_30d : null);
         if (d.last_run_at) setLastRunAt(d.last_run_at);
         setLoading(false);
         const stale = !d.last_run_at || Date.now() - new Date(d.last_run_at).getTime() > 24 * 3600000;
@@ -212,7 +216,7 @@ export default function ProfitLeaksPage() {
     return (
       <div style={{ padding: '24px 28px', maxWidth: 800 }}>
         <div style={{ height: 28, background: 'rgba(255,255,255,0.06)', borderRadius: 10, width: 260, marginBottom: 16 }} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
           {[1,2,3].map(i => <div key={i} style={{ height: 72, background: 'rgba(255,255,255,0.04)', borderRadius: 12 }} />)}
         </div>
         {[1,2,3,4].map(i => <div key={i} style={{ height: 100, background: 'rgba(255,255,255,0.04)', borderRadius: 12, marginBottom: 10 }} />)}
@@ -227,7 +231,7 @@ export default function ProfitLeaksPage() {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Profit Leaks</h1>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Aria identified these areas where your business is losing money.</p>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{activeLeaks.length > 0 ? 'Aria identified these areas where your business is losing money.' : 'Aria looks for places your business is losing money.'}</p>
           {lastRunAt && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>Last updated: {fmtAgo(lastRunAt)}</p>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -313,9 +317,20 @@ export default function ProfitLeaksPage() {
       {/* Leak cards */}
       {activeLeaks.length === 0 ? (
         <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: '48px 24px', textAlign: 'center', marginTop: 8 }}>
-          <div style={{ fontSize: 32, marginBottom: 12 }}>🎉</div>
-          <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No significant profit leaks detected</p>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Keep recording sales for more accurate analysis.</p>
+          {/* FIX-HONESTY-1 — was "🎉 No significant profit leaks detected" on a business with no sales.
+              Nothing analysed is not a clean bill of health. */}
+          {salesCount30 === 0 ? (
+            <>
+              <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Not enough data yet</p>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Aria finds profit leaks in your sales, costs and stock, and there are no completed sales in the last 30 days to look at.</p>
+              <a href="/pos/terminal" style={{ display: 'inline-block', marginTop: 10, fontSize: 13, fontWeight: 600, color: '#7FB897', textDecoration: 'none' }}>Ring up a sale →</a>
+            </>
+          ) : (
+            <>
+              <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No profit leaks found in your current data</p>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Aria checks again as more sales, costs and stock records come in.</p>
+            </>
+          )}
         </div>
       ) : (
         byCategory.map(({ key, cfg, items }) => (
@@ -343,7 +358,7 @@ export default function ProfitLeaksPage() {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12, lineHeight: 1.6 }}>{leak.description}</p>
                   {leak.recommendation && (
                     <p style={{ fontSize: 12, padding: '8px 12px', borderRadius: 8, background: 'rgba(29,158,117,0.08)', color: '#1D9E75', border: '1px solid rgba(29,158,117,0.15)', marginBottom: 12 }}>
-                      💡 {leak.recommendation}
+                      💡 {markdownToPlainLines(String(leak.recommendation ?? ''))}
                     </p>
                   )}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -391,7 +406,7 @@ export default function ProfitLeaksPage() {
               : 'All shifts profitable in the last 14 days — great work!'}
           </p>
           <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                   {['Date', 'Staff', 'Hours', 'Labour cost', 'Revenue', 'Efficiency', 'Status'].map(h => (
@@ -419,7 +434,7 @@ export default function ProfitLeaksPage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       )}

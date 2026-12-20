@@ -18,6 +18,7 @@ import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { classifyInventoryIntent, handleInventoryQuestion } from '@/lib/inventory/owner-agent'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
 export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, supabase, message, conversationId } = input
@@ -28,12 +29,14 @@ export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding,
     try {
       const invResult = await handleInventoryQuestion(supabaseAdmin, bid, message, invIntent)
       if (invResult.handled) {
+        // FIX-SWEEP-A P3 — day counts checked against the venue clock before save (both exits).
+        invResult.text = (await checkLaneDayCounts('inventory_agent', bid, invResult.text)).text
         if (invResult.approve_action) {
           // Pending-action gate — stores the approve_po_draft action for one-tap confirmation.
           const planned = invResult.approve_action
           let forkConvId = conversationId
           try {
-            forkConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'action_request', ...provenanceTail(grounding))
+            forkConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'action_request', ...provenanceTail(grounding, input.branchIntent))
           } catch (e) { console.error('[aria/ask] inv_agent upsert failed:', (e as Error).message) }
           if (forkConvId) {
             const { error: invStageErr } = await supabase.from('aria_conversations').update({
@@ -55,7 +58,7 @@ export const inventoryAgentStrategy: StrategyFn = async ({ input, understanding,
         // Informational inventory answer — return directly.
         let invConvId = conversationId
         try {
-          invConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'inventory', ...provenanceTail(grounding))
+          invConvId = await upsertConversation(bid, userId, conversationId, message, invResult.text, 'inventory', ...provenanceTail(grounding, input.branchIntent))
         } catch (e) { console.error('[aria/ask] inv_agent upsert failed:', (e as Error).message) }
         return makeTurnResult('inventory_agent', {
           response: invResult.text,

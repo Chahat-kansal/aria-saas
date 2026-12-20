@@ -2,7 +2,7 @@ import { createHash } from 'crypto'
 import { explicitPriceFor } from '@/lib/aria/compute/surcharge-policy'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import type { PlannedAction } from './action-planner'
+import { isProposeOnly, type PlannedAction } from './action-planner'
 import { buildPromotionRow, normalisePromoKind } from './promotion-writer'
 import { adjustOutletStock, setOutletStock, resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
@@ -143,6 +143,14 @@ export async function executeAction(
     return { ok: false, affected_count: 0, error: 'Ask Aria actions are currently disabled.', rollback_available: false }
   }
 
+  // FIX-SWEEP-A P5 — PROPOSE-ONLY, enforced at the chokepoint too (defence in depth). The chat lane,
+  // `/api/aria/ask/action` and Works each refuse these before calling here; this is the last lock, so
+  // a future caller that forgets cannot execute a price change or a roster. Logged like a refusal.
+  if (isProposeOnly(action)) {
+    await appendActionLog(supabase, businessId, action, userId, conversationId, messageExcerpt, 'refused', 'propose_only')
+    return { ok: false, affected_count: 0, error: 'This change needs your review first — it was left as a plan and not carried out.', rollback_available: false }
+  }
+
   // PILLAR 3 — role gate on destructive/mass actions.
   const role = (actorRole ?? 'owner').toLowerCase()
   if (DESTRUCTIVE_ACTION_TYPES.has(action.type) && !PRIVILEGED_ROLES.has(role)) {
@@ -158,7 +166,13 @@ export async function executeAction(
   return result
 }
 
-async function runAction(
+/**
+ * The action runner WITHOUT the failsafes. Production code must call `executeAction` (kill switch,
+ * propose-only, role gate, refusal log); this is exported ONLY so the mass/target backstops of the
+ * propose-only types (bulk_price_update) stay under test now that executeAction refuses those types
+ * outright (FIX-SWEEP-A P5). `executor-chokepoint.test.ts` fails if any non-test file imports it.
+ */
+export async function runAction(
   action: PlannedAction,
   businessId: string,
   userId: string,

@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { VarianceExtensions } from '@/components/dashboard/Prompt55Extensions'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface VItem {
   item_id: string
@@ -195,9 +196,16 @@ export default function VariancePage() {
           className="rounded-xl p-12 text-center"
           style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}
         >
-          <div className="text-3xl mb-3">🎉</div>
-          <p className="text-white font-semibold mb-1">No significant variance detected</p>
-          <p className="text-sm" style={{ color: '#6b7280' }}>Your stock levels are accurate.</p>
+          {/* FIX-HONESTY-1 — was "🎉 No significant variance detected — Your stock levels are accurate."
+              An empty list is not proof of accuracy: with no products, no counts and no sales there is
+              nothing to compare, and (see RUN-FIX-HONESTY-1) the current variance calculation cannot
+              find a gap without a stock count to compare against. Say what is actually known. */}
+          <p className="text-white font-semibold mb-1">No variance to show yet</p>
+          <p className="text-sm" style={{ color: '#6b7280' }}>
+            Variance compares what you counted on the shelf with what sales and deliveries say should be there.
+            Aria needs a stock count to compare against before it can tell you whether your stock is accurate.
+          </p>
+          <a href="/dashboard/stocktake" className="inline-block mt-3 text-sm font-semibold" style={{ color: '#7FB897' }}>Do a stock count →</a>
         </div>
       )}
 
@@ -254,7 +262,7 @@ export default function VariancePage() {
             </div>
           ) : (
             <div className="rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
-              <table className="w-full text-sm">
+              <div className="m-table-scroll"><table className="w-full text-sm">
                 <thead>
                   <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                     {['Product', 'Expected', 'Actual', 'Variance', 'Value Gap', 'AI Insight'].map(h => (
@@ -302,7 +310,7 @@ export default function VariancePage() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -315,7 +323,7 @@ export default function VariancePage() {
                 className="mt-3 px-4 py-3 rounded-xl text-xs"
                 style={{ background: 'rgba(255,255,255,0.03)', color: '#d1d5db', border: '1px solid rgba(255,255,255,0.06)' }}
               >
-                <strong style={{ color: '#fff' }}>{item.item_name}:</strong> {insight.insight}
+                <strong style={{ color: '#fff' }}>{item.item_name}:</strong> {markdownToPlainLines(String(insight.insight ?? ''))}
               </div>
             )
           })()}

@@ -238,7 +238,7 @@ export default function GiftCardsPage() {
         {tab === 'overview' && (
           <div>
             {stats && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
                 <StatCard label="Active cards" value={String(stats.active_count)} />
                 <StatCard label="Total liability" value={fmt(stats.total_liability)} sub="outstanding balance" />
                 <StatCard label="Redeemed this month" value={fmt(stats.redeemed_this_month)} />
@@ -275,7 +275,7 @@ export default function GiftCardsPage() {
               </div>
             ) : (
               <div style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
                       {['Code', 'Balance', 'Initial', 'Recipient', 'Issued', 'Expires', 'Status', ''].map(h => (
@@ -347,7 +347,7 @@ export default function GiftCardsPage() {
                       )
                     })}
                   </tbody>
-                </table>
+                </table></div>
               </div>
             )}
           </div>

@@ -56,7 +56,7 @@ vi.mock('@/lib/inventory/outlet-stock', () => ({
 vi.mock('@/lib/aria/hypothesis/outcome-learning', () => ({ onActionExecuted: vi.fn(async () => undefined) }))
 
 import { checkTargets, massDecision, validateActionPayload, TARGET_ROW_LIMIT, STOCK_MATCH_LIMIT } from './action-targets'
-import { executeAction } from './action-executor'
+import { executeAction, runAction } from './action-executor'
 
 const BIZ = '00000000-0000-4000-a000-000000000001'
 const products = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({
@@ -144,6 +144,9 @@ describe('validateActionPayload — a payload that cannot mean anything is refus
   })
 })
 
+// FIX-SWEEP-A P5 — bulk_price_update is propose-only and executeAction now refuses it outright, so the
+// bulk-price backstop cases below call the runner behind the chokepoint (`runAction`) directly. They
+// still prove the same thing about the bulk-price mass/target logic, which no live path reaches today.
 describe('executeAction — the executor refuses to act on rows nobody named', () => {
   it('adjust_stock with no product named changes nothing (it used to adjust the first ten)', async () => {
     h.db.products = products(40)
@@ -172,7 +175,7 @@ describe('executeAction — the executor refuses to act on rows nobody named', (
 
   it('a bulk price change with no filter asks to confirm, even for 5 products', async () => {
     h.db.products = products(5)
-    const r = await executeAction(act('bulk_price_update', { price_change_type: 'increase_pct', price_change_value: 5 }), BIZ, 'user-1')
+    const r = await runAction(act('bulk_price_update', { price_change_type: 'increase_pct', price_change_value: 5 }), BIZ, 'user-1')
     expect(r.ok).toBe(false)
     expect(r.requires_mass_confirm).toBe(true)
     expect(r.affected_preview).toBe(5)
@@ -182,7 +185,7 @@ describe('executeAction — the executor refuses to act on rows nobody named', (
 
   it('…and runs once the owner has confirmed', async () => {
     h.db.products = products(5)
-    const r = await executeAction(act('bulk_price_update', { price_change_type: 'increase_pct', price_change_value: 5, confirm_mass: true }), BIZ, 'user-1')
+    const r = await runAction(act('bulk_price_update', { price_change_type: 'increase_pct', price_change_value: 5, confirm_mass: true }), BIZ, 'user-1')
     expect(r.ok).toBe(true)
     expect(r.affected_count).toBe(5)
     expect(productWrites().length).toBe(5)
@@ -190,14 +193,14 @@ describe('executeAction — the executor refuses to act on rows nobody named', (
 
   it('a small FILTERED bulk change runs without a confirm, as before', async () => {
     h.db.products = products(5)
-    const r = await executeAction(act('bulk_price_update', { category: 'Coffee', price_change_type: 'increase_pct', price_change_value: 5 }), BIZ, 'user-1')
+    const r = await runAction(act('bulk_price_update', { category: 'Coffee', price_change_type: 'increase_pct', price_change_value: 5 }), BIZ, 'user-1')
     expect(r.ok).toBe(true)
     expect(productWrites().length).toBe(5)
   })
 
   it('a filtered change above the threshold still asks to confirm, with the true count', async () => {
     h.db.products = products(30)
-    const r = await executeAction(act('bulk_price_update', { category: 'Coffee', price_change_type: 'increase_pct', price_change_value: 5 }), BIZ, 'user-1')
+    const r = await runAction(act('bulk_price_update', { category: 'Coffee', price_change_type: 'increase_pct', price_change_value: 5 }), BIZ, 'user-1')
     expect(r.requires_mass_confirm).toBe(true)
     expect(r.affected_preview).toBe(30)
     expect(productWrites()).toEqual([])
@@ -205,7 +208,7 @@ describe('executeAction — the executor refuses to act on rows nobody named', (
 
   it('a filter that matches more than can be changed is refused, not half-applied', async () => {
     h.db.products = products(TARGET_ROW_LIMIT); h.db.matched = 800
-    const r = await executeAction(act('bulk_price_update', { category: 'Coffee', price_change_type: 'increase_pct', price_change_value: 5, confirm_mass: true }), BIZ, 'user-1')
+    const r = await runAction(act('bulk_price_update', { category: 'Coffee', price_change_type: 'increase_pct', price_change_value: 5, confirm_mass: true }), BIZ, 'user-1')
     expect(r.ok).toBe(false)
     expect(r.requires_mass_confirm).toBeUndefined()
     expect(r.error).toContain('800')

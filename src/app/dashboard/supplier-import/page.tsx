@@ -186,7 +186,7 @@ export default function SupplierImportPage() {
 
       {step === 'review' && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
             {[
               { label: 'Total rows', value: rows.length, color: C.text },
               { label: 'Matched', value: matched, color: C.green },
@@ -200,7 +200,7 @@ export default function SupplierImportPage() {
           </div>
 
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, overflow: 'hidden', marginBottom: 20 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid ' + C.border, background: 'rgba(255,255,255,0.02)' }}>
                   {['Status', 'Product', 'SKU', 'Current cost', 'New cost', 'Change', 'Margin before', 'Margin after'].map(h => (
@@ -244,7 +244,7 @@ export default function SupplierImportPage() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
 
           {/* Aria competitive pricing recommendations */}

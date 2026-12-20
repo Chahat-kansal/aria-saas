@@ -103,7 +103,9 @@ describe('M18 phase 4 · the general lane stores what stage 2 gave it', () => {
     expect(call[5]).toBe('general')      // intentType
     expect(call[6]).toBeUndefined()      // downloads
     expect(call[7]).toBeUndefined()      // incomplete
-    expect(call[8]).toBeUndefined()      // branch
+    // ASK-QUALITY-2 P5 — slot 8 now carries the turn's branch intent (was undefined: "Ask again" on a
+    // general answer appended instead of superseding). Provenance still sits in slot 9.
+    expect(call[8]).toEqual({ mode: 'append' })  // branch — the input's branchIntent
     expect((call[9] as { anchors: number[] }).anchors).toEqual([5])
   })
 })

@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
-import { toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { toAESTStart, toAESTEnd, businessToday, addDaysYmd } from '@/lib/date-au'
 
 // ATO quarter definitions
 export interface BasQuarter {
@@ -11,17 +11,39 @@ export interface BasQuarter {
   due_date: Date
 }
 
-const FY = 2026
+// FIX-HONESTY-1 — `const FY = 2026` was hard-coded here. From 1 Jul 2026 no quarter matched "now",
+// so the `?? quarters[3]` fallback answered Q4 FY2026 (Apr–Jun 2026) for every day after it: the
+// owner opened "Current Quarter" in December and saw April–June. The financial year is now derived
+// from the venue's LOCAL calendar date (date-au, DST-aware), never a constant and never UTC — at
+// 8am on 1 Oct in Melbourne it is still 30 Sep in UTC.
 
-export function getCurrentQuarter(): BasQuarter {
-  const now = new Date()
+/** Pure: the ATO quarter that contains the local calendar date `ymd` (YYYY-MM-DD). */
+export function quarterForYmd(ymd: string): BasQuarter {
+  const year = Number(ymd.slice(0, 4))
+  const month = Number(ymd.slice(5, 7)) // 1–12
+  // AU financial year N runs 1 Jul (N-1) → 30 Jun N.
+  const fy = month >= 7 ? year + 1 : year
   const quarters: BasQuarter[] = [
-    { quarter: 'Q1 FY' + FY, period_start: new Date(FY - 1 + '-07-01'), period_end: new Date(FY - 1 + '-09-30'), due_date: new Date(FY - 1 + '-10-28') },
-    { quarter: 'Q2 FY' + FY, period_start: new Date(FY - 1 + '-10-01'), period_end: new Date(FY - 1 + '-12-31'), due_date: new Date(FY + '-02-28') },
-    { quarter: 'Q3 FY' + FY, period_start: new Date(FY + '-01-01'), period_end: new Date(FY + '-03-31'), due_date: new Date(FY + '-04-28') },
-    { quarter: 'Q4 FY' + FY, period_start: new Date(FY + '-04-01'), period_end: new Date(FY + '-06-30'), due_date: new Date(FY + '-07-28') },
+    { quarter: 'Q1 FY' + fy, period_start: new Date(fy - 1 + '-07-01'), period_end: new Date(fy - 1 + '-09-30'), due_date: new Date(fy - 1 + '-10-28') },
+    { quarter: 'Q2 FY' + fy, period_start: new Date(fy - 1 + '-10-01'), period_end: new Date(fy - 1 + '-12-31'), due_date: new Date(fy + '-02-28') },
+    { quarter: 'Q3 FY' + fy, period_start: new Date(fy + '-01-01'), period_end: new Date(fy + '-03-31'), due_date: new Date(fy + '-04-28') },
+    { quarter: 'Q4 FY' + fy, period_start: new Date(fy + '-04-01'), period_end: new Date(fy + '-06-30'), due_date: new Date(fy + '-07-28') },
   ]
-  return quarters.find(q => now >= q.period_start && now <= q.period_end) ?? quarters[3]
+  if (month >= 7 && month <= 9) return quarters[0]
+  if (month >= 10) return quarters[1]
+  if (month <= 3) return quarters[2]
+  return quarters[3]
+}
+
+/** FIX-SWEEP-A P7 — the quarter before `q`: the quarter containing the day before it starts. */
+export function priorQuarter(q: BasQuarter): BasQuarter {
+  const start = q.period_start.toISOString().slice(0, 10)
+  return quarterForYmd(addDaysYmd(start, -1))
+}
+
+/** The quarter the venue is in right now (local calendar date in `tz`, Melbourne by default). */
+export function getCurrentQuarter(at: Date = new Date(), tz?: string | null): BasQuarter {
+  return quarterForYmd(businessToday(tz, at))
 }
 
 export class BasAgent extends BaseAgent {
@@ -259,7 +281,11 @@ export class BasAgent extends BaseAgent {
     } catch (e) { console.error('[non-fatal]', e) }
 
     // STEP 12: Upsert bas_drafts
-    await supabaseAdmin
+    // FIX-SWEEP-A P7 (RULE 7) — the write's error used to be discarded, so a rejected save still
+    // returned a payable figure (and run() still filed a "draft prepared" decision) for a draft that
+    // was never stored. It now throws: run() records it in its errors, the draft route answers 500,
+    // and the cron's per-business catch skips that business.
+    const { error: draftErr } = await supabaseAdmin
       .from('bas_drafts')
       .upsert({
         business_id,
@@ -282,6 +308,7 @@ export class BasAgent extends BaseAgent {
         handover_summary: handoverSummary,
         handover_generated_at: handoverSummary ? new Date().toISOString() : null,
       }, { onConflict: 'business_id,period_start' })
+    if (draftErr) throw new Error('bas_drafts save failed: ' + draftErr.message)
 
     return { totalPayable, dueDate, quarter: q, superRatePct }
   }

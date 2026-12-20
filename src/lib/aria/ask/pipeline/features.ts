@@ -58,6 +58,20 @@ export const NEEDS_SONNET_RE = /(live.?render|generate.?html|heatmap|complex.?ch
 /** route.ts:2298 — one term of `needsTools`. */
 export const NEEDS_TOOLS_RE = /(export|download|report|spreadsheet|csv|pdf|send|sms|email|restock|reorder|purchase.?order|schedule|roster|invoice|generate|create|update|set.?price|change.?price)/i
 
+/**
+ * ASK-QUALITY-2 P7 — A QUESTION ABOUT HOW TO DO SOMETHING IS NOT A REQUEST TO DO IT.
+ *
+ * Live, 20 Dec 2026, the founder's account: Aria's own setup chip "How do I add my products?" fired
+ * `planTrigger` ("add" + "products"), and the planner staged a fake action — "How to Add Products — Not
+ * a Supported Action", an Approve button, "0 items affected". A message that OPENS with how-do-I /
+ * how-can-I / how-to / can-I / where-do-I is a how-to question and never triggers the planner — unless
+ * it carries a concrete action value ("can I put 10% off muffins on Friday?"), which is a request
+ * phrased politely. Deliberately NOT in `ROUTING_REGEXES` (that set is the 25 moved from route.ts).
+ */
+export const HOW_TO_QUESTION_RE = /^\s*(?:(?:hey|hi|ok|okay|so|um|aria)[\s,]+)*(?:how\s+(?:do|can|should|would|could)\s+(?:i|we)|how\s+to|can\s+(?:i|we)|could\s+(?:i|we)|where\s+(?:do|can|should)\s+(?:i|we)|what'?s\s+the\s+way\s+to|is\s+there\s+a\s+way\s+to)\b/i
+/** A concrete value that makes a politely-phrased question a real request ("can I do 10% off…"). */
+const CONCRETE_ACTION_VALUE_RE = /\d/
+
 /** Every routing regex, so a test can assert the set is complete rather than trust a comment. */
 export const ROUTING_REGEXES = {
   AGENT_COMPOSE_RE,
@@ -118,7 +132,9 @@ export function extractFeatures(input: FeatureInput): TurnFeatures {
   // route.ts:675
   const isStrongAction = (STRONG_ACTION.test(message) || STRONG_TOGGLE.test(message) || STRONG_STOCK.test(message)) && !LOOKUP_WORDS.test(message) && !isStrategicQuestion
   // route.ts:678
-  const planTrigger = isStrongAction || ((isActionRequest || isEditIntent) && !isStrategicQuestion && ariaIntent.intent_type !== 'analytical')
+  // ASK-QUALITY-2 P7 — a how-to question without a concrete value never triggers the planner.
+  const isHowToOnly = HOW_TO_QUESTION_RE.test(message) && !CONCRETE_ACTION_VALUE_RE.test(message)
+  const planTrigger = !isHowToOnly && (isStrongAction || ((isActionRequest || isEditIntent) && !isStrategicQuestion && ariaIntent.intent_type !== 'analytical'))
   // route.ts:618
   const isAgentCompose = AGENT_COMPOSE_RE.test(message)
   // route.ts:821

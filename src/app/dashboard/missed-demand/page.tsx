@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { AriaSays } from '@/components/dashboard/AriaSays';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 interface MissedItem {
   id: string;
@@ -233,7 +234,7 @@ export default function MissedDemandPage() {
                     )}
                     {item.aria_analysis && (
                       <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(29,158,117,0.08)', borderLeft: '2px solid #1D9E75' }}>
-                        <p className="text-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>{item.aria_analysis}</p>
+                        <p className="text-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>{markdownToPlainLines(String(item.aria_analysis ?? ''))}</p>
                         {item.estimated_monthly_revenue_cents && (
                           <p className="text-xs mt-1 font-medium" style={{ color: '#1D9E75' }}>
                             Estimated A${(item.estimated_monthly_revenue_cents / 100).toFixed(0)}/month opportunity

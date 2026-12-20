@@ -2,6 +2,8 @@
 // These are checked BEFORE expensive operations run
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { formatVenueInstant } from '@/lib/aria/venue-clock'
 
 // Plan-based daily limits (in USD cents)
 const DAILY_LIMITS: Record<string, { total: number; images: number; web_search: number; chats: number }> = {
@@ -51,9 +53,14 @@ export async function checkSpendAllowed(
 
   // Check total cost
   if (currentTotal + estimatedCostCents > limits.total) {
+    // FIX-SWEEP-A P11 — the spend day is keyed by the UTC date (`today` above), so the limit resets
+    // at UTC midnight — 11 am AEDT / 10 am AEST in Melbourne — not "midnight AEST" as this said.
+    // The reset instant is now told in the venue's own clock and zone label.
+    const nextUtcMidnight = new Date(today + 'T00:00:00Z').getTime() + 86_400_000
+    const resetAt = formatVenueInstant(new Date(nextUtcMidnight).toISOString(), await resolveBusinessTimezone(businessId))
     return {
       allowed: false,
-      reason: `Daily AI spend limit reached ($${(limits.total / 100).toFixed(2)}/day on ${tier} plan). Resets at midnight AEST.`,
+      reason: `Daily AI spend limit reached ($${(limits.total / 100).toFixed(2)}/day on ${tier} plan). Resets ${resetAt ?? 'at midnight UTC'}.`,
       current_spend_cents: currentTotal,
       daily_limit_cents: limits.total,
     }

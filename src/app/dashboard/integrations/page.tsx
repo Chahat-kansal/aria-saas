@@ -277,7 +277,8 @@ export default function IntegrationsPage() {
   return (
     <div className="p-6 max-w-5xl space-y-8" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       <header>
-        <h1 className="text-2xl font-medium">Migration Hub</h1>
+        {/* FIX-MOBILE-2 — the sidebar calls this page "Integrations"; keep both names visible. */}
+        <h1 className="text-2xl font-medium">Integrations <span style={{ fontSize: 14, color: 'var(--text-secondary, #A8B5A8)' }}>· Migration Hub</span></h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
           Connect your existing POS — products, customers, and sales sync automatically.
         </p>
@@ -323,7 +324,9 @@ export default function IntegrationsPage() {
                   <input type="text" placeholder="yourstore.myshopify.com" value={shopInput} onChange={e => setShopInput(e.target.value)}
                     className="flex-1 px-3 py-2 rounded-lg text-sm"
                     style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
-                  <a href={shopInput ? `/api/integrations/shopify/connect?shop=${encodeURIComponent(shopInput)}` : '#'}
+                  <a href={shopInput ? `/api/integrations/shopify/connect?shop=${encodeURIComponent(shopInput)}` : undefined}
+                    aria-disabled={!shopInput}
+                    title={shopInput ? undefined : 'Enter your Shopify store URL first'}
                     className="px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap"
                     style={{ background: shopInput ? '#2D5240' : 'rgba(255,255,255,0.04)', color: shopInput ? '#7FB897' : 'var(--text-secondary, #A8B5A8)', pointerEvents: shopInput ? 'auto' : 'none' }}>
                     Connect →
@@ -351,7 +354,9 @@ export default function IntegrationsPage() {
                   <input type="text" placeholder="mystore" value={lsInput} onChange={e => setLsInput(e.target.value)}
                     className="flex-1 px-3 py-2 rounded-lg text-sm"
                     style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
-                  <a href={lsInput ? `/api/integrations/lightspeed-x/connect?domain=${encodeURIComponent(lsInput)}` : '#'}
+                  <a href={lsInput ? `/api/integrations/lightspeed-x/connect?domain=${encodeURIComponent(lsInput)}` : undefined}
+                    aria-disabled={!lsInput}
+                    title={lsInput ? undefined : 'Enter your Lightspeed store domain prefix first'}
                     className="px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap"
                     style={{ background: lsInput ? '#2D5240' : 'rgba(255,255,255,0.04)', color: lsInput ? '#7FB897' : 'var(--text-secondary, #A8B5A8)', pointerEvents: lsInput ? 'auto' : 'none' }}>
                     Connect →
@@ -464,7 +469,7 @@ export default function IntegrationsPage() {
                   View in Xero →
                 </a>
                 {xero.token_expired
-                  ? <a href={business?.id ? '/api/integrations/xero/connect?business_id=' + business.id : '#'}
+                  ? <a href={business?.id ? '/api/integrations/xero/connect?business_id=' + business.id : undefined}
                       className="flex-1 text-center py-2 rounded-lg text-sm font-medium"
                       style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>
                       Reconnect →
@@ -477,7 +482,7 @@ export default function IntegrationsPage() {
           ) : (
             <div className="space-y-2">
               <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Connect Xero to review and approve daily sales syncs before anything is sent to your accounting.</p>
-              <a href={business?.id ? '/api/integrations/xero/connect?business_id=' + business.id : '#'} className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>
+              <a href={business?.id ? '/api/integrations/xero/connect?business_id=' + business.id : undefined} className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>
                 Connect Xero →
               </a>
             </div>
@@ -601,7 +606,8 @@ export default function IntegrationsPage() {
       )}
 
       {/* Bank accounts (Basiq) */}
-      <div style={{ marginTop: 24, padding: 20, borderRadius: 14, background: 'rgba(127,184,151,0.04)', border: '1px solid rgba(127,184,151,0.2)' }}>
+      {/* FIX-MOBILE-2 — `id="bank"`: cash flow's "Connect bank →" links to /dashboard/integrations#bank. */}
+      <div id="bank" style={{ scrollMarginTop: 16, marginTop: 24, padding: 20, borderRadius: 14, background: 'rgba(127,184,151,0.04)', border: '1px solid rgba(127,184,151,0.2)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
           <div>
             <p style={{ fontSize: 14, fontWeight: 700, color: '#E8EDE7', margin: 0 }}>🏦 Bank accounts</p>

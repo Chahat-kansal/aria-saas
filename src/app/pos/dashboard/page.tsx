@@ -18,14 +18,13 @@ export default function POSDashboardPage() {
   const [insightLoading, setInsightLoading] = useState(false);
 
   useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
-
+    // FIX-SWEEP-A P12 — the venue's days, chosen by the server (`days=N` ends at the venue's today);
+    // these were UTC dates built in the browser. 8 days = the old "7 days ago … today" window.
     Promise.all([
-      fetch(`/api/pos/reports?from=${today}&to=${today}`).then(r => r.json()),
+      fetch('/api/pos/reports?days=1').then(r => r.json()),
       fetch('/api/pos/products').then(r => r.json()),
       fetch('/api/pos/sessions').then(r => r.json()),
-      fetch(`/api/pos/reports?from=${sevenDaysAgo}&to=${today}`).then(r => r.json()),
+      fetch('/api/pos/reports?days=8').then(r => r.json()),
     ]).then(([todayRep, prod, sess, weekRep]) => {
       const prods: LowStockItem[] = (prod.products ?? []).filter((p: any) =>
         p.track_stock && p.stock_quantity != null && p.low_stock_threshold != null && p.stock_quantity <= p.low_stock_threshold
@@ -42,9 +41,12 @@ export default function POSDashboardPage() {
         open_session: !!sess.openSession,
       });
 
+      // FIX-SWEEP-A P12 — the route's daily rows carry `revenue` (never `total_revenue`), so this chart
+      // drew every day as $0. Kept the old key as a fallback. The weekday is read from the venue date
+      // at noon so no browser zone can shift it onto the neighbouring day.
       const daily: DayData[] = (weekRep.daily ?? []).map((d: any) => ({
-        day: new Date(d.date).toLocaleDateString('en-AU', { weekday: 'short' }),
-        revenue: d.total_revenue ?? 0,
+        day: new Date(d.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short' }),
+        revenue: Number(d.revenue ?? d.total_revenue ?? 0),
       }));
       setChartData(daily);
       setLoading(false);

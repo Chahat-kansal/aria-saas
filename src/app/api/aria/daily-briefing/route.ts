@@ -167,7 +167,7 @@ async function _POST(req: Request) {
   // Verify ownership + get business details
   const { data: business } = await supabase
     .from('businesses')
-    .select('id, name, owner_name, industry, city, monthly_revenue, staff_count, biggest_challenge, data_source, square_connected, requires_briefing_refresh, latitude, longitude')
+    .select('id, name, owner_name, industry, city, monthly_revenue, staff_count, biggest_challenge, data_source, square_connected, requires_briefing_refresh, latitude:lat, longitude:lng')
     .eq('id', business_id)
     .eq('user_id', user.id)
     .single();

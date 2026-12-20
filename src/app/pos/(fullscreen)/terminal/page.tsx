@@ -2650,7 +2650,7 @@ export default function TerminalPage() {
 
       {/* Mobile mode banner */}
       {showMobileBanner && (
-        <div className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 flex-shrink-0"
+        <div className="pos-mobile-banner fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 flex-shrink-0"
           style={{ background: 'var(--violet)' }}>
           <div>
             <p className="text-white text-sm font-semibold leading-tight">Mobile device detected</p>

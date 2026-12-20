@@ -2,6 +2,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { put } from '@vercel/blob';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { storePrivateFile } from '@/lib/storage/private-files'
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -21,7 +22,24 @@ async function _POST(req: Request) {
     const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
     let fileUrl: string | null = null;
 
-    if (blobToken && blobToken !== 'vercel_blob_rw_your-token') {
+    // FIX-SAFETY-1 P3 — visa documents (passports, visas, identity papers) are private: the bytes go
+    // to the private `reports` bucket under this agent's own user id, and file_url holds an
+    // owner-checked app path. A file type the bucket does not allow yet keeps the previous
+    // public-blob behaviour so the upload is not lost (RULE 0); widening the bucket is PARKED.
+    const stored = await storePrivateFile({
+      area: 'visa-docs',
+      scope: { kind: 'user', id: user.id },
+      fileName: clientId + '-' + Date.now() + '-' + file.name,
+      body: file,
+      contentType: file.type,
+    });
+    if (stored.ok) {
+      fileUrl = stored.appPath;
+    } else if (stored.reason === 'upload_failed') {
+      console.error('[visa/upload] private upload failed:', stored.message);
+      return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
+    } else if (blobToken && blobToken !== 'vercel_blob_rw_your-token') {
+      console.warn('[visa/upload] PARKED type stays public until the private bucket allows it:', stored.message);
       const blob = await put(
         `visa-docs/${user.id}/${clientId}/${Date.now()}-${file.name}`,
         file,

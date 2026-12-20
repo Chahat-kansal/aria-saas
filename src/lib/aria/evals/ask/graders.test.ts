@@ -65,7 +65,8 @@ describe('Ask eval tasks — the set is real', () => {
     const ids = ASK_EVAL_TASKS.map(t => t.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ASK_EVAL_TASKS.every(t => t.source.length > 10)).toBe(true)
-    expect(new Set(ASK_EVAL_TASKS.map(t => t.lane))).toEqual(new Set(['router', 'council', 'main', 'render', 'clock']))
+    // ASK-QUALITY-2 P7 added the 'planner' lane (does the action planner stage a fake Approve card?).
+    expect(new Set(ASK_EVAL_TASKS.map(t => t.lane))).toEqual(new Set(['router', 'council', 'main', 'render', 'clock', 'planner']))
     expect(ASK_EVAL_TASKS.length).toBeGreaterThanOrEqual(20)
   })
 })

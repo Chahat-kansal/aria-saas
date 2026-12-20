@@ -174,7 +174,7 @@ function PriceListsTab({ bid }: { bid: string }) {
           {items.length === 0
             ? <p style={{ fontSize: 12, color: C.muted }}>No products in this price list yet. Add products via the POS product editor.</p>
             : (
-              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                 <thead><tr style={{ borderBottom: '1px solid ' + C.border }}>
                   {['Product', 'Regular price', 'Override price', ''].map((h, i) => <th key={i} style={{ padding: '6px 10px', textAlign: 'left', fontSize: 10, color: C.muted, textTransform: 'uppercase' }}>{h}</th>)}
                 </tr></thead>
@@ -188,7 +188,7 @@ function PriceListsTab({ bid }: { bid: string }) {
                     <td style={{ padding: '7px 10px' }}><button onClick={() => savePrice(item)} style={smBtn(C.green)}>Save</button></td>
                   </tr>
                 ))}</tbody>
-              </table>
+              </table></div>
             )}
         </div>
       )}

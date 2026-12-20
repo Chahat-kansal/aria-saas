@@ -5,6 +5,10 @@ import { buildWebsiteAssistantContext, buildProductContext } from '@/lib/aria/we
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
+import {
+  type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
+  isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply, scrubModelReply,
+} from '@/lib/aria/public-chat-guard'
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -63,20 +67,22 @@ function buildTopSellingContext(sales: Awaited<ReturnType<typeof getBusinessSale
   return top.length > 0 ? `Top sellers this week: ${top.join(', ')}` : '';
 }
 
+// FIX-SAFETY-1 — this text goes into a MODEL PROMPT on a public surface: names only, no price and no
+// stock figure (RULE 6). Exact values reach the visitor via public-chat-guard.ts renderFacts.
 function buildIntentContext(intent: string, message: string, items: Item[], hours: Record<string, string>): string {
   switch (intent) {
     case 'STOCK_QUERY': {
       const matches = findMatchingItems(message, items);
       if (matches.length === 0) return 'No items matching that query found in our catalogue.';
-      return 'Stock levels for matching items:\n' + matches.map(i =>
-        `• ${i.name}: ${i.currentStock > 0 ? `${i.currentStock} in stock` : 'OUT OF STOCK'}${i.priceCents > 0 ? `, A$${(i.priceCents / 100).toFixed(2)}` : ''}`
+      return 'Matching items (live stock and price are shown below your reply):\n' + matches.map(i =>
+        `• ${i.name}`
       ).join('\n');
     }
     case 'PRICE_QUERY': {
       const matches = findMatchingItems(message, items);
       return matches.length > 0
-        ? 'Pricing for matching items:\n' + matches.map(i =>
-            `• ${i.name}: ${i.priceCents > 0 ? `A$${(i.priceCents / 100).toFixed(2)}` : 'price on enquiry'}${i.currentStock <= 0 ? ' (OUT OF STOCK)' : ''}`
+        ? 'Matching items (exact prices are shown below your reply):\n' + matches.map(i =>
+            `• ${i.name}`
           ).join('\n')
         : 'Specific item not found. General pricing available in store.';
     }
@@ -87,8 +93,7 @@ function buildIntentContext(intent: string, message: string, items: Item[], hour
         if (!cats[cat]) cats[cat] = [];
         cats[cat].push(i);
       });
-      const inStock = items.filter(i => i.currentStock > 0);
-      return `We carry ${items.length} products (${inStock.length} currently in stock).\n` +
+      return `Our product range:\n` +
         Object.entries(cats).slice(0, 6).map(([cat, its]) =>
           `${cat}: ${its.length} items — e.g. ${its.slice(0, 3).map(i => i.name).join(', ')}`
         ).join('\n');
@@ -99,8 +104,8 @@ function buildIntentContext(intent: string, message: string, items: Item[], hour
         .sort((a, b) => b.currentStock - a.currentStock)
         .slice(0, 5);
       return topItems.length > 0
-        ? 'Popular items currently in stock:\n' + topItems.map(i =>
-            `• ${i.name}${i.priceCents > 0 ? ` — A$${(i.priceCents / 100).toFixed(2)}` : ''}`
+        ? 'Popular items:\n' + topItems.map(i =>
+            `• ${i.name}`
           ).join('\n')
         : 'Ask our staff for personalised recommendations.';
     }
@@ -209,6 +214,55 @@ async function _POST(req: Request) {
       intentContext = buildIntentContext(intent, message, items, hours);
     }
 
+    // ── FIX-SAFETY-1 — the structured catalogue the visitor's facts are rendered from ─────
+    // Prices/stock/allergens reach the visitor only from here, written by code (RULE 6).
+    const catalogue: PublicCatalogueItem[] = [
+      ...assistantCtx.recipes.map((r): PublicCatalogueItem => ({
+        name: r.name, kind: 'menu', priceCents: r.sell_price_cents ?? null, stock: null, allergens: r.allergens ?? null,
+      })),
+      ...assistantCtx.products.map((p): PublicCatalogueItem => ({
+        name: p.name, kind: 'product', priceCents: p.price_cents ?? null,
+        stock: p.track_stock === false ? null : (p.current_stock ?? null),
+        allergens: p.allergens ?? null, isGlutenFree: p.is_gluten_free ?? null, isVegan: p.is_vegan ?? null, isVegetarian: p.is_vegetarian ?? null,
+      })),
+    ];
+    if (catalogue.length === 0) {
+      // Legacy item source (e.g. a Square-sourced business with no pos_products rows).
+      for (const i of items) catalogue.push({ name: i.name, kind: 'product', priceCents: i.priceCents > 0 ? i.priceCents : null, stock: i.currentStock });
+    }
+    const policy = policyFromConfig(config);
+    const ownerText = [
+      config.services, config.escalation_message, config.guardrails, config.delivery_policy, config.returns_policy, config.custom_rules,
+      ...(Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>).map(f => (f?.q ?? '') + ' ' + (f?.a ?? '')) : []),
+    ].filter(Boolean).join('\n');
+
+    // Allergen / dietary-safety questions never reach the model.
+    if (isDietarySafetyQuestion(message)) {
+      const dietaryReply = renderDietaryAnswer({
+        message,
+        catalogue,
+        faqs: Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>) : [],
+        contactPhone: (config.escalation_phone as string | null) || business.phone || null,
+      });
+      if (visitor_id) {
+        const { error: convErr } = await supabaseAdmin.from('widget_conversations').upsert({
+          business_id: businessId, visitor_id,
+          messages: [
+            ...serverHistory.slice(-18),
+            { role: 'user', content: message, intent: 'DIETARY_SAFETY', timestamp: new Date().toISOString() },
+            { role: 'assistant', content: dietaryReply, timestamp: new Date().toISOString() },
+          ],
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'business_id,visitor_id' });
+        if (convErr) console.error('[widget/chat] conversation save failed:', convErr.message);
+      }
+      return NextResponse.json({
+        reply: dietaryReply,
+        suggested_questions: ['What are your opening hours?', 'How can I contact you?', 'What else do you have?'],
+        intent: 'DIETARY_SAFETY',
+      }, { headers: CORS });
+    }
+
     // ── FAQs ────────────────────────────────────────────────────
     const faqContext = Array.isArray(config.faqs) && config.faqs.length > 0
       ? '\n\nFAQs:\n' + (config.faqs as { q: string; a: string }[]).map(f => `Q: ${f.q}\nA: ${f.a}`).join('\n')
@@ -225,10 +279,9 @@ ${config.services ? '\nSERVICES: ' + config.services : ''}${faqContext}
 PERSONALITY: Warm, knowledgeable, concise (1-3 sentences). Australian English. Enthusiastic about products.
 
 RULES:
-- Only reference items, prices and stock counts shown in the REAL-TIME DATA above
-- Never invent prices or stock levels
-- If item is OUT OF STOCK, say so honestly and suggest alternatives if any are in stock
-- If asked about a specific item that IS in stock, proactively suggest 1-2 complementary items also in stock
+- Only reference items shown in the REAL-TIME DATA above
+- ${PUBLIC_CHAT_FIGURES_NOTE}
+- If asked about a specific item, proactively suggest 1-2 complementary items from the data above
 - ${config.escalation_message ?? 'If you cannot help, say: "Please call or visit us in store — we\'d love to help!"'}
 ${config.guardrails ? '- ' + config.guardrails : ''}
 
@@ -261,6 +314,12 @@ FOLLOWUP: "question 1"|"question 2"|"question 3"`;
       reply = rawReply.replace(/\nFOLLOWUP:.*$/m, '').trim();
       suggestedQuestions = followupMatch[1].split('|').map(q => q.trim().replace(/^"|"$/g, '')).filter(Boolean).slice(0, 3);
     }
+
+    // FIX-SAFETY-1 — remove any price / stock / dietary sentence the model wrote (it was never given
+    // the figures, so one there is invented or injected) and attach the exact values, rendered by code.
+    reply = guardPublicReply({ message, modelReply: reply, catalogue, policy, ownerText }).reply;
+    // Suggested follow-ups are model text shown to the visitor too: drop any that state a figure.
+    suggestedQuestions = suggestedQuestions.filter(q => scrubModelReply(q, ownerText).removed === 0);
 
     if (suggestedQuestions.length === 0) {
       suggestedQuestions = intent === 'STOCK_QUERY'

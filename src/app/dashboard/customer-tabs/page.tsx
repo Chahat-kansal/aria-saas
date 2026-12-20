@@ -58,7 +58,7 @@ function AgingReport({ customers, onEmailAll }: { customers: Array<{ id: string;
           </button>
         )}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
         {[
           { label: '0–30 days', items: b30, color: '#22C55E' },
           { label: '31–60 days', items: b60, color: '#F59E0B' },
@@ -211,7 +211,7 @@ export default function CustomerTabsPage() {
       </div>
 
       {/* Summary KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Total owing', value: fmtCents(totalOwing), color: totalOwing > 0 ? C.amber : C.green },
           { label: 'Total credit limit', value: fmtCents(totalCredit), color: C.muted },

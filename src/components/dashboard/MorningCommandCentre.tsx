@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
 type Priority = 'urgent' | 'high' | 'medium' | 'low';
 type ActionStatus = 'pending' | 'approved' | 'ignored' | 'completed' | 'edited';
@@ -420,7 +421,7 @@ export function MorningCommandCentre() {
                 {live.aria_commentary && (
                   <div className="mt-3 rounded-xl border border-[#1D9E75]/20 bg-[#1D9E75]/10 p-3">
                     <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-[#8ff1c9]">✦ Aria on your business right now</p>
-                    <p className="mt-1.5 text-sm leading-relaxed text-white/70">{live.aria_commentary}</p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-white/70">{markdownToPlainLines(String(live.aria_commentary ?? ''))}</p>
                   </div>
                 )}
 
@@ -580,7 +581,7 @@ export function MorningCommandCentre() {
                 <p className="text-sm text-white/45">Checking the evidence...</p>
               ) : (
                 <>
-                  <p className="text-sm leading-relaxed text-white/65">{why?.summary}</p>
+                  <p className="text-sm leading-relaxed text-white/65">{markdownToPlainLines(String(why?.summary ?? ''))}</p>
                   {why?.missing_data?.length ? <p className="mt-2 text-xs text-white/35">Missing data: {why.missing_data.join(', ')}</p> : null}
                 </>
               )}

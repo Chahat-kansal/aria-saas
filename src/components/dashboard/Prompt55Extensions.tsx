@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface TheftWeek { week: string; ratio: number }
 interface TheftResult { pattern_detected: boolean; weekly: TheftWeek[]; analysis: string }
@@ -44,7 +45,7 @@ export function VarianceExtensions() {
       {data?.pattern_detected && data.analysis && (
         <div style={{ padding: '12px 14px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)' }}>
           <p style={{ fontSize: 11, fontWeight: 700, color: '#ef4444', marginBottom: 4 }}>⚠️ Aria alert</p>
-          <p style={{ fontSize: 13, color: '#E8EDE7', lineHeight: 1.55 }}>{data.analysis}</p>
+          <p style={{ fontSize: 13, color: '#E8EDE7', lineHeight: 1.55 }}>{markdownToPlainLines(String(data.analysis ?? ''))}</p>
         </div>
       )}
     </div>
@@ -147,6 +148,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
   const [savingsLoading, setSavingsLoading] = useState(false)
   const [reorder, setReorder] = useState<ReorderDraft | null>(null)
   const [reorderLoading, setReorderLoading] = useState<string | null>(null)
+  const [reorderError, setReorderError] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/suppliers/scorecard').then(r => r.json()).then(d => setScorecards(d.suppliers ?? [])).catch(() => {})
@@ -159,8 +161,15 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
   }
   async function runReorder(supplier_id: string) {
     setReorderLoading(supplier_id)
-    const r = await fetch('/api/aria/supplier-reorder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ supplier_id, lead_days: 7 }) }).then(r => r.json()).catch(() => null)
-    setReorder(r); setReorderLoading(null)
+    // FIX-SWEEP-B — a failed request used to vanish (null → nothing shown), and an `{ error }` reply has no
+    // `draft`, which the card below dereferenced. A reply without a draft list is now an error, shown as one.
+    setReorderError(null)
+    const r = await fetch('/api/aria/supplier-reorder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ supplier_id, lead_days: 7 }) })
+      .then(async res => ({ ok: res.ok, body: await res.json().catch(() => null) }))
+      .catch(() => ({ ok: false, body: null }))
+    if (r.ok && r.body && Array.isArray(r.body.draft)) setReorder(r.body as ReorderDraft)
+    else { setReorder(null); setReorderError(typeof r.body?.error === 'string' ? r.body.error : 'The reorder draft could not be made — try again.') }
+    setReorderLoading(null)
   }
 
   return (
@@ -232,15 +241,17 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
             </tbody>
           </table>
         )}
-        {savings?.recommendation && <p style={{ fontSize: 13, color: '#E8EDE7', lineHeight: 1.55, marginTop: 8 }}>{savings.recommendation}</p>}
+        {savings?.recommendation && <p style={{ fontSize: 13, color: '#E8EDE7', lineHeight: 1.55, marginTop: 8 }}>{markdownToPlainLines(String(savings.recommendation ?? ''))}</p>}
       </div>
+
+      {reorderError && <p role="alert" style={{ fontSize: 12, color: '#EF4444', marginBottom: 10 }}>{reorderError}</p>}
 
       {/* Reorder draft */}
       {reorder && (
         <div style={{ padding: 18, borderRadius: 12, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.25)' }}>
           <p style={{ fontSize: 11, fontWeight: 700, color: '#A78BFA', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>✦ Draft reorder · {reorder.supplier.name}</p>
-          {reorder.ai_note && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginBottom: 10 }}>{reorder.ai_note}</p>}
-          {reorder.draft.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Stock looks healthy — nothing to reorder.</p> : (
+          {reorder.ai_note && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginBottom: 10 }}>{markdownToPlainLines(String(reorder.ai_note ?? ''))}</p>}
+          {reorder.draft.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No order drafted — nothing linked to this supplier would run short in the next 3 weeks at its last-30-day sales rate.</p> : (
             <>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 10 }}>
                 <thead>

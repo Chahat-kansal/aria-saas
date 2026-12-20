@@ -6,6 +6,7 @@ import {
   Calendar, Megaphone, Package, PartyPopper, Clock, AlertCircle,
   type LucideIcon,
 } from 'lucide-react'
+import { loadJson } from '@/lib/ui/load-json'
 
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)',
@@ -76,17 +77,20 @@ export default function MarketerPage() {
   const [editForm, setEditForm] = useState({ draft_title: '', draft_body: '', channels: ['community'] as Channel[] })
   const [posting, setPosting] = useState(false)
 
+  // FIX-SWEEP-B — a failed or hanging read used to fall through to "No drafts yet" (an error body has no
+  // `drafts`, so it became []). Now a failed read says so, with Retry, and "No drafts yet" only means none.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
-    setLoading(true)
+    setLoading(true); setLoadError(null)
     try {
       const [pRes, rRes] = await Promise.all([
-        fetch('/api/community/owner/marketer/plan').then(r => r.json()),
-        fetch('/api/community/owner/marketer/rules').then(r => r.json()),
+        loadJson<{ drafts?: Draft[] }>('/api/community/owner/marketer/plan', { what: 'your post plan' }),
+        loadJson<{ rules?: Rules | null }>('/api/community/owner/marketer/rules', { what: 'your posting rules' }),
       ])
       setDrafts(pRes.drafts ?? [])
       setRules(rRes.rules ?? null)
     } catch (e: unknown) {
-      setError((e as Error).message)
+      setLoadError(e instanceof Error ? e.message : 'Your post plan could not be read.')
     }
     setLoading(false)
   }, [])
@@ -223,7 +227,8 @@ export default function MarketerPage() {
             A week of posts, drafted for you
           </h1>
           <p style={{ fontSize: 13, color: C.dim, margin: '4px 0 0' }}>
-            Grounded in your real stock + best engagement times. Approve in bulk, edit anything, push to any combination of channels.
+            {/* FIX-HONESTY-1 — claimed "Grounded in your real stock" with 0 products. */}
+            Built from the products you have in Aria and your best engagement times — add products for posts about what you actually sell. Approve in bulk, edit anything, push to any combination of channels.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -310,6 +315,12 @@ export default function MarketerPage() {
       {/* Week view */}
       {loading ? (
         <p style={{ color: C.dim, padding: 32, textAlign: 'center' }}>Loading…</p>
+      ) : loadError ? (
+        <div role="alert" style={{ padding: '16px 18px', background: C.card, borderRadius: 14, border: `1px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <AlertCircle size={16} style={{ color: C.red, flexShrink: 0 }} />
+          <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{loadError} Your drafts are not shown because they could not be read — not because there are none.</span>
+          <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: `1px solid ${C.border}`, background: C.sage, color: C.green, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+        </div>
       ) : drafts.length === 0 ? (
         <div style={{ padding: '60px 20px', textAlign: 'center', background: C.card, borderRadius: 14, border: `1px dashed ${C.border}` }}>
           <Sparkles size={32} style={{ color: C.violet, opacity: 0.6, marginBottom: 12 }} />

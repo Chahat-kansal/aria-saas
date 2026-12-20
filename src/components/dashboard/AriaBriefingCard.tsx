@@ -2,6 +2,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
+import { loadJson } from '@/lib/ui/load-json'
+import { briefingCardState, shouldAutoGenerate } from '@/components/dashboard/briefing-card-state'
 
 /* ─── Types ─────────────────────────────────────────────────── */
 interface BriefingLayout {
@@ -227,6 +229,8 @@ function LoadingSkeleton() {
 
 interface DataQuality {
   overall_score: number
+  /** min(100, sales in the last 30 days) — 0 means nothing to brief on (lib/aria/data-quality.ts). */
+  pos_score?: number
   hedge_level: 'none' | 'light' | 'moderate' | 'heavy'
   missing_critical: string[]
   missing_helpful: string[]
@@ -242,24 +246,30 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
   const [expanded, setExpanded]   = useState(false)
   const [dataQuality, setDataQuality] = useState<DataQuality | null>(null)
   const autoTriggered = useRef(false)
+  // FIX-SWEEP-B — the read had no timeout and a `catch { /* silent */ }`, so "Council is deliberating..."
+  // could spin for ever. It now times out (a forced generation can take a while, so 90 s) and a failure is
+  // kept and shown with Try again. See briefing-card-state.ts for the final states.
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const loadBriefing = useCallback(async (force = false) => {
     if (!businessId) return
     try {
       const url = '/api/aria/briefing?businessId=' + businessId + (force ? '&force=true' : '')
-      const r = await fetch(url)
-      const d: BriefingResponse | null = r.ok ? await r.json() : null
+      const d = await loadJson<BriefingResponse>(url, { timeoutMs: force ? 90000 : 30000, what: 'your briefing' })
+      setLoadError(null)
       if (d) { setData(d); setBlocks(d.ask_blocks ?? []) }
-    } catch { /* silent */ }
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Your briefing could not be read.')
+    }
   }, [businessId])
 
   useEffect(() => {
     setLoading(true)
     Promise.all([
       loadBriefing(),
-      fetch('/api/aria/data-quality?businessId=' + businessId)
-        .then(r => r.ok ? r.json() : null)
-        .then((d: DataQuality | null) => { if (d) setDataQuality(d) })
+      loadJson<DataQuality>('/api/aria/data-quality?businessId=' + businessId, { timeoutMs: 20000, what: 'data quality' })
+        .then(d => { if (d) setDataQuality(d) })
+        // data quality only decides "not enough data yet"; unreadable = unknown, which leaves the normal path
         .catch(() => {}),
     ]).finally(() => setLoading(false))
   }, [loadBriefing, businessId])
@@ -270,11 +280,19 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
     setRefreshing(false)
   }
 
-  if (loading) return <LoadingSkeleton />
+  const cardState = briefingCardState({
+    loading,
+    hasBriefing: !!data?.briefing,
+    error: loadError,
+    posScore: typeof dataQuality?.pos_score === 'number' ? dataQuality.pos_score : null,
+  })
+
+  if (cardState === 'loading') return <LoadingSkeleton />
 
   if (!data?.briefing) {
-    // Auto-trigger once on first mount if briefing is missing
-    if (!autoTriggered.current && businessId) {
+    // Auto-trigger once on first mount if briefing is missing — FIX-SWEEP-B: only when there is data to brief
+    // on and the last read did not fail (no paid generation for a business with no sales, no retry loop).
+    if (shouldAutoGenerate(cardState, autoTriggered.current) && businessId) {
       autoTriggered.current = true
       setRefreshing(true)
       loadBriefing(true).finally(() => setRefreshing(false))
@@ -284,13 +302,17 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
         <div style={{ height: 3, background: 'linear-gradient(90deg, rgba(127,184,151,0), rgba(127,184,151,1), rgba(127,184,151,0))' }} />
         <div style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(127,184,151,0.1)', border: '1px solid rgba(127,184,151,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, flexShrink: 0 }}>
-            {refreshing ? '⏳' : '🧠'}
+            {refreshing ? '⏳' : cardState === 'error' ? '⚠️' : '🧠'}
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4 }}>Aria Briefing</div>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 1.5 }}>
               {refreshing
                 ? 'Generating your briefing — this takes a few seconds…'
+                : cardState === 'no_data'
+                ? 'Not enough data yet for a council briefing — there are no sales from the last 30 days to look at. Ring up a few sales on the till (or import your sales history) and Aria will brief you on them.'
+                : cardState === 'error'
+                ? `${loadError} Nothing was decided — the briefing could not be read.`
                 : 'No briefing generated yet. Connect your POS, add sales data, or add inventory to get your first Aria briefing.'}
             </div>
           </div>
@@ -298,7 +320,7 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
             <button
               onClick={() => { setRefreshing(true); loadBriefing(true).finally(() => setRefreshing(false)) }}
               style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: 'rgba(127,184,151,0.15)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
-              Generate
+              {cardState === 'error' ? 'Try again' : 'Generate'}
             </button>
           )}
         </div>

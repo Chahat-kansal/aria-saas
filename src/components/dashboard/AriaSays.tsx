@@ -1,6 +1,9 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { claimPageInsight, ariaSaysView } from '@/lib/aria/aria-says-registry'
+import { insightAction } from '@/lib/ui/insight-link'
 
 type Priority = 'info' | 'warning' | 'critical'
 interface InsightResult { insight: string | null; priority?: Priority; link?: string; no_data?: boolean }
@@ -44,8 +47,14 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState(false)
   // Tracks whether we've already done one auto-retry for a null insight.
+  // FIX-HONESTY-1 — the auto-retry is no longer fired (one request per view); the ref is kept
+  // because the Regenerate/Retry/refresh paths still reset it.
   const retriedRef = useRef(false)
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // FIX-MOBILE-2 + FIX-HONESTY-1 — the page path, for self-link handling and the insight claim.
+  const pathname = usePathname() ?? ''
+  // FIX-HONESTY-1 — claim this page so the shell's AwarenessBar strip does not fetch and show the
+  // same advice a second time. See lib/aria/aria-says-registry.ts.
+  useEffect(() => claimPageInsight(pathname), [pathname])
 
   const load = useCallback((force: boolean) => {
     let cancelled = false
@@ -84,15 +93,11 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
 
   useEffect(() => load(false), [load])
 
-  // Task 16: if the first load returns no insight, auto-retry once with a fresh call
-  // so pages that have real data but haven't generated an insight yet get one immediately.
-  useEffect(() => {
-    if (loading || error || result?.insight || result?.no_data || retriedRef.current) return
-    // Insight is null — show "thinking" then fire a fresh fetch after 1.5s
-    retriedRef.current = true
-    retryTimerRef.current = setTimeout(() => load(true), 1500)
-    return () => { if (retryTimerRef.current) clearTimeout(retryTimerRef.current) }
-  }, [loading, error, result, load])
+  // FIX-HONESTY-1 — Task 16's automatic second (fresh, paid) call for a null insight is retired.
+  // When it ALSO came back null the card had no final state and showed "Give me a moment, I'm
+  // thinking about this…" for good (phone audit: dynamic-pricing, ad-network, bundles, marketplace,
+  // in-store, shift-reports, seo, variance, missed-demand, staff). A null answer is now final and
+  // said plainly; the owner can still ask again with Regenerate, which forces a fresh call.
 
   // Regenerate when a mutation on this page fires invalidateAriaInsight().
   useEffect(() => {
@@ -142,9 +147,10 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
     'cash-flow': 'Record some expenses or complete a cash session to see cash-flow insights.',
     reorder: 'Track inventory and complete some sales to see reorder forecasts.',
   }
-  const emptyMsg = result?.no_data
+  const view = ariaSaysView({ loading, error, result })
+  const emptyMsg = view === 'no_data'
     ? (NO_DATA_MSGS[page] ?? 'No data yet for this section — complete some actions to see insights.')
-    : 'Give me a moment, I\'m thinking about this…'
+    : 'Aria has nothing to add on this page right now.'
 
   return (
     <div role="status" aria-live="polite"
@@ -161,7 +167,7 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
         ) : (
           <div>
             <p style={{ fontSize: 12, color: c.dim, margin: '4px 0 0', fontStyle: 'italic' }}>{emptyMsg}</p>
-            {result?.no_data && (
+            {(view === 'no_data' || view === 'nothing') && (
               <button
                 onClick={() => { retriedRef.current = false; load(true) }}
                 style={{ marginTop: 6, fontSize: 11, color: c.text, background: 'none', border: '1px solid ' + c.border, borderRadius: 6, padding: '3px 8px', cursor: 'pointer', fontFamily: 'inherit' }}
@@ -171,11 +177,16 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
             )}
           </div>
         )}
-        {result?.link && !loading && (
-          <Link href={result.link} style={{ display: 'inline-block', marginTop: 6, fontSize: 11, color: c.text, fontWeight: 600, textDecoration: 'none' }}>
-            Take action →
-          </Link>
-        )}
+        {(() => {
+          if (loading) return null
+          const action = insightAction(result?.link, pathname, result?.insight)
+          if (!action) return null
+          return (
+            <Link href={action.href} style={{ display: 'inline-block', marginTop: 6, fontSize: 11, color: c.text, fontWeight: 600, textDecoration: 'none' }}>
+              {action.label}
+            </Link>
+          )
+        })()}
       </div>
       <Link href={`/dashboard/ask-aria?topic=${encodeURIComponent(page)}`}
         style={{ fontSize: 10, color: c.dim, fontWeight: 600, textDecoration: 'none', flexShrink: 0, padding: '4px 8px', borderRadius: 6, border: '1px solid ' + c.border }}>

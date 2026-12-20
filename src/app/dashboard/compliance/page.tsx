@@ -247,7 +247,7 @@ export default function CompliancePage() {
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 16, padding: '16px 24px' }}>
             <CircleScore pct={progress} attention={attention} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, flex: 1 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, flex: 1 }}>
             {[{ label: 'Complete', value: done, color: C.green }, { label: 'Pending', value: pending, color: C.amber }, { label: 'Overdue', value: overdue, color: C.red }].map(s => (
               <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>
                 <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{s.label}</div>

@@ -5,6 +5,8 @@ import InventoryValuePanel from '@/components/dashboard/InventoryValuePanel'
 import InventoryVelocityPanel from '@/components/dashboard/InventoryVelocityPanel'
 import InventoryReorderPanel from '@/components/dashboard/InventoryReorderPanel'
 import InventoryReportsPanel from '@/components/dashboard/InventoryReportsPanel'
+import { tabFromQuery } from '@/lib/ui/query-tab'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 interface Product { id: string; name: string; sku: string | null; stock_quantity: number | null; cost_price: number | null; price: number | null; low_stock_threshold: number | null; track_stock: boolean; pos_categories?: { name: string; color: string } | null }
 interface Movement { id: string; product_id: string; product_name: string; movement_type: string; quantity_change: number; new_quantity: number; reason: string | null; created_at: string }
@@ -19,6 +21,11 @@ export default function InventoryPage() {
   // INV-NAV-FIX — default to the Valuation panel (the INV-COST-1 stock-value surface) when arriving from
   // the sidebar; other tabs remain one click away.
   const [tab, setTab] = useState<'overview' | 'pulse' | 'reorder' | 'movements' | 'adjust' | 'valuation' | 'reports'>('valuation')
+  // FIX-MOBILE-2 — `?tab=overview` (etc.) opens that tab; with no ?tab= the INV-NAV-FIX default above stands.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('tab')
+    if (q) setTab(tabFromQuery(q, ['overview', 'pulse', 'reorder', 'movements', 'adjust', 'valuation', 'reports'] as const, 'valuation'))
+  }, [])
   const [search, setSearch] = useState('')
   const [insight, setInsight] = useState<Insight | null>(null)
   const [insightLoading, setInsightLoading] = useState(false)
@@ -100,10 +107,11 @@ export default function InventoryPage() {
       </div>
 
       {/* Metrics strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
         {[
           { label: 'SKUs tracked', value: products.length, color: C.text },
-          { label: 'Inventory value', value: stockAtCost != null ? 'A$' + stockAtCost.toLocaleString('en-AU', { maximumFractionDigits: 0 }) : '…', color: C.green },
+          // FIX-HONESTY-1 — no products → no stock to value: —, not A$0.
+          { label: 'Inventory value', value: stockAtCost == null ? '…' : products.length === 0 ? '—' : 'A$' + stockAtCost.toLocaleString('en-AU', { maximumFractionDigits: 0 }), color: products.length === 0 ? C.dim : C.green },
           { label: 'Low stock', value: lowStock, color: lowStock > 0 ? C.amber : C.dim },
           { label: 'Dead stock', value: insight ? insight.metrics.dead_count : '—', color: insight && insight.metrics.dead_count > 0 ? C.red : C.dim },
         ].map(m => (
@@ -122,11 +130,11 @@ export default function InventoryPage() {
             {insightLoading ? 'Analysing…' : insight ? 'Refresh' : 'Run analysis'}
           </button>
         </div>
-        {insight?.insight && <p style={{ fontSize: 13, color: C.text, lineHeight: 1.55 }}>{insight.insight}</p>}
+        {insight?.insight && <p style={{ fontSize: 13, color: C.text, lineHeight: 1.55 }}>{markdownToPlainLines(String(insight.insight ?? ''))}</p>}
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid ' + C.border }}>
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid ' + C.border }}>
         {(['overview', 'pulse', 'reorder', 'movements', 'adjust', 'valuation', 'reports'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: tab === t ? 700 : 500, color: tab === t ? C.green : C.dim, borderBottom: tab === t ? '2px solid ' + C.green : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>{t}</button>
         ))}
@@ -138,7 +146,7 @@ export default function InventoryPage() {
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or SKU…"
               style={{ width: '100%', maxWidth: 320, padding: '8px 12px', borderRadius: 8, background: C.surface, border: '1px solid ' + C.border, color: C.text, fontSize: 13, marginBottom: 12, fontFamily: 'inherit' }} />
             <div style={{ borderRadius: 12, border: '1px solid ' + C.border, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead>
                   <tr style={{ background: C.surface }}>
                     {['Product', 'SKU', 'Stock', 'Threshold', 'Cost', 'Value'].map(h => (
@@ -169,13 +177,13 @@ export default function InventoryPage() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           </>
         ) : tab === 'movements' ? (
           movements.length === 0 ? <p style={{ color: C.dim, textAlign: 'center', padding: 24 }}>No movements recorded yet.</p> : (
             <div style={{ borderRadius: 12, border: '1px solid ' + C.border, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead><tr style={{ background: C.surface }}>{['When', 'Product', 'Type', 'Change', 'New Qty', 'Reason'].map(h => (<th key={h} style={{ textAlign: 'left', padding: '10px 14px', fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>))}</tr></thead>
                 <tbody>
                   {movements.slice(0, 100).map(m => (
@@ -189,7 +197,7 @@ export default function InventoryPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )
         ) : tab === 'adjust' ? (

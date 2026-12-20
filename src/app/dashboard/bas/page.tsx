@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
 type TabId = 'current' | 'history' | 'classification' | 'super' | 'settings'
 
@@ -46,6 +47,7 @@ export default function BasPage() {
   const { business } = useBusinessContext()
   const [tab, setTab] = useState<TabId>('current')
   const [drafts, setDrafts] = useState<BasDraft[]>([])
+  const [currentQuarter, setCurrentQuarter] = useState<{ quarter: string; period_start: string; period_end: string; due_date: string } | null>(null)
   const [classifications, setClassifications] = useState<Classification[]>([])
   const [superObligations, setSuperObligations] = useState<SuperObligation[]>([])
   const [loading, setLoading] = useState(false)
@@ -66,7 +68,7 @@ export default function BasPage() {
         fetch('/api/agents/bas/classifications'),
         fetch('/api/agents/bas/super'),
       ])
-      if (draftsRes.ok) { const d = await draftsRes.json() as { drafts: BasDraft[] }; setDrafts(d.drafts ?? []) }
+      if (draftsRes.ok) { const d = await draftsRes.json() as { drafts: BasDraft[]; current_quarter?: { quarter: string; period_start: string; period_end: string; due_date: string } }; setDrafts(d.drafts ?? []); setCurrentQuarter(d.current_quarter ?? null) }
       if (classRes.ok) { const d = await classRes.json() as { classifications: Classification[] }; setClassifications(d.classifications ?? []) }
       if (superRes.ok) { const d = await superRes.json() as { obligations: SuperObligation[] }; setSuperObligations(d.obligations ?? []) }
     } catch (e) { console.error('[non-fatal]', e) }
@@ -75,7 +77,13 @@ export default function BasPage() {
 
   useEffect(() => { void loadData() }, [loadData])
 
-  const currentDraft = drafts[0] ?? null
+  // FIX-HONESTY-1 — "Current Quarter" used to be `drafts[0]`: the latest stored draft, whatever
+  // quarter it was for (Apr–Jun 2026 shown as current in December). Only a draft whose period is the
+  // quarter the server says is current (venue calendar) is shown here; older drafts live in History.
+  const currentDraft = currentQuarter
+    ? drafts.find(d => d.period_start === currentQuarter.period_start) ?? null
+    : null
+  const latestOlderDraft = drafts.find(d => !currentQuarter || d.period_start !== currentQuarter.period_start) ?? null
   const now = new Date()
 
   const generateDraft = async () => {
@@ -141,7 +149,16 @@ export default function BasPage() {
               {!currentDraft ? (
                 <div style={{ background: surface, border, borderRadius: 16, padding: 40, textAlign: 'center' }}>
                   <div style={{ fontSize: 36, marginBottom: 16 }}>📋</div>
-                  <p style={{ color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>No BAS draft for the current quarter yet.</p>
+                  <p style={{ color: 'rgba(255,255,255,0.5)', marginBottom: latestOlderDraft ? 8 : 20 }}>
+                    {currentQuarter
+                      ? <>No BAS draft for {currentQuarter.quarter} ({currentQuarter.period_start} to {currentQuarter.period_end}, due {currentQuarter.due_date}) yet.</>
+                      : 'No BAS draft for the current quarter yet.'}
+                  </p>
+                  {latestOlderDraft && (
+                    <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 12, marginBottom: 20 }}>
+                      Your most recent draft is for {latestOlderDraft.quarter} — it is under History.
+                    </p>
+                  )}
                   <button onClick={generateDraft} disabled={generatingDraft} style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
                     {generatingDraft ? 'Generating...' : 'Generate BAS Draft'}
                   </button>
@@ -240,7 +257,9 @@ export default function BasPage() {
                   {currentDraft.handover_summary && (
                     <div style={{ background: 'rgba(255,255,255,0.03)', border, borderRadius: 12, padding: 16, marginBottom: 20 }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Accountant Summary</div>
-                      <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 1.6, margin: 0 }}>{currentDraft.handover_summary}</p>
+                      {/* FIX-HONESTY-1 — the summary is model text and arrived as raw markdown ("## BAS Handover
+                          Notes", "**Period:**", "---", ">"). Shown as plain lines, never as syntax. */}
+                      <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 1.6, margin: 0, whiteSpace: 'pre-line' }}>{markdownToPlainLines(currentDraft.handover_summary).replace(/\n{3,}/g, '\n\n').trim()}</p>
                     </div>
                   )}
 
@@ -307,14 +326,14 @@ export default function BasPage() {
                 </div>
               )}
 
-              <div style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border }}>
+              <div className="m-table-scroll" style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 520 }}>
                   {['Product', 'Treatment', 'Confidence', 'Source'].map(h => (
                     <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
                   ))}
                 </div>
                 {filteredClassifications.slice(0, 50).map(c => (
-                  <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', background: (!c.ai_confidence || c.ai_confidence < 0.7) ? 'rgba(239,68,68,0.04)' : undefined }}>
+                  <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, minWidth: 520, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', background: (!c.ai_confidence || c.ai_confidence < 0.7) ? 'rgba(239,68,68,0.04)' : undefined }}>
                     <div>
                       <div style={{ fontSize: 13, color: '#fff' }}>{c.pos_products?.name ?? c.product_id}</div>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>{c.pos_products?.category ?? ''}</div>
@@ -345,14 +364,14 @@ export default function BasPage() {
                 </div>
               </div>
 
-              <div style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border }}>
+              <div className="m-table-scroll" style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 600 }}>
                   {['Staff', 'Quarter', 'Earnings', 'Super owed', 'Due date', 'Status'].map(h => (
                     <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
                   ))}
                 </div>
                 {superObligations.slice(0, 30).map(s => (
-                  <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', alignItems: 'center' }}>
+                  <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, minWidth: 600, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', alignItems: 'center' }}>
                     <div style={{ fontSize: 13, color: '#fff' }}>{s.staff_name}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{s.quarter}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>${Number(s.ordinary_time_earnings).toFixed(0)}</div>

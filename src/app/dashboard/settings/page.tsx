@@ -177,7 +177,11 @@ export default function DashboardSettingsPage() {
   }
 
   return (
-    <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '28px 32px', maxWidth: 740, margin: '0 auto' }}>
+    <div className="aria-settings-root" style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '28px 32px', maxWidth: 740, margin: '0 auto' }}>
+      {/* FIX-HONESTY-1 — example values (a sample ABN, "123 Collins St", Google's documentation Place ID)
+          were styled almost like typed text, so an owner read them as details already saved. They are
+          now prefixed "e.g." and drawn faint and italic, the way an example should look. */}
+      <style>{'.aria-settings-root input::placeholder, .aria-settings-root textarea::placeholder { color: rgba(255,255,255,0.28); font-style: italic; opacity: 1; }'}</style>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 24px' }}>Settings</h1>
       {stepUpSheet}
 
@@ -200,20 +204,20 @@ export default function DashboardSettingsPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <label style={lbl}>ABN</label>
-              <input style={inp} value={abn} onChange={e => setAbn(e.target.value)} placeholder="12 345 678 901" />
+              <input style={inp} value={abn} onChange={e => setAbn(e.target.value)} placeholder="e.g. 12 345 678 901" />
             </div>
             <div>
               <label style={lbl}>Phone</label>
-              <input style={inp} value={phone} onChange={e => setPhone(e.target.value)} placeholder="03 9000 0000" />
+              <input style={inp} value={phone} onChange={e => setPhone(e.target.value)} placeholder="e.g. 03 9000 0000" />
             </div>
           </div>
           <div>
             <label style={lbl}>City / Suburb</label>
-            <input style={inp} value={city} onChange={e => setCity(e.target.value)} placeholder="Melbourne" />
+            <input style={inp} value={city} onChange={e => setCity(e.target.value)} placeholder="e.g. Melbourne" />
           </div>
           <div>
             <label style={lbl}>Address</label>
-            <input style={inp} value={address} onChange={e => setAddress(e.target.value)} placeholder="123 Collins St, Melbourne VIC 3000" />
+            <input style={inp} value={address} onChange={e => setAddress(e.target.value)} placeholder="e.g. 123 Collins St, Melbourne VIC 3000" />
           </div>
           {/* Google Reviews */}
           <div style={{ marginTop: 8, paddingTop: 20, borderTop: '1px solid var(--divider)' }}>
@@ -229,7 +233,7 @@ export default function DashboardSettingsPage() {
               data-tour="connect_google"
               value={googlePlaceId}
               onChange={e => setGooglePlaceId(e.target.value)}
-              placeholder="ChIJN1t_tDeuEmsRUsoyG83frY4"
+              placeholder="e.g. ChIJ… (copy it from Google)"
               style={inp}
             />
             {googlePlaceId && (
@@ -311,8 +315,8 @@ export default function DashboardSettingsPage() {
                   {editingOutlet === o.id ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div><label style={lbl}>Name *</label><input style={inp} value={outletForm.name} onChange={e => setOutletForm(f => ({ ...f, name: e.target.value }))} placeholder="Location name" /></div>
-                      <div><label style={lbl}>Address</label><input style={inp} value={outletForm.address} onChange={e => setOutletForm(f => ({ ...f, address: e.target.value }))} placeholder="123 Bay St, Brighton VIC 3186" /></div>
-                      <div><label style={lbl}>Phone</label><input style={inp} value={outletForm.phone} onChange={e => setOutletForm(f => ({ ...f, phone: e.target.value }))} placeholder="03 9000 0000" /></div>
+                      <div><label style={lbl}>Address</label><input style={inp} value={outletForm.address} onChange={e => setOutletForm(f => ({ ...f, address: e.target.value }))} placeholder="e.g. 123 Bay St, Brighton VIC 3186" /></div>
+                      <div><label style={lbl}>Phone</label><input style={inp} value={outletForm.phone} onChange={e => setOutletForm(f => ({ ...f, phone: e.target.value }))} placeholder="e.g. 03 9000 0000" /></div>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button onClick={() => updateOutletPatch(o.id, outletForm)} disabled={savingOutlet || !outletForm.name.trim()}
                           style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: savingOutlet || !outletForm.name.trim() ? 0.5 : 1 }}>
@@ -349,8 +353,8 @@ export default function DashboardSettingsPage() {
                 <div style={{ padding: '16px', borderRadius: 10, border: '1px solid var(--divider)', background: 'var(--bg-elevated)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <p style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>New location</p>
                   <div><label style={lbl}>Name *</label><input style={inp} value={outletForm.name} onChange={e => setOutletForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Brighton CBD" /></div>
-                  <div><label style={lbl}>Address</label><input style={inp} value={outletForm.address} onChange={e => setOutletForm(f => ({ ...f, address: e.target.value }))} placeholder="123 Bay St, Brighton VIC 3186" /></div>
-                  <div><label style={lbl}>Phone</label><input style={inp} value={outletForm.phone} onChange={e => setOutletForm(f => ({ ...f, phone: e.target.value }))} placeholder="03 9000 0000" /></div>
+                  <div><label style={lbl}>Address</label><input style={inp} value={outletForm.address} onChange={e => setOutletForm(f => ({ ...f, address: e.target.value }))} placeholder="e.g. 123 Bay St, Brighton VIC 3186" /></div>
+                  <div><label style={lbl}>Phone</label><input style={inp} value={outletForm.phone} onChange={e => setOutletForm(f => ({ ...f, phone: e.target.value }))} placeholder="e.g. 03 9000 0000" /></div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button onClick={saveNewOutlet} disabled={savingOutlet || !outletForm.name.trim()}
                       style={{ padding: '8px 20px', borderRadius: 9, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: savingOutlet || !outletForm.name.trim() ? 0.5 : 1 }}>
