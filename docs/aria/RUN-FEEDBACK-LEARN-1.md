@@ -72,3 +72,62 @@ rail (working tree) pass. Build skipped (brief).
 
 **Cost (RULE 11).** No LLM call added. Tokens: ~70–110 input tokens on the turn after a 👎 only.
 DB: +1 indexed read per turn of an existing thread; +1 thread read only when the chat has a 👎.
+
+Commit: `0acaf27`.
+
+## PHASE 2 — across chats: repeated 👎s → a PROPOSED house rule the owner confirms
+
+**SCOPE.**
+- `lib/aria/feedback/downvotes.ts` (new) — a business's 👎s joined to question + answer (+ model,
+  provider, anchors, incomplete) — **private chats excluded at the thread read**; a failed read is
+  `{ ok:false }`, never "none". Shared by P2 and P3.
+- `lib/aria/feedback/rule-proposals.ts` (new) — **code-first, no model call**: keyword topics (GST/BAS,
+  staff, margins, stock, customers, takings, products, dates; most specific first), the dominant reason
+  code, and three note phrases (GST, gross/net, which dates) pick a rule from a **fixed wording set**
+  (never a figure). A cluster = **≥ 3 distinct answers** about one topic in 90 days.
+  `proposeRulesFromFeedback` (gated by `memoryWriteGate` — memory paused / settings unreadable → nothing;
+  sensitive cluster → skipped unless opted in, then `sensitivity='sensitive'`), `listProposals` (count
+  measured at read; **null = unknown, never 0**), `confirmProposal`, `dismissProposal`.
+- **Storage, no DDL:** PROPOSED = `aria_business_memory` kind `house_rule`, source_type `signal`,
+  **is_active false**, topic `feedback:<topic>`. Never a duplicate: an open proposal or active rule for
+  the topic blocks it; a dismissed one is re-proposed only after 3 NEW 👎s. CONFIRM (owner only) →
+  active, `owner_stated`, `owner_edited_at`, confidence 1, importance 9 (createHouseRule's values), the
+  owner may reword. DISMISS → `deleted_at` + `deleted_reason='owner_dismissed_proposal'` (soft).
+- **Trigger: on write** — `POST /api/aria/ask/feedback` hands a saved 👎 in a non-private chat to the
+  proposer via `waitUntil` (after the response; never delays/fails it; conv select gains
+  `is_incognito`). No cron, no vercel.json change (the brief allowed nightly OR on-write).
+- `GET/POST /api/aria/memory/proposals` (new; withBusinessContext + validateBody).
+- `/api/aria/memory`: the `paused` list excludes proposals (`.or('kind.neq.house_rule,source_type.neq.signal')`),
+  and PATCH refuses (409) to edit/resume an inactive `house_rule`+`signal` row — so "Resume" can never
+  activate a suggestion around the confirm path. Additive; zero such rows existed before.
+- UI: `components/aria/RuleSuggestions.tsx` (new, mobile-first: full width, wrapping, 44 px targets) —
+  "You've marked 3 answers about takings wrong. Make this a house rule? “…”" with **Make it a rule /
+  Change wording / Not now**. On *What Aria remembers* (refreshes the list on a decision) and, one at a
+  time, above the Ask composer (never in a private chat; re-read after a 👎 and after each answer).
+
+**Contradiction logged:** `aria_standing_rules` is action-gating (see preflight), so it was not used.
+
+**Why a proposal can never reach a prompt (sweep):** `from('aria_business_memory')` in 15 non-test
+files; every reader that feeds a prompt filters `is_active = true` (business-context ×2, recall,
+ax-context, hypothesis/generate, aria-os/status, house-rules list, memory-writer dedupe, extract dedupe,
+pattern-memory, memory-consolidate); `aria_memory_recall()` enforces active. `listHouseRuleHistory`
+reads all versions for the audit view only.
+
+**Live proof (rolled-back DO block, Sip):** insert the proposal row → CHECKs accept it; the open-proposal
+filter finds 1; the prompt reader's filter finds **0**; the guarded confirm update → active 1. Raised
+`ROLLBACK proposals=1 reader_sees_proposal=0 active_after_confirm=1` — nothing stayed.
+
+**VERIFY.** `rule-proposals.test.ts` (21), `memory/proposals/route.test.ts` (5), feedback route +2.
+**Mutation checks (all red):** proposal written `is_active: true` → 2 red; MIN_CLUSTER 3→2 → 3 red; drop
+the memory gate → 1 red; drop `is_incognito=false` in loadDownvotes → 1 red; drop the PATCH proposal
+guard → 1 red.
+
+**Gates.** tsc 0 · vitest 556 files / 4894 tests · eslint 0 · eval:ask 307/328 (floor 300) · canon pass.
+
+**RULE 11.** No model call ($0/business/day). A Haiku summary was not needed.
+
+**NOT done.** Not exercised in a browser (cloud browser excluded). Check by hand: 👎 three answers about
+takings in ordinary chats → the card appears above the composer after the next answer and on *What
+Aria remembers*; "Make it a rule" → it shows under house rules and the next answer follows it.
+No nightly pass (on-write covers it; a nightly re-run would only matter for 👎s rated while memory was
+paused — deliberate: those should not be learned from).

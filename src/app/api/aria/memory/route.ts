@@ -55,6 +55,10 @@ async function _GET(_req: Request) {
       .eq('is_active', false)
       .is('deleted_at', null)
       .is('superseded_by', null)
+      // FEEDBACK-LEARN-1 P2 — a house rule Aria SUGGESTED from repeated 👎s is inactive too, but it was
+      // never the owner's to pause: it is listed by /api/aria/memory/proposals with Confirm / Not now,
+      // and kept out of "paused" so a Resume tap cannot activate it without the confirm path.
+      .or('kind.neq.house_rule,source_type.neq.signal')
       .order('created_at', { ascending: false })
       .limit(200),
   ])
@@ -167,12 +171,17 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   const b = parsed.data
   const { data: mem, error: rErr } = await supabaseAdmin
     .from('aria_business_memory')
-    .select('id, is_active, superseded_by, deleted_at')
+    .select('id, is_active, superseded_by, deleted_at, kind, source_type')
     .eq('id', b.id).eq('business_id', bid).is('deleted_at', null)
     .maybeSingle()
   if (rErr) return NextResponse.json({ error: 'That memory could not be read, so nothing changed.' }, { status: 500 })
   if (!mem) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const row = mem as { is_active: boolean; superseded_by: string | null }
+  const row = mem as { is_active: boolean; superseded_by: string | null; kind?: string; source_type?: string }
+  // FEEDBACK-LEARN-1 P2 — an inactive house rule Aria suggested is a PROPOSAL: it becomes a rule only
+  // through the owner's confirm (/api/aria/memory/proposals), never by editing or "resuming" it here.
+  if (!row.is_active && row.kind === 'house_rule' && row.source_type === 'signal') {
+    return NextResponse.json({ error: 'That is a suggestion — confirm it or say not now.' }, { status: 409 })
+  }
 
   const patch: Record<string, unknown> = {}
   if (typeof b.content === 'string') {

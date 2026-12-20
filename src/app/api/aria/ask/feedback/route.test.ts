@@ -13,6 +13,11 @@ import { makeRecordingSupabase, has, writeOf, type Call, type Result } from '@/l
 let resolver: (c: Call) => Result = () => ({ data: null, error: null })
 const fake = makeRecordingSupabase(c => resolver(c))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fake.client }))
+// FEEDBACK-LEARN-1 P2 — the POST now hands a 👎 to the rule proposer after responding; recorded here,
+// never run (its own tests are in lib/aria/feedback/rule-proposals.test.ts).
+const proposer = vi.hoisted(() => ({ calls: [] as string[] }))
+vi.mock('@/lib/aria/feedback/rule-proposals', () => ({ proposeRulesFromFeedback: async (b: string) => { proposer.calls.push(b); return { proposed: 0 } } }))
+vi.mock('@vercel/functions', () => ({ waitUntil: (p: Promise<unknown>) => { void p } }))
 vi.mock('@/lib/api/with-error-capture', () => ({
   withErrorCapture: (_n: string, fn: unknown) => fn,
   withBusinessContext: (_n: string, fn: (r: Request, c: unknown, b: unknown) => unknown) =>
@@ -66,6 +71,24 @@ describe('POST /api/aria/ask/feedback', () => {
   it('a bad body is a 400 with a reason', async () => {
     const res = await post({ conversation_id: CID, message_ts: TS, rating: 'sideways' })
     expect(res.status).toBe(400)
+  })
+  // FEEDBACK-LEARN-1 P2 — which saves hand the business to the rule proposer.
+  it('a saved 👎 in an ordinary chat asks for rule proposals; a 👍 and a private chat do not', async () => {
+    proposer.calls.length = 0
+    resolver = c => c.table === 'aria_conversations' ? { data: THREAD, error: null } : { data: { id: 'f1', rating: 'down' }, error: null }
+    await post({ conversation_id: CID, message_ts: TS, rating: 'down' })
+    expect(proposer.calls).toEqual(['b1'])
+    await post({ conversation_id: CID, message_ts: TS, rating: 'up' })
+    expect(proposer.calls).toEqual(['b1'])
+    resolver = c => c.table === 'aria_conversations' ? { data: { ...THREAD, is_incognito: true }, error: null } : { data: { id: 'f1', rating: 'down' }, error: null }
+    await post({ conversation_id: CID, message_ts: TS, rating: 'down' })
+    expect(proposer.calls).toEqual(['b1'])
+  })
+  it('a failed save never asks for proposals', async () => {
+    proposer.calls.length = 0
+    resolver = c => c.table === 'aria_conversations' ? { data: THREAD, error: null } : { data: null, error: { message: 'boom' } }
+    await post({ conversation_id: CID, message_ts: TS, rating: 'down' })
+    expect(proposer.calls).toEqual([])
   })
 })
 

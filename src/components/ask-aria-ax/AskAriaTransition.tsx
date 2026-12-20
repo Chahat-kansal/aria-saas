@@ -35,6 +35,7 @@ import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtml
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import AnswerFeedback, { type SavedRating } from './AnswerFeedback'
+import RuleSuggestions from '@/components/aria/RuleSuggestions'
 import FileLibraryPicker from './FileLibraryPicker'
 import GoalChip from './GoalChip'
 import { libraryFileAsFile } from '@/lib/aria/files/client'
@@ -225,6 +226,8 @@ export default function AskAriaTransition() {
   const [copied, setCopied] = useState<number | null>(null)
   // PARITY-FEAT-1 P1 — this thread's saved ratings, by answer stamp (ms since epoch as a string).
   const [ratings, setRatings] = useState<Record<string, SavedRating>>({})
+  // FEEDBACK-LEARN-1 P2 — bumped when a 👎 is saved, so the suggestion card above the composer re-reads.
+  const [downTick, setDownTick] = useState(0)
   // PARITY-FEAT-1 P2 — Private chat: the open thread (or the next new one) is incognito — not in
   // history or search, never remembered or summarised, deleted after the keep period (30 days).
   const [privateMode, setPrivateMode] = useState(false)
@@ -1684,7 +1687,7 @@ export default function AskAriaTransition() {
                                 conversationId={conversationId}
                                 messageTs={t.messageTs}
                                 initial={ratings[String(Date.parse(t.messageTs))] ?? null}
-                                onSaved={r => setRatings(prev => ({ ...prev, [String(Date.parse(t.messageTs!))]: r }))}
+                                onSaved={r => { setRatings(prev => ({ ...prev, [String(Date.parse(t.messageTs!))]: r })); if (r.rating === 'down') setDownTick(n => n + 1) }}
                               />
                             )}
                             {i >= 0 && versionPosition(t) && (() => {
@@ -1733,6 +1736,9 @@ export default function AskAriaTransition() {
           )}
 
           <div className="write">
+            {/* FEEDBACK-LEARN-1 P2 — one house-rule suggestion from repeated 👎s, never in a private chat.
+                Re-read after a 👎 and after each answer (the proposal is written just after the rating). */}
+            {!privateMode && <RuleSuggestions compact max={1} refreshKey={turns.length + ':' + downTick} />}
             {/* PARITY-FEAT-1 P2 — say plainly what a private chat is, every time it is on. */}
             {(privateMode || privateNote) && (
               <div className="ax-private" role="status">
