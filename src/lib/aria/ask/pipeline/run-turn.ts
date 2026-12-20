@@ -46,6 +46,7 @@ import { detectArtifactRequest } from '@/lib/artifacts/kinds'
 import { isSkillInvocation } from '@/lib/aria/skills/invoke'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
 import { parseWatchRequest } from '@/lib/aria/watchers/parse'
+import { parseRoleRequest } from '@/lib/aria/agents/roles'
 import type { NoticeRef } from '@/lib/aria/notice-context'
 import type { TalkStyle } from '@/lib/aria/talk-style'
 import type { AnswerDepth } from '@/lib/aria/answer-depth'
@@ -275,7 +276,10 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // question to answer now. Offered to the existing background_task lane (same lane identity — no new lane
   // name, no registry change), which creates the schedule and says so. parseScheduleRequest() is pure and
   // strict: it needs a cadence AND a doing-word, refuses questions and unsupported cadences ("fortnightly").
-  if (!artifactAsk && parseScheduleRequest(u.message)) out.push(candidate('background_task', 'SCHEDULE_REQUEST', fired))
+  // OTHER-AI-45 P4 — "hire a closer" / "set up a buyer agent": a NAMED ROLE (a job skill on a standing schedule),
+  // made by the same lane. Checked first so "set up a closer agent every night at 10pm" is a role, not a bare job.
+  if (!artifactAsk && parseRoleRequest(u.message)) out.push(candidate('background_task', 'ROLE_REQUEST', fired))
+  else if (!artifactAsk && parseScheduleRequest(u.message)) out.push(candidate('background_task', 'SCHEDULE_REQUEST', fired))
   // OTHER-AI-45 P2 — "when oat milk drops below par, tell me": a WATCHER on the ledger, made by the same lane.
   else if (!artifactAsk && parseWatchRequest(u.message)) out.push(candidate('background_task', 'WATCH_REQUEST', fired))
 

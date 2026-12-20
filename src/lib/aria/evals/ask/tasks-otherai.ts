@@ -5,6 +5,7 @@ import type { AskEvalTask } from './tasks'
  *   P1 · Money found never credits Aria without a holdout; walk-in regulars come from the POS.
  *   P2 · A watcher said in chat ("when oat milk drops below par, tell me") is made, a question is not.
  *   P3 · The floating Ask on a record's page attaches that record (by id, re-read server-side); other pages attach nothing.
+ *   P4 · "Hire a closer" makes a named role (a job skill on the venue's clock); a question about closers does not.
  */
 const SRC = 'OTHER-AI-45 (21 Dec 2026) — founder: "best features of other AIs, never copy — anchor on the venue ledger"'
 
@@ -43,4 +44,10 @@ export const OTHERAI_TASKS: AskEvalTask[] = [
     { check: 'page_record', route: '/dashboard/staff/0b8c1f3e-1d2a-4c5b-9e7f-112233445566' }, [['mentions', 'staff:0b8c1f3e-1d2a-4c5b-9e7f-112233445566']]),
   compute('anywhere.customers-not-mapped', 'ASK ANYWHERE — a /dashboard/customers page is NOT attached (that page reads `customers`, a mention reads `pos_customers`)',
     { check: 'page_record', route: '/dashboard/customers/0b8c1f3e-1d2a-4c5b-9e7f-112233445566' }, [['mentions', '']]),
+  /* ── P4 ── */
+  route('role', '"Hire a closer" makes a named role (background_task lane), not a chat answer', 'Hire a closer', { first: 'background_task' }),
+  route('role-agent', '"Set up a buyer agent at 6am" is the Buyer role, not the free-text agent composer', 'Set up a buyer agent at 6am', { first: 'background_task' }),
+  route('role-control', 'CONTROL — "Make the closer shift shorter" is about a shift, never a hire', 'Make the closer shift shorter', { notFirst: ['background_task'] }),
+  compute('role.closer-time', 'ROLE — "hire a closer at 10pm" keeps the close skill and moves only the hour',
+    { check: 'role', message: 'Hire a closer at 10pm' }, [['role', 'closer'], ['skill', 'close'], ['schedule', 'daily_22:00']]),
 ]

@@ -1,6 +1,7 @@
 import { summariseMoneyFound, findRegulars } from '@/lib/aria/skills/runners-ledger'
 import { parseWatchRequest, belowPar } from '@/lib/aria/watchers/parse'
 import { withPageRecord } from '@/lib/aria/ask/page-context'
+import { parseRoleRequest } from '@/lib/aria/agents/roles'
 
 /**
  * OTHER-AI-45 — the pure checks behind tasks-otherai.ts (subject 'otherai'). Each `check` runs the REAL
@@ -22,6 +23,7 @@ export function otherAiEval(i: Record<string, unknown>): Record<string, unknown>
     }
     case 'below_par': return { below: belowPar({ stock_quantity: i.stock as number | null, reorder_point: i.reorder_point as number | null, low_stock_threshold: i.low_stock_threshold as number | null }) }
     case 'page_record': return { mentions: withPageRecord([], { route: i.route }).map(m => m.type + ':' + m.id).join(',') }
+    case 'role': { const r = parseRoleRequest(String(i.message)); return { role: r?.role.id ?? null, skill: r?.role.skill ?? null, schedule: r?.schedule ?? null } }
     default: return { error: 'unknown check ' + String(i.check) }
   }
 }

@@ -47,3 +47,14 @@ Preflight (live, 21 Dec): `aria_condition_alerts` (11 cols, no CHECK on conditio
 - mutation: made `withPageRecord` return the mentions unchanged → 1 unit test + 1 eval task red. Restored. The ask-route wiring itself is proven by reading it, not by a route test (parseTurnInput is not exported).
 - gates: scoped tsc 0 · eslint 0 · canon pass · vitest 597 files / 5,320 tests · eval otherai slice 13/13.
 - cost: no LLM call. +$0.0000/business/day (a mention adds ~60 prompt tokens to that turn only).
+
+## P4 — Named roles that work venue hours (agent builder, extended) — item #34 (and #17 extended)
+- files: `src/lib/aria/agents/roles.ts` (new: 4 role templates + strict `parseRoleRequest`), `agents/hire.ts` (new: one standing job per role; hiring again moves the hour), `agents/roles.test.ts` (new);
+  `src/app/api/cron/standing-jobs-scan/role-skill.ts` (new: runs the role's built-in skill in the cron, saves a `document` in aria_task_outputs, marks the job done, `deliverToOwner` once per run), `standing-jobs-scan/route.ts` (+role branch);
+  `ask/pipeline/run-turn.ts` (role candidate before the schedule line; the schedule line became `else if` — same lane), `ask/strategies/background-task.ts` (+role branch first).
+- Roles: **The Closer** (`/close`, daily 9pm) · **The Buyer** (`/order`, Mon 7am — draft POs, nothing sent) · **The Roster Keeper** (`/roster`, Thu 10am — proposal, never saved/published) · **The Host** (`/regulars`, daily 6:30am). "at 10pm" moves the hour.
+  Composed from what exists (job skills, `aria_user_tasks.schedule`, standing rules) — the free-text agent composer (`agents/composer.ts`) is untouched; "Set up an agent called Bob" still goes there.
+- Live proof: rolled-back DO block inserted the exact role job row + a `document` output and linked it (`spec @>` lookup found it) — accepted, rolled back.
+- mutation: removed the "already hired" check → the no-twin test went red (1). Restored.
+- gates: scoped tsc 0 · eslint 0 · canon pass · vitest 598 files / 5,334 tests · **full eval:ask 430/450** (floor 413; +17 otherai, 0 regressions).
+- cost: no LLM call (skills are code). +$0.0000/business/day.
