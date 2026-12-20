@@ -28,3 +28,20 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
   peak. Increment-only `viewer_count` was rejected: a live count must be able to fall when viewers leave.
 - **RULE 13.** This touches route auth; `npm run test:smoke` needs `next build && next start`, which this
   sandbox cannot run (brief: do not run build). **Smoke suite NOT run** — run it before this ships.
+
+## PHASE 2 — disconnect writers used a status the CHECK rejects
+
+- **Premise verified (live CHECK dump, 21 Dec 2026).** `pos_oauth_integrations_status_check` =
+  `pending|authorising|connected|revoked|error|token_expired`. `'disconnected'` is not in it.
+- **Real-DB proof (rolled-back DO block on Sip Café):** `update … status='disconnected'` → **sqlstate 23514**;
+  `status='revoked'` → OK. Transaction raised and rolled back; no row persists.
+- **Change.** `src/app/api/xero/disconnect/route.ts` and `src/app/api/pos/suppliers/integrations/route.ts`
+  write `'revoked'` (the value PARITY-11 used in `connector-tokens.ts clearConnectorTokens`) and read the error
+  (Xero: both the `businesses` token clear and the integration update) → 500 with the message on failure.
+- **Consumers.** `pos/setup/integrations/page.tsx` and `pos/setup/suppliers/page.tsx` ignore the response body
+  and status, so the new 500-on-failure path cannot break a cached bundle. (They still optimistically drop the
+  row on failure — listed below, not changed: UI wording/behaviour is out of scope.)
+- **Test** `src/app/api/xero/disconnect/disconnect-status.test.ts` — the fake enforces the live CHECK (23514 on
+  a disallowed status); 4 cases.
+- **Mutation.** Put `'disconnected'` back in each route in turn → 2 red each time. Restored.
+- **Sweep.** `'disconnected'` written to `pos_oauth_integrations`: **2** (both fixed); 0 others in src.
