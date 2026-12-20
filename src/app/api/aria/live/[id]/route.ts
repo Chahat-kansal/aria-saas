@@ -4,7 +4,7 @@ export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { readDedicatedHead } from '@/lib/artifacts/dedicated-routes'
@@ -17,6 +17,9 @@ import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 // and returned with its source. "unknown" is returned as unknown — never 0.
 //   GET → { title, tiles, as_of, evidence_turn_id, catalogue? (with ?catalogue=1: every figure the owner can add) }
 //   PUT { tiles, title? } → the owner's choice of tiles (figure keys only)
+
+// M21 WALL 11b — the query keys this route reads.
+const RouteQuery = z.object({ catalogue: z.string().optional() }).passthrough()
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const c = await artifactCaller()
@@ -33,7 +36,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const stored = await persistArtifactLedger(built, c.bid, null)
     const names = toolNamesFromTurn(built.turn)
     const tiles = liveTiles(built.ledger, keys, names)
-    const wantCatalogue = new URL(req.url).searchParams.get('catalogue') === '1'
+    const wantCatalogue = (() => { const qp = validateQuery(req, RouteQuery); return 'error' in qp ? false : qp.params.get('catalogue') === '1' })()
     return NextResponse.json({
       id: h.id, title: h.title, tiles, as_of: built.ledger.generated_at, tz: built.ledger.tz ?? null,
       evidence_turn_id: stored === 'stored' ? built.turnId : null,

@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { readAppHead, kvFromSnapshot, checkValue, putEntry, entriesCsv } from '@/lib/artifacts/mini-app/kv'
 import type { ToolAppSpec } from '@/lib/artifacts/mini-app/spec'
@@ -17,6 +17,9 @@ import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 // There is no delete: a temperature or waste log is a record. The sandboxed app reaches this ONLY
 // through the hosting Aria page (postMessage → ToolAppFrame → here); it has no network of its own.
 
+// M21 WALL 11b — the query keys this route reads.
+const RouteQuery = z.object({ format: z.string().optional() }).passthrough()
+
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const c = await artifactCaller()
   if (!c.ok) return c.res
@@ -24,7 +27,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const head = await readAppHead(c.bid, String(params?.id ?? ''))
     if (!head) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
     const kv = kvFromSnapshot(head.snapshot)
-    if (new URL(req.url).searchParams.get('format') === 'csv') {
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    if (qp.params.get('format') === 'csv') {
       const app = head.snapshot.app as ToolAppSpec | undefined
       if (!app) return NextResponse.json({ error: 'This app has no saved design' }, { status: 409, headers: NO_STORE })
       return new NextResponse(entriesCsv(app, kv.entries), { headers: { ...NO_STORE, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + safeFileStem(head.title) + '-entries.csv"' } })

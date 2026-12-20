@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { renderAtSize, SIZEABLE_LAYOUTS } from '@/lib/artifacts/design/render-size'
 import { isArtifactSize, ARTIFACT_SIZES } from '@/lib/artifacts/types'
@@ -15,10 +17,15 @@ import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 // The saved design (spec.json) and the SAME saved figures (ledger.json) of the version are re-rendered with
 // the brand kit — no model call, no new numbers. Owner-scoped like every artifact route; nothing is stored.
 
+// M21 WALL 11b — the query keys this route reads.
+const RouteQuery = z.object({ size: z.string().optional(), format: z.string().optional(), v: z.string().optional() }).passthrough()
+
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const c = await artifactCaller()
   if (!c.ok) return c.res
-  const url = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const url = { searchParams: qp.params }
   const size = url.searchParams.get('size')
   try {
     const head = await readHead(c.bid, String(params?.id ?? ''))
