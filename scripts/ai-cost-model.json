@@ -160,6 +160,17 @@
       "usdPerBusinessPerDayHigh": 0.04,
       "basis": "INCREMENTAL per rerouted turn: a main-loop turn ≈ $0.013 (ask_aria_haiku shape: 1,599 in / 166 out / 7,948 cache-write) vs the general lane (haiku, no context) ≈ $0.001 → delta ≈ $0.012; up to ≈ $0.04 if the turn routes to Sonnet. Assumed rerouted turns per business per day: low 0, mid 1, high 1. Live router rows: 5 turns in 30 days (aria_ai_calls, read 20 Dec 2026) — too few to measure; replace with aria_ai_calls once owners use Ask.",
       "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok)."
+    },
+    {
+      "key": "fixround3a_slow_day_promo_on_demand",
+      "label": "FIX-ROUND-3A P1 \u2014 /dashboard/slow-day promo ideas (Haiku) now run only when the owner taps 'Draft promo ideas' and only once a real slow day exists; previously auto-ran on every page load and every day tap, including on all-zero data",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0005,
+      "usdPerBusinessPerDayHigh": 0.004,
+      "basis": "Per call \u2248 $0.0045 (Haiku 4.5: ~700 in / ~750 out tokens incl. the new capability-facts block). Calls per business per day: low 0 (no slow day yet \u2192 no call is possible), mid 0.1 (owner drafts ideas about weekly), high 1. Before: \u22651 call per page visit plus one per day tapped, with or without data.",
+      "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5 per MTok)."
     }
   ],
   "nonAiCosts": [

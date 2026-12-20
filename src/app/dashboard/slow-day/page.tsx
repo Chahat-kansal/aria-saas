@@ -2,16 +2,19 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
-import { toAESTWallClock } from '@/lib/date-au'
+import { SLOW_DAY_NOT_ENOUGH_DATA } from '@/lib/aria/slow-day-rank'
 
 interface PromoIdea {
   title: string
   description: string
   discount: string
   channel: string
-  estimated_uplift: string
+  /** FIX-ROUND-3A — no longer returned: there is no history to compute an uplift from. */
+  estimated_uplift?: string
   message_template: string
 }
+
+interface Baseline { slow_day: string; slow_day_avg: number; overall_daily_avg: number; weeks_of_history: number }
 
 interface SlowDay {
   day: string
@@ -28,7 +31,7 @@ const C = {
   border: 'rgba(255,255,255,0.07)',
 }
 
-const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const CHANNEL_ICONS: Record<string,string> = { sms:'📱', email:'✉️', social:'📣', instore:'🏪', all:'🎯' }
 
 export default function SlowDayPage() {
@@ -39,6 +42,10 @@ export default function SlowDayPage() {
   const [generating, setGenerating] = useState(false)
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [sentMsg, setSentMsg] = useState<string | null>(null)
+  // FIX-ROUND-3A — honest empty state (shared threshold with /dashboard/churn) and the real baseline.
+  const [notEnough, setNotEnough] = useState<string | null>(null)
+  const [baseline, setBaseline] = useState<Baseline | null>(null)
+  const [ideasNote, setIdeasNote] = useState<string | null>(null)
   const chartRef = useRef<HTMLCanvasElement>(null)
   const chartInstance = useRef<unknown>(null)
 
@@ -46,44 +53,33 @@ export default function SlowDayPage() {
     if (!business?.id) return
     setLoading(true)
     try {
-      // INTEL-COMPUTE-4 — /api/pos/sales now defaults to status='completed' server-side (fixed in
-      // INTEL-COMPUTE-2), so the client-side `!== 'voided'` filter below is redundant but harmless.
-      // The real remaining bug was day-of-week/date extraction via UTC (dt.toISOString()), which
-      // misattributes AEST-morning sales to the wrong day — the exact bug this feature (finding the
-      // real "slowest day") is most exposed to. Now uses the real AEST calendar date/day-of-week.
-      const res = await fetch('/api/pos/sales?business_id=' + business.id + '&limit=1000')
-      const d = await res.json() as { sales?: Array<{created_at:string; total_amount:number; status:string}> }
-      const sales = (d.sales ?? []).filter(s => s.status !== 'voided')
-
-      const byDow: Record<number, number[]> = {0:[],1:[],2:[],3:[],4:[],5:[],6:[]}
-      const dailyRevenue: Record<string, number> = {}
-      const dowByDate: Record<string, number> = {}
-      for (const s of sales) {
-        const shifted = toAESTWallClock(s.created_at)
-        const dateStr = shifted.toISOString().split('T')[0]
-        dailyRevenue[dateStr] = (dailyRevenue[dateStr] ?? 0) + Number(s.total_amount ?? 0)
-        dowByDate[dateStr] = shifted.getUTCDay()
+      // FIX-ROUND-3A Phase 1 — this page used to rank weekdays from its own client-side copy of the
+      // maths with no threshold, so a business with zero sales got "Slowest day Sun / Busiest day
+      // Sat" (phone audit 2, N2). It now reads the canonical computation (computeSlowDay via
+      // /api/aria/slow-day-analysis) — the same one, and the same threshold, /dashboard/churn uses.
+      const res = await fetch('/api/aria/slow-day-analysis?business_id=' + business.id)
+      const d = await res.json() as {
+        days?: Array<{ day: string; avg: number; pct: number; calendar_days?: number }>
+        insufficient_data?: boolean
+        message?: string
+        error?: string
       }
-      for (const [dateStr, rev] of Object.entries(dailyRevenue)) {
-        const dow = dowByDate[dateStr]
-        byDow[dow].push(rev)
+      if (!res.ok) throw new Error(d.error ?? 'slow-day analysis failed (' + res.status + ')')
+      if (d.insufficient_data || !d.days?.length) {
+        setSlowDays([])
+        setSelectedDay(null)
+        setNotEnough(d.message ?? SLOW_DAY_NOT_ENOUGH_DATA)
+      } else {
+        const rows = d.days.map(x => ({ day: x.day, dow: DAYS.indexOf(x.day), avg_revenue: (Number(x.avg) || 0) / 100, transactions: x.calendar_days ?? 0 }))
+        const best = Math.max(...rows.map(r => r.avg_revenue))
+        const result = rows
+          .map(r => ({ ...r, vs_best: best > 0 ? Math.round((r.avg_revenue / best) * 100) : 0 }))
+          .sort((a, b) => a.avg_revenue - b.avg_revenue)
+        setNotEnough(null)
+        setSlowDays(result)
+        setSelectedDay(result[0].day)
       }
-
-      const dowAvg = Object.entries(byDow).map(([dow, revs]) => ({
-        day: DAYS[Number(dow)],
-        avg_revenue: revs.length ? revs.reduce((a,b)=>a+b,0)/revs.length : 0,
-        transactions: revs.length,
-        dow: Number(dow),
-      }))
-
-      const best = Math.max(...dowAvg.map(d => d.avg_revenue), 1)
-      const result = dowAvg
-        .map(d => ({ ...d, vs_best: Math.round((d.avg_revenue / best) * 100) }))
-        .sort((a,b) => a.avg_revenue - b.avg_revenue)
-
-      setSlowDays(result)
-      if (result.length > 0) setSelectedDay(result[0].day)
-    } catch (e) { console.warn('[non-fatal]', e) }
+    } catch (e) { console.warn('[non-fatal]', e); setNotEnough(SLOW_DAY_NOT_ENOUGH_DATA) }
     setLoading(false)
   }, [business?.id])
 
@@ -100,7 +96,7 @@ export default function SlowDayPage() {
       chartInstance.current = new CJS(chartRef.current!, {
         type: 'bar',
         data: {
-          labels: sorted.map(d => d.day),
+          labels: sorted.map(d => d.day.slice(0, 3)),
           datasets: [{
             label: 'Avg Revenue',
             data: sorted.map(d => Math.round(d.avg_revenue)),
@@ -135,15 +131,26 @@ export default function SlowDayPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, slow_day: selectedDay }),
       })
-      const d = await res.json()
-      setIdeas(d.ideas ?? [])
-    } catch (e) { console.warn('[non-fatal]', e) }
+      const d = await res.json() as { ideas?: PromoIdea[]; baseline?: Baseline; insufficient_data?: boolean; message?: string; error?: string }
+      if (d.insufficient_data) { setIdeas([]); setNotEnough(d.message ?? SLOW_DAY_NOT_ENOUGH_DATA); setIdeasNote(null) }
+      else {
+        setIdeas(d.ideas ?? [])
+        setBaseline(d.baseline ?? null)
+        setIdeasNote(!res.ok ? (d.error ? 'Aria could not draft ideas just now. Try again.' : null)
+          : (d.ideas ?? []).length === 0 ? 'None of the drafted ideas could run with what this business has set up yet. Try again, or add customers and products first.' : null)
+      }
+    } catch (e) { console.warn('[non-fatal]', e); setIdeasNote('Aria could not draft ideas just now. Try again.') }
     setGenerating(false)
   }
 
-  useEffect(() => {
-    if (selectedDay && business?.id) generateIdeas()
-  }, [selectedDay, business?.id])
+  // FIX-ROUND-3A — the AI no longer runs on page load or on day selection. Drafting ideas is a model
+  // call the owner asks for with the button below; it never fires on its own.
+  function pickDay(day: string) {
+    setSelectedDay(day)
+    setIdeas([])
+    setBaseline(null)
+    setIdeasNote(null)
+  }
 
   const worstDay = slowDays[0]
   const bestDay = slowDays[slowDays.length - 1]
@@ -159,6 +166,12 @@ export default function SlowDayPage() {
 
       {loading ? (
         <div style={{ color: C.muted, textAlign: 'center', padding: '60px 0' }}>Analysing your sales patterns...</div>
+      ) : notEnough ? (
+        <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '28px 20px', textAlign: 'center' }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>No slow day to show yet</div>
+          <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6, maxWidth: 460, margin: '0 auto 14px' }}>{notEnough}</p>
+          <a href="/pos" style={{ fontSize: 12, fontWeight: 600, color: '#7FB897', textDecoration: 'none' }}>Go to the register →</a>
+        </div>
       ) : (
         <>
 
@@ -170,7 +183,7 @@ export default function SlowDayPage() {
             {[
               { label: 'Slowest day', value: worstDay?.day ?? '—', sub: worstDay ? 'A$' + Math.round(worstDay.avg_revenue) + ' avg' : '', color: C.red },
               { label: 'Busiest day', value: bestDay?.day ?? '—', sub: bestDay ? 'A$' + Math.round(bestDay.avg_revenue) + ' avg' : '', color: C.green },
-              { label: 'Revenue gap', value: 'A$' + Math.round(gap), sub: 'per day potential uplift', color: C.amber },
+              { label: 'Revenue gap', value: 'A$' + Math.round(gap), sub: 'busiest vs slowest, avg per day', color: C.amber },
             ].map(s => (
               <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>
                 <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{s.label}</div>
@@ -189,7 +202,7 @@ export default function SlowDayPage() {
                   const isSelected = selectedDay === d.day
                   const barW = d.vs_best
                   return (
-                    <button key={d.day} onClick={() => setSelectedDay(d.day)}
+                    <button key={d.day} onClick={() => pickDay(d.day)}
                       style={{ background: isSelected ? 'rgba(139,92,246,0.12)' : C.card, border: '1px solid ' + (isSelected ? 'rgba(139,92,246,0.4)' : C.border), borderRadius: 10, padding: '12px 14px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                         <span style={{ fontSize: 13, fontWeight: 600, color: isSelected ? C.violet : C.text }}>{d.day}</span>
@@ -212,7 +225,7 @@ export default function SlowDayPage() {
                 </p>
                 <button onClick={generateIdeas} disabled={generating}
                   style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid ' + C.border, background: 'transparent', color: C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: generating ? 0.5 : 1 }}>
-                  {generating ? '✨ Generating...' : '↻ Refresh ideas'}
+                  {generating ? '✨ Drafting...' : ideas.length ? '↻ Draft again' : '✨ Draft promo ideas'}
                 </button>
               </div>
 
@@ -222,9 +235,14 @@ export default function SlowDayPage() {
                   Aria is crafting promotions for {selectedDay}...
                 </div>
               ) : ideas.length === 0 ? (
-                <div style={{ color: C.muted, textAlign: 'center', padding: '40px 0' }}>Select a day to see AI-generated promo ideas</div>
+                <div style={{ color: C.muted, textAlign: 'center', padding: '40px 0', fontSize: 13 }}>{ideasNote ?? 'Tap “Draft promo ideas” and Aria will suggest offers for ' + (selectedDay ?? 'this day') + ' using only what your business has set up.'}</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {baseline && (
+                    <p style={{ fontSize: 11, color: C.dim, lineHeight: 1.5 }}>
+                      {baseline.slow_day} averages A${baseline.slow_day_avg.toFixed(2)} against A${baseline.overall_daily_avg.toFixed(2)} on an average trading day. How much a promotion would add is unknown until you have run one.
+                    </p>
+                  )}
                   {ideas.map((idea, i) => (
                     <div key={i} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 18px' }}>
                       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
@@ -237,7 +255,6 @@ export default function SlowDayPage() {
                         </div>
                         <div style={{ textAlign: 'right', flexShrink: 0 }}>
                           <div style={{ fontSize: 16, fontWeight: 700, color: C.amber }}>{idea.discount}</div>
-                          <div style={{ fontSize: 10, color: C.green, marginTop: 2 }}>+{idea.estimated_uplift}</div>
                         </div>
                       </div>
                       <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: '10px 12px', marginBottom: 10, borderLeft: '3px solid ' + C.violet }}>
