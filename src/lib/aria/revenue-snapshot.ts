@@ -57,6 +57,15 @@ async function sumCompletedSales(
   throw new Error(`${label}: more than ${MAX_PAGES * REVENUE_PAGE_SIZE} completed sales in the window — not summed partially`)
 }
 
+/**
+ * PARITY-14+15 P1 — the same canonical sum (status='completed', paged, throws on a failed page) over
+ * an arbitrary [startIso, endIso] instant window. For "takings by this time of day" comparisons, where
+ * a calendar-day boundary is the wrong window. Additive: no existing caller changes.
+ */
+export async function getRevenueForWindow(businessId: string, startIso: string, endIso: string): Promise<{ revenue: number; transaction_count: number }> {
+  return sumCompletedSales(businessId, startIso, endIso, `getRevenueForWindow(${businessId}, ${startIso}..${endIso})`)
+}
+
 // BRIEF-INTEGRITY-1 — the ONE canonical "revenue for a calendar day" computation. Every advisor and
 // the briefing anti-repetition dedup block must use this; no independent pos_sales day-boundary
 // queries elsewhere in the briefing/advisor pipeline.

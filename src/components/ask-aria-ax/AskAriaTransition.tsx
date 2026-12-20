@@ -614,10 +614,28 @@ export default function AskAriaTransition() {
     p.delete('attach')
     const qs = p.toString()
     window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash)
-    libraryFileAsFile(id)
-      .then(f => addFiles([f]))
+    // PARITY-14+15 P1 — a share from the phone can carry several files: `attach=id1,id2` (≤5).
+    // One id is exactly the old behaviour.
+    const ids = id.split(',').map(s => s.trim()).filter(Boolean).slice(0, 5)
+    Promise.all(ids.map(one => libraryFileAsFile(one)))
+      .then(fs => addFiles(fs))
       .catch(e => { setAttachNote((e as Error).message); setRoom('ask'); setWorking(true) })
   }, [addFiles])
+
+  // PARITY-14+15 P1 — `?draft=` (shared words from the phone's share sheet) fills the composer and is
+  // NOT sent: the owner did not type it. Never stomps a thread URL or a `?q=`. Fires once.
+  const draftParamRef = useRef(false)
+  useEffect(() => {
+    if (draftParamRef.current || typeof window === 'undefined') return
+    draftParamRef.current = true
+    const p = new URLSearchParams(window.location.search)
+    const d = (p.get('draft') ?? '').trim()
+    if (!d || readThreadId(window.location.search) || (p.get('q') ?? '').trim()) return
+    p.delete('draft')
+    const qs = p.toString()
+    window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash)
+    setInput(d.slice(0, 1000))
+  }, [])
 
   const onPasteFiles = useCallback((e: React.ClipboardEvent) => {
     const files = Array.from(e.clipboardData?.files ?? [])

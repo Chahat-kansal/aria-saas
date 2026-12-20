@@ -5,6 +5,7 @@ import { useOwnerBusiness } from './OwnerBusinessContext'
 import { DecisionCard } from '@/components/owner-app/DecisionCard'
 import { DecisionSheet } from '@/components/owner-app/DecisionSheet'
 import { PushOptIn } from '@/components/owner-app/PushOptIn'
+import { PhoneActions } from '@/components/owner-app/PhoneActions'
 import { INK, SUBTEXT, BORDER, FONT_MONO, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 
@@ -106,6 +107,10 @@ export default function OwnerTodayPage() {
           Push is additive: the waiting-decision count above is always the immediate in-app signal,
           whether or not notifications are ever enabled. */}
       <PushOptIn businessId={business.id} />
+
+      {/* PARITY-14+15 P1 (N4/N5) — late staff → drafted text; deliveries → phone calendar. Renders
+          nothing when there is nothing to hand over. */}
+      <PhoneActions businessId={business.id} />
 
       {openDecision && (
         <DecisionSheet

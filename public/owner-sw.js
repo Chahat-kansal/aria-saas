@@ -112,3 +112,100 @@ self.addEventListener('fetch', (event) => {
     }
   })());
 });
+
+// ── PARITY-14+15 P1 — INSTALLABLE OWNER APP: offline shell, static assets, share target ───────────
+// ADDED below the PH-4/PH-5 handlers, which are unchanged. A fetch event goes to every listener in
+// registration order; the first to call respondWith wins, and PH-5's listener above only answers its
+// three API paths — so the listener below only ever sees requests PH-5 left alone.
+//
+//  1. SHARE TARGET (POST /owner/<slug>/share-in): the files from the phone's share sheet are kept in
+//     Cache Storage (they survive a sign-in redirect) and the app opens /owner/<slug>/share, which
+//     uploads them with the owner's session. Nothing is sent to a model: Ask opens with them attached.
+//  2. OWNER PAGES (navigations under /owner/): network first; offline → the last copy of that page,
+//     else the offline shell. Never a fake "nothing needs you".
+//  3. /_next/static/ assets: cache first (content-hashed file names — a new deploy has new names).
+//  4. /api/owner/tile: same stale-while-offline stamping as PH-5, so the pinned tile opens offline.
+const SHELL_CACHE = 'aria-owner-shell-v1';
+const SHARE_CACHE = 'aria-owner-share-v1';
+const OFFLINE_URL = '/owner-offline.html';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.add(OFFLINE_URL)).catch(() => undefined));
+});
+
+async function stashShare(request, slug) {
+  const form = await request.formData();
+  const cache = await caches.open(SHARE_CACHE);
+  // One share at a time: a new share replaces anything an earlier one left behind.
+  for (const k of await cache.keys()) await cache.delete(k);
+  const meta = { title: form.get('title') || '', text: form.get('text') || '', url: form.get('url') || '', files: [] };
+  let i = 0;
+  for (const f of form.getAll('files')) {
+    if (typeof f === 'string' || i >= 5) continue;
+    const key = '/__owner_share__/' + i;
+    await cache.put(key, new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name || ('shared-' + i)) } }));
+    meta.files.push(key);
+    i++;
+  }
+  await cache.put('/__owner_share__/meta', new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
+  return Response.redirect('/owner/' + slug + '/share', 303);
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  const share = req.method === 'POST' && url.pathname.match(/^\/owner\/([^/]+)\/share-in\/?$/);
+  if (share) {
+    event.respondWith(stashShare(req, share[1]).catch(() => fetch(req)));
+    return;
+  }
+  if (req.method !== 'GET') return;
+
+  if (req.mode === 'navigate' && url.pathname.startsWith('/owner/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok && !fresh.redirected) await cache.put(req, fresh.clone());
+        return fresh;
+      } catch {
+        return (await cache.match(req)) || (await cache.match(OFFLINE_URL)) || new Response('Offline', { status: 503 });
+      }
+    })());
+    return;
+  }
+
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const fresh = await fetch(req);
+      if (fresh && fresh.ok) await cache.put(req, fresh.clone());
+      return fresh;
+    })());
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/owner/tile')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(OWNER_CACHE);
+      try {
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) {
+          const body = await fresh.clone().json().catch(() => null);
+          if (body && typeof body === 'object') {
+            await cache.put(req, new Response(JSON.stringify({ ...body, _cached_at: new Date().toISOString() }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          }
+        }
+        return fresh;
+      } catch {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        return new Response(JSON.stringify({ error: 'offline', offline: true }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+      }
+    })());
+  }
+});
