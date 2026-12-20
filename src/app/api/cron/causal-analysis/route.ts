@@ -5,6 +5,7 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { memoryWriteGate } from '@/lib/aria/memory/write-gate'
 import { analyzeEvent } from '@/lib/aria/causal-analysis'
 import { scanAndEmitEvents } from '@/lib/aria/event-emitter'
 
@@ -67,7 +68,8 @@ export async function GET(req: Request) {
         if (upErr) { errors.push(`store ${ev.id}: ${upErr.message}`); continue }
         analysed++
 
-        if (hyp.p_caused_pct >= P_FLOOR) {
+        // PARITY-FEAT-1 P2 — memory paused for this business → the analysis is stored, not remembered.
+        if (hyp.p_caused_pct >= P_FLOOR && (await memoryWriteGate(bid)).allowed) {
           const { error: memErr } = await supabaseAdmin.from('aria_business_memory').insert({
             business_id: bid,
             kind: 'pattern',

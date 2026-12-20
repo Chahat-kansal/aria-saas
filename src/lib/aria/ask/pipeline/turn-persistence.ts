@@ -14,6 +14,8 @@
  * fails the push on one.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { isPrivateTurn } from '@/lib/aria/privacy/turn-scope'
+import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/settings'
 import { ariaChatWithProvider } from '@/lib/ai-router'
 import {
   supersedeLastAssistant, supersedeFrom, liveIndexToAbsolute, type ThreadMessage,
@@ -279,7 +281,8 @@ export async function upsertConversation(
    * first answer was delayed by titling is not, so a failure falls straight back to the question.
    */
   let title = fallbackTitle(userMsg)
-  if (shouldGenerateTitle({ isNewConversation: true, question: userMsg })) {
+  // PARITY-FEAT-1 P2 — a private chat is never sent to a titling model; it is "Private chat".
+  if (!isPrivateTurn() && shouldGenerateTitle({ isNewConversation: true, question: userMsg })) {
     try {
       const generated = await Promise.race([
         ariaChatWithProvider('insight', buildTitlePrompt(userMsg, assistantMsg), 24, {
@@ -293,14 +296,19 @@ export async function upsertConversation(
     }
   }
 
+  // PARITY-FEAT-1 P2 — a PRIVATE turn that reaches this INSERT (its thread's read failed above, so
+  // it falls through to creating one) must create a private thread, never an ordinary one that would
+  // put its words in history, search and memory. Normally a private chat's row already exists.
+  const privateTurn = isPrivateTurn()
   const { data: created, error: insertErr } = await supabaseAdmin.from('aria_conversations').insert({
     business_id: businessId,
     user_id: userId,
-    title,
+    title: privateTurn ? 'Private chat' : title,
     messages: pair,
     message_count: 2,
     last_intent: intentType,
     last_message_at: new Date().toISOString(),
+    ...(privateTurn ? { is_incognito: true, purge_after: incognitoPurgeAfter(new Date(), MAX_INCOGNITO_DAYS) } : {}),
   }).select('id').single()
 
   if (insertErr) {

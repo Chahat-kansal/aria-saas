@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { memoryWriteGate } from '@/lib/aria/memory/write-gate'
 
 export async function seedOnboardingMemories(businessId: string): Promise<{ inserted: number }> {
   const { data: biz } = await supabaseAdmin
@@ -82,6 +83,8 @@ export async function seedOnboardingMemories(businessId: string): Promise<{ inse
   }
 
   if (seeds.length === 0) return { inserted: 0 }
+  // PARITY-FEAT-1 P2 — memory paused → onboarding facts are not remembered either.
+  if (!(await memoryWriteGate(businessId)).allowed) return { inserted: 0 }
 
   const { error } = await supabaseAdmin.from('aria_business_memory').insert(seeds)
   if (error) {

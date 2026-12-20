@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { callAnthropic } from '../providers/anthropic'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 
@@ -52,6 +53,8 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
   const day30ago = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()
   const day7ago  = new Date(now.getTime() -  7 * 24 * 60 * 60 * 1000).toISOString()
 
+  // PARITY-FEAT-1 P2/P4 — memory paused → none of it reaches this prompt; sensitive only if opted in.
+  const privacy = await readPrivacySettings(businessId)
   const [bizRes, salesRes, sales7dRes, productsRes, customersRes, memoryRes, weightsRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name,industry,industry_subtype,city,timezone').eq('id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_sales').select('total_amount,payment_method,created_at,served_by').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago).order('created_at'),
@@ -59,7 +62,12 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
     // MS10 PHASE 3 — cost via resolveCostBatch (see the low-margin filter below).
     supabaseAdmin.from('pos_products').select('id,name,price,stock_quantity,low_stock_threshold,reorder_point,is_active,track_stock').eq('business_id', businessId).eq('is_active', true),
     supabaseAdmin.from('pos_customers').select('segment,rfm_score_total,days_since_visit,lifetime_value_cents').eq('business_id', businessId),
-    supabaseAdmin.from('aria_business_memory').select('kind,content,importance').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('importance', { ascending: false }).limit(10),
+    !privacy.memoryEnabled
+      ? Promise.resolve({ data: [] as Array<{ kind: string; content: string; importance: number }> })
+      : (privacy.sensitiveOptIn
+        ? supabaseAdmin.from('aria_business_memory').select('kind,content,importance').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null)
+        : supabaseAdmin.from('aria_business_memory').select('kind,content,importance').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).eq('sensitivity', 'normal')
+      ).order('importance', { ascending: false }).limit(10),
     supabaseAdmin.from('aria_advice_weights').select('category,weight,positive_outcomes,negative_outcomes').eq('business_id', businessId),
   ])
 

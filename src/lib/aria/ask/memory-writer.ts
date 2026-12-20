@@ -1,6 +1,7 @@
 // READS of aria_business_memory MUST filter both is_active=true AND deleted_at IS NULL.
 // See PUSHBACK-FIX-1 + RECALL-PARITY-1 for the filter-asymmetry RCA.
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { memoryWriteGate, sensitivityFor } from '@/lib/aria/memory/write-gate'
 
 // FIX-SAFETY-1 P6 — every write from this file had been failing silently, for two reasons, both read
 // live from production on 20 Dec 2026:
@@ -30,7 +31,12 @@ export async function maybeWriteMemory(
   businessId: string,
   userMessage: string,
   _assistantResponse: string,
+  /** PARITY-FEAT-1 P2 — the thread, so an incognito one is never remembered. Optional: additive. */
+  conversationId?: string | null,
 ): Promise<void> {
+  if (!MEMORY_TRIGGERS.some(t => t.pattern.test(userMessage))) return
+  const gate = await memoryWriteGate(businessId, conversationId ?? null)
+  if (!gate.allowed) return
   for (const trigger of MEMORY_TRIGGERS) {
     if (!trigger.pattern.test(userMessage)) continue
 
@@ -38,6 +44,8 @@ export async function maybeWriteMemory(
     if (sentences.length === 0) continue
     const content = sentences[0].trim()
     if (content.length < 10) continue
+    const sensitivity = sensitivityFor(content, gate.settings)
+    if (sensitivity === null) continue   // sensitive, owner not opted in
 
     // .limit(1): .maybeSingle() ERRORS on more than one match (RULE 7 incident record) — and an
     // errored dedupe read used to look like "no existing memory", so it wrote a duplicate.
@@ -68,6 +76,8 @@ export async function maybeWriteMemory(
         confidence: 0.70,
         source_type: 'conversation',
         is_active: true,
+        sensitivity,
+        ...(conversationId ? { source_conversation_id: conversationId } : {}),
       })
       if (writeErr) console.error('[memory-writer] memory NOT written (' + trigger.kind + '/' + trigger.topic + '):', writeErr.message)
     }

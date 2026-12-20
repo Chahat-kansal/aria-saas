@@ -61,6 +61,7 @@ async function _GET(req: Request, _ctx: unknown, { businessId: bid }: BusinessCo
     .select('id, title, messages, last_message_at, pinned_at')
     .eq('business_id', bid)                                   // the door: supabaseAdmin skips RLS
     .is('deleted_at', null)                                   // tombstones never appear
+    .eq('is_incognito', false)                                // PARITY-FEAT-1 P2 — private chats are not searchable
     .textSearch('search_tsv', q, { type: 'websearch', config: 'english' })
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('last_message_at', { ascending: false })

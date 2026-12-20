@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayRange } from '@/lib/agents/council-day'
@@ -175,7 +176,8 @@ export async function buildAskAriaContext(
     conversationId
       ? supabaseAdmin.from('aria_conversations').select('messages').eq('id', conversationId).eq('business_id', businessId).maybeSingle()
       : Promise.resolve({ data: null }),
-    supabaseAdmin.from('aria_conversations').select('id,title,last_message_at,message_count,last_intent').eq('business_id', businessId).order('last_message_at', { ascending: false }).limit(10),
+    // PARITY-FEAT-1 P2 — private chats never appear as "recent conversations" in another chat.
+    supabaseAdmin.from('aria_conversations').select('id,title,last_message_at,message_count,last_intent').eq('business_id', businessId).eq('is_incognito', false).order('last_message_at', { ascending: false }).limit(10),
     competitorRes,
     // Top products this month (via sale items join)
     supabaseAdmin.from('pos_sale_items')
@@ -415,16 +417,23 @@ export async function buildAskAriaContext(
     .then(r => r, () => ({ data: null }))
 
   // Fetch top memories by importance (non-blocking, best-effort)
-  const { data: memoryRows } = await supabaseAdmin
+  // PARITY-FEAT-1 P2/P4 — memory paused → Aria uses none of it; sensitive memories only when the
+  // owner opted in (the same rule aria_memory_recall() enforces in SQL). House rules above are the
+  // owner's explicit instructions and are always read.
+  const privacy = await readPrivacySettings(businessId)
+  const memoryQuery = supabaseAdmin
     .from('aria_business_memory')
     .select('id,kind,content,topic,importance')
     .eq('business_id', businessId)
     .eq('is_active', true)
     .is('deleted_at', null)
-    .order('importance', { ascending: false })
-    .order('confidence', { ascending: false })
-    .limit(15)
-    .then(r => r, () => ({ data: null }))
+  const { data: memoryRows } = !privacy.memoryEnabled
+    ? { data: null as Array<{ id: string; kind: string; content: string; topic: string | null; importance: number }> | null }
+    : await (privacy.sensitiveOptIn ? memoryQuery : memoryQuery.eq('sensitivity', 'normal'))
+      .order('importance', { ascending: false })
+      .order('confidence', { ascending: false })
+      .limit(15)
+      .then(r => r, () => ({ data: null }))
 
   // Mark as referenced — fire-and-forget
   if (memoryRows && memoryRows.length > 0) {

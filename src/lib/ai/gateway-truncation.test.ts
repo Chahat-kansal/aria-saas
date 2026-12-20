@@ -86,7 +86,9 @@ describe('M13B phase 3 · truncation is read from real fields, not absent ones',
     expect(GATEWAY).toContain('requestSummary: req.requestSummary,')
     expect(GATEWAY).toContain('timeoutMs: req.timeoutMs,')
     expect(PROVIDER).toContain('requestSummary?: string')
-    expect(PROVIDER).toContain('request_summary: params.requestSummary ?? null,')
+    // PARITY-FEAT-1 P2 — still written, now through privateSafe(): inside a private chat's turn the
+    // log says "[private chat]" instead of quoting it. The summary is not dropped; it is masked.
+    expect(PROVIDER).toContain('request_summary: privateSafe(params.requestSummary ?? null),')
   })
 })
 

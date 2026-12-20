@@ -614,3 +614,8 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-fb-why textarea{width:100%;min-width:0;font:inherit;font-size:13px;border:1px solid rgba(16,24,40,.12);border-radius:10px;padding:8px 10px;resize:vertical;background:transparent;color:inherit}
 .ax-fb-acts{display:flex;justify-content:flex-end;gap:8px}
 .ax-fb-acts .go{padding:6px 16px;font-size:12.5px}
+
+/* PARITY-FEAT-1 P2 — Private chat switch and its banner. */
+.ax-private{display:flex;flex-direction:column;gap:4px;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:rgba(45,82,64,.08);border:1px solid rgba(45,82,64,.22);font-size:12.5px;color:#2D5240;line-height:1.45}
+.ax-private-err{color:#B42318}
+.ax-private-btn.on{background:#2D5240;color:#fff}

@@ -32,6 +32,8 @@ import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
+import { runInTurnScope, markTurnPrivate } from '@/lib/aria/privacy/turn-scope'
+import { isIncognitoThread } from '@/lib/aria/privacy/incognito'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
@@ -149,7 +151,9 @@ async function _POST(
   signal?: AbortSignal,
   onStage?: (stage: string, label?: string) => void,
 ) {
-  return runTurn(
+  // PARITY-FEAT-1 P2 — every turn runs in a privacy scope; the parse marks it private when the
+  // thread is incognito, so memory, summaries and the AI-call log all see it (lib/aria/privacy).
+  return runInTurnScope(() => runTurn(
     { req, bid: businessId, userId, supabase, onToken, signal, onStage },
     {
       registry: STRATEGIES,
@@ -157,7 +161,11 @@ async function _POST(
       // explained in pipeline/admission.ts: the per-user limit precedes the parse, and the
       // save-plan sentinel precedes the spend gates AND the classifiers.
       beforeParse: admitBeforeParse,                                     // route.ts:316
-      parse: parseTurnInput,                                             // route.ts:320–368
+      parse: async (r: Request) => {                                     // route.ts:320–368
+        const p = await parseTurnInput(r)
+        if (await isIncognitoThread(businessId, p.conversationId)) markTurnPrivate()
+        return p
+      },
       afterParse: p => admitBadRequest(p.message, p.attachments.length), // route.ts:366
       savePlanGate,                                                      // route.ts:372
       spendGates: admitSpend,                                            // route.ts:403–440
@@ -167,7 +175,7 @@ async function _POST(
       // PARITY-FEAT-1 P1 — the stored answer's `ts`, added to the body as `message_ts` (thumbs key).
       stampAnswer: readAnswerStamp,
     },
-  )
+  ))
 }
 
 /**

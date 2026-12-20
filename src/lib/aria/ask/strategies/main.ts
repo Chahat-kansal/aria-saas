@@ -1320,7 +1320,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Write any new memories from this conversation — non-blocking (regex, AI extraction, outcome)
-  maybeWriteMemory(bid, message, historyContent).catch(() => {})
+  maybeWriteMemory(bid, message, historyContent, savedConvId).catch(() => {})
   extractAndStoreMemories(bid, message, historyContent, savedConvId).catch(() => {})
   maybeWriteOutcome(bid, message, historyContent, savedConvId).catch(() => {})
   // Summarise conversation for multi-session context — fire-and-forget

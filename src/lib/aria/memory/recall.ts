@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 
 // IMPORTANT: every reader of aria_business_memory MUST filter on both
 // is_active=true AND deleted_at IS NULL. Soft-archived rows leak to the
@@ -35,13 +36,17 @@ export async function recallMemories(
   limit = 12
 ): Promise<RecalledMemory[]> {
   try {
-    const { data } = await supabaseAdmin
+    // PARITY-FEAT-1 P2/P4 — memory paused → nothing recalled; sensitive only when opted in.
+    const privacy = await readPrivacySettings(businessId)
+    if (!privacy.memoryEnabled) return []
+    const base = supabaseAdmin
       .from('aria_business_memory')
       .select('kind, content, topic, importance, confidence, created_at')
       .eq('business_id', businessId)
       .eq('is_active', true)
       .is('deleted_at', null)
       .gte('confidence', 0.6)
+    const { data } = await (privacy.sensitiveOptIn ? base : base.eq('sensitivity', 'normal'))
       .order('importance', { ascending: false })
       .limit(limit * 3)
 

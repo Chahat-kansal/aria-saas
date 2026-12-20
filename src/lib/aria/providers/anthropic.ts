@@ -8,6 +8,7 @@ import { callGemini } from './gemini'
 import { callOpenAIFallback, isOpenAIFallbackConfigured } from './openai'
 import { OPUS_MODEL_ID, resolveCheapModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
 import { sendAlert } from '@/lib/monitoring/alert'
+import { privateSafe } from '@/lib/aria/privacy/turn-scope'
 import { rateLimit } from '@/lib/security/rate-limit'
 
 const client = new Anthropic({
@@ -396,7 +397,8 @@ export async function callAnthropic<T = Record<string, unknown>>(
         cost_usd_cents: cost,
         success,
         error_message: errorMessage,
-        request_summary: params.requestSummary ?? null,
+        // PARITY-FEAT-1 P2 — a private chat's words never reach the AI-call log.
+        request_summary: privateSafe(params.requestSummary ?? null),
         response_summary: cachedReadTokens > 0 ? `cached:${cachedReadTokens}r/${cachedWriteTokens}w` : null,
         cache_write_tokens: cachedWriteTokens,
         cache_read_tokens: cachedReadTokens,
@@ -663,7 +665,8 @@ export async function callAnthropicWithTools(params: ToolLoopParams): Promise<To
         input_tokens: totalInputTokens + totalCachedRead + totalCachedWrite,
         output_tokens: totalOutputTokens, latency_ms: latency, cost_usd_cents: cost,
         success, error_message: errorMessage,
-        request_summary: params.requestSummary ?? null,
+        // PARITY-FEAT-1 P2 — a private chat's words never reach the AI-call log.
+        request_summary: privateSafe(params.requestSummary ?? null),
         response_summary: `tools:${toolCalls.length}/iter:${Math.max(1, toolCalls.length)}/think:${thinkingTokensTotal}`,
         cache_write_tokens: totalCachedWrite, cache_read_tokens: totalCachedRead,
       })

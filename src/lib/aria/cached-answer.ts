@@ -49,6 +49,8 @@ export async function findCachedAnswer(
       .from('aria_conversations')
       .select('messages, last_message_at')
       .eq('business_id', businessId)
+      // PARITY-FEAT-1 P2 — an answer from a private chat is never reused in another chat.
+      .eq('is_incognito', false)
       .gte('last_message_at', sinceIso)
       .order('last_message_at', { ascending: false })
       .limit(25)

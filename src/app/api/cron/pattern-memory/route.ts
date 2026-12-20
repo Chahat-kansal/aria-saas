@@ -5,6 +5,7 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { memoryWriteGate } from '@/lib/aria/memory/write-gate'
 import { detectPatterns } from '@/lib/aria/pattern-detection'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 
@@ -40,6 +41,9 @@ export async function GET(req: Request) {
         .order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (lastPattern && (lastPattern.created_at as string) > sevenDaysAgo) { skipped++; continue }
 
+      // PARITY-FEAT-1 P2 — memory paused for this business → nothing new is remembered.
+      const gate = await memoryWriteGate(bid)
+      if (!gate.allowed) { skipped++; continue }
       const patterns = await detectPatterns(bid)
       detected += patterns.length
       for (const p of patterns) {

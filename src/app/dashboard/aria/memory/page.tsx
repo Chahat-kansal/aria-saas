@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
+import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
 
 interface Memory {
   id: string
@@ -87,6 +88,9 @@ export default function AriaMemoryPage() {
           Delete anything that's wrong — Aria won't recall it again.
         </p>
       </header>
+
+      {/* PARITY-FEAT-1 P2 — pause memory / sensitive topics (aria_privacy_settings). */}
+      <MemoryPrivacySwitches />
 
       {/* Add memory form */}
       {showForm ? (

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { memoryWriteGate, sensitivityFor } from '@/lib/aria/memory/write-gate'
 import { callAnthropic } from '../providers/anthropic'
 
 export interface ExtractedMemory {
@@ -140,6 +141,10 @@ export async function extractAndStoreMemories(
   conversationId?: string | null,
 ): Promise<void> {
   if ((userMessage + ariaResponse).split(' ').length < 50) return
+  // PARITY-FEAT-1 P2 — asked BEFORE the extraction model call: a private chat or paused memory
+  // costs nothing and leaves nothing.
+  const gate = await memoryWriteGate(businessId, conversationId ?? null)
+  if (!gate.allowed) return
 
   try {
     const { data: biz } = await supabaseAdmin
@@ -191,6 +196,14 @@ export async function persistMemories(
 ): Promise<{ inserted: number; skipped: number }> {
   if (memories.length === 0) return { inserted: 0, skipped: 0 }
 
+  // PARITY-FEAT-1 P2/P4 — the one memory gate (private turn, paused memory, incognito thread),
+  // then per memory: sensitive topics are kept only when the owner opted in.
+  const gate = await memoryWriteGate(businessId, sourceConversationId)
+  if (!gate.allowed) {
+    console.log('[memory/persist] not remembered:', gate.reason)
+    return { inserted: 0, skipped: memories.length }
+  }
+
   const { data: existing } = await supabaseAdmin
     .from('aria_business_memory')
     .select('content')
@@ -212,7 +225,8 @@ export async function persistMemories(
         return false
       }
       const key = m.content.toLowerCase().replace(/[^\w\s]/g, '').slice(0, 80)
-      return !existingNormalised.has(key)
+      if (existingNormalised.has(key)) return false
+      return sensitivityFor(m.content, gate.settings) !== null
     })
     .map(m => ({
       business_id: businessId,
@@ -223,6 +237,10 @@ export async function persistMemories(
       source_id: sourceConversationId,
       confidence: Math.max(0, Math.min(1, m.confidence)),
       importance: Math.max(1, Math.min(10, Math.round(m.importance))),
+      // PARITY-FEAT-1 P4 — the columns 20261220010934 added: which chat it came from (so "forget
+      // this" can find it) and its sensitivity (recall filters sensitive unless opted in).
+      sensitivity: sensitivityFor(m.content, gate.settings) ?? 'sensitive',
+      source_conversation_id: sourceConversationId,
     }))
 
   if (toInsert.length === 0) return { inserted: 0, skipped: memories.length }

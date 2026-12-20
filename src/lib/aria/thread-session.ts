@@ -82,6 +82,8 @@ export function syncThreadUrl(id: string | null): void {
 export interface RestoredThread {
   id: string
   messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>
+  /** PARITY-FEAT-1 P2 — the thread is a private chat (additive; absent from an older server = false). */
+  isIncognito?: boolean
 }
 
 type Fetcher = (input: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>
@@ -103,14 +105,14 @@ export async function restoreThread(id: string, fetchImpl: Fetcher): Promise<Res
   try {
     const res = await fetchImpl('/api/aria/ask/history?id=' + encodeURIComponent(clean) + '&messages=true')
     if (!res.ok) return null
-    const data = await res.json() as { conversation?: { id?: string; messages?: RestoredThread['messages'] } | null }
+    const data = await res.json() as { conversation?: { id?: string; messages?: RestoredThread['messages']; is_incognito?: boolean } | null }
     const conv = data && data.conversation
     if (!conv) return null
     const messages = Array.isArray(conv.messages) ? conv.messages : []
     // An empty thread restores to nothing: putting the owner in an empty WORKING screen with no
     // messages is a worse answer than the welcome screen they would otherwise have got.
     if (messages.length === 0) return null
-    return { id: clean, messages }
+    return { id: clean, messages, ...(conv.is_incognito === true ? { isIncognito: true } : {}) }
   } catch {
     return null
   }

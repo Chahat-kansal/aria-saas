@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const LIVE_COLUMNS = new Set([
   'id', 'business_id', 'kind', 'content', 'topic', 'source_type', 'source_id', 'confidence', 'importance',
   'created_at', 'last_referenced_at', 'reference_count', 'superseded_by', 'is_active', 'deleted_at', 'deleted_reason',
+  // PARITY-FEAT-1 P2 — migration 20261220010934 (parity 05) added these; re-read live 20 Dec 2026. The
+  // writer now sets `sensitivity` and `source_conversation_id`, which is why this list grew.
+  'embedding', 'embedding_model', 'sensitivity', 'owner_edited_at', 'goal_id', 'source_conversation_id',
 ])
 const KIND_CHECK = new Set(['preference', 'fact', 'tried', 'decision', 'concern', 'goal', 'pattern'])
 const SOURCE_TYPE_CHECK = new Set(['conversation', 'action_outcome', 'signal', 'manual'])

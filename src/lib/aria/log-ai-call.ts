@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { privateSafe } from '@/lib/aria/privacy/turn-scope'
 
 // LOGGING-AUDIT-3 Part 4 — single safe entry point for aria_ai_calls inserts.
 //
@@ -85,6 +86,9 @@ export async function logAICallSafe(row: AiCallRow): Promise<boolean> {
      */
     const toInsert = {
       ...row,
+      // PARITY-FEAT-1 P2 — inside a private chat's turn, the summaries say so instead of quoting it.
+      request_summary: privateSafe(row.request_summary ?? null),
+      response_summary: privateSafe(row.response_summary ?? null),
       // Derived from the client that was used, never a literal.
       model_provider: row.model_provider ?? row.provider,
       // Unknown is NULL. 0 is a claim that the call was free.

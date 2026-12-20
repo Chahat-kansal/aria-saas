@@ -48,7 +48,8 @@ async function _GET(req: Request) {
   if (id) {
     const { data } = await supabaseAdmin
       .from('aria_conversations')
-      .select('id,title,messages,message_count,last_intent,last_message_at,has_escalated,pinned_at,title_edited_at')
+      // PARITY-FEAT-1 P2 — is_incognito (additive) so a reopened private chat still says it is private.
+      .select('id,title,messages,message_count,last_intent,last_message_at,has_escalated,pinned_at,title_edited_at,is_incognito')
       .eq('id', id)
       .eq('business_id', bid)          // the door: supabaseAdmin does not reach RLS
       .is('deleted_at', null)          // a tombstoned thread must not reopen by id
@@ -95,6 +96,9 @@ async function _GET(req: Request) {
     .select(select)
     .eq('business_id', bid)
     .is('deleted_at', null)
+    // PARITY-FEAT-1 P2 — a private chat is never in the history list (it still reopens by its id,
+    // for the owner who has its link, until it is purged).
+    .eq('is_incognito', false)
     .order('pinned_at', { ascending: false, nullsFirst: false })
     .order('last_message_at', { ascending: false })
     .limit(50)

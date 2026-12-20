@@ -220,6 +220,10 @@ export default function AskAriaTransition() {
   const [copied, setCopied] = useState<number | null>(null)
   // PARITY-FEAT-1 P1 — this thread's saved ratings, by answer stamp (ms since epoch as a string).
   const [ratings, setRatings] = useState<Record<string, SavedRating>>({})
+  // PARITY-FEAT-1 P2 — Private chat: the open thread (or the next new one) is incognito — not in
+  // history or search, never remembered or summarised, deleted after the keep period (30 days).
+  const [privateMode, setPrivateMode] = useState(false)
+  const [privateNote, setPrivateNote] = useState<string | null>(null)
   // S1 phase 3 — which rendered message is being edited, and its working text.
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null)
   // M11B phase 1 — a plan is being built. Separate from isBusy: the planner is not the stream.
@@ -360,6 +364,23 @@ export default function AskAriaTransition() {
     // re-runs an earlier question and never picks up files meant for the next one.
     const files = branch ? [] : attachedFiles
     if ((!msg && files.length === 0) || isBusy) return
+    // PARITY-FEAT-1 P2 — a private chat's row is created BEFORE its first question, so that turn is
+    // already private when it runs. If it cannot be created, nothing is sent: sending it as an
+    // ordinary chat would be the one outcome the owner asked us not to produce.
+    let threadId = conversationId
+    if (!threadId && privateMode) {
+      try {
+        const res = await fetch('/api/aria/ask/private', { method: 'POST' })
+        const j = await res.json().catch(() => ({})) as { conversation_id?: string; error?: string }
+        if (!res.ok || !j.conversation_id) throw new Error(j.error ?? 'A private chat could not be started. Nothing was sent.')
+        threadId = j.conversation_id
+        setConversationId(threadId)
+        setPrivateNote(null)
+      } catch (e) {
+        setPrivateNote((e as Error).message)
+        return
+      }
+    }
     setRoom('ask')            // asking always returns you to the conversation
     setWorking(true)          // enter WORKING — the transition runs
     setInput('')
@@ -373,7 +394,7 @@ export default function AskAriaTransition() {
 
     const result = await send({
       message: msg,
-      conversation_id: conversationId,
+      conversation_id: threadId,
       // PARITY-2A P4 — additive; an older server ignores it and answers as Normal.
       talk_style: talkStyle,
       // PARITY-2A P5 — additive; an older server ignores it and answers as Quick.
@@ -448,7 +469,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -771,8 +792,11 @@ export default function AskAriaTransition() {
   }, [uploading])
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>, incognito = false) => {
     setConversationId(id)
+    // PARITY-FEAT-1 P2 — the history list never contains a private chat, so a listed thread is not
+    // one; a private chat reopened from its own link says so.
+    setPrivateMode(incognito)
     // M11 phase 1 — the address bar now carries the open thread, so a refresh comes back here.
     syncThreadUrl(id)
     setRoom('ask')
@@ -948,7 +972,7 @@ export default function AskAriaTransition() {
       // Where they had scrolled to, if this tab remembers. Read BEFORE openThread so the scroll
       // effect that fires on the new turns finds it already waiting.
       pendingScrollRef.current = recallScroll(restored.id)
-      openThread(restored.id, restored.messages)
+      openThread(restored.id, restored.messages, restored.isIncognito === true)
       // M11B PHASE 5 — the jobs delegated in this conversation come back with it. Appended after
       // the messages, so a reload lands the owner on the same thread WITH its plans, their step
       // outcomes and their reports intact.
@@ -958,6 +982,19 @@ export default function AskAriaTransition() {
   }, [openThread, loadPlansFor])
 
   const home = useCallback(() => setWorking(false), [])
+
+  /**
+   * PARITY-FEAT-1 P2 — the Private switch. Flipping it always starts a fresh chat: a thread is
+   * private from its first word or not at all, so an existing conversation is never converted.
+   */
+  const togglePrivate = useCallback(() => {
+    setPrivateMode(p => !p)
+    setPrivateNote(null)
+    setTurns([])
+    setConversationId(null)
+    syncThreadUrl(null)
+    setRoom('ask')
+  }, [])
 
   const newChat = useCallback(() => {
     setTurns([])
@@ -1600,6 +1637,13 @@ export default function AskAriaTransition() {
           )}
 
           <div className="write">
+            {/* PARITY-FEAT-1 P2 — say plainly what a private chat is, every time it is on. */}
+            {(privateMode || privateNote) && (
+              <div className="ax-private" role="status">
+                {privateMode && <span><b>🔒 Private chat.</b> Not in your history or search, never remembered, and deleted after 30 days.</span>}
+                {privateNote && <span className="ax-private-err">{privateNote}</span>}
+              </div>
+            )}
             {/* ASK-PARITY-1 P3 — what rides on the next question, removable one by one. */}
             {(attachedFiles.length > 0 || attachNote) && (
               <div className="ax-attach">
@@ -1653,6 +1697,15 @@ export default function AskAriaTransition() {
                     >{s.label}</button>
                   ))}
                 </span>
+
+                {/* PARITY-FEAT-1 P2 — Private chat. Starts a fresh chat either way. */}
+                <button
+                  className={'mode ax-private-btn' + (privateMode ? ' on' : '')}
+                  aria-pressed={privateMode}
+                  disabled={isBusy}
+                  title={privateMode ? 'Leave private chat — start an ordinary one' : 'Private chat — not saved to history, not remembered, deleted after 30 days'}
+                  onClick={togglePrivate}
+                >{privateMode ? '🔒 Private on' : '🔒 Private'}</button>
 
                 {/* M11B PHASE 1 — DELEGATE. An explicit gesture: this is how the owner says "do
                     this" rather than "tell me about this". Nothing is inferred from the wording of

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { memoryWriteGate } from '@/lib/aria/memory/write-gate'
 import { callAnthropic } from '../providers/anthropic'
 import { filterUngrounded } from '../validate-summary'
 
@@ -42,6 +43,9 @@ export async function summariseConversation(
   groundTruth?: string,
 ): Promise<void> {
   if (!messages || messages.length < 4) return
+  // PARITY-FEAT-1 P2 — a private chat is never summarised into "recent conversations" (which every
+  // later chat reads). Same gate as memory: private turn, paused memory, or an incognito thread.
+  if (!(await memoryWriteGate(businessId, conversationId)).allowed) return
 
   const transcript = messages
     .filter(m => m.role === 'user' || m.role === 'assistant')

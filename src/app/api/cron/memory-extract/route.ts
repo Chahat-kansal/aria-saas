@@ -22,6 +22,8 @@ export async function GET(req: Request) {
       .select('id,business_id,messages,last_message_at,message_count')
       .gte('last_message_at', since)
       .gte('message_count', 2)
+      // PARITY-FEAT-1 P2 — a private chat is never mined for memories.
+      .eq('is_incognito', false)
       .order('last_message_at', { ascending: false })
       .limit(100)
 

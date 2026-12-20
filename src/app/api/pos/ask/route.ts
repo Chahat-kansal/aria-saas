@@ -66,6 +66,7 @@ async function _GET(request: NextRequest) {
     const { data } = await supabase.from('aria_conversations')
       .select('role, content, created_at')
       .eq('business_id', biz.id)
+      .eq('is_incognito', false)   // PARITY-FEAT-1 P2 — private chats are not listed here
       .order('created_at', { ascending: true })
       .limit(100)
     return Response.json({ messages: (data ?? []).map(r => ({ role: r.role, content: r.content })) })
@@ -75,6 +76,7 @@ async function _GET(request: NextRequest) {
   const { data } = await supabase.from('aria_conversations')
     .select('id, created_at')
     .eq('business_id', biz.id)
+      .eq('is_incognito', false)   // PARITY-FEAT-1 P2 — private chats are not listed here
     .order('created_at', { ascending: false })
     .limit(50)
   return Response.json({ conversations: data ?? [] })
