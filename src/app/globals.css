@@ -520,6 +520,18 @@ html.intro-pending body {
     padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px));
   }
   body:has(.m-bottom-bar) .aria-brain-drawer { bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important; }
+
+  /* FIX-ROUND-4B Phase 1 — the general rule (components/ui/FabDodge.tsx + lib/ui/fab-dodge.ts).
+     Hand fixes per page kept moving the overlap elsewhere. Now, on a phone: while the page scrolls,
+     or whenever text / a control sits under the buttons, they slide right to a thin tab at the
+     edge (still tappable — the tab IS the button); while a field has focus they hide entirely. */
+  .aria-fab-talk, .aria-fab-brain { transition: transform 220ms ease, opacity 220ms ease, box-shadow 200ms !important; }
+  body[data-fab-state="tucked"] .aria-fab-talk { transform: translateX(38px) !important; opacity: 0.85; }
+  body[data-fab-state="tucked"] .aria-fab-brain { transform: translateX(36px) !important; opacity: 0.85; }
+  body[data-fab-state="hidden"] .aria-fab-talk,
+  body[data-fab-state="hidden"] .aria-fab-brain {
+    transform: translateX(72px) !important; opacity: 0 !important; pointer-events: none !important;
+  }
 }
 
 /* FIX-ROUND-3B — `m-example-ph`: an input whose placeholder is an EXAMPLE, drawn faint and italic so it
