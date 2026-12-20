@@ -37,6 +37,8 @@ export type AgentKey =
   // SCAM-QW1 — the "pause before you pay" checker's one cheap-model pass (owner-submitted content
   // only; never stored). Own key so its spend is attributable. No CHECK on agent_key (see above).
   | 'scam_check'
+  // INBOX-1 P2 — the customer-inbox reply copilot / owner-enabled auto-reply (cheap tier). No CHECK on agent_key.
+  | 'inbox_copilot'
   // BRAIN-8 — the artifact maker: the spec writer (Sonnet) and the look-and-fix critic (cheap tier,
   // vision). Own keys so artifact spend is attributable. No CHECK on agent_key (see above).
   | 'artifact_writer' | 'artifact_critic'

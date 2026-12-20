@@ -255,7 +255,10 @@ const { inputVoiceEval } = await import('@/lib/aria/input/eval-compute')
 // OTHER-AI-45 — other AIs' mechanics rebuilt on the ledger.
 const { OTHERAI_TASKS } = await import('./tasks-otherai')
 const { otherAiEval } = await import('@/lib/aria/otherai/eval-compute')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY11_TASKS, ...PROACTIVE_TASKS, ...PARITY10_TASKS, ...INPUTVOICE_TASKS, ...PHONE_TASKS, ...PARITY78_TASKS, ...OTHERAI_TASKS]
+// INBOX-1 — customer inbox (guard, consent, cap, isolation, round-robin).
+const { INBOX_TASKS } = await import('./tasks-inbox')
+const { inboxEval } = await import('@/lib/inbox/eval-compute')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS, ...PARITY11_TASKS, ...PROACTIVE_TASKS, ...PARITY10_TASKS, ...INPUTVOICE_TASKS, ...PHONE_TASKS, ...PARITY78_TASKS, ...OTHERAI_TASKS, ...INBOX_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
@@ -482,6 +485,7 @@ const deps: Deps = {
       case 'inputvoice': return inputVoiceEval(i)
       case 'phone': return phoneEval(i)
       case 'otherai': return otherAiEval(i)
+      case 'inbox': return inboxEval(i)
     }
   },
   async lane(t) {
@@ -592,7 +596,7 @@ function clockAt(at?: string) { vi.setSystemTime(new Date(at ?? F.NOW)) }
 
 /** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar); 271/314 after P4 (context facts: like-for-like month, low stock by reorder level, full month of sale lines, cost coverage, consent, stage, super rate; +1 task); 285 after P5 (routing); 293 after P6 (verifier precision). MERGED with main (BRAIN-1+3: +7 substrate tasks in tasks-brain13.ts, their floor 52/52): 300/321 merged (293 bench + 7 substrate); 301/321 after FIX-ROSTER-TZ (facts.staff_award.075 un-parked: roster costing reads the venue's wall clock — docs/aria/RUN-FIX-ROSTER-TZ.md); 308/328 MERGED with BRAIN-8 (+7 artifact tasks, tasks-brain8.ts, their branch floor 59/59); 315/335 MERGED with FEEDBACK-LEARN-1 (+7 tasks, tasks-feedback.ts: a 👎 reaches the next turn, a 👍 adds nothing); 323/343 MERGED with PARITY-RESEARCH (+8 web-search tasks, tasks-research.ts); 339/359 with PARITY-12 (+16 proactive tasks, tasks-proactive.ts: venue-zone schedules, the rule gate, quiet hours, unverified senders — all 16 pass). A fix raises it; nothing may lower it unannounced.  362/382 MERGED PARITY-9 (+18) + PARITY-11 (+5) + PARITY-12 (+16). */
 // OTHER-AI-45 (21 Dec 2026): 430 → 451 — +21 tasks in tasks-otherai.ts (money found, regulars, watchers, Ask Anywhere, named roles, goal progress, shift opener), all pass^5, 0 regressions.
-const BASELINE_FLOOR = 451
+const BASELINE_FLOOR = 472 // INBOX-1: 451 → 472 (+21 inbox tasks, all pass^5)
 // (main's floor before the merge was 52 = 45 legacy + 7 BRAIN-1+3 substrate tasks, all passing.)
 
 describe('npm run eval:ask', () => {

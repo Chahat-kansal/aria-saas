@@ -13,6 +13,7 @@ import {
   type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
 } from '@/lib/aria/public-chat-guard'
+import { ownConversation, saveWidgetTurn, widgetMode, storedModelHistory, HUMAN_HOLDING_REPLY } from '@/lib/inbox/widget-bridge'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -87,6 +88,14 @@ export async function POST(req: Request) {
         booking_created: false,
         booking_id: null,
       })
+    }
+
+    // ── INBOX-1 P1 — the conversation id must be THIS business's thread (else a new one starts), and a
+    // conversation a person has taken over is answered by that person, not the AI. ───────────────────
+    const ownConvId = await ownConversation(businessId, conversation_id)
+    if (ownConvId && (await widgetMode(businessId, ownConvId)) === 'human') {
+      await saveWidgetTurn({ businessId, conversationId: ownConvId, visitorId: visitor_id, turn: [{ role: 'user', content: String(message).slice(0, 4_000) }] })
+      return NextResponse.json({ reply: HUMAN_HOLDING_REPLY, conversation_id: ownConvId, booking_created: false, booking_id: null, human: true })
     }
 
     // ── Load business details ─────────────────────────────────────────────
@@ -234,26 +243,20 @@ export async function POST(req: Request) {
         faqs: Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>) : [],
         contactPhone: (config.escalation_phone as string | null) || biz?.phone || null,
       })
-      const dietaryMessages = [...history, { role: 'user', content: message }, { role: 'assistant', content: dietaryReply }]
-      let dietaryConvId = conversation_id ?? null
-      if (dietaryConvId) {
-        const { error: convErr } = await supabaseAdmin.from('widget_conversations').update({
-          messages: dietaryMessages, updated_at: new Date().toISOString(),
-        }).eq('id', dietaryConvId)
-        if (convErr) console.error('[public/widget/chat] conversation save failed:', convErr.message)
-      } else {
-        const { data: newConv, error: convErr } = await supabaseAdmin.from('widget_conversations').insert({
-          business_id: businessId, visitor_id: visitor_id ?? 'anonymous', messages: dietaryMessages,
-        }).select('id').maybeSingle()
-        if (convErr) console.error('[public/widget/chat] conversation save failed:', convErr.message)
-        dietaryConvId = newConv?.id ?? null
-      }
+      // INBOX-1 P1 — appended to the STORED thread (business-scoped), not overwritten by the browser's copy.
+      const dietaryConvId = await saveWidgetTurn({
+        businessId, conversationId: ownConvId, visitorId: visitor_id, legacyHistory: history,
+        turn: [{ role: 'user', content: message }, { role: 'assistant', content: dietaryReply }],
+      })
       return NextResponse.json({ reply: dietaryReply, conversation_id: dietaryConvId, booking_created: false, booking_id: null })
     }
 
     // ── Build message history for Claude ──────────────────────────────────
+    // INBOX-1 P1 — a stored thread is the history (it has the replies a person sent from the inbox); the
+    // browser's copy is used only for a conversation that has nothing stored yet.
+    const stored = await storedModelHistory(businessId, ownConvId)
     const msgs: Message[] = [
-      ...history.slice(-10),
+      ...(stored ?? history.slice(-10)),
       { role: 'user', content: message },
     ]
 
@@ -286,7 +289,7 @@ export async function POST(req: Request) {
 
     // ── Detect and process appointment booking ────────────────────────────
     let bookingId: string | null = null
-    let convId = conversation_id ?? null
+    let convId: string | null = ownConvId
     const apptData = apptEnabled ? parseAppointmentJSON(replyText) : null
 
     let slotFullMessage = ''
@@ -349,30 +352,8 @@ export async function POST(req: Request) {
     }
 
     // ── Save / update conversation ─────────────────────────────────────────
-    const updatedMessages = [
-      ...history,
-      { role: 'user', content: message },
-      { role: 'assistant', content: replyText },
-    ]
-
-    if (convId) {
-      await supabaseAdmin.from('widget_conversations').update({
-        messages: updatedMessages,
-        updated_at: new Date().toISOString(),
-        ...(bookingId ? { booking_id: bookingId } : {}),
-        ...(apptData?.visitor_name ? { visitor_name: apptData.visitor_name } : {}),
-        ...(apptData?.visitor_phone ? { visitor_phone: apptData.visitor_phone } : {}),
-        ...(apptData?.visitor_email ? { visitor_email: apptData.visitor_email } : {}),
-      }).eq('id', convId)
-    } else {
-      const { data: newConv } = await supabaseAdmin.from('widget_conversations').insert({
-        business_id: businessId,
-        visitor_id: visitor_id ?? 'anonymous',
-        messages: updatedMessages,
-        ...(bookingId ? { booking_id: bookingId } : {}),
-      }).select('id').single()
-      convId = newConv?.id ?? null
-    }
+    // INBOX-1 P1 — moved below the guard (saveWidgetTurn): the thread now stores what the visitor was
+    // actually shown, appended to the stored conversation and scoped to this business.
 
     // ── Strip JSON block from visible reply ───────────────────────────────
     // FIX-SAFETY-1 — then remove any price / stock / dietary sentence the model wrote and attach the
@@ -391,6 +372,12 @@ export async function POST(req: Request) {
       ownerText,
     })
     const visibleReply = guarded.reply + (slotFullMessage || '')
+
+    convId = await saveWidgetTurn({
+      businessId, conversationId: convId, visitorId: visitor_id, legacyHistory: history,
+      turn: [{ role: 'user', content: message }, { role: 'assistant', content: visibleReply }],
+      contact: { booking_id: bookingId, visitor_name: apptData?.visitor_name ?? null, visitor_phone: apptData?.visitor_phone ?? null, visitor_email: apptData?.visitor_email ?? null },
+    })
 
     return NextResponse.json({
       reply: visibleReply,

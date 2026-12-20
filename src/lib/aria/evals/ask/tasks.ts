@@ -207,6 +207,8 @@ export interface ComputeTask extends Base {
     | 'phone'
     // OTHER-AI-45 — rivals' mechanics on the ledger (lib/aria/otherai/eval-compute.ts).
     | 'otherai'
+    // INBOX-1 — the customer inbox's pure checks (lib/inbox/eval-compute.ts).
+    | 'inbox'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]
