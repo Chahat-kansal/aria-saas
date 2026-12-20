@@ -13,9 +13,16 @@ export function genToken(): string {
 // (so a freshly-enabled kiosk has a working QR before the first cron run).
 export async function ensureActiveToken(db: SupabaseClient, businessId: string): Promise<string | null> {
   const nowIso = new Date().toISOString()
-  const { data } = await db.from('instore_kiosk_tokens')
+  const { data, error: readError } = await db.from('instore_kiosk_tokens')
     .select('token, expires_at').eq('business_id', businessId).eq('active', true)
     .gt('expires_at', nowIso).order('generated_at', { ascending: false }).limit(1).maybeSingle()
+  // FIX-ROUND-6 P4 (RULE 7) — a FAILED read is not "no token". It used to fall through to minting, so
+  // every read failure added another live 5-day token (and a still-valid one went unseen). Fail instead:
+  // null is this function's existing failure value (the caller already returns `token: null`).
+  if (readError) {
+    console.error('[kiosk/tokens] ensureActiveToken read failed — not minting:', readError.message)
+    return null
+  }
   if (data?.token) return data.token as string
 
   const token = genToken()

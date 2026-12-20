@@ -185,6 +185,29 @@ is refused — the staff member simply gets no draft; a visible "incomplete" not
 
 ---
 
+## P4 — ensureActiveToken checks its read error (RULE 7)
+
+**Change.** `src/lib/kiosk/tokens.ts` — the newest-live-token read now destructures `error`; on a failed read it
+logs and returns `null` (the function's existing failure value — `/api/dashboard/kiosk-share` already returns
+`token: null` for a failed mint) instead of falling through and minting another live 5-day token. Clean read with no
+live token still mints exactly one; a live token is still returned; a failed mint still returns null.
+
+**Tests.** `src/lib/kiosk/tokens.test.ts` (4): failed read → null, 0 inserts, logged · live token → returned, 0
+inserts · clean empty read → one 32-char token, 1 insert · failed mint → null.
+
+**Mutation check — caught.** error check removed → 1 red (the failed-read case minted).
+
+**Sibling sweep (listed, not changed).** Same file: `validateToken` and `daysUntilExpiry` discard their read error
+(**2**) — both fail closed (false / null = unknown), so no extra writes, but the failure is silent; `rotateAll`
+discards the deactivation update's and the configs read's errors. Kiosk-share `_POST` discards its update/insert error.
+
+**Gates.** tsc 0 · vitest 526 files / 4,488 green · eslint 0 · eval:ask 45/45 · canon pass · build skipped (order) ·
+no push.
+
+**NOT done.** Not exercised against the live table (no writes allowed; behaviour proven with a fake client).
+
+---
+
 ### P1 classification table (file:line on main · class · purpose)
 
 ```
