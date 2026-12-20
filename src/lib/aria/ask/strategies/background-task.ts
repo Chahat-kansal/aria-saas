@@ -19,10 +19,53 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
+import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
 
 export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId } = input
   const { features } = understanding
+
+  // PARITY-12 P2 — A SCHEDULE SAID IN CHAT. One standing job in aria_user_tasks (the store the Jobs tab's
+  // STANDING list and standing-jobs-scan already use), at the venue's wall-clock time. Nothing runs now;
+  // nothing is ever SENT by it beyond the owner's own notification — a draft is prepared, not sent.
+  const sched = parseScheduleRequest(message)
+  if (sched) {
+    const { data: row, error: schedErr } = await supabaseAdmin.from('aria_user_tasks').insert({
+      business_id: bid,
+      title: sched.task.slice(0, 120),
+      task_prompt: sched.task,
+      status: 'done',
+      schedule: sched.schedule,
+      enabled: true,
+      created_by: 'owner',
+      notify_email: true,
+      spec: { kind: sched.kind, draft: sched.draft, cadence_label: sched.label, said: message.slice(0, 400) },
+      steps: [{ label: 'Scheduled ' + sched.label, state: 'done' }],
+    }).select('id').maybeSingle()
+    if (schedErr || !row) {
+      // WALL 6 — never tell the owner something is scheduled when the row did not save.
+      console.error('[aria/ask] schedule INSERT failed:', schedErr?.message ?? 'no row')
+    } else {
+      await recordEvent({ business_id: bid, entity_type: 'job', entity_id: row.id as string, event_type: 'job_created', actor: 'owner' })
+      const reply = 'Done — I’ll ' + (sched.kind === 'prepared_draft' ? 'prepare that' : 'do that') + ' ' + sched.label
+        + ' (your venue’s time). ' + (sched.kind === 'prepared_draft' ? 'It lands in Decisions as a draft for you to approve — I never send it. ' : '')
+        + 'You can pause or change it in Jobs → Standing.'
+      const convId = await upsertConversation(bid, userId, conversationId, message, reply, 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
+      return makeTurnResult('background_task', {
+        response: reply,
+        conversation_id: convId ?? conversationId,
+        intent: 'background_task',
+        blocks: [{ type: 'task_plan', title: 'Scheduled', steps: [{ label: sched.task.slice(0, 100), status: 'done', detail: sched.label }], estimated_seconds: 0 } as import('@/lib/aria/ask-types').AskBlock],
+        followups: [],
+        used_council: false,
+        cost_usd_cents: 0,
+        downloads: null,
+        action: null,
+        tool_calls: [],
+      })
+    }
+  }
+
   if (features.isBackgroundTask) {
     try {
       const { data: taskRow, error: taskErr } = await supabaseAdmin.from('aria_user_tasks').insert({

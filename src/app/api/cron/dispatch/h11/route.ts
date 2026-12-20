@@ -5,9 +5,12 @@ export const maxDuration = 300
 import { runDispatcher } from '@/lib/cron/dispatch'
 import { GET as marketingAutomations } from '@/app/api/cron/marketing-automations/route'
 import { GET as wastePrepGuide } from '@/app/api/cron/waste-prep-guide/route'
+import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 
 // BUGFIX-CRON-1 — dispatcher for 11:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 export const GET = (req: Request) => runDispatcher(req, 'h11', [
   { name: 'marketing-automations', fn: marketingAutomations },
   { name: 'waste-prep-guide', fn: wastePrepGuide },
+  // PARITY-12 P2 — standing jobs fire at the venue's own hour, so the scan runs every hour (idempotent per venue day).
+  { name: 'standing-jobs-scan', fn: standingJobsScan },
 ])

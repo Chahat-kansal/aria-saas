@@ -4,8 +4,11 @@ export const maxDuration = 300
 
 import { runDispatcher } from '@/lib/cron/dispatch'
 import { GET as loyaltyWinback } from '@/app/api/cron/loyalty-winback/route'
+import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 
 // BUGFIX-CRON-1 — dispatcher for 10:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 export const GET = (req: Request) => runDispatcher(req, 'h10', [
   { name: 'loyalty-winback', fn: loyaltyWinback },
+  // PARITY-12 P2 — standing jobs fire at the venue's own hour, so the scan runs every hour (idempotent per venue day).
+  { name: 'standing-jobs-scan', fn: standingJobsScan },
 ])

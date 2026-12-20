@@ -8,6 +8,7 @@ import { GET as loyaltyBirthday } from '@/app/api/cron/loyalty-birthday/route'
 import { GET as timedPrices } from '@/app/api/cron/timed-prices/route'
 import { GET as trialWarnings } from '@/app/api/cron/trial-warnings/route'
 import { GET as invoicesRecurring } from '@/app/api/cron/invoices-recurring/route'
+import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 
 // BUGFIX-CRON-1 — dispatcher for 09:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 export const GET = (req: Request) => runDispatcher(req, 'h09', [
@@ -16,4 +17,6 @@ export const GET = (req: Request) => runDispatcher(req, 'h09', [
   { name: 'timed-prices', fn: timedPrices },
   { name: 'trial-warnings', fn: trialWarnings },
   { name: 'invoices-recurring', fn: invoicesRecurring },
+  // PARITY-12 P2 — standing jobs fire at the venue's own hour, so the scan runs every hour (idempotent per venue day).
+  { name: 'standing-jobs-scan', fn: standingJobsScan },
 ])

@@ -10,6 +10,7 @@ import { GET as xeroSync } from '@/app/api/cron/xero-sync/route'
 import { GET as wasteNoonCheck } from '@/app/api/cron/waste-noon-check/route'
 import { GET as industryBenchmarks } from '@/app/api/cron/industry-benchmarks/route'
 import { GET as silentBlankCheck } from '@/app/api/cron/silent-blank-check/route'
+import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 
 // BUGFIX-CRON-1 — dispatcher for 02:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 // MONITOR-1 — 02:00 UTC = ~12pm AEST, one of 3 daily silent-blank-check runs
@@ -22,4 +23,6 @@ export const GET = (req: Request) => runDispatcher(req, 'h02', [
   { name: 'waste-noon-check', fn: wasteNoonCheck },
   { name: 'industry-benchmarks', fn: industryBenchmarks, gate: onUTCDay(0) },
   { name: 'silent-blank-check', fn: silentBlankCheck },
+  // PARITY-12 P2 — standing jobs fire at the venue's own hour, so the scan runs every hour (idempotent per venue day).
+  { name: 'standing-jobs-scan', fn: standingJobsScan },
 ])

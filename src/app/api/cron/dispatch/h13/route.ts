@@ -4,8 +4,11 @@ export const maxDuration = 300
 
 import { runDispatcher } from '@/lib/cron/dispatch'
 import { GET as bookingReminders } from '@/app/api/cron/booking-reminders/route'
+import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 
 // BUGFIX-CRON-1 — dispatcher for 13:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 export const GET = (req: Request) => runDispatcher(req, 'h13', [
   { name: 'booking-reminders', fn: bookingReminders },
+  // PARITY-12 P2 — standing jobs fire at the venue's own hour, so the scan runs every hour (idempotent per venue day).
+  { name: 'standing-jobs-scan', fn: standingJobsScan },
 ])
