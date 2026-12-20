@@ -44,7 +44,10 @@ export interface ProductRow {
   barcode?: string | null
   supplier_sku?: string | null
   supplier_barcode?: string | null
+  /** The CURRENT cost from the canonical resolver (lib/inventory/resolve-cost.ts); null = unknown. */
   cost_price?: number | string | null
+  /** Which resolver tier the cost came from (outlet / last_delivery / purchase_order / catalogue / unknown). */
+  cost_source?: string | null
 }
 
 const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'x', 'pk', 'pack', 'ctn', 'carton', 'case', 'each', 'ea', 'btl', 'bottle', 'can'])
@@ -99,6 +102,7 @@ export interface ReceiptLine {
   quantity: number | null
   unit_cost: number | null
   current_cost: number | null
+  current_cost_source: string | null
 }
 
 /** The docket → a propose-only `receive_delivery` plan. Null when the docket has no readable lines. */
@@ -115,11 +119,12 @@ export function buildDeliveryProposal(doc: Pick<DocumentReadResult, 'supplier' |
       quantity: num(l.quantity),
       unit_cost: num(l.unit_price),
       current_cost: m.product ? num(m.product.cost_price) : null,
+      current_cost_source: m.product?.cost_source ?? null,
     }
   })
   const priceChanges = lines
     .filter(l => l.product_id && l.unit_cost !== null && l.current_cost !== null && Math.abs((l.unit_cost as number) - (l.current_cost as number)) >= 0.005)
-    .map(l => ({ product_id: l.product_id as string, product_name: l.product_name as string, from: l.current_cost as number, to: l.unit_cost as number }))
+    .map(l => ({ product_id: l.product_id as string, product_name: l.product_name as string, from: l.current_cost as number, to: l.unit_cost as number, ...(l.current_cost_source ? { from_source: l.current_cost_source } : {}) }))
   const matched = lines.filter(l => l.product_id)
   const unmatched = lines.filter(l => !l.product_id)
 
@@ -133,7 +138,8 @@ export function buildDeliveryProposal(doc: Pick<DocumentReadResult, 'supplier' |
   }
   if (lines.length > 25) preview.push(`…and ${lines.length - 25} more line${lines.length - 25 === 1 ? '' : 's'}`)
   for (const c of priceChanges.slice(0, 15)) {
-    preview.push(`Supplier cost change: ${c.product_name} ${money(c.from)} → ${money(c.to)} (${c.to > c.from ? '+' : '−'}${money(Math.abs(c.to - c.from))})`)
+    const src = 'from_source' in c && c.from_source && c.from_source !== 'outlet' ? ` — current cost is a ${String(c.from_source).replace('_', ' ')} figure` : ''
+    preview.push(`Supplier cost change: ${c.product_name} ${money(c.from)} → ${money(c.to)} (${c.to > c.from ? '+' : '−'}${money(Math.abs(c.to - c.from))})${src}`)
   }
   const noCost = matched.filter(l => l.unit_cost !== null && l.current_cost === null).length
   if (noCost > 0) preview.push(`${noCost} matched product${noCost === 1 ? ' has' : 's have'} no cost on file — the docket price would be its first.`)

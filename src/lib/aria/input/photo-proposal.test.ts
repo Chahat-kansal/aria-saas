@@ -72,6 +72,10 @@ describe('docket → propose-only receipt (never a stock write)', () => {
     const p2 = buildDeliveryProposal({ ...doc, total: null }, P)!
     expect(actionMoneyLines(p2)[0].value).toMatch(/Not known/)
   })
+  it('names a non-outlet cost tier so the owner knows how firm the "from" figure is', () => {
+    const withSource = P.map(p => (p.id === 'p-milk' ? { ...p, cost_source: 'catalogue' } : p))
+    expect(buildDeliveryProposal(doc, withSource)!.preview.join('\n')).toMatch(/Full Cream Milk 2L \$2\.10 → \$2\.35 \(\+\$0\.25\) — current cost is a catalogue figure/)
+  })
   it('an unreadable docket proposes nothing', () => {
     expect(buildDeliveryProposal({ ...doc, line_items: [] }, P)).toBeNull()
     expect(proposalReply('delivery', null, null)).toMatch(/Nothing was proposed/)

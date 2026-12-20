@@ -9,6 +9,8 @@ import { readDocument } from '@/lib/aria/intelligence/document-vision'
 import { readShelf } from '@/lib/aria/input/shelf-vision'
 import { buildDeliveryProposal, buildShelfProposal, proposalReply, type PhotoProposalKind, type ProductRow } from '@/lib/aria/input/photo-proposal'
 import { upsertConversation } from '@/lib/aria/ask/pipeline/turn-persistence'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 
 /**
  * PARITY-3 P1 (E4) — PHOTO → PROPOSAL. A delivery docket becomes a PROPOSED stock receipt with the
@@ -41,7 +43,7 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
   const base64 = Buffer.from(await file.arrayBuffer()).toString('base64')
 
   const { data: prodRows, error: prodErr } = await supabaseAdmin.from('pos_products')
-    .select('id,name,sku,barcode,supplier_sku,supplier_barcode,cost_price')
+    .select('id,name,sku,barcode,supplier_sku,supplier_barcode')
     .eq('business_id', businessId).is('deleted_at', null).limit(3000)
   if (prodErr) return NextResponse.json({ error: 'Could not read your products: ' + prodErr.message }, { status: 500 })
   const products = (prodRows ?? []) as ProductRow[]
@@ -51,7 +53,13 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
   let document: Awaited<ReturnType<typeof readDocument>> | null = null
   if (kind === 'delivery') {
     document = await readDocument(base64, file.type)
-    plan = buildDeliveryProposal(document, products)
+    // The CURRENT cost a docket price is compared with comes from the canonical resolver (outlet →
+    // last delivery → PO → catalogue, unknown as null) — never the raw cost_price column, which is a
+    // price×0.4 back-calculation on most rows (canon rail direct-cost-read).
+    const outletId = await resolveOutletId(supabaseAdmin, businessId, null)
+    const costs = await resolveCostBatch(supabaseAdmin, businessId, outletId)
+    const costed = products.map(p => ({ ...p, cost_price: costs.get(p.id)?.cost ?? null, cost_source: costs.get(p.id)?.source ?? 'unknown' }))
+    plan = buildDeliveryProposal(document, costed)
     if (!plan) unreadable = document.raw_text ? null : 'the photo reader returned nothing'
   } else {
     const shelf = await readShelf(base64, file.type, products.map(p => p.name), businessId)

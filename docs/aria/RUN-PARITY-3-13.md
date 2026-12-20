@@ -139,3 +139,50 @@ reason written in the file; +4 tests. **Mutation** — `gate_reason === 'money'`
 2 tests red. Restored, green. **Evals** +4 (money needs the tap ×3, a non-money control) → 371/391.
 
 **Gates** — scoped tsc 0 · vitest src/lib/voice 93/93 · eslint clean.
+
+## PHASE 4 — Voice → artifact, multilingual replies, staff translation (M4, M5, M6)
+
+**Changes**
+- `src/lib/voice/spoken-request.ts` (new) — `spokenToRequest`: strips speech filler and the wake word
+  ("um, okay Aria, …") so BRAIN-8's `detectArtifactRequest` sees the request as typed; a SPOKEN
+  poster/flyer/sign (no image/photo/picture word) becomes a *printable* poster — BRAIN-8 lays it out
+  as PDF + PNG + HTML. Used only on hands-busy voice turns (`AskAriaTransition` `onAsk`); the owner's
+  bubble shows what was actually said.
+- `src/lib/aria/language/reply-language.ts` (new) — language decided IN CODE from the question's
+  script (Devanagari→Hindi, Gurmukhi→Punjabi, Han→Chinese, Hangul→Korean, Arabic, Vietnamese tone
+  marks), ≥ a third of the letters (a foreign product name does not switch it). VOICE-1's language
+  list, not a copy. `replyLanguageFact` appended to the main lane (`strategies/main.ts`, after the
+  feedback fact) and the general lane (`strategies/general.ts`). English adds nothing.
+- `src/lib/aria/language/staff-translate.ts` + `src/app/api/aria/translate/route.ts` (new) — translate
+  a staff message into the staff member's saved language (`staff_members.preferred_language`) or one
+  the owner picks; Haiku via the gateway (`agent_key staff_translate`, logged to aria_ai_calls); body
+  via `validateBody` (M21). **Allergen/dietary content is refused whole (422) before any model call**
+  (RULE 6). Sends nothing, stores nothing. `src/components/staff/StaffTranslateHelper.tsx` on the
+  staff message composer: 🌐 Translate for staff → shown for the owner to check → "Add to message"
+  keeps the English and adds the translation under it.
+- `types.ts`/`agents.ts`/`router.ts` — `staff_translate` added to the AgentKey union and its two
+  exhaustive records (category `staff`, model haiku).
+
+**P1 fix found here (canon rail `direct-cost-read`, only visible once P1 was committed):** the photo
+route read `pos_products.cost_price` directly — a price×0.4 back-calculation on most rows. It now
+uses the canonical `resolveCostBatch` (outlet → last delivery → PO → catalogue, unknown as null) and
+the card names a non-outlet tier ("current cost is a catalogue figure"). Also: the 🧾 fetch was
+split into two literal `fetch()` calls so `no-fake-controls.test.ts` (route-existence guard) sees
+both routes — it went red on the ternary.
+
+**Evals** +3 PROMPT tasks that run the REAL main and general lanes and grade the captured prompt
+(Hindi → "write the whole reply in Hindi" in both; English → no language block) → **374/394**.
+**Mutation** — (a) main-lane fact removed → eval `inputvoice.lang.main-hindi` FAILED (373/394);
+(b) allergen guard disabled → route test red (the model was called). Restored, green.
+
+**Parked (standing table: personal data)** — an editor for `staff_members.preferred_language` on the
+staff profile. The column exists (all 6 live rows null) but the profile PATCH whitelist does not
+include it; adding a personal-data field to a staff record is the founder's call. Until then the
+helper says "<name> has no language set — pick the language" and the owner picks per message.
+
+**Not detected (honest limit):** romanised Hindi/Punjabi ("kal kitna bika?") is Latin script →
+answered in English.
+
+**Gates** — scoped tsc 0 (changed files + import graph) · vitest chunks: src/app 748/748,
+src/components 60/60, src/lib/aria 2324/2324, everything else 2114/2114 after the M21 fix · eslint
+clean · eval 374/394.

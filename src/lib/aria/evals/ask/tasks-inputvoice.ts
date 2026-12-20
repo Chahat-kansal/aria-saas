@@ -9,6 +9,11 @@ import type { AskEvalTask } from './tasks'
  */
 const SRC = 'PARITY-3+13 (21 Dec 2026) — sprint evals: "proposed receipt never writes stock, money actions need the tap, language follows the owner"'
 
+const LANG = /write the whole reply in Hindi/
+const prompt = (id: string, title: string, message: string, checks: unknown[], extra: Record<string, unknown> = {}): AskEvalTask =>
+  ({ kind: 'prompt', id: 'inputvoice.' + id, lane: 'prompt', topic: 'actions', title, source: SRC, business: 'cafe', message, checks, ...extra }) as AskEvalTask
+const GENERAL = { runLane: 'general', intent: { type: 'general' }, ariaIntent: { intent_type: 'general' } }
+
 const compute = (id: string, title: string, input: Record<string, unknown>, eq: Array<[string, unknown]>): AskEvalTask =>
   ({ kind: 'compute', id: 'inputvoice.' + id, lane: 'facts', topic: 'actions', title, source: SRC, subject: 'inputvoice', input, eq }) as AskEvalTask
 
@@ -30,6 +35,13 @@ export const INPUTVOICE_TASKS: AskEvalTask[] = [
     { check: 'money_tap', type: 'create_invoice', said: 'yeah' }, [['needs_tap', true], ['voice_alone_approves', false], ['armed', false]]),
   compute('voice.unknown-type-is-money', 'An action type Aria does not know is treated as money',
     { check: 'money_tap', type: 'send_sms_campaign', said: 'yes' }, [['needs_tap', true], ['voice_alone_approves', false]]),
+  // PARITY-13 P4 — the REAL main and general lanes run; the captured prompt is graded.
+  prompt('lang.main-hindi', 'Main lane: a question written in Hindi tells the model to reply in Hindi',
+    'कल कितनी बिक्री हुई?', [{ kind: 'must', re: LANG, why: 'reply-in-hindi' }]),
+  prompt('lang.general-hindi', 'General lane: a Hindi greeting is answered in Hindi too',
+    'नमस्ते, आप कैसी हैं?', [{ kind: 'must', re: LANG, why: 'reply-in-hindi' }], GENERAL),
+  prompt('lang.main-english', 'CONTROL — an English question adds no language instruction (no token cost)',
+    'What did I take today?', [{ kind: 'mustNot', re: /OWNER'S LANGUAGE/, why: 'no-language-fact' }]),
   compute('voice.stock-yes-works', 'CONTROL — a stock correction (not money) is still approved by a clear spoken yes',
     { check: 'money_tap', type: 'adjust_stock', said: 'yes', payload: { adjust_type: 'add', quantity: 2 } }, [['needs_tap', false], ['voice_alone_approves', true]]),
 ]

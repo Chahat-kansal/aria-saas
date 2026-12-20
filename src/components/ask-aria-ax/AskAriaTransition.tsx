@@ -57,6 +57,7 @@ import { JobStrip } from './JobStrip'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
+import { spokenToRequest } from '@/lib/voice/spoken-request'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
@@ -871,7 +872,9 @@ export default function AskAriaTransition() {
         if (message) fd.append('message', message)
         if (conversationId) fd.append('conversation_id', conversationId)
       }
-      const res = await fetch(asProposal ? '/api/aria/ask/photo-proposal' : '/api/aria/ask/upload', { method: 'POST', body: fd })
+      const res = asProposal
+        ? await fetch('/api/aria/ask/photo-proposal', { method: 'POST', body: fd })
+        : await fetch('/api/aria/ask/upload', { method: 'POST', body: fd })
       const data = await res.json() as {
         document?: { type: string; supplier?: string; date?: string; line_items: unknown[]; suggested_action: string } | null
         response?: string
@@ -1532,7 +1535,9 @@ export default function AskAriaTransition() {
                 muted={muted}
                 isBusy={isBusy}
                 settled={settledTurn}
-                onAsk={t => void ask(t)}
+                // PARITY-13 P4 — a spoken request is cleaned of filler so "make a poster…" reaches the
+                // artifact maker as the typed request would; the bubble shows what was actually said.
+                onAsk={t => { const req = spokenToRequest(t) || t; void ask(req, undefined, undefined, req === t ? undefined : t) }}
                 onApprove={approveProposal}
                 onReject={i => void rejectProposal(i)}
                 onActiveChange={setHandsBusy}

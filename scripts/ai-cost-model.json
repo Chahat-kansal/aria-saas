@@ -358,6 +358,17 @@
       "usdPerBusinessPerDayHigh": 0.003,
       "basis": "Per photo: ~1,300 image tokens + ≤1,800 prompt tokens (system + up to 150 product names) in, ≤1,200 out at gemini.ts rates ($0.10/M in, $0.40/M out) ≈ $0.0008. Mid 0.3 photos/day, high 3 photos/day.",
       "rateCaveat": "Rates as hard-coded in src/lib/aria/providers/gemini.ts; not re-read from Google today — unverified."
+    },
+    {
+      "key": "parity13_staff_translate",
+      "label": "PARITY-13 P4 — staff translation helper (Haiku 4.5 via the gateway, agent_key staff_translate); plus the reply-language fact (~80 prompt tokens, only on non-English questions)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0006,
+      "usdPerBusinessPerDayHigh": 0.006,
+      "basis": "Per translation: ~150 system + ≤500 message tokens in, ≤600 out at Haiku 4.5 $1/$5 per M ≈ $0.0036 worst case, typical ~$0.0012. Mid 0.5 translations/business/day, high ~2 long ones. Allergen/dietary texts are refused BEFORE any call ($0). Reply-language fact: ~80 extra input tokens on a non-English question ≈ $0.00008 on Haiku — rounded into this line.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [

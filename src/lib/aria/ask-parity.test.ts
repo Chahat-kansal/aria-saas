@@ -65,7 +65,8 @@ describe('ASK-PARITY-1 P3 — full attachments, paste and drop on the default su
     // /api/aria/ask/photo-proposal, which runs the SAME reader (readDocument) and returns the same
     // `document`, so the same summary is shown — plus a propose-only stock-receipt card. Any other
     // file still goes to the original /api/aria/ask/upload route.
-    expect(s).toContain("'/api/aria/ask/photo-proposal' : '/api/aria/ask/upload'")
+    expect(s).toContain("? await fetch('/api/aria/ask/photo-proposal'")
+    expect(s).toContain(": await fetch('/api/aria/ask/upload'")
     expect(read('src/app/api/aria/ask/photo-proposal/route.ts')).toContain('document = await readDocument(base64, file.type)')
     expect(s).toContain("'Document read: ' + doc.type")
     expect(s).toContain('aria-label="Read a receipt or invoice"')
