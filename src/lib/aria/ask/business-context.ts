@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
-import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone } from '@/lib/date-au'
+import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone, addDaysYmd } from '@/lib/date-au'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDayRange } from '@/lib/agents/council-day'
 import { computeStockValue } from '@/lib/inventory/stock-value'
@@ -43,6 +44,10 @@ export interface AskAriaContext {
   day_name: string     // e.g. "Tuesday"
   local_time: string   // e.g. "8:42 am"
   timezone: string     // the IANA zone these were computed in
+  /** BRAIN-2B P2 — businesses.business_state (holidays are per state). null = not set. */
+  business_state: string | null
+  /** BRAIN-2B P2 — saved business_hours rows. null = the read failed (unknown); [] = none saved. */
+  trading_hours: Array<{ day_of_week: number; open_time: string | null; close_time: string | null; is_closed: boolean | null }> | null
   business_id: string
   business_name: string
   industry: string
@@ -114,9 +119,16 @@ export interface AskAriaContext {
   staff_on_shift_today: Array<{ name: string; role: string; hours: number }>
   pending_purchase_orders: Array<{ supplier: string; total: number; expected_date: string | null }>
   loyalty_stats: { total_members: number; active_last_30d: number; points_outstanding: number }
-  monthly_comparison: { this_month: number; last_month: number; change_pct: number }
+  /**
+   * BRAIN-2B P4 — change_pct is LIKE-FOR-LIKE: this month's days 1..today against the SAME days of last
+   * month (was: 20 days of December against all 30 of November, so every month "fell" ~35% until the
+   * last day). `comparable` false = last month's same days had no completed sales → there is no %.
+   */
+  monthly_comparison: { this_month: number; last_month: number; change_pct: number; last_month_same_days: number; days_compared: number; comparable: boolean }
   busiest_hour: { hour: string; avg_revenue: number }
   avg_daily_revenue: number
+  /** BRAIN-2B P4 — active products with a REAL cost (back-calculated catalogue costs count as unknown). null = read failed. */
+  cost_coverage: { costed: number; total: number; missing: string[] } | null
   subscription_tier: string | null
   council_plan: { narrative: string | null; projected_revenue_impact: number } | null
   bas_current_quarter: { period_start: string; period_end: string; due_date: string; status: string; net_gst: number | null; w2_payg: number | null } | null
@@ -182,13 +194,15 @@ export async function buildAskAriaContext(
   const [
     bizRes, salesTodayRes, salesWeekRes, salesMonthRes, lowStockRes, staffRes, ticketsRes, actionsRes, convHistRes, recentConvsRes, competitorsRes,
     saleItemsRes, topCustomersRes, recentTxnsRes, pendingPOsRes, loyaltyRes, activeCustomersRes, lastMonthSalesRes, subscriptionRes,
-    actionsExecutedRes,
+    actionsExecutedRes, hoursRes,
   ] = await Promise.all([
-    supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,timezone').eq('id', businessId).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name,industry,owner_name,city,address,phone,abn,google_average_rating,google_total_reviews,business_state,timezone').eq('id', businessId).maybeSingle(),
     viaSnapshot('today', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', todayStartIso).eq('status', 'completed')),
     viaSnapshot('week_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', weekStart.toISOString()).eq('status', 'completed')),
     viaSnapshot('month_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed')),
-    supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name)').eq('business_id', businessId).lt('items_on_hand', 5).limit(10),
+    // BRAIN-2B P4 — every row, filtered below: "low" is at/below the product's OWN reorder level, or
+    // under 5 when it has none (was `.lt('items_on_hand', 5)` only — 7 chai with a reorder level of 12 was "fine").
+    supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name)').eq('business_id', businessId).limit(2000),
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
     // Fetch top pending items + count for self-state grounding (canonical recommendations table)
@@ -200,12 +214,24 @@ export async function buildAskAriaContext(
     supabaseAdmin.from('aria_conversations').select('id,title,last_message_at,message_count,last_intent').eq('business_id', businessId).eq('is_incognito', false).order('last_message_at', { ascending: false }).limit(10),
     competitorRes,
     // Top products this month (via sale items join)
-    supabaseAdmin.from('pos_sale_items')
-      .select('product_name, line_total, quantity, pos_sales!inner(business_id, status, created_at)')
-      .eq('pos_sales.business_id', businessId)
-      .eq('pos_sales.status', 'completed')
-      .gte('pos_sales.created_at', monthStartIso)
-      .limit(500),
+    // BRAIN-2B P4 — EVERY line of the month, paged (was `.limit(500)`: a café's December has ~1,100
+    // lines, so "Flat White $940" was a fraction of its real $2,390 and the ranking could flip).
+    (async () => {
+      const out: Array<Record<string, unknown>> = []
+      for (let page = 0; page < 30; page++) {
+        const { data, error } = await supabaseAdmin.from('pos_sale_items')
+          .select('product_name, line_total, quantity, pos_sales!inner(business_id, status, created_at)')
+          .eq('pos_sales.business_id', businessId)
+          .eq('pos_sales.status', 'completed')
+          .gte('pos_sales.created_at', monthStartIso)
+          .order('id', { ascending: true }) // a stable order, or pages can overlap / skip rows
+          .range(page * 1000, page * 1000 + 999)
+        if (error) return { data: out.length ? out : null, error }
+        out.push(...((data ?? []) as Array<Record<string, unknown>>))
+        if ((data ?? []).length < 1000) break
+      }
+      return { data: out, error: null }
+    })(),
     // Top customers by total spent
     supabaseAdmin.from('pos_customers')
       .select('name, total_spent, visit_count')
@@ -236,7 +262,7 @@ export async function buildAskAriaContext(
       .gte('last_visit', thirtyDaysAgo.toISOString()),
     // Last month sales for comparison
     supabaseAdmin.from('pos_sales')
-      .select('total_amount')
+      .select('total_amount, created_at')
       .eq('business_id', businessId)
       .eq('status', 'completed')
       .gte('created_at', lastMonthStartIso)
@@ -252,6 +278,10 @@ export async function buildAskAriaContext(
       .select('id', { count: 'exact', head: true })
       .eq('business_id', businessId)
       .eq('status', 'executed'),
+    // BRAIN-2B P2 — the venue's saved trading hours (same table + row shape the Settings editor writes).
+    supabaseAdmin.from('business_hours')
+      .select('day_of_week, open_time, close_time, is_closed')
+      .eq('business_id', businessId),
   ])
 
   const biz = bizRes.data
@@ -271,6 +301,9 @@ export async function buildAskAriaContext(
     qty: Number(r.items_on_hand) || 0,
     reorder_point: r.items_reorder_level != null ? Number(r.items_reorder_level) : null,
   }))
+    .filter(r => r.qty < 5 || (r.reorder_point != null && r.qty <= r.reorder_point))
+    .sort((a, b) => a.qty - b.qty)
+    .slice(0, 20)
 
   const convHistory: Array<{ role: string; content: string }> = (() => {
     const msgs = convHistRes.data?.messages
@@ -336,16 +369,43 @@ export async function buildAskAriaContext(
 
   // Monthly comparison (in cents)
   const lastMonthCents = sumCents(lastMonthSalesRes.data)
-  const rawChangePct = lastMonthCents > 0 ? ((monthCents - lastMonthCents) / lastMonthCents) * 100 : 0
+  // BRAIN-2B P4 — like-for-like: last month's days 1..(today's day of month), venue boundaries.
+  const dayOfMonth = Number(bn.date.slice(8, 10))
+  const lastMonthStartYmd = `${tzMonth === 1 ? tzYear - 1 : tzYear}-${String(tzMonth === 1 ? 12 : tzMonth - 1).padStart(2, '0')}-01`
+  const monthStartYmd = bn.date.slice(0, 7) + '-01'
+  const sameDaysEndYmd = [addDaysYmd(lastMonthStartYmd, dayOfMonth), monthStartYmd].sort()[0]
+  const sameDaysEndIso = toAESTStart(sameDaysEndYmd, tz)
+  const lastMonthSameCents = sumCents(((lastMonthSalesRes.data ?? []) as Array<{ total_amount: number | null; created_at?: string }>)
+    .filter(r => !r.created_at || new Date(r.created_at).getTime() < new Date(sameDaysEndIso).getTime()))
+  const rawChangePct = lastMonthSameCents > 0 ? ((monthCents - lastMonthSameCents) / lastMonthSameCents) * 100 : 0
   const monthlyComparison = {
     this_month: monthCents,
     last_month: lastMonthCents,
     change_pct: Math.round(rawChangePct * 10) / 10,
+    last_month_same_days: lastMonthSameCents,
+    days_compared: dayOfMonth,
+    comparable: lastMonthSameCents > 0,
   }
 
-  // Avg daily revenue (dollars)
-  const daysElapsed = Math.max(1, now.getDate())
+  // Avg daily revenue (dollars) — BRAIN-2B P4: the VENUE's day of month (was the server's, UTC).
+  const daysElapsed = Math.max(1, dayOfMonth)
   const avgDailyRevenue = (monthCents / 100) / daysElapsed
+
+  // BRAIN-2B P4 — COST COVERAGE: which active products carry a REAL cost. A margin or profit for the rest
+  // is unknown (GROUNDING-TEETH); the model was never told which ones, so it could only guess.
+  // Resolved by the CANONICAL resolver (resolve-cost.ts: outlet → last delivery → PO → catalogue, a
+  // back-calculated price × 0.4 counted as unknown) — not a fourth reading of cost_price.
+  let costCoverage: AskAriaContext['cost_coverage'] = null
+  try {
+    const [costs, { data: prodRows, error: prodErr }] = await Promise.all([
+      resolveCostBatch(supabaseAdmin, businessId, null),
+      supabaseAdmin.from('pos_products').select('id, name').eq('business_id', businessId).eq('is_active', true).limit(10000),
+    ])
+    if (prodErr) throw new Error(prodErr.message)
+    const rows = (prodRows ?? []) as Array<{ id: string; name: string | null }>
+    const unknown = rows.filter(r => (costs.get(r.id)?.source ?? 'unknown') === 'unknown')
+    costCoverage = { costed: rows.length - unknown.length, total: rows.length, missing: unknown.map(r => String(r.name ?? 'Unnamed')).slice(0, 30) }
+  } catch (e) { console.error('[business-context] cost coverage read failed (unknown this turn):', (e as Error).message) }
 
   // Subscription tier
   // MS12 PHASE 3 — normalized before it reaches the prompt: 'autonomous' is pro's alias, and the
@@ -578,6 +638,11 @@ export async function buildAskAriaContext(
     day_name: bn.dayName,
     local_time: bn.time,
     timezone: bn.timezone,
+    business_state: (biz as { business_state?: string | null } | null)?.business_state ?? null,
+    // RULE 7 — a failed read is UNKNOWN (null), never "no hours".
+    trading_hours: hoursRes.error
+      ? (console.error('[business-context] business_hours read failed:', hoursRes.error.message), null)
+      : ((hoursRes.data ?? []) as AskAriaContext['trading_hours']),
     business_id: businessId,
     business_name: biz?.name ?? 'Your business',
     industry: biz?.industry ?? 'retail',
@@ -625,6 +690,7 @@ export async function buildAskAriaContext(
     monthly_comparison: monthlyComparison,
     busiest_hour: busiestHour,
     avg_daily_revenue: avgDailyRevenue,
+    cost_coverage: costCoverage,
     subscription_tier: subscriptionTier,
     council_plan: councilRow ? {
       narrative: councilRow.plan_narrative ?? null,

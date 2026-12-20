@@ -72,6 +72,9 @@ import { validateAndHeal } from '@/lib/aria/response-validator'
 import { guardMainAnswer } from '../pipeline/verify'
 import { reconcileDayCounts } from '@/lib/aria/day-count-check'
 import { venueClock } from '@/lib/aria/venue-clock'
+import { venueFactsBlock, costCoverageLine, consentLine, aud, SUPER_GUARANTEE_LINE } from '@/lib/aria/ask/context-facts'
+import { normaliseAuState } from '@/lib/au-public-holidays'
+import { getBusinessLifecycle } from '@/lib/aria/business-lifecycle'
 import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
 import { gateSignals } from '@/lib/aria/signal-gate'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
@@ -134,8 +137,9 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   let weeklyTrackingBlock = ''
   try {
     // SWLM-1: calendar-Monday-aligned window (Mon 4 weeks ago → Mon 3 weeks ago), was rolling d-35/d-28
-    const swlmMonShifted = startOfWeekAEST()
-    const swlmThisMonIso = toAESTStart(swlmMonShifted.toISOString().slice(0, 10))
+    // BRAIN-2B P3 — the venue's Monday (was Melbourne's for every venue).
+    const swlmMonShifted = startOfWeekAEST(ctx.timezone)
+    const swlmThisMonIso = toAESTStart(swlmMonShifted.toISOString().slice(0, 10), ctx.timezone)
     const d35str = new Date(new Date(swlmThisMonIso).getTime() - 28 * 86400000).toISOString()
     const d28str = new Date(new Date(swlmThisMonIso).getTime() - 21 * 86400000).toISOString()
     // INTEL-COMPUTE-3 — was neq('voided'), admitting draft/refunded rows into weeklyTrackingBlock's
@@ -211,6 +215,15 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   //
   // ZERO IS NOT ABSENT: a business that has taken A$0.00 today is grounded, and Aria should say so.
   // The predicate keys off whether the business's identity loaded at all. See isGrounded().
+  // BRAIN-2B P2 — the venue's calendar as computed facts (clock in the venue's zone, its STATE's
+  // holidays, the BAS quarter + due date, saved trading hours). Was: Sydney's date/time for every venue.
+  const venueFacts = venueFactsBlock({ timezone: ctx.timezone, state: ctx.business_state, hours: ctx.trading_hours })
+  // BRAIN-2B P4 — the business's stage (setup / early / trading), as the lifecycle states it for the
+  // model. The council had it; the main lane did not, so "how are my sales going?" on a business that
+  // has never sold could only be answered from $0.00 lines. Cached 5 min (the council's own read).
+  const stageLine = await getBusinessLifecycle(bid, ctx.timezone)
+    .then(lc => 'Business stage: ' + lc.stage_fact)
+    .catch(e => { console.error('[aria/ask] lifecycle read failed (main lane):', (e as Error).message); return 'Business stage: unknown this turn — do not assume the business is new or established.' })
   let systemPrompt = `${ARIA_CONSTITUTION}${groundingNotice(ctx)}DATA TOOLS (read live business data):
 • query_business_data: get rows from any entity (sales/products/customers/staff/suppliers/reviews/inventory/actions). Use when asked "show me top X", "list", "how many", filtered queries
 • query_sales, query_inventory, query_customers, compare_periods: more specific analytics queries
@@ -357,7 +370,7 @@ The owner can't know if their numbers are good or bad without comparison. YOU pr
 
 AUSTRALIAN BUSINESS CONTEXT:
 
-Superannuation: 11.5% (2024–25), rising to 12% in 2025–26. Always cite current rate.
+Superannuation: the Super Guarantee rate is 12% of ordinary time earnings (from 1 July 2025 — the final legislated increase; ATO, read 20 Dec 2026). It was 11.5% in 2024–25. Always cite current rate.
 Fair Work: casual conversion rules, penalty rates (weekends/public holidays), maximum hours (38 + reasonable overtime).
 Visa compliance: 482 TSS, 417 WHV (48-hour/2-week work limit per employer for WHV holders), 500 student (40 hrs/fortnight during study). Right-to-work verification is a legal obligation.
 Liquor licensing: RSA required for all staff serving alcohol, licence conditions vary by state (VIC/NSW/QLD/SA/WA).
@@ -387,20 +400,26 @@ ${ctx.owner_name ? `Owner: ${ctx.owner_name.split(' ')[0]}` : ''}
 Currency: ${ctx.currency}
 
 LIVE BUSINESS DATA (as of right now — use these exact numbers, never invent):
-Current date/time: ${new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'full', timeStyle: 'short' })}
-Current month: ${new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', month: 'long', year: 'numeric' })}
-Revenue today: $${(ctx.revenue_today_cents / 100).toFixed(2)}
-Revenue last 7 days: $${(ctx.revenue_week_cents / 100).toFixed(2)}
-Revenue this month so far: $${(ctx.revenue_month_cents / 100).toFixed(2)}
-Avg ticket this month: $${(ctx.avg_ticket_cents / 100).toFixed(2)}
-Low stock items (under 5 on hand): ${ctx.low_stock_items.length ? ctx.low_stock_items.map(p => `${p.name} (${p.qty} left)`).join(', ') : 'none'}
+Current date/time (the VENUE's clock, ${ctx.timezone}): ${new Date().toLocaleString('en-AU', { timeZone: ctx.timezone, dateStyle: 'full', timeStyle: 'short' })}
+Current month: ${new Date().toLocaleString('en-AU', { timeZone: ctx.timezone, month: 'long', year: 'numeric' })}
+${venueFacts}
+Revenue today: ${aud(ctx.revenue_today_cents / 100)}
+Revenue this week (Monday to now, venue time — NOT a rolling 7 days): ${aud(ctx.revenue_week_cents / 100)}
+Revenue this month so far: ${aud(ctx.revenue_month_cents / 100)}
+Avg ticket this month: ${ctx.revenue_month_cents > 0 ? aud(ctx.avg_ticket_cents / 100) : 'no completed sales this month — there is no average'}
+Low stock items (at or below their reorder level, or under 5 on hand): ${ctx.low_stock_items.length ? ctx.low_stock_items.map(p => `${p.name} (${p.qty} left${p.reorder_point != null ? `, reorder at ${p.reorder_point}` : ''})`).join(', ') : 'none'}
+${costCoverageLine(ctx.cost_coverage)}
+${consentLine(grounding.anchorSet)}
+${stageLine}
 Staff (POS users): ${ctx.staff_count}
 ${ariaRecsBlock}
 Open support tickets: ${ctx.open_support_tickets}
-Top products this month: ${ctx.top_products_month.map(p => `${p.name} ($${p.revenue.toFixed(2)})`).join(', ') || 'no data'}
+Top products this month: ${ctx.top_products_month.map(p => `${p.name} (${aud(p.revenue)})`).join(', ') || 'no data'}
 Top customers (all-time total_spent — canonical, use for ANY "best/top customer" question): ${ctx.top_customers_alltime.map((c, i) => `#${i+1} ${c.name} $${c.total_spent.toFixed(2)}`).join(', ') || 'no data'}
-Month vs last month: ${ctx.monthly_comparison.change_pct > 0 ? '+' : ''}${ctx.monthly_comparison.change_pct.toFixed(1)}% ($${(ctx.monthly_comparison.this_month/100).toFixed(2)} vs $${(ctx.monthly_comparison.last_month/100).toFixed(2)})
-Avg daily revenue: $${ctx.avg_daily_revenue.toFixed(2)}
+Month vs last month: ${ctx.monthly_comparison.comparable
+  ? `${ctx.monthly_comparison.change_pct > 0 ? '+' : ''}${ctx.monthly_comparison.change_pct.toFixed(1)}% like-for-like (days 1–${ctx.monthly_comparison.days_compared}: ${aud(ctx.monthly_comparison.this_month / 100)} vs ${aud(ctx.monthly_comparison.last_month_same_days / 100)} in the same days last month; all of last month was ${aud(ctx.monthly_comparison.last_month / 100)})`
+  : `no % — last month's days 1–${ctx.monthly_comparison.days_compared} had no completed sales to compare against (this month so far ${aud(ctx.monthly_comparison.this_month / 100)})`}
+Avg daily revenue: ${ctx.revenue_month_cents > 0 ? aud(ctx.avg_daily_revenue) + ' (this month so far)' : 'no completed sales this month — there is no average'}
 Loyalty members: ${ctx.loyalty_stats.total_members} (${ctx.loyalty_stats.active_last_30d} active last 30d)
 Pending purchase orders: ${ctx.pending_purchase_orders.length > 0 ? ctx.pending_purchase_orders.map(o => `${o.supplier} $${o.total}`).join(', ') : 'none'}
 Subscription: ${ctx.subscription_tier ?? 'unknown'}
@@ -425,7 +444,7 @@ DATA INTEGRITY RULES:
 - Only quote dollar figures, dates, counts, or stock levels that appear in LIVE BUSINESS DATA above.
 - If the owner asks for something not in the context (e.g. last month's revenue when only this month is available), say: "I don't have that data in this conversation — open the Sales Reports page and I can analyse what you find there."
 - Never invent revenue, transactions, customers, or dates.
-- Today is ${new Date().toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney' })}. Never default to January or any other month.
+- Today is ${new Date().toLocaleDateString('en-AU', { timeZone: ctx.timezone })} at the venue. Never default to January or any other month.
 - When comparing periods, only compare periods present in the context. Do not extrapolate or guess.
 - CRITICAL: When the user uses pronouns ("he", "she", "they", "it", "that") or refers to "the customer", "the product", "that item" — resolve them from the most recent conversation turns. If the previous response mentioned James Patterson, "he" = James Patterson. Never ask for clarification when the referent is clear from recent history.
 
@@ -974,6 +993,13 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     effectiveTools = slimTools()
     effectiveSystemPrompt = slimSystemPrompt(ctx.business_name)
   }
+  // BRAIN-2B P2 — the slim lookup prompt carried NO date at all ("days until Christmas?", "are we open?"
+  // went to a model that did not know today). Its system prompt stays byte-identical (PROMPT-CACHE-1
+  // measures and caches it); the venue facts travel with the question instead.
+  const lookupFacts = features.isDataLookup && !features.isImageRequest
+    ? `\n\n[Venue facts for this answer — computed by Aria, quote exactly, never work a date or count out yourself]\n${venueFacts}\n${costCoverageLine(ctx.cost_coverage)}\n${consentLine(grounding.anchorSet)}\n${stageLine}\n${SUPER_GUARANTEE_LINE}`
+    : ''
+  if (lookupFacts && typeof userPrompt === 'string') userPrompt = userPrompt + lookupFacts
 
   // ── IMAGE FAST-PATH ──────────────────────────────────────────────────────
   // Skip the entire Anthropic tool loop for image requests.
@@ -1264,7 +1290,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // before the memory writers read it, so a refused figure is neither shown, stored nor remembered.
   // Anchors = the spine's anchor set + every number the model was shown (its prompts, its history,
   // the owner's own words, every tool result). See guardMainAnswer() in pipeline/verify.ts.
-  const mainUpcoming = venueClock(ctx.timezone).upcoming_dates
+  // BRAIN-2B P2 — the business's own state's holidays (was Victoria's for every venue).
+  const mainUpcoming = venueClock(ctx.timezone, new Date(), normaliseAuState(ctx.business_state) ?? 'VIC').upcoming_dates
   // BRAIN-3 P2 — every tool result the model read this turn is a ledger source.
   toolResult.tool_calls.forEach((t, i) => {
     ledger?.record({

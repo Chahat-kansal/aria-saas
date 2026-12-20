@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { businessNow } from '@/lib/date-au'
 import { resolveBusinessTimezone } from './business-timezone'
 import { getBusinessLifecycle, type BusinessLifecycle, type LifecycleStage } from './business-lifecycle'
+import { normaliseAuState } from '@/lib/au-public-holidays'
 import { venueClock, venueClockLine, formatVenueInstant, type VenueClock } from './venue-clock'
 
 // HEALTH-SIGNALS-1 — diagnostic FACTS so Aria reasons about system state instead of inferring
@@ -157,7 +158,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
     // I1: existing signal cache — for stale-signal counting + active signal awareness
     supabaseAdmin.from('aria_signal_cache').select('signal_type, expires_at').eq('business_id', businessId).then(r => r, () => ({ data: null })),
     // I1: business location for weather + cache-first weather signal (6h TTL)
-    supabaseAdmin.from('businesses').select('lat, lng').eq('id', businessId).maybeSingle().then(r => r, () => ({ data: null })),
+    supabaseAdmin.from('businesses').select('lat, lng, business_state').eq('id', businessId).maybeSingle().then(r => r, () => ({ data: null })),
     supabaseAdmin.from('aria_signal_cache').select('payload, expires_at').eq('business_id', businessId).eq('signal_type', 'weather_today').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle().then(r => r, () => ({ data: null })),
   ])
 
@@ -325,7 +326,9 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
   const business_lifecycle: HealthSignals['business_lifecycle'] = lc instanceof Error
     ? { unavailable: true, reason: 'The setup/lifecycle read failed this turn — do not assume the business is new or established.' }
     : toLifecycleSignal(lc)
-  const clock = venueClock(tz, new Date(now))
+  // BRAIN-2B P2 — the business's OWN state's holidays (was always Victoria's: no state was passed).
+  const bizState = normaliseAuState((bizLocRes.data as { business_state?: string | null } | null)?.business_state ?? null)
+  const clock = venueClock(tz, new Date(now), bizState ?? 'VIC')
   const venue_clock = { ...clock, summary: venueClockLine(clock) }
   if (!(lc instanceof Error)) {
     anchorNumbers.push(lc.completed_sales_total, lc.trading_days, lc.product_count, lc.staff_count)

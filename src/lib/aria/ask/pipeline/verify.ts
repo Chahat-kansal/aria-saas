@@ -80,6 +80,10 @@ function judge(
   extraAnchors: readonly number[],
   /** ASK-QUALITY-2 P8 — operands a stated figure may be derived from. Absent for `verifyAnswer()`. */
   derivationOperands?: readonly number[],
+  /** BRAIN-2B P6 — what may ground a PERCENTAGE (see GroundTruth.percentAnchors). Absent for `verifyAnswer()`. */
+  percentAnchors?: readonly number[],
+  /** BRAIN-2B P6 — what a PERCENTAGE may be derived from (GroundTruth.percentDerivationOperands). */
+  percentDerivationOperands?: readonly number[],
 ): { verification: Verification; safeResponse: string | null } {
   const anchorSet = grounding.anchorSet
   const anchors = [...anchorSet.figures.map(f => f.value), ...extraAnchors]
@@ -91,7 +95,12 @@ function judge(
   const verdictOf = verifyResponse({
     response: text,
     question,
-    ground: { anchors, entities: {}, ...(derivationOperands ? { derivationOperands: [...derivationOperands] } : {}) },
+    ground: {
+      anchors, entities: {},
+      ...(derivationOperands ? { derivationOperands: [...derivationOperands] } : {}),
+      ...(percentAnchors ? { percentAnchors: [...anchorSet.figures.map(f => f.value), ...percentAnchors] } : {}),
+      ...(percentDerivationOperands ? { percentDerivationOperands: [...percentDerivationOperands] } : {}),
+    },
   })
 
   const figures = verdictOf.findings.filter(f => f.code === 'unverified_number')
@@ -285,8 +294,25 @@ export function guardMainAnswer(input: MainGuardInput): MainGuardOutcome {
   // called it derived — the two disagreed, and the canned refusal shipped (eval ledger.derived-figure-sourced).
   operands.push(...operands.filter(n => Number.isInteger(n) && Math.abs(n) >= 100).map(n => n / 100))
   const extraAnchors = withCents.concat(ledgerNums, ledgerNums.filter(n => Number.isInteger(n) && Math.abs(n) >= 100).map(n => n / 100))
+  // BRAIN-2B P6 — GST is one eleventh of a GST-inclusive figure (and 10% of an exclusive one): when the
+  // turn is about GST, "the GST in today's $519.50 is $47.23" is arithmetic on a real figure.
+  if (/\bGST\b|\bBAS\b/i.test((input.question ?? '') + ' ' + (input.text ?? ''))) operands.push(11, 10)
+  // BRAIN-2B P6 — a PERCENTAGE is grounded by a percentage the model was shown, a number in the
+  // turn's data / ledger or the owner's own words — never by a bare number anywhere in the system prompt.
+  const percentAnchors: number[] = []
+  for (const p of input.shown?.prose ?? []) {
+    if (!p) continue
+    for (const m of p.matchAll(/(-?\d[\d,]*(?:\.\d+)?)\s?%/g)) percentAnchors.push(Number(m[1].replace(/,/g, '')))
+  }
+  for (const d of input.shown?.data ?? []) numbersInData(d, percentAnchors)
+  percentAnchors.push(...ledgerNums, ...extractNumbers(input.question ?? ''))
   const text = input.text ?? ''
-  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, extraAnchors, operands)
+  // …and DERIVED only from figures the answer itself states (its non-% numbers), the spine's labelled
+  // anchors and the owner's own numbers — a % change shows its two sides, a share shows its whole.
+  const pctOps: number[] = [...input.grounding.anchorSet.figures.map(f => f.value), ...extractNumbers(input.question ?? '')]
+  for (const m of text.matchAll(/(?:A?\$\s?)?(-?\d[\d,]*(?:\.\d+)?)(?!\s?%|\d)/g)) pctOps.push(Number(m[1].replace(/,/g, '')))
+  if (/\bGST\b|\bBAS\b/i.test((input.question ?? '') + ' ' + text)) pctOps.push(11, 10)
+  const { verification, safeResponse } = judge(text.trim(), 'main', input.grounding, input.question, extraAnchors, operands, percentAnchors, pctOps)
   const evidence = mainGuardEvidence(input)
   const ownerNumbers = extractNumbers(input.question ?? '')
   if (!verification.ran || verification.verdict !== 'refused' || !safeResponse) {

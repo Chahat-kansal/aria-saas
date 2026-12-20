@@ -114,3 +114,121 @@ export function groupForecastByVenueDay(list: OwmForecastItem[], tz: string | nu
   }
   return out
 }
+
+/* ── BRAIN-2B P2 — THE VENUE'S CALENDAR, AS FACTS FOR THE MAIN LANE ─────────────────────────────
+ *
+ * The bench (npm run eval:ask, lane prompt) found the main lane telling the model the date and time
+ * in SYDNEY for every venue — `new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney' })`
+ * — while the context it had already built carried the venue's own date and zone. A Fremantle shop at
+ * 10:30 pm Sunday was told it was 1:30 am Monday; at 11 am it was told 2 pm. And nothing in either
+ * main-lane prompt said which public holidays are coming in THIS state, when the next BAS is due, or
+ * when the shop opens and closes — so a model asked any of those had to guess. RULE 19: hand it the
+ * computed fact. Every figure below is computed here, by the code the rest of Aria already uses:
+ * venueClock()/venueClockLine() (venue zone + the business's STATE's holidays), quarterForYmd() (the
+ * ATO quarter the BAS screens use), and the saved business_hours rows (trading-hours.ts formatting).
+ */
+import { venueClock, venueClockLine } from '@/lib/aria/venue-clock'
+import { quarterForYmd } from '@/lib/agents/bas-agent'
+import { ymdDiffDays } from '@/lib/date-au'
+import { DAY_NAMES, formatAuTime, normaliseTime, type HoursRow } from '@/lib/trading-hours'
+import { normaliseAuState } from '@/lib/au-public-holidays'
+
+export interface VenueFactsInput {
+  timezone: string | null | undefined
+  /** businesses.business_state — null when not set (the clock then uses VIC's holidays and SAYS so). */
+  state: string | null | undefined
+  /** business_hours rows; null = could not be read (unknown), [] = none saved. */
+  hours: HoursRow[] | null
+  at?: Date
+}
+
+const fmtDay = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, d)))
+}
+
+/** Today's saved hours and whether the venue is open at this minute. Unknown stays unknown. */
+export function tradingHoursFact(hours: HoursRow[] | null, dayName: string, localTime24: string): string {
+  if (hours === null) return 'Trading hours: could not be read this turn — do not state opening hours.'
+  if (hours.length === 0) return 'Trading hours: not set (none saved in Settings) — never state or guess opening hours.'
+  const byDow = new Map(hours.map(h => [h.day_of_week, h]))
+  const say = (h: HoursRow | undefined) => {
+    if (!h) return 'not set'
+    const o = normaliseTime(h.open_time), c = normaliseTime(h.close_time)
+    if (h.is_closed) return 'closed'
+    return o && c ? `${formatAuTime(o)}–${formatAuTime(c)}` : 'not set'
+  }
+  const week = [1, 2, 3, 4, 5, 6, 0].map(d => `${DAY_NAMES[d].slice(0, 3)} ${say(byDow.get(d))}`).join('; ')
+  const dow = DAY_NAMES.indexOf(dayName as (typeof DAY_NAMES)[number])
+  const today = byDow.get(dow)
+  let now = ''
+  if (today && !today.is_closed) {
+    const o = normaliseTime(today.open_time), c = normaliseTime(today.close_time)
+    if (o && c) {
+      now = localTime24 >= o && localTime24 < c
+        ? ` Right now the venue is OPEN (closes ${formatAuTime(c)} today).`
+        : localTime24 < o ? ` Right now the venue is CLOSED (opens ${formatAuTime(o)} today).`
+        : ` Right now the venue is CLOSED (closed at ${formatAuTime(c)} today).`
+    }
+  } else if (today?.is_closed) now = ' The venue is CLOSED all day today.'
+  return `Trading hours (saved in Settings): ${week}. Today (${dayName}): ${say(today)}.${now}`
+}
+
+/** The lines the main lane hands the model about the venue's calendar. Pure. */
+export function venueFactsBlock(i: VenueFactsInput): string {
+  const at = i.at ?? new Date()
+  const st = normaliseAuState(i.state ?? null)
+  const clock = venueClock(i.timezone, at, st ?? 'VIC')
+  const hhmm = new Intl.DateTimeFormat('en-AU', { timeZone: clock.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
+  const q = quarterForYmd(clock.local_date)
+  const due = q.due_date.toISOString().slice(0, 10)
+  const lines = [
+    venueClockLine(clock),
+    st ? `The public holidays in that list are ${st}'s (this business's state).`
+      : 'This business has no state saved, so the public holidays in that list are Victoria\'s — say so if asked about a holiday.',
+    `BAS: today is in ${q.quarter} (${fmtDay(q.period_start.toISOString().slice(0, 10))} – ${fmtDay(q.period_end.toISOString().slice(0, 10))}). The ATO's quarterly BAS due date for it is ${fmtDay(due)} (${due}), ${ymdDiffDays(clock.local_date, due)} days from today. A tax agent can have different lodgment dates.`,
+    tradingHoursFact(i.hours, clock.day_name, hhmm),
+  ]
+  return lines.join('\n')
+}
+
+/** BRAIN-2B P4 — "$9,260.50": how an Australian owner reads an amount (the prompt printed "$9260.50"). */
+export function aud(n: number): string {
+  return '$' + (Number(n) || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/**
+ * BRAIN-2B P4 — which products carry a REAL cost. A margin or profit on the rest is unknown: say so,
+ * never estimate one (GROUNDING-TEETH; RULE 19 — the model was never told which costs exist).
+ */
+export function costCoverageLine(c: { costed: number; total: number; missing: string[] } | null): string {
+  if (c === null) return 'Product costs: could not be read this turn — treat every margin as unknown.'
+  if (c.total === 0) return 'Product costs: no active products yet — there is no margin to state.'
+  if (c.costed === c.total) return `Product costs recorded: ${c.costed} of ${c.total} active products (all costed).`
+  const more = c.total - c.costed - c.missing.length
+  return `Product costs recorded: ${c.costed} of ${c.total} active products. NO cost recorded for: ${c.missing.join(', ')}${more > 0 ? ` and ${more} more` : ''} — a margin or profit for these is UNKNOWN (say so; never estimate one), and a whole-shop margin cannot be computed while any cost is missing.`
+}
+
+/**
+ * BRAIN-2B P4 — the constitution's MARKETING CONSENT RULE tells the main lane to quote
+ * "marketing_consent_caveat from the business context" and target "marketing_consented_count" — and
+ * the main lane's context carried neither ("exists, looks correct, does nothing"). The counts already
+ * ride every turn's anchor set (customers_on_record / customers_consented); this states them in the
+ * constitution's own example wording. A failed count is unknown, never 0.
+ */
+export function consentLine(anchorSet: { readonly queries: ReadonlyArray<{ name: string; ran: boolean; anchors: ReadonlyArray<{ value: number }> }> } | null | undefined): string {
+  const q = (n: string) => anchorSet?.queries.find(x => x.name === n)
+  const total = q('customers_on_record'), consented = q('customers_consented')
+  if (!total?.ran || !consented?.ran || !total.anchors.length || !consented.anchors.length) {
+    return 'Marketing consent: unknown this turn — do not name an audience size for any campaign.'
+  }
+  const m = total.anchors[0].value, n = consented.anchors[0].value
+  return `Marketing consent: marketing_consented_count=${n}, pos_customer_count=${m}. marketing_consent_caveat: "Only ${n} of your ${m} customers have consented to marketing — your reachable audience is ${n}."`
+}
+
+/**
+ * BRAIN-2B P4 — a dated national fact, for lanes whose prompt does not carry the main lane's
+ * AUSTRALIAN BUSINESS CONTEXT block (the slim lookup lane). Source: ATO small-business newsroom,
+ * "the final SG rate increase is coming on 1 July" (read 20 Dec 2026). Update when the law changes.
+ */
+export const SUPER_GUARANTEE_LINE = 'Super Guarantee: 12% of ordinary time earnings (from 1 July 2025; 11.5% in 2024–25).'

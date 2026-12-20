@@ -30,12 +30,23 @@ function resolveZone(tz?: string | null): string {
 }
 
 // Minutes that `zone` is AHEAD of UTC at the given instant (e.g. 600 AEST, 660 AEDT, 480 Perth).
+// BRAIN-2B — formatters are CACHED per zone (and per option set below). Building an
+// Intl.DateTimeFormat is expensive and its ICU state lives outside the JS heap, so creating one per
+// call — per SALE ROW when a tool buckets a month of sales into venue days — grew resident memory by
+// gigabytes in the 300-task Ask bench while the heap stayed small. Same options, same output.
+const _fmtCache = new Map<string, Intl.DateTimeFormat>();
+function fmt(key: string, make: () => Intl.DateTimeFormat): Intl.DateTimeFormat {
+  let f = _fmtCache.get(key);
+  if (!f) { f = make(); _fmtCache.set(key, f); }
+  return f;
+}
+
 function offsetMinutes(at: Date, zone: string): number {
-  const p = new Intl.DateTimeFormat('en-CA', {
+  const p = fmt('offset|' + zone, () => new Intl.DateTimeFormat('en-CA', {
     timeZone: zone, hourCycle: 'h23',
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit',
-  }).formatToParts(at);
+  })).formatToParts(at);
   const g = (t: string) => Number(p.find(x => x.type === t)!.value);
   const asUTC = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second'));
   return Math.round((asUTC - at.getTime()) / 60000);
@@ -142,11 +153,11 @@ export function businessNow(timezone?: string | null, at: Date = new Date()): Bu
     // `todayAEST` does for "now" (auDateOf(shiftedNow(zone))) — reused here so an arbitrary
     // instant is bucketed by exactly the same rule as today is. A test pins them together.
     date: auDateOf(toAESTWallClock(at.toISOString(), tz)),
-    dayName: new Intl.DateTimeFormat('en-AU', { timeZone: tz, weekday: 'long' }).format(at),
-    dayShort: new Intl.DateTimeFormat('en-AU', { timeZone: tz, weekday: 'short' }).format(at),
-    time: new Intl.DateTimeFormat('en-AU', {
+    dayName: fmt('long|' + tz, () => new Intl.DateTimeFormat('en-AU', { timeZone: tz, weekday: 'long' })).format(at),
+    dayShort: fmt('short|' + tz, () => new Intl.DateTimeFormat('en-AU', { timeZone: tz, weekday: 'short' })).format(at),
+    time: fmt('time|' + tz, () => new Intl.DateTimeFormat('en-AU', {
       timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true,
-    }).format(at),
+    })).format(at),
     timezone: tz,
     iso: at.toISOString(),
   };

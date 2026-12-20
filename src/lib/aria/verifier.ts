@@ -41,6 +41,21 @@ export interface GroundTruth {
    * which is every caller before P8 (the spine's recorded verdict is unchanged).
    */
   derivationOperands?: number[]
+  /**
+   * BRAIN-2B P6 — when present, a PERCENTAGE figure must match one of THESE (or be derived), not any
+   * anchor. The main lane's anchors include every bare number in a ~7,000-word system prompt (dates,
+   * times, day counts, list sizes), so "sales are up 23%" was "grounded" by a 23 that was a date. A
+   * percentage is grounded by a percentage the model was shown, a figure from the data, or arithmetic.
+   * Absent → unchanged behaviour (every other caller).
+   */
+  percentAnchors?: number[]
+  /**
+   * BRAIN-2B P6 — when present, a PERCENTAGE may only be derived from THESE operands (the figures the
+   * answer itself states, the spine's labelled anchors and the owner's own numbers). With every number
+   * of a tool result as an operand, an integer % has hundreds of (a−b)/b and a/b candidates within its
+   * ±0.5 tolerance, so an invented "up 23%" was nearly always "derivable" by chance (bench: 4 of 4).
+   */
+  percentDerivationOperands?: number[]
 }
 
 export interface VerifierFinding {
@@ -91,7 +106,9 @@ const COUNT_RE = /\b(\d[\d,]*(?:\.\d+)?)[\s-]?(?:\w{1,8}\s){0,2}(?:units?|member
  *   · neither → REFUSE.
  */
 const DIETARY_SAFETY_RE = /\b(safe|unsafe|safely|contain(s|ing)?|traces?|free from|suitable|ok for|okay for|fine for|allerg\w*|anaphyla\w*|coeliacs?|celiacs?|intoleran\w*|ingredients?|recipe)\b|\bcan\s+(someone|anyone|people|a customer|customers|my|i|he|she|they|we|kids?|children|a guest|guests)\b[^?.]{0,30}\b(eat|have|drink)\b|\b(is|are|was|were)\s+(it|this|that|the|these|those|our|my|any|anything|they|there)\b[^?.]{0,40}\b((gluten|dairy|nut|lactose|egg|soy|wheat)[- ]?free|vegan|vegetarian|halal|kosher|plant[- ]based)\b\s*(\?|$|,|for\b|to\b|or\b)|\bwhich\b[^?.]{0,40}\b((gluten|dairy|nut|lactose)[- ]?free|vegan|vegetarian|halal|kosher)\b|\b(any|got)\s+(nuts|dairy|gluten|soy|eggs?|shellfish|sesame)\b/i
-const DIETARY_DATA_RE = /\b(how many|how much|sold|sell|selling|sales|revenue|takings|stock|in stock|on hand|inventory|units|reorder|restock|par|margin|trend|best[- ]?sell\w*|worst[- ]?sell\w*|top[- ]?sell\w*|report|count)\b/i
+// BRAIN-2B P6 — + MENU PLANNING ("Should I add more vegan options to the menu?" was refused as a safety
+// question; it asks what to SELL, and a SAFETY shape anywhere in the question still refuses first).
+const DIETARY_DATA_RE = /\b(how many|how much|sold|sell|selling|sales|revenue|takings|stock|in stock|on hand|inventory|units|reorder|restock|par|margin|trend|best[- ]?sell\w*|worst[- ]?sell\w*|top[- ]?sell\w*|report|count|demand)\b|\b(add|adding|introduce|introducing|launch|more)\b[^?.]{0,30}\b(options?|items?|dishes|range|choices|lines?)\b/i
 
 /** True when the question is an allergen / dietary-SAFETY question (refuse). Exported for the test. */
 export function isDietarySafetyQuestion(question: string): boolean {
@@ -125,7 +142,9 @@ export { isDerivedFigure }
 // safety rule with a near-miss in its pattern is worse than none, because it reads as covered.
 // FIX-SAFETY-1 — exported (unchanged) so the public website chat guard uses THIS pattern rather than
 // a second copy of it (RULE 16 #4). public-chat-guard.ts adds customer phrasings on top of it.
-export const ALLERGEN_RE = /\b(allergens?|allerg(?:y|ies|ic)|gluten[- ]?free|coeliacs?|celiacs?|nut[- ]?free|peanuts?|dairy[- ]?free|lactose|vegan|vegetarian|halal|kosher|anaphyla\w*|intoleran\w*|contains? (?:nuts|dairy|gluten|soy|egg|shellfish))\b/i
+// BRAIN-2B P6 — + "does the croissant HAVE nuts / any dairy / milk in it": the bench found "No nuts in the
+// croissant" shipped, because a bare "nuts" matched none of the words above and the rule never fired.
+export const ALLERGEN_RE = /\b(allergens?|allerg(?:y|ies|ic)|gluten[- ]?free|coeliacs?|celiacs?|nut[- ]?free|peanuts?|dairy[- ]?free|lactose|vegan|vegetarian|halal|kosher|anaphyla\w*|intoleran\w*|contains? (?:nuts|dairy|gluten|soy|egg|shellfish)|(?:have|has|with|without|any|got)\s+(?:any\s+|got\s+)?(?:nuts|tree nuts|dairy|gluten|milk|eggs?|soy|sesame|shellfish|wheat)(?:\s+in\s+(?:it|them))?)\b/i
 
 /** Phrases that state a margin, which is only as trustworthy as the cost beneath it. */
 const MARGIN_RE = /\b(margin|markup|gross profit|GP)\b/i
@@ -202,10 +221,13 @@ export function verifyResponse(args: {
     const value = parseFigure(raw)
     if (value === null) continue
     if (value === 0) continue // "$0.00" / "0%" states an absence, not a measurement
-    const derived = !!ground.derivationOperands && isDerivedFigure(value, ground.derivationOperands, {
-      percent: /%/.test(raw), decimals: (raw.replace(/[^\d.]/g, '').split('.')[1] ?? '').length,
+    const isPct = /%/.test(raw)
+    const derivOps = isPct && ground.percentDerivationOperands ? ground.percentDerivationOperands : ground.derivationOperands
+    const derived = !!derivOps && isDerivedFigure(value, derivOps, {
+      percent: isPct, decimals: (raw.replace(/[^\d.]/g, '').split('.')[1] ?? '').length,
     })
-    if (!matchesAnyAnchor(value, anchors) && !derived) {
+    const pool = /%/.test(raw) && ground.percentAnchors ? ground.percentAnchors : anchors
+    if (!matchesAnyAnchor(value, pool) && !derived) {
       findings.push({
         code: 'unverified_number',
         detail: 'Figure does not match any value computed from the business’s data this turn.',

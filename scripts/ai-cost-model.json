@@ -194,6 +194,28 @@
       "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok). The 4,000 thinking budget is a ceiling, not a typical spend."
     },
     {
+      "key": "brain2b_venue_facts",
+      "label": "BRAIN-2B P2+P4 — the main lane's prompt carries the venue clock, state holidays, BAS due date, saved trading hours (P2) and cost coverage, marketing-consent counts, business stage, Super Guarantee rate (P4) (full prompt: system; slim lookups: user turn)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0063,
+      "usdPerBusinessPerDayHigh": 0.009,
+      "basis": "INCREMENTAL uncached input only (no new call): ~300 tokens per main-lane turn (P2 ~180 + P4 ~120). Mid = ask_aria_haiku 4.7333 calls × 300 × $1/MTok ($0.0014) + ask_aria_sonnet 5.4667 × 300 × $3/MTok ($0.0049) ≈ $0.0063. High assumes 430 tokens (more holidays in the horizon, a long missing-cost list). The full system prompt was already per-minute dynamic (it printed the time), so its cache behaviour is unchanged; the slim system prompt is byte-identical (facts ride the user turn), so its cached prefix is unchanged.",
+      "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok)."
+    },
+    {
+      "key": "brain2b_wider_business_intent",
+      "label": "BRAIN-2B P5 — more owner questions the classifiers call 'general'/'smalltalk' take the main lane (my BAS/super/wages, are we open, public holidays, countdowns, scams, 'how we going'), and allergen questions never take the general lane",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.006,
+      "usdPerBusinessPerDayHigh": 0.024,
+      "basis": "INCREMENTAL per rerouted turn ≈ $0.012 (same delta as askquality2_business_intent_to_main: main-loop haiku turn ≈ $0.013 vs general lane ≈ $0.001), up to ≈ $0.04 on Sonnet. Assumed rerouted turns per business per day: low 0, mid 0.5, high 0.6 at the Sonnet delta. The planner now also stages 'put prices up 5%' / '2-for-1' requests that went to the main lane before — the planner call replaces a main-loop call (≈ cost-neutral), not modelled separately. Not measured — replace with aria_ai_calls lane counts.",
+      "rateCaveat": "Rates as in pricing above (Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per MTok)."
+    },
+    {
       "key": "askquality2_business_intent_to_main",
       "label": "ASK-QUALITY-2 P3 — business-intent messages the classifiers call 'general' now take the main lane (full context + tools) instead of the context-free general lane",
       "source": "estimate",
