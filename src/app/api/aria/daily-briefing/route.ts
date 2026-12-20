@@ -117,9 +117,12 @@ async function fetchWeatherForecast7Day(lat: number, lng: number) {
       const isWeekend = day === 0 || day === 6
       const isSunny = code <= 3
       const isRainy = code >= 51
-      const demand_impact = isSunny && isWeekend ? '+30% foot traffic expected'
-        : isRainy ? '-15% foot traffic'
-        : isSunny ? '+10% foot traffic'
+      // FIX-ROUND-3A P2 — these were hard-coded "+30% / -15% / +10% foot traffic" figures that no data
+      // ever produced (GROUNDING-TEETH; same class as the dashboard weather card's "15% lower"). The
+      // leading +/- is kept because the briefing page colours on it.
+      const demand_impact = isSunny && isWeekend ? '+ Sunny weekend — often busier'
+        : isRainy ? '- Rain forecast — often quieter'
+        : isSunny ? '+ Sunny'
         : 'Normal foot traffic'
       return { date, code, maxTemp, description: codeToDesc(code), demand_impact }
     })

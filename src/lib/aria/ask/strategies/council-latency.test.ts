@@ -201,4 +201,23 @@ describe('ASK-LATENCY-1 item 4 — a setup-stage business gets the setup coach, 
     expect(SETUP_OVERVIEW_RE.test('how am I tracking')).toBe(true)
     expect(SETUP_OVERVIEW_RE.test('should I raise my coffee prices?')).toBe(false)
   })
+
+  // FIX-ROUND-3A P5 — phone audit 2 N7: "How did I go this week?" ran the full council (~50 s) for a
+  // business with no sales because it matched none of the overview phrasings.
+  it('"How did I go this week?" is an overview question; "how did I go today?" is not (data lookup keeps its lane)', () => {
+    expect(SETUP_OVERVIEW_RE.test('How did I go this week?')).toBe(true)
+    expect(SETUP_OVERVIEW_RE.test('how did we do last month')).toBe(true)
+    expect(SETUP_OVERVIEW_RE.test('How has my week been?')).toBe(true)
+    expect(SETUP_OVERVIEW_RE.test('How did I go today?')).toBe(false)
+  })
+
+  it('a setup business asking "How did I go this week?" gets the setup coach, not five models', async () => {
+    lifecycle.mockResolvedValue(SETUP)
+    const args = ARGS()
+    args.input.message = 'How did I go this week?'
+    const r = await councilStrategy(args)
+    expect(runAriaCouncil).not.toHaveBeenCalled()
+    expect((r?.body as Record<string, unknown>).used_council).toBe(false)
+    lifecycle.mockReset().mockResolvedValue({ stage: 'trading', next_steps: [], days_since_created: 300 })
+  })
 })

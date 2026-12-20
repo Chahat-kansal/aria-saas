@@ -5,6 +5,7 @@ export const maxDuration = 30;
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
+import { noSalesYetLine } from '@/lib/pos/session-header'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
@@ -75,7 +76,13 @@ async function _POST(req: Request) {
   }
   const topProduct = Object.entries(productTotals).sort((a, b) => b[1] - a[1])[0];
 
-  if (todayTx === 0) return NextResponse.json({ insight: `No sales yet today at ${biz?.name ?? 'your store'}. Open the register and start selling!`, cached: false });
+  // FIX-ROUND-3A P3 (audit N4) — said "Open the register" while the register WAS open. Read its state.
+  if (todayTx === 0) {
+    const { data: openReg, error: openRegErr } = await supabase.from('pos_cash_sessions')
+      .select('id').eq('business_id', business_id).eq('status', 'open').limit(1).maybeSingle();
+    if (openRegErr) console.error('[pos-insight] open-session read failed', openRegErr.message);
+    return NextResponse.json({ insight: noSalesYetLine(biz?.name ?? 'your store', !!openReg), cached: false });
+  }
 
   try {
     const _bizCtx = await getBusinessContext(business_id)

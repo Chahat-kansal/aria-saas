@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { useState, useRef, useEffect } from 'react';
 import { dedupeNavSections } from './sidebar-nav-dedupe';
+import { planBadge } from '@/lib/plans/plan-badge';
 
 /* ─── Nav item registry ─────────────────────────────────────────── */
 type NavItemDef = {
@@ -467,8 +468,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
       {!collapsed && (
       <div className="px-4 mb-4 space-y-2">
         <div className="bg-[rgba(29,158,117,0.12)] border border-[rgba(29,158,117,0.25)] rounded-lg px-3 py-2">
-          <div className="text-[11px] font-medium text-[#1D9E75] capitalize">{business.plan} plan</div>
-          <div className="text-[10px] text-[rgba(255,255,255,0.4)] mt-0.5">All features unlocked</div>
+          {/* FIX-ROUND-3A P6 — was "{plan} plan · All features unlocked" for everyone (false after a
+              trial or on a paid starter/growth plan; "starter plan" during a Pro trial). */}
+          <div className="text-[11px] font-medium text-[#1D9E75] capitalize">{planBadge(business).title}</div>
+          <div className="text-[10px] text-[rgba(255,255,255,0.4)] mt-0.5">{planBadge(business).sub}</div>
         </div>
         {!health && healthNeedsData && (
           <div className="px-1 flex items-center justify-between">

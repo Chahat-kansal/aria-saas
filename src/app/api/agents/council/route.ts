@@ -5,26 +5,46 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { venueDayRange } from '@/lib/agents/council-day'
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: biz } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).maybeSingle()
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id, timezone').eq('user_id', user.id).eq('is_active', true).maybeSingle()
+  // Logged, not 500'd: a multi-business owner makes this .maybeSingle() error (>1 row), and before
+  // FIX-ROUND-3A that error was discarded into the empty response below. Behaviour kept; now visible.
+  if (bizErr) console.error('[agents/council] business read failed', bizErr.message)
   if (!biz) return NextResponse.json({ session: null, proposals: [], pending_count: 0, auto_executed_count: 0, has_conflicts: false })
 
-  const today = new Date().toISOString().split('T')[0]
-
-  const { data: session } = await supabaseAdmin
+  // FIX-ROUND-3A P4 (audit N6) — "today" is the VENUE's day. The writer stamps session_date with the
+  // UTC date of a 20:00 UTC run (= the venue's next morning), so matching session_date against the
+  // UTC date now lost the plan every day from 11 am AEDT. Match on when the session was created.
+  const range = venueDayRange((biz as { timezone?: string | null }).timezone ?? null)
+  const { data: session, error: sessionErr } = await supabaseAdmin
     .from('agent_council_sessions')
     .select('*')
     .eq('business_id', biz.id)
-    .eq('session_date', today)
+    .gte('created_at', range.startIso)
+    .lt('created_at', range.endIso)
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
+  if (sessionErr) return NextResponse.json({ error: sessionErr.message }, { status: 500 })
 
   if (!session) {
-    return NextResponse.json({ session: null, proposals: [], pending_count: 0, auto_executed_count: 0, has_conflicts: false })
+    // FIX-ROUND-3A P4 — additive: is this business on the council dispatcher's list at all? The cron
+    // (api/cron/council-session) only runs businesses with an active/trialing business_subscriptions
+    // row; a business without one was told "it runs automatically every day", which was false.
+    const { count: subCount, error: subErr } = await supabaseAdmin
+      .from('business_subscriptions')
+      .select('business_id', { count: 'exact', head: true })
+      .eq('business_id', biz.id)
+      .in('status', ['active', 'trialing'])
+    if (subErr) console.error('[agents/council] subscription read failed', subErr.message)
+    const scheduled = subErr ? null : (subCount ?? 0) > 0
+    return NextResponse.json({ session: null, proposals: [], pending_count: 0, auto_executed_count: 0, has_conflicts: false, scheduled })
   }
 
   const { data: proposals } = await supabaseAdmin

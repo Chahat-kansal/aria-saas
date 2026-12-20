@@ -1,0 +1,116 @@
+/**
+ * FIX-ROUND-3A Phase 5 — facts the Ask council was missing (phone audit 2, N7).
+ *
+ * "How did I go this week?" (founder test business, 20 Dec) went to the full council and said:
+ *   1. "No compliance data (entity type, industry, staff) is set yet" — the owner's dashboard shows a
+ *      RETAIL business. In the database `businesses.industry` IS null; every surface treats null as
+ *      retail (FIX-HONESTY-1, app/dashboard/page.tsx). The model was handed `industry: null` and no
+ *      word that the app treats the business as retail, so it reported "not set" while the owner sees
+ *      "Retail". RULE 19: give it the fact, not a prohibition.
+ *   2. "Your POS is wired and ready" — it was handed `pos_enabled: true` and nothing else. The
+ *      business has 0 products, so nothing can be rung up.
+ *   3. "Tomorrow hits 36°C" while the dashboard said tomorrow is rainy — see groupForecastByVenueDay.
+ * Pure, so the eval (npm run eval:ask, lane council, kind 'facts') can grade exactly what the
+ * council is told.
+ */
+import { businessNow, addDaysYmd } from '@/lib/date-au'
+
+export interface IdentityFacts {
+  industry: string | null
+  industry_effective: string
+  industry_note?: string
+}
+
+/** The app's own default for a missing industry — the same one app/dashboard/page.tsx applies. */
+export const DEFAULT_INDUSTRY = 'retail'
+
+export function industryFacts(biz: { industry?: string | null; business_model?: string | null }): IdentityFacts {
+  const raw = (biz.industry ?? '').trim() || null
+  if (raw) return { industry: raw, industry_effective: raw }
+  return {
+    industry: null,
+    industry_effective: DEFAULT_INDUSTRY,
+    industry_note:
+      `The owner has not picked an industry, so Aria treats this business as ${DEFAULT_INDUSTRY} — that is what their ` +
+      `dashboard shows them. Say it that way ("Aria is treating you as ${DEFAULT_INDUSTRY}"), not as "industry not set".`,
+  }
+}
+
+export interface PosReadinessInput {
+  pos_enabled: boolean
+  /** Active products in the catalogue; null = the count could not be read. */
+  active_products: number | null
+}
+
+/** One sentence about whether the till can actually take a sale. */
+export function posReadinessFact(p: PosReadinessInput): string {
+  if (!p.pos_enabled) return 'Aria POS is not switched on for this business.'
+  if (p.active_products == null) return 'Aria POS is switched on; the product count could not be read, so whether it can take a sale is unknown.'
+  if (p.active_products === 0) return 'Aria POS is switched on, but there are 0 active products, so nothing can be rung up until products are added.'
+  return `Aria POS is switched on with ${p.active_products} active product${p.active_products === 1 ? '' : 's'}.`
+}
+
+/* ── weather ─────────────────────────────────────────────────────────────────────────────── */
+
+export interface OwmForecastItem {
+  dt: number
+  main: { temp: number; temp_max: number; temp_min: number }
+  pop?: number
+  weather: Array<{ id: number; description: string }>
+}
+
+export interface VenueDayForecast {
+  /** "Today" / "Tomorrow" / weekday name — relative to the VENUE's calendar. */
+  day: string
+  /** The venue calendar date this entry covers. */
+  date: string
+  /** How many 3-hour forecast slots fell on that date (a partial day says so). */
+  slots: number
+  temp_high_c: number
+  temp_low_c: number
+  rain_chance: number
+  weather_ids: number[]
+  /** The middle slot's weather id and temperature — what the old per-slot condition pick used. */
+  mid_weather_id: number
+  mid_temp_c: number
+  description: string
+}
+
+/**
+ * Group OpenWeather 3-hour slots by the VENUE's calendar date.
+ *
+ * Before: `Math.floor((dt - now) / 86400000)` — "Tomorrow" meant "24 to 48 hours from now", not the
+ * venue's tomorrow, and other days were named in the server's (UTC) zone. Asked at 8 am, "Tomorrow"
+ * ran from tomorrow 8 am to the day after 8 am — so its high and rain chance described a different
+ * window from the dashboard card, which reads the calendar day.
+ */
+export function groupForecastByVenueDay(list: OwmForecastItem[], tz: string | null | undefined, now: Date = new Date()): VenueDayForecast[] {
+  const today = businessNow(tz, now).date
+  const tomorrow = addDaysYmd(today, 1)
+  const byDate = new Map<string, OwmForecastItem[]>()
+  for (const item of list ?? []) {
+    const d = businessNow(tz, new Date(item.dt * 1000)).date
+    const arr = byDate.get(d) ?? []
+    arr.push(item)
+    byDate.set(d, arr)
+  }
+  const out: VenueDayForecast[] = []
+  for (const [date, items] of [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const day = date === today ? 'Today' : date === tomorrow ? 'Tomorrow'
+      : businessNow(tz, new Date(items[0].dt * 1000)).dayName
+    const mid = items[Math.floor(items.length / 2)]
+    out.push({
+      day,
+      date,
+      slots: items.length,
+      temp_high_c: Math.round(Math.max(...items.map(i => i.main.temp_max))),
+      temp_low_c: Math.round(Math.min(...items.map(i => i.main.temp_min))),
+      rain_chance: Math.round(Math.max(...items.map(i => (i.pop ?? 0) * 100))),
+      weather_ids: items.map(i => i.weather[0]?.id ?? 800),
+      mid_weather_id: mid.weather[0]?.id ?? 800,
+      mid_temp_c: mid.main.temp,
+      description: mid.weather[0]?.description ?? '',
+    })
+  }
+  return out
+}

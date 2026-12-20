@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { openedByLabel, openedAtLabel } from '@/lib/pos/session-header'
 
 async function getBusinessId(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -91,10 +92,25 @@ async function _GET(req: Request) {
     .limit(1)
     .maybeSingle();
 
-  // ?open=true — return open session under 'session' key for close page
-  if (openOnly) return NextResponse.json({ session: openSession || null, openSession: openSession || null });
+  // FIX-ROUND-3A P3 (audit N4) — additive display fields so the POS header never shows the raw
+  // opened_by UUID or a dateless browser-zone time. Every existing field is unchanged.
+  let openMeta: { opened_by_name: string | null; opened_at_label: string | null; timezone: string | null } | Record<string, never> = {};
+  if (openSession) {
+    const { data: owner, error: ownerErr } = await supabase
+      .from('businesses').select('user_id, owner_name, timezone').eq('id', bid).maybeSingle();
+    if (ownerErr) console.error('[pos/sessions] owner read failed', ownerErr.message);
+    const tz = (owner?.timezone as string | null | undefined) ?? null;
+    openMeta = {
+      opened_by_name: openedByLabel({ openedBy: openSession.opened_by as string | null, ownerUserId: owner?.user_id as string | null, ownerName: owner?.owner_name as string | null, viewerUserId: user.id }),
+      opened_at_label: openedAtLabel(openSession.opened_at as string | null, tz),
+      timezone: tz,
+    };
+  }
 
-  if (!history) return NextResponse.json({ openSession: openSession || null });
+  // ?open=true — return open session under 'session' key for close page
+  if (openOnly) return NextResponse.json({ session: openSession || null, openSession: openSession || null, ...openMeta });
+
+  if (!history) return NextResponse.json({ openSession: openSession || null, ...openMeta });
 
   const { data: sessions } = await supabase
     .from('pos_cash_sessions')

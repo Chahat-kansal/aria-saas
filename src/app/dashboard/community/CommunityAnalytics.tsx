@@ -87,7 +87,7 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
         </div>
         <div style={cardStyle}>
           <p style={{ fontSize: 10, fontWeight: 700, color: c.dim, textTransform: 'uppercase', letterSpacing: '0.08em', margin: 0 }}>engagement</p>
-          <p style={{ fontSize: 26, fontWeight: 700, color: c.green, margin: '6px 0 0', letterSpacing: '-0.02em' }}>{data.engagement_rate}%</p>
+          <p style={{ fontSize: 26, fontWeight: 700, color: c.green, margin: '6px 0 0', letterSpacing: '-0.02em' }}>{/* FIX-ROUND-3A P6 (audit row 36) — the route divides by max(reach, 1), so 0 reach read "0%": a rate of nothing. */}{data.reach_total > 0 ? `${data.engagement_rate}%` : '—'}</p>
           <p style={{ fontSize: 11, color: c.dim, margin: '4px 0 0' }}>likes {data.total_likes} · comments {data.total_comments} · shares {data.total_shares}</p>
         </div>
       </div>

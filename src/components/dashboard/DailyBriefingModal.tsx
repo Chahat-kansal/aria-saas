@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { moreSprings } from '@/lib/motion';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { hourOfDayAEST, resolveTimezone } from '@/lib/date-au';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
@@ -64,8 +65,10 @@ const ACTION_ROUTES: Record<string, string> = {
   campaign: '/dashboard/winback',
 };
 
-function greeting(): string {
-  const hour = new Date().getHours();
+// FIX-ROUND-3A P6 (audit N14) — was the BROWSER's hour: "Good morning" at 12:06 pm AEDT on a UTC
+// device. Now the venue's hour (date-au; Melbourne default when the business has no timezone).
+function greeting(tz?: string | null): string {
+  const hour = hourOfDayAEST(new Date().toISOString(), tz ?? null);
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 }
 
@@ -409,8 +412,10 @@ export function DailyBriefingModal() {
     return o[a.priority] - o[b.priority];
   });
 
-  const firstName = business?.owner_name?.split(' ')[0] ?? 'there';
-  const dateStr = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  // FIX-ROUND-3A P6 (audit N14) — no name → no name (was "Good morning, there"); the date is the venue's.
+  const firstName = business?.owner_name?.trim().split(' ')[0] || null;
+  const venueTz = (business as { timezone?: string | null } | null)?.timezone ?? null;
+  const dateStr = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: resolveTimezone(null, venueTz) });
 
   // Don't render if dismissed today
   if (hasUserDismissedBriefing) return null;
@@ -538,7 +543,7 @@ export function DailyBriefingModal() {
                   <span className="w-1.5 h-1.5 rounded-full bg-[#1D9E75] animate-pulse" />
                 </div>
                 <h2 className="text-[15px] font-semibold text-white">
-                  {greeting()}, {firstName}
+                  {greeting(venueTz)}{firstName ? `, ${firstName}` : ''}
                 </h2>
                 <p className="text-[11px] text-[rgba(255,255,255,0.35)] mt-0.5">{dateStr}</p>
               </div>
@@ -688,7 +693,7 @@ export function DailyBriefingModal() {
                   Dismiss for today
                 </button>
               </div>
-              <p className="text-center text-[9px] text-[rgba(255,255,255,0.2)]">Aria analyses your data every 6 hours</p>
+              <p className="text-center text-[9px] text-[rgba(255,255,255,0.2)]">Aria builds this brief from your own data</p>
             </div>
           )}
         </motion.div>

@@ -12,8 +12,9 @@ import { AriaWinsBar } from './AriaWinsBar';
 import { FirstInsightBanner } from './FirstInsightBanner';
 import { TruthBadge } from '@/components/ui';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
+import { stockVerdict } from '@/lib/aria/all-clear-verdict';
 
-interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; }
+interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface DailySale { total_amount: number; }
 interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; }
 interface Leak     { id: string; title: string; monthly_loss: number; }
@@ -145,6 +146,9 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
   const [lastWeekSales,   setLastWeekSales]   = useState<number | null>(null);
   const [todayLastWeek,   setTodayLastWeek]   = useState<number | null>(null);
   const [lowStock,        setLowStock]        = useState<Product[] | null>(null);
+  // FIX-ROUND-3A P2 — how many products Aria can actually see. null = the read failed (unknown).
+  // "All stock levels healthy ✓" was shown on an EMPTY list (0 products) and on a failed fetch.
+  const [stockProductCount, setStockProductCount] = useState<number | null>(null);
   const [leaks,           setLeaks]           = useState<Leak[] | null>(null);
   const [activity,        setActivity]        = useState<ActivityEvent[] | null>(null);
   const [badgeCounts,     setBadgeCounts]     = useState<Record<string, number>>({});
@@ -160,7 +164,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
     try {
       const [seriesRes, stockRes, leaksRes, badgeRes] = await Promise.all([
         fetch('/api/pos/reports?days=15').then(r => r.json()).catch(() => ({ daily: null, today: null })),
-        fetch('/api/pos/products').then(r => r.json()).catch(() => ({ products: [] })),
+        fetch('/api/pos/products').then(r => r.json()).catch(() => ({ products: null })),
         fetch('/api/aria/profit-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => ({ leaks: [] })),
         fetch(`/api/aria/badge-counts?business_id=${business.id}`).then(r => r.json()).catch(() => ({})),
       ]);
@@ -177,6 +181,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
       setLastWeekSales(pulse?.lastWeek ?? 0);
       setTodayLastWeek(pulse ? pulse.todayLastWeek : null);
 
+      setStockProductCount(Array.isArray(stockRes.products) ? stockRes.products.length : null);
       const prods = stockRes.products ?? [];
       setLowStock(prods.filter((p: Product) => p.stock_quantity <= (p.low_stock_threshold ?? 5)));
       setLeaks(leaksRes.leaks ?? []);
@@ -444,8 +449,12 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
                 ))}
               </ul>
             </>
-          ) : (
+          ) : stockVerdict(stockProductCount, lowStock?.length ?? 0) === 'healthy' ? (
             <p className="text-xs text-[#1D9E75]">All stock levels healthy ✓</p>
+          ) : stockVerdict(stockProductCount, lowStock?.length ?? 0) === 'no-products' ? (
+            <p className="text-xs text-[rgba(255,255,255,0.5)]">No products in Aria yet, so there is no stock to check. <Link href="/pos/products" className="underline">Add products</Link></p>
+          ) : (
+            <p className="text-xs text-[rgba(255,255,255,0.5)]">Couldn&apos;t check stock just now.</p>
           )}
         </div>
 
@@ -479,13 +488,14 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
           )}
         </div>
         <StaffOnShift businessId={business.id} />
-        <WeatherWidget />
+        <WeatherWidget lat={business.lat != null ? Number(business.lat) : null} lng={business.lng != null ? Number(business.lng) : null} place={[business.suburb || business.city, business.business_state].filter(Boolean).join(', ') || null} timezone={business.timezone ?? null} />
       </div>
 
       {/* ─── Section 5: Activity Feed ────────────────────────── */}
       <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
         <div className="flex items-center justify-between mb-4">
-          <p className="text-sm font-semibold text-white">Activity today</p>
+          {/* FIX-ROUND-3A P6 (N15) — the feed is the latest events, not today's; each carries its day. */}
+          <p className="text-sm font-semibold text-white">Recent activity</p>
           <span className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.45)]">Aria narrates</span>
         </div>
         {activityLoading ? (
@@ -503,7 +513,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         ) : !activity || activity.length === 0 ? (
           <div className="py-6 text-center">
             <p className="text-3xl mb-2">🌅</p>
-            <p className="text-sm text-[rgba(255,255,255,0.5)]">No activity yet today.</p>
+            <p className="text-sm text-[rgba(255,255,255,0.5)]">No recent activity yet.</p>
             <p className="text-xs text-[rgba(255,255,255,0.45)] mt-1">Start by opening the register or recording a sale.</p>
           </div>
         ) : (

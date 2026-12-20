@@ -161,10 +161,24 @@ describe('TZ-RAIL-1 · groundTruth carries the date (RULE 9)', () => {
     //
     // This assertion exists so nobody "tidies" one half of the pair. If you change either, change
     // both, and handle the existing rows.
+    //
+    // ── CHANGED BY FIX-ROUND-3A PHASE 4 (20 Dec 2026) — read this before reverting ──────────────
+    // The premise above was half right. The writer's UTC stamp of a 20:00 UTC run IS the venue's
+    // next morning, so the reader's UTC date matched it only until 11 am AEDT and then lost the plan
+    // for the rest of the day (phone audit 2, N6: "Council hasn't run today yet" at 12:13 pm; proven
+    // against a real production row in src/lib/agents/council-day.test.ts).
+    // The fix does NOT change one half of the session_date pair — the concern this test guarded.
+    // The readers stopped reading session_date at all: they ask "was the session CREATED during
+    // the venue's today?" (created_at within venueDayRange). The writer, its UTC session_date key,
+    // its (business_id, session_date) upsert and every existing row are untouched. So this test now
+    // pins both halves of THAT arrangement: writer unchanged, reader independent of session_date.
     const ctxSrc = read('src/lib/aria/ask/business-context.ts')
     const writerSrc = read('src/lib/agents/proposal-council.ts')
-    expect(ctxSrc).toMatch(/const todayStr = new Date\(\)\.toISOString\(\)\.split\('T'\)\[0\]/)
     expect(writerSrc).toMatch(/const today = new Date\(\)\.toISOString\(\)\.split\('T'\)\[0\]/)
+    const i = ctxSrc.indexOf("from('agent_council_sessions')")
+    const block = ctxSrc.slice(i, i + 500)
+    expect(block).not.toMatch(/session_date/)
+    expect(block).toMatch(/\.gte\('created_at', councilDay\.startIso\)/)
   })
 
   it('NO NEW QUERY — the timezone rides the businesses row it already fetched', () => {

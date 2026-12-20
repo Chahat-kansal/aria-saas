@@ -1,3 +1,5 @@
+import { groupForecastByVenueDay, type OwmForecastItem } from '@/lib/aria/ask/context-facts'
+
 const OPENWEATHER_KEY = process.env.OPENWEATHER_API_KEY
 const BASE = 'https://api.openweathermap.org/data/2.5'
 
@@ -14,6 +16,9 @@ type WeatherContext = {
   }
   forecast_48h: Array<{
     day: string
+    /** FIX-ROUND-3A — the venue calendar date the entry covers, and how many 3-h slots it has (a partial day says so). */
+    date?: string
+    slots?: number
     condition: string
     temp_high_c: number
     temp_low_c: number
@@ -48,7 +53,8 @@ function computeBusinessImpact(
     impacts.push(`Hot day (${tempC}°C) — cold drinks and refrigerated products will spike.`)
   }
   if (condition === 'rainy' || condition === 'stormy') {
-    impacts.push(`Rain today — expect foot traffic down 20–40%. Delivery and online orders may increase.`)
+    // FIX-ROUND-3A P5 — was "expect foot traffic down 20–40%": a figure no data produced (GROUNDING-TEETH).
+    impacts.push(`Rain today — expect fewer walk-ins. Delivery and online orders may increase.`)
   }
   if (condition === 'cold' && tempC <= 12) {
     impacts.push(`Cold day — warm comfort products will move faster than usual.`)
@@ -71,7 +77,8 @@ function computeBusinessImpact(
 
   if (industry === 'cafe') {
     if (condition === 'rainy') {
-      impacts.push(`Cafe foot traffic typically drops 25–35% on rainy days. Reduce baked goods production by a third to cut wastage.`)
+      // FIX-ROUND-3A P5 — was "drops 25–35%" / "by a third": invented figures.
+      impacts.push(`Cafe foot traffic usually drops on rainy days. Consider baking less to cut wastage.`)
     }
     if (condition === 'hot' || tempC >= 28) {
       impacts.push(`Hot day — cold brew, iced lattes, and cold food will outsell hot items. Prep extra cold stock.`)
@@ -101,7 +108,8 @@ function computeBusinessImpact(
 
   if (industry === 'bakery') {
     if (condition === 'rainy') {
-      impacts.push(`Rainy morning — foot traffic will be lower. Reduce morning production volume by 20% to cut wastage.`)
+      // FIX-ROUND-3A P5 — was "by 20%": an invented figure.
+      impacts.push(`Rainy morning — foot traffic will be lower. Consider a smaller morning bake to cut wastage.`)
     }
     if (condition === 'hot') {
       impacts.push(`Hot day — cold pastries and drinks will move faster. Reduce hot items in the display case.`)
@@ -125,7 +133,9 @@ function computeBusinessImpact(
 export async function getWeatherContext(
   industry: string,
   city: string,
-  countryCode = 'AU'
+  countryCode = 'AU',
+  /** FIX-ROUND-3A P5 — the venue's IANA zone, so "Today"/"Tomorrow" are the venue's calendar days. */
+  tz?: string | null,
 ): Promise<WeatherContext | null> {
   if (!OPENWEATHER_KEY || !city) return null
 
@@ -148,32 +158,19 @@ export async function getWeatherContext(
     const condition = classifyCondition(weatherId, tempC)
     const windKph   = Math.round((current.wind?.speed ?? 0) * 3.6)
 
-    // Group 3-hour OWM intervals by day label
-    const dayMap: Record<string, {
-      highs: number[]; lows: number[]; rainChances: number[]
-      conditions: string[]; descriptions: string[]
-    }> = {}
-    const fixedDays = ['Today', 'Tomorrow']
-
-    for (const item of forecast.list) {
-      const diffDays = Math.floor((item.dt * 1000 - Date.now()) / 86400000)
-      const label = fixedDays[diffDays] ??
-        new Date(item.dt * 1000).toLocaleDateString('en-AU', { weekday: 'long' })
-      if (!dayMap[label]) dayMap[label] = { highs: [], lows: [], rainChances: [], conditions: [], descriptions: [] }
-      dayMap[label].highs.push(item.main.temp_max)
-      dayMap[label].lows.push(item.main.temp_min)
-      dayMap[label].rainChances.push((item.pop ?? 0) * 100)
-      dayMap[label].conditions.push(classifyCondition(item.weather[0].id, item.main.temp))
-      dayMap[label].descriptions.push(item.weather[0].description)
-    }
-
-    const forecast48h = Object.entries(dayMap).slice(0, 3).map(([day, d]) => ({
-      day,
-      condition:   d.conditions[Math.floor(d.conditions.length / 2)],
-      temp_high_c: Math.round(Math.max(...d.highs)),
-      temp_low_c:  Math.round(Math.min(...d.lows)),
-      rain_chance: Math.round(Math.max(...d.rainChances)),
-      description: d.descriptions[Math.floor(d.descriptions.length / 2)],
+    // FIX-ROUND-3A P5 (audit N7) — grouped by the VENUE's calendar date. This used
+    // floor((dt - now) / 24h), so "Tomorrow" meant "24–48 hours from now" and other days were named in
+    // the server's UTC zone; Ask quoted a "Tomorrow" high from a window the dashboard card (calendar
+    // tomorrow, open-meteo) never looked at. Same three entries, same fields, plus date + slots.
+    const forecast48h = groupForecastByVenueDay((forecast.list ?? []) as OwmForecastItem[], tz).slice(0, 3).map(d => ({
+      day: d.day,
+      date: d.date,
+      slots: d.slots,
+      condition: classifyCondition(d.mid_weather_id, d.mid_temp_c),
+      temp_high_c: d.temp_high_c,
+      temp_low_c: d.temp_low_c,
+      rain_chance: d.rain_chance,
+      description: d.description,
     }))
 
     return {

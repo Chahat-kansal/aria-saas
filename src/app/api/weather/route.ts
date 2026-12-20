@@ -13,12 +13,15 @@ async function _GET(req: Request) {
   const lat = Number(searchParams.get('lat') ?? '-37.8136')   // default Melbourne
   const lng = Number(searchParams.get('lng') ?? '144.9631')
   const mode = searchParams.get('mode') === 'history' ? 'history' : 'forecast'
+  // FIX-ROUND-3A P2 — optional venue timezone so "tomorrow" is the venue's tomorrow. IANA names only.
+  const tzParam = searchParams.get('tz')
+  const tz = tzParam && /^[A-Za-z_]+(\/[A-Za-z_+-]+){1,2}$/.test(tzParam) ? tzParam : 'Australia/Melbourne'
 
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
     return NextResponse.json({ error: 'invalid coordinates' }, { status: 400 })
   }
 
-  const base = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&timezone=Australia%2FMelbourne`
+  const base = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&timezone=${encodeURIComponent(tz)}`
   const url = mode === 'history'
     ? `${base}&daily=precipitation_sum&past_days=30&forecast_days=0`
     : `${base}&daily=weathercode,precipitation_probability_max&forecast_days=2`

@@ -27,6 +27,17 @@ export function welcomeCopy(stage: AxStage, revenueText: string | null): Welcome
       headlineEm: 'Let’s get you set up.',
     }
   }
+  // FIX-ROUND-3A P6 (audit N13) — an UNKNOWN stage (the payload is still loading, or the lifecycle
+  // read failed) used to fall through to the trading copy, so every owner briefly saw "Connected to
+  // your till, stock and people" — including a setup business with nothing connected. Unknown claims
+  // nothing about connections.
+  if (stage == null) {
+    return {
+      pill: 'Ready',
+      tagline: revenueText ? 'Takings today ' + revenueText + '.' : '',
+      headlineEm: null,
+    }
+  }
   return {
     pill: 'Connected',
     tagline: revenueText

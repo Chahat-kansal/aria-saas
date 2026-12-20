@@ -287,7 +287,7 @@ export default function ParcelTrackingPage() {
         </div>
 
         <div style={{ marginBottom: 18 }}>
-          <AriaSays businessId={null} page="delivery" />
+          <AriaSays businessId={null} page="parcel-tracking" />
         </div>
 
         {/* Hero stats */}

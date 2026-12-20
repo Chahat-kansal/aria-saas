@@ -69,7 +69,13 @@ import { talkStyleFact } from '@/lib/aria/talk-style'
  * Only these overview questions take the setup-coach answer below; any other strategic question
  * from a setup-stage business still goes to the council, unchanged.
  */
-export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking)|what should (i|we) (do|focus on|work on|set ?up)|(where|how) (do|should) (i|we) (get started|begin)|where (do|should) (i|we) start|next steps?|analy[sz]e (my|the|our) (business|shop|store|week)|(business|weekly) (review|overview|health)|health check)\b/i
+//
+// FIX-ROUND-3A P5 (audit N7) — + "how did I go this week / last month" and "how has my week been".
+// The founder's own test question "How did I go this week?" matched none of the above, so a
+// business with no sales ran the full five-model council (~40 s in aria_ai_calls, ~50 s on the phone)
+// to tell him there is no trading yet. Deliberately week/month only: "how did I go today?" is a data
+// lookup for a trading business and keeps its current lane.
+export const SETUP_OVERVIEW_RE = /\b(how('?s| is| are)\s+(my|the|our)\s+(business|shop|store|caf[eé]|venue|restaurant|bar|week|day|month|trade|trading|sales)|how\s+did\s+(i|we)\s+(go|do|track)\s+(this|last|over the)\s+(week|month|fortnight)|how\s+(has|have)\s+(my|the|our)\s+(week|month|business|trading|sales)\s+been|how\s+(am|are)\s+(i|we)\s+(doing|going|tracking|travelling)|how('?s| is)\s+(it|everything)\s+(going|looking)|what should (i|we) (do|focus on|work on|set ?up)|(where|how) (do|should) (i|we) (get started|begin)|where (do|should) (i|we) start|next steps?|analy[sz]e (my|the|our) (business|shop|store|week)|(business|weekly) (review|overview|health)|health check)\b/i
 
 /**
  * ASK-QUALITY-2 P7 — "HOW DO I <DO A SETUP STEP>?" IS ANSWERED WITH THAT STEP'S REAL PAGE.
@@ -97,10 +103,25 @@ export function setupStepAsked(message: string): SetupStep['key'] | null {
   return null
 }
 
+/**
+ * FIX-ROUND-3A P5 (audit N9) — "How do I add my products?" got only a link ("answers where, not how").
+ * The HOW, in the labels the pages actually show (checked 20 Dec: /pos/products has "+ Add Product"
+ * and "Import CSV"; /pos/import/scan is the barcode scan-to-add page).
+ */
+const STEP_HOWTO: Partial<Record<SetupStep['key'], string[]>> = {
+  add_products: [
+    'One at a time: on that page tap **+ Add Product**, enter the name and price, and save.',
+    'Many at once: on the same page tap **Import CSV** and upload a spreadsheet (name, SKU, barcode, price, cost, category, stock). You see a preview before anything is saved.',
+    'From the shelf: open [Scan to add](/pos/import/scan) and scan each barcode with your phone camera; Aria looks the product up and you confirm the price.',
+  ],
+}
+
 /** The answer to "how do I <step>?" — the step's own label, reason and real page. Pure. */
 export function setupStepAnswer(step: SetupStep, nextSteps: SetupStep[]): string {
   const link = `[${step.label}](${step.href}) — ${step.why}`
-  const head = step.done ? `You've already done this one. To add more or make changes: ${link}` : `Here's where to do that: ${link}`
+  const howto = STEP_HOWTO[step.key]
+  const head = (step.done ? `You've already done this one. To add more or make changes: ${link}` : `Here's where to do that: ${link}`)
+    + (howto ? `\n\n**How**\n${howto.map((h, i) => `${i + 1}. ${h}`).join('\n')}` : '')
   const after = nextSteps.filter(st => st.key !== step.key && !st.done).slice(0, 2)
   if (after.length === 0) return head
   return `${head}\n\n**After that**\n${after.map((st, i) => `${i + 1}. [${st.label}](${st.href}) — ${st.why}`).join('\n')}`

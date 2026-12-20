@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { SLOW_DAY_NOT_ENOUGH_DATA, SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ScatterChart, Scatter, CartesianGrid } from 'recharts';
 
 interface ChurnCustomer { id: string; name: string; last_visit: string | null; total_spend: number | null; visit_count: number | null; churn_risk: string | null; rfm_recency_score: number | null; rfm_frequency_score: number | null; segment: string | null; days_since_visit: number | null; }
@@ -156,16 +157,16 @@ export default function ChurnPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="font-medium text-white text-sm">Revenue by day of week</h2>
-              <p className="text-xs mt-0.5" style={{ color: C.muted }}>Last 90 days average</p>
+              <p className="text-xs mt-0.5" style={{ color: C.muted }}>Last {SLOW_DAY_WINDOW_DAYS} days average</p>
             </div>
-            <button onClick={generatePromotion} disabled={generatingPromo}
+            <button onClick={generatePromotion} disabled={generatingPromo || insufficientData || !slowestDay}
               className="text-xs px-3 py-1.5 rounded-lg disabled:opacity-40"
               style={{ background: 'rgba(29,158,117,0.1)', color: '#1D9E75', border: '1px solid rgba(29,158,117,0.2)' }}>
               {generatingPromo ? 'Generating…' : '✦ Create promo'}
             </button>
           </div>
           {insufficientData ? (
-            <p className="text-sm py-6 text-center" style={{ color: C.muted }}>Record at least 30 days of sales to see slow day analysis.</p>
+            <p className="text-sm py-6 text-center" style={{ color: C.muted }}>{SLOW_DAY_NOT_ENOUGH_DATA}</p>
           ) : (
             <div className="space-y-2">
               {slowDayData.sort((a, b) => DOW.indexOf(a.day) - DOW.indexOf(b.day)).map(d => {
@@ -192,11 +193,11 @@ export default function ChurnPage() {
             <div className="space-y-3">
               <div className="rounded-lg p-3" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid ' + C.border }}>
                 <p className="text-xs font-semibold mb-1" style={{ color: C.amber }}>💼 Staff action</p>
-                <p className="text-xs" style={{ color: '#d1d5db' }}>Reduce to 1 staff member on {slowestDay} — est. saving ~$250</p>
+                <p className="text-xs" style={{ color: '#d1d5db' }}>Check your roster for {slowestDay} — it is your lowest-revenue day, so it is the first place to trim a shift.</p>
               </div>
               <div className="rounded-lg p-3" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid ' + C.border }}>
                 <p className="text-xs font-semibold mb-1" style={{ color: '#3B82F6' }}>📦 Prep action</p>
-                <p className="text-xs" style={{ color: '#d1d5db' }}>Order 30% less perishables for {slowestDay} deliveries</p>
+                <p className="text-xs" style={{ color: '#d1d5db' }}>Order perishables for {slowestDay} deliveries against {slowestDay}&apos;s own sales, not your weekly average.</p>
               </div>
               {promotion ? (
                 <div className="rounded-lg p-3" style={{ background: 'rgba(29,158,117,0.08)', border: '1px solid rgba(29,158,117,0.2)' }}>

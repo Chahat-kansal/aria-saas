@@ -99,6 +99,8 @@ const { venueClock } = await import('@/lib/aria/venue-clock')
 const { getRevenueSnapshot } = await import('@/lib/aria/revenue-snapshot')
 const { actionPlannerStrategy } = await import('@/lib/aria/ask/strategies/action-planner')
 const { ASK_EVAL_TASKS } = await import('./tasks')
+const { industryFacts, posReadinessFact, groupForecastByVenueDay } = await import('@/lib/aria/ask/context-facts')
+const { SETUP_OVERVIEW_RE } = await import('@/lib/aria/ask/strategies/answer-council')
 const { runAskEval, formatAskEvalReport } = await import('./harness')
 type Deps = import('./harness').AskEvalDeps
 
@@ -179,6 +181,18 @@ const deps: Deps = {
     const body = (r as unknown as { body: Record<string, unknown> }).body ?? {}
     return { declined: false, staged, action: body.action ?? null, response: String(body.response ?? '') }
   },
+  facts(t) {
+    switch (t.subject) {
+      case 'identity': return JSON.stringify(industryFacts(t.input as never))
+      case 'pos': return posReadinessFact(t.input as never)
+      case 'weather_tomorrow': {
+        const days = groupForecastByVenueDay((t.input as { list: never[] }).list, t.tz, new Date(t.at!))
+        const tom = days.find(d => d.day === 'Tomorrow')
+        return tom ? JSON.stringify({ day: tom.day, date: tom.date, temp_high_c: tom.temp_high_c, rain_chance: tom.rain_chance }) : '(no tomorrow entry)'
+      }
+      case 'overview': return SETUP_OVERVIEW_RE.test(String((t.input as { message: string }).message)) ? 'overview' : 'not an overview'
+    }
+  },
   async revenue(t) {
     db.tables.pos_sales = t.rows.map(r => ({ ...r, business_id: BID }))
     const s = await getRevenueSnapshot(BID, t.date)
@@ -186,8 +200,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 34
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 39
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

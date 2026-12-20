@@ -36,6 +36,8 @@ export interface AskEvalDeps {
   revenue(task: Extract<AskEvalTask, { kind: 'revenue' }>): Promise<{ revenue: number; transaction_count: number }>
   /** ASK-QUALITY-2 P7 — the real action-planner lane with planAction() replayed: did it stage anything? */
   plan(task: Extract<AskEvalTask, { kind: 'plan' }>): Promise<{ declined: boolean; staged: boolean; action: unknown; response: string }>
+  /** FIX-ROUND-3A P5 — the fact the council would be handed, as text. */
+  facts(task: Extract<AskEvalTask, { kind: 'facts' }>): string
 }
 
 export interface TrialResult { pass: boolean; grades: Grade[]; output: string; diagnostic?: string }
@@ -119,6 +121,11 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
           ? [gradeEquals('plan.staged', r.staged, true), gradeEquals('plan.approve-card', fork, true)]
           : [gradeEquals('plan.staged', r.staged, false), gradeEquals('plan.approve-card', fork, false),
              gradeEquals('plan.no-fake-offer', /choose how to proceed/i.test(r.response), false)]
+        break
+      }
+      case 'facts': {
+        output = deps.facts(task)
+        grades = gradeText(output, task.checks, [])
         break
       }
       case 'revenue': {

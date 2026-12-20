@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDayRange } from '@/lib/agents/council-day'
 import { computeStockValue } from '@/lib/inventory/stock-value'
 import { velocitySummary } from '@/lib/inventory/velocity'
 import { reorderSummary } from '@/lib/inventory/par-levels'
@@ -364,13 +365,18 @@ export async function buildAskAriaContext(
   } : null
 
   // ── Fetch today's council plan_narrative (non-blocking) ──────────────────
-  const todayStr = new Date().toISOString().split('T')[0]
+  // FIX-ROUND-3A P4 — the venue's today, not the UTC date (see lib/agents/council-day.ts): matching
+  // session_date to the UTC date dropped the council plan from Ask's context every day from 11 am AEDT.
+  const councilDay = venueDayRange(tz, now)
   const { data: councilRow } = isQuick ? { data: null } : await supabaseAdmin
     .from('agent_council_sessions')
     .select('plan_narrative, projected_revenue_impact')
     .eq('business_id', businessId)
-    .eq('session_date', todayStr)
+    .gte('created_at', councilDay.startIso)
+    .lt('created_at', councilDay.endIso)
     .eq('status', 'complete')
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
     .then(r => r, () => ({ data: null }))
 
