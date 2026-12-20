@@ -101,3 +101,18 @@ tree is recorded in the SUMMARY. `npm run build` skipped (sprint instruction).
 - **Mutation:** deleted the server branch → **2 red**. Inverting the guard leaves "inert" green —
   by design, `serverSpeak()` re-checks the config and falls back (inert path protected twice).
 
+### PHASE 3 — hands-busy voice mode
+- `src/lib/voice/hands-busy.ts` (pure) + `HandsBusyVoice.tsx` (🙌). Talk → Ask → reply spoken →
+  a proposed action is READ BACK (title, count, `actionMoneyLines` — the card's own figures, never
+  recomputed) → listens for a **strict** yes/no (≤ 6 words; "yes but…", "no, yes", "yes actually wait"
+  → nothing). Yes → the existing `approveProposal` (POST /api/aria/ask `confirm`, every server gate).
+  No → the existing `rejectProposal`. Two unclear answers → "I'll leave it on screen for you to tap."
+  **Propose-only actions are never offered a spoken yes. Muted → no spoken yes either** (the read-back
+  was not heard). Three silent takes → the mode switches itself off. Nothing auto-executes.
+- While on, the mode owns speech and the avatar is handed '' (no double speaking). Two surface tests
+  pinned the old literal `avatarText` line — rewritten to allow the guard, with the reason in each
+  test file (standing table: rewrite, never delete).
+- **Mutation:** removed the "amend" guard → **3 red**; removed propose-only from
+  `canApproveByVoice` → **1 red**.
+- **Not done:** lip-sync while hands-busy speaks (it uses an <audio> element, not the avatar bridge);
+  voice-to-artifact (M4) and live staff translation (M5) — not in this sprint's P1–P5.

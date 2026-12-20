@@ -228,7 +228,9 @@ describe('phase 3 (16C) . the real Aria, and no placeholder face', () => {
     // ASK-PARITY-1 P5 — the avatar now gets `avatarText`, the mute filter applied to the SETTLED
     // reply. Still never the stream: avatarText is derived from settledReply and nothing else.
     expect(code(SURFACE)).toMatch(/replyText=\{avatarText\}/)
-    expect(code(SURFACE)).toMatch(/const avatarText = avatarSpeechText\(settledReply,/)
+    // VOICE-1 P3 — the hands-busy guard may precede it ('' while that mode owns speech); still
+    // derived from settledReply and nothing else.
+    expect(code(SURFACE)).toMatch(/const avatarText = (handsBusy \? '' : )?avatarSpeechText\(settledReply,/)
     expect(code(SURFACE)).not.toMatch(/replyText=\{text\}/)
     expect(code(SURFACE)).toMatch(/!t\.streaming/)
   })
