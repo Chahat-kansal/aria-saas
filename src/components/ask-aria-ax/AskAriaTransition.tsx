@@ -1688,6 +1688,10 @@ export default function AskAriaTransition() {
                                 messageTs={t.messageTs}
                                 initial={ratings[String(Date.parse(t.messageTs))] ?? null}
                                 onSaved={r => { setRatings(prev => ({ ...prev, [String(Date.parse(t.messageTs!))]: r })); if (r.rating === 'down') setDownTick(n => n + 1) }}
+                                // FEEDBACK-LEARN-1 P4 — the LATEST answer only: a regenerate replaces exactly the
+                                // answer the 👎 is on, so the server's previous-answer read carries the fact.
+                                onRetry={i === turns.length - 1 && i > 0 && turns[i - 1]?.role === 'user' ? () => regenerateAt(i) : undefined}
+                                retryDisabled={isBusy}
                               />
                             )}
                             {i >= 0 && versionPosition(t) && (() => {

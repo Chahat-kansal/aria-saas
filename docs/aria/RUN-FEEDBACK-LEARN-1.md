@@ -5,7 +5,25 @@ Never pushed (brief). No DDL. `npm run build` skipped (brief).
 
 ## SUMMARY (top — written last)
 
-_(filled in at the end of the run)_
+**4 of 4 phases done, 0 parked. 4 commits on `feedback-learn-1` (not pushed, per the brief). No DDL.**
+
+**The founder's question — "would Aria consider 👍/👎 on the next question?" — was NO; now YES:**
+1. **Same chat:** after a 👎 on the latest answer, the next turn (main, general and council lanes —
+   and the data-lookup path, which was silently dropping it; see P1) is told *the owner marked the
+   previous answer wrong, their reason, their note* and to correct it or ask what was wrong. A 👍 adds
+   nothing (no tokens). The reply says "Got it — I'll correct that" with a one-tap **Try again with
+   this in mind**.
+2. **Across chats:** 3+ 👎s about one topic (e.g. takings) → a suggested **house rule** card ("You've
+   marked 3 answers about takings wrong. Make this a house rule? 'When you give takings figures,
+   always say whether they include GST.'") in Ask and on *What Aria remembers*. **Nothing applies
+   until you tap Make it a rule.** Private chats never feed it; memory paused = no suggestions.
+3. **Regression:** `npm run eval:from-feedback -- --business=<id>` turns 👎s into draft eval cases for
+   review (contacts masked, never auto-added, written to a gitignored folder).
+
+**Three things to know:** (a) production has **0** ratings today, so none of this has fired on real
+data yet; (b) the data-lookup ("what did I take today?") path also drops the **goal** and **talk-style**
+facts — a pre-existing gap from PARITY-2A/PARITY-FEAT-1, not fixed here; (c) nothing was exercised in a
+real browser — the hand checks are listed under P2 and P4.
 
 ## PREFLIGHT — live, read-only (Supabase nxfzippunqvqsvkmwtjv, 21 Dec 2026)
 
@@ -158,3 +176,49 @@ script wiring. Ran the script here without env → `⊘ could not run … (.env.
 production has **0** feedback rows today anyway. To run: `npm run eval:from-feedback -- --business=ff5055a0-c351-4ada-817a-1804961035f3`.
 
 **Gates.** tsc 0 · vitest 557 files / 4900 tests · eslint 0 · eval:ask 307/328 · canon pass.
+
+Commit: `376a352`.
+
+## PHASE 4 — the reply to a 👎: "Got it — I'll correct that" + one-tap "Try again with this in mind"
+
+**SCOPE.** `AnswerFeedback.tsx`: optional `onRetry` / `retryDisabled` (additive props). On the LATEST
+answer a 👎 now says **"Got it — I’ll correct that."** and shows **Try again with this in mind**; one tap
+saves whatever reason/note is in the box FIRST, then re-runs. `AskAriaTransition.tsx` passes `onRetry`
+only for the last turn (`regenerateAt(i)` — the existing regenerate path; the server's previous-answer
+read in P1 is exactly the answer a regenerate replaces, so the retry carries the 👎 fact).
+CSS (additive): `.ax-fb-retry` 44 px target, full width under 560 px.
+
+**Decision (standing table — two plausible implementations).** A retry on an OLDER answer would go
+through the edit branch, and the server's "previous answer" would then be a later one, so the fact
+would not reach it. Rather than promise a correction that would not happen, an older answer keeps the
+honest "Thanks — this goes on Aria’s fix list." and has no retry button. (The alternative — teaching
+the edit branch which answer was rated — changes the turn input shape; not needed for the founder's
+question and logged here instead.)
+
+**VERIFY.** `answer-feedback-retry.test.ts` (6) — the real components compiled with esbuild and CLICKED
+in jsdom (react-dom/client + act): latest-answer 👎 → "Got it — I’ll correct that"; pick a reason → Try
+again → the reason POST lands before `onRetry` runs; older answer → fix-list note, no retry; 👍 → no
+retry; RuleSuggestions (P2) → measured question + rule, Change wording → confirm POST carries the
+owner's words, Not now → dismiss POST, unreadable list → says so; the Ask surface wires `onRetry` to
+the last turn only and never shows suggestions in a private chat.
+**Mutation checks (red):** call `onRetry` before saving → 1 red; "Got it" on every answer → 1 red.
+
+**Gates.** tsc 0 · vitest 558 files / 4906 tests · eslint 0 · eval:ask 307/328 · canon pass.
+
+**NOT done.** Not seen in a real browser on a phone (cloud browser excluded); jsdom proves the controls
+and their order, not layout. Check by hand at 375 px: 👎 the last answer → the note + a full-width
+"Try again with this in mind"; tap it → a new version (‹ 1/2 ›) that addresses the reason.
+
+## DISCOVERED — for later sprints (not fixed here)
+
+- **Slim lookup path drops `talkStyleFact` and `turnGoalFact`** (main.ts: `effectiveSystemPrompt =
+  slimSystemPrompt(...)` replaces the whole prompt for data lookups). A chat inside a goal, or with
+  "Short" answers chosen, loses both on every lookup. Same fix shape as P1 (travel with the question).
+- **`editHouseRule` writes `source_type: 'owner_edited'`**, which `aria_business_memory_source_type_check`
+  rejects (allowed: conversation, action_outcome, signal, manual, owner_stated, onboarding). Editing a
+  house rule via that helper would fail at the new-version insert (the old rule stays in force — it
+  fails safe). 0 house_rule rows live, so it has never fired. Needs either the value changed to
+  `owner_stated` (code) or the CHECK widened (DDL).
+- **`aria_standing_rules` is action-gating**, not answer preferences — a future "standing preference"
+  feature should not be routed there without new columns.
+- **eval floor:** `BASELINE_FLOOR` stays 300 (shared line); this branch passes 307/328 — raise to 307 at merge.

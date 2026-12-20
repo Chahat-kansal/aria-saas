@@ -12,16 +12,26 @@ import { FEEDBACK_REASON_CODES, FEEDBACK_REASON_LABEL, MAX_FEEDBACK_REASON, type
  * A down-vote opens an optional "what was wrong" (three reasons + other, and a note up to 500
  * characters). Skipping it still saves the down-vote: the reason helps, it is never a toll.
  * Every failure says so in place; nothing pretends to have saved.
+ *
+ * FEEDBACK-LEARN-1 P4 — on the LATEST answer (the parent passes `onRetry` only there), a 👎 is now
+ * acted on: the next turn in this chat is told the owner marked it wrong (P1), so the note says
+ * "Got it — I'll correct that", and "Try again with this in mind" re-runs it through the existing
+ * regenerate path, which carries the 👎 fact. On an older answer the next turn is NOT told (its
+ * "previous answer" is a later one), so the note stays the honest "this goes on Aria's fix list" and
+ * there is no retry button.
  */
 export interface SavedRating { rating: FeedbackRating; reason_code?: string | null; reason?: string | null }
 
 export default function AnswerFeedback({
-  conversationId, messageTs, initial, onSaved,
+  conversationId, messageTs, initial, onSaved, onRetry, retryDisabled,
 }: {
   conversationId: string
   messageTs: string
   initial?: SavedRating | null
   onSaved?: (r: SavedRating) => void
+  /** FEEDBACK-LEARN-1 P4 — only on the latest answer: re-run it with the 👎 in mind (regenerate). */
+  onRetry?: () => void
+  retryDisabled?: boolean
 }) {
   const [rating, setRating] = useState<FeedbackRating | null>(initial?.rating ?? null)
   const [open, setOpen] = useState(false)
@@ -64,11 +74,20 @@ export default function AnswerFeedback({
     setOpen(false)
     if (await save('up', null, null)) setMsg('Thanks — noted.')
   }
+  // FEEDBACK-LEARN-1 P4 — what the owner is told is what will actually happen (see the header).
+  const downNote = onRetry ? 'Got it — I’ll correct that.' : 'Thanks — this goes on Aria’s fix list.'
   const down = async () => {
-    if (await save('down', code, note.trim() || null)) setOpen(true)
+    if (await save('down', code, note.trim() || null)) { setOpen(true); if (onRetry) setMsg(downNote) }
   }
   const sendReason = async () => {
-    if (await save('down', code, note.trim() || null)) { setOpen(false); setMsg('Thanks — this goes on Aria’s fix list.') }
+    if (await save('down', code, note.trim() || null)) { setOpen(false); setMsg(downNote) }
+  }
+  /** One tap: whatever reason is in the box is saved first, so the retry is told it. */
+  const retry = async () => {
+    if (!onRetry) return
+    if (open && !(await save('down', code, note.trim() || null))) return
+    setOpen(false)
+    onRetry()
   }
 
   return (
@@ -78,6 +97,11 @@ export default function AnswerFeedback({
       <button type="button" className={'gh' + (rating === 'down' ? ' on' : '')} aria-pressed={rating === 'down'}
         aria-label="Bad answer" disabled={saving} onClick={() => void down()}>👎</button>
       {msg && <span className="ax-fb-note" role="status">{msg}</span>}
+      {onRetry && rating === 'down' && (
+        <button type="button" className="go ax-fb-retry" disabled={saving || retryDisabled} onClick={() => void retry()}>
+          Try again with this in mind
+        </button>
+      )}
       {open && (
         <span className="ax-fb-why">
           <span className="ax-fb-q">What was wrong? (optional)</span>
