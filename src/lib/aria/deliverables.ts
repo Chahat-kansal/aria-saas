@@ -459,7 +459,8 @@ export function classifyDeliverableKind(message: string): DeliverableKind | null
 // THROWS (RULE 7) — it is never rendered as $0.00.
 export interface DailyPoint { date: string; revenue: number; tx: number }
 
-async function fetchDashboardData(businessId: string) {
+// BRAIN-8 — exported (unchanged) so the artifact data ledger reads the SAME figures, not a second copy.
+export async function fetchDashboardData(businessId: string) {
   const today = businessToday()
   const d7 = addDaysYmd(today, -6)
   const d30 = addDaysYmd(today, -29)
@@ -540,8 +541,45 @@ async function fetchSingleAnswer(businessId: string, intent: DeliverableIntent):
 
 type DashboardData = Awaited<ReturnType<typeof fetchDashboardData>>
 
+// BRAIN-8 P2 — THE LEGACY VIEWS IN THE ARTIFACT DESIGN SYSTEM. The founder: these "look really bad like a
+// 3rd grade ai". Every generator below starts its <style> with SHARED_CSS, so the new look is applied
+// HERE, once, as an override layer — the generators, their data, their scripts (sort, filter, tooltip,
+// CSV download) and every figure they print are untouched (RULE 0). Inline styles are re-coloured by
+// attribute selector + !important (a stylesheet !important beats a non-important inline style).
+// Palette = src/lib/artifacts/design/tokens.ts `aria` (forest #2D5240, sage #7FB897; Fraunces italic for
+// titles and totals, Inter body); every text/background pair below clears WCAG AA (tested).
+// @import must be the FIRST rule of a stylesheet, so the font import leads SHARED_CSS and the overrides trail it.
+export const LEGACY_FONT_IMPORT = "@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Inter:wght@400;500;600;700&display=swap');\n"
+export const LEGACY_THEME_CSS = `
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#FBFAF6!important;color:#17231C!important;font-family:Inter,Outfit,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif!important;padding:26px 24px!important;font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+.card{background:#FFFFFF!important;border:1px solid #E3E9E3!important;border-radius:14px!important;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.grid .card{border-top:3px solid #7FB897!important}
+.label{color:#4A5A50!important;font-size:10.5px!important;font-weight:600;letter-spacing:.09em!important}
+.val{color:#2D5240!important;font-family:Fraunces,Georgia,'Times New Roman',serif!important;font-weight:600!important;font-size:30px!important}
+th{color:#4A5A50!important;font-size:10.5px!important;text-transform:uppercase;letter-spacing:.08em;border-bottom:1.5px solid #2D5240!important}
+td{border-top:1px solid #E3E9E3!important;color:#17231C}
+tr:nth-child(even) td{background:#F6F8F4}
+[style*="color:#f0f0f5"]{color:#17231C!important}
+[style*="color:#7FB897"]{color:#2D5240!important}
+[style*="color:rgba(255,255,255,0.3"],[style*="color:rgba(255,255,255,0.4"]{color:#4A5A50!important}
+[style*="color:rgba(255,255,255,0.2)"]{color:#5B6B61!important}
+[style*="color:#BA7517"]{color:#8A4B08!important}
+[style*="background:#7FB897"]{background:#2D5240!important}
+[style*="background:#111916"],[style*="background:rgba(255,255,255,0.04)"]{background:#F1F4EF!important}
+[style*="background:rgba(127,184,151"]{background:rgba(45,82,64,.07)!important}
+[style*="border:1px solid rgba(255,255,255"],[style*="border:1px solid rgba(127,184,151"]{border-color:#D9E2DA!important}
+[style*="Cormorant"]{font-family:Fraunces,Georgia,'Times New Roman',serif!important;font-weight:600!important;color:#2D5240!important}
+body>div[style*="Cormorant"]:first-of-type,body>div[style*="font-size:20px"][style*="Cormorant"]{font-size:30px!important;letter-spacing:-.01em;margin-bottom:18px!important}
+.filter-btn,.sort-btn{background:#FFFFFF!important;color:#4A5A50!important;border:1px solid #D9E2DA!important}
+.filter-btn.active,.sort-btn.active{background:rgba(45,82,64,.08)!important;color:#2D5240!important;border-color:#2D5240!important}
+button{font-family:inherit!important}
+.card[style*="rgba(186,117,23"]{border-color:#E8D3BD!important;border-left:4px solid #8A4B08!important}
+.tooltip{background:#17231C!important;color:#FFFFFF!important;border-color:#17231C!important}
+@media print{body{padding:0!important}.card{box-shadow:none;break-inside:avoid}}`
+
 // ─── Shared CSS ───────────────────────────────────────────────────────────────
-const SHARED_CSS = `*{box-sizing:border-box;margin:0;padding:0}
+const SHARED_CSS = LEGACY_FONT_IMPORT + `*{box-sizing:border-box;margin:0;padding:0}
 body{background:#0a0f0d;color:#f0f0f5;font-family:'Outfit',Inter,system-ui,sans-serif;padding:20px}
 .card{background:#111916;border:1px solid rgba(127,184,151,0.12);border-radius:12px;padding:18px;margin-bottom:14px}
 .label{font-size:10px;color:rgba(255,255,255,0.38);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
@@ -555,6 +593,8 @@ td{padding:7px 6px;font-size:13px;border-top:1px solid rgba(255,255,255,0.05)}
 .filter-btn.active{background:rgba(127,184,151,0.14);border-color:#7FB897;color:#7FB897}
 .tooltip{position:fixed;background:#0c1411;border:1px solid rgba(127,184,151,0.25);border-radius:7px;padding:5px 10px;font-size:12px;color:#f0f0f5;pointer-events:none;display:none;white-space:nowrap;z-index:100}
 .bar-wrap{position:relative}`
+  // BRAIN-8 P2 — the design-system layer, after the original rules so it wins.
+  + LEGACY_THEME_CSS
 
 // ─── HTML generators ──────────────────────────────────────────────────────────
 

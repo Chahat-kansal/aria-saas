@@ -45,7 +45,8 @@ export function isDeliverableSchedule(reportType: unknown): boolean {
   return String(reportType ?? '') === 'deliverable'
 }
 
-export type DeliverableSpec = { task_prompt: string; output_kind?: string }
+/** BRAIN-8: `artifact_id` (additive) — a scheduled artifact is REFRESHED (same design, today's figures). */
+export type DeliverableSpec = { task_prompt: string; output_kind?: string; artifact_id?: string }
 
 /**
  * What the route stores for a deliverable schedule. Returns null when there is nothing a sender
@@ -58,5 +59,6 @@ export function readDeliverableSpec(raw: unknown): DeliverableSpec | null {
   if (!task) return null
   const out: DeliverableSpec = { task_prompt: task.slice(0, 500) }
   if (typeof spec.output_kind === 'string' && spec.output_kind.trim()) out.output_kind = spec.output_kind.trim()
+  if (typeof spec.artifact_id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(spec.artifact_id)) out.artifact_id = spec.artifact_id
   return out
 }

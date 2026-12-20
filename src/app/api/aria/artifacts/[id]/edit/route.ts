@@ -1,0 +1,46 @@
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 300
+
+import { NextResponse } from 'next/server'
+import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
+import { editArtifact, refreshArtifact, revertArtifact } from '@/lib/artifacts/engine'
+import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+const Body = z.object({ instruction: z.string().optional(), action: z.string().optional(), versionId: z.string().optional(), fromVersionId: z.string().nullable().optional() }).passthrough()
+
+// BRAIN-8 — every change makes a NEW version (history is never rewritten or deleted):
+//   { "instruction": "make the headline bigger" }      → "Change this" (edit_instruction recorded)
+//   { "action": "refresh" }                             → same design, today's figures (no writer call)
+//   { "action": "revert", "versionId": "<uuid>" }       → a new version carrying that version's design
+// Runs to completion inside the request (≤ 300 s) and returns the outcome.
+
+export async function POST(req: Request, { params }: { params: { id: string } }) {
+  const c = await artifactCaller()
+  if (!c.ok) return c.res
+  const v = await validateOptionalBody(req, Body)
+  if ('error' in v) return v.error
+  const body = v.data
+  const artifactId = String(params?.id ?? '')
+  const rl = await rateLimit('artifact:edit:' + c.bid, 40, 3600)
+  if (!rl.allowed) return tooManyRequests(rl.retryAfter)
+  try {
+    let r
+    if (body?.action === 'refresh') r = await refreshArtifact({ businessId: c.bid, userId: c.userId, artifactId })
+    else if (body?.action === 'revert') {
+      if (typeof body.versionId !== 'string') return NextResponse.json({ error: 'versionId required' }, { status: 400, headers: NO_STORE })
+      r = await revertArtifact({ businessId: c.bid, userId: c.userId, artifactId, versionId: body.versionId })
+    } else {
+      const instruction = typeof body?.instruction === 'string' ? body.instruction.trim().slice(0, 4000) : ''
+      if (instruction.length < 2) return NextResponse.json({ error: 'Say what to change.' }, { status: 400, headers: NO_STORE })
+      r = await editArtifact({ businessId: c.bid, userId: c.userId, artifactId, instruction, fromVersionId: typeof body?.fromVersionId === 'string' ? body.fromVersionId : null })
+    }
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status, headers: NO_STORE })
+    const o = r.outcome
+    return NextResponse.json({ id: o.artifactId, version_id: o.versionId, version_no: o.versionNo, status: o.status, status_note: o.statusNote, title: o.title, formats: o.formats }, { headers: NO_STORE })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500, headers: NO_STORE })
+  }
+}

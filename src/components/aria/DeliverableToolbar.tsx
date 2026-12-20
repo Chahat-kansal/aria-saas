@@ -28,10 +28,12 @@ const PALETTE = {
 
 const BODY_FONT = 'var(--font-body, Outfit), Outfit, Inter, sans-serif'
 
-export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark' }: {
+export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark', hidePreview = false }: {
   deliverable: TurnDeliverable
   summaryText?: string
   tone?: 'dark' | 'light'
+  /** BRAIN-8 — the ArtifactCard already shows the preview; the toolbar keeps every action. Default false. */
+  hidePreview?: boolean
 }) {
   const T = PALETTE[tone]
   const [view, setView] = useState<'chart' | 'summary'>('chart')
@@ -88,7 +90,8 @@ export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark' }: 
           recipients: [schedEmail.trim()],
           // LIVE-REPAIR-3 C4 — the deliverable sender runs once a day, at 18:00 AEST.
           send_at_hour: 18,
-          deliverable_spec: { task_prompt: deliverable.title, output_kind: deliverable.kind },
+          // BRAIN-8 — an artifact schedule carries its id, so the sender refreshes THIS design.
+          deliverable_spec: { task_prompt: deliverable.title, output_kind: deliverable.kind, ...(deliverable.artifact ? { artifact_id: deliverable.id } : {}) },
         }),
       })
       if (res.ok) { setStatus('Scheduled'); setScheduleOpen(false) }
@@ -103,7 +106,7 @@ export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark' }: 
 
   return (
     <div className="mt-3">
-      {view === 'chart' && deliverable.html && (
+      {!hidePreview && view === 'chart' && deliverable.html && (
         <div className="rounded-xl overflow-hidden mb-3" style={{ border: '1px solid ' + T.border }}>
           <iframe
             srcDoc={deliverable.html}

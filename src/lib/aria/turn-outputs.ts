@@ -24,7 +24,12 @@ export interface TurnDeliverable {
   kind: string
   title: string
   html: string
+  /** BRAIN-8 — true for an artifact-engine output (versions, formats, live status). Additive. */
+  artifact?: boolean
 }
+
+/** BRAIN-8 — aria_task_outputs.output_kind values only the artifact engine writes. */
+const ARTIFACT_OUTPUT_KINDS = new Set(['document', 'pdf', 'slides', 'spreadsheet', 'chart', 'mini_app', 'image', 'menu', 'other'])
 
 const SENTINEL_GLOBAL = /\[DELIVERABLE:([^\]]+)\]/g
 
@@ -104,10 +109,12 @@ export function normaliseDeliverable(raw: unknown): TurnDeliverable | null {
   const o = raw as Record<string, unknown>
   const id = typeof o.id === 'string' ? o.id.trim() : ''
   if (!id) return null
+  const kind = typeof o.kind === 'string' ? o.kind : (typeof o.output_kind === 'string' ? o.output_kind : 'dashboard')
   return {
     id,
-    kind: typeof o.kind === 'string' ? o.kind : (typeof o.output_kind === 'string' ? o.output_kind : 'dashboard'),
+    kind,
     title: typeof o.title === 'string' && o.title.trim() ? o.title : 'Your report',
     html: typeof o.html === 'string' ? o.html : (typeof o.render_html === 'string' ? o.render_html : ''),
+    ...(o.artifact === true || ARTIFACT_OUTPUT_KINDS.has(kind) ? { artifact: true } : {}),
   }
 }

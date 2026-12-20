@@ -1,0 +1,36 @@
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+import { NextResponse } from 'next/server'
+import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
+import { isArtifactFormat, readHead, signArtifactFile } from '@/lib/artifacts/store'
+
+// BRAIN-8 — the ONLY way to open an artifact file. The signed-in owner's business is resolved
+// server-side; the version is re-read under it; only then is the browser redirected to a 60-second
+// signed URL on the PRIVATE `aria-artifacts` bucket. Anything not found answers 404 (no probing).
+//   GET /api/aria/artifacts/<id>/download?format=pdf|png|html|docx|pptx|xlsx|csv&v=<version_no>
+
+export async function GET(req: Request, { params }: { params: { id: string } }) {
+  const c = await artifactCaller()
+  if (!c.ok) return c.res
+  const url = new URL(req.url)
+  const format = url.searchParams.get('format') ?? 'pdf'
+  if (!isArtifactFormat(format)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
+  try {
+    const head = await readHead(c.bid, String(params?.id ?? ''))
+    if (!head) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
+    let v = Number(url.searchParams.get('v'))
+    if (!Number.isInteger(v) || v < 1) {
+      const cur = (head.data_snapshot as { version_no?: number } | null)?.version_no
+      if (!cur) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
+      v = cur
+    }
+    const signed = await signArtifactFile(c.bid, head.id, v, format, head.title)
+    if (!signed) return NextResponse.json({ error: 'That file is not available for this version' }, { status: 404, headers: NO_STORE })
+    const res = NextResponse.redirect(signed, 302)
+    res.headers.set('Cache-Control', 'private, no-store')
+    return res
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500, headers: NO_STORE })
+  }
+}

@@ -13,6 +13,7 @@ import { generateDeliverable } from '@/lib/aria/deliverables'
 import { readDeliverablePdf } from '@/lib/aria/deliverable-pdf'
 import type { DeliverableKind } from '@/lib/aria/deliverables'
 import { isDueByFrequency } from '@/lib/reports/schedule-due'
+import { readArtifactPdfForSchedule } from '@/lib/artifacts/schedule'
 
 export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
@@ -162,11 +163,16 @@ export async function GET(req: Request) {
           sent = await sendDailySummaryReport(businessId, recipients)
         }
         if (String(schedule.report_type) === 'deliverable' && schedule.deliverable_spec) {
-          const spec = schedule.deliverable_spec as { task_prompt: string; output_kind: string }
-          const delivResult = await generateDeliverable(businessId, null, spec.task_prompt, spec.output_kind as DeliverableKind)
+          const spec = schedule.deliverable_spec as { task_prompt: string; output_kind: string; artifact_id?: string }
+          // BRAIN-8 — a scheduled ARTIFACT is refreshed (same design, today's figures) and its new PDF
+          // attached; every other deliverable schedule runs exactly as before.
+          const artifactPdf = spec.artifact_id ? await readArtifactPdfForSchedule(businessId, spec.artifact_id) : null
+          const delivResult = artifactPdf
+            ? { outputId: spec.artifact_id!, title: artifactPdf.title }
+            : await generateDeliverable(businessId, null, spec.task_prompt, spec.output_kind as DeliverableKind)
           // OUTPUT-URGENT-1 ITEM 1 — the PDF is private now; read its bytes server-side instead of
           // fetching a public URL. Same attachment, same email.
-          const pdfBytes = await readDeliverablePdf(delivResult.outputId, businessId)
+          const pdfBytes = artifactPdf ? artifactPdf.pdf : await readDeliverablePdf(delivResult.outputId, businessId)
           const resendKey = process.env.RESEND_API_KEY
           if (resendKey && pdfBytes.length > 0) {
               const b64 = pdfBytes.toString('base64')

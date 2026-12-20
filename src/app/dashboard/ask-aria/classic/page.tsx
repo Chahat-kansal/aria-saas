@@ -20,6 +20,7 @@ import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { dropBlocksEchoingAnswer } from '@/lib/aria/block-content'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { ArtifactCard } from '@/components/aria/ArtifactCard'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { recoverStoredDownloads, cleanStoredAssistantContent } from '@/lib/aria/turn-outputs'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
@@ -65,6 +66,8 @@ interface DeliverableInfo {
   kind: string
   title: string
   html: string
+  /** BRAIN-8 — set by the artifact maker's turn payload. */
+  artifact?: boolean
 }
 
 interface Message {
@@ -1324,8 +1327,12 @@ export default function AskAriaPage() {
 
                 {/* ActionCard, deliverable toolbar, downloads, tool calls */}
                 {m.role === 'assistant' && m.action && <ActionCard action={m.action} />}
+                {/* BRAIN-8 — artifact card above the same toolbar (parity with the default surface). */}
+                {m.role === 'assistant' && !m.streaming && m.deliverable?.artifact && (
+                  <ArtifactCard id={m.deliverable.id} initialTitle={m.deliverable.title} />
+                )}
                 {m.role === 'assistant' && !m.streaming && m.deliverable && (
-                  <DeliverableToolbar deliverable={m.deliverable} summaryText={m.content || undefined} />
+                  <DeliverableToolbar deliverable={m.deliverable} summaryText={m.content || undefined} hidePreview={!!m.deliverable.artifact} />
                 )}
                 {m.role === 'assistant' && m.downloads && m.downloads.length > 0 && (
                   <TurnDownloads downloads={m.downloads} />
