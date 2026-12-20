@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { noSalesYetLine } from '@/lib/pos/session-header'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-context'
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
@@ -37,6 +38,13 @@ async function _POST(req: Request) {
   const parsed = await validateOptionalBody(req, PosInsightBody);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
+  // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — a caller-supplied business_id must be one this user can
+  // use (owner or POS staff). Previously safe only because the RLS reads below return nothing for a
+  // foreign id; the explicit check is what the authz-shape rail (src/lib/api/authz-shape-rule.ts)
+  // requires of every `<supplied id> ?? getBid()`. Every in-repo caller omits business_id.
+  if (body.business_id && !(await userCanUseBusiness(user.id, String(body.business_id)))) {
+    return NextResponse.json({ error: 'Business not found' }, { status: 404 });
+  }
   const business_id = body.business_id ?? await getBid(supabase, user.id);
   if (!business_id) return NextResponse.json({ insight: null });
 

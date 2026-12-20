@@ -166,3 +166,46 @@ _Filled in at the end of the run._
   (RULE 7), and their callbacks still have no session binding (a stored random nonce is adequate CSRF
   protection; session binding would be defence in depth). Both out of scope.
 - **Gates:** tsc 0 · vitest 499 / 4183 · eslint 0 · canon rail: see commit.
+
+### P7 — rails: OAuth state from a business id; the three caller-supplied-business_id shapes
+
+- **New:** `src/lib/api/authz-shape-rule.ts` (predicates, callable from tests, same pattern as
+  `route-input-rule.ts`) + `src/lib/api/authz-shape-rule.test.ts` (13 tests: fixtures prove each predicate
+  can go red, tree scans prove the real routes are clean AND that the scan saw something).
+- **Rail 1 — OAuth state.** In any `src/app/api/**/route.ts` that builds an OAuth URL, every `state` sink
+  (`searchParams.set|append('state', …)`, `?state=`/`&state=` concat or template, `state:` / shorthand
+  `state,` keys, `auth_state_token:`) is resolved through its `const|let` definition (two hops). Fails if
+  the state names a business (`business_id|businessId|bid|biz.id|ownedBiz.id|requestedBid`) and carries no
+  `signOAuthState(` / `issueOAuthState(` / `randomBytes(` / `randomUUID(`. So it catches both the bare id
+  (FIX-AUTHZ-SWEEP-1 P6) and the clock-salted id (P6 above). Real tree: **17 sinks in 15 files, 0 violations.**
+  Not caught: a state minted in a helper in another file.
+- **Rail 2 — bug shapes.** Using the sweep's handler segmentation and ownership-guard list
+  (`/tmp/authzscripts/handlers.js`): every handler that contains `<supplied id> ?? getBid(`,
+  `.eq(x ? 'id' : 'user_id'`, or `business_id ?? <rec>.business_id` must also contain a recognised
+  ownership check. Real tree: 19 shaped handlers; **2 had no guard and were fixed here** (below), 1 is
+  allowlisted with its reason, the rest are guarded. The allowlist can only shrink (a stale entry fails).
+  Not caught: a guard applied to the WRONG variable in the same handler (the sweep's own honest limit).
+- **Fixed so the rail could be strict (in domain, standing table):**
+  - `aria/pos-insight` + `aria/pos-suggestions` — `body.business_id ?? getBid()` with no ownership check
+    (classified "b: RLS-only" by the sweep; pos-insight goes on to the admin-backed
+    `getBusinessContext`). Now `userCanUseBusiness` (owner or POS staff) on a supplied id → 404. **Consumer
+    test:** every in-repo caller (`pos/page.tsx`, `pos/dashboard/page.tsx`, terminal) sends **no**
+    `business_id`, so none is affected; only a request naming a business the user cannot use changes
+    (empty result → 404). No LLM call changed. Test `src/app/api/aria/pos-guard.test.ts` 6/6; mutation per
+    route → **1 red** each.
+- **PARKED (allowlisted, reason in the test):** `recipes/ingredients` POST stores `business_id ??
+  recipe.business_id` after `verifyRecipeOwner`. Live RLS `recipe_ingredients_owner` (ALL, qual = owned
+  business, with_check null → qual applies to INSERT) rejects a foreign id, so no cross-tenant write;
+  a same-owner mismatch (ingredient of recipe in business A tagged with the owner's business B) is
+  possible. Binding it to `recipe.business_id` changes the route's response, and the route has **no
+  in-repo consumer** to check — consumer test cannot pass unattended → parked.
+- **Mutation checks against the REAL tree (each restored after):** integrations/connect `meta` state →
+  bare `biz.id` → **1 red**; social/google/connect state → `business_id` → **1 red**; shopify nonce →
+  `Date.now()` → **1 red**; pos-insight guard removed → **1 red**; agents/clv (ternary) guard removed →
+  **1 red**; recipes/ingredients dropped from the allowlist (`?? rec.business_id` shape) → **1 red**.
+  All 13 green on the first run, so the scan output was listed and read by hand to rule out a rail that
+  saw nothing (17 sinks, each resolved correctly — e.g. `pos/integrations` `stateToken` →
+  `crypto.randomBytes(32)`). One tightening came out of that: object-key sinks now capture to the first
+  comma, so `auth_state_token: null, business_id: bid` on one line is not a false positive.
+- **Not in the pre-push hook:** these run with `vitest`, which the hook already runs (`npm run test:unit`).
+- **Gates:** tsc 0 · vitest 501 / 4202 · eslint 0 · canon rail: see commit.
