@@ -113,3 +113,29 @@ ignored → 1 red.
 **Sweep** — `from('pos_sales')` reads outside tests: 367 call sites in 193 files without any `.range()`.
 **Not swept** (declared domain is the canonical helper; the rest belong to their owners). The canonical
 helper is what RULE 6 tells every revenue caller to use — migrating callers to it is the real fix.
+
+---
+
+## P3 — the council's "today" and "this Monday" on the venue clock (RUN-BRAIN-2B listed)
+
+**Changes**
+- `src/lib/aria/ask/strategies/answer-council.ts` — the ground-truth anchors' `gtTodayStart` and
+  `gtThisMon` (and the last-week / same-week-last-month windows built from it) use the venue zone from
+  `resolveBusinessTimezone(bid)` (cached; Melbourne only as its fallback). They were Melbourne's for every
+  business: a Perth venue's "today" started 3 h early (2026-12-19T13:00Z instead of 16:00Z).
+- `src/lib/aria/answer-council.ts` — the context brain's `weekStart` is the venue's Monday; resolved as a
+  promise alongside the bizInfo read, so no new serial await before the advisors (ASK-LATENCY-1's
+  "context reads start before the cache check" test still green).
+
+**Tests** — `council-anchors.test.ts` (+1, drives the real `councilStrategy`): a Perth venue at Sun
+20 Dec 10:00 AWST asks pos_sales from 2026-12-19T16:00Z (today) and 2026-12-13T16:00Z (Monday), never
+Melbourne's 13:00Z. `answer-council.latency.test.ts` (+1, drives the real `runAriaCouncil`): the context
+brain is handed 2026-12-13T16:00Z. Both files green under TZ=UTC and TZ=Australia/Perth.
+**Mutation** — strategies change reverted → 1 red; lib change reverted → 1 red.
+
+**Sweep** — zone-less `todayAEST()` / `startOfWeekAEST()` left in the two council files: **0**. Repo-wide
+outside tests: **45** — other domains, listed not changed.
+
+**NOT done** — `context-brain.ts:56` prints `Week starting: ${weekStart.toDateString()}` — `toDateString()`
+is the SERVER's zone, so on Vercel (UTC) a Melbourne/Perth Monday-midnight instant prints as **Sunday**.
+That is prompt wording sent to Gemini (changes what the model is told) — listed for the brain sprints.

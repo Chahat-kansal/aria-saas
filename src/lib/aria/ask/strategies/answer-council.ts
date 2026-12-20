@@ -358,8 +358,11 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
     try {
       const anchorsDegraded: string[] = []
       const healthP = computeHealthSignals(bid).catch(() => null)
-      const gtTodayStart = toAESTStart(todayAEST())
-      const gtThisMon = new Date(toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)))
+      // FIX-ROSTER-TZ P3 — "today" and "this Monday" are the VENUE's (cached resolver; Melbourne only as
+      // its fallback). They were Melbourne's for every business, so a Perth venue's "today" started 3 h early.
+      const gtTz = await resolveBusinessTimezone(bid)
+      const gtTodayStart = toAESTStart(todayAEST(gtTz), gtTz)
+      const gtThisMon = new Date(toAESTStart(startOfWeekAEST(gtTz).toISOString().slice(0, 10), gtTz))
       const gtWeekStart = gtThisMon.toISOString()
       const gtWeekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
       // GROUNDING-TEETH-V2 Part 3: calendar windows for last-week + same-week-last-month anchors

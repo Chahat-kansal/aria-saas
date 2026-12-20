@@ -26,6 +26,7 @@ vi.mock('@/lib/supabase-lazy', () => ({
         if (table === 'council_cache' && cacheHit) {
           return { data: { result: { final_briefing: 'cached' }, expires_at: new Date(Date.now() + 60000).toISOString() }, error: null }
         }
+        if (table === 'businesses' && ctxBrain.bizRow) return { data: ctxBrain.bizRow, error: null }
         return { data: table === 'aria_skills' ? [] : null, error: null }
       }
       self.maybeSingle = run
@@ -52,7 +53,10 @@ vi.mock('./memory/recall', () => ({
   fetchRecentSummaries: async () => [],
   formatSummariesForPrompt: () => '',
 }))
-vi.mock('./context-brain', () => ({ runContextBrain: async () => null }))
+// FIX-ROSTER-TZ P3 — the week the context brain is told is the VENUE's Monday.
+const ctxBrain = vi.hoisted(() => ({ weekStarts: [] as string[], tz: 'Australia/Melbourne', bizRow: null as Record<string, string> | null }))
+vi.mock('./context-brain', () => ({ runContextBrain: async (_bi: unknown, ws: Date) => { ctxBrain.weekStarts.push(ws.toISOString()); return null } }))
+vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => ctxBrain.tz }))
 vi.mock('./log-ai-call', () => ({ logAICallSafe: async () => true }))
 
 const { runAriaCouncil } = await import('./answer-council')
@@ -89,5 +93,22 @@ describe('ASK-LATENCY-1 item 2 — runAriaCouncil pre-advisor reads', () => {
     const out = await runAriaCouncil('{}', 'b1', 'ask_aria', 'how are we going?')
     expect(out?.final_briefing).toBe('cached')
     expect(out?.served_from_cache).toBe(true)
+  })
+})
+
+describe('FIX-ROSTER-TZ P3 — the context brain gets the venue\'s Monday', () => {
+  it('Perth venue, Sunday 20 Dec 2026 10:00 AWST → Monday 14 Dec 00:00 AWST (2026-12-13T16:00Z), not Melbourne\'s 13:00Z', async () => {
+    ctxBrain.tz = 'Australia/Perth'
+    ctxBrain.bizRow = { trading_name: 'Perth Cafe', name: 'Perth Cafe', industry: 'cafe', city: 'Perth', suburb: 'Perth', state: 'WA' }
+    ctxBrain.weekStarts.length = 0
+    vi.useFakeTimers({ now: new Date('2026-12-20T02:00:00Z'), toFake: ['Date'] })
+    try {
+      await runAriaCouncil('{}', 'b-perth', 'ask_aria', 'how are we going this week?')
+    } finally {
+      vi.useRealTimers()
+      ctxBrain.tz = 'Australia/Melbourne'
+      ctxBrain.bizRow = null
+    }
+    expect(ctxBrain.weekStarts).toEqual(['2026-12-13T16:00:00.000Z'])
   })
 })

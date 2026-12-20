@@ -15,6 +15,7 @@
 import { callModel } from '@/lib/ai/gateway'
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy'
 import { toAESTStart, startOfWeekAEST } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { AskBlock } from './ask-types'
 import type { AgentKey } from './types'
 import { classifyOutcome, truncationSignal, type ModelOutcome } from './truncation'
@@ -1047,7 +1048,10 @@ export async function runAriaCouncil(
     .join('\n\n')
 
   // WEEK-1: AEST Monday (was server-TZ Monday — off by 10h on Vercel/UTC)
-  const weekStart = new Date(toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)))
+  // FIX-ROSTER-TZ P3 — the VENUE's Monday (was Melbourne's for every business). Resolved alongside the
+  // bizInfo read (cached resolver), not before it — nothing here waits on it but the context brain.
+  const weekStartP: Promise<Date> = resolveBusinessTimezone(businessId)
+    .then(tz => new Date(toAESTStart(startOfWeekAEST(tz).toISOString().slice(0, 10), tz)))
 
   type BizInfo = { trading_name: string; industry: string; city: string; state: string }
 
@@ -1070,7 +1074,7 @@ export async function runAriaCouncil(
   // Gemini chains from bizInfo — starts as soon as the DB call resolves (~50ms), not after brains
   const geminiPromise: Promise<ContextBrainOutput | null> = bizInfoPromise.then(
     (bi: BizInfo | null): Promise<ContextBrainOutput | null> =>
-      bi ? runContextBrain(bi, weekStart, businessId).catch((): null => null) : Promise.resolve(null)
+      bi ? weekStartP.then(weekStart => runContextBrain(bi, weekStart, businessId)).catch((): null => null) : Promise.resolve(null)
   )
 
   // I6 INDUSTRY-KNOWLEDGE Part 3/5 — each advisor adopts the owner-enabled expert lenses mapped to

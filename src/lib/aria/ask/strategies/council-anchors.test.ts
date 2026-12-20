@@ -43,11 +43,16 @@ vi.mock('@/lib/aria/response-validator', () => ({
   validateAndHeal: async (args: { text: string }) => ({ text: args.text, healed: false, healReason: null, blocks: null }),
 }))
 
+// FIX-ROSTER-TZ P3 — the venue zone the lane resolves, and every pos_sales created_at lower bound it asks for.
+const venue = vi.hoisted(() => ({ tz: 'Australia/Melbourne', salesGte: [] as string[] }))
+vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => venue.tz }))
+
 vi.mock('@/lib/supabase-admin', () => {
-  const make = () => {
+  const make = (table?: string) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const self: any = {}
     for (const m of ['select', 'eq', 'gte', 'lte', 'lt', 'order', 'limit', 'ilike', 'neq', 'is', 'not']) self[m] = () => self
+    self.gte = (c: string, v: unknown) => { if (table === 'pos_sales' && c === 'created_at') venue.salesGte.push(String(v)); return self }
     const payload = () => {
       if (queriesThrow) throw new Error('ECONNRESET reading pos_sales')
       // ⚠️ THE POISON IS A VALUE, NOT A THROW. A malformed `created_at` sails through the query layer
@@ -62,7 +67,7 @@ vi.mock('@/lib/supabase-admin', () => {
     self.maybeSingle = async () => payload()
     return self
   }
-  return { supabaseAdmin: { from: () => make() } }
+  return { supabaseAdmin: { from: (t: string) => make(t) } }
 })
 
 const { councilStrategy } = await import('./answer-council')
@@ -183,5 +188,23 @@ describe('M18 phase 3 · the anchor region reports WHICH half failed', () => {
     expect(String(audits[0]!.response_summary)).toContain('anchor_derivation')
     // The message says the queries were FINE, which is the whole point of splitting them.
     expect(errors.join(' ')).toContain('the queries returned fine')
+  })
+})
+
+describe('FIX-ROSTER-TZ P3 · the council\'s "today" and "this Monday" are the VENUE\'s', () => {
+  it('a Perth venue on Sunday 20 Dec 2026, 10:00 AWST: today starts at Perth midnight, the week at Perth Monday 14 Dec', async () => {
+    venue.tz = 'Australia/Perth'
+    venue.salesGte.length = 0
+    vi.useFakeTimers({ now: new Date('2026-12-20T02:00:00Z'), toFake: ['Date'] })
+    try {
+      await councilStrategy(ARGS())
+    } finally {
+      vi.useRealTimers()
+      venue.tz = 'Australia/Melbourne'
+    }
+    // Perth midnight 20 Dec = 2026-12-19T16:00Z (Melbourne's would be 13:00Z); Perth Monday 14 Dec = 2026-12-13T16:00Z.
+    expect(venue.salesGte).toContain('2026-12-19T16:00:00.000Z')
+    expect(venue.salesGte).toContain('2026-12-13T16:00:00.000Z')
+    expect(venue.salesGte).not.toContain('2026-12-19T13:00:00.000Z')
   })
 })
