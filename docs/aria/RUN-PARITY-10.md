@@ -5,7 +5,30 @@ Parity rows J1–J3, A18, I3, I5, L4, P2. Not pushed (brief: never push; the coo
 
 ## SUMMARY (one screen)
 
-_(filled in at the end of the run)_
+**5 of 5 phases done, 1 part parked (tool-setting persistence — needs DDL 14).** Branch `parity-10-skills`,
+not pushed. Commits: P1 `43bd0b2` · merge main `1166084` · P2 `93cf449` · P3 `423829d` · P4 `b8a62a7` · P5 (this).
+eval:ask **401/421** (floor 362; 39 new tasks, all green). Every phase had a mutation check that went red.
+
+**What Chahat can do now**
+- Type **/** in Ask Aria: **/bas** (BAS prep + worksheet), **/order** (draft supplier order — nothing sent),
+  **/roster** (next week rolled forward, award-priced — nothing saved), **/menu** (margins, thinnest first,
+  unknown costs named), **/close** (end-of-day), **/reviews** (reply drafts — nothing posted). Code, not AI: $0.
+- Do a job once, say **"save this as a skill"** → it gets its own **/slash**; edit its steps in plain words.
+- Type **@** to pull a product, staff member, supplier or customer into the question; "Ask Aria about this"
+  on a staff page does the same.
+- **Aria's toolkit** page: every tool as Use freely / Ask me / Never (send and price tools never "freely"),
+  which staff roles can use what, links to connections and staff roles.
+
+**Three things to know**
+1. **Apply `docs/aria/ddl-pack/14_parity10_tool_permissions.sql`** to switch on SAVING tool settings. Until
+   then the toolkit shows the safe defaults and says changing them isn't switched on.
+2. **URGENT, not fixed (money/compliance):** the BAS totals code (moved unchanged from the BAS export screen)
+   counts an all-GST-free sale twice in G3. Needs its own small sprint; test documents it.
+3. **Full-project `tsc` could not run here** (OOM, 8 GB box shared with other agents). Every phase passed a
+   scoped tsc over all changed files and their imports; the full one first runs in the hook / Vercel build.
+
+**Founder decision:** `save_extracted_receipt` still saves an expense straight from a receipt photo (as
+before). Should its default be "Ask me"? One line in `permissions/index.ts` if yes.
 
 ---
 
@@ -208,3 +231,26 @@ stayed green (and its anti-vacuity "tool really ran" check passes). Both restore
 
 **Gates** — scoped tsc 0 (39 files) · vitest src/lib/aria + api/aria + security + components 2591/2591 ·
 eslint 0 · eval p10 27/27.
+
+---
+
+## PHASE 5 — The router gap PARITY-9 found (+ L4 "Ask Aria about this")
+
+**Changes**
+- `run-turn.ts` `BUSINESS_INTENT_RE` — four alternatives, each anchored to a trading PERIOD or the owner's
+  own CUSTOMERS: "how did last week/month… go / compare", "compared with the week/month before", "this week
+  vs last week", "my regular/best/loyal/repeat… customers", "customers/regulars who haven't been back /
+  stopped coming in". Nothing removed or reordered.
+- Eval: 7 business questions (classifier replayed as general) must not take the general lane; 5 controls
+  ("How did the 1966 World Cup go?", "How was your week?", "Have you been back to Paris?", "Compare the
+  iPhone 15 with the iPhone 14", "What is a regular expression?") must keep it.
+- L4 (partial): `components/aria/AskAboutLink.tsx` — "Ask Aria about this" on a record sends
+  `?about=<type>:<id>&label=` to Ask Aria, which makes it an @-mention chip and fills (does not send)
+  "Tell me about @<name>". Placed on the staff member page; other record pages can drop the same link in.
+
+**Mutation** — removed three of the four new alternatives → 5 of 7 gap tasks red (the other 2 are covered by
+the remaining customer alternative). Restored → p10 route tasks 25/25.
+
+**Gates** — scoped tsc 0 (41 files) · vitest src/lib/aria + src/app + src/components **3135/3135** ·
+eslint 0 · **eval:ask 401/421 pass^5** (main floor 362/382; +39 new PARITY-10 tasks, all pass; the 20 failures
+are the same pre-existing bench failures — none moved) · canon-rail-guard pass.

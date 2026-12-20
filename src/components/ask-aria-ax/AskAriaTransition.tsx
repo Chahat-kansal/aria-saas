@@ -1001,6 +1001,23 @@ export default function AskAriaTransition() {
   }, [])
 
   /**
+   * PARITY-10 (L4) — `?about=<type>:<id>&label=<name>` (AskAboutLink on a record page): the record becomes an
+   * @-mention chip and the box gets "Tell me about @<name> " — NOT sent; the owner finishes the question.
+   * The id is only a pointer: the server re-reads it by id AND business id when the question is sent.
+   */
+  const aboutAppliedRef = useRef(false)
+  useEffect(() => {
+    if (aboutAppliedRef.current || typeof window === 'undefined') return
+    aboutAppliedRef.current = true
+    const params = new URLSearchParams(window.location.search)
+    const about = /^(product|staff|supplier|customer):([0-9a-f-]{36})$/i.exec(params.get('about') ?? '')
+    if (!about || readThreadId(window.location.search) || (params.get('q') ?? '').trim()) return
+    const label = (params.get('label') ?? '').trim().slice(0, 60) || 'this'
+    setMentions([{ type: about[1].toLowerCase() as MentionPick['type'], id: about[2], label }])
+    setInput('Tell me about @' + label + ' ')
+  }, [])
+
+  /**
    * M11 PHASE 1 — A REFRESH MUST NOT LOSE THE CONVERSATION.
    *
    * Before this, the open thread lived only in `useState`, so F5 returned the owner to the welcome

@@ -213,6 +213,15 @@ export const BUSINESS_INTENT_RE = new RegExp([
   String.raw`\bscam\b[^?.!]{0,40}\b(email|invoice|call|text|sms|supplier|ato|bank)\b|\b(email|invoice|call|text|sms|supplier|ato|bank)\b[^?.!]{0,40}\b(scam|legit|genuine|phishing)\b`,
   //   the Australian "how we going?" about the business
   String.raw`^\s*how('?s| is| are)?\s+(we|things|biz|business|trade|trading)\s+(going|goin|travelling|tracking)\b|^\s*(the\s+)?numbers\s*\??\s*$`,
+  // PARITY-10 P5 (found by PARITY-9) — two owner questions the classifiers call 'general', which then got a
+  // context-free answer. Each is anchored to a trading PERIOD or the owner's own CUSTOMERS, so "How did the
+  // 1966 World Cup go?", "How was your week?" and "Have you been back to Paris?" match none.
+  //   a period-against-period question ("How did last week go compared with the week before?")
+  String.raw`^\s*how\s+(did|was|were|has|have)\s+(last|this|yesterday|today|the\s+last|the\s+past)\b[^?.!]{0,30}\b(week|weekend|fortnight|month|quarter|year|day|days|weeks|months)\b[^?.!]{0,20}\b(go|gone|going|compare|compared|stack up|look)\b`,
+  String.raw`\b(compared?|vs\.?|versus|against)\s+(with\s+|to\s+)?(the\s+)?(week|weekend|fortnight|month|quarter|year|day)\s+(before|prior|earlier)\b|\b(last|this)\s+(week|weekend|month|quarter|year)\s+(vs\.?|versus|compared\s+(with|to)|against)\s+(last|this|the)\b`,
+  //   the owner's own customers by their habits ("my regular customers", "regulars who haven't been back")
+  String.raw`\b(my|our)\s+(regular|loyal|best|top|repeat|usual|lapsed|biggest|new)\s+(customers?|guests?|clients?|members?|shoppers?)\b`,
+  String.raw`\b(customers?|regulars?|guests?|members?)\b[^?.!]{0,40}\b(haven'?t|have\s+not|hasn'?t|has\s+not|stopped|not)\s+(been\s+)?(back|returned|visited|come\s+back|coming(\s+back|\s+in)?|in\s+lately)\b`,
 ].join('|'), 'i')
 
 /**

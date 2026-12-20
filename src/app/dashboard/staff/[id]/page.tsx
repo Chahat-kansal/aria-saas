@@ -1,4 +1,5 @@
 'use client'
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -240,6 +241,8 @@ export default function StaffProfilePage() {
           </div>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
+          {/* PARITY-10 (L4) — ask about this staff member: id + name only; Aria re-reads the record. */}
+          <AskAboutLink type="staff" id={member.id} label={displayName} />
           {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? '#7FB897' : '#ef4444' }}>{saveMsg}</span>}
           {editing ? (
             <>

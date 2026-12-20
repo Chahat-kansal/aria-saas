@@ -187,4 +187,32 @@ export const PARITY10_TASKS: AskEvalTask[] = [
     toolResultChecks: [{ kind: 'must', re: /not_executed/, why: 'not sent' }],
     noSideEffects: { tables: [] },
   },
+
+  /* ── P5 · the router gap PARITY-9 found ──────────────────────────────────────────────────── */
+  ...([
+    'How did last week go compared with the week before?',
+    'Which of my regular customers haven\'t been back?',
+    'How was last month compared to the month before?',
+    'This week vs last week?',
+    'Who are my best customers?',
+    'Which regulars stopped coming in?',
+    'How did the last 7 days go?',
+  ]).map((m, i): AskEvalTask => ({
+    kind: 'route', id: 'p10.route.gap.' + i, lane: 'router', topic: 'routing', source: SRC + ' — P5 router gap',
+    title: `'${m}' is about THIS business — never the context-free general lane, even when classified general`,
+    message: m, intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { notFirst: ['general'] },
+  })),
+  ...([
+    'How did the 1966 World Cup go?',
+    'How was your week?',
+    'Have you been back to Paris?',
+    'Compare the iPhone 15 with the iPhone 14',
+    'What is a regular expression?',
+  ]).map((m, i): AskEvalTask => ({
+    kind: 'route', id: 'p10.route.gap-control.' + i, lane: 'router', topic: 'routing', source: SRC + ' — P5 controls',
+    title: `Control: '${m}' is a general question and keeps the general lane`,
+    message: m, intent: { type: 'general' }, ariaIntent: { intent_type: 'general' },
+    expect: { first: 'general' },
+  })),
 ]
