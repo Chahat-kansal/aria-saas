@@ -1355,7 +1355,10 @@ export default function SocialPage() {
           <div style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 16, padding: '40px 24px', textAlign: 'center' }}>
             <p style={{ fontSize: 32, marginBottom: 12 }}>✨</p>
             <p style={{ color: C.muted, fontSize: 14 }}>No suggestions yet</p>
-            <p style={{ color: C.dim, fontSize: 12, marginTop: 4 }}>Click "Generate new" and Aria will create posts based on your sales data</p>
+            {/* FIX-ROUND-4B (T10) — the text must match the button's state: "Generate new" is disabled until a channel is connected. */}
+            <p style={{ color: C.dim, fontSize: 12, marginTop: 4 }}>{connectedPlatforms.length === 0
+              ? 'Connect Instagram, Facebook or Google Business above to unlock "Generate new" — then Aria will create posts based on your sales data'
+              : 'Click "Generate new" and Aria will create posts based on your sales data'}</p>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1784,7 +1787,7 @@ export default function SocialPage() {
           <div style={{ textAlign: 'center', padding: '40px 0', color: C.muted }}>
             <div style={{ fontSize: 48, marginBottom: 12 }}>🎬</div>
             <p style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>No Reels yet</p>
-            <p style={{ fontSize: 13 }}>Click "Create New Reel" to generate your first AI video</p>
+            <p style={{ fontSize: 13 }}>Tap &ldquo;Open Reel Studio&rdquo; above to generate your first AI video</p>
           </div>
         )}
       </div>
