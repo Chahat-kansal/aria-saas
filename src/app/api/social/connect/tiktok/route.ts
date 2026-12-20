@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
+import { signOAuthState } from '@/lib/integrations/signed-oauth-state';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,8 +22,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'TikTok not configured' }, { status: 500 });
   }
 
-  // State encodes business_id for the callback
-  const state = Buffer.from(JSON.stringify({ business_id: businessId, user_id: user.id })).toString('base64url');
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — was an UNSIGNED base64 JSON {business_id,user_id} that the
+  // callback never decoded (it treated `state` as a bare business_id, so this flow could not have
+  // completed). Now: the caller must own the business, and the state is signed and bound to them.
+  const { data: biz, error: bizErr } = await supabase.from('businesses')
+    .select('id').eq('id', businessId).eq('user_id', user.id).limit(1).maybeSingle();
+  if (bizErr) return NextResponse.json({ error: 'Could not verify business' }, { status: 500 });
+  if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const state = signOAuthState(biz.id as string, user.id, 'social_tiktok');
 
   const redirectUri = process.env.NEXT_PUBLIC_SITE_URL
     ? process.env.NEXT_PUBLIC_SITE_URL + '/api/social/callback/tiktok'
