@@ -3,9 +3,40 @@
 Branch `brain-1-3` (worktree `/home/claude/wt/brain13`, from local `main` @ `c51d1bb`). Autonomous (RULE 20).
 Not pushed (sprint instruction: NEVER push — the coordinator lands it).
 
-## SUMMARY (top of run — updated as phases land)
+## SUMMARY
 
-_(filled in at the end of the run)_
+**3 of 3 phases done, 0 parked. Commits (branch `brain-1-3`, NOT pushed):** P1 `35cac0d` · P2 `fbb6e9c` · P3 = the commit that
+carries this summary. No DDL; the two tables were already live and match the migration (verified). +$0.0000/business/day.
+
+**What changed for the owner**
+- Aria now has ONE business snapshot (lifecycle and setup steps, takings today / week / 7d / 28d / month, stock, staff, labour,
+  how much of the menu has a real cost, loyalty, trading hours, zone, plan). A fact it cannot compute is marked **unknown**, never 0.
+  It refreshes after each sale (off the sale path) and whenever a newer sale exists. Ask, the briefing and page-insight read their
+  lifecycle facts from it, and Ask reads its takings from it. Fresh read: **11 queries / 73.7 ms → 2 / 1.1 ms** of DB time (Sip
+  Café, measured on production with EXPLAIN ANALYZE; end-to-end Ask latency not measured, because there are no credentials here).
+- Every figure in an Ask answer is now mapped to the rows it came from (`provenance.evidence`). Those rows are stored per turn in
+  `aria_evidence_ledger`, off the answer path. The "where this came from" receipt shows a "Show the rows behind this" link.
+- On the main lane, a figure nothing backs becomes **"unknown" in place**. The rest of the answer stays. The whole answer is no
+  longer swapped for the canned "I couldn't confirm…" message, which is now only a fallback.
+
+**The three things to know**
+1. **Main-lane answers had no `provenance` in the live response,** so the TRUST-1 renderer marked every $/% figure "Not traced"
+   until a reload, even correct tool figures (read from the code, not seen in a browser). The ledger now backs those figures.
+   Please check on /ax: ask "how many flat whites last week" → the figure should underline as verified, and the rows should open.
+2. **`getRevenueForRange` / `getRevenueSnapshot` do not paginate.** A window with more than 1000 completed sales is silently
+   undercounted, because PostgREST caps a read at 1000 rows. The snapshot reports such a window as unknown, but every other caller
+   is exposed. This needs an aggregate RPC (DDL, your approval) or paging in the canonical helper.
+3. **The verifiers still use two tolerances** (2% relative vs 0.5% symmetric). They now sit side by side in one file
+   (`evidence/number-matcher.ts`) instead of seven inline copies. Unifying them would change verdicts, so it is your decision.
+   A third rule survives in `src/lib/manager/review.ts` (outside this sprint's domain).
+
+**My own measurement error, retracted:** P1's first canon-rail check scanned an empty diff, so its "Pass" was false. The rail then
+found 2 real violations in P1. P1 was fixed and amended locally (it was never pushed) and re-verified in isolation. See P1 below.
+
+**Verified per commit, in an isolated worktree:** P1 tsc 0 + vitest 533 files / 4597 tests · P2 tsc 0 (retried after an OOM kill:
+exit 137 in the log while the wrapper said 0) + vitest 534 / 4613 + eval 45/45 · P3 (final tree) tsc 0 + vitest 534 / 4613 + eval
+52/52 pass^5. One unrelated test (`tickets/templates/[id]/mass-assignment.test.ts`) failed once under parallel load and passed
+alone and in every other run: a flake.
 
 ## PREFLIGHT
 
@@ -181,3 +212,39 @@ diff) · build skipped (instruction) · hook not run (no push).
   main-lane answer takes the "Not traced" path until reload — even correct tool figures (read from the code path: main.ts's body has no `provenance` key, AskAriaTransition passes `result.provenance`, segmentFigures flags with no anchors; not observed in a browser). The ledger evidence fixes that for figures the
   ledger backs.
 - `resolveCostBatch` and `summariseCostQuality` discard their query errors (RULE 7) — inventory domain, listed.
+
+## PHASE 3 — Eval: substrate + ledger tasks, floor 45 → 52, RULE 11 cost line
+
+**files changed**
+- `src/lib/aria/evals/ask/tasks-brain13.ts` (new) — 7 tasks.
+- `src/lib/aria/evals/ask/tasks.ts` — two task types (`SnapshotTask`, `LedgerTask`), lane `substrate` added to the union. Additive.
+- `src/lib/aria/evals/ask/harness.ts` — `snapshot` / `ledger` deps (optional) and their graders; `substrate` in LANE_ORDER.
+- `src/lib/aria/evals/ask/ask.eval.ts` — concatenates `BRAIN13_TASKS`; wires both deps; floor **45 → 52**.
+- `src/lib/aria/ask/pipeline/run-turn.ts` — (P2 commit) `recordGrounding` exported so the eval runs the spine's real recorder.
+
+**the tasks**
+| id | proves |
+|---|---|
+| substrate/snapshot.takings-match-rows | (a) today / WTD / 7d / 28d / MTD = a hand count of the rows (drafts, voids, refunds excluded; a 00:30-local sale is "today") AND = `getRevenueForRange` queried directly |
+| substrate/snapshot.facts-match-rows | (a) products, low stock vs each line's own reorder level, staff (not terminated), labour, loyalty, stage, last completed sale |
+| substrate/snapshot.failed-read-is-unknown | (c) failed reads → null + listed in `unknown_fields`; other facts still compute |
+| substrate/snapshot.no-pay-no-cost | (c) no recorded pay → labour cost unknown (no invented rate) |
+| main/ledger.every-figure-sourced | (b) every shipped figure has a source id — anchor, tool row, cents read as dollars, a count |
+| main/ledger.derived-figure-sourced | (b) a derived sum maps to BOTH rows (this task found the P2 operand bug) |
+| main/ledger.invented-figure-is-unknown | (c) an invented figure → "unknown" in place; the sourced one stays; no canned hedge |
+
+**mutation check** (K=1, each reverted): failed fact → 0 ⇒ 1 task red; in-place "unknown" disabled ⇒ 1 red; spine skips anchor
+sources ⇒ 2 red. Restored ⇒ 52/52.
+
+**RULE 11:** no LLM call added or changed in any phase (no prompt text, model, max_tokens or call count changed). `npx tsx
+scripts/ai-cost-model.ts` → AI **$1.2191/business/day** as-is — identical to the figure FIX-ROUND-8 P5 quoted — so **+$0.0000/
+business/day**. No `ai-cost-model.json` entry was added (there is no job to add).
+
+**gates:** tsc 0 · vitest full suite green · eslint changed clean · eval:ask **52/52 pass^5 (floor 52)** · canon rail pass ·
+build skipped (instruction) · hook not run (no push).
+
+**overlap (other sessions):** `tasks.ts` / `harness.ts` / `ask.eval.ts` are also grown by brain-2b (eval bench) — my edits there
+are additive (types, two optional deps, one concat line, the floor). If brain-2b raises the floor too, the merged floor is the
+SUM of both sessions' new tasks over 45, not either number. `run-turn.ts`, `turn-persistence.ts`, `main.ts` and `AnswerMarkdown.tsx`
+are Ask-surface files parity-feat-1 may touch: my changes are additive blocks (StrategyContext.ledger, the evidence block after
+verify, `persistEvidence`, the ledger record calls, `LedgerRows`).
