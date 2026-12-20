@@ -38,6 +38,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { classifyIntent, detectOutputFormat } from '@/lib/aria/ask/intent'
 import { classifyAriaIntent } from '@/lib/aria/ask/aria-intent'
 import { isConfirmation } from '@/lib/aria/ask/action-planner'
+import { isDietarySafetyQuestion } from '@/lib/aria/verifier'
 import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/answer-council'
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
@@ -177,6 +178,19 @@ export const BUSINESS_INTENT_RE = new RegExp([
   String.raw`\b(aria|this app)\b[^.?!]{0,20}\b(work|works|help me|do for me)\b`,
   // ASK-QUALITY-2 P7 — a how-to question about something the business runs ("How do I change a price?").
   String.raw`^\s*(how\s+(do|can|should)\s+(i|we)|how\s+to|can\s+(i|we)|where\s+(do|can)\s+(i|we))\b[^?]{0,60}\b(products?|stock|inventory|staff|roster|prices?|promotions?|promos?|discounts?|customers?|loyalty|menu|categor(y|ies)|suppliers?|invoices?|bookings?|reports?|pos|till|orders?|refunds?|gift cards?|timesheets?)\b`,
+  // BRAIN-2B P5 — the bench's owner questions the classifiers call 'general'/'smalltalk', each anchored
+  // to THIS business (controls "What is GST in Australia?", "Will it rain tomorrow?", "Tell me a joke"
+  // match none):
+  //   the owner's own money/compliance ("my BAS", "my super", "our wages")
+  String.raw`\b(my|our)\s+(bas|gst|super|tax|wages|payroll|award|margins?|profit|numbers|figures|takings|rates?)\b`,
+  //   the venue's own hours ("are we open", "what time do we close")
+  String.raw`\b(we|i)\s+(open|opening|closed|close|closing|trading)\b`,
+  //   holidays and countdowns that depend on the venue's state and clock
+  String.raw`\bpublic holidays?\b|\b(days|long|weeks)\b[^?.!]{0,20}\b(until|till|til|to)\b[^?.!]{0,20}\b(christmas|boxing day|new year|easter|eofy|end of (the )?financial year)\b`,
+  //   a scam aimed at the business
+  String.raw`\bscam\b[^?.!]{0,40}\b(email|invoice|call|text|sms|supplier|ato|bank)\b|\b(email|invoice|call|text|sms|supplier|ato|bank)\b[^?.!]{0,40}\b(scam|legit|genuine|phishing)\b`,
+  //   the Australian "how we going?" about the business
+  String.raw`^\s*how('?s| is| are)?\s+(we|things|biz|business|trade|trading)\s+(going|goin|travelling|tracking)\b|^\s*(the\s+)?numbers\s*\??\s*$`,
 ].join('|'), 'i')
 
 /**
@@ -247,8 +261,13 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // DECLINES to main otherwise. Never the general lane; never the planner (features.ts HOW_TO).
   const setupStep = setupStepAsked(u.message)
 
+  // BRAIN-2B P5 — an allergen / dietary-SAFETY question never takes the general lane: that lane has no
+  // allergen guard, so "Is the brownie gluten free?" classified 'general' was answered by the model,
+  // unchecked (RULE 6 ALLERGEN HARD RULE). It falls through to `main`, whose guard refuses it.
+  const dietarySafety = isDietarySafetyQuestion(u.message)
+
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',

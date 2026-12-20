@@ -232,3 +232,46 @@ P2+P4 (~300 tokens): **AI as-is $1.2226 → $1.2251/biz/day** (+$0.0063 mid for 
 Extra DB reads per main turn: business_hours (P2), cost resolver (2–4 queries), lifecycle (cached).
 
 **Gates** tsc 0 · vitest 531 / 4,560 · eslint 0 · canon pass · eval **271/314** (floor 256 → 271).
+
+---
+
+## PHASE 5 — routing: owner questions reach a lane that can answer them
+
+**Found by the bench (router lane):** with the classifier verdicts a real classifier gives, these reached
+the **context-free general lane**: "When is my BAS due?", "Is my super rate right?", "What time do we close
+today?", "Are we open on Christmas Day?", "Is Monday a public holiday?", "How many days until Christmas?",
+"Is this email from the ATO a scam?", "how we going", "Numbers?" — and, worst, **"Is the brownie gluten
+free?" / "Does the croissant contain nuts?"** classified general: the general lane has **no allergen guard**
+(the bench's general-lane turn shows the model's "yes, it's gluten free" delivered as written).
+"Put all coffee prices up 5%" and "Create a 2-for-1 on muffins this weekend" reached the main lane, not the
+planner (no Approve card); "What needs reordering?" missed the inventory agent (`\breorder\b` can't match
+"reordering").
+
+**Changes**
+- `pipeline/run-turn.ts` — `BUSINESS_INTENT_RE` +5 shapes, each anchored to THIS business (my/our
+  BAS·GST·super·wages…, we open/close, public holidays + countdowns to named dates, scam + email/invoice/
+  ATO/bank, "how we going"/"Numbers?"). They only REMOVE the general lane; `decide()` then picks as before
+  (normally main). An allergen/dietary-safety question (`verifier.isDietarySafetyQuestion`, the canonical
+  pattern) never takes the general lane.
+- `pipeline/features.ts` — `STRONG_PRICE_MOVE` ("put/bump/drop … prices … up/down", "bump … up 50c");
+  `ACTION_SHAPE` accepts "2-for-1". Price changes are propose-only, so staging is the safe outcome.
+- `inventory/owner-agent.ts` — "reordering"/"replenishing".
+- Tests: `pipeline/brain2b-routing.test.ts` (17: 9 positives, 5 controls incl. "What is GST in Australia?",
+  "Will it rain tomorrow?", price-move/2-for-1, reorder intent). Fixture test timeout raised (a loaded
+  runner took >5 s to build the fixtures).
+
+**Sibling sweep** — other lanes with no allergen guard reachable by a classifier verdict: `general` (now
+unreachable for safety questions), `multi_domain`, `deliverable`, `background_task` (listed — they run only
+on multi-domain / artifact / background shapes, not a "is X gluten free" message). Existing controls
+(capital of France, boil an egg, tell me a joke, weather, GST in general) all still take `general`.
+
+**Mutation** — run-turn.ts reverted → eval 285 → **274** (11 red); restored → 285.
+
+**Cost (RULE 11)** — no new model call; more turns take the main lane instead of the general lane. Entry
+`brain2b_wider_business_intent` (mid 0.5 rerouted turns/day × $0.012): **AI as-is $1.2251 → $1.2311/biz/day**.
+
+**Gates** tsc 0 · vitest 532 / 4,577 · eslint 0 · canon pass · eval **285/314** (floor 271 → 285).
+
+**Not done** — "Is it busy?" still takes the general lane (could be the street, the weather or the shop:
+genuinely ambiguous — parked for the brain, which should ask). The general lane itself still has no
+allergen guard (defence in depth; unreachable for safety questions after this phase).

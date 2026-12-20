@@ -26,7 +26,8 @@ export function classifyInventoryIntent(message: string): InvIntent {
 
   if (/\b(exception|flag|alert|review.?queue|what.?s wrong|what needs.*attention|anything wrong|any issues|any flags|short.?deliver|waste.?spike|velocity.?drop|count.?variance)\b/i.test(message)) return 'flag_summary'
 
-  if (/\b(reorder|replenish|low.?cover|need.?order|below.?cover|what.?s low|draft.*order|needs.*reorder)\b/i.test(message)) return 'reorder_summary'
+  // BRAIN-2B P5 — "What needs reordering?" missed: `\breorder\b` cannot match "reordering".
+  if (/\b(reorder(ing)?|replenish(ing)?|low.?cover|need.?order|below.?cover|what.?s low|draft.*order|needs.*reorder(ing)?)\b/i.test(message)) return 'reorder_summary'
 
   if (/\bwaste\b/i.test(message) && /\b(high|spike|why|cost|dollar|week|day|tuesday|monday|last|recent|7d|trend)\b/i.test(message)) return 'waste_query'
   if (/^why.{0,40}\bwaste\b/i.test(message)) return 'waste_query'

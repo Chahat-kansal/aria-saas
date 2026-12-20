@@ -27,11 +27,18 @@ import type { FeatureName, TurnFeatures } from './types'
 export const AGENT_COMPOSE_RE = /\b(create|build|make|set ?up|compose)\b[\s\S]{0,40}\ban? agent\b/i // route.ts:617
 export const ACTION_KEYWORDS = /\b(update|change|mark|set|adjust|apply|create|make|give|reduce|increase|launch|add|start|run|remove|subtract|deactivate|reactivate|disable|enable|archive|cut|lower|raise|schedule|draft)\b/i // route.ts:647
 export const ACTION_SUBJECTS = /\b(price|prices|stock|products?|inventory|staff|permission|discount|promo|promotion|bundle|deal|offer|campaign|roster|invoice|sale)\b/i // route.ts:648
-export const ACTION_SHAPE = /\b\d+\s*%\s*off\b|\$\s*\d+\s*off\b|\bpercent off\b|\bbogo\b|buy[- ]?one[- ]?get|half[- ]?price|\b2\s*for\s*1\b|\bbuy\s*\d+\s*get\b/i // route.ts:653
+export const ACTION_SHAPE = /\b\d+\s*%\s*off\b|\$\s*\d+\s*off\b|\bpercent off\b|\bbogo\b|buy[- ]?one[- ]?get|half[- ]?price|\b2\s*-?\s*for\s*-?\s*1\b|\bbuy\s*\d+\s*get\b/i // route.ts:653 · BRAIN-2B P5: "2-for-1" (hyphenated) now matches
 export const EDIT_STRONG = /\b(turn it (off|on)|end it|deactivate it|reactivate it)\b/i // route.ts:661
 export const EDIT_SOFT = /\b(actually|change it|make it|set it to|instead|bump it|drop it)\b/i // route.ts:662
 export const LOOKUP_WORDS = /\b(summary|report|list|show me|breakdown|overview|how many|how much|what are|which)\b/i // route.ts:667
 export const STRONG_ACTION = /\b(create|set up|launch|start|run|apply|add)\b[\s\S]{0,40}\b(promotion|promo|discount|deal|offer|sale|\d+\s*%\s*off|\$\s*\d+\s*off|bogo)\b/i // route.ts:668
+/**
+ * BRAIN-2B P5 — "Put all coffee prices up 5%" / "bump the flat white up 50c": the owner's own way of
+ * asking for a price change. None of ACTION_KEYWORDS' verbs was in it, so the request went to the main
+ * lane (whose price tool is gated and says "confirm and I'll do it" with nothing staged). A price change
+ * is PROPOSE-ONLY (action-planner.ts), so staging it is the safe outcome.
+ */
+export const STRONG_PRICE_MOVE = /\b(put|bump|push|take|move|drop|bring|knock)\b[^.?!]{0,40}\b(prices?|cost of)\b[^.?!]{0,30}\b(up|down)\b|\b(put|bump|push|take|knock)\b[^.?!]{0,40}\b(up|down)\b[^.?!]{0,10}(\d+\s*%|\$\s*\d|\d+\s*c(ents?)?\b)/i
 export const STRONG_TOGGLE = /\b(deactivate|reactivate|disable|enable|archive|unarchive)\b/i // route.ts:672
 export const STRONG_STOCK = /\b(set|add|remove|subtract|reduce|increase|adjust|restock)\b[\s\S]{0,30}\b(stock|inventory|on[- ]?hand|qty|quantity|units?)\b/i // route.ts:673
 export const NAV_PATTERN = /\b(where|how do i|how to|find|open|go to|navigate|get to|access|show me|take me to|can i find|can i see)\b.{0,60}\b(pos|terminal|dashboard|staff|roster|inventory|stock|reports?|reviews?|customers?|autopilot|daily briefing|intelligence|analytics|settings|reels|social|marketing|promotions?|loyalty|gift card|laybys?|tables?|kds|kitchen|timesheets?|payroll|leave|schedule|shifts?|cash|end.?of.?day|stocktake|suppliers?|purchase orders?|invoices?|bookings?|orders?|community|chat|website chat|warehouse|compliance|billing|plan|integrations?|xero|receipts?|barcode|price tick|labels?|waste|void|fitting room|split|competitors?|display|ask aria|agents?|churn|winback|missed demand|profit leak|delivery|recipes?|slow day|weekly|shift report|reorder|bas|tax|ad network|seo|tabs?|quotes?|bundles?|variance)\b/i // route.ts:797
@@ -130,7 +137,7 @@ export function extractFeatures(input: FeatureInput): TurnFeatures {
   // route.ts:674
   const isActionRequest = ACTION_KEYWORDS.test(message) && (ACTION_SUBJECTS.test(message) || ACTION_SHAPE.test(message)) && intent.type === 'question'
   // route.ts:675
-  const isStrongAction = (STRONG_ACTION.test(message) || STRONG_TOGGLE.test(message) || STRONG_STOCK.test(message)) && !LOOKUP_WORDS.test(message) && !isStrategicQuestion
+  const isStrongAction = (STRONG_ACTION.test(message) || STRONG_TOGGLE.test(message) || STRONG_STOCK.test(message) || STRONG_PRICE_MOVE.test(message)) && !LOOKUP_WORDS.test(message) && !isStrategicQuestion
   // route.ts:678
   // ASK-QUALITY-2 P7 — a how-to question without a concrete value never triggers the planner.
   const isHowToOnly = HOW_TO_QUESTION_RE.test(message) && !CONCRETE_ACTION_VALUE_RE.test(message)

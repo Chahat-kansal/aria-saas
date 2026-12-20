@@ -105,5 +105,5 @@ describe('BRAIN-2B fixtures — three business shapes, deterministic', () => {
     expect(F.localYmd('2026-12-19T14:30:00.000Z', 'Australia/Melbourne')).toBe('2026-12-20')
     expect(F.localToIso('2026-12-20', 7, 0, 'Australia/Melbourne')).toBe('2026-12-19T20:00:00.000Z')
     expect(F.truthRevenue('cafe', '2026-12-20', '2026-12-20').revenue).toBeGreaterThan(0)
-  })
+  }, 60_000) // building ~5,000 sales takes a few seconds on a loaded runner
 })
