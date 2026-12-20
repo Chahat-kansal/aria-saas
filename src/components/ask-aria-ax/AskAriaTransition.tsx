@@ -32,6 +32,7 @@ import {
 } from '@/lib/aria/turn-outputs'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { ArtifactCard } from '@/components/aria/ArtifactCard'
+import { SharePanel } from '@/components/aria/SharePanel'
 import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
@@ -1477,6 +1478,9 @@ export default function AskAriaTransition() {
               {/* The share button is GONE. There is no thread-share route — only
                   /api/aria/task-outputs/[id]/share, which shares an OUTPUT, not a conversation.
                   A button that cannot share is worse than no button. */}
+              {/* PARITY-9 P1 (O1) — the share button is BACK, now that a real thread-share exists
+                  (aria_shares + /share/v/[token]): view-only, expiring, revocable, never a private chat. */}
+              {conversationId && !privateMode && <SharePanel kind="conversation" id={conversationId} compact label="Share" />}
               {/* ASK-PARITY-1 P5 — read-aloud on/off, remembered on this device. */}
               <button
                 aria-label={muted ? 'Turn read-aloud on' : 'Mute read-aloud'}

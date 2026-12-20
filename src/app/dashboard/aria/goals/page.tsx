@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { GOAL_METRICS, GOAL_UNITS, METRIC_LABEL } from '@/lib/aria/goals/goals-shared'
 import { formatBytes, fileIcon, type LibraryFileView } from '@/lib/aria/files/client'
+import { SharePanel } from '@/components/aria/SharePanel'
 
 /**
  * PARITY-FEAT-1 P4 (G1, G2, G5) — GOALS. A goal ("Christmas trading", "Cut waste 20%") groups chats
@@ -196,6 +197,8 @@ export default function AriaGoalsPage() {
                     <div className="flex gap-2 m-wrap">
                       <Link href={'/dashboard/ask-aria?goal=' + encodeURIComponent(g.id)} style={{ ...primary, textDecoration: 'none' }}>New chat in this goal</Link>
                       <button style={btn} onClick={() => setEditing(true)}>Edit</button>
+                      {/* PARITY-9 (G4, O6) — share this goal with the manager or partner: view-only link or a named invite. */}
+                      {g.status !== 'archived' && <SharePanel kind="goal" id={g.id} />}
                       {g.status === 'active'
                         ? <button style={btn} disabled={saving} onClick={() => void patch(g.id, { status: 'paused' }, 'Paused.')}>Pause</button>
                         : g.status !== 'archived' && <button style={btn} disabled={saving} onClick={() => void patch(g.id, { status: 'active' }, 'Active again.')}>Resume</button>}

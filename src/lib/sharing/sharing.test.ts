@@ -1,0 +1,196 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { makeShareFakeDb, type ShareFakeDb } from './fake-db'
+
+/**
+ * PARITY-9 — sharing: private by default, one item per link, revoke is immediate, another business
+ * can never read or revoke. Driven through the real lib functions against an in-memory admin client
+ * that enforces the live aria_shares CHECKs (fake-db.ts).
+ */
+
+let fake: ShareFakeDb
+vi.mock('@/lib/supabase-admin', () => ({ get supabaseAdmin() { return fake } }))
+
+const { createShare, resolveShare, revokeShare, listShares, publicShare, ShareError } = await import('./shares')
+const { buildSharedView, sharedMessages } = await import('./view')
+const { hashShareToken, isShareTokenShape } = await import('./tokens')
+
+const BIZ = 'ff5055a0-c351-4ada-817a-1804961035f3'
+const OTHER = '11111111-1111-4111-8111-111111111111'
+const USER = '22222222-2222-4222-8222-222222222222'
+const ART = '33333333-3333-4333-8333-333333333333'
+const VER1 = '44444444-4444-4444-8444-444444444441'
+const VER2 = '44444444-4444-4444-8444-444444444442'
+const CONV = '55555555-5555-4555-8555-555555555555'
+const PRIV = '55555555-5555-4555-8555-555555555556'
+const GOAL = '66666666-6666-4666-8666-666666666666'
+const FOREIGN_ART = '77777777-7777-4777-8777-777777777777'
+
+function seed() {
+  fake = makeShareFakeDb({
+    aria_task_outputs: [
+      { id: ART, business_id: BIZ, title: 'December BAS pack', status: 'ready', output_kind: 'document', current_version_id: VER1, render_html: '<h1>v1 figures</h1>', created_at: '2026-12-01T00:00:00Z' },
+      { id: FOREIGN_ART, business_id: OTHER, title: 'Someone else', status: 'ready', output_kind: 'document', current_version_id: null, render_html: '<h1>secret</h1>', created_at: '2026-12-01T00:00:00Z' },
+    ],
+    aria_artifact_versions: [
+      { id: VER1, business_id: BIZ, artifact_id: ART, version_no: 1 },
+      { id: VER2, business_id: BIZ, artifact_id: ART, version_no: 2 },
+    ],
+    aria_conversations: [
+      { id: CONV, business_id: BIZ, title: 'How did December go?', is_incognito: false, deleted_at: null, messages: [
+        { role: 'user', content: 'How did December go?', ts: '2026-12-20T01:00:00.000Z' },
+        { role: 'assistant', content: 'Old draft answer', ts: '2026-12-20T01:00:05.000Z', superseded_at: '2026-12-20T01:01:00.000Z' },
+        { role: 'assistant', content: 'Takings were $41,200.00 [DELIVERABLE:abc]', ts: '2026-12-20T01:01:05.000Z', provenance: { tier: 'pos' }, downloads: [{ url: 'https://x/y.pdf' }] },
+        { role: 'system', content: 'internal routing note', ts: '2026-12-20T01:01:06.000Z' },
+      ] },
+      { id: PRIV, business_id: BIZ, title: 'private', is_incognito: true, deleted_at: null, messages: [] },
+    ],
+    aria_goals: [
+      { id: GOAL, business_id: BIZ, title: 'Christmas trading', instructions: 'Push hampers', target_metric: 'revenue', target_value: '50000', target_unit: 'aud', baseline_value: 30000, period_start: '2026-12-01', period_end: '2026-12-31', status: 'active', archived_at: null, created_by: USER },
+    ],
+    aria_shares: [],
+  })
+}
+
+beforeEach(seed)
+
+describe('creating a share', () => {
+  it('stores only the SHA-256 of a 256-bit token, as a view-only link pinned to the current version', async () => {
+    const { share, token } = await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'link', expiresDays: 7 })
+    expect(isShareTokenShape(token)).toBe(true)
+    const row = fake.tables.aria_shares![0]!
+    expect(row.token_sha256).toBe(hashShareToken(token))
+    expect(JSON.stringify(fake.tables.aria_shares)).not.toContain(token)
+    expect(share.role).toBe('viewer')
+    expect(share.pinned_version_id).toBe(VER1)
+    expect(publicShare(share)).not.toHaveProperty('token_sha256')
+  })
+
+  it("another business's item is a 404 — the owner's business is the only scope", async () => {
+    await expect(createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: FOREIGN_ART, mode: 'link' })).rejects.toMatchObject({ status: 404 })
+    expect(fake.tables.aria_shares).toHaveLength(0)
+  })
+
+  it('a private (incognito) chat can never be shared', async () => {
+    await expect(createShare({ businessId: BIZ, userId: USER, kind: 'conversation', subjectId: PRIV, mode: 'link' })).rejects.toBeInstanceOf(ShareError)
+    expect(fake.tables.aria_shares).toHaveLength(0)
+  })
+
+  it('a link is always view-only, whatever role the request asks for', async () => {
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'link', role: 'editor' })
+    expect(share.role).toBe('viewer')
+  })
+
+  it('expiry is one of 1/7/30/90 days and always inside the table\'s 90-day cap', async () => {
+    const now = new Date('2026-12-21T00:00:00Z')
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'link', expiresDays: 365 }, undefined, now)
+    const days = (new Date(share.expires_at).getTime() - now.getTime()) / 86_400_000
+    expect(days).toBeGreaterThan(29); expect(days).toBeLessThan(30)
+  })
+})
+
+describe('opening and revoking a share', () => {
+  it('a live link resolves and counts the visit; a REVOKED link resolves to nothing (the page 404s)', async () => {
+    const { share, token } = await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'link' })
+    expect((await resolveShare(token, undefined, new Date(), { touch: true }))?.id).toBe(share.id)
+    expect(fake.tables.aria_shares![0]!.access_count).toBe(1)
+    await revokeShare(BIZ, USER, share.id)
+    expect(await resolveShare(token)).toBeNull()
+  })
+
+  it('an expired link resolves to nothing', async () => {
+    const { token } = await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'link', expiresDays: 1 })
+    expect(await resolveShare(token, undefined, new Date(Date.now() + 2 * 86_400_000))).toBeNull()
+  })
+
+  it('a malformed or unknown token never reaches a lookup result', async () => {
+    expect(await resolveShare('../../etc')).toBeNull()
+    expect(await resolveShare('A'.repeat(43))).toBeNull()
+  })
+
+  it("another business cannot revoke or list this business's share", async () => {
+    const { share, token } = await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'link' })
+    await expect(revokeShare(OTHER, USER, share.id)).rejects.toMatchObject({ status: 404 })
+    expect(await listShares(OTHER, 'artifact', ART)).toEqual([])
+    expect(await resolveShare(token)).not.toBeNull()
+  })
+
+  it('a database error is an error, never "not found" (RULE 7)', async () => {
+    fake.fail.add('aria_shares')
+    await expect(resolveShare('A'.repeat(43))).rejects.toThrow(/Could not read the share/)
+  })
+})
+
+describe('what a shared link shows — the one item, nothing else', () => {
+  it('a shared chat shows the visible thread as it was when shared: no superseded drafts, no system rows, no provenance/downloads, no sentinels, nothing later', async () => {
+    const msgs = sharedMessages(fake.tables.aria_conversations![0]!.messages, '2026-12-20T01:05:00.000Z')
+    expect(msgs).toEqual([
+      { role: 'user', text: 'How did December go?' },
+      { role: 'assistant', text: 'Takings were $41,200.00' },
+    ])
+    expect(sharedMessages(fake.tables.aria_conversations![0]!.messages, '2026-12-20T01:00:30.000Z')).toEqual([{ role: 'user', text: 'How did December go?' }])
+  })
+
+  it('the conversation view is a closed DTO — no ids, business, provenance or download URLs', async () => {
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'conversation', subjectId: CONV, mode: 'link' })
+    const v = await buildSharedView({ ...share, created_at: '2026-12-21T00:00:00Z' })
+    expect(Object.keys(v!).sort()).toEqual(['as_of', 'kind', 'messages', 'title'])
+    const json = JSON.stringify(v)
+    for (const leak of [BIZ, CONV, 'provenance', 'https://x/y.pdf', 'internal routing note', 'Old draft answer', 'DELIVERABLE']) expect(json).not.toContain(leak)
+  })
+
+  it('a chat made private after sharing stops showing', async () => {
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'conversation', subjectId: CONV, mode: 'link' })
+    fake.tables.aria_conversations![0]!.is_incognito = true
+    expect(await buildSharedView(share)).toBeNull()
+  })
+
+  it('an artifact link keeps showing the version that was shared, even after the owner edits it', async () => {
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'link' })
+    fake.tables.aria_task_outputs![0]!.current_version_id = VER2
+    fake.tables.aria_task_outputs![0]!.render_html = '<h1>v2 NEW figures</h1>'
+    const download = vi.fn(async () => Buffer.from('<h1>v1 figures</h1>'))
+    const v = await buildSharedView(share, undefined, { download })
+    expect(download).toHaveBeenCalledWith(BIZ, ART, 1, 'artifact.html', expect.anything())
+    expect(v).toMatchObject({ kind: 'artifact', html: '<h1>v1 figures</h1>', version_no: 1 })
+    expect(JSON.stringify(v)).not.toContain('v2 NEW')
+  })
+
+  it('a goal view carries the goal fields only (no baseline, creator or business)', async () => {
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'link' })
+    const v = await buildSharedView(share)
+    expect(Object.keys(v!).sort()).toEqual(['instructions', 'kind', 'period_end', 'period_start', 'status', 'target_metric', 'target_unit', 'target_value', 'title'])
+    expect(v).toMatchObject({ target_value: 50000 })
+  })
+})
+
+describe('the shared page itself', () => {
+  const notFound = (): never => { throw new Error('NEXT_NOT_FOUND') }
+  it('a revoked link is a real 404 (notFound), not an empty page', async () => {
+    const { loadSharedPage } = await import('./view')
+    const { share, token } = await createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'link' })
+    await expect(loadSharedPage(token, notFound)).resolves.toMatchObject({ view: { kind: 'goal', title: 'Christmas trading' } })
+    await revokeShare(BIZ, USER, share.id)
+    await expect(loadSharedPage(token, notFound)).rejects.toThrow(/NEXT_NOT_FOUND/)
+  })
+
+  it('a goal archived after sharing is a 404 too', async () => {
+    const { loadSharedPage } = await import('./view')
+    const { token } = await createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'link' })
+    fake.tables.aria_goals![0]!.archived_at = '2026-12-21T00:00:00Z'
+    await expect(loadSharedPage(token, notFound)).rejects.toThrow(/NEXT_NOT_FOUND/)
+  })
+
+  it('is never indexed and sends no referrer', async () => {
+    const { SHARED_PAGE_METADATA } = await import('./view')
+    expect(SHARED_PAGE_METADATA.robots).toMatchObject({ index: false, follow: false })
+    expect(SHARED_PAGE_METADATA.referrer).toBe('no-referrer')
+  })
+
+  it('the page file uses that metadata and that loader (no second, drifting copy)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/app/share/v/[token]/page.tsx', 'utf8')
+    expect(src).toMatch(/export const metadata: Metadata = SHARED_PAGE_METADATA/)
+    expect(src).toMatch(/await loadSharedPage\(params\.token, notFound\)/)
+    expect(src).toMatch(/export const dynamic = 'force-dynamic'/)
+  })
+})

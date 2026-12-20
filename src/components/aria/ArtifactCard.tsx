@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
+import { SharePanel } from './SharePanel'
 
 /**
  * BRAIN-8 P3 — the artifact card in Ask: live preview, honest status, version history, "Change this",
@@ -146,6 +147,8 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
             <button type="submit" className={btn} style={{ background: C.forest, color: '#fff', border: 'none' }} disabled={!!busy || instruction.trim().length < 2}>{busy === 'edit' ? 'Changing…' : 'Change'}</button>
             <button type="button" className={btn} style={btnStyle} disabled={!!busy} onClick={() => post({ action: 'refresh' }, 'refresh')} title="Same design, today's figures">{busy === 'refresh' ? 'Refreshing…' : 'Refresh figures'}</button>
           </form>
+          {/* PARITY-9 P1 (O2) — share only when the owner taps Share; the link pins the version shown now. */}
+          <div className="flex flex-wrap gap-2 items-center"><SharePanel kind="artifact" id={id} /></div>
           {busy && <div className="text-xs" style={{ color: C.muted }}>Working on it — this can take up to a minute.</div>}
           {msg && <div className="text-xs" style={{ color: msg.startsWith('Saved') ? C.forest : C.warn }}>{msg}</div>}
         </div>
