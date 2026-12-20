@@ -265,3 +265,51 @@ describe('P3 — Aria-made starter recipes', () => {
     expect(recipesFor('Café').map(r => r.id)).toContain('waste-watch')
   })
 })
+
+describe('P4 — comments on shared items, and the invite role enforced', () => {
+  it('a VIEWER invite cannot comment (403) and is not shown comments; a public link likewise', async () => {
+    const { addShareComment, listShareComments } = await import('./comments')
+    const viewer = (await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'invite', role: 'viewer', email: 'v@example.com' })).share
+    const link = (await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'link' })).share
+    for (const s of [viewer, link]) {
+      await expect(addShareComment(s, 'hello')).rejects.toMatchObject({ status: 403 })
+      expect(await listShareComments(s)).toBeNull()
+    }
+    expect(fake.tables.aria_share_comments ?? []).toHaveLength(0)
+  })
+
+  it('a COMMENTER can comment; sees the owner\'s comments and their own, never another invitee\'s', async () => {
+    const { addShareComment, listShareComments, addOwnerComment, listOwnerComments } = await import('./comments')
+    const a = (await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'invite', role: 'commenter', email: 'a@example.com' })).share
+    const b = (await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'invite', role: 'commenter', email: 'b@example.com' })).share
+    await addOwnerComment(BIZ, USER, 'artifact', ART, 'Please check the GST line')
+    await addShareComment(a, 'Line 1A looks right')
+    await addShareComment(b, 'B private note')
+    const seenByA = (await listShareComments(a))!
+    expect(seenByA.map(c => c.body)).toEqual(['Please check the GST line', 'Line 1A looks right'])
+    expect(seenByA[1]).toMatchObject({ author: 'a@example.com', mine: true })
+    expect(JSON.stringify(seenByA)).not.toContain('B private note')
+    expect((await listOwnerComments(BIZ, 'artifact', ART)).map(c => c.body)).toHaveLength(3)
+    expect(fake.tables.aria_share_comments!.find(c => c.body === 'Line 1A looks right')).toMatchObject({ version_id: VER1, share_id: a.id })
+  })
+
+  it('a revoked commenter invite can no longer comment', async () => {
+    const { addShareComment } = await import('./comments')
+    const a = (await createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'invite', role: 'commenter', email: 'a@example.com' })).share
+    const revoked = await revokeShare(BIZ, USER, a.id)
+    await expect(addShareComment(revoked, 'late')).rejects.toMatchObject({ status: 403 })
+  })
+
+  it("another business cannot read or write comments on this business's item", async () => {
+    const { listOwnerComments, addOwnerComment } = await import('./comments')
+    await expect(listOwnerComments(OTHER, 'artifact', ART)).rejects.toMatchObject({ status: 404 })
+    await expect(addOwnerComment(OTHER, USER, 'artifact', ART, 'x')).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('empty and oversize comments are refused before any write', async () => {
+    const { addOwnerComment } = await import('./comments')
+    await expect(addOwnerComment(BIZ, USER, 'goal', GOAL, '   ')).rejects.toMatchObject({ status: 400 })
+    await expect(addOwnerComment(BIZ, USER, 'goal', GOAL, 'x'.repeat(4001))).rejects.toMatchObject({ status: 400 })
+    expect(fake.tables.aria_share_comments ?? []).toHaveLength(0)
+  })
+})

@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { loadSharedPage, SHARED_PAGE_METADATA, type SharedView } from '@/lib/sharing/view'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
+import { listShareComments } from '@/lib/sharing/comments'
+import { CommentBox } from './CommentBox'
 
 // PARITY-9 P1 (O1, O2, O5) — a shared chat, artifact or goal, view-only. No app chrome (this segment
 // is outside every app layout and the floating Aria button's allow-list), never indexed, no referrer
@@ -36,13 +38,15 @@ function fmtTarget(v: Extract<SharedView, { kind: 'goal' }>): string | null {
 
 export default async function SharedItemPage({ params }: { params: { token: string } }) {
   const { share, view } = await loadSharedPage(params.token, notFound)
+  // P4 — comments exist on this page only for an invited COMMENTER (null for viewers and public links).
+  const comments = await listShareComments(share)
 
   const kindLabel = view.kind === 'artifact' ? 'Document' : view.kind === 'conversation' ? 'Chat with Aria' : 'Goal'
   return (
     <div style={{ minHeight: '100vh', background: C.bg, fontFamily: 'Inter, system-ui, sans-serif', color: C.ink }}>
       <header style={{ padding: '14px 16px', borderBottom: '1px solid ' + C.border, background: C.card, display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ color: C.forest, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontWeight: 600, fontSize: 18 }}>Aria</span>
-        <span style={{ color: C.muted, fontSize: 12 }}>· shared {kindLabel.toLowerCase()} · view only</span>
+        <span style={{ color: C.muted, fontSize: 12 }}>· shared {kindLabel.toLowerCase()} · {comments ? 'you can comment' : 'view only'}</span>
       </header>
       <main style={{ maxWidth: 860, margin: '0 auto', padding: '20px 16px 48px' }}>
         <h1 style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, lineHeight: 1.25, margin: '0 0 4px', color: C.ink, overflowWrap: 'anywhere' }}>{view.title}</h1>
@@ -85,6 +89,8 @@ export default async function SharedItemPage({ params }: { params: { token: stri
             {view.instructions && <div style={{ fontSize: 15, lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{view.instructions}</div>}
           </section>
         )}
+
+        {comments && <CommentBox token={params.token} initial={comments} />}
       </main>
     </div>
   )

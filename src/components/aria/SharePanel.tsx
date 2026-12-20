@@ -35,6 +35,8 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
   const [copied, setCopied] = useState(false)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'viewer' | 'commenter'>('viewer')
+  const [comments, setComments] = useState<Array<{ id: string; author: string; body: string; created_at: string; from_owner: boolean }>>([])
+  const [reply, setReply] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -45,7 +47,30 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
     } catch { setMsg({ text: 'Could not load who this is shared with.', tone: 'bad' }) }
   }, [kind, id])
 
-  useEffect(() => { if (open) void load() }, [open, load])
+  // P4 — comments on this item (the owner's, and invited commenters').
+  const loadComments = useCallback(async () => {
+    try {
+      const res = await fetch('/api/aria/shares/comments?kind=' + kind + '&id=' + encodeURIComponent(id), { cache: 'no-store' })
+      const j = await res.json().catch(() => ({})) as { comments?: typeof comments; error?: string }
+      if (res.ok) setComments(j.comments ?? [])
+      else setMsg({ text: j.error ?? 'Could not load comments.', tone: 'bad' })
+    } catch { setMsg({ text: 'Could not load comments.', tone: 'bad' }) }
+  }, [kind, id])
+
+  useEffect(() => { if (open) { void load(); void loadComments() } }, [open, load, loadComments])
+
+  async function addComment() {
+    const body = reply.trim()
+    if (!body) return
+    setBusy('comment'); setMsg(null)
+    try {
+      const res = await fetch('/api/aria/shares/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id, body }) })
+      const j = await res.json().catch(() => ({})) as { error?: string }
+      if (!res.ok) { setMsg({ text: j.error ?? 'Your comment was not saved.', tone: 'bad' }); return }
+      setReply('')
+      await loadComments()
+    } catch (e) { setMsg({ text: (e as Error).message, tone: 'bad' }) } finally { setBusy('') }
+  }
 
   async function createLink() {
     setBusy('link'); setMsg(null); setNewUrl(null); setCopied(false)
@@ -156,6 +181,23 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
                 ))}
               </ul>
             )}
+
+            <h3 style={{ fontSize: 14, margin: '18px 0 8px' }}>Comments</h3>
+            {comments.length === 0 ? <p style={{ fontSize: 13, color: C.muted, margin: '0 0 8px' }}>None yet. People you invite with “Can view and comment” can reply here.</p> : (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {comments.map(c => (
+                  <li key={c.id} style={{ border: '1px solid ' + C.border, borderRadius: 10, padding: '6px 10px' }}>
+                    <div style={{ fontSize: 12, color: C.muted }}>{c.from_owner ? 'You' : c.author} · {when(c.created_at)}</div>
+                    <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.body}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input value={reply} onChange={e => setReply(e.target.value)} maxLength={4000} placeholder="Add a comment" aria-label="Add a comment"
+                style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 10px', borderRadius: 10, border: '1px solid ' + C.border, fontSize: 14 }} />
+              <button type="button" style={btn} disabled={!!busy || !reply.trim()} onClick={() => void addComment()}>{busy === 'comment' ? 'Saving…' : 'Post'}</button>
+            </div>
           </div>
         </div>
       , document.body)}

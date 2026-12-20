@@ -4,7 +4,28 @@ Branch `parity-9-sharing` · worktree `/home/claude/wt/share` · autonomous (RUL
 
 ## SUMMARY (one screen)
 
-_Filled in at the end of the run — see bottom of file while in progress._
+**Done — 4 phases, 4 commits, 0 halted** (`76388ae` P1 · `fd24e6c` P2 · `9c426a0` P3 · P4 = this commit). Not pushed
+(brief: never push; Vercel builds on merge). Gates on the final tree: tsc 0 · eslint 0 · vitest 570/570 files,
+5072 tests · eval:ask 341/361 pass^5 (94.5%, baseline 94.2%, +18 tasks all green) · canon-rail-guard pass.
+
+What the owner gets:
+- **Share** on every Ask chat (header ↗), every document card, and every goal: view-only link (1/7/30/90 days)
+  or a named **invite** by email as *Can view* or *Can view and comment*. Private by default; **Turn off** works
+  on the next request (404). The shared page has no app chrome, is noindex/no-referrer, shows that ONE item
+  only — a chat frozen at share time, a document pinned to the version shared, a goal's own fields.
+- **Comments** on shared items between the owner and invited commenters.
+- **Recipes** (✦ in Ask): 9 Aria-made starter questions; tap fills the box.
+
+Three things the founder most needs to know:
+1. **Role-scoped Ask for managers/accountants/staff is PARKED** — Ask only knows the owner today; letting a
+   member in is a new authorisation decision (design sketched in P2). Until then people get exactly the items
+   you share with them.
+2. **Switch on:** `RESEND_API_KEY` (invite emails; without it the invite is saved and you copy the link) and
+   `NEXT_PUBLIC_APP_URL` (the host used in share links; falls back to https://www.ariaos.site).
+3. **Needs your yes:** DDL 13 (`aria_prompt_recipes`, business-saved recipes shared with the team); the
+   cross-venue recipes gallery and franchise skill sharing (cross-tenant); whether to retire the old
+   never-expiring `/share/output/[token]` links. Router finding in P3 (typed "How did last week go?" can hit
+   the context-free lane) for the next Ask-quality sprint.
 
 ---
 
@@ -112,3 +133,31 @@ _Filled in at the end of the run — see bottom of file while in progress._
 - mutation: a recipe given "Send them a discount." → the no-action test goes red; the eval itself went red
   4× on the first drafts (recorded above). Restored → 27/27.
 - gates: tsc 0 · eslint 0 · sharing 27/27 · eval:ask 341/361 (floor held).
+
+## PHASE 4 — Comments on shared items (O4, cheap: `aria_share_comments` is live)
+
+- files: `src/lib/sharing/comments.ts`, `src/app/api/aria/shares/comments/route.ts` (owner GET/POST),
+  `src/app/api/public/share/[token]/comments/route.ts` (invitee POST — under `/api/public/` so the middleware's
+  per-IP public rate limit applies), `src/app/share/v/[token]/CommentBox.tsx`, page + SharePanel additions,
+  tests (+5).
+- rules: owner comments (share_id NULL, "Owner"); an invite with role **commenter** may comment; a viewer
+  invite or any public link → 403 and never sees comments; a commenter sees the owner's comments and their
+  OWN, never another invitee's; revoked/expired → 404 (route) / 403 (lib); 1–4,000 chars; ≤ 200 per invite;
+  artifact comments carry the version that was shared.
+- NOT done: Aria as a comment participant (O4 "= M53 CHATTER"), notifying the owner when a comment arrives
+  (needs a notification decision), comments on any record beyond the three shareable kinds.
+- mutation: (a) role check dropped from `canComment` → 1 red (viewer could comment); (b) commenter visibility
+  filter dropped → 1 red (invitee A saw B's note). Restored → 32/32.
+- live proof (rolled-back DO block): commenter invite + invitee comment + owner comment accepted; blank body
+  rejected by `aria_share_comments_body_check`; revoke pair update accepted. `PROOF_ROLLBACK ok=4 (expect 4)`.
+- **rendered proof:** the real `/share/v/[token]` page component rendered to HTML with `react-dom/server`
+  (admin client's fetch answered from in-memory rows — no network, no prod writes):
+  - link → chat: title, "As it was on 20 December 2026 · link expires 19 January 2027", the two messages up
+    to the share time; the later message, the `[DELIVERABLE:…]` sentinel and provenance absent; header says
+    "view only"; no comment box.
+  - commenter invite → goal: "Revenue: $50,000.00", period, instructions, "you can comment", the owner's
+    comment and the comment box.
+  - revoked link → `NEXT_NOT_FOUND` (HTTP 404).
+  Not verified in a browser (no cloud browser in this run; no dev server/build in the sandbox).
+- gates: tsc 0 · eslint 0 · **full vitest 570 files / 5072 tests green** · eval:ask 341/361 (P3; P4 does not
+  touch Ask).
