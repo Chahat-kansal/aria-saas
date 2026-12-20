@@ -66,6 +66,11 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   if (!product_name || cost_price === undefined) {
     return NextResponse.json({ error: 'product_name and cost_price required' }, { status: 400 })
   }
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the supplier is verified as the caller's, but the insert below
+  // (ADMIN client) took the body's business_id, so a price row could be written into any business.
+  if (business_id && business_id !== rec.business_id) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
 
   const { data, error: e } = await supabaseAdmin.from('supplier_product_prices').insert({
     business_id: business_id ?? rec.business_id,

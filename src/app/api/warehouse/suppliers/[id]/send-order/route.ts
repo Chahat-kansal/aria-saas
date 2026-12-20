@@ -58,12 +58,18 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const body = await req.json()
   const { business_id, po_id, items, notes, total_inc, expected_delivery_date } = body
   if (!po_id || !items?.length) return NextResponse.json({ error: 'po_id and items required' }, { status: 400 })
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the supplier is verified as the caller's, but the body's
+  // business_id was then written into supplier_product_prices on the ADMIN client, and the PO was
+  // read and marked 'sent' by po_id alone — another business's PO could be read and changed. The
+  // business is the supplier's; a body business_id naming any other business is refused.
+  if (business_id && business_id !== rec.business_id) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Fetch PO for po_number
   const { data: po } = await supabaseAdmin
     .from('warehouse_purchase_orders')
     .select('id, po_number, status')
     .eq('id', po_id)
+    .eq('business_id', rec.business_id)
     .single()
   if (!po) return NextResponse.json({ error: 'PO not found' }, { status: 404 })
 
@@ -106,7 +112,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     sent_to_email: toEmail ?? null,
     expected_delivery_date: expected_delivery_date ?? null,
     updated_at: new Date().toISOString(),
-  }).eq('id', po_id)
+  }).eq('id', po_id).eq('business_id', rec.business_id)
 
   // Record price points for each line item
   const priceRows = items.map((item: any) => ({
