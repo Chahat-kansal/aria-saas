@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { signOAuthState } from '@/lib/integrations/signed-oauth-state';
+import { oauthRedirectUri, TIKTOK_CALLBACK_PATH } from '@/lib/integrations/oauth-redirect-uri';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,9 +32,9 @@ export async function GET(req: NextRequest) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const state = signOAuthState(biz.id as string, user.id, 'social_tiktok');
 
-  const redirectUri = process.env.NEXT_PUBLIC_SITE_URL
-    ? process.env.NEXT_PUBLIC_SITE_URL + '/api/social/callback/tiktok'
-    : 'https://www.ariaos.site/api/social/callback/tiktok';
+  // FIX-SECURITY-LEFTOVERS-1 — shared with the callback's code exchange (was NEXT_PUBLIC_SITE_URL here
+  // and NEXT_PUBLIC_APP_URL there; TikTok rejects the exchange when the two differ).
+  const redirectUri = oauthRedirectUri(TIKTOK_CALLBACK_PATH);
 
   const scopes = ['user.info.basic', 'video.upload', 'video.publish'].join(',');
 

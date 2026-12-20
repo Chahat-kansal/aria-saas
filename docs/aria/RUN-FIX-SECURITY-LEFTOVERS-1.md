@@ -44,3 +44,30 @@ _Filled in at the end of the run._
   is the full set (3; tiktok was done in 024e7bc).
 - **Gates:** tsc 0 · vitest 495 files / 4162 tests green · eslint (5 files) 0 · canon rail: see commit.
   Hook: not run (no push).
+
+### P2 — TikTok: one redirect_uri for authorize and exchange
+
+- **Bug:** `social/connect/tiktok` sent `NEXT_PUBLIC_SITE_URL` (else `https://www.ariaos.site`) as
+  `redirect_uri`; `social/callback/tiktok` exchanged the code with `NEXT_PUBLIC_APP_URL`. OAuth
+  requires byte-identical values, so any difference failed the exchange.
+- **Fix:** new `src/lib/integrations/oauth-redirect-uri.ts` (`oauthRedirectUri(path)`), used by both.
+  Precedence `NEXT_PUBLIC_APP_URL` → `NEXT_PUBLIC_SITE_URL` → `https://www.ariaos.site`, trailing
+  slash stripped.
+- **Decision (two plausible implementations):** SITE-first would preserve the authorize URL exactly;
+  APP-first was taken because `.env.example` marks `NEXT_PUBLIC_APP_URL` **[REQUIRED]**, 77 call
+  sites use it (every other social `redirect_uri` included) vs 4 for SITE_URL, and the previous run
+  established this flow could never have completed (its callback never decoded the state), so there
+  is no working behaviour to preserve. Revertible in one commit.
+- **Env names NOT verified live:** the Vercel MCP `filter_project_envs` call returned **403
+  forbidden** for this project/team, and no `vercel` CLI is installed here. Unverified — see founder
+  action in the summary.
+- **Test:** `src/app/api/social/tiktok-redirect-uri.test.ts` — drives BOTH real routes under 5 env
+  combinations (both set and different, APP only, SITE only, neither, trailing slash) and asserts
+  authorize `redirect_uri` === exchange `redirect_uri`. 6/6.
+- **Mutation:** initiator reverted → **3 red**; callback reverted → **3 red**.
+- **Sweep:** `redirect_uri` built from `NEXT_PUBLIC_SITE_URL` in any `src/app/api/**/route.ts` → **0**
+  remaining.
+- **Discovered, not fixed:** every `social/callback/*` route builds its OWN post-exchange redirects as
+  `NEXT_PUBLIC_APP_URL ?? ''` + path; with APP_URL unset that is a relative URL and Next throws
+  "URL is malformed" (500). Harmless if APP_URL is set in production (unverified, see above).
+- **Gates:** tsc 0 · vitest 496 files / 4168 tests · eslint (4 files) 0 · canon rail: see commit.
