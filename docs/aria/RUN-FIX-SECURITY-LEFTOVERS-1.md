@@ -6,7 +6,30 @@ Branch `fix-security-leftovers-1` (worktree `/home/claude/wt/secleft`) off `main
 
 ## Summary (read this first)
 
-_Filled in at the end of the run._
+- **7 phases, 7 commits, 0 phases parked** (one route parked inside P7). The brief's six items are P1–P5
+  and P7. **P6 was not in the brief.** I found it while building the item-6 rail and fixed it under the
+  standing table.
+- The three things to know:
+  1. **OAuth CSRF is now closed on every social and integration connect flow.** Facebook/Google social
+     callbacks now verify a signed, user-bound state (P1). Separately, **Shopify, Kounta and Lightspeed-X
+     used `business_id:timestamp` as their only CSRF nonce**, and their callbacks have no session check. That
+     nonce was guessable, so it is now 192 random bits (P6). A rail stops either shape coming back (P7).
+  2. **Founder action, env vars (names only).** (a) `OAUTH_STATE_SECRET`: set a dedicated value in Vercel.
+     The signed state falls back to `SUPABASE_SERVICE_ROLE_KEY` without it, which works but couples OAuth
+     signing to the DB key. (b) **Check the TikTok developer portal's registered redirect URI equals
+     `<NEXT_PUBLIC_APP_URL>/api/social/callback/tiktok`** (P2 made APP_URL the single source; it was SITE_URL
+     on the authorize step). (c) Confirm `NEXT_PUBLIC_APP_URL` is set in Production. I could **not**
+     verify any env var: the Vercel MCP returned 403 on listing this project's env, and no CLI is installed.
+  3. **Any social/Shopify/Kounta/Lightspeed connect that is in flight at deploy** may fail once
+     (`invalid_state`). The user clicks Connect again. Shopify/Kounta/Lightspeed pending rows keep their
+     old token, so they still complete.
+- Also: price-intelligence's built system prompt is never sent to the model (recorded, not fixed, P3);
+  `recipes/ingredients` POST can tag an ingredient with another of the owner's own businesses (RLS
+  blocks cross-tenant). This needs a human because the route has no in-repo consumer (P7).
+
+**Gates on the final tree:** tsc 0 · vitest 501 files / 4202 tests · eslint 0 on every changed file · canon
+rail pass after every commit · one-exit guard pass · provenance guard pass · `npm run build`: see the last line
+of this log. **Pre-push hook: NOT run** (no push, by instruction). No DDL. No LLM call changed (RULE 11 n/a).
 
 ## Phases
 
@@ -209,3 +232,19 @@ _Filled in at the end of the run._
   comma, so `auth_state_token: null, business_id: bid` on one line is not a false positive.
 - **Not in the pre-push hook:** these run with `vitest`, which the hook already runs (`npm run test:unit`).
 - **Gates:** tsc 0 · vitest 501 / 4202 · eslint 0 · canon rail: see commit.
+
+## Final gates — `npm run build` NOT verified green here
+
+- `npm run build` on the final tree (`38c315a`): **BUILD_EXIT=1 twice.** Both times the
+  `Next.js build worker exited with code: null and signal: SIGKILL` (OOM kill). Attempt 1 ran beside another
+  session's `tsc` (52% of this 7 GB box). Attempt 2 waited until that exited (7 GB free) and used heap
+  4096. The background wrapper reported "exit code 0" for attempt 1. **That report is false; BUILD_EXIT is the
+  evidence** (RULE 3a).
+- This is the documented workspace limit in `docs/aria/RUN-BUILD-MEM-1.md`: the whole build does not fit
+  as one process tree in this cloud workspace (cold type check ≈ 5.6 GB alone). The changes here are 13
+  route/lib files of plain TypeScript, with no config, dependency or build-path change. The type check that
+  `next build` runs passed separately: **`tsc --noEmit` = 0.**
+- **Therefore: the Vercel build of the merge is the first real build of this branch.** Check it before
+  calling the sprint done.
+- Other hook gates run by hand (no push, so the hook itself did not run): canon-rail-guard pass ·
+  one-exit guard pass (48 files) · provenance guard pass (22 call sites) · tsc 0 · vitest 501 / 4202.
