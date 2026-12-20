@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { generateDeliverable } from '@/lib/aria/deliverables'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { notifyOwner } from '@/lib/push/notifyOwner'
+import { runKey } from '@/lib/aria/proactive/run-key'
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // Fail closed: if CRON_SECRET is unset the route is always blocked (same pattern as verifyCronAuth).
@@ -84,13 +85,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     // PH-4 additively selects `slug` here (one query, not a second) so the push deep-link can
     // address the owner app at /owner/<slug>/jobs.
-    const { data: bizInfo } = await supabaseAdmin.from('businesses').select('industry, owner_email, slug').eq('id', bid).maybeSingle()
+    // PARITY-12 P2 — `owner_email` DOES NOT EXIST on businesses (information_schema, 21 Dec 2026: the column
+    // is `email`). Selecting it failed the whole read, so industry fell back to 'retail', the push link
+    // lost its slug (/owner//jobs) and the "your analysis is ready" email never sent. Read `email`.
+    const { data: bizInfo, error: bizErr } = await supabaseAdmin.from('businesses').select('industry, email, slug').eq('id', bid).maybeSingle()
+    if (bizErr) console.error('[process-user-task] business read failed:', bizErr.message)
     const industry = (bizInfo as { industry?: string } | null)?.industry ?? 'retail'
     const bizSlug = (bizInfo as { slug?: string } | null)?.slug ?? ''
     const result = await generateDeliverable(bid, null, task.task_prompt, 'dashboard', industry)
 
     const completedAt = new Date().toISOString()
-    await supabaseAdmin.from('aria_user_tasks').update({
+    // PARITY-12 P5 — a job the owner STOPPED (or replaced with a change) while it ran stays stopped: the
+    // finished run no longer overwrites 'cancelled' with 'done', and the owner is not told it finished.
+    const { data: finished, error: finishErr } = await supabaseAdmin.from('aria_user_tasks').update({
       status: 'done',
       output_id: result.outputId,
       completed_at: completedAt,
@@ -98,7 +105,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       last_run_at: completedAt,
       steps: [{ label: 'Working on your request', state: 'done' }],
       progress_step: 1,
-    }).eq('id', task_id)
+    }).eq('id', task_id).neq('status', 'cancelled').select('id').maybeSingle()
+    if (finishErr) console.error('[process-user-task] done update failed:', finishErr.message)
+    if (!finished && !finishErr) return NextResponse.json({ ok: true, cancelled: true, output_id: result.outputId })
     await recordEvent({ business_id: bid, entity_type: 'job', entity_id: task_id, event_type: 'job_completed', actor: 'cron' })
 
     // OWNER-APP PH-4 — job_done pushes because the owner EXPLICITLY asked for this job (every row
@@ -107,14 +116,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // never reach this line — progress updates above deliberately have no notify call at all.
     // Fire-and-forget: never blocks the job from completing.
     void notifyOwner({
-      business_id: bid, subject_type: 'job', subject_id: task_id, reason: 'job_done',
+      // PARITY-12 P2 — a STANDING job runs every week; keyed on its id alone the dedupe ledger would let it
+      // buzz once in its life. One notification per run (job id + date) instead; one-off jobs unchanged.
+      business_id: bid, subject_type: 'job', subject_id: task.schedule ? runKey(task_id, completedAt.slice(0, 10)) : task_id, reason: 'job_done',
       title: 'Aria finished: ' + (task.title as string),
       body: 'Your deliverable is ready to open.',
       url: '/owner/' + bizSlug + '/jobs',
     }).catch(() => {})
 
     if (task.notify_email) {
-      const ownerEmail = (bizInfo as { owner_email?: string } | null)?.owner_email
+      const ownerEmail = (bizInfo as { email?: string } | null)?.email
       const resendKey = process.env.RESEND_API_KEY
       if (ownerEmail && resendKey) {
         await fetch('https://api.resend.com/emails', {

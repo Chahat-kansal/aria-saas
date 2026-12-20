@@ -7,6 +7,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { toOwnerJob } from '@/lib/owner-app/jobs'
+import { waitUntil } from '@vercel/functions'
+import { steerPlan } from '@/lib/aria/proactive/steer'
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
@@ -45,12 +47,15 @@ async function _PATCH(req: Request, { params }: Params) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string; action?: 'cancel'; enabled?: boolean }
+  const body = await req.json().catch(() => ({})) as { business_id?: string; action?: 'cancel' | 'steer'; enabled?: boolean; note?: string }
   const { business_id } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const denied = await verifyBusinessAccess(user.id, business_id)
   if (denied) return denied
+
+  // PARITY-12 P5 — STEER a job from the phone: "change it" mid-flight. Additive: cancel / enabled are unchanged.
+  if (body.action === 'steer') return steerJob(id, business_id, String(body.note ?? ''))
 
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (body.action === 'cancel') update.status = 'cancelled'
@@ -62,6 +67,42 @@ async function _PATCH(req: Request, { params }: Params) {
   if (error || !updated) return NextResponse.json({ error: error?.message ?? 'Not found' }, { status: 404 })
 
   return NextResponse.json({ job: toOwnerJob(updated) })
+}
+
+/**
+ * PARITY-12 P5 — apply the owner's change to a job (see lib/aria/proactive/steer.ts for the rule):
+ *   queued      → the prompt is amended in place; the runner reads it when it starts
+ *   standing    → the prompt is amended for every future run
+ *   running / needs_input → this run is CANCELLED (the runner now respects that) and a new run starts with
+ *                 the change; the response says restarted:true and carries the new job
+ */
+async function steerJob(id: string, business_id: string, note: string): Promise<NextResponse> {
+  const { data: row, error } = await supabaseAdmin.from('aria_user_tasks').select('*').eq('id', id).eq('business_id', business_id).maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const plan = steerPlan(row as { status: string; schedule: string | null; task_prompt: string; spec: Record<string, unknown> | null }, note, new Date())
+  if ('error' in plan) return NextResponse.json({ error: plan.error }, { status: 409 })
+  const now = new Date().toISOString()
+  if (plan.mode === 'amend') {
+    const { data: up, error: upErr } = await supabaseAdmin.from('aria_user_tasks')
+      .update({ task_prompt: plan.prompt, spec: plan.spec, updated_at: now }).eq('id', id).eq('business_id', business_id).select('*').maybeSingle()
+    if (upErr || !up) return NextResponse.json({ error: upErr?.message ?? 'Not found' }, { status: 409 })
+    return NextResponse.json({ job: toOwnerJob(up), restarted: false })
+  }
+  const { error: cErr } = await supabaseAdmin.from('aria_user_tasks')
+    .update({ status: 'cancelled', error_message: 'Replaced by your change', completed_at: now, updated_at: now })
+    .eq('id', id).eq('business_id', business_id).in('status', ['running', 'needs_input'])
+  if (cErr) return NextResponse.json({ error: cErr.message }, { status: 500 })
+  const { data: fresh, error: iErr } = await supabaseAdmin.from('aria_user_tasks').insert({
+    business_id, title: (row.title as string), task_prompt: plan.prompt, spec: plan.spec, status: 'queued',
+    notify_email: row.notify_email !== false, created_by: 'owner', steps: [{ label: 'Restarting with your change', state: 'pending' }], progress_step: 0, updated_at: now,
+  }).select('*').maybeSingle()
+  if (iErr || !fresh) return NextResponse.json({ error: iErr?.message ?? 'Could not restart the job' }, { status: 500 })
+  waitUntil(fetch((process.env.NEXT_PUBLIC_APP_URL ?? '') + '/api/aria/process-user-task', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cron-secret': process.env.CRON_SECRET ?? '' },
+    body: JSON.stringify({ task_id: fresh.id, business_id }),
+  }).catch(() => {}))
+  return NextResponse.json({ job: toOwnerJob(fresh), restarted: true })
 }
 
 export const GET = withErrorCapture('owner/jobs/[id]', _GET)

@@ -199,6 +199,8 @@ export interface GroundTask extends Base {
 export interface ComputeTask extends Base {
   kind: 'compute'
   subject: 'holiday' | 'award' | 'bas' | 'clock' | 'hours' | 'money' | 'public_money' | 'days_between'
+    // PARITY-12 — the proactive co-owner's pure checks (lib/aria/proactive/eval-compute.ts).
+    | 'proactive'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]

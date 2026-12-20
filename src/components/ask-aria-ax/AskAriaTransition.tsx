@@ -52,6 +52,7 @@ import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/
 import { readWebMode, writeWebMode } from '@/lib/aria/search/web-mode'
 // PARITY-RESEARCH P3 — a research task's live progress inside the thread.
 import { ResearchJobCard } from './ResearchJobCard'
+import { JobStrip } from './JobStrip'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
@@ -1803,6 +1804,8 @@ export default function AskAriaTransition() {
                 {privateNote && <span className="ax-private-err">{privateNote}</span>}
               </div>
             )}
+            {/* PARITY-12 P5 — what Aria is doing in the background right now: stop it or change it. */}
+            <JobStrip businessId={ctx?.businessId} refreshKey={turns.length} />
             {/* ASK-PARITY-1 P3 — what rides on the next question, removable one by one. */}
             {(attachedFiles.length > 0 || attachNote) && (
               <div className="ax-attach">
