@@ -71,7 +71,9 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
         </div>
       )}
       {proposeOnly && (open || busy) && (
-        <div className="pb ax-approval-note">Price and roster changes are saved for review — they are never run from chat.</div>
+        <div className="pb ax-approval-note">{planned.type === 'receive_delivery' || planned.type === 'stock_count'
+          ? 'Stock and supplier costs never change from a photo — this is saved as a plan for you to apply.'
+          : 'Price and roster changes are saved for review — they are never run from chat.'}</div>
       )}
       {note && <div className="pb errline" role="status">{note}</div>}
     </div>

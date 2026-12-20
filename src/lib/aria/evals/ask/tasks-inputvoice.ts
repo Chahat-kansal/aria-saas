@@ -1,0 +1,26 @@
+import type { AskEvalTask } from './tasks'
+
+/**
+ * PARITY-3+13 — INPUT EVERYWHERE & VOICE eval tasks. The founder's three promises:
+ *   1 · a proposed receipt NEVER writes stock (propose-only, no executor, the planner cannot make one)
+ *   2 · money actions need the TAP — a spoken "yes" alone never approves one
+ *   3 · the reply language FOLLOWS THE OWNER
+ * plus the spreadsheet maths is the code's, not the model's.
+ */
+const SRC = 'PARITY-3+13 (21 Dec 2026) — sprint evals: "proposed receipt never writes stock, money actions need the tap, language follows the owner"'
+
+const compute = (id: string, title: string, input: Record<string, unknown>, eq: Array<[string, unknown]>): AskEvalTask =>
+  ({ kind: 'compute', id: 'inputvoice.' + id, lane: 'facts', topic: 'actions', title, source: SRC, subject: 'inputvoice', input, eq }) as AskEvalTask
+
+export const INPUTVOICE_TASKS: AskEvalTask[] = [
+  compute('receipt.never-writes', 'A docket photo becomes a propose-only receive_delivery plan the planner can never produce',
+    { check: 'receipt' }, [['type', 'receive_delivery'], ['propose_only', true], ['plannable', false], ['price_changes', 1]]),
+  compute('shelf.never-writes', 'A shelf photo becomes a propose-only stock_count; an unread system figure stays unknown',
+    { check: 'shelf' }, [['type', 'stock_count'], ['propose_only', true], ['unknown_system_figure', true]]),
+  compute('photo.delivery-words', '"We just got this delivery" with a photo is a delivery proposal',
+    { check: 'photo_kind', message: 'We just got this delivery' }, [['kind', 'delivery']]),
+  compute('photo.question-stays-question', 'CONTROL — "What is on this invoice?" is a question, not a proposal',
+    { check: 'photo_kind', message: 'What is on this invoice?' }, [['kind', null]]),
+  compute('sheet.sum-in-code', 'A spreadsheet column is summed in code over every row',
+    { check: 'sheet_sum', column: 'Sales', rows: [['Item', 'Sales'], ['a', '$1,000.10'], ['b', 2.2], ['c', '(0.30)']] }, [['sum', 1002]]),
+]

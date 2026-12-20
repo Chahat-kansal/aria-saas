@@ -12,11 +12,27 @@ export interface ParsedAttachment {
   bytes: number
   page_count?: number     // for PDFs — used to detect long docs
   row_count?: number      // for spreadsheets — used to detect large datasets
+  /**
+   * PARITY-3 P1 (E2) — set for a short PDF whose bytes are sent to the model as a native `document`
+   * block (Messages API PDF support: text AND page images, so charts and tables are read). The
+   * extracted text is still kept on the attachment for every other consumer (connectors, library).
+   */
+  native_pdf?: boolean
+  /** PARITY-3 P1 (E3) — the code-computed facts for a spreadsheet (lib/aria/files/sheet-analysis). */
+  computed_facts?: string
 }
 
 const MAX_IMAGE_MB = 5
 const MAX_PDF_PAGES = 30
 const MAX_TEXT_CHARS = 50_000
+/**
+ * PARITY-3 P1 (E2) — native PDF reading is used up to the same 10-page line the map-reduce path
+ * already draws (longer documents keep map-reduce), and up to 10 MB. Anthropic's PDF page (read
+ * 21 Dec 2026): ~1,500–3,000 text tokens per page plus ≤1,568 image tokens per page, 100 pages max
+ * under a 1M context — so 10 pages is ≤ ~46k input tokens, priced in scripts/ai-cost-model.json.
+ */
+export const NATIVE_PDF_MAX_PAGES = 10
+export const NATIVE_PDF_MAX_BYTES = 10 * 1024 * 1024
 
 export async function parseAttachment(
   file: { name: string; type: string; arrayBuffer: () => Promise<ArrayBuffer> }
@@ -69,12 +85,14 @@ export async function parseAttachment(
 
       const result = await pdfParse(buffer, { max: MAX_PDF_PAGES })
       const text = String(result.text ?? '').slice(0, MAX_TEXT_CHARS)
+      const native = pageCount > 0 && pageCount <= NATIVE_PDF_MAX_PAGES && bytes <= NATIVE_PDF_MAX_BYTES
       return {
         kind: 'pdf_text',
         filename: file.name,
         extracted_text: text,
         bytes,
         page_count: pageCount,
+        ...(native ? { native_pdf: true, mediaType: 'application/pdf', base64: buffer.toString('base64') } : {}),
       }
     } catch (e) {
       return { error: `Could not read PDF: ${String(e)}` }
@@ -94,16 +112,24 @@ export async function parseAttachment(
       const XLSX = await import('xlsx')
       const wb = XLSX.read(buffer, { type: 'buffer' })
       const sheets: string[] = []
+      // PARITY-3 P1 (E3) — every row is analysed in code; the CSV text below is still sent (cut at
+      // 10,000 chars per sheet as before) so the model can read labels, but the totals come from here.
+      const { analyseRows, formatSheetFacts } = await import('@/lib/aria/files/sheet-analysis')
+      const analyses = []
       for (const name of wb.SheetNames.slice(0, 5)) {
         const ws = wb.Sheets[name]
         const csv = XLSX.utils.sheet_to_csv(ws)
         sheets.push(`=== Sheet: ${name} ===\n${csv.slice(0, 10_000)}`)
+        analyses.push(analyseRows(name, XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null }) as Array<Array<string | number | boolean | null>>))
       }
+      const facts = formatSheetFacts(file.name, analyses)
       return {
         kind: 'spreadsheet_text',
         filename: file.name,
-        extracted_text: sheets.join('\n\n').slice(0, MAX_TEXT_CHARS),
+        extracted_text: (facts + '\n\n' + sheets.join('\n\n')).slice(0, MAX_TEXT_CHARS),
         bytes,
+        row_count: analyses.reduce((n, a) => n + a.rows, 0),
+        computed_facts: facts,
       }
     } catch (e) {
       return { error: `Could not read spreadsheet: ${String(e)}` }
@@ -158,10 +184,23 @@ export function attachmentsToContentBlocks(
     }
   }
 
-  // Then text — combining the message + text from extracted documents
+  // PARITY-3 P1 (E2) — short PDFs go in natively (text + page images: charts and tables are read).
+  for (const att of attachments) {
+    if (att.kind === 'pdf_text' && att.native_pdf && att.base64) {
+      blocks.push({
+        type: 'document',
+        source: { type: 'base64', media_type: 'application/pdf', data: att.base64 },
+      })
+    }
+  }
+
+  // Then text — combining the message + text from extracted documents. A natively-read PDF is NOT
+  // pasted a second time as text (it would be paid for twice); it is named so the answer can cite it.
   const docTexts = attachments
-    .filter(a => a.kind !== 'image' && a.extracted_text)
-    .map(a => `--- Attached file: ${a.filename} (${a.kind}) ---\n${a.extracted_text}\n--- End of ${a.filename} ---`)
+    .filter(a => a.kind !== 'image' && (a.extracted_text || (a.native_pdf && a.base64)))
+    .map(a => (a.native_pdf && a.base64)
+      ? `--- Attached file: ${a.filename} (PDF, ${a.page_count ?? '?'} page${a.page_count === 1 ? '' : 's'}, attached above as a document — read it directly, including its tables and charts) ---`
+      : `--- Attached file: ${a.filename} (${a.kind}) ---\n${a.extracted_text}\n--- End of ${a.filename} ---`)
     .join('\n\n')
 
   const combinedText = docTexts ? `${text}\n\n${docTexts}` : text

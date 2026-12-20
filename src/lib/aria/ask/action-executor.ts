@@ -86,6 +86,9 @@ const CATEGORY_BY_ACTION_TYPE: Record<PlannedAction['type'], string> = {
   create_roster: 'staffing',
   create_invoice: 'invoicing',
   approve_po_draft: 'inventory',
+  // PARITY-3 P1 — propose-only photo proposals; listed for exhaustiveness, never executed here.
+  receive_delivery: 'inventory',
+  stock_count: 'inventory',
 }
 
 // ── ASK-ARIA-FORTRESS failsafes ─────────────────────────────────────────────────────────────────────────

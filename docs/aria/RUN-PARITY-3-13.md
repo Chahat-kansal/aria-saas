@@ -1,0 +1,90 @@
+# RUN-PARITY-3-13 — input everywhere & voice
+
+Branch `parity-3-13-input-voice` (worktree `/home/claude/wt/inputvoice`, from `main` @ `1ae9b49`).
+Autonomous (RULE 20). **Not pushed** (sprint brief: never push). No DDL. No secrets printed.
+
+## SUMMARY (read this first)
+
+_Filled in at the end of the run._
+
+---
+
+## PREFLIGHT — what already existed (RULE 16 #3: the parity report understated it)
+
+| row | parity report said | live code (21 Dec 2026) |
+|---|---|---|
+| E1 attach any file | Partial | **Done** (ASK-PARITY-1 P3): 📎 takes images, PDF, xlsx/xls/csv, txt/md/json, 5 max → multipart to `/api/aria/ask` |
+| E5 paste / drag-drop | Missing | **Done** (ASK-PARITY-1 P3): `onPasteFiles` on both composers, `onDrop` on the surface |
+| E7 project knowledge files | Missing | Files library exists (PARITY-FEAT-1 P3: 📁 + `?attach=`); RAG is PARITY-4's job — not this sprint |
+| E8 files to/from connected apps | Missing | PARITY-11 (Drive/Gmail into Ask, save to Drive) — not this sprint |
+| E6 code execution | = BRAIN-7 | `src/lib/sandbox/*` exists (BRAIN-7) — not this sprint |
+| M1 dictation | Partial | **Done** (VOICE-1 P2): server STT when a key is set, browser speech otherwise, in the Ask composer |
+| M2 two-way voice | Missing | **Done** (VOICE-1 P3): hands-busy mode with spoken read-back; **gap: a spoken yes approved money actions alone** |
+| M3 voice choice / speed | Partial | **Done** in the Ask popover (VOICE-1 P2); **gap: not on the Settings page** |
+| E2 native PDF | Partial | text only (pdf-parse) — **gap** |
+| E3 spreadsheet maths in code | Partial | raw CSV text to the model — **gap** |
+| E4 photo → proposed receipt | Partial | receipt reader summarises only — **gap**; shelf count — **gap** |
+| M4 voice → artifact | Missing | **gap** |
+| M5/M6 translation, multilingual | Missing | **gap** (`staff_members.preferred_language` exists, all 6 rows null, no UI reads it) |
+| M7 dictate into any field | Missing | `VoiceInput` is reusable (`onTranscript`), used only in Ask |
+
+Tables (read live, project `nxfzippunqvqsvkmwtjv`): `aria_tenant_files` **applied** (ddl-pack 04);
+`pos_products` (id, name, sku, barcode, supplier_sku, supplier_barcode, cost_price, deleted_at …);
+`pos_outlet_inventory.items_on_hand`; `staff_members.preferred_language` (text, all null);
+`aria_conversations.pending_action`. No schema needed by this sprint.
+
+---
+
+## PHASE 1 — Inputs (E2, E3, E4)
+
+**Changes**
+- `src/lib/aria/attachments.ts` — PDFs ≤ 10 pages and ≤ 10 MB are sent as a native `document` block
+  (Anthropic PDF support, read live 21 Dec: base64 `{type:'document',source:{type:'base64',media_type:'application/pdf',data}}`;
+  text + page images, ≤1,568 image tokens/page). Their text is not pasted a second time. Longer PDFs
+  keep the map-reduce path unchanged; `extracted_text` is still kept for every other consumer.
+  Spreadsheets: every row is analysed in code and the facts lead the attachment text.
+- `src/lib/aria/files/sheet-analysis.ts` (new) — AU money parsing, per-column totals/means/min/max,
+  group totals (text × numeric), "COMPUTED BY CODE … never re-add a column yourself". Junk cells are
+  counted as non-numeric, never as zero.
+- `src/lib/aria/input/photo-proposal.ts` (new) — `photoProposalKind`, product matching (barcode/SKU,
+  then an untied name ≥ 0.6), `buildDeliveryProposal` (`receive_delivery`: lines, supplier cost
+  changes, unmatched lines, "no cost on file"), `buildShelfProposal` (`stock_count` vs the system
+  figure; unknown stays unknown).
+- `src/lib/aria/input/shelf-vision.ts` (new) — shelf counts via the SAME vision path the docket
+  reader uses (callGemini gemini-2.5-flash, agentKey `document_vision`). Inert without `GEMINI_API_KEY`.
+- `src/app/api/aria/ask/photo-proposal/route.ts` (new) — photo → proposal, staged as
+  `pending_action` like every Ask action. **Writes only the conversation turn and the pending action.**
+- `action-planner.ts` — `receive_delivery`, `stock_count` added to `ActionType` and to
+  `PROPOSE_ONLY_ACTION_TYPES` (NOT to `PLANNABLE_TYPES`). The executor already refuses propose-only
+  types before its switch, `/api/aria/ask/action` confirm saves them as a plan, the pending-action
+  lane does the same. `action-executor.ts` / `works/capabilities.ts` — the two exhaustive records
+  gained the two types (capability gate `propose_only`, reason `money`).
+- `action-approval.ts` — money lines for `receive_delivery`: the PRINTED docket total (or "Not known"),
+  and the number of supplier cost changes. `ActionApprovalCard.tsx` — the propose-only note says
+  stock/costs never change from a photo.
+- `AskAriaTransition.tsx` — 🧾 now posts photos to the proposal route (same reader, same summary,
+  plus the card); one photo + "we got this delivery" / "count this shelf" in the 📎 composer takes
+  the same path (not in a private chat). The 🧾 input accepts images (it only ever read images).
+- Tests: `photo-proposal.test.ts`, `sheet-analysis.test.ts`. Rewritten (old behaviour asserted, new
+  behaviour now): `ask-parity.test.ts` (reader kept → via the proposal route), `works/plan.test.ts`
+  (11 → 13 writes, explained in the file).
+- Evals: `tasks-inputvoice.ts` (+5, subject `inputvoice`, `lib/aria/input/eval-compute.ts`), wired by
+  one import + one spread + one case in `ask.eval.ts`, one union member in `tasks.ts`.
+- Cost: `scripts/ai-cost-model.json` +2 components (native PDF mid $0.01, shelf vision mid $0.0003).
+
+**Sweep** — `ActionType` exhaustive records: 2 found (executor categories, capabilities), both
+updated. `/api/aria/ask/upload` callers: 1 (the 🧾 button) — now behind the image check; route kept.
+`parseAttachment` consumers: 3 (ask route, main strategy, connectors/providers.ts) — the new fields are
+additive; connectors still read `extracted_text`.
+
+**Mutation checks** — (a) removed the two types from `PROPOSE_ONLY_ACTION_TYPES` → 2 tests red.
+(b) disabled the native `document` block → 1 test red. Restored, green.
+
+**Gates** — tsc: the full-project run was OOM-killed twice (exit 137 — other agents' tsc processes
+share the 8 GB box); a scoped `tsc -p` over every changed file and its import graph = **0**. vitest on
+works / ask / action-approval / ask-aria-ax / input / files: 598 → green after the two rewrites.
+eslint on changed files: clean. canon-rail-guard: pass. eval:ask **367/387** (362 + 5 new, all pass).
+
+**Not done** — mobile share-sheet (Web Share Target needs a service-worker POST handler; the phone's
+file picker already offers the camera through 📎 and 🧾). Applying a saved receipt/count is the
+owner's own step (Inventory); there is deliberately no executor.

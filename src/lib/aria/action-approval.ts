@@ -136,6 +136,15 @@ export function actionMoneyLines(planned: Pick<ProposedAction, 'type' | 'payload
       out.push({ label: 'Invoice total', value: unknown ? 'Not known — a line has no price' : money(total) })
       break
     }
+    // PARITY-3 P1 — a docket's proposed receipt: the total PRINTED on the docket (never re-added from
+    // lines that may be unreadable) and how many supplier costs it would change.
+    case 'receive_delivery': {
+      const t = num(p.docket_total)
+      out.push({ label: 'Docket total (as printed)', value: t === null ? 'Not known — not readable on the docket' : money(t) })
+      const changes = Array.isArray(p.price_changes) ? p.price_changes.length : 0
+      if (changes > 0) out.push({ label: 'Supplier cost changes', value: String(changes) })
+      break
+    }
     default:
       break
   }

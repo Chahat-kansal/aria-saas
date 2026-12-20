@@ -16,6 +16,10 @@ export type ActionType =
   | 'create_invoice'
   | 'approve_po_draft'
   | 'create_agent' // MS13 phase 4 — staged by the composer lane (deterministic), executed on confirm
+  // PARITY-3 P1 — staged ONLY by /api/aria/ask/photo-proposal (a docket or shelf photo), never by the
+  // planner model (not in PLANNABLE_TYPES) and PROPOSE-ONLY: no executor exists for either.
+  | 'receive_delivery'
+  | 'stock_count'
 
 export interface PlannedAction {
   type: ActionType
@@ -101,7 +105,9 @@ export function isPlannableAction(p: Partial<PlannedAction> | null | undefined):
  * a typed "yes" never executes them. Read by the planner lane (the card), the pending-action lane and
  * `/api/aria/ask/action` confirm (the two server paths that execute).
  */
-export const PROPOSE_ONLY_ACTION_TYPES: ReadonlySet<string> = new Set<ActionType>(['bulk_price_update', 'create_roster'])
+// PARITY-3 P1 — a docket's stock receipt + supplier cost changes and a shelf photo's count are
+// proposals the owner applies himself; a "yes" (typed, tapped or spoken) only saves them as a plan.
+export const PROPOSE_ONLY_ACTION_TYPES: ReadonlySet<string> = new Set<ActionType>(['bulk_price_update', 'create_roster', 'receive_delivery', 'stock_count'])
 
 export function isProposeOnly(p: { type?: unknown } | null | undefined): boolean {
   return !!p && typeof p.type === 'string' && PROPOSE_ONLY_ACTION_TYPES.has(p.type)

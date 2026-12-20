@@ -336,6 +336,28 @@
       "usdPerBusinessPerDayHigh": 1.0,
       "basis": "Per task: plan ~300 in / 150 out Haiku = $0.001; 3–5 searches at ~$0.02 each (see parity_research_web_search) = $0.06–0.10; 3 page reads at ~$0.005 = $0.015; report ~12,000 in / 1,500 out Sonnet 4.6 = $0.059. Typical task ≈ $0.14–0.18. Hard cap per task ARIA_RESEARCH_TASK_CAP_CENTS (default 50¢), enforced before every search/read with a reserve kept for the report; at most 2 running per business. Low 0 tasks/day; mid 0.3 tasks/day (~2 a week); high 2 tasks/day at the cap.",
       "rateCaveat": "Sonnet 4.6 $3/$15, Haiku 4.5 $1/$5 per cost.ts PRICING; $10 per 1,000 searches (docs, 20 Dec 2026). The task's actual total is stored on its document (data_snapshot.cost_usd_micros) and every call is in aria_ai_calls (cost_tag search:research for searches/reads; agent_key research_plan / research_synthesis for the model calls)."
+    },
+    {
+      "key": "parity3_native_pdf",
+      "label": "PARITY-3 P1 — a short attached PDF (≤10 pages, ≤10 MB) sent to the Ask model as a native document block (text + page images) instead of extracted text",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.01,
+      "usdPerBusinessPerDayHigh": 0.09,
+      "basis": "Anthropic PDF support page (read 21 Dec 2026): ~1,500–3,000 text tokens/page + ≤1,568 image tokens/page. Extracted text was already sent before, so the INCREMENT is the page images: ≤1,568 tokens/page × ≤10 pages ≈ ≤15.7k input tokens per PDF. Haiku 4.5 ($1/M in) ≈ $0.016 per PDF; Sonnet 4.6 ($3/M) ≈ $0.047. Mid 0.3 PDFs/business/day mostly Haiku ≈ $0.01; high 2 PDFs/day on Sonnet ≈ $0.09. Only when the owner attaches a PDF; longer PDFs keep the existing map-reduce path.",
+      "rateCaveat": "Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "parity3_shelf_vision",
+      "label": "PARITY-3 P1 — shelf photo → proposed count (gemini-2.5-flash vision via callGemini, agentKey document_vision). A docket photo reuses the existing readDocument call — no new call for dockets.",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0003,
+      "usdPerBusinessPerDayHigh": 0.003,
+      "basis": "Per photo: ~1,300 image tokens + ≤1,800 prompt tokens (system + up to 150 product names) in, ≤1,200 out at gemini.ts rates ($0.10/M in, $0.40/M out) ≈ $0.0008. Mid 0.3 photos/day, high 3 photos/day.",
+      "rateCaveat": "Rates as hard-coded in src/lib/aria/providers/gemini.ts; not re-read from Google today — unverified."
     }
   ],
   "nonAiCosts": [
