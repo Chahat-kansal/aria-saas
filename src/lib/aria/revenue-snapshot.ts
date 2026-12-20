@@ -17,6 +17,46 @@ export interface RevenueSnapshot {
   provenance: Provenance
 }
 
+// FIX-ROSTER-TZ P2 (found by BRAIN-1+3) — PostgREST returns at most 1,000 rows per request (Supabase's
+// default max-rows), with no error. Both helpers below summed ONE request, so any window holding more
+// than 1,000 completed sales was silently undercounted for every caller. They now page through the
+// whole window. No SQL aggregate for this exists in production (pg_proc read 20 Dec 2026: no public
+// function matching revenue/sales_sum; `flash-revenue-agent.ts` calls an rpc 'sum_revenue' that does
+// not exist and falls back) — and DDL is not ours, so: pages.
+//
+// KEYSET, not offset: ordered by id and resumed with id > last-seen, so a sale written mid-read cannot
+// shift an offset page and be counted twice or skipped. Every page's error is read and thrown (RULE 7):
+// a failed page is never treated as "no more rows". MAX_PAGES bounds a runaway loop and THROWS when hit
+// — it never returns a partial sum as if it were whole.
+export const REVENUE_PAGE_SIZE = 1000
+const MAX_PAGES = 500
+
+async function sumCompletedSales(
+  businessId: string, window_start: string, window_end: string, label: string,
+): Promise<{ revenue: number; transaction_count: number }> {
+  let revenue = 0
+  let count = 0
+  let lastId: string | null = null
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let q = supabaseAdmin
+      .from('pos_sales')
+      .select('id, total_amount')
+      .eq('business_id', businessId)
+      .eq('status', 'completed')
+      .gte('created_at', window_start)
+      .lte('created_at', window_end)
+    if (lastId !== null) q = q.gt('id', lastId)
+    const { data, error } = await q.order('id', { ascending: true }).limit(REVENUE_PAGE_SIZE)
+    if (error) throw new Error(`${label}: ${error.message}`)
+    const rows = (data ?? []) as Array<{ id: string; total_amount: number | string | null }>
+    for (const r of rows) revenue += Number(r.total_amount ?? 0)
+    count += rows.length
+    if (rows.length < REVENUE_PAGE_SIZE) return { revenue, transaction_count: count }
+    lastId = String(rows[rows.length - 1].id)
+  }
+  throw new Error(`${label}: more than ${MAX_PAGES * REVENUE_PAGE_SIZE} completed sales in the window — not summed partially`)
+}
+
 // BRIEF-INTEGRITY-1 — the ONE canonical "revenue for a calendar day" computation. Every advisor and
 // the briefing anti-repetition dedup block must use this; no independent pos_sales day-boundary
 // queries elsewhere in the briefing/advisor pipeline.
@@ -39,24 +79,13 @@ export async function getRevenueSnapshot(businessId: string, dateStr: string, tz
   const window_start = toAESTStart(dateStr, zone)
   const window_end = toAESTEnd(dateStr, zone)
 
-  const { data, error } = await supabaseAdmin
-    .from('pos_sales')
-    .select('total_amount')
-    .eq('business_id', businessId)
-    .eq('status', 'completed')
-    .gte('created_at', window_start)
-    .lte('created_at', window_end)
-
-  if (error) throw new Error(`getRevenueSnapshot(${businessId}, ${dateStr}): ${error.message}`)
-
-  const rows = data ?? []
-  const revenue = rows.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
+  const { revenue, transaction_count } = await sumCompletedSales(businessId, window_start, window_end, `getRevenueSnapshot(${businessId}, ${dateStr})`)
 
   return {
     business_id: businessId,
     date: dateStr,
     revenue,
-    transaction_count: rows.length,
+    transaction_count,
     window_start,
     window_end,
     computed_at: new Date().toISOString(),
@@ -94,25 +123,14 @@ export async function getRevenueForRange(
   const window_start = toAESTStart(startDate, zone)
   const window_end = toAESTEnd(endDate, zone)
 
-  const { data, error } = await supabaseAdmin
-    .from('pos_sales')
-    .select('total_amount')
-    .eq('business_id', businessId)
-    .eq('status', 'completed')
-    .gte('created_at', window_start)
-    .lte('created_at', window_end)
-
-  if (error) throw new Error(`getRevenueForRange(${businessId}, ${startDate}..${endDate}): ${error.message}`)
-
-  const rows = data ?? []
-  const revenue = rows.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
+  const { revenue, transaction_count } = await sumCompletedSales(businessId, window_start, window_end, `getRevenueForRange(${businessId}, ${startDate}..${endDate})`)
 
   return {
     business_id: businessId,
     start_date: startDate,
     end_date: endDate,
     revenue,
-    transaction_count: rows.length,
+    transaction_count,
     window_start,
     window_end,
     computed_at: new Date().toISOString(),

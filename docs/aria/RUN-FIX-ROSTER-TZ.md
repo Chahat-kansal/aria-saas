@@ -74,3 +74,42 @@ not changed** (clock-in path, not roster). `start_time.slice` on staff paths: li
 
 **Gates** — tsc 0 (first two attempts OOM-killed by another worktree's tsc; third, after it finished, 0) ·
 vitest 554 files / 4865 tests green (TZ=UTC) · eslint (changed files) 0 · canon rail: see commit.
+
+---
+
+## P2 — revenue-snapshot pages through the window (money, added mid-run by the coordinator; found by BRAIN-1+3)
+
+**The bug.** `getRevenueSnapshot` / `getRevenueForRange` summed ONE PostgREST request. Supabase returns at
+most 1,000 rows per request with no error, so any window with more than 1,000 completed sales was
+silently undercounted for every caller. **Live evidence (SQL, 20 Dec 2026):** Sip Café holds **1,802**
+completed sales, **$34,248.87**; the old code could see at most 1,000 of them for an all-time window.
+(A run of the helper itself against production was not possible here — no service-role env in this
+sandbox. The proof is the fake below, which caps at 1,000 like PostgREST.)
+
+**Aggregate check first (as asked):** `pg_proc` in production has no public function matching
+revenue / sales_sum / sum_sales. Found on the way: `flash-revenue-agent.ts:214` calls
+`supabaseAdmin.rpc('sum_revenue')` — **that function does not exist**; the call errors inside a try,
+`data` is null, and it falls back to an un-paged 2-hour sum (harmless at 2 h). Listed, not changed.
+
+**Change** — `src/lib/aria/revenue-snapshot.ts`: one private `sumCompletedSales()` used by both helpers.
+**Keyset paging** (`order('id')`, resume `id > last`), not `.range()` offsets — a sale written mid-read
+cannot shift an offset page and be double-counted or skipped (decision logged under "two plausible
+implementations": same result, safer under concurrent writes). Every page's `error` is read and thrown
+(RULE 7). A 500-page ceiling (500,000 sales) **throws**, never returns a partial sum. Same filters
+(`status='completed'`, venue-zone boundaries), same return shape, provenance unchanged.
+
+**The snapshot's "hit the cap ⇒ unknown" guard** (`business-snapshot.ts:260`, `transaction_count >= ROW_CAP`)
+is **kept, unchanged**, as instructed. Note for the founder: it is now over-cautious — with paging the
+count is exact, so a venue with ≥1,000 sales in a window (e.g. 28 days) gets "unknown" for a figure that is
+now correct. Relaxing it is a separate decision (it changes what the owner is told).
+
+**Tests** — `src/lib/aria/revenue-snapshot-paging.test.ts` (5; TZ=UTC and Australia/Perth, plus
+fix-round-6-venue-tz 28 still green): 2,345 sales across two days (+ voided and other-business rows
+that must stay excluded) → 2,345 / exact sum in 3 requests; a 1,500-sale day; exactly 1,000; a failed
+page 2 throws; under 1,000 = one request, unchanged.
+**Mutation** — first page only (the original bug) → 4 red · no keyset resume → 3 red · page error
+ignored → 1 red.
+
+**Sweep** — `from('pos_sales')` reads outside tests: 367 call sites in 193 files without any `.range()`.
+**Not swept** (declared domain is the canonical helper; the rest belong to their owners). The canonical
+helper is what RULE 6 tells every revenue caller to use — migrating callers to it is the real fix.
