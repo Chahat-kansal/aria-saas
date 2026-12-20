@@ -151,3 +151,23 @@ tree is recorded in the SUMMARY. `npm run build` skipped (sprint instruction).
 - **UNVERIFIED:** raw HTTP Basic on the Call API (docs show SDK only); Plivo's GetInput speech
   recognition price (BilledAmount exists, rate not researched); behaviour against a live Plivo call
   (no account) — signature port verified against the SDK's code, not a live request.
+
+### PHASE 5 — "Connect voice" settings card + Test button
+- **Settings → Voice** (new tab appended at index 5; every existing tab keeps its index) renders
+  `ConnectVoiceCard`: overall state; per provider — connected/not, the exact env var NAMES with
+  set/not set, console link, what it does, why you'd pick it, dated monthly estimate; the language
+  routing table; **Test voice**; Plivo status (env vars, numbers mapped, the Answer URL to paste,
+  disabled "Record calls" switch with the legal reason, stub notes); outbound calls (form → approval,
+  list, "Place call" on approved ones).
+- **Test voice** (`POST /api/voice/test`, 10/hour): speaks a fixed sentence (16 kHz WAV where the
+  provider offers it), transcribes it with the connected STT, reports both halves (provider, ms,
+  bytes, what was heard); `passed` only if the words came back. Both calls ledgered (cost_tag voice:test).
+- **Mutation:** `passed` ignoring what was heard → **1 red** ("garbled transcript").
+- **Measurement error of my own (RULE 16 #5), retracted:** I first wrote a test for an
+  "ElevenLabs speech + Azure dictation" pair. That pair cannot occur for en-AU (Azure speaks en-AU
+  itself, and with VOICE_PROVIDER=elevenlabs ElevenLabs also takes dictation). The test was wrong,
+  not the code; replaced by an ElevenLabs-only round trip. The format-skip branch stays as a guard.
+- **NOT verified in a browser:** no dev server/session was run (sprint said no cloud browser, skip
+  build). The card, the popover, the mic and hands-busy mode are proven by unit/route tests and
+  typecheck only. **Founder check after keys:** Settings → Voice → Test voice must show "✓ Voice
+  works end to end"; then in Ask: 🎙️ appears, the mic dictates, 🙌 answers aloud.
