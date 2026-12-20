@@ -24,6 +24,18 @@ async function _POST(req: Request) {
       return NextResponse.json({ url: null });
     }
 
+    // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — business_id goes into the checkout metadata, and
+    // stripe/webhook's checkout.session.completed upserts business_subscriptions for that id on the
+    // ADMIN client. When the caller already had a Stripe customer, business_id was never checked, so
+    // anyone could re-point another business's subscription row at their own checkout. Owner only —
+    // the same rule this branch already applies when it creates the customer below. Same 404.
+    if (business_id) {
+      const { data: owned, error: ownErr } = await supabase
+        .from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).limit(1).maybeSingle();
+      if (ownErr) return NextResponse.json({ error: 'Could not verify business' }, { status: 500 });
+      if (!owned) return NextResponse.json({ error: 'Business not found' }, { status: 404 });
+    }
+
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2024-06-20' });
 
     // Reuse existing Stripe customer from any of the user's businesses
