@@ -56,3 +56,29 @@ _Filled in at the end of the run — see bottom of file while in progress._
   eval:ask 323/343 pass^5 (baseline, unchanged by this phase) · canon-rail-guard run after commit.
 - NOT done: the old `/share/output/[token]` links (raw token, no expiry) are untouched — migrating or
   expiring them changes existing customer-visible links → founder call.
+
+## PHASE 2 — Role invites by email (O3, G4/O6 invite half)
+
+- files: `src/lib/sharing/invite.ts` (new), `src/app/api/aria/shares/route.ts` (mode `invite`),
+  `src/components/aria/SharePanel.tsx` (Invite someone: email + Can view / Can view and comment),
+  `src/lib/sharing/sharing.test.ts` (+5).
+- behaviour: the owner invites an accountant / manager / partner to ONE item as viewer or commenter. One
+  transactional email via the canonical `sendEmail()` (Resend; logged in email_send_log). Title HTML-escaped;
+  business name read from `businesses.name` (unknown → "A business on Aria", never invented). Email not
+  connected (`RESEND_API_KEY` unset) or send failed → the invite still exists, `email_sent:false`, and the
+  owner gets the link to send themselves, in plain words. `editor` is refused with a 400.
+- **PARKED (authorisation):** "roles limit what they see in Ask" for a manager/accountant/staff member. Ask
+  Aria, goals and skills resolve ONLY the owner's business (`withBusinessContext → resolveOwnerBusinessId`);
+  the only member model is `pos_users` (owner|manager) via `resolveMembership`, used by the owner app, with
+  `mask.ts` scrubbing pay keys. Letting a member into Ask means widening the Ask resolver to members and
+  deciding per-role data scopes (accountant = finance without staff pay; staff = nothing financial) — a new
+  authorisation decision that cannot be made by reusing an existing check. Founder call. Candidate design
+  for that sprint: `resolveMembership()` in the Ask route + a role → snapshot-section allow-list +
+  `PAY_KEYS` from `mask.ts` applied to tool results. Until then, an accountant gets exactly the items the
+  owner shares (e.g. the BAS pack as a commenter) — which is the O3 row's own example.
+- **PARKED:** `editor` role for invitees (an outsider triggering paid AI edits inside the business).
+- sibling sweep: Resend senders `grep -rln "api.resend.com\|sendEmail(" src` → 20+ raw callers exist; this
+  phase adds 0 raw callers (uses `sendEmail`). Staff portal invites (`staff_invites`) untouched.
+- mutation: (a) `escapeHtml` made identity → 1 red (title `<script>` reaches the email); (b) editor guard
+  removed → 1 red. Restored → 24/24.
+- gates: tsc 0 · eslint 0 · sharing suite 24/24.

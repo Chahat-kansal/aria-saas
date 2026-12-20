@@ -194,3 +194,49 @@ describe('the shared page itself', () => {
     expect(src).toMatch(/export const dynamic = 'force-dynamic'/)
   })
 })
+
+describe('P2 — invites by email with a role', () => {
+  it('an invite needs a real email, stores it lowercased, and keeps the chosen role', async () => {
+    await expect(createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'invite', role: 'commenter' })).rejects.toMatchObject({ status: 400 })
+    const { share } = await createShare({ businessId: BIZ, userId: USER, kind: 'artifact', subjectId: ART, mode: 'invite', role: 'commenter', email: ' Accountant@Example.com ' })
+    expect(share).toMatchObject({ mode: 'invite', role: 'commenter', invitee_email: 'accountant@example.com' })
+  })
+
+  it('editor invites are refused (outsiders do not get to edit — parked), and nothing is written', async () => {
+    await expect(createShare({ businessId: BIZ, userId: USER, kind: 'goal', subjectId: GOAL, mode: 'invite', role: 'editor', email: 'm@example.com' })).rejects.toMatchObject({ status: 400 })
+    expect(fake.tables.aria_shares).toHaveLength(0)
+  })
+
+  it('the email goes through the canonical transactional sender, carries the personal link, and escapes the title', async () => {
+    const { sendShareInvite } = await import('./invite')
+    const send = vi.fn(async () => true)
+    const r = await sendShareInvite({ businessId: BIZ, to: 'acct@example.com', title: 'BAS <script>x</script>', kind: 'artifact', role: 'commenter', url: 'https://www.ariaos.site/share/v/TOKEN', expiresAt: '2027-01-20T00:00:00Z' },
+      { send, businessName: async () => 'Sip Café' })
+    expect(r).toEqual({ sent: true, note: null })
+    const [params, opts] = send.mock.calls[0] as unknown as [{ to: string; subject: string; html: string }, { category: string; businessId: string }]
+    expect(params.to).toBe('acct@example.com')
+    expect(opts).toEqual({ category: 'transactional', businessId: BIZ })
+    expect(params.html).toContain('https://www.ariaos.site/share/v/TOKEN')
+    expect(params.html).toContain('view it and leave comments')
+    expect(params.html).not.toContain('<script>')
+    expect(params.subject).toContain('Sip Café shared a document with you')
+  })
+
+  it('with email not connected, nothing is sent and the owner is told to send the link themselves', async () => {
+    const { sendShareInvite } = await import('./invite')
+    const prev = process.env.RESEND_API_KEY
+    delete process.env.RESEND_API_KEY
+    try {
+      const r = await sendShareInvite({ businessId: BIZ, to: 'a@example.com', title: 't', kind: 'goal', role: 'viewer', url: 'u', expiresAt: '2027-01-20T00:00:00Z' })
+      expect(r.sent).toBe(false)
+      expect(r.note).toMatch(/Connect Resend/)
+    } finally { if (prev !== undefined) process.env.RESEND_API_KEY = prev }
+  })
+
+  it('a failed send is reported as not sent — never as sent', async () => {
+    const { sendShareInvite } = await import('./invite')
+    const r = await sendShareInvite({ businessId: BIZ, to: 'a@example.com', title: 't', kind: 'goal', role: 'viewer', url: 'u', expiresAt: '2027-01-20T00:00:00Z' },
+      { send: async () => false, businessName: async () => null })
+    expect(r.sent).toBe(false)
+  })
+})

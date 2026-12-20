@@ -32,6 +32,8 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
   const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'bad' } | null>(null)
   const [newUrl, setNewUrl] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<'viewer' | 'commenter'>('viewer')
 
   const load = useCallback(async () => {
     try {
@@ -51,6 +53,20 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
       const j = await res.json().catch(() => ({})) as { url?: string; error?: string }
       if (!res.ok || !j.url) { setMsg({ text: j.error ?? 'The link was not created.', tone: 'bad' }); return }
       setNewUrl(j.url)
+      await load()
+    } catch (e) { setMsg({ text: (e as Error).message, tone: 'bad' }) } finally { setBusy('') }
+  }
+
+  async function invite() {
+    const to = email.trim()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { setMsg({ text: 'Enter their email address.', tone: 'bad' }); return }
+    setBusy('invite'); setMsg(null); setNewUrl(null); setCopied(false)
+    try {
+      const res = await fetch('/api/aria/shares', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, id, mode: 'invite', email: to, role, expires_days: days }) })
+      const j = await res.json().catch(() => ({})) as { url?: string; error?: string; email_sent?: boolean | null; email_note?: string | null }
+      if (!res.ok || !j.url) { setMsg({ text: j.error ?? 'The invite was not created.', tone: 'bad' }); return }
+      if (j.email_sent) { setMsg({ text: 'Invite emailed to ' + to + '.', tone: 'ok' }); setEmail('') }
+      else { setNewUrl(j.url); setMsg({ text: j.email_note ?? 'The invite is saved but was not emailed — copy the link and send it yourself.', tone: 'bad' }) }
       await load()
     } catch (e) { setMsg({ text: (e as Error).message, tone: 'bad' }) } finally { setBusy('') }
   }
@@ -98,6 +114,17 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
               </select>
               <button type="button" style={primary} disabled={!!busy} onClick={() => void createLink()}>{busy === 'link' ? 'Creating…' : 'Create link'}</button>
             </div>
+            <h3 style={{ fontSize: 14, margin: '16px 0 6px' }}>Invite someone</h3>
+            <p style={{ fontSize: 12, color: C.muted, margin: '0 0 8px' }}>Your accountant, manager or business partner. They get an email with a personal link to this {NOUN[kind]} only.</p>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input type="email" inputMode="email" autoComplete="off" value={email} onChange={e => setEmail(e.target.value)} placeholder="their@email.com" aria-label="Their email"
+                style={{ flex: '1 1 180px', minWidth: 0, minHeight: 44, padding: '0 10px', borderRadius: 10, border: '1px solid ' + C.border, fontSize: 14 }} />
+              <select value={role} onChange={e => setRole(e.target.value === 'commenter' ? 'commenter' : 'viewer')} aria-label="What they can do" style={{ ...btn, padding: '0 10px' }}>
+                <option value="viewer">Can view</option><option value="commenter">Can view and comment</option>
+              </select>
+              <button type="button" style={primary} disabled={!!busy || !email.trim()} onClick={() => void invite()}>{busy === 'invite' ? 'Inviting…' : 'Invite'}</button>
+            </div>
+
             {newUrl && (
               <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input readOnly value={newUrl} aria-label="Share link" onFocus={e => e.currentTarget.select()}
