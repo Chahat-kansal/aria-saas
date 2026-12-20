@@ -19,12 +19,12 @@ export async function isIncognitoThread(businessId: string, conversationId: stri
  */
 export async function threadPrivacy(
   businessId: string, conversationId: string | null | undefined,
-): Promise<{ incognito: boolean; purgeAfter: string | null }> {
+): Promise<{ incognito: boolean; purgeAfter: string | null; goalId?: string | null }> {
   if (!conversationId) return { incognito: false, purgeAfter: null }
   try {
     const { data, error } = await supabaseAdmin
       .from('aria_conversations')
-      .select('is_incognito, purge_after')
+      .select('is_incognito, purge_after, goal_id')
       .eq('id', conversationId)
       .eq('business_id', businessId)
       .maybeSingle()
@@ -32,8 +32,9 @@ export async function threadPrivacy(
       console.error('[incognito] thread read failed; treating the turn as private:', error.message)
       return { incognito: true, purgeAfter: null }
     }
-    const row = data as { is_incognito?: boolean; purge_after?: string | null } | null
-    return { incognito: row?.is_incognito === true, purgeAfter: row?.is_incognito ? (row.purge_after ?? null) : null }
+    const row = data as { is_incognito?: boolean; purge_after?: string | null; goal_id?: string | null } | null
+    // P4 — the thread's goal comes back on the same read, so a chat inside a goal costs no extra query.
+    return { incognito: row?.is_incognito === true, purgeAfter: row?.is_incognito ? (row.purge_after ?? null) : null, goalId: row?.goal_id ?? null }
   } catch (e) {
     console.error('[incognito] thread read failed; treating the turn as private:', (e as Error).message)
     return { incognito: true, purgeAfter: null }

@@ -39,6 +39,8 @@ const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'se
 
 import { makeTurnResult } from '../pipeline/types'
 import { talkStyleFact } from '@/lib/aria/talk-style'
+import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
 import { modelForDepth, thinkingForDepth } from '@/lib/aria/answer-depth'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -99,7 +101,14 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   const ctxScope: ContextScope = intent.type === 'escalate' ? 'full'
     : intent.complexity === 'complex' ? 'standard'
     : 'quick'
+  // PARITY-FEAT-1 P4 — memories ABOUT this question, by meaning, fetched beside the context build
+  // (never after it). [] with no embedding key, on a private turn's paused memory, or on any failure.
+  const semanticP = semanticRecall(bid, message, 6)
   const ctx = await buildAskAriaContext(bid, conversationId ?? undefined, ctxScope)
+  const semantic = await semanticP
+  if (semantic.length > 0) {
+    ctx.memories = mergeRecall(semantic.map(m => ({ id: m.id, kind: m.kind, content: m.content, topic: m.topic, importance: m.importance })), ctx.memories, 15)
+  }
 
   // Pre-compute weekly tracking data for target/same-week questions (injected into system prompt)
   let weeklyTrackingBlock = ''
@@ -745,6 +754,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   // PARITY-2A P4 — the owner's chosen answer length, AFTER every grounding/safety block and the
   // lookup brevity override above, so it shapes length and never outranks a rule. '' when Normal.
   systemPrompt += talkStyleFact(input.talkStyle)
+  // PARITY-FEAT-1 P4 — a chat inside a goal is told the goal (owner's words; '' outside a goal).
+  systemPrompt += turnGoalFact()
 
   // 4. Add troubleshoot addendum if needed
   if (intent.type === 'troubleshoot' || intent.type === 'escalate') {

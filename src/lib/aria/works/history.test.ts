@@ -129,7 +129,9 @@ describe('M11B phase 5 · no parallel store, and one renderer for a plan', () =>
   })
 
   it('clicking a thread brings its jobs back too, not just a reload', () => {
-    expect(c).toMatch(/onOpenThread=\{\(id, messages\) => \{ openThread\(id, messages\); void loadPlansFor\(id\) \}\}/)
+    // PARITY-FEAT-1 P4 — the click now also carries the thread's goal into openThread (so its goal
+    // chip shows). Still openThread then loadPlansFor, in that order — which is what this pins.
+    expect(c).toMatch(/onOpenThread=\{\(id, messages, gid\) => \{ openThread\(id, messages, false, gid \?\? null\); void loadPlansFor\(id\) \}\}/)
   })
 
   it('a revived job renders through the SAME PlanCard — not a history-only view', () => {

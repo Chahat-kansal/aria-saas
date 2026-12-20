@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
+import Link from 'next/link'
 
 interface Memory {
   id: string
@@ -13,6 +14,11 @@ interface Memory {
   created_at: string
   last_referenced_at: string | null
   reference_count: number
+  // PARITY-FEAT-1 P4 — additive fields from /api/aria/memory
+  sensitivity?: 'normal' | 'sensitive'
+  owner_edited_at?: string | null
+  source_conversation_id?: string | null
+  embedding_model?: string | null
 }
 
 const KIND_COLOURS: Record<string, { bg: string; text: string }> = {
@@ -39,13 +45,31 @@ export default function AriaMemoryPage() {
   const [formTopic, setFormTopic] = useState('')
   const [formContent, setFormContent] = useState('')
   const formRef = useRef<HTMLTextAreaElement>(null)
+  // PARITY-FEAT-1 P4 — paused memories, inline edit, the sensitive opt-in, and honest read errors.
+  const [paused, setPaused] = useState<Memory[] | null>([])
+  const [readError, setReadError] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+  const [rowNote, setRowNote] = useState<string | null>(null)
+  const [sensitiveOptIn, setSensitiveOptIn] = useState<boolean | null>(null)
+  const [memoryOn, setMemoryOn] = useState<boolean | null>(null)
+
+  const patchMemory = async (id: string, body: Record<string, unknown>, done: string) => {
+    setRowNote(null)
+    const res = await fetch('/api/aria/memory', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...body }) })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) { setRowNote(j.error ?? 'Your change was not saved.'); return false }
+    setRowNote(done)
+    load()
+    return true
+  }
 
   const load = () => {
     setLoading(true)
     fetch('/api/aria/memory')
       .then(r => r.json())
-      .then(d => { setMemories(d.memories ?? []); setLoading(false) })
-      .catch(() => setLoading(false))
+      .then(d => { setMemories(d.memories ?? []); setPaused(d.paused === null ? null : (d.paused ?? [])); setReadError(d.read_error === true); setLoading(false) })
+      .catch(() => { setReadError(true); setLoading(false) })
   }
 
   useEffect(() => { load() }, [])
@@ -54,6 +78,7 @@ export default function AriaMemoryPage() {
     if (!confirm('Delete this memory? Aria will no longer recall this in future conversations.')) return
     const res = await fetch(`/api/aria/memory?id=${id}&reason=owner_deleted`, { method: 'DELETE' })
     if (res.ok) load()
+    else setRowNote('Aria could not forget that. Try again.')   // PARITY-FEAT-1 P4 — a failure says so
   }
 
   const handleAdd = async (e: React.FormEvent) => {
@@ -80,7 +105,7 @@ export default function AriaMemoryPage() {
   for (const m of memories) counts[m.kind] = (counts[m.kind] ?? 0) + 1
 
   return (
-    <div className="p-6 max-w-5xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
+    <div className="p-6 m-pad max-w-5xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       <header>
         <h1 className="text-2xl font-medium">What Aria remembers</h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
@@ -90,7 +115,17 @@ export default function AriaMemoryPage() {
       </header>
 
       {/* PARITY-FEAT-1 P2 — pause memory / sensitive topics (aria_privacy_settings). */}
-      <MemoryPrivacySwitches />
+      <MemoryPrivacySwitches onChange={st => { setSensitiveOptIn(st.sensitive_opt_in); setMemoryOn(st.memory_enabled) }} />
+
+      {/* PARITY-FEAT-1 P4 — where this page sits among Aria's other things that persist. */}
+      <div className="flex gap-3 text-xs m-wrap">
+        <Link href="/dashboard/aria/goals" style={{ color: '#7FB897' }}>Goals</Link>
+        <Link href="/dashboard/aria/files" style={{ color: '#7FB897' }}>Your files</Link>
+      </div>
+      {rowNote && <p role="status" className="text-xs" style={{ color: 'var(--text-secondary)' }}>{rowNote}</p>}
+      {memoryOn === false && (
+        <p className="text-xs" style={{ color: '#EF9F27' }}>Memory is paused: Aria isn’t using any of these right now.</p>
+      )}
 
       {/* Add memory form */}
       {showForm ? (
@@ -154,7 +189,13 @@ export default function AriaMemoryPage() {
 
       {loading && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading…</p>}
 
-      {!loading && filtered.length === 0 && (
+      {!loading && readError && (
+        <div role="alert" className="rounded-xl p-4 text-sm" style={{ background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.3)' }}>
+          What Aria remembers could not be read just now — this is not an empty memory. <button onClick={load} style={{ color: '#7FB897', textDecoration: 'underline' }}>Retry</button>
+        </div>
+      )}
+
+      {!loading && !readError && filtered.length === 0 && (
         <div className="rounded-xl p-10 text-center" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
           <p className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
             {memories.length === 0
@@ -174,8 +215,29 @@ export default function AriaMemoryPage() {
                   <span className="px-2 py-0.5 rounded-full text-xs font-medium capitalize" style={{ background: c.bg, color: c.text }}>{m.kind}</span>
                   {m.topic && <span className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--text-secondary)' }}>{m.topic}</span>}
                 </div>
-                <div className="flex-1">
-                  <p className="text-sm leading-relaxed">{m.content}</p>
+                <div className="flex-1" style={{ minWidth: 0 }}>
+                  {editId === m.id ? (
+                    <form onSubmit={async e => { e.preventDefault(); if (await patchMemory(m.id, { content: editText }, 'Saved in your words.')) setEditId(null) }} className="space-y-2">
+                      <textarea value={editText} onChange={e => setEditText(e.target.value)} rows={2} maxLength={500} autoFocus aria-label="Edit memory"
+                        className="w-full text-sm rounded-lg px-3 py-2 resize-none bg-transparent"
+                        style={{ border: '1px solid var(--divider, rgba(232,237,231,0.12))', color: 'var(--text-primary, #E8EDE7)', outline: 'none' }} />
+                      <div className="flex gap-2 justify-end">
+                        <button type="button" onClick={() => setEditId(null)} className="text-xs px-3 py-1.5 rounded-lg" style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Cancel</button>
+                        <button type="submit" disabled={editText.trim().length < 5} className="text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)' }}>Save</button>
+                      </div>
+                    </form>
+                  ) : (
+                  <p className="text-sm leading-relaxed" style={{ overflowWrap: 'anywhere' }}>{m.content}</p>
+                  )}
+                  {/* PARITY-FEAT-1 P4 — sensitivity, owner edits, meaning-recall, and where it came from. */}
+                  <div className="mt-1 flex gap-2 text-xs m-wrap" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
+                    {m.sensitivity === 'sensitive' && (
+                      <span style={{ color: '#EF9F27' }}>{sensitiveOptIn ? 'sensitive' : 'sensitive — not used (sensitive topics are off)'}</span>
+                    )}
+                    {m.owner_edited_at && <span>edited by you</span>}
+                    {m.embedding_model && <span>recalled by meaning</span>}
+                    {m.source_conversation_id && <Link href={'/dashboard/ask-aria?c=' + encodeURIComponent(m.source_conversation_id)} style={{ color: '#7FB897' }}>from a chat</Link>}
+                  </div>
                   <div className="mt-1.5 flex gap-3 text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
                     <span>importance {m.importance}/10</span>
                     <span>·</span>
@@ -186,6 +248,11 @@ export default function AriaMemoryPage() {
                     <span>{new Date(m.created_at).toLocaleDateString('en-AU')}</span>
                   </div>
                 </div>
+                <div className="flex flex-col gap-1">
+                <button onClick={() => { setEditId(m.id); setEditText(m.content) }}
+                  className="text-xs px-2 py-1 rounded-lg" style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Edit</button>
+                <button onClick={() => void patchMemory(m.id, { paused: true }, 'Paused — Aria won’t use it until you resume it.')}
+                  className="text-xs px-2 py-1 rounded-lg" style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Pause</button>
                 <button onClick={() => handleDelete(m.id)}
                   className="text-xs px-2 py-1 rounded-lg transition-colors"
                   style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}
@@ -193,11 +260,29 @@ export default function AriaMemoryPage() {
                   onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-secondary)')}>
                   Forget
                 </button>
+                </div>
               </div>
             </div>
           )
         })}
       </div>
+
+      {/* PARITY-FEAT-1 P4 — memories the owner paused: kept, not used, one tap to resume. */}
+      {paused === null && <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Paused memories could not be read.</p>}
+      {paused && paused.length > 0 && (
+        <section className="space-y-2" aria-label="Paused memories">
+          <h2 className="text-sm font-medium">Paused ({paused.length})</h2>
+          {paused.map(m => (
+            <div key={m.id} className="rounded-xl p-3 flex gap-3 items-start m-wrap" style={{ background: 'var(--bg-elevated, #1A2620)', opacity: 0.75 }}>
+              <p className="text-sm flex-1" style={{ minWidth: 160, overflowWrap: 'anywhere' }}>{m.content}</p>
+              <button onClick={() => void patchMemory(m.id, { paused: false }, 'Resumed — Aria uses it again.')}
+                className="text-xs px-2 py-1 rounded-lg" style={{ color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)' }}>Resume</button>
+              <button onClick={() => handleDelete(m.id)}
+                className="text-xs px-2 py-1 rounded-lg" style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Forget</button>
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

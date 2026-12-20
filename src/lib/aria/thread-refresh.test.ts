@@ -249,7 +249,8 @@ describe('M11 phase 1 · THE RAIL — the surface actually carries the identity'
     // PARITY-FEAT-1 P2 — the restore now also passes whether the thread is a private chat (so the
     // private banner survives a reload). Still the SAME openThread a click uses; the regex allows
     // that third argument rather than demanding the old two-argument call.
-    expect(c).toMatch(/openThread\(restored\.id, restored\.messages(, restored\.isIncognito === true)?\)/)
+    // PARITY-FEAT-1 P4 — …and the thread's goal (so its goal chip shows after a reload).
+    expect(c).toMatch(/openThread\(restored\.id, restored\.messages(, restored\.isIncognito === true(, restored\.goalId \?\? null)?)?\)/)
   })
 
   it('a thread that no longer resolves falls back to welcome AND drops the stale id', () => {

@@ -49,7 +49,7 @@ async function _GET(req: Request) {
     const { data } = await supabaseAdmin
       .from('aria_conversations')
       // PARITY-FEAT-1 P2 — is_incognito (additive) so a reopened private chat still says it is private.
-      .select('id,title,messages,message_count,last_intent,last_message_at,has_escalated,pinned_at,title_edited_at,is_incognito')
+      .select('id,title,messages,message_count,last_intent,last_message_at,has_escalated,pinned_at,title_edited_at,is_incognito,goal_id')
       .eq('id', id)
       .eq('business_id', bid)          // the door: supabaseAdmin does not reach RLS
       .is('deleted_at', null)          // a tombstoned thread must not reopen by id

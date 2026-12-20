@@ -4,8 +4,31 @@
 Never pushed (per brief). No DDL. Design source: `reports/Claude feature parity for Aria.md` rows A8, A14,
 A15, E1–E7, G1–G5, H2–H8 and `docs/aria/DDL-PACK-PARITY.md` (packs 02–05).*
 
-## Summary
-*(written at the end of the run — see bottom of file until then)*
+## Summary — for someone who has been away all day
+
+**4 of 4 phases done, 0 parked. 4 commits on branch `parity-feat-1` (NOT pushed, per the brief):**
+`5c3c5fe` P1 thumbs · `ca8bdf2` P2 private chats + memory switch · `dc8b6bc` P3 file library ·
+P4 goals + memory (the branch head — its sha changes when this log is amended into it). No DDL; every table used was already live and was re-verified first.
+
+| | what the owner gets |
+|---|---|
+| P1 | 👍/👎 under every stored Aria answer, with an optional reason; a **"Answers you marked 👎"** fix list on the AI usage page |
+| P2 | **🔒 Private chat** — not in history/search/other chats' context, never remembered or summarised, not quoted in the AI log, deleted after 30 days (nightly). **Memory on/paused** and **sensitive topics on/off** switches |
+| P3 | **Your files** — everything attached in Ask kept privately (60-second links), "Ask about it", re-attach from 📁 in Ask, remove (soft, asks first) |
+| P4 | **Goals** — chats and files grouped under a goal whose instructions/target Aria follows; **What Aria remembers** now edits, pauses, resumes, forgets one, "Forget what Aria learned here" per chat; recall by meaning when an embedding key exists |
+
+**The three things to know:**
+1. **`npm run build` could not complete in this sandbox** — the Next build worker was SIGKILLed by the
+   shared machine's memory limit (8 GB, other sessions running), twice the kind of kill tsc also hit.
+   tsc (0 errors), the full unit suite (536 files / 4642 tests), eslint, eval:ask (45/45 pass^5) and all
+   three pre-push guards are green on the final tree. **Run `npm run build` (read `BUILD_EXIT`) before
+   this branch is pushed or merged.**
+2. **Nothing was exercised in a browser or against real storage** (no session, no Supabase service key
+   here; cloud browser excluded by the brief). Database behaviour was proven live with rolled-back DO
+   blocks — including the first-ever real run of pgvector recall. What to tap through is listed per phase.
+3. **Embeddings are inert until `OPENAI_API_KEY` is confirmed in Vercel.** Memory works without it
+   (keyword recall); with it, memories are recalled by meaning. Cost: +$0.0027/business/day mid in the
+   model, $0 until someone creates a goal.
 
 ## Preflight — live database, project nxfzippunqvqsvkmwtjv, 20 Dec 2026 (read-only SELECTs)
 
@@ -177,3 +200,93 @@ DELETE a hard delete · drop the list's `purge_after IS NULL` — each 1 red.
   removal is soft, as the brief required; erasure belongs with the retention choices (pack 11).
 - Anthropic Files API ids (`anthropic_file_id`) — not set; nothing here sends files to Anthropic's
   Files API (attachments still go inline, as before).
+
+**Commit `dc8b6bc`.** Canon rail · one-exit guards: pass.
+
+## PHASE 4 — Goals (G1, G2, G5) + "What Aria remembers" (H2–H8)
+
+### Goals
+- `/api/aria/goals` (GET with chat/file counts — a failed count is `null`/"unknown", never 0; POST) and
+  `/api/aria/goals/:id` (GET with its chats + files, PATCH). `validateGoal` mirrors every CHECK so the
+  owner gets a sentence, not a 500. **No delete** — archive (stamps `archived_at`), pause, achieved.
+- **Moving things into a goal:** `PATCH /api/aria/ask/thread {goal_id}` (additive; the goal must be this
+  business's own and not archived) and `PATCH /api/aria/files/:id {goal_id}`.
+- **Ask reads the goal.** The ask route's parse step loads the thread's goal (same row read as the
+  privacy check — no extra query) or, for a new chat, the `goal_id` it was started with (additive body
+  field, `z.unknown` so an odd value never refuses a turn), and puts it on the turn scope.
+  `turnGoalFact()` is appended at **every** prompt site that carries `talkStyleFact` — main, general,
+  council (a rail test pins the count equal). A new chat started in a goal joins it after its first
+  answer (never a private chat).
+- **GROUNDING-TEETH / RULE 19:** the block labels the target and starting point as *the owner's own*,
+  and states as a fact that **no progress figure has been measured** — the model is given no gap to
+  fill with an estimate.
+- UI: `/dashboard/aria/goals` (create/edit with target · unit · starting point · dates · instructions;
+  open a goal to see its chats and files, "New chat in this goal", add/take out library files);
+  in Ask, a 🎯 goal selector beside 🔒 Private (hidden for private chats); `?goal=<id>` starts a chat in
+  one; a reopened thread shows its goal (history read now returns `goal_id`, additive).
+
+### Memory
+- **Embedding provider:** OpenAI `text-embedding-3-small` via the EXISTING `embedText`
+  (providers/openai.ts; 1536-d = the column width). It reads `OPENAI_API_KEY`. **Whether that key is
+  set in production is unverified** — `aria_ai_calls` shows a successful OpenAI call on 19 Dec, but no
+  `text-embedding-3-small` row ever. Built to work either way: no key / timeout / bad vector → the
+  memory is stored with NEITHER embedding column (the CHECK requires both) and recall stays keyword +
+  importance. `embedText` gained an additive `agentKey` so these are costed as `memory_embedding`.
+- **Writers** (persistMemories, maybeWriteMemory, the owner's Add) embed when they can. **Recall**:
+  `semanticRecall` → `aria_memory_recall()` (which itself enforces business, active, memory on,
+  sensitive-only-if-opted-in) runs **beside** the context build in the main lane (not after it), drops
+  matches under 0.35 similarity, and is merged ahead of the importance list; `recallMemories`
+  (council) boosts meaning-matches. Every failure is `[]` and logged — never a failed turn.
+- **The page** (`/dashboard/aria/memory`, upgraded in place): the Memory settings card (P2), inline
+  **Edit** (the owner's words; `owner_edited_at`; the embedding is recomputed or CLEARED — a stale
+  vector would recall the old meaning), **Pause / Resume** per memory (inactive, not deleted;
+  superseded history can't be revived → 409), **Forget** (existing soft delete — now checks its error,
+  RULE 7), badges for *sensitive* ("not used" while sensitive topics are off), *edited by you*,
+  *recalled by meaning*, *from a chat*. A failed read now says "could not be read" (additive
+  `read_error`; the route's status stays 200 for cached PWA pages — consumer test).
+- **"Forget what Aria learned here"** in Ask's ⤓ menu → `POST /api/aria/memory/forget` — soft-forgets
+  every memory from that chat (rows with `source_conversation_id` = it, and older extraction rows
+  with `source_id` = it), asks first, and says how many (0 is said as "nothing to forget").
+
+**Live proof (rolled-back DO block — the first real exercise of pgvector / HNSW / `<=>` in production,
+which the DDL pack's local test had stubbed):** three embedded memories → recall by default returns
+**2** (the sensitive one excluded) with the matching memory first; opted in → **3**; memory paused →
+**0**; a goal with a metric and no value → **23514**; an embedding without its model → **23514**.
+
+**RULE 11:** `memory_embedding` (≈ $0.00001/business/day mid; $0 with no key) and
+`parity_feat1_goal_context` (≈ $0.0027 mid; $0 today — aria_goals has 0 rows) added to
+`scripts/ai-cost-model.json`. Model total: **$1.2188 → $1.2215 /business/day (+$0.0027)**.
+
+**Tests changed to assert the new behaviour:** `works/history.test.ts` and `thread-refresh.test.ts`
+(openThread now also receives the thread's goal; order unchanged).
+
+**Mutation checks (all red, 1 each):** drop the "no progress figure measured" line · drop the
+archived_at stamp · drop the thread route's owned-goal check · drop general.ts's `turnGoalFact()` ·
+ignore MIN_SIMILARITY · keep a stale embedding on edit.
+
+**Gates:** tsc 0 · vitest 536 files / 4642 tests · eslint 0 · eval:ask 45/45 pass^5.
+
+**Not done, and why:**
+- **Goal progress is not computed.** The DDL says the tracked number "comes from the ledger, never
+  typed by the model"; wiring metric → ledger query (revenue via `getRevenueSnapshot`, waste, labour…)
+  is its own phase. Today the page and the prompt both say no progress has been measured.
+- The 22 legacy `kind='goal'` memories are **not** converted into goals (forward-only, no backfill).
+- Existing memories are **not** back-filled with embeddings (forward-only).
+- Supabase-js passing a `'[…]'` string to the vector parameter is the documented PostgREST path but was
+  not exercised from code here (no service key in this environment); the SQL side is proven live.
+- Typing "forget this" as a chat message is not intercepted — the explicit menu action is the control.
+
+## Final gates (final tree = branch head)
+tsc 0 (5.6 GB heap) · vitest 536 files / 4642 tests green · eslint 0 on changed files · eval:ask 45/45
+pass^5 · canon-rail-guard pass · one-exit guard pass · provenance guard pass (22 call sites).
+**`npm run build`: NOT verified** — `Next.js build worker exited with code: null and signal: SIGKILL`,
+`BUILD_EXIT=1`, sandbox memory (the build script itself sets a 6 GB heap on an 8 GB shared box). Not a
+compile error, but not a pass either: it must be run before push.
+
+## Discovered — for later sprints
+- `aria_ai_calls` now has `cost_usd_micros` and `cost_tag` columns (pack 11 appears applied) — nothing
+  in this sprint writes them.
+- `embedText` logs without checking its insert error (RULE 7) — left as found (outside this domain's need).
+- `/api/aria/memory` still uses its own `getBid` resolver for GET/POST/DELETE (grandfathered); the new
+  PATCH and every new route here use `withBusinessContext`.
+- Goal progress from the ledger (metric → canonical query) is the natural next phase.

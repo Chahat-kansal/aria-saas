@@ -37,7 +37,7 @@ export interface ThreadsPanelProps {
   open: boolean
   onClose: () => void
   /** Called with the conversation id and its restored messages. */
-  onOpenThread: (id: string, messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>) => void
+  onOpenThread: (id: string, messages: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>, goalId?: string | null) => void
   /** The conversation currently on screen, so it can be marked. */
   activeId: string | null
 }
@@ -116,8 +116,9 @@ export default function ThreadsPanel({ open, onClose, onOpenThread, activeId }: 
       const res = await fetch(`/api/aria/ask/history?id=${encodeURIComponent(id)}&messages=true`)
       // S3 PHASE 1 — the stored message shape includes provenance; widening the type here is what
       // stops it being silently discarded on the way from the history route to the surface.
-      const data = await res.json() as { conversation?: { messages?: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }> } }
-      onOpenThread(id, data.conversation?.messages ?? [])
+      const data = await res.json() as { conversation?: { messages?: Array<{ role: string; content: string; provenance?: { anchors: number[]; anchorLabels?: Record<string, string> }; downloads?: unknown }>; goal_id?: string | null } }
+      // PARITY-FEAT-1 P4 — the thread's goal comes back with it (additive), so its goal chip shows.
+      onOpenThread(id, data.conversation?.messages ?? [], data.conversation?.goal_id ?? null)
       onClose()
     } catch (e) {
       setError((e as Error).message)

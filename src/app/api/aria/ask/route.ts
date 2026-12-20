@@ -32,7 +32,8 @@ import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
-import { runInTurnScope, markTurnPrivate } from '@/lib/aria/privacy/turn-scope'
+import { runInTurnScope, markTurnPrivate, setTurnGoal } from '@/lib/aria/privacy/turn-scope'
+import { loadTurnGoal, linkThreadToGoal } from '@/lib/aria/goals/goals'
 import { threadPrivacy } from '@/lib/aria/privacy/incognito'
 import { saveTurnAttachments, linkFilesToThread } from '@/lib/aria/files/library'
 import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/settings'
@@ -62,6 +63,9 @@ const TurnBody = z.object({
   // PARITY-2A P5 — Quick / Think it through; normalised by parseAnswerDepth (unknown → quick).
   depth: z.unknown().optional(),
   notice_ref: z.object({ id: z.unknown(), source: z.unknown() }).passthrough().nullish(),
+  // PARITY-FEAT-1 P4 — a NEW chat started inside a goal. Additive; an older client sends none.
+  // z.unknown — an odd value must never refuse the turn; only a string is used.
+  goal_id: z.unknown().optional(),
 }).passthrough()
 
 /**
@@ -72,7 +76,7 @@ const TurnBody = z.object({
  * otherwise 366 had already returned. Guarding it on `attachments.length > 0` here is exactly
  * equivalent and keeps the parse a single step.
  */
-async function parseTurnInput(req: Request, rawFiles?: File[]): Promise<ParsedTurn> {
+async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId?: string | null }): Promise<ParsedTurn> {
   const contentType = req.headers.get('content-type') ?? ''
   let message = ''
   let conversationId: string | null = null
@@ -95,6 +99,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[]): Promise<ParsedTu
     conversationId = formData.get('conversation_id') ? String(formData.get('conversation_id')) : null
     talkStyle = parseTalkStyle(formData.get('talk_style'))
     depth = parseAnswerDepth(formData.get('depth'))
+    if (extras && formData.get('goal_id')) extras.goalId = String(formData.get('goal_id'))
 
     const files = formData.getAll('files') as File[]
     // PARITY-FEAT-1 P3 — the raw files go to the library too (saved by the caller, never here).
@@ -123,6 +128,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[]): Promise<ParsedTu
     conversationId = body.conversation_id ?? null
     talkStyle = parseTalkStyle(body.talk_style)
     depth = parseAnswerDepth(body.depth)
+    if (extras && typeof body.goal_id === 'string') extras.goalId = body.goal_id
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
       noticeRef = { id: body.notice_ref.id, source: body.notice_ref.source }
@@ -162,6 +168,9 @@ async function _POST(
   // the chat's purge date and stay out of the library list.
   const rawFiles: File[] = []
   let savedFileIds: string[] = []
+  // PARITY-FEAT-1 P4 — the chat's goal: the thread's own, else the one a new chat was started in.
+  const turnExtras: { goalId?: string | null } = {}
+  let linkGoalId: string | null = null
   return runInTurnScope(() => runTurn(
     { req, bid: businessId, userId, supabase, onToken, signal, onStage },
     {
@@ -171,9 +180,15 @@ async function _POST(
       // save-plan sentinel precedes the spend gates AND the classifiers.
       beforeParse: admitBeforeParse,                                     // route.ts:316
       parse: async (r: Request) => {                                     // route.ts:320–368
-        const p = await parseTurnInput(r, rawFiles)
+        const p = await parseTurnInput(r, rawFiles, turnExtras)
         const privacy = await threadPrivacy(businessId, p.conversationId)
         if (privacy.incognito) markTurnPrivate()
+        const goal = await loadTurnGoal(businessId, privacy.goalId ?? turnExtras.goalId ?? null)
+        if (goal) {
+          setTurnGoal(goal)
+          // A thread not yet in a goal joins the one it was asked in (never a private chat).
+          if (!privacy.goalId && !privacy.incognito) linkGoalId = goal.id
+        }
         if (rawFiles.length > 0) {
           savedFileIds = await saveTurnAttachments(businessId, rawFiles, {
             userId,
@@ -193,6 +208,8 @@ async function _POST(
       stampAnswer: async (b, cid, started) => {
         // P3 — a new chat's files belong to the thread its first answer created.
         if (cid && savedFileIds.length > 0) await linkFilesToThread(b, savedFileIds, cid)
+        // P4 — and the thread joins the goal it was asked in.
+        if (cid && linkGoalId) await linkThreadToGoal(b, cid, linkGoalId)
         return readAnswerStamp(b, cid, started)
       },
     },

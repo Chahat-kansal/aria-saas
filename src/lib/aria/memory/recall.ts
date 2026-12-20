@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { semanticRecall } from '@/lib/aria/memory/semantic'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 
 // IMPORTANT: every reader of aria_business_memory MUST filter on both
@@ -64,6 +65,11 @@ export async function recallMemories(
       return { ...m, _score: score }
     })
 
+    // PARITY-FEAT-1 P4 — a memory recalled BY MEANING (when embeddings are configured) outranks the
+    // keyword score; recall.ts's own filters still apply to the rows it scores.
+    const semantic = await semanticRecall(businessId, question, limit)
+    const byMeaning = new Map(semantic.map(m => [m.content, Number(m.similarity) || 0]))
+    for (const m of scored) { const sim = byMeaning.get(m.content); if (sim != null) m._score += 10 + sim * 10 }
     scored.sort((a, b) => b._score - a._score)
 
     return scored.slice(0, limit).map(m => ({

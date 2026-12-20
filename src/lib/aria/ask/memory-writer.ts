@@ -1,6 +1,7 @@
 // READS of aria_business_memory MUST filter both is_active=true AND deleted_at IS NULL.
 // See PUSHBACK-FIX-1 + RECALL-PARITY-1 for the filter-asymmetry RCA.
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { memoryWriteGate, sensitivityFor } from '@/lib/aria/memory/write-gate'
 
 // FIX-SAFETY-1 P6 — every write from this file had been failing silently, for two reasons, both read
@@ -78,6 +79,7 @@ export async function maybeWriteMemory(
         is_active: true,
         sensitivity,
         ...(conversationId ? { source_conversation_id: conversationId } : {}),
+        ...(await embeddingColumns(content, businessId)),   // P4 — none without a key
       })
       if (writeErr) console.error('[memory-writer] memory NOT written (' + trigger.kind + '/' + trigger.topic + '):', writeErr.message)
     }

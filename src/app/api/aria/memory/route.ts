@@ -7,6 +7,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
+import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { embeddingColumns } from '@/lib/aria/memory/semantic'
+import { classifySensitivity } from '@/lib/aria/memory/write-gate'
 
 // M21 — a memory the owner adds by hand. The handler keeps its own 'content too short' and its own defaults.
 const AddMemoryBody = z.object({
@@ -31,16 +34,37 @@ async function _GET(_req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
-  const { data: memories } = await supabaseAdmin
-    .from('aria_business_memory')
-    .select('id,kind,content,topic,importance,confidence,source_type,created_at,last_referenced_at,reference_count')
-    .eq('business_id', bid)
-    .eq('is_active', true)
-    .is('deleted_at', null)
-    .order('importance', { ascending: false })
-    .order('created_at', { ascending: false })
+  // PARITY-FEAT-1 P4 — additive fields: sensitivity, owner_edited_at, goal_id, source_conversation_id,
+  // and whether it has an embedding (meaning-recall). `paused` is a SEPARATE list (additive) so every
+  // existing consumer of `memories` keeps exactly the rows it had.
+  const COLS = 'id,kind,content,topic,importance,confidence,source_type,created_at,last_referenced_at,reference_count,sensitivity,owner_edited_at,goal_id,source_conversation_id,embedding_model'
+  const [{ data: memories, error: mErr }, { data: paused, error: pErr }] = await Promise.all([
+    supabaseAdmin
+      .from('aria_business_memory')
+      .select(COLS)
+      .eq('business_id', bid)
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .order('importance', { ascending: false })
+      .order('created_at', { ascending: false }),
+    // Paused by the owner = inactive, not deleted, not superseded (superseded rows are history).
+    supabaseAdmin
+      .from('aria_business_memory')
+      .select(COLS)
+      .eq('business_id', bid)
+      .eq('is_active', false)
+      .is('deleted_at', null)
+      .is('superseded_by', null)
+      .order('created_at', { ascending: false })
+      .limit(200),
+  ])
+  // A failed read keeps this route's existing 200 + [] answer (status unchanged — the root app is an
+  // installable PWA, so an old cached page may be reading it; RULE 20 consumer test), and now ALSO
+  // says it failed (`read_error`, additive) so the memory page can show "could not be read", not "none".
+  if (mErr) console.error('[memory/get] read failed:', mErr.message)
+  if (pErr) console.error('[memory/get] paused read failed:', pErr.message)
 
-  return NextResponse.json({ memories: memories ?? [] })
+  return NextResponse.json({ memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
 }
 
 async function _DELETE(req: Request) {
@@ -59,11 +83,16 @@ async function _DELETE(req: Request) {
   const { data: biz } = await supabaseAdmin.from('businesses').select('user_id').eq('id', mem.business_id).maybeSingle()
   if (!biz || (biz as Record<string, unknown>).user_id !== user.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  await supabaseAdmin.from('aria_business_memory').update({
+  // PARITY-FEAT-1 P4 — RULE 7: the error used to be discarded, so a failed "Forget" answered ok.
+  const { error: delErr } = await supabaseAdmin.from('aria_business_memory').update({
     deleted_at: new Date().toISOString(),
     deleted_reason: reason.slice(0, 200),
     is_active: false,
-  }).eq('id', id)
+  }).eq('id', id).eq('business_id', mem.business_id)
+  if (delErr) {
+    console.error('[memory/delete] failed:', delErr.message)
+    return NextResponse.json({ error: 'Aria could not forget that. Try again.' }, { status: 500 })
+  }
 
   return NextResponse.json({ ok: true })
 }
@@ -99,6 +128,9 @@ async function _POST(req: Request) {
     source_id: null,
     confidence: 1.0,
     importance,
+    // PARITY-FEAT-1 P4 — the owner typed it, so it is theirs to keep: classified, never refused.
+    sensitivity: classifySensitivity(content),
+    ...(await embeddingColumns(content.slice(0, 500), bid)),
   })
 
   if (error) {
@@ -109,6 +141,78 @@ async function _POST(req: Request) {
   return NextResponse.json({ ok: true })
 }
 
+/**
+ * PARITY-FEAT-1 P4 (H3–H6) — THE OWNER EDITS WHAT ARIA REMEMBERS.
+ *   PATCH { id, content?, kind?, topic?, paused?: boolean, sensitivity?: 'normal'|'sensitive' }
+ *     content  → rewritten in the owner's words; owner_edited_at stamped; the embedding is
+ *                recomputed for the new words, or CLEARED (both columns) when it cannot be — a stale
+ *                vector would recall the old meaning.
+ *     paused   → true: Aria stops using it (inactive) without forgetting it; false: back in use.
+ *                Only the owner's own pause is undone — superseded history is never revived.
+ *     sensitivity → the owner's call overrides the classifier.
+ */
+const EditBody = z.object({
+  id: z.string(),
+  content: z.string().optional(),
+  kind: z.string().optional(),
+  topic: z.string().nullable().optional(),
+  paused: z.boolean().optional(),
+  sensitivity: z.enum(['normal', 'sensitive']).optional(),
+}).passthrough()
+const EDIT_KINDS = ['preference', 'fact', 'tried', 'decision', 'concern', 'goal', 'pattern', 'house_rule']
+
+async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
+  const parsed = await validateBody(req, EditBody)
+  if ('error' in parsed) return parsed.error
+  const b = parsed.data
+  const { data: mem, error: rErr } = await supabaseAdmin
+    .from('aria_business_memory')
+    .select('id, is_active, superseded_by, deleted_at')
+    .eq('id', b.id).eq('business_id', bid).is('deleted_at', null)
+    .maybeSingle()
+  if (rErr) return NextResponse.json({ error: 'That memory could not be read, so nothing changed.' }, { status: 500 })
+  if (!mem) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const row = mem as { is_active: boolean; superseded_by: string | null }
+
+  const patch: Record<string, unknown> = {}
+  if (typeof b.content === 'string') {
+    const content = b.content.trim()
+    if (content.length < 5) return NextResponse.json({ error: 'A memory needs a few words.' }, { status: 422 })
+    if (content.length > 500) return NextResponse.json({ error: 'Keep a memory under 500 characters.' }, { status: 422 })
+    patch.content = content
+    patch.owner_edited_at = new Date().toISOString()
+    const emb = await embeddingColumns(content, bid)
+    patch.embedding = emb.embedding ?? null
+    patch.embedding_model = emb.embedding_model ?? null
+  }
+  if (typeof b.kind === 'string') {
+    if (!EDIT_KINDS.includes(b.kind)) return NextResponse.json({ error: 'Unknown kind of memory.' }, { status: 422 })
+    patch.kind = b.kind
+    patch.owner_edited_at = new Date().toISOString()
+  }
+  if (b.topic !== undefined) { patch.topic = b.topic ? b.topic.slice(0, 60) : null; patch.owner_edited_at = new Date().toISOString() }
+  if (b.sensitivity) { patch.sensitivity = b.sensitivity; patch.owner_edited_at = new Date().toISOString() }
+  if (typeof b.paused === 'boolean') {
+    if (!b.paused && row.superseded_by) return NextResponse.json({ error: 'That memory was replaced by a newer one; it can’t be resumed.' }, { status: 409 })
+    patch.is_active = !b.paused
+  }
+  if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'nothing to change' }, { status: 400 })
+
+  const { data, error } = await supabaseAdmin
+    .from('aria_business_memory')
+    .update(patch)
+    .eq('id', b.id).eq('business_id', bid).is('deleted_at', null)
+    .select('id, kind, content, topic, importance, is_active, sensitivity, owner_edited_at, embedding_model')
+    .maybeSingle()
+  if (error) {
+    console.error('[memory/patch] failed:', error.message)
+    return NextResponse.json({ error: 'Your change was not saved. Try again.' }, { status: 500 })
+  }
+  if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  return NextResponse.json({ ok: true, memory: data })
+}
+
 export const GET    = withErrorCapture('aria/memory', _GET)
 export const POST   = withErrorCapture('aria/memory', _POST)
 export const DELETE = withErrorCapture('aria/memory', _DELETE)
+export const PATCH  = withBusinessContext('aria/memory', _PATCH)

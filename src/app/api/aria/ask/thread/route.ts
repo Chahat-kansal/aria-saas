@@ -48,6 +48,8 @@ const ThreadBody = z.object({
   id: z.string().nullish(),
   title: z.string().nullish(),
   pinned: z.boolean().nullish(),
+  // PARITY-FEAT-1 P4 (G5) — move the thread into a goal (a goal id) or out of one (null).
+  goal_id: z.string().nullable().optional(),
 }).passthrough()
 
 async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
@@ -72,6 +74,17 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
     patch.pinned_at = body.pinned ? new Date().toISOString() : null
   }
 
+  if (body.goal_id !== undefined) {
+    if (body.goal_id !== null) {
+      // The goal must be this business's own — the admin client would happily link a foreign one.
+      const { data: g, error: gErr } = await supabaseAdmin
+        .from('aria_goals').select('id').eq('id', body.goal_id).eq('business_id', bid).neq('status', 'archived').maybeSingle()
+      if (gErr) return NextResponse.json({ error: 'That goal could not be read' }, { status: 500 })
+      if (!g) return NextResponse.json({ error: 'Goal not found' }, { status: 404 })
+    }
+    patch.goal_id = body.goal_id
+  }
+
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: 'nothing to change' }, { status: 400 })
   }
@@ -82,7 +95,7 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
     .eq('id', id)
     .eq('business_id', bid)        // the door: supabaseAdmin does not reach RLS
     .is('deleted_at', null)        // a tombstoned thread is not renameable or pinnable
-    .select('id, title, pinned_at, title_edited_at')
+    .select('id, title, pinned_at, title_edited_at, goal_id')
     .maybeSingle()
 
   if (error) {

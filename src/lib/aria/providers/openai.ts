@@ -154,7 +154,9 @@ export async function callOpenAI(params: ChatParams & { model?: string }): Promi
   return { raw, cost_cents: cost, latency_ms: latency, success, input_tokens: inputTokens, output_tokens: outputTokens }
 }
 
-export async function embedText(text: string, businessId?: string): Promise<number[] | null> {
+// PARITY-FEAT-1 P4 — `agentKey` (additive, default unchanged) so memory embeddings are costed under
+// their own key in aria_ai_calls instead of 'product_lookup'.
+export async function embedText(text: string, businessId?: string, agentKey: string = 'product_lookup'): Promise<number[] | null> {
   if (!OPENAI_KEY) return null
   try {
     const r = await fetch('https://api.openai.com/v1/embeddings', {
@@ -171,7 +173,7 @@ export async function embedText(text: string, businessId?: string): Promise<numb
       try {
         const inputTokens = j.usage?.prompt_tokens ?? 0
         await supabaseAdmin.from('aria_ai_calls').insert({
-          business_id: businessId, agent_key: 'product_lookup', provider: 'openai',
+          business_id: businessId, agent_key: agentKey, provider: 'openai',
           model_id: 'text-embedding-3-small', role: 'data',
           input_tokens: inputTokens, output_tokens: 0, latency_ms: 0,
           cost_usd_cents: computeCostCentsWithCache('text-embedding-3-small', inputTokens, 0),

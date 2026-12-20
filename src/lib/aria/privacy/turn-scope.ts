@@ -16,7 +16,25 @@ import { AsyncLocalStorage } from 'node:async_hooks'
  * Outside any scope (crons, other routes) `isPrivateTurn()` is false; those paths check the
  * conversation row itself (memory/write-gate.ts).
  */
-interface TurnPrivacy { private: boolean }
+interface TurnPrivacy {
+  private: boolean
+  /** PARITY-FEAT-1 P4 — the goal this chat sits in, if any (set by the ask route's parse step). */
+  goal?: TurnGoal | null
+}
+
+/** What a chat inside a goal is told about it. Owner-entered fields only — never a computed figure. */
+export interface TurnGoal {
+  id: string
+  title: string
+  instructions: string | null
+  target_metric: string | null
+  target_value: number | null
+  target_unit: string | null
+  baseline_value: number | null
+  period_start: string | null
+  period_end: string | null
+  status: string
+}
 
 const store = new AsyncLocalStorage<TurnPrivacy>()
 
@@ -29,6 +47,16 @@ export function runInTurnScope<T>(fn: () => T): T {
 export function markTurnPrivate(): void {
   const s = store.getStore()
   if (s) s.private = true
+}
+
+/** PARITY-FEAT-1 P4 — attach the chat's goal to this turn. A no-op outside a scope. */
+export function setTurnGoal(goal: TurnGoal | null): void {
+  const s = store.getStore()
+  if (s) s.goal = goal
+}
+
+export function turnGoal(): TurnGoal | null {
+  return store.getStore()?.goal ?? null
 }
 
 export function isPrivateTurn(): boolean {

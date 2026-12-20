@@ -68,6 +68,8 @@ export function buildAskRequest(body: Record<string, unknown>, files?: Array<Blo
   // PARITY-2A — the owner's per-device answer settings ride on a file turn too.
   if (typeof body.talk_style === 'string') fd.append('talk_style', body.talk_style)
   if (typeof body.depth === 'string') fd.append('depth', body.depth)
+  // PARITY-FEAT-1 P4 — a new chat started inside a goal.
+  if (typeof body.goal_id === 'string' && body.goal_id) fd.append('goal_id', body.goal_id)
   for (const f of files.slice(0, ATTACH_MAX)) fd.append('files', f, f.name)
   // No Content-Type: the browser sets the multipart boundary itself.
   return { headers: { Accept: 'text/event-stream' }, body: fd }

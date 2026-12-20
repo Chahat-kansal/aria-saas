@@ -36,6 +36,7 @@ import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import AnswerFeedback, { type SavedRating } from './AnswerFeedback'
 import FileLibraryPicker from './FileLibraryPicker'
+import GoalChip from './GoalChip'
 import { libraryFileAsFile } from '@/lib/aria/files/client'
 import { ratingsByTs } from '@/lib/aria/ask/feedback-client'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
@@ -228,6 +229,8 @@ export default function AskAriaTransition() {
   const [privateNote, setPrivateNote] = useState<string | null>(null)
   // PARITY-FEAT-1 P3 — the file library picker (re-attach a saved file to the next question).
   const [libraryOpen, setLibraryOpen] = useState(false)
+  // PARITY-FEAT-1 P4 — the goal this chat sits in (or the one the next new chat starts in).
+  const [goalId, setGoalId] = useState<string | null>(null)
   // S1 phase 3 — which rendered message is being edited, and its working text.
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null)
   // M11B phase 1 — a plan is being built. Separate from isBusy: the planner is not the stream.
@@ -404,6 +407,8 @@ export default function AskAriaTransition() {
       // PARITY-2A P5 — additive; an older server ignores it and answers as Quick.
       depth,
       ...(noticeRef ? { notice_ref: noticeRef } : {}),
+      // PARITY-FEAT-1 P4 — a NEW chat started in a goal; an existing thread carries its own.
+      ...(!threadId && goalId && !privateMode ? { goal_id: goalId } : {}),
       ...(branch && 'regenerate' in branch ? { regenerate: true } : {}),
       ...(branch && 'editLiveIndex' in branch ? { edit_live_index: branch.editLiveIndex } : {}),
     }, undefined, files)
@@ -473,7 +478,7 @@ export default function AskAriaTransition() {
     } else {
       setDegraded(null)
     }
-  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode])
+  }, [attachedFiles, conversationId, isBusy, send, talkStyle, depth, privateMode, goalId])
 
   /**
    * PARITY-2A P2 — APPROVE / REJECT / EDIT A STAGED ACTION. The requests are classic's
@@ -539,6 +544,21 @@ export default function AskAriaTransition() {
    * file to a fresh question. Read once; the parameter is then dropped so a reload does not attach
    * it twice. A file that cannot be fetched says so in the attach note — nothing is faked.
    */
+  // PARITY-FEAT-1 P4 — `?goal=<id>` (the Goals page's "New chat in this goal") starts a fresh chat in it.
+  const goalParamRef = useRef(false)
+  useEffect(() => {
+    if (goalParamRef.current || typeof window === 'undefined') return
+    const p = new URLSearchParams(window.location.search)
+    const id = p.get('goal')
+    if (!id) return
+    goalParamRef.current = true
+    p.delete('goal')
+    const qs = p.toString()
+    window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash)
+    setGoalId(id)
+    setPrivateMode(false)
+  }, [])
+
   const attachParamRef = useRef(false)
   useEffect(() => {
     if (attachParamRef.current || typeof window === 'undefined') return
@@ -816,8 +836,10 @@ export default function AskAriaTransition() {
   }, [uploading])
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
-  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>, incognito = false) => {
+  const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>, incognito = false, threadGoalId: string | null = null) => {
     setConversationId(id)
+    // PARITY-FEAT-1 P4 — the reopened thread's own goal (null when it has none).
+    setGoalId(threadGoalId)
     // PARITY-FEAT-1 P2 — the history list never contains a private chat, so a listed thread is not
     // one; a private chat reopened from its own link says so.
     setPrivateMode(incognito)
@@ -996,7 +1018,7 @@ export default function AskAriaTransition() {
       // Where they had scrolled to, if this tab remembers. Read BEFORE openThread so the scroll
       // effect that fires on the new turns finds it already waiting.
       pendingScrollRef.current = recallScroll(restored.id)
-      openThread(restored.id, restored.messages, restored.isIncognito === true)
+      openThread(restored.id, restored.messages, restored.isIncognito === true, restored.goalId ?? null)
       // M11B PHASE 5 — the jobs delegated in this conversation come back with it. Appended after
       // the messages, so a reload lands the owner on the same thread WITH its plans, their step
       // outcomes and their reports intact.
@@ -1014,6 +1036,7 @@ export default function AskAriaTransition() {
   const togglePrivate = useCallback(() => {
     setPrivateMode(p => !p)
     setPrivateNote(null)
+    setGoalId(null)   // P4 — a private chat never sits in a goal
     setTurns([])
     setConversationId(null)
     syncThreadUrl(null)
@@ -1060,6 +1083,24 @@ export default function AskAriaTransition() {
    * are not in it). Plans are not exported yet — they are cards, not text — and are counted in the
    * note rather than silently dropped.
    */
+  /**
+   * PARITY-FEAT-1 P4 (H7) — "forget this". Removes every memory Aria took from this chat (the same
+   * soft Forget the memory page uses). Asks first; the answer says how many were forgotten — 0 is
+   * said as "nothing to forget", never as success that did nothing.
+   */
+  const forgetThisChat = useCallback(async () => {
+    setExportOpen(false)
+    if (!conversationId) return
+    if (!confirm('Forget everything Aria learned from this chat? The chat itself stays.')) return
+    try {
+      const r = await fetch('/api/aria/memory/forget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: conversationId }) })
+      const j = await r.json().catch(() => ({})) as { forgotten?: number; error?: string }
+      if (!r.ok) throw new Error(j.error ?? 'Aria could not forget this chat’s memories.')
+      const n = Number(j.forgotten) || 0
+      setExportNote(n === 0 ? 'Aria hadn’t kept anything from this chat — nothing to forget.' : 'Forgotten: ' + n + ' thing' + (n === 1 ? '' : 's') + ' Aria learned here.')
+    } catch (e) { setExportNote((e as Error).message) }
+  }, [conversationId])
+
   const exportThread = useCallback((kind: 'md' | 'html' | 'print') => {
     setExportOpen(false)
     const first = turns.find(t => t.role === 'user')?.text
@@ -1403,6 +1444,10 @@ export default function AskAriaTransition() {
                   <button role="menuitem" onClick={() => exportThread('md')}>Markdown (.md)</button>
                   <button role="menuitem" onClick={() => exportThread('html')}>Document (.html)</button>
                   <button role="menuitem" onClick={() => exportThread('print')}>Print or save as PDF</button>
+                  {/* PARITY-FEAT-1 P4 (H7) — forget what Aria learned from this chat. Asks first. */}
+                  {conversationId && !privateMode && (
+                    <button role="menuitem" onClick={() => void forgetThisChat()}>Forget what Aria learned here</button>
+                  )}
                 </div>
               )}
             </div>
@@ -1731,6 +1776,11 @@ export default function AskAriaTransition() {
                   onClick={togglePrivate}
                 >{privateMode ? '🔒 Private on' : '🔒 Private'}</button>
 
+                {/* PARITY-FEAT-1 P4 — the chat's goal (not for private chats). */}
+                {!privateMode && (
+                  <GoalChip conversationId={conversationId} goalId={goalId} onChange={setGoalId} disabled={isBusy} />
+                )}
+
                 {/* M11B PHASE 1 — DELEGATE. An explicit gesture: this is how the owner says "do
                     this" rather than "tell me about this". Nothing is inferred from the wording of
                     a message, because that guess would change every turn rather than this one. */}
@@ -1827,7 +1877,7 @@ export default function AskAriaTransition() {
         // M11B phase 5 — clicking a thread brings its jobs back too, the same way a reload does.
         // Composed here rather than in a wrapper callback: `loadPlansFor` is declared after
         // `openThread`, and a hook that referenced it earlier would be used before it exists.
-        onOpenThread={(id, messages) => { openThread(id, messages); void loadPlansFor(id) }}
+        onOpenThread={(id, messages, gid) => { openThread(id, messages, false, gid ?? null); void loadPlansFor(id) }}
         activeId={conversationId}
       />
 

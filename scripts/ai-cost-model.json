@@ -227,6 +227,28 @@
       "rateCaveat": "No new call path; no output-token change."
     },
     {
+      "key": "memory_embedding",
+      "label": "PARITY-FEAT-1 P4 — memory embeddings (OpenAI text-embedding-3-small via the existing embedText): one per memory written + one per Ask question for meaning-recall. INERT without OPENAI_API_KEY (no request, no row).",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0,
+      "usdPerBusinessPerDayMid": 0.00001,
+      "usdPerBusinessPerDayHigh": 0.00004,
+      "basis": "~30 input tokens per text at $0.02 per M (cost.ts PRICING 'text-embedding-3-small'). Calls/business/day: low 0 (no key configured), mid ~15 (10 questions + 5 memories), high ~60. 60 x 30 = 1,800 tokens = $0.000036.",
+      "rateCaveat": "OpenAI embedding rate as in src/lib/aria/cost.ts; output tokens are 0 for embeddings."
+    },
+    {
+      "key": "parity_feat1_goal_context",
+      "label": "PARITY-FEAT-1 P4 — a chat inside a goal carries the goal block (title, owner's target, instructions ≤ 8,000 chars) on the main, general and council prompts. Nothing added outside a goal.",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0,
+      "usdPerBusinessPerDayMid": 0.0027,
+      "usdPerBusinessPerDayHigh": 0.06,
+      "basis": "DELTA ONLY, input tokens at Sonnet $3/M. Low 0 (no goals — every business today: aria_goals has 0 rows). Mid 3 goal-chat calls/day x ~300 tokens = $0.0027. High 10 calls x ~2,000 tokens (long instructions) = $0.06.",
+      "rateCaveat": "Sonnet 4.6 per cost.ts PRICING ($3/$15); no output change."
+    },
+    {
       "key": "fix_round_7_audit_checks_insight",
       "label": "FIX-ROUND-7 P8 — Aria says card on Audit checks: /api/aria/page-insight 'audit-checks' branch (sonnet, 1 sentence; no call when no audit is recorded)",
       "source": "estimate",

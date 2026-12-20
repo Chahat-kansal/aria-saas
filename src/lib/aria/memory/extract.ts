@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { memoryWriteGate, sensitivityFor } from '@/lib/aria/memory/write-gate'
 import { callAnthropic } from '../providers/anthropic'
 
@@ -245,7 +246,10 @@ export async function persistMemories(
 
   if (toInsert.length === 0) return { inserted: 0, skipped: memories.length }
 
-  const { error } = await supabaseAdmin.from('aria_business_memory').insert(toInsert)
+  // PARITY-FEAT-1 P4 — recall by meaning: each memory gets its embedding when a key is configured;
+  // without one (or on any failure) it is stored exactly as before, with neither column set.
+  const withEmbeddings = await Promise.all(toInsert.map(async r => ({ ...r, ...(await embeddingColumns(r.content, businessId)) })))
+  const { error } = await supabaseAdmin.from('aria_business_memory').insert(withEmbeddings)
   if (error) {
     console.error('[memory/persist] insert failed:', error.message)
     return { inserted: 0, skipped: memories.length }
