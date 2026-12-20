@@ -112,3 +112,18 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
 - **Sweep.** `toDateString()` in server code, listed not fixed: `api/crons/aria-intelligence/route.ts:150`
   (UTC-day dedupe), `lib/owner-app/jobs.ts:74` (UTC "already ran today"), `api/warehouse/...` (warehouse parked).
   The rest are client components (browser zone — correct).
+
+## PHASE 7 — roster-published SMS/email printed UTC shift times
+
+- **Premise verified.** `staff/roster/publish/route.ts` printed `start_time.slice(11,16)` (UTC hours of a zoned
+  instant) and a day from `toLocaleDateString` in the server zone. Melbourne Mon 07:00–15:00 → "Sun 20:00-04:00".
+- **Change.** New `src/lib/staff/roster-notify.ts` (`shiftNoticeParts`, `shiftSmsText`) over the award engine's
+  `localWallClock` — the same conversion FIX-ROSTER-TZ's `summariseRoster` uses. The route resolves the venue zone
+  once and passes it to the SMS and email lines. **Wording unchanged** (same en-AU day labels, same separators);
+  only the values are now the venue's. A naive local string comes out exactly as before.
+- **Test** `src/lib/staff/roster-notify.test.ts`: formatter (Melbourne, Perth, naive) + the route itself with SMS
+  and Resend stubbed — SMS carries "Mon, 21 Dec 07:00-15:00", email "Monday 21 Dec: 07:00–15:00".
+- **Mutation.** Restored the route's old slicing → 1 red (the route test). Restored.
+- **Sweep.** `start_time.slice(11, 16)` elsewhere: `components/staff/ShiftCard.tsx`, `staff/portal/page.tsx`,
+  `staff/portal/schedule/page.tsx` (client display of possibly-zoned strings — listed, not fixed: UI/staff-app
+  domain, staff portal may be a cached client), `dashboard/staff/roster/page.tsx:220` (builds naive strings — fine).
