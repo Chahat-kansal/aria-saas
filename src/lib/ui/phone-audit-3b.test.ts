@@ -33,6 +33,17 @@ describe('phone audit second pass — visual rows', () => {
     expect(read('app/globals.css')).toMatch(/\.m-example-ph::placeholder \{[^}]*font-style: italic/)
   })
 
+  // Phase 7. MUTATION: remove the {' '} after the "Aria:" label → red.
+  it('N16: the insight strip has a real space after "Aria:"', () => {
+    const bar = read('components/aria/AriaAwarenessBar.tsx')
+    expect(bar).toMatch(/>Aria:<\/span>\{' '\}/)
+  })
+
+  // Phase 7. MUTATION: drop min-w-0 max-w-full from the profile sign-out group → red.
+  it('row 30: the profile sign-out group can wrap inside a phone width', () => {
+    expect(read('app/profile/page.tsx')).toContain('className="flex items-center flex-wrap gap-2 min-w-0 max-w-full"')
+  })
+
   it('row 44: Studio hero has a compact phone layout hook', () => {
     const st = read('app/dashboard/studio/page.tsx')
     expect(st).toContain('className="ars-hero"')

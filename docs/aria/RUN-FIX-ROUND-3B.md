@@ -10,7 +10,54 @@ canon-rail-guard against `main`. `npm run build` skipped per sprint instruction.
 here (another agent): wrong statements / Ask Aria quality / insight wording.
 
 ## Summary
-_(filled in at the end of the run)_
+
+**7 phases, 7 commits, 0 parked phases** (some single rows parked, below). Branch `fix-round-3b`, not pushed.
+Every phase: tsc 0 · full vitest green (final 468 files / 3982 tests) · eslint 0 errors · canon-rail pass.
+`npm run build` skipped per sprint instruction. **Nothing here was checked in a rendered browser** — every
+fix is proven by tests + mutation checks at the source/CSS level; the owner checks are listed per phase.
+
+**The three things to know**
+1. **/pos/import no longer crashes** (critical N1). It read `status.lightspeed` but the route sends `lightspeed_x`; the page
+   now normalises the real shape and a test drives the real route handler. Ask Aria's "Connect Square, Shopify or Lightspeed"
+   step lands on a working page.
+2. **Phones: a reusable rail, not one-off patches.** `m-table-cards` (records tables become labelled cards — POS products,
+   audit log), `m-bottom-bar` (floating 🧠/A lift above a page's bottom control — Website chat Preview, wholesale cart),
+   `m-fab-clear`, `m-example-ph`, `AuDateInput` (dd/mm/yyyy on any browser). The terminal got additive class hooks only;
+   48 other POS tables now scroll inside their own box instead of off the page; 🧠 is hidden on POS phone screens.
+3. **Parked, needs a decision:** in-store kiosk URL shows the business UUID (session/cookie keyed on the id → authorisation,
+   RULE 20 PARK); Delivery ↔ Parcel shared insight key (insight wording → other agent); Audit-checks Aria card (new LLM call).
+
+### Audit row → status
+
+| row | item | status | phase / commit |
+|---|---|---|---|
+| N1 | /pos/import crash | **fixed** | P1 |
+| 20 | POS products table cut off; blue buttons; 🧠 over table | **fixed** | P2 |
+| 21 | Terminal: Close reg. / + Cust. clipped; Scan + orb over bottom | **fixed** (additive) | P2 |
+| 31 | Floating 🧠/A cover controls (Website chat, POS products, Scheduled reports) | **fixed** | P2, P3 |
+| 23 | Audit-log raw table off-screen; "Check this" wraps | **fixed** | P3 |
+| 59 | Website chat: buttons cover "Preview widget" | **fixed** | P3 |
+| 51 | Online ordering "Share your menu link" with no link | **fixed** (slug URL) | P4 |
+| 53 | Invoices heading low contrast | **fixed** | P5 |
+| 60 | Settings › business white address box, invisible link | **fixed** (booking slug on retail not touched — product decision) | P5 |
+| 36 | Community lower-case headings | **fixed** · "Engagement 0%" with 0 followers **parked** (figure honesty → other agent) | P5 |
+| 44 | Studio marketing hero fills first screen | **fixed** (phone compaction) | P5 |
+| 55 | SEO "yourcafe" placeholder looks like data | **fixed** · N12 wrong pointer = wording, other agent | P5 |
+| 50 | Audit checks: low contrast, fonts, no Aria card | contrast + primary action + stacking **fixed** · fonts **not done** (no target) · Aria card **parked** | P5 |
+| 66 | mm/dd/yyyy date pickers | **fixed** on Finance + audit log; 68 other date inputs listed | P6 |
+| 3 | Finance date pickers mm/dd/yyyy | **fixed** (via row 66) | P6 |
+| N16 | "Aria:No…" missing space | **fixed** | P7 |
+| 30 | Profile "Sign out everywhere…" clipped | **fixed** (layout part; console errors not checkable here) | P7 |
+| 35 | In-store kiosk URL exposes UUID | **parked** (session/auth keyed on id) | — |
+| 6 / 48 / N11 | Delivery "Take action" → parcel; Parcel "Ask more" topic | **parked** (shared insight key — insight domain) | — |
+| N17 | Ask Aria floating pill overlaps header | **not done** — Ask Aria surface belongs to the other agent this round | — |
+| N18 | Two-tone background band at ~780px (xero, marketing, competitors) | **not done** — cannot locate without a rendered page; listed | — |
+| N20 | Off-palette buttons (orders, competitors, reviews, pos/import, pos home) | **partly** — POS products done (P2); others listed | — |
+| 15 | Winback composer placeholder clipped | **not done** (cosmetic; listed) | — |
+| 27 | Staff: stray divider, free-text clock-in, ISO range | **not done** (clock-in is behaviour; listed) | — |
+| 52 | Inventory opens on Valuation tab | **not done** (behaviour/default-tab choice; listed) | — |
+| others | wording / Ask / invented-figure rows (N2–N9, N12–N15, 34, 38, 45, 46, 16, 19, 25, 61, 64, N10) | **out of this slice** (other agent: wrong statements / Ask quality) | — |
+
 
 ---
 
@@ -154,3 +201,12 @@ _(filled in at the end of the run)_
   raw date input back on Finance ⇒ 1 red; component showing the raw value ⇒ 1 red. All restored.
 - **Gates:** tsc 0 · vitest 468 / 3980 · eslint clean.
 - **Not rendered in a browser.** Owner check: Finance on a phone → From/To read like "01/12/2026"; tapping opens the calendar.
+
+## PHASE 7 — two small layout rows found while mapping the report (N16, 30)
+
+- **N16** insight strip "Aria:No reorder alerts…": a real `{' '}` after the label (was margin only — no space in the text).
+  Sweep: other `Aria:</span>` labels without a space: 0.
+- **Row 30** profile "Sign out everywhere…" clipped at the right edge: the sign-out group gets `min-w-0 max-w-full`
+  and the confirm row wraps. (Class-only; the two sign-out actions and their confirm step are unchanged.)
+- **Tests:** 2 added to `src/lib/ui/phone-audit-3b.test.ts`. **Mutations:** each reverted ⇒ 1 red; restored.
+- **Gates:** tsc 0 · vitest 468 / 3982 · eslint clean.
