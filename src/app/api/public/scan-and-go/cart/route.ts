@@ -7,7 +7,10 @@ import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateOptionalBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), token: z.string().optional() }).passthrough()
 
 // M21 B6 — the scan-and-go cart (add / remove / set). Nothing is charged here.
 const ScanCartBody = z.object({
@@ -88,8 +91,11 @@ async function _POST(req: Request) {
 // Customer phone polls cart status by token (so it can show "paid" after redemption).
 async function _GET(req: Request) {
   const url = new URL(req.url)
-  const token = url.searchParams.get('token')
-  const bid = url.searchParams.get('business_id')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const token = searchParams.get('token')
+  const bid = searchParams.get('business_id')
   if (!token) return NextResponse.json({ error: 'token required' }, { status: 400 })
   if (!bid) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
   if (!hasValidKioskSession(bid)) return NextResponse.json({ error: 'session_expired' }, { status: 401 })

@@ -5,7 +5,10 @@ export const maxDuration = 30
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ abn: z.string().optional() }).passthrough()
 
 // M21 — an ABN to look up, and optionally the business to save it to. The handler keeps its own messages.
 const AbnLookupBody = z.object({
@@ -199,7 +202,9 @@ export async function GET(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const abn = searchParams.get('abn')
   if (!abn) return NextResponse.json({ error: 'abn required' }, { status: 400 })
 

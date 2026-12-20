@@ -6,6 +6,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { buildLabourReport } from '@/lib/staff/timesheets'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ format: z.string().optional(), from: z.string().optional(), to: z.string().optional() }).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -15,9 +20,12 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ report: [] })
 
   const url = new URL(req.url)
-  const from = url.searchParams.get('from') ?? new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10)
-  const to = url.searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
-  const format = url.searchParams.get('format') ?? 'json'
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const from = searchParams.get('from') ?? new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10)
+  const to = searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
+  const format = searchParams.get('format') ?? 'json'
 
   const report = await buildLabourReport(bid, from + 'T00:00:00', to + 'T23:59:59')
   const totalCents = report.reduce((s, r) => s + r.total_pay_cents, 0)

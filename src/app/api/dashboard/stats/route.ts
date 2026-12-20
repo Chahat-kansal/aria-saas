@@ -2,6 +2,11 @@ import * as Sentry from '@sentry/nextjs';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ businessId: z.string().optional() }).passthrough()
 
 async function _GET(req: Request) {
   try {
@@ -9,7 +14,9 @@ async function _GET(req: Request) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { searchParams } = new URL(req.url);
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const businessId = searchParams.get('businessId');
     if (!businessId) return NextResponse.json({ error: 'businessId required' }, { status: 400 });
 

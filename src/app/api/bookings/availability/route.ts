@@ -3,6 +3,11 @@ export const dynamic = 'force-dynamic'
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), date: z.string().optional(), party_size: z.string().optional(), service_id: z.string().optional(), time: z.string().optional() }).passthrough()
 
 function toMin(t: string | null): number | null {
   if (!t) return null
@@ -37,7 +42,9 @@ interface PosTableRow {
 }
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id')
   const date = searchParams.get('date')
   const service_id = searchParams.get('service_id')

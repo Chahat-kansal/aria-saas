@@ -8,6 +8,11 @@ import {
   describeAudit, describeActivityLog, mergeFeed,
   type AuditRow, type ActivityLogRow, type ActivityCategory,
 } from '@/lib/security/activity-feed'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ category: z.string().optional(), limit: z.string().optional() }).passthrough()
 
 // SCAM-4 — the owner's readable activity log. OWNER-ONLY: withBusinessContext resolves only a
 // business whose businesses.user_id is the caller (resolveOwnerBusinessId); a manager gets 400.
@@ -18,8 +23,11 @@ const CATEGORIES: ReadonlySet<ActivityCategory> = new Set(['sign_in', 'export', 
 
 async function _GET(req: Request, _ctx: unknown, { userId, businessId }: BusinessContext) {
   const url = new URL(req.url)
-  const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 200, 1), 500)
-  const cat = url.searchParams.get('category')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const limit = Math.min(Math.max(Number(searchParams.get('limit')) || 200, 1), 500)
+  const cat = searchParams.get('category')
   const category = cat && CATEGORIES.has(cat as ActivityCategory) ? (cat as ActivityCategory) : null
 
   const [auditRes, opsRes, teamRes] = await Promise.all([

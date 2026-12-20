@@ -9,7 +9,10 @@ import type { ShiftEntry } from '@/lib/staff/roster'
 import { getBid } from '@/lib/auth/get-bid'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { z } from 'zod'
-import { validateBody, zId } from '@/lib/api/validate'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ week_start: z.string().optional() }).passthrough()
 
 // M21 — one week's roster (its shifts and status). The handler keeps its own 'week_start required' and defaults.
 const RosterBody = z.object({
@@ -27,7 +30,10 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ roster: null, shifts: [], summary: { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] } })
 
   const url = new URL(req.url)
-  const weekStart = url.searchParams.get('week_start')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const weekStart = searchParams.get('week_start')
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
   const { data: roster } = await supabase.from('pos_rosters')

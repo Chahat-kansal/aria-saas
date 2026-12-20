@@ -7,7 +7,10 @@ import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
 import { fmtDateInTz } from '@/components/booking/tokens'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ slug: z.string().optional(), token: z.string().optional() }).passthrough()
 
 // M21 B6 — the live booking page (POST) and the manage / cancel pages (PATCH). The handler keeps
 // its own 'required' 400; Turnstile and the rate limit are unchanged and still run first.
@@ -61,7 +64,9 @@ async function sendCancellationEmail(to: string, customerName: string, businessN
 }
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const slug = searchParams.get('slug')
   const token = searchParams.get('token')
 
@@ -200,7 +205,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const token = searchParams.get('token')
   if (!token) return NextResponse.json({ error: 'token required' }, { status: 400 })
 

@@ -7,7 +7,10 @@ import { dollarsToCents } from '@/lib/staff/pay-rates'
 import { getBid } from '@/lib/auth/get-bid'
 import { trackUsage } from '@/lib/track-usage'
 import { z } from 'zod'
-import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+import { validateOptionalBody, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ q: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 — a new staff member's profile. The handler keeps its own 'first_name, last_name, and position required'.
 const StaffMemberCreateBody = z.object({
@@ -39,8 +42,11 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ members: [] })
 
   const url = new URL(req.url)
-  const status = url.searchParams.get('status') ?? 'active'
-  const search = url.searchParams.get('q') ?? ''
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const status = searchParams.get('status') ?? 'active'
+  const search = searchParams.get('q') ?? ''
 
   let q = supabase.from('staff_members')
     .select('id, first_name, last_name, preferred_name, position, employment_type, status, personal_email, work_email, mobile, color, portal_enabled, invite_sent_at, user_id, pay_type, pay_rate_cents, start_date, visa_expiry_date, created_at')

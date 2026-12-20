@@ -7,7 +7,10 @@ import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBu
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+import { validateOptionalBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 B6 — owner creates / edits a community post. Types, media and status are checked by the handler.
 const OwnerPostBody = z.object({
@@ -81,7 +84,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const status = searchParams.get('status')
 
   let q = supabaseAdmin.from('community_posts')
@@ -221,7 +226,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

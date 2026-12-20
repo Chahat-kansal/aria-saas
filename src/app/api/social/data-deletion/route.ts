@@ -4,6 +4,11 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import crypto from 'crypto';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ confirmation_code: z.string().optional() }).passthrough()
 
 async function _POST(req: Request) {
   try {
@@ -88,7 +93,9 @@ async function _POST(req: Request) {
 }
 
 async function _GET(req: Request) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const code = searchParams.get('confirmation_code');
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://aria-saas-fot6.vercel.app';
 

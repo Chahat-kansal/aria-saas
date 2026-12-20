@@ -9,7 +9,10 @@ import { ensureCommunityMember, getCommunityMember } from '@/lib/community/sessi
 import { checkPrivacyFull } from '@/lib/community/privacy-guard'
 import { checkAbuseFull, logMessage } from '@/lib/community/abuse-guard'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), listing_id: z.string().optional() }).passthrough()
 
 // M21 B6 — called by the installed customer app (market chat). The handler keeps its own 400.
 const ChatBody = z.object({ listing_id: zId.nullish(), text: z.union([z.string(), z.number()]).nullish() }).passthrough()
@@ -26,7 +29,9 @@ export async function GET(req: Request) {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ chats: [], member: null })
 
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const id = searchParams.get('id')
     const listing_id = searchParams.get('listing_id')
 

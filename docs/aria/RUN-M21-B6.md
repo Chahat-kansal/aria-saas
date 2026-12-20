@@ -176,3 +176,20 @@ writes, parked warehouse, SMS with no caller). None is left for lack of time.
 - mutation: an inline raw read added to the migrated `pos/waste` → WALL 11b red (1 test); restored → green.
 - gates: subset tsc 0 · vitest 5354/5354 · eslint 0 · canon rail pass.
 - query list: 392 → 323.
+- commit: `97f9d4e`.
+
+## PHASE 7 — query strings: every other directory (123 routes)
+
+- moved: community 21, agents 13, staff 9, social 7, owner 5, public 5, training 5, bookings 4, seo 4,
+  integrations 3, visa 3, and 1–2 each in ~35 more directories. `reports/weekly-records` had a second
+  renamed destructure in the same handler — folded into the one validated read, `id` added to its schema.
+- installed-app and outside callers (community, public/cx, owner, widget): safe by construction — the
+  schemas are optional strings with unknown keys kept, so no query any client sends is refused; status
+  codes and responses are unchanged.
+- skipped, left listed (81): admin (9), loyalty (21), gift-cards, stripe, warehouse (25, parked), webhooks
+  (4), every OAuth connect/callback route (24 — the `state`/`code` handshake is auth), owner/access,
+  owner/decisions. 68 more use inline forms (`new URL(req.url).searchParams.get(…)` inside an expression,
+  `req.nextUrl`) that the mechanical pass does not rewrite; they stay listed for a hand batch.
+- mutation: the raw destructure put back into `weather` → WALL 11b red (1 test); restored → green.
+- gates: subset tsc 0 · vitest 5354/5354 · eslint 0 · canon rail pass.
+- query list: 323 → 200.

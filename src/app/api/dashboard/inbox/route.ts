@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ filter: z.string().optional(), id: z.string().optional(), source: z.string().optional() }).passthrough()
 
 const FILTER_SOURCES: Record<string, string[]> = {
   messages: ['kiosk_chat', 'marketplace_chat', 'kiosk_help_request'],
@@ -13,7 +18,9 @@ const FILTER_SOURCES: Record<string, string[]> = {
 }
 
 async function _GET(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const source = searchParams.get('source')
   const id = searchParams.get('id')
 

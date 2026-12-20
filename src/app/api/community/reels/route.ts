@@ -5,11 +5,18 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getCommunityMember } from '@/lib/community/session'
 import { COMMUNITY_BUSINESS_CARD, getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ before: z.string().optional(), business_id: z.string().optional(), limit: z.string().optional() }).passthrough()
 
 // Public — reels (media_type='reel') across the network. TikTok-style discovery.
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const limit = Math.min(30, Math.max(5, parseInt(searchParams.get('limit') ?? '15')))
     const before = searchParams.get('before')
     const businessId = searchParams.get('business_id')  // CX-1-P3: optional per-business filter

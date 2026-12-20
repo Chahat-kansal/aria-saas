@@ -7,7 +7,10 @@ import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBu
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+import { validateOptionalBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 B6 — owner saves a highlight. post_ids is filtered to strings by the handler, so any list passes.
 const HighlightBody = z.object({
@@ -84,7 +87,9 @@ async function _POST(req: Request) {
 async function _DELETE(req: Request) {
   const r = await resolveOwner()
   if ('error' in r) return r.error
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   // Scoped to the owner's business — cannot delete another business's highlight.

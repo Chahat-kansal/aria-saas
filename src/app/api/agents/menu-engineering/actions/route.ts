@@ -10,6 +10,10 @@ import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { MenuEngineeringAgent } from '@/lib/agents/menu-engineering-agent';
 import { z } from 'zod';
 import { validateOptionalBody } from '@/lib/api/validate';
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), limit: z.string().optional() }).passthrough()
 
 // M21 — which business to run the menu-engineering agent for. The handler keeps its own 'business_id required'.
 const RunMenuAgentBody = z.object({
@@ -21,7 +25,9 @@ async function _GET(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id');
   const limit = Math.min(parseInt(searchParams.get('limit') ?? '50'), 200);
 

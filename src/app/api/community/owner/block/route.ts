@@ -7,7 +7,10 @@ import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBu
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ session_token: z.string().optional() }).passthrough()
 
 // M21 B6 — owner blocks a chatter by session token or chat id.
 const OwnerBlockBody = z.object({
@@ -15,7 +18,6 @@ const OwnerBlockBody = z.object({
   reason: z.union([z.string(), z.number()]).nullish(),
   chat_id: zId.nullish(),
 }).passthrough()
-
 
 // GET — list blocked visitors + pending reports for this business
 async function _GET() {
@@ -70,7 +72,9 @@ async function _DELETE(req: Request) {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const token = searchParams.get('session_token')
   if (!token) return NextResponse.json({ error: 'session_token required' }, { status: 400 })
   await supabaseAdmin.from('community_blocked_visitors').delete().eq('business_id', bid).eq('session_token', token)

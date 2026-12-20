@@ -6,6 +6,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { COMMUNITY_BUSINESS_CARD, getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
 import { getCommunityMember } from '@/lib/community/session'
 import { generateColdStartCards, type BizSignal } from '@/lib/community/cold-start-cards'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ before: z.string().optional(), cursor: z.string().optional(), following_only: z.string().optional(), lat: z.string().optional(), limit: z.string().optional(), lng: z.string().optional(), suburb: z.string().optional() }).passthrough()
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371
@@ -25,7 +30,9 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 //   limit            — max results (5–50, default 20)
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const limit = Math.min(50, Math.max(5, parseInt(searchParams.get('limit') ?? '20')))
     const before = searchParams.get('cursor') ?? searchParams.get('before')
     const latParam = searchParams.get('lat')

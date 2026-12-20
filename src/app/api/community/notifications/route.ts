@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getCommunityMember } from '@/lib/community/session'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ count_only: z.string().optional() }).passthrough()
 
 // GET — the current member's notifications.
 //   ?count_only=true → returns just { unread_count } WITHOUT marking anything read (for the nav badge).
@@ -13,7 +18,9 @@ export async function GET(req: Request) {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ notifications: [], unread_count: 0, member: null })
 
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const countOnly = searchParams.get('count_only') === 'true'
 
     // Unread count — cheap, never mutates.

@@ -5,7 +5,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zFlag } from '@/lib/api/validate'
+import { validateBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ page: z.string().optional(), status: z.string().optional(), type: z.string().optional() }).passthrough()
 
 // M21 — a new campaign as the marketing page sends it. The handler keeps its own
 // 'name, type, channel, message required'.
@@ -38,9 +41,12 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const url = new URL(req.url)
-  const type = url.searchParams.get('type')
-  const status = url.searchParams.get('status')
-  const page = parseInt(url.searchParams.get('page') ?? '1')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const type = searchParams.get('type')
+  const status = searchParams.get('status')
+  const page = parseInt(searchParams.get('page') ?? '1')
   const limit = 20
 
   let q = supabaseAdmin.from('campaigns')

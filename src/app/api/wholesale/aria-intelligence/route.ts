@@ -9,6 +9,11 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { WHOLESALE_POST_PRIVACY_RULES } from '@/lib/aria-system-prompt'
 import Anthropic from '@anthropic-ai/sdk'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 function containsPII(text: string, customers: Array<{ name?: string | null; business_name?: string | null; email?: string | null; abn?: string | null }>): boolean {
   const lower = text.toLowerCase()
@@ -26,7 +31,9 @@ async function _GET(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id')
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

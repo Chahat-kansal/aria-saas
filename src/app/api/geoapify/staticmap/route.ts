@@ -2,6 +2,11 @@ export const dynamic = 'force-dynamic'
 import { NextRequest, NextResponse } from 'next/server'
 import { limit } from '@/lib/rate-limit'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ lat: z.string().optional(), lng: z.string().optional() }).passthrough()
 
 // Part CX-MAP-1 — LOCKED RULE (same as geoapify/autocomplete): key must never
 // reach the client, so this route proxies: client -> here -> Geoapify Static
@@ -18,7 +23,9 @@ function getIp(req: NextRequest): string {
 }
 
 async function _GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const lat = Number(searchParams.get('lat'))
   const lng = Number(searchParams.get('lng'))
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {

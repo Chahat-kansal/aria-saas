@@ -10,7 +10,10 @@ import { batchResolveMemberCustomerLinks } from '@/lib/community/loyalty-link'
 import { getLifetimePointsBatch } from '@/lib/community/points'
 import { pointsToLevel } from '@/lib/community/levels'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ post_id: z.string().optional() }).passthrough()
 
 // M21 B6 — like/save/view/share/comment from the installed customer app. The handler keeps its own 400.
 const EngagementBody = z.object({
@@ -153,7 +156,9 @@ export async function POST(req: Request) {
 // GET — comments for a post (public, anonymous read OK)
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const post_id = searchParams.get('post_id')
     if (!post_id) return NextResponse.json({ error: 'post_id required' }, { status: 400 })
 

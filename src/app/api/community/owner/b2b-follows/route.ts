@@ -7,11 +7,13 @@ import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBu
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ following_business_id: z.string().optional() }).passthrough()
 
 // M21 B6 — owner follows another business.
 const B2bFollowBody = z.object({ following_business_id: zId.nullish() }).passthrough()
-
 
 // GET — the businesses this owner's active business is following (B2B network)
 async function _GET() {
@@ -62,7 +64,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const following_business_id = searchParams.get('following_business_id')
   if (!following_business_id) return NextResponse.json({ error: 'following_business_id required' }, { status: 400 })
 

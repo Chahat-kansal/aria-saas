@@ -5,7 +5,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ days: z.string().optional(), platform: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 — a delivery-platform order recorded by hand. No in-repo caller, so the types are kept wide.
 // The handler keeps its own message and its own defaults.
@@ -43,9 +46,12 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ orders: [] })
   const url = new URL(req.url)
-  const status = url.searchParams.get('status')
-  const platform = url.searchParams.get('platform')
-  const days = parseInt(url.searchParams.get('days') ?? '7')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const status = searchParams.get('status')
+  const platform = searchParams.get('platform')
+  const days = parseInt(searchParams.get('days') ?? '7')
   const since = new Date(Date.now() - days * 86400000).toISOString()
   let q = supabaseAdmin.from('third_party_delivery_orders').select('*').eq('business_id', bid).gte('created_at', since).order('created_at', { ascending: false }).limit(300)
   if (status && status !== 'all') q = q.eq('status', status)

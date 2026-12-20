@@ -2,7 +2,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zNumeric } from '@/lib/api/validate'
+import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), staff_id: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // LIVE-REPAIR-4 B1 — the body used to be spread whole into the insert/update, so a caller could
 // write business_id, id or created_at. Writes are now built from this allow-list of staff_leave
@@ -80,7 +83,9 @@ async function _GET(req: Request) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { supabaseAdmin } = await import('@/lib/supabase-admin');
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const staff_id = searchParams.get('staff_id');
   const status = searchParams.get('status');
 
@@ -159,7 +164,9 @@ async function _PATCH(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 

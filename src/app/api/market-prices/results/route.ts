@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), limit: z.string().optional(), overpriced_only: z.string().optional() }).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -12,9 +17,12 @@ async function _GET(req: Request) {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const url = new URL(req.url)
-  const business_id = url.searchParams.get('business_id')
-  const overpricedOnly = url.searchParams.get('overpriced_only') === 'true'
-  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '20', 10), 100)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const business_id = searchParams.get('business_id')
+  const overpricedOnly = searchParams.get('overpriced_only') === 'true'
+  const limit = Math.min(parseInt(searchParams.get('limit') ?? '20', 10), 100)
 
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

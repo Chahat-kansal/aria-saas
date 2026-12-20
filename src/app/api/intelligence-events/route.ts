@@ -5,7 +5,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+import { validateOptionalBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ acknowledged: z.string().optional(), business_id: z.string().optional(), limit: z.string().optional() }).passthrough()
 
 // M21 — acknowledge (or un-acknowledge) one intelligence event. The handler keeps its own 'id and business_id required'.
 const AcknowledgeEventBody = z.object({
@@ -19,7 +22,9 @@ async function _GET(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id');
   const acknowledged = searchParams.get('acknowledged');
   const limit = Math.min(parseInt(searchParams.get('limit') ?? '50'), 100);

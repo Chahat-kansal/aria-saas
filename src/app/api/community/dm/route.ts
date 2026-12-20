@@ -7,7 +7,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember, getCommunityMember } from '@/lib/community/session'
 import { checkPrivacyFull } from '@/lib/community/privacy-guard'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 // M21 B6 — called by the installed customer app (DM a business). The handler keeps its own 400.
 const DmBody = z.object({ business_id: zId.nullish(), text: z.union([z.string(), z.number()]).nullish() }).passthrough()
@@ -22,7 +25,9 @@ interface DmMessage {
 // ?business_id=xxx — returns thread id + messages + business info
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const business_id = searchParams.get('business_id')
     if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

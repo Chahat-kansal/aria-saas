@@ -7,7 +7,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ stream_id: z.string().optional() }).passthrough()
 
 // M21 B6 — start a live stream (owner broadcast page).
 const LiveStartBody = z.object({ title: z.string().nullish() }).passthrough()
@@ -107,7 +110,9 @@ async function _DELETE(req: Request) {
   const auth = await getAuthBiz(supabase)
   if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const streamId = searchParams.get('stream_id')
   if (!streamId) return NextResponse.json({ error: 'stream_id required' }, { status: 400 })
 

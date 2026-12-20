@@ -5,6 +5,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), date: z.string().optional(), id: z.string().optional(), status: z.string().optional() }).passthrough()
 
 async function verifyBiz(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, bid: string) {
   const { data } = await supabase.from('businesses').select('id').eq('id', bid).eq('user_id', userId).single();
@@ -17,9 +22,12 @@ async function _GET(req: Request) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const url = new URL(req.url);
-  const business_id = url.searchParams.get('business_id');
-  const date = url.searchParams.get('date');
-  const status = url.searchParams.get('status');
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const business_id = searchParams.get('business_id');
+  const date = searchParams.get('date');
+  const status = searchParams.get('status');
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
   if (!await verifyBiz(supabase, user.id, business_id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   let q = supabaseAdmin.from('bookings')
@@ -90,7 +98,9 @@ async function _DELETE(req: Request) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   const business_id = searchParams.get('business_id');
   if (!id || !business_id) return NextResponse.json({ error: 'id and business_id required' }, { status: 400 });

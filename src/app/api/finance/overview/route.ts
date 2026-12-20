@@ -5,6 +5,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ from: z.string().optional(), to: z.string().optional() }).passthrough()
 
 // WIRE-4 — owner finance overview (read-only). P&L is COMPUTED on demand (not stored); cash
 // forecast / reconciliations / expense anomalies are read from the tables the recon agent fills.
@@ -28,7 +33,9 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ empty: true })
   const db = supabaseAdmin
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   // FIX-HONESTY-1 — the range was UTC: default dates from the server clock and day boundaries at UTC
   // midnight, so a Melbourne sale at 9am landed on the previous day and the default "today" was
   // yesterday until ~11am. Dates are now the venue's calendar days, bounded at local midnight.

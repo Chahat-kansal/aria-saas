@@ -7,7 +7,10 @@ import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zNumeric, zFlag } from '@/lib/api/validate'
+import { validateBody, zNumeric, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 // M21 B6 — owner saves one weekday's booking hours. Every field nullish: the handler writes what it gets.
 const AvailabilityBody = z.object({
@@ -27,7 +30,9 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const requestedBid = searchParams.get('business_id')
   const bid = requestedBid ?? await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ availability: [] })
