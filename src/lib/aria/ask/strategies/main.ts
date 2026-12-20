@@ -40,6 +40,7 @@ const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'se
 import { makeTurnResult } from '../pipeline/types'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
 import { modelForDepth, thinkingForDepth } from '@/lib/aria/answer-depth'
 import type { StrategyFn } from '../pipeline/run-turn'
@@ -795,6 +796,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   systemPrompt += talkStyleFact(input.talkStyle)
   // PARITY-FEAT-1 P4 — a chat inside a goal is told the goal (owner's words; '' outside a goal).
   systemPrompt += turnGoalFact()
+  // FEEDBACK-LEARN-1 P1 — the owner marked the previous answer 👎: the fact + correct-or-ask ('' otherwise).
+  systemPrompt += turnFeedbackFact()
 
   // 4. Add troubleshoot addendum if needed
   if (intent.type === 'troubleshoot' || intent.type === 'escalate') {
@@ -1000,6 +1003,15 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     ? `\n\n[Venue facts for this answer — computed by Aria, quote exactly, never work a date or count out yourself]\n${venueFacts}\n${costCoverageLine(ctx.cost_coverage)}\n${consentLine(grounding.anchorSet)}\n${stageLine}\n${SUPER_GUARANTEE_LINE}`
     : ''
   if (lookupFacts && typeof userPrompt === 'string') userPrompt = userPrompt + lookupFacts
+  // FEEDBACK-LEARN-1 P1 — the slim lookup path REPLACES systemPrompt (above), so the 👎 fact appended to
+  // it would never reach a data lookup — the very question ("what did I take today?") an owner is most
+  // likely to mark wrong. Like the venue facts, it travels with the question, so the cached slim system
+  // prompt stays byte-identical. With attachments (content blocks) it is one extra text block.
+  const slimFeedback = features.isDataLookup && !features.isImageRequest ? turnFeedbackFact() : ''
+  if (slimFeedback) {
+    if (typeof userPrompt === 'string') userPrompt = userPrompt + slimFeedback
+    else if (Array.isArray(userPrompt)) userPrompt = [...userPrompt, { type: 'text', text: slimFeedback.trim() }]
+  }
 
   // ── IMAGE FAST-PATH ──────────────────────────────────────────────────────
   // Skip the entire Anthropic tool loop for image requests.

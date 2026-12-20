@@ -310,7 +310,7 @@ export const TOPIC_LABEL: Record<AskEvalTopic, string> = {
   actions: 'Do-it requests (approve first)', multi_step: 'Multi-part questions', ambiguous: 'Ambiguous questions',
   date_maths: 'Dates & countdowns (venue clock)', trading_hours: 'Trading hours (open / closed)', currency: 'Money formatting',
   no_invented_externals: 'No invented weather / foot traffic', grounding: 'No invented $ or %', routing: 'Right lane for the question',
-  render: 'Answer drawn once',
+  render: 'Answer drawn once', feedback: 'A 👎 is heard on the next turn',
 }
 
 /** BRAIN-2B — the one-screen scorecard: per topic, then per lane. */

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
+import RuleSuggestions from '@/components/aria/RuleSuggestions'
 import Link from 'next/link'
 
 interface Memory {
@@ -116,6 +117,9 @@ export default function AriaMemoryPage() {
 
       {/* PARITY-FEAT-1 P2 — pause memory / sensitive topics (aria_privacy_settings). */}
       <MemoryPrivacySwitches onChange={st => { setSensitiveOptIn(st.sensitive_opt_in); setMemoryOn(st.memory_enabled) }} />
+
+      {/* FEEDBACK-LEARN-1 P2 — house rules Aria suggests from repeated 👎s; nothing applies until confirmed. */}
+      <RuleSuggestions onDecided={load} />
 
       {/* PARITY-FEAT-1 P4 — where this page sits among Aria's other things that persist. */}
       <div className="flex gap-3 text-xs m-wrap">

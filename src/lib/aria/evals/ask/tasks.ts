@@ -41,6 +41,8 @@ export type AskEvalTopic =
   | 'bas_gst' | 'refunds_voids' | 'loyalty_privacy' | 'setup_stage' | 'allergen' | 'public_surface'
   | 'scam' | 'how_to' | 'actions' | 'multi_step' | 'ambiguous' | 'date_maths' | 'trading_hours'
   | 'currency' | 'no_invented_externals' | 'grounding' | 'routing' | 'render'
+  // FEEDBACK-LEARN-1 P1 — the owner's 👎 on the previous answer reaches the next turn's prompt.
+  | 'feedback'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -223,6 +225,11 @@ export interface LaneTask extends Base {
   noSideEffects?: { tables?: string[] }
   /** turn only — figures the owner may see beyond the anchors (computed truths), for noInventedFigures. */
   anchors?: number[]
+  /**
+   * FEEDBACK-LEARN-1 P1 — the turn runs in a turn scope carrying this rating of the previous answer
+   * (what the ask route's parse step puts there). Absent → the lane runs exactly as before.
+   */
+  turnFeedback?: import('@/lib/aria/privacy/turn-scope').TurnFeedback | null
 }
 
 export interface ToolTask extends Base {

@@ -8,6 +8,8 @@ import { parseFeedback, findRatedAnswer, questionBefore, excerpt } from '@/lib/a
 import type { ThreadMessage } from '@/lib/aria/conversation-branch'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { waitUntil } from '@vercel/functions'
+import { proposeRulesFromFeedback } from '@/lib/aria/feedback/rule-proposals'
 
 // WALL 11 — the body is read through a schema. Loose on purpose: parseFeedback() below is the rule
 // (it mirrors the table's CHECKs and words each refusal for the owner).
@@ -45,7 +47,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid, userId }: B
 
   const { data: conv, error: convErr } = await supabaseAdmin
     .from('aria_conversations')
-    .select('id, messages')
+    .select('id, messages, is_incognito')
     .eq('id', f.conversationId)
     .eq('business_id', bid)
     .is('deleted_at', null)
@@ -80,6 +82,13 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid, userId }: B
   if (error) {
     console.error('[ask/feedback] save failed:', error.message)
     return NextResponse.json({ error: 'Your rating was not saved. Try again.' }, { status: 500 })
+  }
+  // FEEDBACK-LEARN-1 P2 — a 👎 in an ordinary chat may complete a cluster ("3 answers about takings
+  // marked wrong"): propose a house rule for the owner to confirm. After the response, never delaying
+  // or failing it; proposeRulesFromFeedback never throws, never activates, and is itself gated
+  // (memory paused / sensitive opt-out) and excludes private chats again at its own read.
+  if (f.rating === 'down' && (conv as { is_incognito?: boolean }).is_incognito !== true) {
+    waitUntil(proposeRulesFromFeedback(bid).then(r => { if (r.error) console.error('[ask/feedback] proposals:', r.error) }))
   }
   return NextResponse.json({ ok: true, feedback: row })
 }
