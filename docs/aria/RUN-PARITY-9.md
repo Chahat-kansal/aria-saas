@@ -82,3 +82,33 @@ _Filled in at the end of the run — see bottom of file while in progress._
 - mutation: (a) `escapeHtml` made identity → 1 red (title `<script>` reaches the email); (b) editor guard
   removed → 1 red. Restored → 24/24.
 - gates: tsc 0 · eslint 0 · sharing suite 24/24.
+
+## PHASE 3 — Shared goals, starter recipes, shared skills (G4, O6, C15, J5)
+
+- **Shared goals (G4/O6): DONE through P1+P2**, no new code: a goal is shared from the Goals page by link or
+  by a named invite (viewer/commenter). The shared view shows the goal's own fields only.
+- **Starter recipes gallery (C15, Aria-made half):** `src/lib/sharing/recipes.ts` (9 recipes, vertical
+  filter; unknown industry → all), `src/components/aria/RecipesSheet.tsx` (✦ in the Ask header; tap fills the
+  box, the owner edits and sends — nothing runs on its own). Both sheets are portalled to `<body>` because
+  the Ask header styles every `.th .r button` as a 32px circle (found while mounting).
+- **Ask eval:** `src/lib/aria/evals/ask/tasks-parity9.ts` (18 route tasks, one import line in
+  `ask.eval.ts`): each recipe, under the expected verdict AND under a worst-case `general` verdict, must reach
+  a lane with business context and never the action planner. **First run: 4 of 18 red** — "How did last week
+  go…", "Which day and hour were my slowest…", "…rostered hours with my expected takings…", "…my regular
+  customers…" all fell to the context-free `general` lane when classified general. Fixed IN DOMAIN by giving
+  each prompt an anchor the router already reads (`my takings`, `my sales`, `my roster`, `my regulars`).
+  Result: eval:ask **341/361 pass^5 (94.5%)** vs baseline 323/343 (94.2%) — all 18 new tasks green, no
+  existing task changed state.
+- **DISCOVERED (router, not fixed — outside domain):** an owner TYPING "How did last week go compared with the
+  week before?" or "Which of my regular customers haven't been back?" gets the context-free lane whenever the
+  classifier says `general`. `BUSINESS_INTENT_RE` (run-turn.ts:188) has no "last week / my busiest / my
+  regular customers / my expected takings" shapes. Candidate for the next Ask-quality sprint.
+- **PARKED (DDL):** business-saved recipes shared with the team → `docs/aria/ddl-pack/13_parity9_team_recipes.sql`
+  (new `aria_prompt_recipes`; `aria_skills` cannot hold them — it is a system-prompt addition applied every
+  turn, and its share_token is deliberately closed by test V5).
+- **PARKED (founder decision):** cross-business recipes gallery (other venues' templates) and J5 skills shared
+  between a group's venues (cross-tenant / franchise). Within one business, `aria_skills` are already
+  business-wide, so "shared skills" for the owner's own team needs no change until members can use Ask (P2 park).
+- mutation: a recipe given "Send them a discount." → the no-action test goes red; the eval itself went red
+  4× on the first drafts (recorded above). Restored → 27/27.
+- gates: tsc 0 · eslint 0 · sharing 27/27 · eval:ask 341/361 (floor held).

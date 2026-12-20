@@ -240,3 +240,28 @@ describe('P2 — invites by email with a role', () => {
     expect(r.sent).toBe(false)
   })
 })
+
+describe('P3 — Aria-made starter recipes', () => {
+  it('every recipe is a question or a "make me" — none asks Aria to send, spend or change anything', async () => {
+    const { STARTER_RECIPES } = await import('./recipes')
+    expect(STARTER_RECIPES.length).toBeGreaterThanOrEqual(8)
+    for (const r of STARTER_RECIPES) {
+      expect(r.prompt).not.toMatch(/\b(send|text|sms|email them|post|order (it|them|now)|place an order|change (the )?prices?|set (the )?prices?|refund|pay|transfer|delete|publish)\b/i)
+      expect(new Set(STARTER_RECIPES.map(x => x.id)).size).toBe(STARTER_RECIPES.length)
+    }
+  })
+
+  it('no recipe carries any business\'s data (ids, names, emails, figures)', async () => {
+    const { STARTER_RECIPES } = await import('./recipes')
+    const json = JSON.stringify(STARTER_RECIPES)
+    expect(json).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-|@|\$\d|Sip/)
+  })
+
+  it('filters by vertical, and an unknown industry gets every recipe (never a guess)', async () => {
+    const { recipesFor, STARTER_RECIPES, verticalOf } = await import('./recipes')
+    expect(recipesFor(null)).toHaveLength(STARTER_RECIPES.length)
+    expect(verticalOf('Liquor store')).toBe('retail')
+    expect(recipesFor('Bottle shop').map(r => r.id)).not.toContain('waste-watch')
+    expect(recipesFor('Café').map(r => r.id)).toContain('waste-watch')
+  })
+})

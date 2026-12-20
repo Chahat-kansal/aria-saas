@@ -232,7 +232,9 @@ const { FEEDBACK_TASKS } = await import('./tasks-feedback')
 const { runInTurnScope, setTurnFeedback } = await import('@/lib/aria/privacy/turn-scope')
 // PARITY-RESEARCH P4 — web search tasks (citations, web vs business figures, the daily cap).
 const { RESEARCH_TASKS } = await import('./tasks-research')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS]
+// PARITY-9 P3 — the starter recipes must route to business context, never the planner.
+const { PARITY9_TASKS } = await import('./tasks-parity9')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PARITY9_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')

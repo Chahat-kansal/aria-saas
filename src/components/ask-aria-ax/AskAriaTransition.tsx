@@ -33,6 +33,7 @@ import {
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { ArtifactCard } from '@/components/aria/ArtifactCard'
 import { SharePanel } from '@/components/aria/SharePanel'
+import { RecipesSheet } from '@/components/aria/RecipesSheet'
 import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
@@ -1481,6 +1482,8 @@ export default function AskAriaTransition() {
               {/* PARITY-9 P1 (O1) — the share button is BACK, now that a real thread-share exists
                   (aria_shares + /share/v/[token]): view-only, expiring, revocable, never a private chat. */}
               {conversationId && !privateMode && <SharePanel kind="conversation" id={conversationId} compact label="Share" />}
+              {/* PARITY-9 P3 (C15) — Aria-made starter recipes: one tap fills the box; the owner sends. */}
+              <RecipesSheet onPick={p => setInput(p)} />
               {/* ASK-PARITY-1 P5 — read-aloud on/off, remembered on this device. */}
               <button
                 aria-label={muted ? 'Turn read-aloud on' : 'Mute read-aloud'}
