@@ -1417,7 +1417,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     // Also track per-tool usage
     for (const tc of toolResult.tool_calls) {
       if (tc.name === 'generate_image') await trackSpend(bid, 4, 'image') // ~$0.04 for DALL-E 3
-      if (tc.name === 'web_search') await trackSpend(bid, 1, 'web_search')
+      // PARITY-RESEARCH P1 — web_search is now counted where it is billed: runWebSearch()
+      // (src/lib/aria/search) tracks each billed search with its real cost, in every lane that
+      // offers the tool (general included, which never counted). Counting it here too would
+      // double-count it against the daily search cap.
       if (tc.name === 'send_sms_now') await trackSpend(bid, 7, 'sms') // ~$0.07 ClickSend AU
     }
   } catch (e) { console.error('[ask/track-spend] failed', e) }

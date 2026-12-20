@@ -291,6 +291,17 @@
       "usdPerBusinessPerDayHigh": 0.0006,
       "basis": "DELTA ONLY, input tokens. Three fact lines ~95 tokens on the existing bas_compliance handover call (Sonnet $3/M input = $0.000285 per call). Calls/business/day: low 0.7 / mid 1 (daily cron) / high 2 (cron + an owner Regenerate). Output unchanged (maxTokens 400). No new call path.",
       "rateCaveat": "Sonnet 4.6 per cost.ts PRICING ($3/$15)."
+    },
+    {
+      "key": "parity_research_web_search",
+      "label": "PARITY-RESEARCH P1 — web_search / fetch_url now run on Anthropic server tools (Haiku 4.5 turn + US$0.01 per search; fetch tokens only)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.03,
+      "usdPerBusinessPerDayMid": 0.11,
+      "usdPerBusinessPerDayHigh": 0.85,
+      "basis": "Per search: one Haiku 4.5 turn with web_search_20260318 max_uses 1 — ~6,000 input tokens (search results count as input) + ~300 output = $0.0075, plus the $0.01 search fee = ~$0.02. Per page read: web_fetch with max_content_tokens 4,000 → ~$0.005. Low = 2 searches/day; mid = 5 searches + 2 reads; high = the starter plan's 30-search daily cap + 10 reads (the cap is enforced before each paid call, so high is a ceiling). Replaces Tavily calls whose cost was never recorded (plan credits).",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M from cost.ts PRICING; $10 per 1,000 searches read 20 Dec 2026 from platform.claude.com/docs/en/about-claude/pricing. Tokens per search are an estimate until the first search:web rows land in aria_ai_calls (cost_usd_micros is recorded per call)."
     }
   ],
   "nonAiCosts": [
