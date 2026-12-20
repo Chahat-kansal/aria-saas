@@ -12,6 +12,7 @@ import { GET as aiFailoverAlertCheck } from '@/app/api/cron/ai-failover-alert-ch
 import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 import { GET as decisionExpirySweep } from '@/app/api/cron/decision-expiry-sweep/route'
 import { GET as decisionNotifySweep } from '@/app/api/cron/decision-notify-sweep/route'
+import { GET as proactiveTick } from '@/app/api/cron/proactive-tick/route'
 
 // BUGFIX-CRON-1 — dispatcher for 06:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 // MONITOR-1 — 06:00 UTC = ~4pm AEST, one of 3 daily silent-blank-check runs
@@ -33,4 +34,6 @@ export const GET = (req: Request) => runDispatcher(req, 'h06', [
   // OWNER-APP PH-4 — runs AFTER standing-jobs-scan so decisions those jobs file this morning are
   // included in the same sweep (one grouped buzz, not two).
   { name: 'decision-notify-sweep', fn: decisionNotifySweep },
+  // PARITY-12 P3 — owner rules/approvals, decision nudges, morning brief, weekly recap (venue clock, opt-in, idempotent).
+  { name: 'proactive-tick', fn: proactiveTick },
 ])
