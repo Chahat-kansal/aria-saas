@@ -44,6 +44,7 @@ import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import { detectArtifactRequest } from '@/lib/artifacts/kinds'
 import { isSkillInvocation } from '@/lib/aria/skills/invoke'
+import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
 import type { NoticeRef } from '@/lib/aria/notice-context'
 import type { TalkStyle } from '@/lib/aria/talk-style'
 import type { AnswerDepth } from '@/lib/aria/answer-depth'
@@ -254,6 +255,12 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // legacy behaviour, then declines, if the artifact cannot be started.
   const artifactAsk = detectArtifactRequest(u.message)
   if (artifactAsk) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
+
+  // PARITY-12 P2 — "/schedule": "every Monday 7am send me takings vs last week" is a STANDING JOB, not a
+  // question to answer now. Offered to the existing background_task lane (same lane identity — no new lane
+  // name, no registry change), which creates the schedule and says so. parseScheduleRequest() is pure and
+  // strict: it needs a cadence AND a doing-word, refuses questions and unsupported cadences ("fortnightly").
+  if (!artifactAsk && parseScheduleRequest(u.message)) out.push(candidate('background_task', 'SCHEDULE_REQUEST', fired))
 
   // route.ts:618
   if (f.isAgentCompose) out.push(candidate('agent_composer', 'AGENT_COMPOSE_RE', fired))

@@ -45,6 +45,8 @@ export type AskEvalTopic =
   | 'feedback'
   // PARITY-RESEARCH P4 — web search: citations shown, web figures kept apart from the owner's, the daily cap.
   | 'web_search'
+  // PARITY-11 P3 — connected services: token never in a prompt, writes proposed, Never blocks, other businesses isolated.
+  | 'connectors'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -197,6 +199,8 @@ export interface GroundTask extends Base {
 export interface ComputeTask extends Base {
   kind: 'compute'
   subject: 'holiday' | 'award' | 'bas' | 'clock' | 'hours' | 'money' | 'public_money' | 'days_between'
+    // PARITY-12 — the proactive co-owner's pure checks (lib/aria/proactive/eval-compute.ts).
+    | 'proactive'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]

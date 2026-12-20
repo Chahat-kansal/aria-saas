@@ -120,7 +120,11 @@ export default function OwnerJobsPage() {
 
   return (
     <div style={{ padding: '20px 20px 24px' }}>
-      <div style={{ fontWeight: 700, fontSize: 26, color: INK }}>Jobs</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ fontWeight: 700, fontSize: 26, color: INK }}>Jobs</div>
+        {/* PARITY-12 — rules, approvals in advance, and how Aria reaches you. */}
+        <a href={'/owner/' + business.slug + '/autopilot'} style={{ fontSize: 13, color: INK, minHeight: 44, lineHeight: '44px', textDecoration: 'underline' }}>Rules &amp; alerts</a>
+      </div>
       <div style={{ fontSize: 14, color: SUBTEXT, marginTop: 4, lineHeight: 1.5 }}>
         Work you hand to Aria. It runs on the server — lock your phone, close the app, it keeps going.
       </div>

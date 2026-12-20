@@ -1515,6 +1515,13 @@ async function getProfitLeaks(businessId: string): Promise<unknown> {
 export async function executePOSTool(name: string, input: unknown, businessId: string): Promise<unknown> {
   const inp = input as Record<string, unknown>;
 
+  // PARITY-11 P3 — connected outside services (Gmail, Calendar, Xero, Drive…). Every call goes through
+  // the connector broker: per-tool permission, writes become owner proposals, one audit row per call.
+  if (name === 'connector_search' || name === 'connector_call') {
+    const { handleConnectorAskTool } = await import('@/lib/connectors/ask-tools')
+    return handleConnectorAskTool(name, input, businessId)
+  }
+
   switch (name) {
     case 'query_sales':
       return querySales(inp as Parameters<typeof querySales>[0], businessId);

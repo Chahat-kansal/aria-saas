@@ -1,3 +1,4 @@
+import { describeSchedule } from '@/lib/aria/proactive/schedule'
 export type JobStatus = 'queued' | 'running' | 'needs_input' | 'done' | 'failed' | 'cancelled'
 
 export interface JobStep {
@@ -54,6 +55,8 @@ const DAY_LABELS: Record<string, string> = { sun: 'Sunday', mon: 'Monday', tue: 
 export function formatSchedule(schedule: string | null): string {
   if (!schedule) return ''
   if (schedule === 'quarterly') return 'Quarterly'
+  // PARITY-12 P2 — the shapes a schedule said in chat can take (daily_ / weekdays_ / monthly_DD_).
+  if (/^(daily|weekdays)_\d{2}:\d{2}$|^monthly_\d{2}_\d{2}:\d{2}$/.test(schedule)) return describeSchedule(schedule)
   const m = schedule.match(/^([a-z]{3})_(\d{2}):(\d{2})$/)
   if (!m) return schedule
   const [, day, hh, mm] = m

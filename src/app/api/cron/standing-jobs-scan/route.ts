@@ -6,8 +6,9 @@ import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { isStandingJobDueToday } from '@/lib/owner-app/jobs'
 import { recordEvent } from '@/lib/moat/recordEvent'
+import { isScheduleDueNow } from '@/lib/aria/proactive/schedule'
+import { runPreparedDraft } from '@/app/api/cron/standing-jobs-scan/prepared-draft'
 
 // OWNER-APP PH-2, Part A — standing jobs run on this DAILY scan (RULE 4: daily max, never
 // sub-daily), folded into the existing h06 dispatcher rather than a new cron entry. Day-level
@@ -24,14 +25,29 @@ async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
 
-  const { data: standingJobs } = await supabaseAdmin
+  // PARITY-12 P2 — `spec` added to the select (the prepared-draft branch reads it).
+  const { data: standingJobs, error: jobsErr } = await supabaseAdmin
     .from('aria_user_tasks')
-    .select('id, business_id, schedule, enabled, last_run_at, task_prompt, title')
+    .select('id, business_id, schedule, enabled, last_run_at, task_prompt, title, spec')
     .not('schedule', 'is', null)
+  if (jobsErr) return NextResponse.json({ ok: false, error: jobsErr.message }, { status: 500 })
 
+  // PARITY-12 P2 — HOUR-AWARE and VENUE-LOCAL. This scan now runs from every hourly dispatcher, so a
+  // "Monday 7am" job fires on the first tick at/after 7am in the venue's own zone (it used to run at the
+  // single h06 UTC dispatch — Monday 5pm Melbourne). Run-once-per-venue-day keeps it idempotent across
+  // ticks. `isStandingJobDueToday` (owner-app/jobs.ts, UTC, day-level) is kept and still exported; it is no
+  // longer this scan's gate.
+  const bizIds = [...new Set((standingJobs ?? []).map(j => j.business_id as string))]
+  const tzById = new Map<string, string | null>()
+  if (bizIds.length) {
+    const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses').select('id, timezone').in('id', bizIds)
+    if (bizErr) console.error('[standing-jobs-scan] timezone read failed (default zone used):', bizErr.message)
+    for (const b of biz ?? []) tzById.set(b.id as string, (b.timezone as string | null) ?? null)
+  }
   const now = new Date()
-  const due = (standingJobs ?? []).filter(j => isStandingJobDueToday(
+  const due = (standingJobs ?? []).filter(j => isScheduleDueNow(
     { schedule: j.schedule as string | null, enabled: j.enabled as boolean, last_run_at: j.last_run_at as string | null },
+    tzById.get(j.business_id as string) ?? null,
     now,
   ))
 
@@ -45,6 +61,16 @@ async function _GET(req: Request) {
       steps: [{ label: 'Queued', state: 'pending' }], progress_step: 0,
     }).eq('id', job.id)
     await recordEvent({ business_id: job.business_id as string, entity_type: 'job', entity_id: job.id as string, event_type: 'job_created', actor: 'cron' })
+
+    // PARITY-12 P2 — a PREPARED-NOT-SENT draft ("every Monday draft the supplier order") runs the real
+    // generator here, in the cron (WALL 8: only a cron may hand an agent the service-role client). The
+    // drafts land in Decisions / purchase_order_drafts as pending; nothing is sent.
+    const spec = (job.spec ?? {}) as { kind?: string; draft?: string }
+    if (spec.kind === 'prepared_draft') {
+      await runPreparedDraft({ id: job.id as string, business_id: job.business_id as string, title: job.title as string, task_prompt: job.task_prompt as string, draft: spec.draft ?? 'other' })
+      fired++
+      continue
+    }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? ''
     const cronSec = process.env.CRON_SECRET ?? ''
