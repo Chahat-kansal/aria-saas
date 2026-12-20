@@ -35,6 +35,8 @@ import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtml
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import AnswerFeedback, { type SavedRating } from './AnswerFeedback'
+import FileLibraryPicker from './FileLibraryPicker'
+import { libraryFileAsFile } from '@/lib/aria/files/client'
 import { ratingsByTs } from '@/lib/aria/ask/feedback-client'
 import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
@@ -224,6 +226,8 @@ export default function AskAriaTransition() {
   // history or search, never remembered or summarised, deleted after the keep period (30 days).
   const [privateMode, setPrivateMode] = useState(false)
   const [privateNote, setPrivateNote] = useState<string | null>(null)
+  // PARITY-FEAT-1 P3 — the file library picker (re-attach a saved file to the next question).
+  const [libraryOpen, setLibraryOpen] = useState(false)
   // S1 phase 3 — which rendered message is being edited, and its working text.
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null)
   // M11B phase 1 — a plan is being built. Separate from isBusy: the planner is not the stream.
@@ -529,6 +533,26 @@ export default function AskAriaTransition() {
     setRoom('ask')
     setWorking(true)
   }, [])
+
+  /**
+   * PARITY-FEAT-1 P3 — `?attach=<file id>` (the Files page's "Ask about it") attaches that library
+   * file to a fresh question. Read once; the parameter is then dropped so a reload does not attach
+   * it twice. A file that cannot be fetched says so in the attach note — nothing is faked.
+   */
+  const attachParamRef = useRef(false)
+  useEffect(() => {
+    if (attachParamRef.current || typeof window === 'undefined') return
+    const p = new URLSearchParams(window.location.search)
+    const id = p.get('attach')
+    if (!id) return
+    attachParamRef.current = true
+    p.delete('attach')
+    const qs = p.toString()
+    window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash)
+    libraryFileAsFile(id)
+      .then(f => addFiles([f]))
+      .catch(e => { setAttachNote((e as Error).message); setRoom('ask'); setWorking(true) })
+  }, [addFiles])
 
   const onPasteFiles = useCallback((e: React.ClipboardEvent) => {
     const files = Array.from(e.clipboardData?.files ?? [])
@@ -1736,6 +1760,15 @@ export default function AskAriaTransition() {
                   onClick={() => chatFileInputRef.current?.click()}
                 >📎</button>
 
+                {/* PARITY-FEAT-1 P3 — attach a file you've attached before, from your library. */}
+                <button
+                  className="cb"
+                  aria-label="Attach from your files"
+                  title="Attach a file from your library"
+                  disabled={isBusy}
+                  onClick={() => { setSkillsOpen(false); setLibraryOpen(o => !o) }}
+                >📁</button>
+
                 {/* The receipt/invoice reader the 📎 used to be — kept (RULE 0), now named for what
                     it does: same route (/api/aria/ask/upload), same FormData shape, same summary. */}
                 <input
@@ -1765,6 +1798,16 @@ export default function AskAriaTransition() {
             </div>
             <div className="oath">Connected records only — she won’t invent missing data</div>
           </div>
+
+          {libraryOpen && (
+            <div className="ax-skills">
+              <div className="ax-skills-h">
+                Your files
+                <button className="cb" onClick={() => setLibraryOpen(false)} aria-label="Close">✕</button>
+              </div>
+              <FileLibraryPicker onPick={f => { addFiles([f]); setLibraryOpen(false) }} />
+            </div>
+          )}
 
           {skillsOpen && (
             <div className="ax-skills">

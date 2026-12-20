@@ -619,3 +619,13 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
 .ax-private{display:flex;flex-direction:column;gap:4px;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:rgba(45,82,64,.08);border:1px solid rgba(45,82,64,.22);font-size:12.5px;color:#2D5240;line-height:1.45}
 .ax-private-err{color:#B42318}
 .ax-private-btn.on{background:#2D5240;color:#fff}
+
+/* PARITY-FEAT-1 P3 — the file library picker (sits in the same panel as Your skills). */
+.ax-lib{display:flex;flex-direction:column;gap:4px;padding:4px 0}
+.ax-lib-row{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:9px 10px;border-radius:10px;text-align:left;font-size:13px;color:var(--ink)}
+.ax-lib-row:hover{background:rgba(45,82,64,.07)}
+.ax-lib-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ax-lib-meta{font-size:11.5px;color:var(--ink2);white-space:nowrap}
+.ax-lib-empty,.ax-lib-err{font-size:12.5px;color:var(--ink2);padding:8px 10px}
+.ax-lib-err{color:#B42318}
+.ax-lib-all{font-size:12.5px;color:#2D5240;padding:8px 10px;text-decoration:none}

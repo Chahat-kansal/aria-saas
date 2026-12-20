@@ -136,3 +136,44 @@ code failures) · vitest 534 files / 4602 tests · eslint 0 · eval:ask 45/45 pa
 the banner; the chat is not in the threads panel; *What Aria remembers* gains nothing from it.
 `aria_ai_calls` rows written by the ~175 allow-listed direct inserters outside `logAICallSafe` were
 swept for chat text: only anthropic.ts carries it (fixed); the others log ids/metadata.
+
+**Commit `ca8bdf2`.** Canon rail · one-exit · provenance guards: pass.
+
+## PHASE 3 — file library (E1–E5, E7): private bucket `aria-files` + `aria_tenant_files`
+
+- **Saved from Ask.** Every file attached to a question (up to 5, ≤ 50 MB) is saved by the ask route's
+  parse step — after the privacy mark, so a private chat's file gets the chat's `purge_after` — to
+  `aria-files/<business_id>/<random>/<safe name>` and a row (fingerprint, original name, type, size,
+  uploader, thread). Each save is time-boxed (8 s) and never fails the turn; every failure is logged
+  (upload failed → nothing saved; row rejected → the orphan upload is removed). A re-attached library
+  file is **deduped by fingerprint** (no second copy). A new chat's files are linked to the thread its
+  first answer created (in the spine's `stampAnswer` step, owner-scoped, unlinked rows only).
+- **Files view** — `/dashboard/aria/files` ("Your files"): search, Open / Download (a **60-second signed
+  URL** minted by `GET /api/aria/files/:id` only after the row is proven this business's and servable),
+  **Ask about it** (`/dashboard/ask-aria?attach=<id>` attaches it to a fresh question), **Remove** (asks
+  first; `DELETE ?confirm=1` is a **soft** removal — status `deleted` + `deleted_at`; row and bytes kept).
+- **Re-attach in Ask** — 📁 next to 📎 opens *Your files*; picking one fetches it through its signed URL
+  and hands it to the composer as an ordinary File (same five-file cap, same notes).
+- **Private chats.** Their files are never listed in the library; the nightly purge (h17) now also
+  removes expired private-chat files' **bytes** from the bucket and marks their rows `deleted` — the
+  30-day promise the owner was shown covers the files too.
+- Product map gains "Your files" so Ask Aria can route "where are my files".
+
+**Live proof (rolled back):** a valid row inserts; a path under another business's folder → **23514**
+(`aria_tenant_files_path_is_tenant`); `status='deleted'` without `deleted_at` → **23514**; the soft
+removal the route performs (both together) → ok. Bucket `aria-files`: `public = false`, limit
+52,428,800; **0** storage policies name it (the browser cannot read it; only signed URLs).
+
+**Mutation checks (all red):** drop `business_id` from `ownedFile` · drop the `confirm=1` check · make
+DELETE a hard delete · drop the list's `purge_after IS NULL` — each 1 red.
+
+**Gates:** tsc 0 · vitest 535 files / 4616 tests · eslint 0 · eval:ask 45/45 pass^5.
+
+**Not done, and why:**
+- **Real storage I/O not exercised** — this environment has no Supabase service key, so upload / sign /
+  remove are proven against a recording fake and the bucket's live config, not a live object. First
+  real check: attach a file in Ask, open *Your files*, Open it (link works for 60 s).
+- **Hard delete of library files** (erasing bytes when the owner removes one) — deliberately not built:
+  removal is soft, as the brief required; erasure belongs with the retention choices (pack 11).
+- Anthropic Files API ids (`anthropic_file_id`) — not set; nothing here sends files to Anthropic's
+  Files API (attachments still go inline, as before).

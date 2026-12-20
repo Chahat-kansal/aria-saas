@@ -71,7 +71,8 @@ describe('GET /api/cron/purge-incognito', () => {
     expect((await GET(new Request('http://x'))).status).toBe(401)
     h.resolver = c => c.table === 'rpc:aria_purge_expired_incognito' ? { data: 2, error: null } : { data: null, error: null }
     const res = await GET(new Request('http://x', { headers: { authorization: 'Bearer s3' } }))
-    expect(await res.json()).toEqual({ ok: true, purged: 2 })
+    // PARITY-FEAT-1 P3 — the run now also reports the private-chat files it removed (none here).
+    expect(await res.json()).toEqual({ ok: true, purged: 2, files_removed: 0 })
     expect(fake.calls.filter(c => c.table === 'rpc:aria_purge_expired_incognito')).toHaveLength(1)
   })
   it('a failed purge is a 500, not ok', async () => {

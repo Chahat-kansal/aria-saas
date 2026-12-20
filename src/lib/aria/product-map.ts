@@ -107,6 +107,8 @@ export const PRODUCT_MAP: ProductEntry[] = [
   { feature: 'Settings — Integrations', route: '/dashboard/integrations', aliases: ['integrations', 'connect apps', 'square', 'xero', 'shopify'], blurb: 'Connect Square, Xero, Shopify, Lightspeed and more' },
   { feature: 'Xero Integration', route: '/dashboard/xero', aliases: ['xero', 'accounting', 'bookkeeping'], blurb: 'Xero accounting integration — sync sales, invoices, expenses' },
   { feature: 'Aria Memory', route: '/dashboard/aria/memory', aliases: ['aria memory', 'ai memory', 'what aria knows'], blurb: 'View and manage what Aria has learned about your business' },
+  // PARITY-FEAT-1 P3 — the file library.
+  { feature: 'Your files', route: '/dashboard/aria/files', aliases: ['my files', 'file library', 'uploaded files', 'attachments'], blurb: 'Every file you attached in Ask Aria — open, download, or attach to a new chat' },
   { feature: 'AI Agents', route: '/dashboard/agents', aliases: ['agents', 'ai workers', 'background agents'], blurb: 'Manage autonomous AI agents running background tasks' },
   { feature: 'Compliance', route: '/dashboard/compliance', aliases: ['compliance hub', 'licensing', 'regulations', 'visa compliance'], blurb: 'Track liquor licences, Fair Work, visa right-to-work compliance' },
   { feature: 'In-Store Display', route: '/dashboard/in-store', aliases: ['in-store', 'digital signage', 'display screen'], blurb: 'Manage customer-facing in-store digital displays' },

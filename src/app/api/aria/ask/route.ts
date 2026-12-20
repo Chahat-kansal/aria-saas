@@ -33,7 +33,9 @@ import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
 import { runInTurnScope, markTurnPrivate } from '@/lib/aria/privacy/turn-scope'
-import { isIncognitoThread } from '@/lib/aria/privacy/incognito'
+import { threadPrivacy } from '@/lib/aria/privacy/incognito'
+import { saveTurnAttachments, linkFilesToThread } from '@/lib/aria/files/library'
+import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/settings'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
@@ -70,7 +72,7 @@ const TurnBody = z.object({
  * otherwise 366 had already returned. Guarding it on `attachments.length > 0` here is exactly
  * equivalent and keeps the parse a single step.
  */
-async function parseTurnInput(req: Request): Promise<ParsedTurn> {
+async function parseTurnInput(req: Request, rawFiles?: File[]): Promise<ParsedTurn> {
   const contentType = req.headers.get('content-type') ?? ''
   let message = ''
   let conversationId: string | null = null
@@ -95,6 +97,8 @@ async function parseTurnInput(req: Request): Promise<ParsedTurn> {
     depth = parseAnswerDepth(formData.get('depth'))
 
     const files = formData.getAll('files') as File[]
+    // PARITY-FEAT-1 P3 — the raw files go to the library too (saved by the caller, never here).
+    rawFiles?.push(...files.slice(0, 5))
     if (files.length > 0) {
       const { parseAttachment } = await import('@/lib/aria/attachments')
       for (const file of files.slice(0, 5)) {
@@ -153,6 +157,11 @@ async function _POST(
 ) {
   // PARITY-FEAT-1 P2 — every turn runs in a privacy scope; the parse marks it private when the
   // thread is incognito, so memory, summaries and the AI-call log all see it (lib/aria/privacy).
+  // PARITY-FEAT-1 P3 — a turn's attachments are saved to the owner's file library (private bucket
+  // aria-files + aria_tenant_files), time-boxed, never failing the turn; a private chat's files get
+  // the chat's purge date and stay out of the library list.
+  const rawFiles: File[] = []
+  let savedFileIds: string[] = []
   return runInTurnScope(() => runTurn(
     { req, bid: businessId, userId, supabase, onToken, signal, onStage },
     {
@@ -162,8 +171,16 @@ async function _POST(
       // save-plan sentinel precedes the spend gates AND the classifiers.
       beforeParse: admitBeforeParse,                                     // route.ts:316
       parse: async (r: Request) => {                                     // route.ts:320–368
-        const p = await parseTurnInput(r)
-        if (await isIncognitoThread(businessId, p.conversationId)) markTurnPrivate()
+        const p = await parseTurnInput(r, rawFiles)
+        const privacy = await threadPrivacy(businessId, p.conversationId)
+        if (privacy.incognito) markTurnPrivate()
+        if (rawFiles.length > 0) {
+          savedFileIds = await saveTurnAttachments(businessId, rawFiles, {
+            userId,
+            conversationId: p.conversationId,
+            purgeAfter: privacy.incognito ? (privacy.purgeAfter ?? incognitoPurgeAfter(new Date(), MAX_INCOGNITO_DAYS)) : null,
+          })
+        }
         return p
       },
       afterParse: p => admitBadRequest(p.message, p.attachments.length), // route.ts:366
@@ -173,7 +190,11 @@ async function _POST(
       // PARITY-2A P1 — blocks + follow-ups stored with the answer, so a reopened thread keeps them.
       persistExtras: attachTurnExtras,
       // PARITY-FEAT-1 P1 — the stored answer's `ts`, added to the body as `message_ts` (thumbs key).
-      stampAnswer: readAnswerStamp,
+      stampAnswer: async (b, cid, started) => {
+        // P3 — a new chat's files belong to the thread its first answer created.
+        if (cid && savedFileIds.length > 0) await linkFilesToThread(b, savedFileIds, cid)
+        return readAnswerStamp(b, cid, started)
+      },
     },
   ))
 }

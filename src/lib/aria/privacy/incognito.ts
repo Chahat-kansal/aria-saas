@@ -9,21 +9,33 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
  * a private chat is always created first, by POST /api/aria/ask/private, with its id.
  */
 export async function isIncognitoThread(businessId: string, conversationId: string | null | undefined): Promise<boolean> {
-  if (!conversationId) return false
+  return (await threadPrivacy(businessId, conversationId)).incognito
+}
+
+/**
+ * PARITY-FEAT-1 P3 — the same read, also returning the thread's purge date, so a private chat's
+ * files go when the chat goes. On a failed read: private, and the purge date is unknown (null) —
+ * the caller then uses the 30-day ceiling from now.
+ */
+export async function threadPrivacy(
+  businessId: string, conversationId: string | null | undefined,
+): Promise<{ incognito: boolean; purgeAfter: string | null }> {
+  if (!conversationId) return { incognito: false, purgeAfter: null }
   try {
     const { data, error } = await supabaseAdmin
       .from('aria_conversations')
-      .select('is_incognito')
+      .select('is_incognito, purge_after')
       .eq('id', conversationId)
       .eq('business_id', businessId)
       .maybeSingle()
     if (error) {
       console.error('[incognito] thread read failed; treating the turn as private:', error.message)
-      return true
+      return { incognito: true, purgeAfter: null }
     }
-    return (data as { is_incognito?: boolean } | null)?.is_incognito === true
+    const row = data as { is_incognito?: boolean; purge_after?: string | null } | null
+    return { incognito: row?.is_incognito === true, purgeAfter: row?.is_incognito ? (row.purge_after ?? null) : null }
   } catch (e) {
     console.error('[incognito] thread read failed; treating the turn as private:', (e as Error).message)
-    return true
+    return { incognito: true, purgeAfter: null }
   }
 }
