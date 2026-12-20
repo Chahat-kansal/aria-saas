@@ -116,3 +116,38 @@ tree is recorded in the SUMMARY. `npm run build` skipped (sprint instruction).
   `canApproveByVoice` → **1 red**.
 - **Not done:** lip-sync while hands-busy speaks (it uses an <audio> element, not the avatar bridge);
   voice-to-artifact (M4) and live staff translation (M5) — not in this sprint's P1–P5.
+
+### PHASE 4 — telephony (Plivo; Telnyx/Twilio voice stubs; SMS stays ClickSend)
+- **Inbound:** `POST /api/voice/plivo/answer` → greeting by business name → `<GetInput inputType="speech"
+  language="en-AU">` → `POST /api/voice/plivo/turn` per caller sentence (max 12 turns; "bye" ends it).
+  Business = the dialled number via `PLIVO_NUMBER_MAP` (re-derived every turn, never from the query).
+  Every request must carry a valid **X-Plivo-Signature-V3** (ported from the plivo-node SDK source —
+  the docs page contradicts itself) or it gets 403. No Plivo keys → 404, nothing happens.
+- **The brain on the phone — DECISION (standing table, "two plausible implementations"):** a caller is
+  an unauthenticated stranger (caller ID is spoofable), so calls go to the **guarded website-chat
+  brain** (`api/public/widget/chat`, called in-process like api/owner/decisions does for hypotheses),
+  NOT the owner brain. Allergen/dietary answers are written by code from structured fields, prices
+  and stock rendered from the catalogue, its rate limits + ledger rows apply. Speech → text → that
+  route → text → `<Speak>`: no speech-to-speech model anywhere. The caller's number is never stored
+  as the visitor id (sha256-derived `phone:…`). No website chat enabled → "not set up yet", hang up.
+- **Recording — FOUNDER DECISION RECORDED:** OFF. `RECORDING_LEGAL_CONFIRMED = false` is a code
+  constant (not env, not a toggle) because AU state call-recording consent law was not researched.
+  No XML contains `<Record>` (tested); the settings switch is shown disabled with that reason.
+  **To turn it on:** legal advice first, then a reviewed commit flipping the constant AND building the
+  consent announcement — the XML builder throws if the constant flips without it.
+- **Outbound = approval-gated, three steps:** propose (`POST /api/voice/calls` → PENDING
+  `voice_outbound_call` decision via `createDecision`, `requires_stepup: true`, owner's exact script
+  in action_data) → approve in Decisions (unchanged route) → place (`POST /api/voice/calls/:id/place`,
+  APPROVED only, atomic claim on `executed_at`, success → `executed`, failure releases the claim and
+  records why). The connected call speaks the owner's script verbatim, never model text.
+- **Sweep:** ClickSend/SMS paths touched: 0. `api/twilio/webhook` (410) untouched. Other callers of
+  `widget/chat` POST: 1 new (phone-brain).
+- **Mutations:** (a) removed signature check → **1 red**. (b) removed `.is('executed_at', null)` from
+  the claim → **0 red — FINDING**: the sequential double-tap test was also stopped by the status
+  re-read, and the fake DB returned live row objects, so a later write leaked into an earlier read and
+  hid the race. Fixed the fake (reads return copies, like a database) and added a SIMULTANEOUS
+  double-tap test → **1 red**. (c) removed the pending check → **0 red — FINDING**: the claim's
+  `status='approved'` filter is a second guard; removing both → **1 red**.
+- **UNVERIFIED:** raw HTTP Basic on the Call API (docs show SDK only); Plivo's GetInput speech
+  recognition price (BilledAmount exists, rate not researched); behaviour against a live Plivo call
+  (no account) — signature port verified against the SDK's code, not a live request.
