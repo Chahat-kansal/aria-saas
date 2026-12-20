@@ -1,11 +1,11 @@
 'use client'
 import React, { useState, useEffect, useCallback } from 'react'
-import { todayAEST } from '@/lib/date-au'
+import { todayAEST, formatAuDate } from '@/lib/date-au'
 import { AuDateInput } from '@/components/ui/AuDateInput'
 import { forecastHasData, anomaliesEmptyMessage } from './honesty'
 
 // WIRE-4 — owner finance: computed P&L + cash-flow forecast + POS reconciliation + expense anomalies.
-const G = '#7FB897', AMBER = '#BA7517', RED = '#E24B4A', DISPLAY = "var(--font-display, 'Cormorant', Georgia, serif)"
+const G = '#7FB897', AMBER = '#BA7517', RED = '#E24B4A', DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif"
 const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, padding: 18 }
 const money = (n: number | null | undefined) => n == null ? '—' : (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pct = (n: number | null | undefined) => n == null ? '—' : `${n}%`
@@ -90,7 +90,7 @@ export default function FinancePage() {
 
           {/* Cash flow forecast */}
           <div style={card}>
-            <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Cash-flow forecast {f && <span style={{ fontSize: 12, fontStyle: 'normal', color: 'rgba(255,255,255,0.4)', fontFamily: 'inherit' }}>· week of {f.forecast_week}</span>}</h2>
+            <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Cash-flow forecast {f && <span style={{ fontSize: 12, fontStyle: 'normal', color: 'rgba(255,255,255,0.4)', fontFamily: 'inherit' }}>· week of {formatAuDate(String(f.forecast_week ?? '').slice(0, 10)) || f.forecast_week}</span>}</h2>
             {!f ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No forecast yet — hit “Refresh” to generate one from your trends.</p> : !forecastHasData(f) ? (
               <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 1.6 }}>
                 Not enough data yet. The forecast is built from the last four weeks of completed sales, timesheets and expenses, and there are none — so there is no risk verdict to give.{' '}
@@ -128,7 +128,7 @@ export default function FinancePage() {
                   <tbody>
                     {recons.map(r => (
                       <tr key={r.recon_date} style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                        <td style={{ padding: '6px 8px' }}>{r.recon_date}</td>
+                        <td style={{ padding: '6px 8px' }}>{formatAuDate(r.recon_date.slice(0, 10)) || r.recon_date}</td>
                         <td style={{ padding: '6px 8px' }}>{money(r.pos_sales_total)}</td>
                         <td style={{ padding: '6px 8px' }}>{money(r.pos_cash_total)}</td>
                         <td style={{ padding: '6px 8px' }}>{money(r.pos_card_total)}</td>

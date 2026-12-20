@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { zeroTone } from '@/lib/ui/zero-tone'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { useReadOnly } from '@/contexts/ReadOnlyContext'
@@ -312,7 +313,7 @@ export default function InvoicesPage() {
           {[{ label: 'Outstanding', val: revOutstanding, color: '#f59e0b' }, { label: 'Overdue', val: revOverdue, color: '#ef4444' }, { label: 'Paid this month', val: revPaidMonth, color: C.green }].map(({ label, val, color }) => (
             <div key={label} style={{ background: C.card, borderRadius: 10, padding: '12px 16px', border: '1px solid ' + C.border }}>
               <div style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>{label}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color }}>${val.toLocaleString('en-AU', { maximumFractionDigits: 0 })}</div>
+              <div style={{ fontSize: 18, fontWeight: 700, color: zeroTone(val, color) }}>${val.toLocaleString('en-AU', { maximumFractionDigits: 0 })}</div>
             </div>
           ))}
         </div>

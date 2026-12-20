@@ -156,7 +156,10 @@ function ClockWidget({ bid }: { bid: string }) {
 }
 
 function LabourMetrics({ bid }: { bid: string }) {
-  const [d, setD] = useState({ labour: 0, revenue: 0, hours: 0 })
+  // FIX-ROUND-7 P3 (phone audit 5, U5) — "Labour cost (wk) $0 · Revenue (wk) $0" with no shifts and no
+  // sales, while Shift reports showed "—" for the same thing. A figure with nothing behind it (no closed
+  // shift / no sale this week, or the read failed) renders "—", never $0.
+  const [d, setD] = useState({ labour: 0, revenue: 0, hours: 0, shifts: 0, sales: 0, loaded: false })
   const tz = useVenueTz()
   useEffect(() => {
     if (!bid) return
@@ -169,12 +172,12 @@ function LabourMetrics({ bid }: { bid: string }) {
       const labour = done.reduce((s, t) => s + ((t.total_minutes ?? 0) / 60) * ((t.pay_rate_cents ?? 2500) / 100), 0)
       const hours = done.reduce((s, t) => s + (t.total_minutes ?? 0) / 60, 0)
       const revenue = (sl.sales ?? []).reduce((s: number, x: Record<string, unknown>) => s + Number(x.total_amount ?? 0), 0)
-      setD({ labour, revenue, hours })
+      setD({ labour, revenue, hours, shifts: done.length, sales: (sl.sales ?? []).length, loaded: true })
     }).catch(() => {})
   }, [bid, tz])
   const ratio = d.revenue > 0 ? (d.labour / d.revenue) * 100 : 0
   const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
-  const metrics: [string, string, string][] = [['Labour cost (wk)', `$${d.labour.toFixed(0)}`, G], ['Revenue (wk)', `$${d.revenue.toFixed(0)}`, G], ['Hours worked', `${d.hours.toFixed(1)}h`, G], ['Labour ratio', d.revenue > 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 ? rc : 'rgba(255,255,255,0.4)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
+  const metrics: [string, string, string][] = [['Labour cost (wk)', d.loaded && d.shifts > 0 ? `$${d.labour.toFixed(0)}` : '—', G], ['Revenue (wk)', d.loaded && d.sales > 0 ? `$${d.revenue.toFixed(0)}` : '—', G], ['Hours worked', d.loaded && d.shifts > 0 ? `${d.hours.toFixed(1)}h` : '—', G], ['Labour ratio', d.revenue > 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 ? rc : 'rgba(255,255,255,0.4)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
   return (
     <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
       {metrics.map(([label, val, color]) => (

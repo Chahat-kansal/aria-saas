@@ -1,5 +1,6 @@
 'use client'
 import { activeAutomationCount } from '@/lib/marketing/automation-count'
+import { zeroTone } from '@/lib/ui/zero-tone'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -231,7 +232,7 @@ export default function WinbackPage() {
             {[
               { label: 'Total Campaigns', value: campaigns.length, color: C.violet },
               { label: 'Customers Won Back', value: wonBack, color: C.green },
-              { label: 'Revenue Attributed', value: `A$${totalRev.toFixed(0)}`, color: C.amber },
+              { label: 'Revenue Attributed', value: `A$${totalRev.toFixed(0)}`, color: zeroTone(totalRev, C.amber, C.muted) },
               { label: 'Avg ROI', value: avgRoi > 0 ? `${avgRoi}%` : '—', color: avgRoi > 0 ? C.green : C.muted },
             ].map(m => (
               <div key={m.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>

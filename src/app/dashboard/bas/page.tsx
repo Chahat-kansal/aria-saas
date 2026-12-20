@@ -2,6 +2,14 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { formatAuDate } from '@/lib/date-au'
+import { zeroTone } from '@/lib/ui/zero-tone'
+
+// FIX-ROUND-7 P3 (phone audit 5, V4) — dates render dd/mm/yyyy, never ISO. A value that is not a plain
+// calendar date is shown as stored rather than blanked.
+// FIX-ROUND-7 P5 (V11) — $0.00 owed is not an alarm: red only when GST is actually payable.
+const gstTone = (n: number) => n < 0 ? '#7FB897' : zeroTone(n, '#EF4444')
+const auDate = (d: string | null | undefined) => formatAuDate((d ?? '').slice(0, 10)) || (d ?? '')
 
 type TabId = 'current' | 'history' | 'classification' | 'super' | 'settings'
 
@@ -151,7 +159,7 @@ export default function BasPage() {
                   <div style={{ fontSize: 36, marginBottom: 16 }}>📋</div>
                   <p style={{ color: 'rgba(255,255,255,0.5)', marginBottom: latestOlderDraft ? 8 : 20 }}>
                     {currentQuarter
-                      ? <>No BAS draft for {currentQuarter.quarter} ({currentQuarter.period_start} to {currentQuarter.period_end}, due {currentQuarter.due_date}) yet.</>
+                      ? <>No BAS draft for {currentQuarter.quarter} ({auDate(currentQuarter.period_start)} to {auDate(currentQuarter.period_end)}, due {auDate(currentQuarter.due_date)}) yet.</>
                       : 'No BAS draft for the current quarter yet.'}
                   </p>
                   {latestOlderDraft && (
@@ -170,7 +178,7 @@ export default function BasPage() {
                     <div>
                       <h2 style={{ color: '#fff', fontSize: 18, fontWeight: 700, margin: 0 }}>{currentDraft.quarter}</h2>
                       <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, margin: '4px 0 0' }}>
-                        {currentDraft.period_start} to {currentDraft.period_end} · Due {currentDraft.due_date}
+                        {auDate(currentDraft.period_start)} to {auDate(currentDraft.period_end)} · Due {auDate(currentDraft.due_date)}
                       </p>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -225,8 +233,8 @@ export default function BasPage() {
                       </div>
                       <div style={{ height: 1, background: 'rgba(255,255,255,0.08)', margin: '12px 0' }} />
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: 15, color: Number(currentDraft.net_gst) >= 0 ? '#EF4444' : '#7FB897', fontWeight: 700 }}>Net GST</span>
-                        <span style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 22, color: Number(currentDraft.net_gst) >= 0 ? '#EF4444' : '#7FB897' }}>
+                        <span style={{ fontSize: 15, color: gstTone(Number(currentDraft.net_gst)), fontWeight: 700 }}>Net GST</span>
+                        <span style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 22, color: gstTone(Number(currentDraft.net_gst)) }}>
                           ${Math.abs(Number(currentDraft.net_gst)).toFixed(2)}{Number(currentDraft.net_gst) < 0 ? ' refund' : ''}
                         </span>
                       </div>
@@ -249,7 +257,7 @@ export default function BasPage() {
                       <div style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 36, color: '#7FB897', marginBottom: 6 }}>
                         ${Number(currentDraft.total_payable).toFixed(2)}
                       </div>
-                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Due {currentDraft.due_date}</div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Due {auDate(currentDraft.due_date)}</div>
                     </div>
                   </div>
 
@@ -291,7 +299,7 @@ export default function BasPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <span style={{ fontSize: 14, fontWeight: 600, color: '#fff' }}>{d.quarter}</span>
-                      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginLeft: 12 }}>{d.period_start} to {d.period_end}</span>
+                      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginLeft: 12 }}>{auDate(d.period_start)} to {auDate(d.period_end)}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
                       <span style={{ fontSize: 13, color: '#7FB897' }}>Net GST: ${Number(d.net_gst).toFixed(0)}</span>
@@ -376,7 +384,7 @@ export default function BasPage() {
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{s.quarter}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>${Number(s.ordinary_time_earnings).toFixed(0)}</div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#7FB897' }}>${Number(s.super_amount_owed).toFixed(0)}</div>
-                    <div style={{ fontSize: 12, color: s.payment_due_date && new Date(s.payment_due_date) < now ? '#EF4444' : 'rgba(255,255,255,0.5)' }}>{s.payment_due_date ?? '—'}</div>
+                    <div style={{ fontSize: 12, color: s.payment_due_date && new Date(s.payment_due_date) < now ? '#EF4444' : 'rgba(255,255,255,0.5)' }}>{s.payment_due_date ? auDate(s.payment_due_date) : '—'}</div>
                     <div>
                       {s.status === 'paid' ? (
                         <span style={{ fontSize: 11, color: '#7FB897', fontWeight: 700 }}>Paid ✓</span>

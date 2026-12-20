@@ -120,13 +120,17 @@ export default function MissedDemandPage() {
   const analysed = items.filter(i => i.status === 'analysed').length;
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto" style={{ background: '#0d0d14' }}>
+    // FIX-ROUND-7 P3 (phone audit 5, V11 / N18 class) — the root painted #0d0d14 and the header #13131a,
+    // over the shell's own colour: a lighter two-tone band. The root now paints var(--bg-base), which the
+    // FIX-ROUND-4B globals.css rule (main#main-content:has(> [style*="var(--bg-base"])) matches, so main and
+    // page are one colour; the header sits on it with only its divider line.
+    <div className="flex flex-col h-full overflow-y-auto" style={{ background: 'var(--bg-base)' }}>
       <div style={{ padding: '16px 24px 0' }}>
         <AriaSays businessId={business?.id ?? null} page="missed-demand" />
       </div>
       {/* Header */}
       <div className="border-b px-6 py-4 flex items-center justify-between flex-shrink-0"
-        style={{ borderColor: 'rgba(255,255,255,0.06)', background: '#13131a' }}>
+        style={{ borderColor: 'rgba(255,255,255,0.06)', background: 'transparent' }}>
         <div>
           <h1 className="font-semibold text-white text-lg">Missed Demand</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary, rgba(255,255,255,0.55))' }}>

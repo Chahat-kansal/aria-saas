@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import { zeroTone } from '@/lib/ui/zero-tone'
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { SLOW_DAY_NOT_ENOUGH_DATA, SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ScatterChart, Scatter, CartesianGrid } from 'recharts';
@@ -121,7 +122,7 @@ export default function ChurnPage() {
         {[{ label: 'At risk (30-60d)', value: at_risk.length, color: C.amber }, { label: 'Lapsed (60-90d)', value: lapsed.length, color: '#f97316' }, { label: 'Lost (90d+)', value: lost.length, color: C.red }, { label: 'Away 30+ days', value: customers.length, color: '#fff' }].map(s => (
           <div key={s.label} className="rounded-xl p-4" style={{ background: C.card, border: '1px solid ' + C.border }}>
             <p className="text-xs mb-1" style={{ color: C.muted }}>{s.label}</p>
-            <p className="text-2xl font-semibold" style={{ color: s.color }}>{s.value}</p>
+            <p className="text-2xl font-semibold" style={{ color: zeroTone(s.value, s.color) }}>{s.value}</p>
           </div>
         ))}
       </div>
