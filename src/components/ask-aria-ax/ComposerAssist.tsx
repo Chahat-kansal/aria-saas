@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { activeMention, activeSlash } from './composer-tokens'
+import { originPop } from '@/components/motion/enhancers'
 
 export type MentionKind = 'product' | 'staff' | 'supplier' | 'customer'
 export interface MentionPick { type: MentionKind; id: string; label: string }
@@ -101,7 +102,7 @@ export function ComposerAssist({ value, onChange, mentions, onMentionsChange }: 
         </div>
       )}
       {open && (
-        <div style={S.list} role="listbox" aria-label={slash !== null ? 'Skills' : 'Records'} onKeyDown={e => { if (e.key === 'Escape') setDismissed(key) }}>
+        <div ref={originPop} style={S.list} role="listbox" aria-label={slash !== null ? 'Skills' : 'Records'} onKeyDown={e => { if (e.key === 'Escape') setDismissed(key) }}>
           {slash !== null ? (
             <>
               <div style={S.head}>Skills</div>

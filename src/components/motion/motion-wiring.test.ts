@@ -24,6 +24,22 @@ const WIRED: Array<[string, string, RegExp]> = [
   ['06 progress — data export', 'src/app/dashboard/settings/capabilities/page.tsx', /<ProgressButton [^>]*onRun=\{startExport\}/],
   ['06 progress — download my data', 'src/app/dashboard/settings/page.tsx', /<ProgressButton onRun=\{downloadData\}/],
   ['10 burst — studio favourite', 'src/app/dashboard/studio/page.tsx', /<LiquidBurst active=\{a\.favourite\}/],
+  // P3 — Ask
+  ['02 hold — money approval', 'src/components/ask-aria-ax/ActionApprovalCard.tsx', /money\.length > 0 \? \([\s\S]{0,400}<HoldToConfirm className="go" onConfirm=\{onApprove\}/],
+  ['03 magnetic — Ask send', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /className="send2" ref=\{magnetic\}/],
+  ['04 tab pill — Ask rooms', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<nav className="nav" ref=\{roomPill\}>/],
+  ['04 tab pill — Quick/Think', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /aria-label="How hard Aria thinks" ref=\{depthPill\}/],
+  ['05 skeleton — Ask answer', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<SkeletonHandoff loading=\{!!t\.streaming && !live\}/],
+  ['06 progress — refresh document', 'src/components/aria/ArtifactCard.tsx', /<ProgressButton [^>]*onRun=\{\(\) => post\(\{ action: 'refresh' \}, 'refresh'\)\}/],
+  ['07 origin — export menu', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /className="ax-export" role="menu" ref=\{originPop\}/],
+  ['07 origin — composer @ / suggestions', 'src/components/ask-aria-ax/ComposerAssist.tsx', /ref=\{originPop\} style=\{S\.list\}/],
+  ['07 origin — share sheet', 'src/components/aria/SharePanel.tsx', /ref=\{originPop\}/],
+  ['08 search — thread search', 'src/components/ask-aria-ax/rooms/ThreadsPanel.tsx', /searchGrow\(searchRef\.current\)/],
+  ['08 search — dashboard search', 'src/components/aria/AriaCommandBar.tsx', /searchGrow\(inputRef\.current\)/],
+  ['09 tilt — document card', 'src/components/aria/ArtifactCard.tsx', /ref=\{velocityTilt\}/],
+  ['09 tilt — recipes', 'src/components/aria/RecipesSheet.tsx', /ref=\{velocityTilt\}/],
+  ['09 tilt — skills', 'src/components/aria/SkillPicker.tsx', /ref=\{velocityTilt\}/],
+  ['10 burst — 👍', 'src/components/ask-aria-ax/AnswerFeedback.tsx', /👍<LiquidBurst active=\{rating === 'up'\} \/>/],
 ]
 
 describe('MICRO-10 wiring', () => {
@@ -35,6 +51,12 @@ describe('MICRO-10 wiring', () => {
     const s = src('src/app/dashboard/settings/page.tsx')
     expect(s).toContain("if (deleteConfirm !== 'DELETE MY DATA') return")
     expect(s).toMatch(/<HoldToConfirm[\s\S]{0,400}disabled=\{deleting \|\| deleteConfirm !== 'DELETE MY DATA'\}/)
+  })
+
+  it('money approval: hold is IN FRONT OF the same onApprove; non-money and propose-only paths unchanged', () => {
+    const s = src('src/components/ask-aria-ax/ActionApprovalCard.tsx')
+    expect(s).toContain('<button className="go" onClick={onApprove} disabled={busy}>')
+    expect(s).toContain('<button className="go" onClick={onSavePlan} disabled={busy}>Save as plan</button>')
   })
 
   it('the POS terminal does not use hold-to-confirm or any motion wait on the sale path', () => {

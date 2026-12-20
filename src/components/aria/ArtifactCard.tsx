@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
 import { SharePanel } from './SharePanel'
+import { velocityTilt } from '@/components/motion/enhancers'
+import { ProgressButton } from '@/components/motion/ProgressButton'
 
 /**
  * BRAIN-8 P3 — the artifact card in Ask: live preview, honest status, version history, "Change this",
@@ -74,12 +76,14 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
     try {
       const res = await fetch('/api/aria/artifacts/' + encodeURIComponent(id) + '/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await res.json().catch(() => ({})) as { status?: string; status_note?: string | null; version_no?: number; error?: string }
-      if (!res.ok) { setMsg(j.error ?? 'That change did not go through.'); return }
+      if (!res.ok) { setMsg(j.error ?? 'That change did not go through.'); return false }
       if (j.status === 'failed') setMsg('That change could not be made: ' + (j.status_note ?? 'unknown reason') + ' Your previous version is unchanged.')
       else setMsg('Saved as version ' + j.version_no + (j.status === 'partial' ? ' — partly done: ' + (j.status_note ?? '') : '.'))
       setSelected(null); setInstruction('')
       await load()
-    } catch (e) { setMsg((e as Error).message) } finally { setBusy('') }
+      // MICRO-10 06 — tell the progress button whether it worked.
+      return j.status !== 'failed'
+    } catch (e) { setMsg((e as Error).message); return false } finally { setBusy('') }
   }
 
   if (err && !a) return <div className="mt-3 text-xs" style={{ color: C.bad }}>{err}</div>
@@ -93,7 +97,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   const btnStyle = { background: '#FFFFFF', color: C.ink, border: '1px solid ' + C.border }
 
   return (
-    <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: '1px solid ' + C.border, background: '#FFFFFF' }} data-artifact-id={id}>
+    <div ref={velocityTilt} className="mt-3 rounded-2xl overflow-hidden" style={{ border: '1px solid ' + C.border, background: '#FFFFFF' }} data-artifact-id={id}>
       <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ borderBottom: '1px solid ' + C.border }}>
         <div className="min-w-0">
           <div className="text-sm font-semibold truncate" style={{ color: C.ink, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic' }}>{a?.title ?? initialTitle ?? 'Your document'}</div>
@@ -145,7 +149,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
             <input value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="Change this… e.g. “bigger headline, autumn colours”" aria-label="Describe a change"
               className="flex-1 px-3 py-2 rounded-lg text-xs outline-none" style={{ border: '1px solid ' + C.border, color: C.ink }} disabled={!!busy} />
             <button type="submit" className={btn} style={{ background: C.forest, color: '#fff', border: 'none' }} disabled={!!busy || instruction.trim().length < 2}>{busy === 'edit' ? 'Changing…' : 'Change'}</button>
-            <button type="button" className={btn} style={btnStyle} disabled={!!busy} onClick={() => post({ action: 'refresh' }, 'refresh')} title="Same design, today's figures">{busy === 'refresh' ? 'Refreshing…' : 'Refresh figures'}</button>
+            <ProgressButton className={btn} style={btnStyle} disabled={!!busy && busy !== 'refresh'} onRun={() => post({ action: 'refresh' }, 'refresh')} title="Same design, today's figures" workingLabel="Refreshing…" successLabel="Refreshed" errorLabel="Not refreshed">Refresh figures</ProgressButton>
           </form>
           {/* PARITY-9 P1 (O2) — share only when the owner taps Share; the link pins the version shown now. */}
           <div className="flex flex-wrap gap-2 items-center"><SharePanel kind="artifact" id={id} /></div>

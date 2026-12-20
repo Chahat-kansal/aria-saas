@@ -77,3 +77,30 @@ typed gate, POS terminal imports no motion). Motion + lib/motion + the 10 suites
 files: 260/260.
 **MUTATION.** ChannelsPanel `Toggle` swapped back to a plain button → "01 toggles" red (1/12).
 **GATES.** scoped `tsc` over the 7 edited files + everything they import = 0 · eslint 0 errors.
+
+## PHASE 3 — wired into Ask (and its sheets, cards and searches)
+
+**SCOPE.**
+| # | where | what |
+|---|---|---|
+| 02 | `ActionApprovalCard` — Approve on a proposal that **has a money line** (`actionMoneyLines(planned).length > 0`) — also reached by `StagedActionCard`, which reuses it | `HoldToConfirm` in front of the SAME `onApprove` → same server gate. Hint under it: "Hold Approve, or tap it twice — money moves only after this." Non-money proposals keep the one-tap Approve; propose-only keeps "Save as plan" |
+| 03 | Ask send (welcome `.send` and composer `.send2`) | `ref={magnetic}` — mouse + full-tier only |
+| 04 | Ask rooms pill nav; Quick / Think it through switch | `useTabPill(room)`, `useTabPill(depth)` |
+| 05 | An Ask answer before its first words | `SkeletonHandoff` (3 shimmering lines) around `AnswerMarkdown`; stage label + cursor unchanged |
+| 06 | Document card "Refresh figures" | `ProgressButton`; `post()` now also returns whether it worked |
+| 07 | Ask export ⤓ menu; ComposerAssist @/ list; Share sheet; Recipes sheet | `ref={originPop}` |
+| 08 | Your threads search; dashboard search (command bar) | `searchGrow()` when they open (both already open focused on a search box, so the box grows out of its icon rather than adding a tap) |
+| 09 | Document (artifact) card; recipe rows; skill cards and job cards | `ref={velocityTilt}` |
+| 10 | 👍 on an answer | `LiquidBurst` inside the existing button (text, label, handler unchanged) |
+
+**Fix found on the way:** the Ask `.nav` is `position:absolute`; the Phase-1 CSS gave every pill
+host `position:relative`, which would have pulled the rooms nav out of place. The hook now sets
+`relative` only when the host is `static`.
+
+**VERIFY.** Wiring rail +16 rows (28) incl. "money approval: hold is in front of the same onApprove;
+non-money and propose-only paths unchanged". jsdom render of the real `ActionApprovalCard`: a money
+proposal is NOT approved by one tap and IS by the second; a no-money proposal approves on one tap
+as before. All 39 suites that read these files: 589/589.
+**MUTATION.** Money Approve swapped back to the plain one-tap button → "02 hold — money approval"
+red (1/28) (and the render test's one-tap assertion would fail too).
+**GATES.** scoped `tsc` over the 11 edited files + everything they import = 0 · eslint 0.

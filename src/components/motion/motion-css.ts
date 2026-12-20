@@ -33,7 +33,7 @@ export const MOTION_CSS = `
 .mx-hold-hint{display:block;font-size:12px;color:#475467;margin-top:4px}
 
 /* 04 tab pill */
-.mx-pill-host{position:relative;isolation:isolate}
+.mx-pill-host{isolation:isolate} /* positioned by the hook only when static — .nav on Ask is absolute */
 .mx-pill{position:absolute;z-index:0;pointer-events:none;border-radius:999px}
 .mx-pill-host[data-mx-pill="on"]>:is(.on,[aria-pressed="true"],[aria-selected="true"],[aria-current="page"]){background:transparent!important;border-color:transparent!important}
 .mx-pill-host[data-mx-pill="under"]>:is(.on,[aria-pressed="true"],[aria-selected="true"],[aria-current="page"]){border-bottom-color:transparent!important}

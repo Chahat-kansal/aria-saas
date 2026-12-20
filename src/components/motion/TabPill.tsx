@@ -11,7 +11,7 @@ import { pillBox, prefersReducedMotion } from './motion-core'
  *
  * It does not restyle the tabs: it copies the ACTIVE tab's own background (or, for `underline`, its
  * bottom border) onto one gliding element, and only hides the per-tab copy while the glider is
- * there. If the active tab has no background, the glider is a soft sage pill. Works in scrolling
+ * there. If the active tab has no background, the glider is a soft tint of the tab's own text colour. Works in scrolling
  * rows (scroll offset included) and re-measures on resize. Reduced motion: it jumps.
  */
 const ACTIVE = ':scope > :is(.on,[aria-pressed="true"],[aria-selected="true"],[aria-current="page"])'
@@ -50,7 +50,7 @@ export function useTabPill<T extends HTMLElement = HTMLElement>(active: unknown,
     } else {
       const bg = cs.backgroundColor
       const clear = !bg || bg === 'transparent' || /rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg)
-      Object.assign(p.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px', borderRadius: cs.borderTopLeftRadius || '999px', background: clear ? 'rgba(127,184,151,.22)' : bg, opacity: '1' })
+      Object.assign(p.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px', borderRadius: cs.borderTopLeftRadius || '999px', background: clear ? `color-mix(in srgb, ${cs.color || '#7FB897'} 12%, transparent)` : bg, opacity: '1' })
       h.setAttribute('data-mx-pill', 'on')
     }
     if (instant) { void p.offsetWidth; p.style.transition = '' }
@@ -69,6 +69,11 @@ export function useTabPill<T extends HTMLElement = HTMLElement>(active: unknown,
 
   return useCallback((el: T | null) => {
     host.current = el
-    if (el) { el.classList.add('mx-pill-host'); measure() }
+    if (el) {
+      el.classList.add('mx-pill-host')
+      // The glider is absolutely placed inside the host; give the host a box only if it has none.
+      if (typeof getComputedStyle !== 'undefined' && getComputedStyle(el).position === 'static') el.style.position = 'relative'
+      measure()
+    }
   }, [measure])
 }

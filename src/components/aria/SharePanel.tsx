@@ -1,6 +1,7 @@
 'use client'
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useState } from 'react'
+import { originPop } from '@/components/motion/enhancers'
 
 /**
  * PARITY-9 — the owner's Share control for ONE chat, document or goal. Private by default: nothing is
@@ -125,7 +126,7 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
       {open && createPortal(
         <div role="dialog" aria-modal="true" aria-label={'Share this ' + NOUN[kind]} onClick={e => { if (e.target === e.currentTarget) setOpen(false) }}
           style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(16,24,40,0.35)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div style={{ width: '100%', maxWidth: 520, maxHeight: '88vh', overflowY: 'auto', background: '#fff', borderRadius: '18px 18px 0 0', padding: '16px 16px 24px', color: C.ink, fontFamily: 'Inter, system-ui, sans-serif' }}>
+          <div ref={originPop} style={{ width: '100%', maxWidth: 520, maxHeight: '88vh', overflowY: 'auto', background: '#fff', borderRadius: '18px 18px 0 0', padding: '16px 16px 24px', color: C.ink, fontFamily: 'Inter, system-ui, sans-serif' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <h2 style={{ fontSize: 17, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', color: C.forest }}>Share this {NOUN[kind]}</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close" style={{ ...btn, border: 'none', minWidth: 44 }}>✕</button>

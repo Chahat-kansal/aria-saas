@@ -261,3 +261,33 @@ describe('03 / 07 / 09 enhancers', () => {
     for (const f of [magnetic, velocityTilt, originPop]) expect(() => (f as unknown as (e: null) => void)(null)).not.toThrow()
   })
 })
+
+describe('02 wired: ActionApprovalCard', () => {
+  async function card() {
+    const m = await load('../ask-aria-ax/ActionApprovalCard.tsx')
+    await motion()
+    return m.default as unknown as (p: Record<string, unknown>) => import('react').ReactElement
+  }
+  const base = { title: 'Run a promotion', description: '', preview: ['10% off flat whites'], affected_count: 1, reversible: true, estimated_impact: null, risk: 'low' }
+  it('a money proposal: one tap does NOT approve; the second tap does (same onApprove)', async () => {
+    const Card = await card(); const ce = await h()
+    const onApprove = vi.fn()
+    const proposal = { proposeOnly: false, planned: { ...base, type: 'create_promotion', payload: { promotion_type: 'percentage_discount', discount_amount: 10 } } }
+    const { div, act } = await mount(ce(Card, { proposal, state: 'pending', onApprove, onReject: () => {}, onEdit: () => {}, onSavePlan: () => {} }))
+    const approve = Array.from(div.querySelectorAll('button')).find(b => b.textContent?.includes('Approve')) as HTMLButtonElement
+    expect(div.textContent).toContain('Hold Approve, or tap it twice')
+    await act(async () => { approve.click() })
+    expect(onApprove).not.toHaveBeenCalled()
+    await act(async () => { approve.click() })
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+  it('a proposal with no money line keeps the one-tap Approve exactly as before', async () => {
+    const Card = await card(); const ce = await h()
+    const onApprove = vi.fn()
+    const proposal = { proposeOnly: false, planned: { ...base, type: 'send_message', payload: {} } }
+    const { div, act } = await mount(ce(Card, { proposal, state: 'pending', onApprove, onReject: () => {}, onEdit: () => {}, onSavePlan: () => {} }))
+    const approve = Array.from(div.querySelectorAll('button')).find(b => b.textContent === 'Approve') as HTMLButtonElement
+    await act(async () => { approve.click() })
+    expect(onApprove).toHaveBeenCalledTimes(1)
+  })
+})

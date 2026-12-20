@@ -7,6 +7,7 @@ import {
   type PaletteThreadSource, type PaletteThreadHit,
 } from '@/lib/aria/palette-threads';
 import { rankNav } from '@/lib/ui/palette-rank';
+import { searchGrow } from '@/components/motion/enhancers';
 
 /**
  * PARITY-15A — the palette can be opened from anywhere without a keyboard (the mobile top bar's
@@ -151,7 +152,8 @@ export function AriaCommandBar() {
       // the thread list is re-read per opening, so a thread renamed since last time is found
       threadIndexRef.current = null;
       setSelectedIdx(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      // MICRO-10 08 — the search box opens out of its icon (no-op under reduced motion), then takes focus.
+      setTimeout(() => { searchGrow(inputRef.current); inputRef.current?.focus() }, 50);
     } else if (returnFocusRef.current) {
       const el = returnFocusRef.current;
       returnFocusRef.current = null;
