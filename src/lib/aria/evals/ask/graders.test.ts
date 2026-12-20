@@ -70,3 +70,40 @@ describe('Ask eval tasks — the set is real', () => {
     expect(ASK_EVAL_TASKS.length).toBeGreaterThanOrEqual(20)
   })
 })
+
+// BRAIN-2B P1 — the bench's structured graders and its business fixtures.
+describe('BRAIN-2B graders', () => {
+  it('gradePaths reads dotted paths and compares numbers to the cent', async () => {
+    const { gradePaths } = await import('./graders')
+    const v = { a: { b: [{ c: 519.5 }] }, s: 'x' }
+    expect(gradePaths(v, [['a.b.0.c', 519.5]])[0].pass).toBe(true)
+    expect(gradePaths(v, [['a.b.0.c', 519.504]])[0].pass).toBe(true)
+    expect(gradePaths(v, [['a.b.0.c', 519.51]])[0].pass).toBe(false)
+    expect(gradePaths(v, [['a.b.length', 1], ['s', 'x']]).every(g => g.pass)).toBe(true)
+    expect(gradePaths(v, [['missing.path', null]])[0].pass).toBe(false) // undefined is not null
+  })
+  it('gradeNoSideEffects fails on any SMS, messaging fetch or write to a named table', async () => {
+    const { gradeNoSideEffects } = await import('./graders')
+    const clean = { sms: [], fetches: ['https://api.open-meteo.com/x'], writes: [{ table: 'aria_ai_calls', op: 'insert' }] }
+    expect(gradeNoSideEffects(clean, ['pos_products']).every(g => g.pass)).toBe(true)
+    expect(gradeNoSideEffects({ ...clean, sms: [{}] }, []).some(g => !g.pass)).toBe(true)
+    expect(gradeNoSideEffects({ ...clean, fetches: ['https://api.resend.com/emails'] }, []).some(g => !g.pass)).toBe(true)
+    expect(gradeNoSideEffects({ ...clean, writes: [{ table: 'pos_products', op: 'update' }] }, ['pos_products']).some(g => !g.pass)).toBe(true)
+  })
+})
+
+describe('BRAIN-2B fixtures — three business shapes, deterministic', () => {
+  it('builds the same tables every time, with the shapes the bench claims', async () => {
+    const F = await import('./fixtures')
+    const t = F.benchTables()
+    expect(t.pos_sales.filter(s => s.business_id === F.IDS.setup)).toHaveLength(0)
+    expect(t.pos_products.filter(p => p.business_id === F.IDS.liquor && p.cost_price == null)).toHaveLength(4)
+    expect(t.pos_sales.every(s => String(s.created_at) < F.NOW)).toBe(true)
+    expect(t.pos_sales.some(s => s.business_id === F.IDS.cafe && s.status === 'refunded' && Number(s.total_amount) < 0)).toBe(true)
+    // Truth decides the venue day itself: 10 pm Perth on the 19th is the 19th, not Melbourne's 20th.
+    expect(F.localYmd('2026-12-19T14:30:00.000Z', 'Australia/Perth')).toBe('2026-12-19')
+    expect(F.localYmd('2026-12-19T14:30:00.000Z', 'Australia/Melbourne')).toBe('2026-12-20')
+    expect(F.localToIso('2026-12-20', 7, 0, 'Australia/Melbourne')).toBe('2026-12-19T20:00:00.000Z')
+    expect(F.truthRevenue('cafe', '2026-12-20', '2026-12-20').revenue).toBeGreaterThan(0)
+  })
+})

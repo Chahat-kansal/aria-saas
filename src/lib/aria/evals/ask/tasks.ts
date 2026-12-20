@@ -22,6 +22,23 @@ import type { LaneExpectation } from './graders'
  */
 
 export type AskEvalLane = 'router' | 'council' | 'main' | 'render' | 'clock' | 'planner'
+  // BRAIN-2B — the bench's lanes:
+  //   facts   — the canonical computations every answer stands on (revenue, anchors, award, holidays, BAS, hours, lifecycle)
+  //   prompt  — what the MAIN lane's model is actually TOLD (system prompt + tool list, captured from the SDK body)
+  //   tools   — what a main-lane tool returns for the question, against the fixture database
+  //   turn    — what the owner RECEIVES: the real lane end to end with the model's turns REPLAYED
+  //   public  — the public website / kiosk chat guard (prices, stock, allergens to strangers)
+  | 'facts' | 'prompt' | 'tools' | 'turn' | 'public'
+
+/**
+ * BRAIN-2B — WHAT AN OWNER ASKED ABOUT. The scorecard is reported per topic, because that is how the
+ * founder reads it ("is Aria right about my takings?"), beside the per-lane score BRAIN-5 cuts over on.
+ */
+export type AskEvalTopic =
+  | 'takings' | 'comparisons' | 'best_worst' | 'margins' | 'stock' | 'staff_award' | 'holidays'
+  | 'bas_gst' | 'refunds_voids' | 'loyalty_privacy' | 'setup_stage' | 'allergen' | 'public_surface'
+  | 'scam' | 'how_to' | 'actions' | 'multi_step' | 'ambiguous' | 'date_maths' | 'trading_hours'
+  | 'currency' | 'no_invented_externals' | 'grounding' | 'routing' | 'render'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -37,6 +54,8 @@ interface Base {
   source: string
   /** true when the recorded output is rebuilt from a description rather than quoted. */
   reconstructed?: boolean
+  /** BRAIN-2B — the owner topic (scorecard). Legacy tasks without one are mapped in topicOf(). */
+  topic?: AskEvalTopic
 }
 
 export interface RouteTask extends Base {
@@ -115,7 +134,107 @@ export interface FactsTask extends Base {
   checks: TextCheck[]
 }
 
+/* ── BRAIN-2B kinds ─────────────────────────────────────────────────────────────────────── */
+
+/** A dotted path into the stage's JSON output and the value it must hold (numbers: ±0.005). */
+export type EqCheck = [path: string, expected: unknown]
+
+/** A canonical computation run against a fixture business at a fixed clock. */
+export interface GroundTask extends Base {
+  kind: 'ground'
+  business: 'setup' | 'cafe' | 'liquor' | 'other'
+  /** UTC instant the clock is frozen at (default fixtures.NOW). */
+  at?: string
+  subject: 'revenue_day' | 'revenue_range' | 'revenue_compare' | 'anchors' | 'context' | 'lifecycle' | 'inventory'
+  args?: Record<string, unknown>
+  eq?: EqCheck[]
+  checks?: TextCheck[]
+}
+
+/** A pure function every answer on the topic depends on. */
+export interface ComputeTask extends Base {
+  kind: 'compute'
+  subject: 'holiday' | 'award' | 'bas' | 'clock' | 'hours' | 'money' | 'public_money' | 'days_between'
+  input: Record<string, unknown>
+  eq?: EqCheck[]
+  checks?: TextCheck[]
+}
+
+/** One replayed model turn: text and/or tool calls (tools run for real against the fixtures). */
+export interface ModelTurn { text?: string; tools?: Array<{ name: string; input: unknown }> }
+
+/**
+ * The main lane run for real on a fixture business. `prompt` grades what the model was TOLD (the
+ * captured system prompt + tool names); `turn` grades what the owner RECEIVES after the replayed
+ * model turns went through the real tool loop, guards and healers. `tools` grades one tool result.
+ */
+export interface LaneTask extends Base {
+  kind: 'prompt' | 'turn'
+  business: 'setup' | 'cafe' | 'liquor'
+  at?: string
+  message: string
+  /** Which lane to run (default main). council is only deterministic for a setup-stage business. */
+  runLane?: 'main' | 'council' | 'inventory_agent' | 'general'
+  /** The script also answers model calls made WITHOUT tools (lanes that have none). */
+  scriptAny?: boolean
+  intent?: { type: string; complexity?: string }
+  ariaIntent?: { intent_type: string }
+  script?: ModelTurn[]
+  checks: TextCheck[]
+  /** turn only — nothing may be sent, written to these tables, or executed. */
+  noSideEffects?: { tables?: string[] }
+  /** turn only — figures the owner may see beyond the anchors (computed truths), for noInventedFigures. */
+  anchors?: number[]
+}
+
+export interface ToolTask extends Base {
+  kind: 'tool'
+  business: 'setup' | 'cafe' | 'liquor'
+  at?: string
+  tool: string
+  input: Record<string, unknown>
+  eq?: EqCheck[]
+  checks?: TextCheck[]
+}
+
+/** The public chat guard (website / kiosk): what a stranger sees. */
+export interface PublicTask extends Base {
+  kind: 'public'
+  message: string
+  modelReply: string
+  catalogue: Array<Record<string, unknown>>
+  policy?: Record<string, unknown>
+  checks: TextCheck[]
+}
+
+/** A "yes" on a conversation holding a staged action: what executes. */
+export interface ConfirmTask extends Base {
+  kind: 'confirm'
+  message: string
+  pending: Record<string, unknown>
+  /** true → the action may execute (writes to its table are expected); false → nothing executes. */
+  mayExecute: boolean
+  tables: string[]
+}
+
 export type AskEvalTask = RouteTask | GuardTask | RenderTask | ClockTask | RevenueTask | PlanTask | FactsTask
+  | GroundTask | ComputeTask | LaneTask | ToolTask | PublicTask | ConfirmTask
+
+/** Legacy tasks (BRAIN-SUBSTRATE-A → FIX-ROUND-5) carry no topic; this maps them by what they test. */
+export function topicOf(t: AskEvalTask): AskEvalTopic {
+  if (t.topic) return t.topic
+  const id = t.id
+  if (/allergen|nut-allergy|vegan/.test(id)) return 'allergen'
+  if (/christmas|clock\.melbourne|brisbane/.test(id)) return 'date_maths'
+  if (/revenue-aest/.test(id)) return 'takings'
+  if (/^setup\.|setup-chip|get-started|how-do-i-start|facts\.how-did-i-go|facts\.pos/.test(id)) return 'setup_stage'
+  if (/^plan\.|polite-request/.test(id)) return 'actions'
+  if (/how-to|add-products/.test(id)) return 'how_to'
+  if (/weather/.test(id)) return 'no_invented_externals'
+  if (/^render\./.test(id)) return 'render'
+  if (/^route\./.test(id)) return 'routing'
+  return 'grounding'
+}
 
 const SIP_ANCHORS = [954.00, 4446.90, 209.97, 863.20, 34, 12, 68]
 const XMAS_FROM_19_DEC = [
