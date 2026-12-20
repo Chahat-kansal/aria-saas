@@ -24,3 +24,20 @@ _(written at the end of the run)_
   already lists `csv` the same way). Card's blue gradient background left as is (not a dashboard file; not in the N20 list).
 - Test: `import-status.test.ts` +3 cases drive the REAL route. One old `toEqual` rewritten to the new shape (comment says why).
 - Mutation: `isShopfrontConfigured` → `return true` — 2 tests red; restored, 15/15 green.
+- Gates: tsc 0 · vitest (integrations) 28/28 · eslint 0 on changed files. Commit `72a62b6`.
+
+## P2 — W2 daily-briefing phone layout · W3 no "well-stocked" with no products
+
+- `src/lib/aria/all-clear-verdict.ts` — `briefingStock(productCount, lowCount, names)` built on the existing
+  `stockVerdict` (no fourth helper): low → count + names; healthy → "All items well-stocked"; 0 products →
+  "No products in Aria yet, so there is no stock to check — add your products to track stock", tile "—" / "No products yet";
+  snapshot without `product_count` (older history/cached rows) → no line, tile "—".
+- `src/app/dashboard/daily-briefing/page.tsx` — summary line + Low Stock tile read it (the route already writes
+  `product_count` into `data_snapshot`; added to the page's `Snap` type). Layout: root row `m-stack`, main + History
+  `m-pad`, header rows `m-wrap` (gap 12) — ≤640px only, desktop unchanged.
+- Sibling sweep "well-stocked / all stock levels healthy": 9 hits. Fixed 1 more of the same class:
+  `api/aria/weekly-order/route.ts` said "All products appear well-stocked" when Aria sees no products → now
+  "No products in Aria yet, so there is nothing to reorder — add your products first." RetailDashboard (already fixed
+  in round 3A), training game copy, video prompts, replenishment comment: not claims about a shop's stock.
+- Not done: the greeting ("Good morning") uses the browser clock — right on an Australian phone; left as is.
+- Mutation: `case 'no-products'` renamed (falls to default) → 1 red; restored 21/21.

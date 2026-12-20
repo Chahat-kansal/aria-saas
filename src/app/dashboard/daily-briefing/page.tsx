@@ -9,6 +9,7 @@ import { AriaWhyPanel } from '@/components/dashboard/AriaWhyPanel'
 import type { AriaIntelligenceContract } from '@/lib/aria/contract'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { briefingStock } from '@/lib/aria/all-clear-verdict'
 
 interface Rec {
   id: string
@@ -57,6 +58,8 @@ interface Snap {
   sales_count_7_days?: number
   low_stock_items?: number
   low_stock_names?: string[]
+  /** Products Aria could see when the briefing was built (route: daily-briefing context.product_count). */
+  product_count?: number
   lapsed_customers?: number
   total_customers?: number
   unanswered_reviews?: number
@@ -333,13 +336,13 @@ export default function DailyBriefingPage() {
   const revPrev = parseFloat(snap.revenue_prev_7_days_aud ?? '0')
   const progressPct = revPrev > 0 ? Math.min(100, Math.round((revWeek / revPrev) * 100)) : 0
 
+  const stock = briefingStock(snap.product_count, snap.low_stock_items, snap.low_stock_names ?? [])
   const bullets = [
     snap.revenue_last_7_days_aud
       ? `Revenue this week: ${fmtCurrency(snap.revenue_last_7_days_aud)}${trendPct !== 0 ? ` (${trendPct > 0 ? '+' : ''}${trendPct}% vs last week)` : ''}`
       : null,
-    (snap.low_stock_items ?? 0) > 0
-      ? `${snap.low_stock_items} item${snap.low_stock_items! > 1 ? 's' : ''} running low on stock${snap.low_stock_names?.length ? `: ${snap.low_stock_names.slice(0, 2).join(', ')}` : ''}`
-      : snap.low_stock_items === 0 ? 'All items well-stocked' : null,
+    // FIX-ROUND-8 P2 (audit 6 W3) — no "well-stocked" verdict with no products (lib/aria/all-clear-verdict.ts).
+    stock.bullet,
     (snap.lapsed_customers ?? 0) > 0
       ? `${snap.lapsed_customers} customer${snap.lapsed_customers! > 1 ? 's' : ''} haven't visited in 60+ days`
       : snap.total_customers ? `${snap.total_customers} active customers on your list` : null,
@@ -366,14 +369,16 @@ export default function DailyBriefingPage() {
   const catIcon = (c: string) => ({ customers: '👥', revenue: '💰', stock: '📦', reviews: '⭐', marketing: '📣', compliance: '⚠️' }[c] ?? '💡')
 
   return (
-    <div style={{ display: 'flex', minHeight: '100%', background: '#0d0d14', color: '#fff', fontFamily: "'Inter', sans-serif" }}>
+    // FIX-ROUND-8 P2 (audit 6 W2) — `m-stack`: on a phone (≤640px) the 210px History column goes under the
+    // briefing instead of squeezing it to ~240px; header rows wrap so "Save to Files" is never clipped.
+    <div className="m-stack" style={{ display: 'flex', minHeight: '100%', background: '#0d0d14', color: '#fff', fontFamily: "'Inter', sans-serif" }}>
       <style>{`@keyframes shimmer{0%,100%{opacity:1}50%{opacity:.4}}`}</style>
 
       {/* Main */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '32px 40px 60px' }}>
+      <div className="m-pad" style={{ flex: 1, overflowY: 'auto', padding: '32px 40px 60px' }}>
 
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28 }}>
+        <div className="m-wrap" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, gap: 12 }}>
           <div>
             <h1 style={{ fontFamily: "'Fraunces', Georgia, serif", fontStyle: 'italic', fontSize: 28, fontWeight: 700, margin: 0 }}>
               {greeting}{firstName ? `, ${firstName}` : ''}.
@@ -382,7 +387,7 @@ export default function DailyBriefingPage() {
               {historyView ? `Viewing briefing for ${fmtDate(historyView.date)}` : todayStr}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="m-wrap" style={{ display: 'flex', gap: 10 }}>
             {historyView && (
               <button onClick={() => setHistoryView(null)} style={{ padding: '8px 16px', borderRadius: 10, border: BORDER, background: CARD, color: 'rgba(255,255,255,0.7)', fontSize: 13, cursor: 'pointer' }}>
                 ← Today
@@ -463,8 +468,8 @@ export default function DailyBriefingPage() {
             loading={loading}
           />
           <MetricCard
-            label="Low Stock Items" value={loading ? '—' : String(snap.low_stock_items ?? 0)}
-            sub={snap.low_stock_names?.[0]}
+            label="Low Stock Items" value={loading ? '—' : stock.tileValue}
+            sub={stock.tileSub}
             loading={loading}
           />
           <MetricCard
@@ -683,7 +688,7 @@ export default function DailyBriefingPage() {
       )}
 
       {/* History sidebar */}
-      <div style={{ width: 210, borderLeft: BORDER, padding: '32px 14px', flexShrink: 0, overflowY: 'auto' }}>
+      <div className="m-pad" style={{ width: 210, borderLeft: BORDER, padding: '32px 14px', flexShrink: 0, overflowY: 'auto' }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.28)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>History</div>
         {history.length === 0 ? (
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.28)', lineHeight: 1.6 }}>No previous briefings.</div>
