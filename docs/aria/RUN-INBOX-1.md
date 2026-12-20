@@ -45,3 +45,13 @@ _(filled in at the end of the run)_
 - sibling sweep: other automation engines — winback_automations (table, loyalty win-back), marketing/automation-count.ts, standing rules (PARITY-12). None runs on inbox conversations; not touched. 0 conflicts.
 - mutation: auto-send gate bypassed (2 sites) → 3 tests red; restored green.
 - gates: vitest (inbox 42 tests + cron 5) green; scoped tsc 0 (now includes proactive-tick); eslint 0 errors.
+
+## PHASE 5 — knowledge base + evals
+- files: src/lib/inbox/kb.ts (+test), kb-for.ts, api/inbox/kb (GET list / ?q= test search, PUT, DELETE), components/inbox/KnowledgeTab.tsx, copilot + auto-reply + flow "draft" step now receive the top-4 KB snippets; evals tasks-inbox.ts + lib/inbox/eval-compute.ts (subject 'inbox', one line each in tasks.ts / ask.eval.ts), resolve.pickBusiness + flows.categoryForTrigger (pure, used by the runner and the eval).
+- Retrieval: BM25 in code over title (×2) + body, light stemming, stop-words; searches the owner's KB AND the FAQs already written in Website chat settings (one set of answers). KB text is owner text: quotable by the copilot, never a source for price/stock/allergen.
+- PARKED: the pgvector half of hybrid retrieval. `vector 0.8.0` is live, but no inbox table can hold an embedding without DDL → docs/aria/ddl-pack/15_inbox1.sql (aria_inbox_kb with generated FTS + vector(1536) + aria_inbox_kb_search RRF function). Postgres FTS also arrives with that table; today's lexical ranking is in code.
+- eval: 21 inbox tasks, all pass^5 (guard price/stock/allergen ×4, consent ×3, flow defaults, auto-reply gate ×6, isolation ×2, round-robin, notes, handoff, KB, deals). One task's first draft was WRONG and was corrected: "is the almond croissant in stock?" is (correctly) treated as a dietary question by the guard — kept as its own task (safe direction), stock task moved to a non-allergen product.
+- eval:ask: **472/492 pass^5** (was 451/471); floor raised 451 → 472. The 20 failing tasks are pre-existing (e.g. turn.staff_award.079), none inbox.
+- mutation: title weighting removed → 1 KB test red; restored green.
+- gates: vitest (21 files/142 tests in the touched areas) green; scoped tsc 0; eslint 0 errors.
+- FOUND BY THE FULL VITEST RUN: searchKb used Promise.all, so when the first read failed the second read's rejection was unhandled (vitest "Unhandled Rejection" from after-ingest.test). Fixed (sequential reads) and the test mock completed; folded into this phase's commit (amended before any push).

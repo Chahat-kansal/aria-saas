@@ -11,15 +11,21 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { toE164AU, normaliseCustomerPhone } from '@/lib/phone'
 import { AGENT_TYPES } from './types'
 
+/** Exactly one candidate business, or none — a message is never filed against a guess. Pure. */
+export function pickBusiness(ids: Array<string | null | undefined>): string | null {
+  const u = [...new Set(ids.filter((x): x is string => !!x))]
+  return u.length === 1 ? u[0] : null
+}
+
 async function byConfig(field: 'sms_number' | 'email_address' | 'wa_phone_number_id', values: string[]): Promise<string | null> {
   const vals = [...new Set(values.filter(Boolean))]
   if (!vals.length) return null
   const { data, error } = await supabaseAdmin.from('agent_settings').select('business_id')
     .eq('agent_type', AGENT_TYPES.settings).in(`config->>${field}`, vals).limit(2)
   if (error) throw new Error('inbox routing lookup failed: ' + error.message)
-  const ids = [...new Set((data ?? []).map(r => r.business_id as string))]
-  if (ids.length > 1) { console.error(`[inbox] ${field} is set on more than one business — not routing`); return null }
-  return ids[0] ?? null
+  const ids = (data ?? []).map(r => r.business_id as string)
+  if (new Set(ids).size > 1) console.error(`[inbox] ${field} is set on more than one business — not routing`)
+  return pickBusiness(ids)
 }
 
 export async function businessForSms(to: string | null, from: string): Promise<string | null> {
@@ -31,8 +37,7 @@ export async function businessForSms(to: string | null, from: string): Promise<s
   if (!phone) return null
   const { data, error } = await supabaseAdmin.from('pos_customers').select('business_id').eq('phone', phone).is('deleted_at', null).limit(5)
   if (error) throw new Error('inbox sms routing failed: ' + error.message)
-  const ids = [...new Set((data ?? []).map(r => r.business_id as string).filter(Boolean))]
-  return ids.length === 1 ? ids[0] : null // a customer of two businesses on a shared number is ambiguous — never guess
+  return pickBusiness((data ?? []).map(r => r.business_id as string)) // a customer of two businesses on a shared number is ambiguous — never guess
 }
 
 export async function businessForEmail(recipients: string[]): Promise<string | null> {

@@ -175,6 +175,14 @@ export function validateFlow(input: Partial<Flow>): { flow?: Flow; errors: strin
   }
 }
 
+/**
+ * The send category for a trigger: a conversation trigger answers the customer's own message
+ * (transactional); anything else reaches a customer who did not write first (MARKETING → consent rail).
+ */
+export function categoryForTrigger(t: TriggerType): 'transactional' | 'marketing' {
+  return CONVERSATION.includes(t) ? 'transactional' : 'marketing'
+}
+
 /** Does this enabled flow start for a conversation event? Pure. */
 export function matchesConversation(flow: Flow, ev: { kind: 'message' | 'new_customer' | 'tag'; channel: InboxChannel; text: string; tag?: string }): boolean {
   if (!flow.enabled) return false

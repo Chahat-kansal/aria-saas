@@ -11,6 +11,7 @@ vi.mock('./store', () => ({
   appendMessages: async (_b: string, _t: string, m: unknown) => { appended.push(m); return {} },
   patchThreadState: async (_b: string, _t: string, fn: (s: Record<string, unknown>) => Record<string, unknown>) => { const p = fn({ auto_count: 0 }); patches.push(p); return p },
   loadSettings: async () => ({}),
+  loadDoc: async () => ({ config: null, updatedAt: null }),
 }))
 vi.mock('./channels', () => ({
   sendOnChannel: async (a: { text: string; category?: string }) => { sent.push(a); return { status: 'sent', error: null } },

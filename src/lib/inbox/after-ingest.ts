@@ -15,13 +15,11 @@ import { autoReplyGate, wantsHuman } from './pure'
 import { draftReply } from './copilot'
 import { businessName, threadStateOf } from './service'
 import { runConversationFlows } from './flow-runner'
+import { kbFor } from './kb-for'
 import type { IngestResult, InboundMessage } from './ingest'
 import type { InboxSettings, ThreadState } from './types'
 
-/** The owner's knowledge-base snippets for a question (P5 fills this from lib/inbox/kb.ts). */
-export async function kbFor(_businessId: string, _question: string): Promise<string[]> {
-  return []
-}
+export { kbFor } from './kb-for'
 
 export type AutoOutcome = { sent: boolean; reason: string }
 

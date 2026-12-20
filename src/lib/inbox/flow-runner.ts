@@ -12,10 +12,11 @@ import { pingInbox, sendOnChannel } from './channels'
 import { nextRoundRobin, threadKey } from './pure'
 import { eligiblePool } from './ingest'
 import { draftReply } from './copilot'
+import { kbFor } from './kb-for'
 import { createDeal } from './deals'
 import { businessName } from './service'
 import {
-  FLOWS_AGENT_TYPE, MAX_RUNS, conditionHolds, fillTemplate, matchesConversation, normaliseFlowsDoc, scheduleDue,
+  FLOWS_AGENT_TYPE, MAX_RUNS, categoryForTrigger, conditionHolds, fillTemplate, matchesConversation, normaliseFlowsDoc, scheduleDue,
   type Flow, type FlowContext, type FlowRun, type FlowsDoc, type FlowLogEntry,
 } from './flows'
 import type { InboxChannel } from './types'
@@ -100,7 +101,7 @@ export async function executeSteps(businessId: string, flow: Flow, ctx0: FlowCon
         if (!ctx.threadId) break
         const row = await getThread(businessId, ctx.threadId)
         if (!row) break
-        const d = await draftReply({ businessId, messages: row.messages })
+        const d = await draftReply({ businessId, messages: row.messages, kb: await kbFor(businessId, ctx.text) })
         if (!d.ok) { did.push('draft failed: ' + (d.error ?? 'unknown')); break }
         await appendMessages(businessId, ctx.threadId, [{ id: randomUUID(), role: 'assistant', by: 'flow', content: d.text, timestamp: now.toISOString(), status: 'proposed', source: 'Aria draft · ' + flow.name, category: 'transactional' }])
         claimed = true; did.push('draft waiting for approval'); break
@@ -156,7 +157,7 @@ export async function runConversationFlows(args: { businessId: string; threadId:
   for (const flow of doc.flows) {
     if (!kinds.some(kind => matchesConversation(flow, { kind, channel: args.channel, text: args.text, tag: args.tag }))) continue
     ran++
-    const ctx: FlowContext = { threadId: args.threadId, channel: args.channel, text: args.text, customerId: args.customerId, name: args.name, tags: args.tags, category: 'transactional' }
+    const ctx: FlowContext = { threadId: args.threadId, channel: args.channel, text: args.text, customerId: args.customerId, name: args.name, tags: args.tags, category: categoryForTrigger(flow.trigger.type) }
     try {
       const r = await executeSteps(args.businessId, flow, ctx, 0, deps)
       claimed = claimed || r.claimed
@@ -224,7 +225,7 @@ async function tickBusiness(bid: string, now: Date, deps: StepDeps): Promise<num
       for (const sale of sales ?? []) {
         for (const flow of saleFlows) {
           if (flow.trigger.min_total != null && Number(sale.total_amount) < flow.trigger.min_total) continue
-          await run(flow, { threadId: null, channel: null, text: '', customerId: sale.customer_id as string, name: null, tags: [], category: 'marketing', event: { sale_id: sale.id } }, 0)
+          await run(flow, { threadId: null, channel: null, text: '', customerId: sale.customer_id as string, name: null, tags: [], category: categoryForTrigger('sale'), event: { sale_id: sale.id } }, 0)
         }
       }
     }
@@ -237,7 +238,7 @@ async function tickBusiness(bid: string, now: Date, deps: StepDeps): Promise<num
         .eq('business_id', bid).neq('status', 'cancelled').not('customer_id', 'is', null).gt('created_at', cursors.booking).order('created_at').limit(200)
       if (kErr) throw new Error('bookings read failed: ' + kErr.message)
       for (const b of books ?? []) for (const flow of bookingFlows) {
-        await run(flow, { threadId: null, channel: null, text: '', customerId: b.customer_id as string, name: (b.customer_name as string | null) ?? (b.visitor_name as string | null), tags: [], category: 'marketing', event: { booking_id: b.id } }, 0)
+        await run(flow, { threadId: null, channel: null, text: '', customerId: b.customer_id as string, name: (b.customer_name as string | null) ?? (b.visitor_name as string | null), tags: [], category: categoryForTrigger('booking'), event: { booking_id: b.id } }, 0)
       }
     }
     cursors.booking = now.toISOString()
