@@ -725,8 +725,81 @@ export function speakAriaText(
     ? words.slice(0, 150).join(' ') + '…'
     : clean
 
+  // VOICE-1 PHASE 2 — a connected server voice (Deepgram / Azure / ElevenLabs) reads it, with the
+  // same lip-sync schedule scaled to the real audio. Off unless configureServerVoice() was called
+  // by a surface that confirmed a provider is live; any failure falls back to speechSynthesis.
+  if (_serverVoice) { serverSpeak(speechText, onSchedule); return }
+
   // Kokoro disabled — route directly to speechSynthesis.
   fallbackSpeechSynthesis(speechText, onSchedule)
+}
+
+// ── VOICE-1 — server read-aloud (inert until configured) ─────────────────────────────────────
+
+export interface ServerVoiceConfig {
+  /** Produces the audio bytes for one utterance, or null → use speechSynthesis. */
+  fetchAudio: (text: string) => Promise<ArrayBuffer | null>
+}
+
+let _serverVoice: ServerVoiceConfig | null = null
+
+/**
+ * Turn server read-aloud on (a config) or off (null). The Ask surface calls this only after
+ * /api/voice/status says a TTS provider is live for the device's language. Null is today's path.
+ */
+export function configureServerVoice(cfg: ServerVoiceConfig | null): void {
+  _serverVoice = cfg
+}
+
+export function serverVoiceActive(): boolean { return _serverVoice !== null }
+
+function serverSpeak(
+  speechText: string,
+  onSchedule: (schedule: VisemeEntry[] | null, startMs: number) => void,
+): void {
+  const cfg = _serverVoice
+  if (!cfg) { fallbackSpeechSynthesis(speechText, onSchedule); return }
+  const id = ++_currentUtteranceId
+  // Held as pending so stopAriaSpeech() (mute, new question) bumps the id and this utterance is
+  // discarded when its audio arrives.
+  _pendingCb   = onSchedule
+  _pendingText = speechText
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+
+  void (async () => {
+    try {
+      const bytes = await cfg.fetchAudio(speechText)
+      if (id !== _currentUtteranceId) return
+      if (!bytes || bytes.byteLength === 0) throw new Error('no server audio')
+      const ctx = getAudioCtx()
+      if (ctx.state === 'suspended') await ctx.resume().catch(() => {})
+      const buffer = await ctx.decodeAudioData(bytes)
+      if (id !== _currentUtteranceId) return
+      _pendingCb   = null
+      _pendingText = ''
+      stopAllSources()
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.connect(ctx.destination)
+      _currentSource = source
+      source.addEventListener('ended', () => {
+        if (_currentSource !== source) return
+        _currentSource = null
+        fireSpeakEnd()
+      })
+      const startMs = Date.now()
+      source.start()
+      fireSpeakStart()
+      const schedule = buildScaledVisemes(speechText, buffer.duration)
+      onSchedule(schedule.length > 0 ? schedule : null, startMs)
+    } catch (err) {
+      if (id !== _currentUtteranceId) return
+      _pendingCb   = null
+      _pendingText = ''
+      console.warn('[AriaVoice] server voice failed — speechSynthesis fallback:', err instanceof Error ? err.message : err)
+      fallbackSpeechSynthesis(speechText, onSchedule)
+    }
+  })()
 }
 
 /**

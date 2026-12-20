@@ -314,6 +314,20 @@
       "usdPerBusinessPerDay": 0.1067,
       "source": "estimate",
       "basis": "COST-LEDGER-1: no real cost_events volume history exists yet (charge.succeeded handler + backfill just shipped this sprint). Placeholder ESTIMATE: one subscription charge/business/month at Stripe's standard 2.9%+$0.30 rate against a representative ~$85 USD-equivalent plan price, spread over 30 days ((85*0.029+0.30)/30). Replace with a real average once cost_events has a few billing cycles of production data. NOTE: this is OUR Stripe fee for collecting a business's subscription payment -- NOT that business's own POS transaction fees, which are a business-side cost, not ours."
+    },
+    {
+      "key": "voice_speech",
+      "label": "Voice — server STT/TTS (VOICE-1)",
+      "usdPerBusinessPerDay": 0,
+      "source": "estimate",
+      "basis": "VOICE-1 (20 Dec 2026): $0 while INERT — no DEEPGRAM_API_KEY / AZURE_SPEECH_KEY+REGION / ELEVENLABS_API_KEY is set, so nothing is called. When connected, list-price estimate for a typical cafe (600 min/month dictation + 270k chars/month read aloud, src/lib/voice/pricing.ts): Deepgram $10.68/mo = $0.356/biz/day; Azure australiaeast $14.05/mo = $0.468/day; ElevenLabs (Scribe + Flash) $12.80/mo = $0.427/day. Prices read 18-20 Dec 2026 (research voice_providers.md). Every call also writes a priced aria_ai_calls row (cost_tag voice:stt / voice:tts). Replace this 0 with the measured average once keys are live."
+    },
+    {
+      "key": "voice_telephony",
+      "label": "Voice — Plivo phone line (VOICE-1)",
+      "usdPerBusinessPerDay": 0,
+      "source": "estimate",
+      "basis": "VOICE-1 (20 Dec 2026): $0 while INERT — no PLIVO_AUTH_ID/PLIVO_AUTH_TOKEN. When connected, Plivo AU list rates (as of May 2026, read 19 Dec): number $2.50/mo + 91 inbound local min x $0.0055 + 39 outbound mobile min x $0.073 = $5.85/mo = $0.195/biz/day, EXCLUDING Plivo GetInput speech-recognition charges (rate not researched — unknown, not zero) and the LLM turn (widget-chat Haiku path, already modelled). Recording is OFF (legal review pending), so $0 recording."
     }
   ],
   "planPricingUsdPerMonth": 297

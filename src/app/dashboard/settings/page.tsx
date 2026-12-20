@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'
+import ConnectVoiceCard from '@/components/voice/ConnectVoiceCard'
 
 interface Business { id: string; name: string; industry: string; abn?: string; city?: string; address?: string; phone?: string; google_place_id?: string | null; google_average_rating?: number | null; google_total_reviews?: number | null; google_reviews_last_synced?: string | null }
 interface Outlet { id: string; name: string; address: string | null; phone: string | null; is_active: boolean; is_global: boolean; }
@@ -13,7 +14,8 @@ const inp: React.CSSProperties = {
 }
 const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' }
 
-const TABS = ['Business Profile', 'Notifications', 'Privacy & Data', 'Locations', 'Features']
+// VOICE-1 P5 — 'Voice' appended (index 5); every existing tab keeps its index.
+const TABS = ['Business Profile', 'Notifications', 'Privacy & Data', 'Locations', 'Features', 'Voice']
 
 interface FeatureRow { key: string; label: string; description: string; enabled: boolean }
 
@@ -405,6 +407,8 @@ export default function DashboardSettingsPage() {
       </div>
         </div>
       )}
+
+      {tab === 5 && <ConnectVoiceCard />}
 
       {tab === 4 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

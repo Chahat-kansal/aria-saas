@@ -71,7 +71,10 @@ describe('ASK-PARITY-1 P5 — read-aloud mute', () => {
   const s = read(SURFACE)
   it('the avatar is handed the mute-filtered text, never the raw settled reply', () => {
     expect(s).toContain('<AriaAvatarMount replyText={avatarText} speaking={isBusy} />')
-    expect(s).toMatch(/const avatarText = avatarSpeechText\(settledReply, muted, silenced\)/)
+    // VOICE-1 P3 (20 Dec 2026) — changed: while hands-busy voice mode is on, HandsBusyVoice owns
+    // speech and the avatar is handed '' so a reply is never spoken twice. Off (the default, and
+    // always when no voice provider is connected) the line is exactly the mute filter it was.
+    expect(s).toMatch(/const avatarText = (handsBusy \? '' : )?avatarSpeechText\(settledReply, muted, silenced\)/)
   })
   it('the toggle persists and stops speech already playing', () => {
     expect(s).toMatch(/writeAvatarMuted\(next\)/)

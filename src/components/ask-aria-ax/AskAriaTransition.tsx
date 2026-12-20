@@ -45,6 +45,8 @@ import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
 import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
+import VoiceSettings from '@/components/voice/VoiceSettings'
+import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
@@ -1076,7 +1078,19 @@ export default function AskAriaTransition() {
       return next
     })
   }, [])
-  const avatarText = avatarSpeechText(settledReply, muted, silenced)
+  // VOICE-1 P3 — while hands-busy mode is on it owns speech, so the avatar is handed '' and a reply
+  // is never spoken twice. Off (the default, and always without a voice provider) → unchanged.
+  const [handsBusy, setHandsBusy] = useState(false)
+  const settledTurn = useMemo<SettledTurn | null>(() => {
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const t = turns[i]
+      if (t.role !== 'aria') continue
+      if (t.streaming || !t.text) return null
+      return { index: i, text: t.text, proposal: t.proposal, proposalState: t.proposalState }
+    }
+    return null
+  }, [turns])
+  const avatarText = handsBusy ? '' : avatarSpeechText(settledReply, muted, silenced)
 
   /**
    * ASK-PARITY-1 P6 — EXPORT THE THREAD that is on screen (the rendered path; superseded answers
@@ -1430,6 +1444,19 @@ export default function AskAriaTransition() {
                 title={muted ? 'Aria won’t read answers aloud on this device' : 'Aria reads answers aloud — click to mute'}
                 onClick={toggleMute}
               >{muted ? '🔇' : '🔊'}</button>
+              {/* VOICE-1 P2 — voice · speed · dictation language. Renders nothing until a speech
+                  provider is connected (Settings → Connect voice). */}
+              <VoiceSettings />
+              {/* VOICE-1 P3 — hands-busy: talk, hear the answer, approve by a clear spoken yes. */}
+              <HandsBusyVoice
+                muted={muted}
+                isBusy={isBusy}
+                settled={settledTurn}
+                onAsk={t => void ask(t)}
+                onApprove={approveProposal}
+                onReject={i => void rejectProposal(i)}
+                onActiveChange={setHandsBusy}
+              />
               {/* ASK-PARITY-1 P6 — export this conversation. Real files, built from what is on screen. */}
               <button
                 aria-label="Export this conversation"
