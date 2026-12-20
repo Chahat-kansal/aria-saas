@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { randomBytes } from 'crypto'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getLightspeedXOAuthUrl } from '@/lib/integrations/lightspeed-x'
@@ -27,7 +28,12 @@ async function _GET(req: Request) {
     return NextResponse.redirect(new URL('/dashboard/integrations?error=domain_required', req.url))
   }
 
-  const state = `${bid}:${domainPrefix}:${Date.now()}`
+  // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — the stored nonce was `${bid}:${Date.now()}`: business
+  // ids are public (kiosk URLs) and a millisecond timestamp is guessable, so the callback's
+  // auth_state_token match (its ONLY binding — it has no session check) could be forged to attach an
+  // attacker's account to a business with a pending connect. Now 192 random bits. Hex has no ':', so
+  // the callback's state.split(':') parsing is unchanged.
+  const state = `${bid}:${domainPrefix}:${randomBytes(24).toString('hex')}`
   await supabaseAdmin.from('pos_oauth_integrations').upsert({
     business_id: bid,
     integration_key: 'lightspeed_x',

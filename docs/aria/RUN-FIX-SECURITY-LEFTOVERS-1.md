@@ -140,3 +140,29 @@ _Filled in at the end of the run._
   `business_id` AND another body `*_id` (message/post/listing/chat/comment/reel/stream) → **1** (this
   route). Heuristic; routes that bind the pair through a session member were not re-read.
 - **Gates:** tsc 0 · vitest 498 / 4177 · eslint 0 · canon rail: see commit.
+
+### P6 — shopify / kounta / lightspeed-x: unguessable OAuth state nonce  *(found by item 6's inventory — not in the brief)*
+
+- **How found:** building item 6's OAuth-state rail meant inventorying every `state` an initiator under
+  `src/app/api` mints (11 initiators). Three minted `${bid}:${Date.now()}` (lightspeed-x:
+  `${bid}:${domainPrefix}:${Date.now()}`), stored it as `pos_oauth_integrations.auth_state_token`.
+- **Why it matters:** those three callbacks have **no session check** — the stored-token match is their
+  only binding, and they write to the business named in the state. Business ids are public (kiosk URLs
+  carry them) and the only other component was a millisecond timestamp, so the "nonce" could be
+  guessed for any business with a pending connect, attaching an attacker's Shopify store / Kounta /
+  Lightspeed account to it. Not a bare business_id, but the same class with a weak salt.
+- **Standing table:** "sweep finds more than predicted → fix in domain, list the rest". This is the
+  sprint's own domain (OAuth state on API routes), the fix is one token, and it is wire-compatible, so
+  fixed rather than parked.
+- **Fix:** `Date.now()` → `randomBytes(24).toString('hex')` (192 bits). Hex contains no `:`, so each
+  callback's `state.split(':')` parsing is unchanged; pending rows already in flight keep their old
+  token and still match their own redirect. **No callback changed.**
+- **Test:** `src/app/api/integrations/oauth-nonce.test.ts` — clock frozen; two connects mint different
+  nonces; nonce part is 48 hex chars; `split(':')[0]` is still the business; the state sent to the
+  provider equals the stored `auth_state_token`. 6/6.
+- **Mutation:** `Date.now()` restored, per route → **2 red** each (shopify, kounta, lightspeed-x).
+- **Sweep:** `state|nonce = \`…Date.now()…\`` anywhere in `src` → **0** remaining.
+- **Not done (recorded):** these three initiators' `pos_oauth_integrations` upserts discard their error
+  (RULE 7), and their callbacks still have no session binding (a stored random nonce is adequate CSRF
+  protection; session binding would be defence in depth). Both out of scope.
+- **Gates:** tsc 0 · vitest 499 / 4183 · eslint 0 · canon rail: see commit.
