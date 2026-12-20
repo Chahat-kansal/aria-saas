@@ -1,6 +1,38 @@
 # RUN-M21-B6 — ZOD-BOUNDARY batch 6 (finish) — run of 21 Dec 2026
 
-(Summary at the top is rewritten at the end of the run.)
+## Summary — for someone who has been away
+
+- **Phases done: 8. Parked: 0.** Branch `m21-b6`, 8 commits + this log, **not pushed** (the coordinator
+  merges and pushes; RULE 21's one push happens there).
+- **Request bodies:** 70 more routes moved (community 27, inventory staff app 15, public/bookings/owner
+  app/staff portal/misc 18, integrations 10). **248 → 178 listed — and every one of the 178 is a skip
+  by rule** (POS money/void/refund/gift-card/loyalty/PIN, loyalty, auth, third-party tokens, webhooks and
+  other outside callers, whole-body writes, parked warehouse). Nothing is left for lack of time.
+- **Query strings — new wall (11b):** a route that reads `searchParams` without `validateQuery()` now
+  fails the unit suite. 437 routes were listed on the day; **237 moved, 200 left** (106 skips by the same
+  rules, 94 inline reads for a hand batch).
+- **Form data — new wall (11c):** 29 routes listed (not 25); **24 moved, 5 left** (the Ask turn route and
+  four webhooks).
+
+The three things to know:
+
+1. **The installed apps keep working.** Customer app, inventory staff app (including payloads its
+   offline queue replays after a deploy) and owner phone app routes got permissive schemas: every field
+   optional, wide types, unknown fields kept. Every body the in-repo callers send was run through the
+   schemas as written in the files — 105 bodies accepted unchanged, 72 wrong-typed bodies refused.
+2. **The query-string schemas refuse nothing yet, on purpose.** They name each route's keys as optional
+   strings and hand back the same `searchParams`, so behaviour is identical and the security wall that
+   looks for `searchParams.get('business_id') ?? getBid(` still sees it. The value is the wall; tightening
+   a key (uuid, enum, number) is per-route work for a later batch that reads each route's callers.
+3. **Whole-repo `tsc` could not be run to completion in this sandbox** (killed by the kernel / out of
+   heap — 8 GB shared with other agents' tsc runs). Every phase passed a subset tsc covering every
+   changed file and everything it imports; see the gates note below and the end of this log.
+
+### Discovered (not touched)
+
+- `community/live/viewers` POST has no auth: anyone can set `viewer_count` / `peak_viewers` on any
+  active stream by id. Authorisation → repair sprint.
+- The index said 25 form-data routes; there are 29.
 
 ## Method (unchanged from B1–B5)
 
@@ -218,3 +250,18 @@ writes, parked warehouse, SMS with no caller). None is left for lack of time.
 - mutation: (a) the raw `formData()` put back into `upload` → WALL 11c red (1 test); (b) `formObject`
   made to keep the LAST value → "returns the data and the SAME form" red (1 test); restored → green.
 - gates: subset tsc 0 · vitest 5364/5364 · eslint 0 · canon rail pass.
+- commit: `f2555e7`.
+
+## End of run
+
+- whole-repo `tsc --noEmit`: attempted four times (exit 137 ×3 — killed by the kernel while other
+  agents' tsc/vitest runs held the shared 8 GB; exit 134 once — heap at 5 GB). **Not obtained.** Every
+  phase passed the subset tsc (all changed route files + `validate.ts` + `route-input-rule.ts` + the new
+  tests, and everything they import). Nothing in the repo imports a route module except tests, which
+  vitest ran; `validate.ts` and `route-input-rule.ts` changed only by addition. The pre-push hook's tsc
+  and the Vercel build on the merge are the whole-repo check — **run `npx tsc --noEmit` on the merged tree.**
+- `npm run build`: not run (sandbox, per the common brief) — the Vercel deploy is the build check.
+- `npm run check:live`: not run (no keys here). No route was exercised over HTTP and nothing was clicked
+  through in a browser; the proof is the schema script against the real caller bodies, the unit suite
+  and the walls.
+- not pushed. No DDL. No LLM call added or changed ($0.00/business/day).
