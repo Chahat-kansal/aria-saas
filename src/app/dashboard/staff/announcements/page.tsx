@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import DictateInto from '@/components/voice/DictateInto'
 
 interface Announcement {
   id: string
@@ -91,10 +92,14 @@ export default function AnnouncementsPage() {
             className="w-full px-3 py-2 rounded-lg text-sm"
             style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
 
+          {/* PARITY-13 P2 (M7) — dictate the body; what is said is appended. */}
+          <div className="flex gap-2 items-start">
           <textarea rows={4} placeholder="Announcement body…" value={form.body}
             onChange={e => setForm(f => ({ ...f, body: e.target.value }))}
-            className="w-full px-3 py-2 rounded-lg text-sm resize-none"
+            className="flex-1 w-full px-3 py-2 rounded-lg text-sm resize-none"
             style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
+            <DictateInto value={form.body} onChange={body => setForm(f => ({ ...f, body }))} label="Dictate the message" />
+          </div>
 
           <div className="flex gap-3 flex-wrap">
             <select value={form.priority} onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}

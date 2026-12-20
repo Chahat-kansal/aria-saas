@@ -88,3 +88,24 @@ eslint on changed files: clean. canon-rail-guard: pass. eval:ask **367/387** (36
 **Not done** — mobile share-sheet (Web Share Target needs a service-worker POST handler; the phone's
 file picker already offers the camera through 📎 and 🧾). Applying a saved receipt/count is the
 owner's own step (Inventory); there is deliberately no executor.
+
+## PHASE 2 — Dictation (M1 verified, M7 built)
+
+**Already done, skipped (RULE 20):** M1 server dictation + browser fallback in the Ask composer, on
+phone and desktop — VOICE-1 P2 (`VoiceInput` → `/api/voice/stt` when `serverSttFor` says a provider
+covers the device language; Web Speech otherwise; renders nothing where neither exists).
+
+**Changes (M7 — dictate into any Aria field)**
+- `src/lib/voice/dictation.ts` (new) — `appendDictation`: a field APPENDS what was said (the Ask
+  composer keeps replacing — a question is one utterance).
+- `src/components/voice/DictateInto.tsx` (new) — the SAME `VoiceInput`, appending, 44px target.
+- Wired into the staff message body (`dashboard/staff/messages`) and the announcement body
+  (`dashboard/staff/announcements`) — the two owner→staff free-text fields.
+
+**Sweep** — `<textarea` in dashboard/components with staff/roster/note/message names: 5 files; 2 wired
+(the two owner→staff bodies). Not wired: staff/training, staff/[id], inbox — listed, not taken (a
+mic on every textarea is a design call; the component makes each one a two-line change).
+
+**Mutation** — `appendDictation` returning only the new words → 1 test red. Restored, green.
+
+**Gates** — scoped tsc 0 · vitest dictation 2/2 · eslint clean.
