@@ -145,3 +145,58 @@ surface and present in the CSS; the font import leads. Existing `deliverables-*.
 outputs outside this domain (`canopy-reports.ts`, `reports/weekly-pdf.ts`, `inventory/report-pdf.ts`,
 `menu/menu-pdf.ts`): **4**, listed, not touched.
 **Cost.** No model call added or changed: **+$0.0000/business/day**.
+
+**Gates.** `tsc` 0 · vitest **542 files / 4,752 green** · eslint clean · canon rail pass (scratch
+render scripts moved out of the tree first — they copy `deliverables.ts`, and the rail rightly flagged
+the copy). **Commit** `939b235`.
+
+---
+
+## PHASE 3 — in Ask
+
+**Scope.**
+- **Routing.** `decide()` offers the `deliverable` lane with reason `ARTIFACT_REQUEST=<kind>` straight
+  after a pending confirmation when `detectArtifactRequest()` matches (imperative lead + a document noun:
+  menu, deck/slides/PowerPoint, letter/SOP/procedure/handbook/policy, one-pager, Word doc, PDF/report/
+  pack, printable poster, mini-app/interactive tool). NOT claimed, so their paths are unchanged:
+  spreadsheet/Excel/CSV exports (main lane's export tool), a plain "poster"/"flyer" (image fast-path),
+  dashboards/rankings/comparisons (legacy views), how-to questions. Same lane identity → anchor plan,
+  registry and turn record unchanged; the legacy push is skipped when the artifact one fired (no
+  duplicate candidate).
+- **The lane.** An ADDED branch at the top of `strategies/deliverable.ts` (the moved body below is
+  byte-identical): creates the artifact (`generating`), runs the pipeline in `waitUntil` (inside the Ask
+  function's 300 s), replies at once — "Making your … now. It will appear here when it is ready" +
+  `[DELIVERABLE:<id>]` (day-count rail applied before save, same as the legacy body) — and returns
+  `deliverable: {…, artifact: true}`. Any start error → the legacy body runs exactly as before.
+- **The card** (`components/aria/ArtifactCard.tsx`, default surface + classic): polls while generating
+  (3 s → 8 s, stops at ~6 min and says "didn't finish"); status chip + plain note; live preview —
+  documents in `sandbox=""` (no scripts), mini-apps in `sandbox="allow-scripts"` with an opaque origin
+  and a no-network CSP (`preview.ts`); downloads in every format that version actually has (listed from
+  storage); version history; **Change this** (edit_instruction → new version); **Refresh figures** (same
+  design, today's ledger, no writer call); **Restore this version** (a NEW version — history is never
+  rewritten). A failed change says so and leaves the previous version current.
+- **RULE 0 — the existing toolbar keeps working**: `DeliverableToolbar` renders under the card with every
+  action (PDF, Email, Save to Files, Schedule); only its duplicate preview is hidden (`hidePreview`, default
+  false). A reopened thread recognises an artifact row by its `output_kind` (`turn-outputs.ts`).
+- **Schedules.** Scheduling an artifact stores `artifact_id` in `deliverable_spec` (`readDeliverableSpec`
+  keeps a uuid only); the 6 pm sender REFRESHES that artifact and attaches its new PDF
+  (`artifacts/schedule.ts`); without an id, or if the refresh yields no PDF, the legacy path runs unchanged.
+
+**Verify.** `artifacts/ask-wiring.test.ts` (8), running the real `understand()`/`decide()` and the real
+lane with the engine, persistence and classifiers mocked: menu ask → deliverable first with
+`ARTIFACT_REQUEST=menu`, `main` still last; a confirmation still first; dashboard ask keeps its legacy
+reason; how-to not claimed; never offered twice; the lane starts + defers generation and answers with the
+sentinel and `artifact: true`; a start failure falls through (and declines); artifact rows recognised on
+reload; schedule spec keeps only a uuid `artifact_id`.
+**Mutation.** (1) remove the artifact candidate → **2 red**. (2) remove the `!artifactAsk` de-dup guard →
+**0 red the first time — a mutation check that failed to fail.** The only test that could see it used a
+`general` intent, under which the legacy push never fires anyway. Added "never offered twice, even when
+the legacy classifier also fires" (artifact_request intent + "Create a PDF report") → re-run: **1 red**.
+Restored → 8/8.
+**Sweep.** `DeliverableToolbar` users: 2 (classic, default surface) — both carry the card. Other
+`deliverable_spec` writers: 1 (the toolbar). `[DELIVERABLE:` consumers: `turn-outputs.ts` (shared by both
+surfaces) — unchanged regex.
+**NOT verified:** the card was **not exercised in a browser** (no cloud browser per instruction, no dev
+server with keys here). Type-checked, linted, and its pure isolation helper is tested. **Founder check:**
+ask "make me a summer menu" in Ask; the card should show "Making it…", then a preview and download buttons.
+**Cost.** No new model call (the lane only starts the P1 pipeline): **+$0.0000/business/day** beyond P1.

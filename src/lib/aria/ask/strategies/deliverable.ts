@@ -20,10 +20,49 @@ import { classifyDeliverableKind, generateDeliverable } from '@/lib/aria/deliver
 import { validateAndHeal } from '@/lib/aria/response-validator'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
+import { waitUntil } from '@vercel/functions'
+import { detectArtifactRequest, provisionalTitle } from '@/lib/artifacts/kinds'
+import { generateArtifact, startArtifact } from '@/lib/artifacts/engine'
 
-export const deliverableStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
+export const deliverableStrategy: StrategyFn = async ({ input, understanding, grounding, strategy }) => {
   const { bid, userId, message, conversationId } = input
   const { ariaIntent, features } = understanding
+
+  // BRAIN-8 — the artifact maker. ADDED ahead of the moved lane body below, which is unchanged. The
+  // artifact row is created now (status `generating`), the pipeline runs after the response
+  // (waitUntil), and the Ask surface's artifact card polls it — so the turn answers in a second, not
+  // in the minute a designed, checked document takes. On any error here the lane carries on to its
+  // legacy behaviour exactly as before.
+  const artifactAsk = strategy?.reason?.startsWith('ARTIFACT_REQUEST') ? detectArtifactRequest(message) : null
+  if (artifactAsk) {
+    try {
+      const title = provisionalTitle(artifactAsk, message)
+      const artifactId = await startArtifact({ businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, kind: artifactAsk.kind, layout: artifactAsk.layout, title })
+      waitUntil(generateArtifact(artifactId, { businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, kind: artifactAsk.kind, layout: artifactAsk.layout }).then(() => undefined))
+      // Same rail as the legacy body: the reply is checked for day counts before the thread is saved.
+      const responseText = (await checkLaneDayCounts('deliverable', bid, 'Making your ' + title + ' now. It will appear here when it is ready — every figure in it comes from your own records.\n\n[DELIVERABLE:' + artifactId + ']')).text
+      let savedConvId = conversationId
+      try {
+        savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent))
+      } catch (e) {
+        console.error('[aria/ask] upsertConversation failed (artifact):', (e as Error).message)
+      }
+      return makeTurnResult('deliverable', {
+        response: responseText,
+        conversation_id: savedConvId ?? conversationId,
+        intent: 'deliverable',
+        action: null,
+        cost_usd_cents: 0,
+        downloads: null,
+        tool_calls: [],
+        used_council: false,
+        deliverable: { id: artifactId, kind: artifactAsk.kind, title, html: '', artifact: true },
+        served_by: 'deliverable',
+      })
+    } catch (err) {
+      console.error('[aria/ask] artifact start failed, falling back to the legacy lane:', (err as Error).message)
+    }
+  }
   const deliverableKind = classifyDeliverableKind(message)
   if (deliverableKind && !features.isMultiDomain && ariaIntent.intent_type === 'artifact_request' && !features.isSpreadsheetRequest) {
     try {

@@ -41,6 +41,7 @@ import { isConfirmation } from '@/lib/aria/ask/action-planner'
 import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/answer-council'
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
+import { detectArtifactRequest } from '@/lib/artifacts/kinds'
 import type { NoticeRef } from '@/lib/aria/notice-context'
 import type { TalkStyle } from '@/lib/aria/talk-style'
 import type { AnswerDepth } from '@/lib/aria/answer-depth'
@@ -218,6 +219,16 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
     out.push(candidate('pending_action', 'conversationId && isConfirmation()', fired))
   }
 
+  // BRAIN-8 — "make me a menu / a deck / a letter / a PDF report": the ARTIFACT MAKER, which runs inside
+  // the existing `deliverable` lane (same lane identity, so the anchor plan, turn record and registry are
+  // unchanged). Offered right after a pending confirmation so the planner, inventory agent and general
+  // lane cannot answer a request to MAKE something with prose. detectArtifactRequest() is pure and strict
+  // (imperative lead + a named document noun; how-to questions, spreadsheet exports and the legacy
+  // dashboard/ranking views are excluded — see src/lib/artifacts/kinds.ts). The lane falls through to its
+  // legacy behaviour, then declines, if the artifact cannot be started.
+  const artifactAsk = detectArtifactRequest(u.message)
+  if (artifactAsk) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
+
   // route.ts:618
   if (f.isAgentCompose) out.push(candidate('agent_composer', 'AGENT_COMPOSE_RE', fired))
 
@@ -275,7 +286,7 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // !SPREADSHEET_RE`. classifyDeliverableKind() is pure, so the full condition is evaluated here.
   // The lane falls through to text on a generation error.
   const deliverableKind = classifyDeliverableKind(u.message)
-  if (deliverableKind && !f.isMultiDomain && u.ariaIntent.intent_type === 'artifact_request' && !f.isSpreadsheetRequest) {
+  if (!artifactAsk && deliverableKind && !f.isMultiDomain && u.ariaIntent.intent_type === 'artifact_request' && !f.isSpreadsheetRequest) {
     out.push(candidate('deliverable', 'classifyDeliverableKind=' + deliverableKind + ' && ariaIntent=artifact_request', fired))
   }
 

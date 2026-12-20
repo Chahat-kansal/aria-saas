@@ -1,0 +1,155 @@
+'use client'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { lockPreviewHtml } from '@/lib/artifacts/preview'
+
+/**
+ * BRAIN-8 P3 — the artifact card in Ask: live preview, honest status, version history, "Change this",
+ * refresh with today's figures, restore an older version, and downloads in every format that version
+ * actually has. Used beside (not instead of) the existing DeliverableToolbar, which keeps its email,
+ * schedule, Save to Files and PDF actions (RULE 0).
+ *
+ * PREVIEW ISOLATION: see src/lib/artifacts/preview.ts (no scripts for documents; interactive pages run
+ * in an opaque-origin iframe with a no-network CSP).
+ */
+
+type Version = {
+  id: string; version_no: number; status: string; status_note: string | null; created_at: string
+  created_by: string; edit_instruction: string | null; formats: string[]; current: boolean
+}
+type Artifact = {
+  id: string; title: string; kind: string; status: string; status_note: string | null; stale: boolean; html: string | null
+}
+
+const FORMAT_LABEL: Record<string, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV', png: 'Image', html: 'Web page' }
+const FORMAT_ORDER = ['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'png', 'html']
+const STATUS_LABEL: Record<string, { text: string; tone: 'ok' | 'warn' | 'bad' | 'busy' }> = {
+  ready: { text: 'Ready', tone: 'ok' }, partial: { text: 'Partly done', tone: 'warn' }, needs_input: { text: 'Needs your input', tone: 'warn' },
+  unable: { text: "Couldn't be made", tone: 'bad' }, failed: { text: "Couldn't be made", tone: 'bad' }, generating: { text: 'Making it…', tone: 'busy' },
+}
+
+const C = {
+  border: 'rgba(16,24,40,0.10)', ink: '#101828', muted: '#475467', forest: '#2D5240', sage: '#7FB897',
+  warn: '#8A4B08', bad: '#B42318', chipOk: 'rgba(45,82,64,0.10)', chipWarn: 'rgba(138,75,8,0.10)', chipBad: 'rgba(180,35,24,0.08)',
+}
+
+export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: string }) {
+  const [a, setA] = useState<Artifact | null>(null)
+  const [versions, setVersions] = useState<Version[]>([])
+  const [selected, setSelected] = useState<number | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState<'' | 'edit' | 'refresh' | 'revert'>('')
+  const [instruction, setInstruction] = useState('')
+  const [msg, setMsg] = useState('')
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/aria/artifacts/' + encodeURIComponent(id), { cache: 'no-store' })
+      if (!res.ok) { setErr(res.status === 404 ? 'This document is not available.' : 'Could not load this document.'); return null }
+      const j = await res.json() as { artifact: Artifact; versions: Version[] }
+      setA(j.artifact); setVersions(j.versions); setErr('')
+      return j.artifact
+    } catch { setErr('Could not load this document.'); return null }
+  }, [id])
+
+  useEffect(() => {
+    let alive = true
+    let tries = 0
+    const tick = async () => {
+      const got = await load()
+      tries++
+      // Poll while it is being made: every 3 s for the first minute, then every 8 s, up to ~6 minutes.
+      if (alive && got && got.status === 'generating' && !got.stale && tries < 80) timer.current = setTimeout(tick, tries < 20 ? 3000 : 8000)
+    }
+    void tick()
+    return () => { alive = false; if (timer.current) clearTimeout(timer.current) }
+  }, [load])
+
+  const current = versions.find(v => v.current) ?? versions[0] ?? null
+  const shown = selected !== null ? versions.find(v => v.version_no === selected) ?? current : current
+
+  async function post(body: Record<string, unknown>, kind: 'edit' | 'refresh' | 'revert') {
+    setBusy(kind); setMsg('')
+    try {
+      const res = await fetch('/api/aria/artifacts/' + encodeURIComponent(id) + '/edit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const j = await res.json().catch(() => ({})) as { status?: string; status_note?: string | null; version_no?: number; error?: string }
+      if (!res.ok) { setMsg(j.error ?? 'That change did not go through.'); return }
+      if (j.status === 'failed') setMsg('That change could not be made: ' + (j.status_note ?? 'unknown reason') + ' Your previous version is unchanged.')
+      else setMsg('Saved as version ' + j.version_no + (j.status === 'partial' ? ' — partly done: ' + (j.status_note ?? '') : '.'))
+      setSelected(null); setInstruction('')
+      await load()
+    } catch (e) { setMsg((e as Error).message) } finally { setBusy('') }
+  }
+
+  if (err && !a) return <div className="mt-3 text-xs" style={{ color: C.bad }}>{err}</div>
+  const status = a ? (a.stale ? { text: "Didn't finish", tone: 'bad' as const } : STATUS_LABEL[a.status] ?? { text: a.status, tone: 'warn' as const }) : STATUS_LABEL.generating!
+  const chipBg = status.tone === 'ok' ? C.chipOk : status.tone === 'bad' ? C.chipBad : C.chipWarn
+  const chipFg = status.tone === 'ok' ? C.forest : status.tone === 'bad' ? C.bad : status.tone === 'busy' ? C.forest : C.warn
+  const interactive = a?.kind === 'mini_app'
+  const formats = (shown?.formats ?? []).slice().sort((x, y) => FORMAT_ORDER.indexOf(x) - FORMAT_ORDER.indexOf(y))
+  const isOld = shown && current && shown.version_no !== current.version_no
+  const btn = 'px-3 py-1.5 rounded-lg text-xs transition-colors disabled:opacity-40'
+  const btnStyle = { background: '#FFFFFF', color: C.ink, border: '1px solid ' + C.border }
+
+  return (
+    <div className="mt-3 rounded-2xl overflow-hidden" style={{ border: '1px solid ' + C.border, background: '#FFFFFF' }} data-artifact-id={id}>
+      <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ borderBottom: '1px solid ' + C.border }}>
+        <div className="min-w-0">
+          <div className="text-sm font-semibold truncate" style={{ color: C.ink, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic' }}>{a?.title ?? initialTitle ?? 'Your document'}</div>
+          {shown && <div className="text-xs" style={{ color: C.muted }}>Version {shown.version_no}{versions.length > 1 ? ' of ' + versions.length : ''}{shown.edit_instruction ? ' · ' + shown.edit_instruction.slice(0, 60) : ''}</div>}
+        </div>
+        <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap" style={{ background: chipBg, color: chipFg }}>{status.text}</span>
+      </div>
+
+      {a?.status === 'generating' && !a.stale && (
+        <div className="px-4 py-6 text-sm" style={{ color: C.muted }}>Designing, checking every figure against your records, and reviewing the layout. This usually takes under a minute.</div>
+      )}
+      {a?.stale && <div className="px-4 py-4 text-sm" style={{ color: C.bad }}>This one didn&apos;t finish. Ask again and Aria will start it fresh.</div>}
+      {a && a.status !== 'generating' && a.status_note && (
+        <div className="px-4 py-2 text-xs" style={{ color: a.status === 'ready' ? C.muted : C.warn, background: a.status === 'ready' ? 'transparent' : 'rgba(138,75,8,0.05)' }}>{a.status_note}</div>
+      )}
+
+      {a?.html && !isOld && (
+        <iframe
+          title={a.title}
+          srcDoc={lockPreviewHtml(a.html, interactive)}
+          sandbox={interactive ? 'allow-scripts' : ''}
+          referrerPolicy="no-referrer"
+          className="w-full block"
+          style={{ height: interactive ? 520 : 600, border: 'none', background: '#FBFAF6' }}
+        />
+      )}
+      {isOld && <div className="px-4 py-4 text-xs" style={{ color: C.muted }}>Viewing an older version — download it below, or restore it as a new version.</div>}
+
+      {a && a.status !== 'generating' && (
+        <div className="px-4 py-3 flex flex-col gap-3" style={{ borderTop: '1px solid ' + C.border }}>
+          {formats.length > 0 && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-xs" style={{ color: C.muted }}>Download</span>
+              {formats.map(f => (
+                <a key={f} className={btn} style={btnStyle} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?format=' + f + (shown ? '&v=' + shown.version_no : '')} target="_blank" rel="noopener noreferrer">{FORMAT_LABEL[f] ?? f.toUpperCase()}</a>
+              ))}
+            </div>
+          )}
+          {versions.length > 1 && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <label className="text-xs" style={{ color: C.muted }} htmlFor={'av-' + id}>History</label>
+              <select id={'av-' + id} className="text-xs px-2 py-1.5 rounded-lg" style={btnStyle} value={shown?.version_no ?? ''} onChange={e => setSelected(Number(e.target.value))}>
+                {versions.map(v => <option key={v.id} value={v.version_no}>v{v.version_no} · {STATUS_LABEL[v.status]?.text ?? v.status} · {new Date(v.created_at).toLocaleString('en-AU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</option>)}
+              </select>
+              {isOld && shown && <button className={btn} style={btnStyle} disabled={!!busy} onClick={() => post({ action: 'revert', versionId: shown.id }, 'revert')}>{busy === 'revert' ? 'Restoring…' : 'Restore this version'}</button>}
+            </div>
+          )}
+          <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (instruction.trim().length > 1) void post({ instruction: instruction.trim() }, 'edit') }}>
+            <input value={instruction} onChange={e => setInstruction(e.target.value)} placeholder="Change this… e.g. “bigger headline, autumn colours”" aria-label="Describe a change"
+              className="flex-1 px-3 py-2 rounded-lg text-xs outline-none" style={{ border: '1px solid ' + C.border, color: C.ink }} disabled={!!busy} />
+            <button type="submit" className={btn} style={{ background: C.forest, color: '#fff', border: 'none' }} disabled={!!busy || instruction.trim().length < 2}>{busy === 'edit' ? 'Changing…' : 'Change'}</button>
+            <button type="button" className={btn} style={btnStyle} disabled={!!busy} onClick={() => post({ action: 'refresh' }, 'refresh')} title="Same design, today's figures">{busy === 'refresh' ? 'Refreshing…' : 'Refresh figures'}</button>
+          </form>
+          {busy && <div className="text-xs" style={{ color: C.muted }}>Working on it — this can take up to a minute.</div>}
+          {msg && <div className="text-xs" style={{ color: msg.startsWith('Saved') ? C.forest : C.warn }}>{msg}</div>}
+        </div>
+      )}
+    </div>
+  )
+}

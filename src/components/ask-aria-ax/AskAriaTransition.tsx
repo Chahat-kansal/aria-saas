@@ -31,6 +31,7 @@ import {
   recoverStoredDownloads, cleanStoredAssistantContent, type TurnDownload, type TurnDeliverable,
 } from '@/lib/aria/turn-outputs'
 import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
+import { ArtifactCard } from '@/components/aria/ArtifactCard'
 import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
@@ -1597,8 +1598,13 @@ export default function AskAriaTransition() {
                         {/* ASK-PARITY-1 P1 — the deliverable this turn built, through the SAME
                             toolbar the classic page uses (view, PDF, email, Save to Files,
                             schedule), and the files it produced: reports download, posters show. */}
+                        {/* BRAIN-8 — an artifact gets its card (live status, versions, Change this, all
+                            formats) ABOVE the same toolbar, which keeps email/schedule/Save/PDF. */}
+                        {!t.streaming && t.deliverable?.artifact && (
+                          <ArtifactCard id={t.deliverable.id} initialTitle={t.deliverable.title} />
+                        )}
                         {!t.streaming && t.deliverable && (
-                          <DeliverableToolbar deliverable={t.deliverable} summaryText={t.text || undefined} tone="light" />
+                          <DeliverableToolbar deliverable={t.deliverable} summaryText={t.text || undefined} tone="light" hidePreview={!!t.deliverable.artifact} />
                         )}
                         {!t.streaming && t.downloads && t.downloads.length > 0 && (
                           <TurnDownloads downloads={t.downloads} tone="light" />
