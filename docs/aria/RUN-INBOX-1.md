@@ -1,0 +1,30 @@
+# RUN-INBOX-1 — customer shared inbox, reply copilot, pipelines, automations, knowledge base
+
+Branch `inbox-1` (worktree `/home/claude/wt/inbox`), from main `014e14a`. Not pushed (coordinator merges).
+
+## SUMMARY (written last — see bottom of file for per-phase detail)
+_(filled in at the end of the run)_
+
+## PREFLIGHT (live, 21 Dec 2026)
+- No inbox/thread/deal/pipeline/knowledge/flow table exists. `widget_conversations` (0 rows; UNIQUE business_id+visitor_id; messages jsonb; visitor name/email/phone; booking_id) is reused as THE thread for every channel. `social_inbox` (0 rows) has no thread/assignment columns — not used.
+- `agent_settings` (PK business_id+agent_type, config jsonb, no CHECK on agent_type) holds inbox state/settings/KB/deals/flows as enabled=false rows — the PARITY-12 `owner_channels` precedent.
+- Realtime publication holds only `pos_online_orders`; adding a table is DDL → the inbox uses Realtime **broadcast** (REST, no publication needed) on an HMAC topic with a content-free ping + 30s polling fallback.
+- Extensions: `vector 0.8.0` IS live; no inbox table can hold an embedding without DDL → vector half of KB retrieval PARKED (docs/aria/ddl-pack/15_inbox1.sql).
+- `@xyflow/react` is NOT in package.json. Not added: node_modules is shared (symlinked) by parallel agents and an install would rewrite the lockfile under them; a vertical step builder is also the better 375px UI. Logged as a decision.
+- Existing pieces reused: ClickSend inbound webhook + sendSMS (consent/suppression rail), Resend inbound pattern (Svix verify, receiving API) + sendEmail, lib/whatsapp.ts chokepoint, public-chat-guard, buildWebsiteAssistantContext, loadWidgetOpeningHours, callModel gateway, rate_limit_hit RPC, withBusinessContext, PARITY-12 handleOwnerMessage (owner texts never become customer threads).
+- No sale/low-stock/booking rows exist in business_events (only decision/job events) → POS triggers read pos_sales / pos_products / bookings directly in the hourly proactive-tick (never in the sale path).
+
+## PHASE 1+2 — shared inbox + reply copilot / auto-reply
+⚠ Committed as ONE commit, not two: the server restart interrupted the run after both phases were written but before either was committed, and full-tree `tsc` kept being OOM-killed (137) by parallel agents' tsc runs in the shared memory cgroup. Splitting would have cost two more full tsc runs. Logged deviation from RULE 15's one-commit-per-phase.
+
+**P1 files**: src/lib/inbox/{types,pure,store,resolve,ingest,channels,service,widget-bridge,meta,after-ingest}.ts; routes api/inbox/threads, api/inbox/threads/[id], api/inbox/settings, api/inbox/media, api/public/widget/thread, api/webhooks/inbox-email, api/webhooks/inbox-whatsapp; edits (additive): webhooks/clicksend-inbound (customer path after the owner path says "not the owner"; keyword replies recorded on the thread), public/widget/chat (append to the stored thread, business-scoped, human-mode holding reply, stored history for the model), widget embed script (10s poll for team replies), lib/whatsapp.ts (Meta Cloud API provider), lib/external-apis.ts sendEmail (optional reply_to), Sidebar + page-titles + Customer inbox link; UI src/components/inbox/{ui,ChatsTab,SettingsTab,InboxApp}.tsx, page /dashboard/inbox/conversations.
+**P2 files**: src/lib/inbox/copilot.ts, after-ingest.ts (auto-reply), DraftButton.tsx, draft action on api/inbox/threads/[id], AgentKey `inbox_copilot`, cost entry `inbox1_reply_copilot`.
+
+- Round-robin: stable sorted rotation over (owner's chosen staff ∩ active staff_members) or all active; the step runs INSIDE the compare-and-swap so two first messages landing together get consecutive staff.
+- Auto-reply: OFF per channel by default; gates = channel on · not human mode · not closed · no automation claimed it · auto_count < cap (3) · business hourly rate (rate_limit_hit, default 30/h). At the cap / rate / model failure → mode=human + handoff note. "Talk to a person / refund / manager" → handed over at once, never answered. Unauthenticated email senders and STOP/START keywords are never auto-answered.
+- Copilot: prices/stock via guardPublicReply (code-rendered, model figures scrubbed); allergens via renderDietaryAnswer with NO model call; hours (Settings → Trading hours) and 7-day booking load rendered by code; Haiku via callModel (logged to aria_ai_calls, agent_key inbox_copilot).
+- sibling sweep: `widget_conversations` writers = 4 (public/widget/chat ×3 save blocks → all moved to saveWidgetTurn; legacy /api/widget/chat — NOT touched, see discovered; phone-brain reads only). `.eq('id', convId)` unscoped updates in public widget route: 2 → 0.
+- mutation checks: cap `>=`→`>` + round-robin `return ids[0]` → 4 tests red; dietary branch disabled → 1 test red (model called). Restored, green.
+- live proof (rolled-back DO block on prod, Sip): `cas_fresh=1 cas_stale=0 dup=23505 doc_cas=1 jsonpath_in=true` — thread CAS, duplicate-thread race → 23505 (handled by re-read), agent_settings doc CAS, and the `config->>field in (…)` routing filter all behave as the code assumes.
+- gates: vitest (inbox + public widget + sidebar/page-title + ai ratchets: 18 files / 282 tests) green; eslint 0 errors (1 img warning); canon-rail-guard pass; tsc — full tree OOM-killed 3× by parallel agents (exit 137, dmesg memcg OOM); a scoped tsc over every changed file and its transitive imports = 0 errors. Full tsc re-run at the end of the run (see SUMMARY).
+- cost: +$0.011/business/day mid ($0 low — auto-reply off by default; $0.066 high).

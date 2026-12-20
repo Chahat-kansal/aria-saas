@@ -141,6 +141,7 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
     section: 'Customer surfaces',
     items: [
       { href: '/dashboard/inbox',                     label: 'Customer inbox',        icon: InboxIcon,       section: 'Customer surfaces', fresh: true },
+      { href: '/dashboard/inbox/conversations',       label: 'Messages',              icon: ChatIcon,        section: 'Customer surfaces', fresh: true }, // INBOX-1 — SMS · email · WhatsApp · website chat
       { href: '/dashboard/in-store',                  label: 'In-Store Kiosk',        icon: RegisterIcon,    section: 'Customer surfaces', fresh: true },
       { href: '/dashboard/community',                 label: 'Community feed',        icon: SocialIcon,      section: 'Customer surfaces', fresh: true },
       { href: '/dashboard/community/profile',         label: 'Community profile',     icon: GlobeIcon,       section: 'Customer surfaces', fresh: true },

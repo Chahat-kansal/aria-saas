@@ -222,6 +222,22 @@ export async function GET(
     }
   }
 
+  // INBOX-1 — replies a person sends from the Aria inbox appear here while the chat is open.
+  var lastTeamAt = new Date().toISOString();
+  setInterval(async function() {
+    if (!isOpen || !conversationId) return;
+    try {
+      var r = await fetch(BASE_URL + '/api/public/widget/thread?chat_token=' + encodeURIComponent(CHAT_TOKEN) + '&conversation_id=' + encodeURIComponent(conversationId) + '&visitor_id=' + encodeURIComponent(visitorId) + '&since=' + encodeURIComponent(lastTeamAt));
+      if (!r.ok) return;
+      var d = await r.json();
+      (d.messages || []).forEach(function(m) {
+        addMsg('bot', m.content);
+        messages.push({ role: 'assistant', content: m.content });
+        if (m.at > lastTeamAt) lastTeamAt = m.at;
+      });
+    } catch (e) {}
+  }, 10000);
+
   document.getElementById('aria-w-send').addEventListener('click', sendMessage);
   input.addEventListener('keydown', function(e) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }

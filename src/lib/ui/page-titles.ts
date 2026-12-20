@@ -36,6 +36,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/import-data': 'Import data',
   '/dashboard/in-store': 'In-store kiosk',
   '/dashboard/inbox': 'Customer inbox',
+  '/dashboard/inbox/conversations': 'Messages', // INBOX-1
   '/dashboard/integrations': 'Integrations',
   '/dashboard/intelligence': 'Intelligence centre',
   '/dashboard/inventory': 'Inventory',
