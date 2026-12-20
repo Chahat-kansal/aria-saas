@@ -13,6 +13,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { computeSlowDay } from '@/lib/aria/slow-day'
 import { SLOW_DAY_NOT_ENOUGH_DATA } from '@/lib/aria/slow-day-rank'
 import { allowedChannels, capabilityFacts, filterSlowDayIdeas, type SlowDayCapabilities } from '@/lib/aria/slow-day-offers'
+import { AU_ENGLISH_LINE } from '@/lib/aria/au-english'
 
 // M21 — which business, and the name of the slow day to write promo ideas for. The handler keeps its own messages.
 const SlowDayBody = z.object({
@@ -77,6 +78,7 @@ async function _POST(req: Request) {
   }
 
   const prompt = `You are a marketing expert for Australian small businesses.
+${AU_ENGLISH_LINE}
 
 Business: ${biz.name} (${biz.industry ?? 'retail'}) in ${place}
 Slow day to boost: ${day.name} — averages A$${baseline.slow_day_avg.toFixed(2)} vs A$${baseline.overall_daily_avg.toFixed(2)} across all trading days (last ${slowDayResult.all.reduce((n, d) => n + d.calendarDays, 0)} trading days).

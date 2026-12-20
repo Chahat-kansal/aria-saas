@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { CANONICAL_COLS, getCaveat } from '@/lib/aria/schema-registry'
 import { computeSlowDay } from '@/lib/aria/slow-day'
+import { AU_ENGLISH_LINE } from '@/lib/aria/au-english'
 
 const anthropic = new Anthropic()
 
@@ -160,6 +161,7 @@ export async function GET(req: NextRequest) {
     : 'Active/upcoming promotions: none'
 
   const prompt = `You are Aria, an AI business advisor for Australian small businesses. Generate exactly 5 specific, actionable reel ideas based on this live business data.
+${AU_ENGLISH_LINE}
 
 Business: ${biz.name} (${biz.industry})
 Top selling products this week (by revenue from live POS): ${topProducts.length ? JSON.stringify(topProducts) : 'none — no sales have been recorded in the last 7 days, so there is no best-seller to feature'}

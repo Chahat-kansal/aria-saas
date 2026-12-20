@@ -10,7 +10,7 @@ const EXAMPLE_GOALS = [
   'Write a complete marketing plan for a mobile app launch',
   'Design a database schema for an e-commerce platform with users, products, orders',
   'Create a step-by-step tutorial for building a REST API in Node.js',
-  'Analyze the pros and cons of microservices vs monolith for a startup',
+  'Analyse the pros and cons of microservices vs monolith for a startup',
 ];
 
 export function AgentMode({ isPro, onClose }: Props) {

@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { AU_ENGLISH_LINE } from '@/lib/aria/au-english'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -83,7 +84,7 @@ async function _POST(req: Request) {
         role: 'user',
         content: [
           { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
-          { type: 'text', text: `Describe this ${biz.industry ?? 'business'} photo in 1-2 sentences for social media context. Be specific about what's shown — food items, drinks, atmosphere, people. No marketing language.` }
+          { type: 'text', text: `Describe this ${biz.industry ?? 'business'} photo in 1-2 sentences for social media context. Be specific about what's shown — food items, drinks, atmosphere, people. No marketing language. ${AU_ENGLISH_LINE}` }
         ]
       }]
     })

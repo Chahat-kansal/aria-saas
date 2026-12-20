@@ -92,6 +92,39 @@ const FEATURE_LABELS: Record<string, string> = {
   deliverable: 'Documents made for you', reconciliation: 'Cash-up reconciliation',
   seo_fix: 'SEO fixes', autopilot: 'Autopilot', competitor_intel: 'Competitor intel',
   bundle_builder: 'Bundle builder', generic: 'Other analysis',
+  // FIX-ROUND-7 P6 (phone audit 5, V8) — AI usage showed raw keys ("aria intent classifier", "intent
+  // classifier", "ops narrative", "ask aria router"). Every agent_key in aria_ai_calls over the last 60
+  // days (read live 20 Dec 2026) now has an owner name. The two classifier keys are the same job to an
+  // owner and share ONE label, so the views (which bucket by label) show one row. Data is untouched.
+  aria_intent_classifier: 'Ask Aria · understanding your question',
+  intent_classifier: 'Ask Aria · understanding your question',
+  ask_aria_router: 'Ask Aria · choosing how to answer',
+  ask_suggestions: 'Ask Aria · suggested questions', skill_inject: 'Ask Aria · skills',
+  ops_narrative: 'Operations summary', outcome_check: 'Result checks',
+  business_brain_daily: 'Business brain (daily)', business_brain_daily_repair: 'Business brain (daily, retry)',
+  advisor_guard: 'Answer safety checks', ground_guard: 'Answer fact checks',
+  goal_context: 'Goal tracking', goal_aware: 'Goal tracking',
+  memory_extractor: 'Remembering your preferences', health_signals: 'Business health signals',
+  pattern_detector: 'Pattern finding', reel_suggestions: 'Reel ideas', heal: 'Self-repair',
+  model_supply_down: 'Model availability checks', weekly_promos: 'Weekly promotions',
+  ai_log_failure: 'Error logging', deliverable_pdf: 'Documents made for you',
+}
+
+/** Every agent_key seen in aria_ai_calls (live read, 20 Dec 2026, last 60 days). A rail test keeps each one labelled. */
+export const KNOWN_AGENT_KEYS = [
+  'daily_briefing_batch', 'generic', 'parallel_merge', 'schedule', 'inventory_financing', 'hypothesis_engine_batch',
+  'ops_narrative', 'reliability_eval', 'agents_council', 'bas_compliance', 'signal_engine_synth', 'ask_aria_router',
+  'outcome_check', 'intent_classifier', 'aria_intent_classifier', 'business_brain_daily', 'business_brain_daily_repair',
+  'ask_aria', 'ask_suggestions', 'deliverable', 'council_outcome', 'council_setup_coach', 'council_context',
+  'council_growth', 'council_risk', 'council_strategy', 'reconciliation', 'council_synthesis', 'council_reasoning',
+  'advisor_guard', 'goal_context', 'memory_extractor', 'health_signals', 'pattern_detector', 'goal_aware',
+  'reel_suggestions', 'heal', 'ground_guard', 'model_supply_down', 'weekly_promos', 'ai_log_failure', 'skill_inject',
+  'deliverable_pdf',
+] as const
+
+/** True when the key has an owner name (not the de-underscored fallback). */
+export function hasFeatureLabel(key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(FEATURE_LABELS, key)
 }
 
 /** Owner-readable name for an agent key; an unmapped key is shown as itself, de-underscored. */

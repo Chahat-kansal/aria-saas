@@ -157,7 +157,7 @@ export function POSLayout({ children, userName }: { children: React.ReactNode; u
         {/* Help text */}
         <p className="text-[11px] text-[rgba(255,255,255,0.35)] hidden sm:block">
           Need assistance?{' '}
-          <a href="#" className="text-[rgba(255,255,255,0.55)] hover:text-white underline underline-offset-2 transition-colors">Check out our help center</a>
+          <a href="#" className="text-[rgba(255,255,255,0.55)] hover:text-white underline underline-offset-2 transition-colors">Check out our help centre</a>
         </p>
 
         <div className="flex-1" />

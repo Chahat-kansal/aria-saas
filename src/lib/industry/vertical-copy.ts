@@ -63,7 +63,8 @@ export interface VerticalCopy {
   bookingSlugLabel: string
   bookingSlugNote: string
   hubBookingSetText: string
-  /** Community profile: example "what we're known for". */
+  /** Community profile Bio placeholder — a complete "e.g." sentence (FIX-ROUND-7 P5, audit V7: the old
+   *  fragment "friendly advice, a great range and fair prices." read as cut off). */
   knownForExample: string
   /** Delivery connect: example store name. */
   storeNameExample: string
@@ -98,7 +99,7 @@ const RETAIL: VerticalCopy = {
   bookingSlugLabel: 'Booking link slug (only if you take bookings)',
   bookingSlugNote: 'Most shops can leave this blank — it only matters if you take bookings or appointments.',
   hubBookingSetText: 'Only if you take bookings — set it up',
-  knownForExample: 'friendly advice, a great range and fair prices.',
+  knownForExample: 'e.g. Your local shop for friendly advice, a great range and fair prices.',
   storeNameExample: 'e.g. My Shop Brunswick',
   roleTagsExample: 'sales, manager',
 }
@@ -130,7 +131,7 @@ const CAFE: VerticalCopy = {
   bookingSlugLabel: 'Booking link slug',
   bookingSlugNote: '',
   hubBookingSetText: 'No booking link yet — set it up',
-  knownForExample: 'single-origin coffee, fresh pastries every morning.',
+  knownForExample: 'e.g. Your local café for single-origin coffee and fresh pastries every morning.',
   storeNameExample: 'e.g. Sip Café Brunswick',
   roleTagsExample: 'barista, manager',
 }
@@ -149,7 +150,7 @@ const RESTAURANT: VerticalCopy = {
   reelPrompt: 'e.g. Walks into a busy restaurant, takes a seat, smiles at camera as the food arrives',
   studioPrompt: 'e.g. A chef plating a dish in slow motion, warm restaurant atmosphere, golden hour lighting…',
   studioImagePlaceholder: 'e.g. Weekend BBQ special — sizzling prawns, golden sunset, Australian summer, premium menu feel, warm atmosphere…',
-  knownForExample: 'wood-fired pizza and a warm welcome every night.',
+  knownForExample: 'e.g. Wood-fired pizza and a warm welcome every night.',
   storeNameExample: 'e.g. My Restaurant Brunswick',
   roleTagsExample: 'chef, waiter, manager',
 }

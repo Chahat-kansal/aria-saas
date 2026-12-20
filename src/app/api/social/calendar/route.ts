@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getUpcomingHolidays } from '@/lib/external-apis'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { AU_ENGLISH_LINE } from '@/lib/aria/au-english'
 
 // M21 — a month of calendar posts to generate, as the social dashboard sends it. The handler keeps its own messages.
 const CalendarBody = z.object({
@@ -93,6 +94,7 @@ async function _POST(req: Request) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
   const prompt = `Generate a full month social media content calendar for this Australian ${biz.industry} business.
+${AU_ENGLISH_LINE}
 
 BUSINESS: ${biz.name}, ${biz.city || 'Australia'}
 INDUSTRY: ${biz.industry}
