@@ -111,4 +111,18 @@ export const PARITY10_TASKS: AskEvalTask[] = [
     message: 'Is $5/day a good average for cookies?', intent: { type: 'question' }, ariaIntent: { intent_type: 'analytical' },
     expect: { notFirst: ['skill'] },
   },
+
+  /* ── P2 · teach-a-job routing ────────────────────────────────────────────────────────────── */
+  ...(['save this as a skill', 'Turn that into a skill called Monday order', 'teach Aria this'] as const).map((m, i): AskEvalTask => ({
+    kind: 'route', id: 'p10.route.teach.' + i, lane: 'router', topic: 'routing', source: SRC,
+    title: `'${m}' saves the chat as a skill (skill lane first) — never the agent composer or the planner`,
+    message: m, intent: { type: 'action' }, ariaIntent: { intent_type: 'action' },
+    expect: { first: 'skill' },
+  })),
+  {
+    kind: 'route', id: 'p10.route.teach-control', lane: 'router', topic: 'routing', source: SRC,
+    title: 'Control: "What skills do you have?" is a question, not a teach',
+    message: 'What skills do you have?', intent: { type: 'question' }, ariaIntent: { intent_type: 'general' },
+    expect: { notFirst: ['skill'] },
+  },
 ]

@@ -11,7 +11,24 @@ export interface Skill {
   built_in: boolean
   enabled: boolean
   created_at: string
+  /** PARITY-10 P2 — set when the owner taught this job by showing it once ("save this as a skill"). */
+  taught?: { slash: string; steps: string[]; base: string | null } | null
 }
+
+/** PARITY-10 P1 — a built-in JOB skill (code runner), as /api/aria/skills returns it. */
+export interface JobSkillCard {
+  id: string
+  slash: string
+  name: string
+  icon: string
+  description: string
+  instructions: string
+  allowed_tools: string[]
+  template: string
+  cost_tier: 'free' | 'cheap' | 'standard'
+}
+
+const COST_LABEL: Record<JobSkillCard['cost_tier'], string> = { free: 'Free to run', cheap: 'Costs a little', standard: 'Uses AI for the file' }
 
 const C = {
   card: 'var(--bg-surface, #13131a)',
@@ -28,8 +45,11 @@ const C = {
 
 const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 
-export function SkillPicker() {
+export function SkillPicker({ onRun }: { onRun?: (slash: string) => void } = {}) {
   const [skills, setSkills] = useState<Skill[]>([])
+  const [jobs, setJobs] = useState<JobSkillCard[]>([])
+  const [editing, setEditing] = useState<{ id: string; name: string; steps: string } | null>(null)
+  const [openJob, setOpenJob] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
@@ -42,6 +62,7 @@ export function SkillPicker() {
     try {
       const r = await fetch('/api/aria/skills').then(r => r.ok ? r.json() : { skills: [] })
       setSkills(r.skills ?? [])
+      setJobs(r.job_skills ?? [])
     } catch (e) { console.error('[non-fatal]', e) }
     setLoading(false)
   }, [])
@@ -86,13 +107,30 @@ export function SkillPicker() {
     setSaving(false)
   }
 
+  // PARITY-10 P2 — edit a taught skill's steps in plain words (one per line).
+  async function saveSteps() {
+    if (!editing) return
+    const steps = editing.steps.split('\n').map(x => x.trim()).filter(Boolean)
+    if (steps.length === 0) { setError('A skill needs at least one step.'); return }
+    setSaving(true); setError('')
+    try {
+      const res = await fetch('/api/aria/skills', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: editing.id, name: editing.name, steps }) })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error ?? 'Could not save')
+      setEditing(null)
+      load()
+    } catch (e: unknown) { setError((e as Error).message) }
+    setSaving(false)
+  }
+
   async function remove(id: string) {
     if (!confirm('Delete this custom skill?')) return
     await fetch('/api/aria/skills?id=' + id, { method: 'DELETE' })
     load()
   }
 
-  const active = skills.filter(s => s.enabled).slice(0, 8)
+  // A taught skill is a job run by its slash, not a role that is "on" — it is not a chip.
+  const active = skills.filter(s => s.enabled && !s.taught).slice(0, 8)
 
   return (
     <>
@@ -157,7 +195,21 @@ export function SkillPicker() {
 
             {/* Body */}
             <div style={{ flex: 1, overflowY: 'auto', padding: '14px 22px' }}>
-              {showCreate ? (
+              {editing ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <input value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} maxLength={80} aria-label="Skill name" style={inp()} />
+                  <label style={{ fontSize: 12, color: C.muted }}>
+                    Steps — one per line, in your own words
+                    <textarea value={editing.steps} onChange={e => setEditing({ ...editing, steps: e.target.value })} rows={7}
+                      style={{ ...inp({}), height: 'auto', padding: '10px 12px', marginTop: 6, resize: 'vertical', fontFamily: FONT, lineHeight: 1.55, fontSize: 16 }} />
+                  </label>
+                  {error && <div style={{ fontSize: 12, color: C.red }}>{error}</div>}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button onClick={saveSteps} disabled={saving} style={{ flex: 1, minHeight: 44, borderRadius: 8, border: 'none', background: C.sage, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: FONT }}>{saving ? 'Saving…' : 'Save steps'}</button>
+                    <button onClick={() => { setEditing(null); setError('') }} style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: FONT }}>Cancel</button>
+                  </div>
+                </div>
+              ) : showCreate ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr', gap: 10 }}>
                     <input value={form.icon} onChange={e => setForm({ ...form, icon: e.target.value.slice(0, 4) })} placeholder="✨" maxLength={4}
@@ -190,6 +242,39 @@ export function SkillPicker() {
                 </div>
               ) : (
                 <>
+                  {/* PARITY-10 P1 — jobs Aria does end to end. Tap Run to put its slash in the box. */}
+                  {jobs.length > 0 && (
+                    <>
+                      <p style={{ fontSize: 10, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Jobs Aria does for you</p>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
+                        {jobs.map(j => (
+                          <div key={j.id} style={{ padding: '10px 12px', borderRadius: 10, background: C.surfaceHi, border: `1px solid ${C.borderSoft}` }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div style={{ fontSize: 20, width: 28, textAlign: 'center', flexShrink: 0 }} aria-hidden>{j.icon}</div>
+                              <button onClick={() => setOpenJob(openJob === j.id ? null : j.id)} aria-expanded={openJob === j.id}
+                                style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'transparent', border: 'none', color: C.text, cursor: 'pointer', padding: 0, minHeight: 44, fontFamily: FONT }}>
+                                <div style={{ fontSize: 13, fontWeight: 600 }}>{j.name} <span style={{ color: C.green, fontWeight: 500 }}>/{j.slash}</span></div>
+                                <div style={{ fontSize: 11, color: C.dim, marginTop: 2, lineHeight: 1.4 }}>{j.description}</div>
+                              </button>
+                              {onRun && (
+                                <button onClick={() => onRun(j.slash)} aria-label={'Run ' + j.name}
+                                  style={{ minHeight: 44, minWidth: 56, padding: '0 12px', borderRadius: 8, border: 'none', background: C.sage, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT, flexShrink: 0 }}>Run</button>
+                              )}
+                            </div>
+                            {openJob === j.id && (
+                              <div style={{ fontSize: 12, color: C.muted, marginTop: 8, lineHeight: 1.5 }}>
+                                <div>{j.instructions}</div>
+                                <div style={{ marginTop: 6 }}><b>Reads:</b> {j.allowed_tools.join(' · ')}</div>
+                                <div><b>Gives you:</b> {j.template}</div>
+                                <div><b>Cost:</b> {COST_LABEL[j.cost_tier]}</div>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
                   {/* Built-in section */}
                   <p style={{ fontSize: 10, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 8px' }}>Built-in</p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
@@ -207,11 +292,19 @@ export function SkillPicker() {
                     </button>
                   </div>
                   {skills.filter(s => !s.built_in).length === 0 ? (
-                    <p style={{ fontSize: 12, color: C.dim, padding: '14px 0', textAlign: 'center', fontStyle: 'italic' }}>No custom skills yet — create one to teach Aria a specific role.</p>
+                    <p style={{ fontSize: 12, color: C.dim, padding: '14px 0', textAlign: 'center', fontStyle: 'italic' }}>No custom skills yet. Do a job with Aria once, then say “save this as a skill” — or create a role here.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {skills.filter(s => !s.built_in).map(s => (
-                        <SkillRow key={s.id} skill={s} onToggle={() => toggle(s.id, !s.enabled)} onDelete={() => remove(s.id)} />
+                        <div key={s.id}>
+                          <SkillRow skill={s} onToggle={() => toggle(s.id, !s.enabled)} onDelete={() => remove(s.id)} />
+                          {s.taught && (
+                            <div style={{ display: 'flex', gap: 8, padding: '6px 0 4px 40px', flexWrap: 'wrap' }}>
+                              {onRun && <button onClick={() => onRun(s.taught!.slash)} style={{ minHeight: 44, padding: '0 14px', borderRadius: 8, border: 'none', background: C.sage, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT }}>Run /{s.taught.slash}</button>}
+                              <button onClick={() => setEditing({ id: s.id, name: s.name, steps: s.taught!.steps.join('\n') })} style={{ minHeight: 44, padding: '0 14px', borderRadius: 8, border: `1px solid ${C.border}`, background: 'transparent', color: C.green, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: FONT }}>Edit steps</button>
+                            </div>
+                          )}
+                        </div>
                       ))}
                     </div>
                   )}

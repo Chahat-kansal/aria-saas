@@ -332,7 +332,10 @@ export async function runEndOfDay(ctx: SkillRunContext): Promise<SkillRunOutput>
     .gte('opened_at', snap.window_start).lte('opened_at', snap.window_end).limit(20)
   if (cErr) throw new Error('pos_cash_sessions read failed: ' + cErr.message)
   const closed = ((cash ?? []) as Array<{ variance_cents: number | null; status: string | null; closed_at: string | null }>).filter(c => c.closed_at)
-  const variance = closed.length && closed.every(c => c.variance_cents != null) ? closed.reduce((s, c) => s + Number(c.variance_cents), 0) / 100 : null
+  // Cash-drawer variance (counted minus expected), not revenue: summed over today's closed drawers.
+  let varianceCents: number | null = closed.length ? 0 : null
+  for (const c of closed) varianceCents = varianceCents == null || c.variance_cents == null ? null : varianceCents + Number(c.variance_cents)
+  const variance = varianceCents == null ? null : varianceCents / 100
 
   const lines = [`**End of day — ${dayName(today)}**`, '', `Takings: **${aud(snap.revenue)}** from ${snap.transaction_count} sale(s)` + (snap.transaction_count ? ` · average ${aud(snap.revenue / snap.transaction_count)}` : '')]
   if (byMethod.size) lines.push('By payment: ' + [...byMethod.entries()].sort((a, b) => b[1] - a[1]).map(([m, v]) => `${m} ${aud(v)}`).join(' · '))

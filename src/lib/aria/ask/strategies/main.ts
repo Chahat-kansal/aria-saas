@@ -812,12 +812,23 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   try {
     const { supabaseAdmin } = await import('@/lib/supabase-admin')
     const { data: skills, error: skillsErr } = await supabaseAdmin.from('aria_skills')
-      .select('name, system_prompt_addition, kind')
-      .eq('business_id', bid).eq('enabled', true).limit(8)
+      .select('name, system_prompt_addition, kind, data_scope')
+      .eq('business_id', bid).eq('enabled', true).limit(28)
     // WALL 6 — losing this silently drops every enabled skill AND every owner-built agent
     // overlay from the prompt: Aria answers without the role the owner asked her to take on.
     if (skillsErr) console.error('[aria/ask] skills/agents lookup failed:', skillsErr.message)
-    const skillRows = (skills ?? []) as Array<{ name: string; system_prompt_addition: string; kind?: string | null }>
+    // PARITY-10 P2 — an owner-TAUGHT skill (data_scope.taught) is a job, not a role: it is never stacked
+    // into every answer. It joins the prompt only on the turn the owner runs its slash (/monday-order).
+    // The limit rose 8 → 28 so up to 20 taught rows cannot push the 8 roles/agents out of the read; the
+    // role/agent rows are still capped at 8 below, as before.
+    const allSkillRows = (skills ?? []) as Array<{ name: string; system_prompt_addition: string; kind?: string | null; data_scope?: { taught?: { slash?: string; steps?: string[] } } | null }>
+    const isTaught = (s: (typeof allSkillRows)[number]) => typeof s.data_scope?.taught?.slash === 'string'
+    const skillRows = allSkillRows.filter(s => !isTaught(s)).slice(0, 8)
+    const invokedSlash = message.match(/^\s*\/([a-z][a-z0-9-]{1,40})(?=\s|$)/i)?.[1]?.toLowerCase() ?? null
+    const invokedTaught = invokedSlash ? allSkillRows.find(s => isTaught(s) && s.data_scope!.taught!.slash === invokedSlash) : undefined
+    if (invokedTaught) {
+      systemPrompt += '\n\nTHE OWNER RAN THEIR SAVED SKILL /' + invokedSlash + ' ("' + invokedTaught.name + '"). Do this job now, following their steps in order, with this business\'s real data:\n' + invokedTaught.system_prompt_addition
+    }
     // MS13 PHASE 5 — legacy skills keep their existing placement (RULE 0: unchanged behaviour).
     const legacySkills = skillRows.filter(s => (s.kind ?? 'skill') !== 'agent')
     if (legacySkills.length > 0) {

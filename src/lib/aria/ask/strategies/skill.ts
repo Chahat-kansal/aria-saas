@@ -19,6 +19,7 @@ import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { findJobSkill, slashOf, jobSkillCard } from '@/lib/aria/skills/registry'
+import { TEACH_RE } from '@/lib/aria/skills/invoke'
 import type { JobSkill, SkillRunOutput } from '@/lib/aria/skills/types'
 
 /** The figures as one flat object — the ledger row's result and the artifact ledger's evidence row. */
@@ -33,9 +34,69 @@ export async function runJobSkill(skill: JobSkill, businessId: string, message: 
   return skill.run({ businessId, tz, now, message })
 }
 
-export const skillStrategy: StrategyFn = async ({ input, grounding, ledger }) => {
+/** Persist the turn and return the lane's result — the shape every skill exit shares. */
+async function answer(input: Parameters<StrategyFn>[0]['input'], grounding: Parameters<StrategyFn>[0]['grounding'], response: string, extra: Record<string, unknown>) {
+  let savedConvId = input.conversationId
+  try {
+    savedConvId = await upsertConversation(input.bid, input.userId, input.conversationId, input.message, response, 'skill', ...provenanceTail(grounding, input.branchIntent))
+  } catch (e) {
+    console.error('[aria/ask] upsertConversation failed (skill):', (e as Error).message)
+  }
+  return makeTurnResult('skill', { response, conversation_id: savedConvId ?? input.conversationId, intent: 'skill', action: null, cost_usd_cents: 0, tool_calls: [], used_council: false, ...extra, served_by: 'skill' })
+}
+
+/**
+ * PARITY-10 P2 — "save this as a skill": the chat's own turns become the steps. Saved straight away: it is
+ * Aria-internal configuration the owner asked for in so many words, it sends/spends/changes nothing, and it
+ * is edited or deleted on the Skills sheet.
+ */
+async function teach(c: Parameters<StrategyFn>[0]) {
+  const { input, grounding } = c
+  const { bid, message, conversationId } = input
+  const { composeTaughtSkill, readConversationTurns, saveTaughtSkill } = await import('@/lib/aria/skills/taught')
+  let history: Array<{ role: string; content: string; superseded_at?: string | null }> = []
+  try {
+    history = conversationId ? await readConversationTurns(bid, conversationId) : []
+  } catch (e) {
+    console.error('[aria/ask] teach: conversation read failed:', (e as Error).message)
+    return answer(input, grounding, "I couldn't read this chat to learn the job from it just now — nothing was saved. Try again in a minute.", {})
+  }
+  if (history.length === 0) history = input.clientMessages
+  const spec = composeTaughtSkill(message, history)
+  if (!spec) {
+    return answer(input, grounding, 'There’s nothing in this chat to learn from yet. Do the job with me once — for example `/order`, then tell me what you change — and then say "save this as a skill".', {})
+  }
+  let saved: Awaited<ReturnType<typeof saveTaughtSkill>>
+  try {
+    saved = await saveTaughtSkill(bid, spec, conversationId)
+  } catch (e) {
+    console.error('[aria/ask] teach: save failed:', (e as Error).message)
+    return answer(input, grounding, "I couldn't save that skill just now — nothing was saved. Try again in a minute.", {})
+  }
+  if (!saved.ok) return answer(input, grounding, saved.reason, {})
+  const text = [`Saved **${spec.name}** as a skill. Run it any time with **/${saved.slash}**.`, '', 'Steps, in your words:', ...spec.steps.map((st, i) => `${i + 1}. ${st}`), '', 'Change the steps in plain words on the Skills sheet. When it runs, anything that would send, spend or change stock, prices or the roster comes back as a proposal for you to approve.'].join('\n')
+  return answer(input, grounding, text, { taught_skill: { id: saved.id, name: spec.name, slash: saved.slash, steps: spec.steps } })
+}
+
+export const skillStrategy: StrategyFn = async (c) => {
+  const { input, grounding, ledger } = c
   const { bid, userId, message, conversationId } = input
-  const skill = findJobSkill(slashOf(message))
+  const slug = slashOf(message)
+  if (!slug && TEACH_RE.test(message)) return teach(c)
+  let skill = findJobSkill(slug)
+  // PARITY-10 P2 — an owner-taught skill whose job starts from a built-in (e.g. their own Monday order on
+  // top of /order): the built-in's runner runs, then their steps are listed with it. A taught skill with no
+  // built-in base DECLINES here — the main lane runs it with its steps and full tools (main.ts §4b).
+  let taughtSteps: string[] | null = null
+  let taughtName: string | null = null
+  if (!skill && slug) {
+    try {
+      const { findTaughtSkill } = await import('@/lib/aria/skills/taught')
+      const row = await findTaughtSkill(bid, slug)
+      const base = row?.data_scope?.taught.base ?? null
+      if (row && base) { skill = findJobSkill(base); taughtSteps = row.data_scope!.taught.steps; taughtName = row.name }
+    } catch (e) { console.error('[aria/ask] taught skill lookup failed (main lane answers):', (e as Error).message) }
+  }
   if (!skill) return null
 
   let out: SkillRunOutput
@@ -58,6 +119,7 @@ export const skillStrategy: StrategyFn = async ({ input, grounding, ledger }) =>
   })
 
   let response = out.text
+  if (taughtSteps) response = `**${taughtName}** — your steps on top of ${skill.name}:\n` + taughtSteps.map((st, i) => `${i + 1}. ${st}`).join('\n') + '\n\n' + response
   let deliverable: Record<string, unknown> | null = null
   if (out.artifact) {
     try {

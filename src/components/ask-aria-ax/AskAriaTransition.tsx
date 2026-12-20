@@ -1972,7 +1972,7 @@ export default function AskAriaTransition() {
                 Your skills
                 <button className="cb" onClick={() => setSkillsOpen(false)} aria-label="Close">✕</button>
               </div>
-              <SkillPicker />
+              <SkillPicker onRun={slash => { setInput('/' + slash + ' '); setSkillsOpen(false) }} />
             </div>
           )}
         </div>

@@ -86,3 +86,44 @@ it is a money/compliance change → PARKED.
 **Discovered** — the bench's `pos_sale_items` rows carry no top-level `business_id`/`created_at`, so the
 replenishment engine sees no velocity in the eval ("10 products had no sales"); the order eval proves the
 honest path and "nothing sent", not the sizing maths.
+
+**Merge** — `main` (1ae9b49: sharing, connectors, proactive) merged into the branch after P1 (`1166084`).
+Conflicts: run-turn.ts imports (both kept), ask.eval.ts task list (both kept, PARITY10 appended). The new
+`/schedule` (PARITY-12) is offered to background_task; the skill lane DECLINES `/schedule` (unknown job), so
+it still reaches its lane. eval:ask after merge **379/399** (floor 362; +17 new, all pass).
+
+---
+
+## PHASE 2 — Teach Aria a job (J2)
+
+**Changes**
+- `src/lib/aria/skills/taught.ts` (new) — "save this as a skill [called X]": the chat's USER turns (tenant-
+  filtered read of `aria_conversations.messages`; superseded turns, acknowledgements and the teach command
+  dropped) become the steps; a job slash in the chat (`/order`) becomes the skill's BASE; a slash of its own
+  (never shadowing a built-in; `-2` on a clash); the 20-custom-skill cap the skills route already enforces.
+- Stored with **no DDL**: an `aria_skills` row (kind 'skill', built_in false, allowed_tools `{}`) with the
+  editable spec in `data_scope.taught` and the rendered steps in `system_prompt_addition`.
+- `strategies/skill.ts` — teach path; and a taught slash with a built-in base runs that runner with the
+  owner's steps listed on top. A taught slash with no base declines → main lane.
+- `strategies/main.ts` §4b — a taught row is never in the always-on persona block; it joins the prompt
+  only on the turn its slash is used ("THE OWNER RAN THEIR SAVED SKILL"). Read limit 8 → 28 so taught rows
+  cannot crowd out the 8 roles/agents (those are still capped at 8 — RULE 0, nothing reduced).
+- `answer-council.ts` — the council's skill read excludes taught rows too, and now reads its error.
+- `api/aria/skills` — GET adds `taught` per row and `job_skills` (additive; reads its error now); PUT accepts
+  `steps` for a taught skill (steps + instructions + description move together) and reads the update error.
+- `SkillPicker.tsx` — "Jobs Aria does for you" (Run puts `/slash` in the box; tap a card for instructions,
+  what it reads, what it gives, its cost), taught skills show **Run /slash** and **Edit steps** (plain-words
+  textarea, one step per line, 16px so iOS does not zoom, 44px buttons). Taught rows are not "active role"
+  chips. `AskAriaTransition` passes `onRun` (one line).
+
+**Decision** — saved immediately rather than staged as a confirm card: the owner asked in so many words,
+it is Aria-internal configuration that sends/spends/changes nothing, and it is reversible on the sheet.
+
+**Sweep** — readers of `aria_skills.system_prompt_addition`: 2 (main.ts, answer-council.ts) — both exclude
+taught rows. Writers: 3 (skills route, action-executor create_agent, taught.ts) — none affected.
+
+**Mutation** — dropped `.eq('business_id', …)` from the conversation read → `skill-lane.test.ts` "reads only
+THIS business's chat" went red (1). Restored → 5/5.
+
+**Gates** — scoped tsc 0 (26 files) · vitest ask/*, skills, council 414/414 · eslint 0 · eval p10 21/21 ·
+canon-rail-guard: see P2 commit (it diffs commits, not the working tree).

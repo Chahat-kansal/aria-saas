@@ -837,9 +837,10 @@ export async function runAriaCouncil(
   // I6 skills — started with the reads above for the same reason; the result and the non-blocking
   // log line are unchanged.
   const skillsP: Promise<EnabledSkill[]> = Promise.resolve(
-    supabaseAdmin.from('aria_skills').select('name, system_prompt_addition').eq('business_id', businessId).eq('enabled', true),
-  ).then(({ data: sk }) => ((sk ?? []) as Array<{ name: string; system_prompt_addition: string | null }>)
-    .filter(s => s.system_prompt_addition).map(s => ({ name: s.name, system_prompt_addition: s.system_prompt_addition as string })))
+    supabaseAdmin.from('aria_skills').select('name, system_prompt_addition, data_scope').eq('business_id', businessId).eq('enabled', true),
+  ).then(({ data: sk, error: skErr }) => { if (skErr) throw new Error(skErr.message); return sk }).then(sk => ((sk ?? []) as Array<{ name: string; system_prompt_addition: string | null; data_scope?: { taught?: unknown } | null }>)
+    // PARITY-10 P2 — an owner-TAUGHT skill is a job run by its slash, never a role stacked onto every answer.
+    .filter(s => s.system_prompt_addition && !s.data_scope?.taught).map(s => ({ name: s.name, system_prompt_addition: s.system_prompt_addition as string })))
     .catch((e: unknown) => { console.error('[council] skill fetch failed (non-blocking):', (e as Error).message); return [] })
 
   const questionHash = intentHash(activeQuestion)

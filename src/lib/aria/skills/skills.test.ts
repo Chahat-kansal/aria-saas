@@ -84,3 +84,28 @@ describe('PARITY-10 P1 · invoking a skill', () => {
     expect(new Set(all).size, 'slash words must not collide').toBe(all.length)
   })
 })
+
+describe('PARITY-10 P2 · teach-a-job specs', async () => {
+  const { composeTaughtSkill, editTaughtScope, slugify } = await import('./taught')
+  const { TEACH_RE } = await import('./invoke')
+  it('recognises the owner asking to save a job — and not other "save" sentences', () => {
+    for (const m of ['save this as a skill', 'Turn that into a skill called Monday order', 'make it a job', 'teach Aria this']) expect(TEACH_RE.test(m), m).toBe(true)
+    for (const m of ['save this file', 'What skills do you have?', 'Can I save money on milk?', 'Can you make that job easier?']) expect(TEACH_RE.test(m), m).toBe(false)
+  })
+  it('a chat with no user steps teaches nothing; a name with no "called" comes from the first step', () => {
+    expect(composeTaughtSkill('save this as a skill', [{ role: 'assistant', content: 'hi' }, { role: 'user', content: 'ok' }])).toBeNull()
+    expect(composeTaughtSkill('save this as a skill', [{ role: 'user', content: 'count the float and bank the notes' }])).toMatchObject({ name: 'Count the float and', slash: 'count-the-float-and', base: null })
+  })
+  it('a taught slash never shadows a built-in job', () => {
+    expect(composeTaughtSkill('save this as a skill called BAS', [{ role: 'user', content: 'do the bas' }])!.slash).toBe('bas-mine')
+    expect(slugify("Sam's   Close-Up!")).toBe('sams-close-up')
+  })
+  it('editing steps rewrites the steps, the instructions and the description together; zero steps is refused', () => {
+    const scope = { taught: { slash: 'monday-order', steps: ['a'], base: 'order', source_conversation_id: null } }
+    const e = editTaughtScope(scope, 'Monday order', [' Run the order ', '', 'Six crates of milk'])!
+    expect(e.data_scope.taught).toEqual({ slash: 'monday-order', steps: ['Run the order', 'Six crates of milk'], base: 'order', source_conversation_id: null })
+    expect(e.system_prompt_addition).toMatch(/1\. Run the order\n2\. Six crates of milk/)
+    expect(e.description).toBe('Taught by you · /monday-order · 2 steps')
+    expect(editTaughtScope(scope, 'x', ['  '])).toBeNull()
+  })
+})
