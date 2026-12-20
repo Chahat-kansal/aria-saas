@@ -203,7 +203,10 @@ const { actionPlannerStrategy } = await import('@/lib/aria/ask/strategies/action
 const { ASK_EVAL_TASKS: LEGACY_TASKS } = await import('./tasks')
 // BRAIN-1+3 P3 — the substrate + ledger tasks live in their own file (the bench in tasks.ts is grown by another session).
 const { BRAIN13_TASKS } = await import('./tasks-brain13')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS]
+// FEEDBACK-LEARN-1 P1 — the 👎-reaches-the-next-turn tasks (own file, one line here).
+const { FEEDBACK_TASKS } = await import('./tasks-feedback')
+const { runInTurnScope, setTurnFeedback } = await import('@/lib/aria/privacy/turn-scope')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...FEEDBACK_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
@@ -425,6 +428,19 @@ const deps: Deps = {
     }
   },
   async lane(t) {
+    // FEEDBACK-LEARN-1 P1 — a task carrying `turnFeedback` runs the SAME lane inside a turn scope that
+    // holds the rating (as the ask route's parse step does). The lane picks the captured prompt as
+    // before; a lane with no tools and no LIVE BUSINESS DATA block (general) falls back to its last body.
+    if (t.turnFeedback !== undefined) {
+      const { turnFeedback: tf, ...rest } = t
+      return runInTurnScope(async () => {
+        setTurnFeedback(tf ?? null)
+        const r = await deps.lane(rest as typeof t)
+        const last = sdk.bodies.at(-1)
+        if (!r.prompt && last) r.prompt = last.system + '\nUSER: ' + last.user
+        return r
+      })
+    }
     clockAt(t.at)
     sdk.script = [...(t.script ?? [])]; sdk.bodies = []; sdk.any = !!t.scriptAny
     db.writes = []; sent.sms = []; sent.fetches = []

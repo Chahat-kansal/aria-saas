@@ -20,6 +20,7 @@ import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
 import { assembleAriaPrompt } from '@/lib/aria/prompt/assemble'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { loadAnswerHistory, upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 
@@ -96,7 +97,7 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
     const generalResult = await callModel({
       model: 'haiku',
       // PARITY-2A P4 — the owner's answer length, one fact line; '' (no change) when Normal.
-      systemPrompt: generalSystemPrompt + talkStyleFact(input.talkStyle) + turnGoalFact(),   // P4 — the chat's goal, if any
+      systemPrompt: generalSystemPrompt + talkStyleFact(input.talkStyle) + turnGoalFact() + turnFeedbackFact() /* FEEDBACK-LEARN-1 P1 */,   // P4 — the chat's goal, if any
       userPrompt: message,
       priorMessages: generalPrior,
       tools: generalTools,

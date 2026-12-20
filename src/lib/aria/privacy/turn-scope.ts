@@ -20,6 +20,21 @@ interface TurnPrivacy {
   private: boolean
   /** PARITY-FEAT-1 P4 — the goal this chat sits in, if any (set by the ask route's parse step). */
   goal?: TurnGoal | null
+  /** FEEDBACK-LEARN-1 P1 — the owner's rating of the previous answer in this chat, if any. */
+  feedback?: TurnFeedback | null
+}
+
+/**
+ * FEEDBACK-LEARN-1 P1 — the owner's 👍/👎 on the answer just before this turn, as stored in
+ * aria_message_feedback. Only a 👎 reaches a prompt (feedback-learn.ts); a 👍 is carried so a test
+ * can prove it adds nothing.
+ */
+export interface TurnFeedback {
+  rating: 'up' | 'down'
+  reasonCode: 'wrong_number' | 'wrong_advice' | 'not_what_i_asked' | 'other' | null
+  reason: string | null
+  /** The stored `ts` of the rated answer. */
+  messageTs: string
 }
 
 /** What a chat inside a goal is told about it. Owner-entered fields only — never a computed figure. */
@@ -53,6 +68,16 @@ export function markTurnPrivate(): void {
 export function setTurnGoal(goal: TurnGoal | null): void {
   const s = store.getStore()
   if (s) s.goal = goal
+}
+
+/** FEEDBACK-LEARN-1 P1 — attach the previous answer's rating to this turn. A no-op outside a scope. */
+export function setTurnFeedback(feedback: TurnFeedback | null): void {
+  const s = store.getStore()
+  if (s) s.feedback = feedback
+}
+
+export function turnFeedback(): TurnFeedback | null {
+  return store.getStore()?.feedback ?? null
 }
 
 export function turnGoal(): TurnGoal | null {

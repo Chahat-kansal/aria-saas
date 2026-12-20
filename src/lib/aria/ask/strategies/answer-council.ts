@@ -64,6 +64,7 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 
 /**
  * ASK-LATENCY-1 item 4 — "how is my business doing / what should I do next", in the owner's words.
@@ -788,7 +789,7 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
       const noticeBlock = await noticeP
       input.onStage?.('weighing', 'Weighing it up from four angles…')
       // PARITY-2A P4 — the owner's answer length rides in the council's context ('' when Normal).
-      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + talkStyleFact(input.talkStyle) + turnGoalFact() /* PARITY-FEAT-1 P4 */ + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP, onStage: input.onStage })
+      const council = await runAriaCouncil(augCtx + recentHistoryBlock + noticeBlock + talkStyleFact(input.talkStyle) + turnGoalFact() /* PARITY-FEAT-1 P4 */ + turnFeedbackFact() /* FEEDBACK-LEARN-1 P1 */ + '\n\nOWNER_QUESTION: ' + message, bid, 'ask_aria', message, { healthSignals: await healthP, onStage: input.onStage })
       // COUNCIL-PORT-1 Parts 6+7: run council synthesis through the HEAL-1/GROUND-1 validator.
       // Council brains make zero LLM tool calls — their grounding is the pre-fetched context
       // (getBusinessContext + facts packet). toolsUsed=1 when that context loaded (mirrors the

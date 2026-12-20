@@ -32,7 +32,8 @@ import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
-import { runInTurnScope, markTurnPrivate, setTurnGoal } from '@/lib/aria/privacy/turn-scope'
+import { runInTurnScope, markTurnPrivate, setTurnGoal, setTurnFeedback } from '@/lib/aria/privacy/turn-scope'
+import { loadPreviousAnswerFeedback } from '@/lib/aria/ask/feedback-learn'
 import { loadTurnGoal, linkThreadToGoal } from '@/lib/aria/goals/goals'
 import { threadPrivacy } from '@/lib/aria/privacy/incognito'
 import { saveTurnAttachments, linkFilesToThread } from '@/lib/aria/files/library'
@@ -183,7 +184,13 @@ async function _POST(
       beforeParse: admitBeforeParse,                                     // route.ts:316
       parse: async (r: Request) => {                                     // route.ts:320–368
         const p = await parseTurnInput(r, rawFiles, turnExtras)
-        const privacy = await threadPrivacy(businessId, p.conversationId)
+        // FEEDBACK-LEARN-1 P1 — the previous answer's 👎 (if any) is read beside the privacy read, in
+        // parallel; it never fails the turn (feedback-learn.ts) and only a 👎 reaches a prompt.
+        const [privacy, prevFeedback] = await Promise.all([
+          threadPrivacy(businessId, p.conversationId),
+          loadPreviousAnswerFeedback(businessId, p.conversationId),
+        ])
+        if (prevFeedback) setTurnFeedback(prevFeedback)
         if (privacy.incognito) markTurnPrivate()
         const goal = await loadTurnGoal(businessId, privacy.goalId ?? turnExtras.goalId ?? null)
         if (goal) {
