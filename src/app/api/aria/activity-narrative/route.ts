@@ -117,10 +117,22 @@ async function _GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const businessId =
-    searchParams.get('business_id') ?? (await getBid(supabase, user.id));
+  const requestedBid = searchParams.get('business_id');
+  const businessId = requestedBid ?? (await getBid(supabase, user.id));
   if (!businessId) {
     return NextResponse.json({ error: 'No active business found' }, { status: 404 });
+  }
+  // FIX-NARRATIVE-AUTHZ (20 Dec 2026) — a caller-supplied business_id must belong to the caller.
+  // Before this, the 5-minute in-memory cache below served ANY business's cached narrative to any
+  // signed-in user who passed its id (RLS never ran on a cache hit). Same 404 as "not found".
+  if (requestedBid) {
+    const { data: owned, error: ownErr } = await supabase
+      .from('businesses').select('id').eq('id', requestedBid).eq('user_id', user.id).limit(1).maybeSingle();
+    if (ownErr) {
+      console.error('[activity-narrative] ownership read failed:', ownErr.message);
+      return NextResponse.json({ error: 'Could not verify business' }, { status: 500 });
+    }
+    if (!owned) return NextResponse.json({ error: 'No active business found' }, { status: 404 });
   }
 
   // Return cached response if fresh (5-min TTL per business)
