@@ -22,7 +22,7 @@ interface ProductLookup { id: string; name: string }
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
   text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
-  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#A78BFA',
+  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897',
 }
 
 const STATUS_COLOR: Record<string, string> = {

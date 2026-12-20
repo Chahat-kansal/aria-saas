@@ -85,7 +85,7 @@ export default function SocialCalendarPage(){
               const isSelected=selectedDay===day;
               return(
                 <div key={day} onClick={()=>setSelectedDay(day===selectedDay?null:day)} style={{padding:"10px 8px",minHeight:80,borderTop:`1px solid ${C.border}`,borderLeft:(i+firstDay)%7!==0?`1px solid ${C.border}`:"none",cursor:"pointer",background:isSelected?"rgba(139,92,246,0.1)":undefined,transition:"background 150ms"}}>
-                  <div style={{width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:6,background:isToday?"#8B5CF6":undefined}}>
+                  <div style={{width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",marginBottom:6,background:isToday?"#7FB897":undefined}}>
                     <span style={{fontSize:13,fontWeight:isToday||isSelected?700:400,color:isToday?"#fff":isSelected?C.violet:C.muted}}>{day}</span>
                   </div>
                   <div style={{display:"flex",flexWrap:"wrap",gap:3}}>

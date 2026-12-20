@@ -8,7 +8,7 @@ interface Sale { id: string; total_amount: number | null; payment_method: string
 interface StaffOnline { id: string; name: string; last_seen_at: string }
 interface DashData { today: Today; open_session: Session | null; recent_sales: Sale[]; staff_online: StaffOnline[] }
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#A78BFA', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
 
 const QUICK_LINKS = [
   { label: 'Open till', href: '/pos/terminal', icon: '🧾' },

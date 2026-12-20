@@ -85,3 +85,44 @@ describe('W8 — trading-hours help text uses the business-type word', () => {
     expect(ed).not.toMatch(/Shown on your menu/)
   })
 })
+
+describe('V11 — remaining warning-coloured zeros are neutral (zeroTone)', () => {
+  it('Missed demand, Reels, Wholesale, Parcel tracking route their tile colour through zeroTone', () => {
+    expect(src('app/dashboard/missed-demand/page.tsx')).toMatch(/label: 'Pending Analysis', value: pending, color: zeroTone\(pending, '#fbbf24'\)/)
+    expect(src('app/dashboard/reels/page.tsx')).toMatch(/color: zeroTone\(totalSpent, T\.gold, T\.textDim\)/)
+    const w = src('app/dashboard/wholesale/page.tsx')
+    expect(w).toMatch(/label="Outstanding"[^\n]*color=\{ordersError \? C\.tertiary : zeroTone\(outstanding, C\.warning, C\.tertiary\)\}/)
+    expect(w).toMatch(/label="Active accounts"[^\n]*color=\{ordersError \? C\.tertiary : zeroTone\(activeAccounts, C\.accent, C\.tertiary\)\}/)
+    expect(src('app/dashboard/parcel-tracking/page.tsx')).toMatch(/label: 'In transit',\s+value: String\(inTransitCt\),\s+Icon: Truck,\s+color: zeroTone\(inTransitCt, C\.green, C\.dim\)/)
+  })
+  it('Xero "Not connected" is neutral, not red', () => {
+    const x = src('app/dashboard/xero/page.tsx')
+    expect(x).toMatch(/color: status\?\.connected \? '#22C55E' : 'var\(--text-secondary, #A8B5A8\)'/)
+    expect(x).not.toMatch(/status\?\.connected \? [^:]+: '#EF4444'/)
+  })
+})
+
+describe('N20 — off-palette leftovers', () => {
+  const PURPLE = /#(8B5CF6|A78BFA|7C3AED)\b/i
+  it('the named surfaces are on palette', () => {
+    expect(src('components/dashboard/Prompt55Extensions.tsx')).toMatch(/color: '#7FB897'[^\n]*>✦ Variance trend & theft detection/)
+    const cf = src('app/dashboard/cash-flow/page.tsx')
+    expect(cf).toMatch(/border: horizon === h \? '1px solid ' \+ C\.violet/)
+    expect(cf).not.toMatch(/horizon === h \? '1px solid ' \+ C\.amber/)
+  })
+  it('POS PIN hexagon is redrawn in sage by additive CSS only (POSShell untouched)', () => {
+    const css = src('styles/pos-design-system.css')
+    expect(css).toMatch(/svg\[viewBox="0 0 32 32"\] > path\[stroke="#8B5CF6"\] \{ stroke: #7FB897; \}/)
+    expect(css).toMatch(/svg\[viewBox="0 0 32 32"\] > circle\[fill="#8B5CF6"\] \{ fill: #7FB897; \}/)
+  })
+  // Purple that remains is brand/platform, a data category (status, tier, chart series, avatar, agent identity)
+  // or the parked warehouse vertical — the kept list with reasons is in docs/aria/RUN-FIX-ROUND-8.md (P6).
+  // A NEW file with purple fails here: decide whether it is a category before adding it.
+  const KEPT = new Set('app/dashboard/agents/page.tsx app/dashboard/audit-checks/page.tsx app/dashboard/bas/page.tsx app/dashboard/cash-flow/BankTab.tsx app/dashboard/churn/page.tsx app/dashboard/community/page.tsx app/dashboard/competitors/page.tsx app/dashboard/delivery/page.tsx app/dashboard/page.tsx app/dashboard/parcel-tracking/page.tsx app/dashboard/pos/customers/page.tsx app/dashboard/pos/online/page.tsx app/dashboard/pos/promotions/page.tsx app/dashboard/quote-builder/page.tsx app/dashboard/reels/page.tsx app/dashboard/social/calendar/page.tsx app/dashboard/staff/inventory-team/page.tsx app/dashboard/staff/new/page.tsx app/dashboard/staff/page.tsx app/dashboard/warehouse/page.tsx app/dashboard/warehouse/purchase-orders/page.tsx app/dashboard/warehouse/replenish/page.tsx components/dashboard/AnnouncementBanner.tsx components/dashboard/AriaBriefingCard.tsx components/dashboard/BlockRenderer.tsx components/dashboard/ChartBlock.tsx components/dashboard/InventoryValuePanel.tsx components/dashboard/LoyaltyExtensions.tsx components/dashboard/Prompt55Extensions.tsx'.split(' '))
+  it('no dashboard file outside the kept list uses the old purples', () => {
+    const off = [...walk(path.join(SRC, 'app/dashboard')), ...walk(path.join(SRC, 'components/dashboard'))]
+      .map(f => path.relative(SRC, f))
+      .filter(f => !KEPT.has(f) && PURPLE.test(readFileSync(path.join(SRC, f), 'utf8')))
+    expect(off).toEqual([])
+  })
+})

@@ -157,7 +157,7 @@ export default function QuoteBuilderPage() {
   const C = {
     bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
     muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-    green: '#1D9E75', amber: '#F59E0B', violet: '#8B5CF6', red: '#EF4444',
+    green: '#1D9E75', amber: '#F59E0B', violet: '#7FB897', red: '#EF4444',
     border: 'rgba(255,255,255,0.07)',
   }
 
@@ -253,7 +253,7 @@ export default function QuoteBuilderPage() {
         <div style={{ display: 'flex', gap: 6 }}>
           {(['list', 'pipeline'] as const).map(m => (
             <button key={m} onClick={() => setViewMode(m)}
-              style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid ' + (viewMode === m ? C.violet : C.border), background: viewMode === m ? 'rgba(139,92,246,0.15)' : 'transparent', color: viewMode === m ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid ' + (viewMode === m ? C.violet : C.border), background: viewMode === m ? 'rgba(127,184,151,0.15)' : 'transparent', color: viewMode === m ? C.violet : C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               {m === 'list' ? '≡ List' : '⬛ Pipeline'}
             </button>
           ))}
@@ -313,7 +313,7 @@ export default function QuoteBuilderPage() {
               style={{ width: '100%', padding: '12px', background: C.card, border: '1px solid ' + C.border, borderRadius: 10, color: C.text, fontSize: 14, fontFamily: 'inherit', resize: 'vertical', outline: 'none', boxSizing: 'border-box', marginBottom: 10 }} />
             <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
               <button onClick={generate} disabled={loading || !prompt.trim()}
-                style={{ flex: 1, padding: '12px', borderRadius: 10, border: 'none', background: loading ? 'rgba(139,92,246,0.4)' : C.violet, color: '#fff', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
+                style={{ flex: 1, padding: '12px', borderRadius: 10, border: 'none', background: loading ? 'rgba(127,184,151,0.4)' : C.violet, color: '#fff', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
                 {loading ? '✨ Generating quote...' : '✨ Generate Quote'}
               </button>
               <button onClick={openCatalogue}

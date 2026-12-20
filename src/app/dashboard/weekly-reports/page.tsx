@@ -19,7 +19,7 @@ const fmtCompact = (n: number | null | undefined) => n == null ? '—' : 'A$' + 
 const weekRange = (start: string) => { const s = new Date(start); const e = new Date(s.getTime() + 6 * 86400_000); return `${s.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – ${e.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` }
 const fmtPct = (n: number | null) => n == null ? null : (n > 0 ? '↑' : n < 0 ? '↓' : '→') + ' ' + Math.abs(n).toFixed(0) + '%'
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', sage: '#2D5240', amber: '#f59e0b', red: '#ef4444', violet: '#A78BFA', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', sage: '#2D5240', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
 const STEPS = ['Gathering sales data…', 'Running Aria Council analysis…', 'Generating promo recommendations…', 'Rendering PDF…', 'Uploading & sending email…']
 
 function AreaChart({ data, target }: { data: DayData[]; target?: number }) {

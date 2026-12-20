@@ -63,7 +63,7 @@ function getActionLabel(eventType: string): string {
   return 'Fix this →'
 }
 
-const C = { bg: '#0d0d14', surface: '#13131a', border: 'rgba(255,255,255,0.06)', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)', green: '#7FB897', violet: '#A78BFA' }
+const C = { bg: '#0d0d14', surface: '#13131a', border: 'rgba(255,255,255,0.06)', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)', green: '#7FB897', violet: '#7FB897' }
 
 export default function IntelligencePage() {
   const { business } = useBusinessContext()
@@ -351,7 +351,7 @@ export default function IntelligencePage() {
                         const daysOld = Math.floor((Date.now() - new Date(h.generated_at).getTime()) / 86400000)
                         const showVerdict = h.status === 'active' || (daysOld > 14 && h.status !== 'closed')
                         return (
-                          <div key={h.id} style={{ padding: '14px 16px', borderRadius: 10, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.2)' }}>
+                          <div key={h.id} style={{ padding: '14px 16px', borderRadius: 10, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
                             <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{h.title}</p>
                             {h.description && <p style={{ fontSize: 12, color: C.dim, marginBottom: 6 }}>{h.description}</p>}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

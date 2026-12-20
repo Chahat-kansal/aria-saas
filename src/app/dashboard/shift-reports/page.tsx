@@ -36,7 +36,7 @@ const fmt = (n: number) => 'A$' + n.toLocaleString('en-AU', { minimumFractionDig
 const dur = (start: string, end: string) => { const mins = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm' }
 const dt = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-const S = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', blue: '#60a5fa', violet: '#A78BFA', text: '#e8ede7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const S = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', blue: '#60a5fa', violet: '#7FB897', text: '#e8ede7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
 
 function LabourGauge({ pct }: { pct: number }) {
   const color = pct === 0 ? S.dim : pct < 30 ? S.green : pct <= 40 ? S.amber : S.red
@@ -323,7 +323,7 @@ export default function ShiftReportsPage() {
                     ))}
                     <div style={{ marginLeft: 'auto' }}>
                       <button onClick={(e) => { e.stopPropagation(); toggleCompare(r.id) }}
-                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid ' + S.border, background: compareIds.has(r.id) ? 'rgba(167,139,250,0.15)' : 'transparent', color: compareIds.has(r.id) ? S.violet : S.dim, fontSize: 10, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid ' + S.border, background: compareIds.has(r.id) ? 'rgba(127,184,151,0.15)' : 'transparent', color: compareIds.has(r.id) ? S.violet : S.dim, fontSize: 10, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                         {compareIds.has(r.id) ? '✓ In compare' : '+ Compare'}
                       </button>
                     </div>
@@ -357,13 +357,13 @@ export default function ShiftReportsPage() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                           <p style={{ fontSize: 10, color: S.violet, textTransform: 'uppercase', letterSpacing: '0.06em' }}>✦ Aria analysis</p>
                           <button onClick={() => runAnalysis(r.id)} disabled={analysisLoading === r.id}
-                            style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(167,139,250,0.15)', color: S.violet, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: analysisLoading === r.id ? 0.5 : 1 }}>
+                            style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(127,184,151,0.15)', color: S.violet, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: analysisLoading === r.id ? 0.5 : 1 }}>
                             {analysisLoading === r.id ? 'Analysing…' : analysis[r.id] ? 'Re-run' : 'Run analysis'}
                           </button>
                         </div>
                         {analysis[r.id] && (
                           <>
-                            <p style={{ fontSize: 12, color: S.text, lineHeight: 1.6, padding: '10px 12px', borderRadius: 8, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.2)' }}>{analysis[r.id].analysis}</p>
+                            <p style={{ fontSize: 12, color: S.text, lineHeight: 1.6, padding: '10px 12px', borderRadius: 8, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>{analysis[r.id].analysis}</p>
                             {Object.keys(analysis[r.id].hourly_revenue ?? {}).length > 0 && (
                               <div style={{ marginTop: 10 }}>
                                 <p style={{ fontSize: 10, color: S.muted, marginBottom: 4 }}>Hourly revenue</p>
@@ -471,7 +471,7 @@ export default function ShiftReportsPage() {
                   const diff = ((bRatio - aRatio) / bRatio) * 100
                   const better = aRatio < bRatio ? 'A' : 'B'
                   return (
-                    <div style={{ gridColumn: '1 / -1', padding: 14, borderRadius: 10, background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.25)', textAlign: 'center', fontSize: 13, color: S.violet }}>
+                    <div style={{ gridColumn: '1 / -1', padding: 14, borderRadius: 10, background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.25)', textAlign: 'center', fontSize: 13, color: S.violet }}>
                       Shift {better} was <strong>{Math.abs(diff).toFixed(0)}% more efficient</strong> on labour ratio.
                     </div>
                   )

@@ -23,7 +23,7 @@ interface CashSession {
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#8B5CF6',
+  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#7FB897',
   border: 'rgba(255,255,255,0.07)',
 }
 

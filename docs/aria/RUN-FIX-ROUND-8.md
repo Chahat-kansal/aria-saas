@@ -6,7 +6,41 @@ Input: `/home/claude/reports/Phone audit sixth pass.md` (screens `/home/claude/s
 
 ## SUMMARY (read this first)
 
-_(written at the end of the run)_
+**6 phases done, 0 parked.** Commits: P1 `72a62b6` · P2 `37ecd6c` · P3 `7631ac9` · P4 `6fcb2fd` · P5 `1565ccb` ·
+P6 (this log's last phase). Final tree: tsc 0 · vitest 532 files / 4,584 tests green · eval:ask 45/45 pass^5 ·
+eslint 0 errors on changed files (warnings pre-existing) · canon-rail-guard pass (base `bd30dcf`). AI cost (RULE 11):
+$1.2188 → **$1.2191/business/day** (BAS prompt facts only). No DDL, no row writes, nothing pushed.
+
+| row | what | phase | status |
+|---|---|---|---|
+| W1 | Shopfront card "RECOMMENDED · one click" | P1 | fixed — server flag, card kept |
+| W2 | daily-briefing squeezed on a phone | P2 | fixed (`m-stack`) |
+| W3 | "All items well-stocked" with 0 products | P2 | fixed (+ weekly-order sibling) |
+| W4 | Fraunces never loaded | P3 | fixed (next/font + 101 stacks; POS terminal 1 stack left, additive-only rule) |
+| W5 | Loyalty tabs scroll the page sideways | P4 | fixed (`m-tab-scroll`) |
+| W6 | Preview widget over the Greeting field | P4 | fixed generally (`m-float-dodge` on the FabDodge rule) |
+| W7 | BAS summary calls a running quarter "ended" | P5 | fixed (prompt facts + page label + test) |
+| W8 | "menu" wording on a shop | P4 | fixed (vertical copy; `/menu/<slug>` URL kept) |
+| V11 | warning-coloured zeros | P6 | fixed on all four named |
+| N20 | off-palette leftovers + purple sweep | P6 | fixed on all named; 26 files swept; kept list with reasons |
+| 35, 52 | kiosk UUID path; inventory opens on Valuation | — | not in this sprint's list |
+
+The three things to know:
+1. **Headings were in Times because Fraunces was never loaded, and loading it alone would not have fixed it.**
+   next/font serves a generated family name, so every inline `'Fraunces'` had to point at `var(--font-fraunces, Fraunces)`
+   (101 stacks, 45 files). A rail now fails any new inline Fraunces stack that skips the variable.
+2. **The BAS summary was wrong because the model was never told today's date.** It now gets today, "IN PROGRESS —
+   ends 31/12/2026 (11 days)", "figures are quarter-to-date" and "can only be lodged after the quarter ends; due
+   28/02/2027". The stored summary on production predates this until the owner taps Regenerate (the page says so).
+3. **Floating page buttons now follow the same dodge rule as the 🧠/A buttons** (opt-in `m-float-dodge`), so the
+   Website chat fix is general, not a nudge. Opt-in because the wholesale cart bar is meant to float over content.
+
+Not verified in a browser or on a phone (no cloud browser by order; build skipped, so the Google font fetch is not
+exercised here). Founder/auditor checks at 500px: any dashboard heading (Fraunces italic, not Times); /pos/import
+(Shopfront card says "Not available yet" while SHOPFRONT_CLIENT_ID is unset); /dashboard/daily-briefing (History
+under the briefing; no "well-stocked" with no products); /dashboard/loyalty (tabs scroll in the strip); Website chat
+(Preview button tucks off the Greeting field); /dashboard/bas (quarter-to-date line; Regenerate the summary); Settings →
+Trading hours ("online shop"); the PIN screen hexagon (sage).
 
 ---
 
@@ -111,3 +145,42 @@ _(written at the end of the run)_
 - RULE 11: +~95 input tokens on the existing bas_compliance call. `scripts/ai-cost-model.json` entry
   `fix_round_8_bas_quarter_facts`; `npx tsx scripts/ai-cost-model.ts`: $1.2188 → **$1.2191/business/day** (as-is).
 - Not done: no live model call made (no `.env.local` here) — the next summary generated in production is the proof.
+- Gates: tsc 0 · vitest bas-quarter-facts 11/11 + agents 89 · eslint 0 errors. Commit (P5) `1565ccb`.
+
+_(Session restarted between P5 and P6; the V11 edits made before the restart were found intact in the tree and kept.)_
+
+## P6 — V11 warning-coloured zeros · N20 off-palette leftovers + purple sweep
+
+- V11 via the existing `zeroTone` (no new helper): Missed demand "Pending Analysis" (amber only when > 0); Reels
+  "$x AUD spent" (gold only once something is spent); Wholesale "Outstanding" (amber + warning icon only when > 0,
+  "—"/neutral on a read error); Xero "Not connected" → neutral grey text + neutral circle (it is a state, not an error;
+  "Connected" green unchanged).
+- N20 named: Variance "✦ Variance trend & theft detection" purple → sage (`Prompt55Extensions.tsx:24`); Parcel "In
+  transit" blue → sage when > 0, neutral at 0; Wholesale "Active accounts" blue → sage when > 0, neutral at 0; Cash flow
+  selected horizon chip (14d/30d/60d) amber → sage like Chart/Table; POS PIN hexagon → sage by **additive CSS only**
+  (`styles/pos-design-system.css`, attribute selectors matching just the LogoMark's purple; `POSShell.tsx` untouched).
+- Purple sweep (`#8B5CF6/#A78BFA/#7C3AED` + their rgba tints) over app/dashboard + components/dashboard: **48 files had it
+  at the start; 19 fully on palette now, 7 more partly (UI uses only); 29 keep some purple.** Changed (UI accents: tabs,
+  selected chips, buttons, toggles, stat values, section labels): marketplace, shift-reports, bundles, weekly-reports,
+  intelligence, locations, timed-prices, slow-day, cash-up, customer-tabs, social-calendar, in-store, inventory, aria,
+  stocktake, pos (home), autopilot, compliance; line-only in quote-builder (palette, view toggle, generate button),
+  cash-flow/BankTab (palette + period chips), social/calendar (today marker), Prompt55Extensions (Detect button, insight
+  label, suggested qty), LoyaltyExtensions (referral code), pos/customers + pos/loyalty (points balance), parcel-tracking
+  (two UI controls). Palette keys named `violet` kept as keys so every use moves together (round-4B precedent).
+- **KEPT, and why** (data categories must stay distinguishable from each other; brand/agent identity):
+  - status / type maps: quote-builder `viewed`, delivery + pos/online `preparing`, bas `amended`, parcel-tracking
+    `awaiting_collection`, Prompt55 `under_review` + roadmap "next" column, purchase-orders `to backroom` badge (warehouse),
+    AnnouncementBanner `maintenance` type, pos/customers `wholesale` customer type, pos/promotions `percent_off` type,
+    competitors `promotion` signal type, audit-checks `stock` category, dashboard home action type `booking`,
+    InventoryValuePanel `catalogue` cost source.
+  - chart series / palettes: cash-flow/BankTab pie, ChartBlock palette, churn scatter, BlockRenderer variant/series colours,
+    LoyaltyExtensions "avg non-loyalty" (contrast series beside the loyalty figure).
+  - identity: agents page CLV agent colour + its section accents, CLV "potential" tier, memory kind `decision`, Sonnet
+    model tag; AriaBriefingCard "Strategy" advisor; staff / staff/new / inventory-team avatar palettes + owner role badge;
+    social/calendar platform-dot fallback; community post types (Event/Reel/Scheduled).
+  - parked vertical: warehouse ×3 (not built for, per CLAUDE.md).
+  - reels `T.purple` key defined but unused.
+- Rail: `phone-audit-6.test.ts` V11/N20 (+5) — zeroTone wiring, Xero neutral, named surfaces, PIN CSS, and a kept-list rail
+  (a NEW dashboard file with purple fails until someone decides it is a category).
+- Mutation: missed-demand back to fixed amber → 1 red; one purple back into compliance → 1 red; PIN stroke back to purple → 1 red.
+- Not on a phone (no cloud browser): colours checked in source only.

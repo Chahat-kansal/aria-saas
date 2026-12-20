@@ -14,7 +14,7 @@ const C = {
   border: 'rgba(127,184,151,0.15)',
   borderSoft: 'rgba(255,255,255,0.06)',
   text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#A78BFA',
+  green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897',
 }
 const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 

@@ -138,11 +138,11 @@ export default function XeroPage() {
 
       {/* Connection status card */}
       <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: '18px 22px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-        <div style={{ width: 38, height: 38, borderRadius: '50%', background: status?.connected ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)', border: '1px solid ' + (status?.connected ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
+        <div style={{ width: 38, height: 38, borderRadius: '50%', background: status?.connected ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.06)', border: '1px solid ' + (status?.connected ? 'rgba(34,197,94,0.3)' : 'rgba(255,255,255,0.15)'), /* FIX-ROUND-8 P6 (audit 6 V11): not connected is a state, not an error — neutral */ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>
           {status?.connected ? '✓' : '✗'}
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: status?.connected ? '#22C55E' : '#EF4444' }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: status?.connected ? '#22C55E' : 'var(--text-secondary, #A8B5A8)' }}>
             {status?.connected ? 'Connected to Xero' : 'Not connected'}
           </div>
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>

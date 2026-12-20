@@ -34,7 +34,7 @@ interface Product {
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#8B5CF6',
+  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#7FB897',
   border: 'rgba(255,255,255,0.07)',
 }
 
@@ -341,7 +341,7 @@ export default function StocktakePage() {
                 Export CSV
               </button>
               <button onClick={printVarianceReport}
-                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.4)', background: 'rgba(139,92,246,0.08)', color: '#8B5CF6', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.4)', background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 📄 PDF report
               </button>
               <button onClick={completeStocktake} disabled={saving}
