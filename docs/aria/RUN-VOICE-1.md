@@ -84,3 +84,20 @@ tree is recorded in the SUMMARY. `npm run build` skipped (sprint instruction).
   Azure regional STT host + voices/list + `riff-16khz-16bit-mono-pcm`; ElevenLabs speed field,
   voices shape, realtime socket URL, Scribe language list.
 
+### PHASE 2 — wired into Ask: server dictation, server read-aloud, voice settings
+- **VoiceInput** (additive): when `/api/voice/status` says an STT serves the device's dictation
+  language, the mic records ONE 16 kHz WAV take (ends on a pause or a second tap) → `/api/voice/stt`
+  → composer. Works in Firefox now (it rendered nothing there before when a provider exists). A
+  server failure flips the button back to the browser recogniser for the visit and says why in its
+  title. No provider → byte-identical browser behaviour, except `recognition.lang` now follows the
+  device's language pref (default still en-AU).
+- **Read-aloud:** `headTTSBridge.configureServerVoice()` — when set, `speakAriaText` fetches server
+  audio, decodes it, plays it through the bridge's own AudioContext source (so `stopAriaSpeech`/mute
+  stop it), and scales the existing viseme schedule to the real duration (lip-sync kept). Any failure
+  → speechSynthesis. Mute is untouched: the surface still hands the avatar '' when muted.
+- **VoiceSettings** popover (🎙️ next to 🔊): dictation language (en-AU, hi, pa, zh, vi, ar, ko),
+  voice (provider list via `/api/voice/voices`), speed 0.7–1.5. Per device (localStorage). Renders
+  nothing without a provider.
+- **Mutation:** deleted the server branch → **2 red**. Inverting the guard leaves "inert" green —
+  by design, `serverSpeak()` re-checks the config and falls back (inert path protected twice).
+

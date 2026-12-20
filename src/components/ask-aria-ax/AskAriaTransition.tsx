@@ -40,6 +40,7 @@ import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
 import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
+import VoiceSettings from '@/components/voice/VoiceSettings'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
@@ -1302,6 +1303,9 @@ export default function AskAriaTransition() {
                 title={muted ? 'Aria won’t read answers aloud on this device' : 'Aria reads answers aloud — click to mute'}
                 onClick={toggleMute}
               >{muted ? '🔇' : '🔊'}</button>
+              {/* VOICE-1 P2 — voice · speed · dictation language. Renders nothing until a speech
+                  provider is connected (Settings → Connect voice). */}
+              <VoiceSettings />
               {/* ASK-PARITY-1 P6 — export this conversation. Real files, built from what is on screen. */}
               <button
                 aria-label="Export this conversation"
