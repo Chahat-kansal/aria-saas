@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import QRCode from 'qrcode'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { supabase } from '@/lib/supabase'
+import { kioskEntryUrl } from '@/lib/kiosk/kiosk-url'
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
@@ -54,7 +55,8 @@ export default function SharePage() {
 
   const bid = business?.id ?? null
   const hubUrl = slug ? `${APP}/${slug}` : ''
-  const kioskUrl = bid ? `${APP}/in-store/${bid}/welcome${kioskToken ? `?t=${kioskToken}` : ''}` : ''
+  // FIX-ROUND-5 P3 — no token, no kiosk QR: the bare URL lands on "Scan the QR in-store" (lib/kiosk/kiosk-url.ts).
+  const kioskUrl = kioskEntryUrl(bid, kioskToken) ?? ''
   const tabletUrl = bid && tabletKey ? `${APP}/kiosk-tablet/${bid}?key=${tabletKey}` : ''
 
   useEffect(() => {
@@ -142,9 +144,9 @@ export default function SharePage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
               {kioskQr ? <img src={kioskQr} alt="Kiosk QR" style={{ width: 200, height: 200, borderRadius: 12, border: '1px solid ' + C.border, background: '#fff', padding: 6 }} /> : <div style={{ width: 200, height: 200 }} />}
             </div>
-            <code style={{ display: 'block', fontSize: 12, color: C.green, background: 'rgba(127,184,151,0.08)', padding: '8px 10px', borderRadius: 8, wordBreak: 'break-all', textAlign: 'center', marginBottom: 12 }}>{kioskUrl}</code>
+            <code style={{ display: 'block', fontSize: 12, color: C.green, background: 'rgba(127,184,151,0.08)', padding: '8px 10px', borderRadius: 8, wordBreak: 'break-all', textAlign: 'center', marginBottom: 12 }}>{kioskUrl || 'Loading today\'s kiosk code…'}</code>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button style={btn()} onClick={() => copy(kioskUrl, 'kiosk')}>{copied === 'kiosk' ? 'Copied!' : 'Copy URL'}</button>
+              <button style={btn()} onClick={() => kioskUrl && copy(kioskUrl, 'kiosk')} disabled={!kioskUrl}>{copied === 'kiosk' ? 'Copied!' : 'Copy URL'}</button>
               <button style={btn()} onClick={() => downloadPng(kioskUrl, 'kiosk-qr.png')} disabled={!kioskUrl}>Download QR</button>
               <button style={btn(true)} onClick={() => printPoster(kioskUrl, 'Ask us anything', 'Scan to chat with our in-store assistant')} disabled={!kioskUrl}>A5 poster</button>
             </div>

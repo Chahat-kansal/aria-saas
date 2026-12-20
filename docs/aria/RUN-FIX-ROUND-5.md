@@ -144,3 +144,44 @@ zone is read at mount); the venue Monday differs between AU zones only in the ~3
 `toISOString` of "now"), `staff/leave` `todayStr`, `staff/training` CSV filename date — same UTC-day class, ≤ a
 morning off on the 1st/today; `dashboard/bookings` `weekStart()` and `components/reports/DateRangePicker`,
 `booking/BookingFlow`, `book/[slug]/manage` also build dates from local midnight (bookings domain).
+
+---
+
+## PHASE 3 — In-store poster QR carries a live ?t= token
+
+**Trace of the working flow.** Tokens are issued by `ensureActiveToken()` (lib/kiosk/tokens.ts: newest active,
+unexpired `instore_kiosk_tokens` row, else mint a 5-day one) through `GET /api/dashboard/kiosk-share`
+(`withBusinessContext`, owner-scoped). A scan of `/in-store/<id>/welcome?t=<token>` (or `/in-store/<id>?t=`)
+redirects to `/api/public/instore/session`, which redeems with `validateToken()` (business + token + active +
+unexpired) and sets the signed `ariakiosk_<id>` cookie (7 min). Without `?t=` the page renders "Scan the QR in-store".
+The Share page already built `…/welcome?t=<token>`; the **In-store page's QR, poster, URL and "Open kiosk" used the
+bare `/in-store/<id>`** — the QR pointed at itself.
+
+**Changes.**
+- `src/lib/kiosk/kiosk-url.ts` (new) — `kioskEntryUrl(bid, token)`: the Share page's exact entry
+  (`https://ariaos.site/in-store/<id>/welcome?t=<token>`), or **null** when there is no token. Never invents one.
+- `src/app/dashboard/in-store/page.tsx` — fetches `/api/dashboard/kiosk-share` (the existing issuer) alongside
+  config/insights; pairs the token only with the business it was issued for; QR/Download/Print/URL/Open all use
+  `kioskEntryUrl`. No token → no QR (download/print stay disabled), a red "couldn't create today's kiosk code — don't
+  print a poster until the QR shows". Adds the Share page's 5-day reprint line and ≤2-day expiry warning; the
+  "bookmark this on a tablet" line now points to the Share page's tablet link (`?key=`, 30-day) — the poster URL
+  expires, so bookmarking it on a tablet was itself a dead end.
+- `src/app/dashboard/share/page.tsx` (sibling) — its `kioskUrl` fell back to the token-less `/welcome` URL whenever
+  the token failed to load (same self-pointing QR). Now `kioskEntryUrl` → empty → QR not drawn, Copy/Download/Print
+  disabled, "Loading today's kiosk code…".
+
+**Validation not weakened.** `tokens.ts`, the session route and the cookie signer are untouched. Test drives the
+real session route: live token → 307 to `/in-store/<id>/welcome` + `ariakiosk_<id>` cookie; forged token → no cookie.
+
+**Mutation checks — 3 of 3 caught.** URL without the token → 2 red · In-store page reverted to main → 1 red ·
+`validateToken` weakened to accept any token → 1 red.
+
+**Sibling sweep.** `in-store/${` URL builders outside the kiosk itself: 2 → both now through `kioskEntryUrl`. The
+poster's printed caption `ariaos.site/in-store/<8 chars>…` is text, not a link (row 35's UUID display stays parked).
+
+**Gates.** tsc 0 · vitest 519 / 4,399 · eslint 0 errors (3 pre-existing `<img>` warnings, same count on main) ·
+eval 45/45 · canon pass · no push.
+
+**NOT done.** Not scanned with a phone. Founder check: In-store → the URL under the QR ends `?t=…`; scan it → chat
+(or the Scan-and-go chooser), not "Scan the QR in-store". `ensureActiveToken` discards its read error (falls through
+to minting) — listed, not changed (kiosk token issuer; works, just mints an extra token on a read failure).

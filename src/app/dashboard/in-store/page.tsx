@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import QRCode from 'qrcode'
+import { kioskEntryUrl } from '@/lib/kiosk/kiosk-url'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -52,18 +53,32 @@ export default function InStoreDashboardPage() {
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState('')
   const [qrDataUrl, setQrDataUrl] = useState('')
+  // FIX-ROUND-5 P3 — the QR must carry a live ?t= token (issued by /api/dashboard/kiosk-share →
+  // ensureActiveToken), or a customer scanning the poster lands on "Scan the QR in-store".
+  const [kioskToken, setKioskToken] = useState<string | null>(null)
+  const [tokenError, setTokenError] = useState('')
+  const [daysLeft, setDaysLeft] = useState<number | null>(null)
   const printRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [cfgRes, insRes] = await Promise.all([
+      const [cfgRes, insRes, shareRes] = await Promise.all([
         fetch('/api/instore/config').then(r => r.json()),
         fetch('/api/instore/insights').then(r => r.json()),
+        fetch('/api/dashboard/kiosk-share').then(async r => ({ ok: r.ok, body: await r.json().catch(() => ({})) })).catch(() => ({ ok: false, body: {} as Record<string, unknown> })),
       ])
       if (cfgRes.config) setConfig(cfgRes.config)
       if (cfgRes.business_id) setBid(cfgRes.business_id)
       if (insRes.metrics) setInsights(insRes)
+      const share = shareRes.body as { business_id?: string; token?: string | null; days_left?: number | null; error?: string }
+      // The token is only good for the business it was issued to — never pair it with another id.
+      if (shareRes.ok && share.token && (!cfgRes.business_id || share.business_id === cfgRes.business_id)) {
+        setKioskToken(share.token); setDaysLeft(share.days_left ?? null); setTokenError('')
+      } else {
+        setKioskToken(null)
+        setTokenError(share.error ?? 'Couldn\'t create today\'s kiosk code — reload to try again. Don\'t print a poster until the QR shows.')
+      }
     } catch (e) {
       console.error(e)
     }
@@ -72,14 +87,14 @@ export default function InStoreDashboardPage() {
 
   useEffect(() => { load() }, [load])
 
-  // Generate QR when business_id is known
+  // Generate QR when business_id AND a live token are known (FIX-ROUND-5 P3: never the bare URL)
   useEffect(() => {
-    if (!bid) return
-    const url = `https://ariaos.site/in-store/${bid}`
+    const url = kioskEntryUrl(bid, kioskToken)
+    if (!url) { setQrDataUrl(''); return }
     QRCode.toDataURL(url, { width: 360, margin: 2, color: { dark: '#0E1812', light: '#FFFFFF' } })
       .then(setQrDataUrl)
       .catch(() => { /* non-fatal */ })
-  }, [bid])
+  }, [bid, kioskToken])
 
   async function save() {
     if (!config) return
@@ -132,7 +147,7 @@ export default function InStoreDashboardPage() {
 
   if (loading) return <div style={{ padding: 32, color: C.muted }}>Loading…</div>
 
-  const kioskUrl = bid ? `https://ariaos.site/in-store/${bid}` : ''
+  const kioskUrl = kioskEntryUrl(bid, kioskToken) ?? ''
 
   return (
     <div style={{ padding: '24px 28px', maxWidth: 1100, color: C.text, fontFamily: 'Inter, sans-serif' }}>
@@ -230,14 +245,22 @@ export default function InStoreDashboardPage() {
               <div style={{ width: 200, height: 200, background: 'rgba(255,255,255,0.04)', borderRadius: 8 }} />
             )}
             <p style={{ fontSize: 11, color: C.muted, margin: '12px 0 4px' }}>Kiosk URL</p>
-            <code style={{ fontSize: 12, color: C.green, background: 'rgba(127,184,151,0.08)', padding: '4px 10px', borderRadius: 6, wordBreak: 'break-all', textAlign: 'center', maxWidth: '100%' }}>{kioskUrl}</code>
+            <code style={{ fontSize: 12, color: C.green, background: 'rgba(127,184,151,0.08)', padding: '4px 10px', borderRadius: 6, wordBreak: 'break-all', textAlign: 'center', maxWidth: '100%' }}>{kioskUrl || '—'}</code>
+            {tokenError && <p style={{ fontSize: 12, color: '#ef4444', margin: '10px 0 0', textAlign: 'center', lineHeight: 1.5 }}>{tokenError}</p>}
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
             <button onClick={downloadQR} disabled={!qrDataUrl} style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'transparent', border: '1px solid ' + C.border, color: C.text, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Download QR</button>
             <button onClick={printPoster} disabled={!qrDataUrl} style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'transparent', border: '1px solid ' + C.border, color: C.text, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Print poster (A5)</button>
-            <a href={kioskUrl} target="_blank" rel="noopener noreferrer" style={{ flex: 1, padding: '8px', borderRadius: 8, background: C.sage, color: C.green, fontSize: 12, fontWeight: 700, textAlign: 'center', textDecoration: 'none' }}>Open kiosk →</a>
+            {kioskUrl
+              ? <a href={kioskUrl} target="_blank" rel="noopener noreferrer" style={{ flex: 1, padding: '8px', borderRadius: 8, background: C.sage, color: C.green, fontSize: 12, fontWeight: 700, textAlign: 'center', textDecoration: 'none' }}>Open kiosk →</a>
+              : <span style={{ flex: 1, padding: '8px', borderRadius: 8, background: 'rgba(255,255,255,0.04)', color: C.dim, fontSize: 12, fontWeight: 700, textAlign: 'center' }}>Open kiosk →</span>}
           </div>
-          <p style={{ fontSize: 11, color: C.dim, margin: '12px 0 0', lineHeight: 1.5 }}>Bookmark the kiosk URL on any tablet — that's your in-store device.</p>
+          {daysLeft != null && daysLeft <= 2 && (
+            <p style={{ fontSize: 12, color: '#F59E0B', margin: '12px 0 0', lineHeight: 1.5 }}>⚠ Your current poster expires in {daysLeft} day{daysLeft === 1 ? '' : 's'} — reprint it so customers can keep scanning.</p>
+          )}
+          {/* FIX-ROUND-5 P3 — the printed QR carries a 5-day code (lib/kiosk/tokens.ts), same as the Share page says.
+              A counter tablet needs the tablet link (?key=), which lives on the Share page — this URL expires. */}
+          <p style={{ fontSize: 11, color: C.dim, margin: '12px 0 0', lineHeight: 1.5 }}>A new code is made every day and each printed copy works for 5 days — reprint it at least every 5 days, or it will stop working. For a counter tablet, use the tablet link on <a href="/dashboard/share" style={{ color: C.green }}>Share</a>.</p>
         </section>
       </div>
 
