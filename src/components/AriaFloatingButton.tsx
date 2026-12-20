@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import AriaFloatingPanel from './AriaFloatingPanel'
 import { showFloatingAria } from '@/lib/ui/floating-aria-visibility'
+import FabDodge from '@/components/ui/FabDodge'
 
 export default function AriaFloatingButton() {
   const pathname = usePathname() ?? ''
@@ -13,6 +14,8 @@ export default function AriaFloatingButton() {
 
   return (
     <>
+      {/* FIX-ROUND-4B — phone only: tucks this button aside whenever it would cover text or a control. */}
+      <FabDodge />
       {/* Floating sage button */}
       <button
         onClick={() => setIsOpen(o => !o)}

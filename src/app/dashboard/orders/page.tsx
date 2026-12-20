@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { AriaSays } from '@/components/dashboard/AriaSays';
 
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#8B5CF6', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' };
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897' /* FIX-ROUND-4B — was 8B5CF6 purple (audit N20) */, green: '#22C55E', red: '#EF4444', amber: '#F59E0B' };
 
 interface OrderItem { product_id: string; product_name: string; barcode: string | null; sku: string | null; category: string; current_stock: number; days_of_stock: number; daily_velocity: number; suggested_qty: number; manual_qty: number | null; unit_cost_cents: number; total_cost_cents: number; reason: string; weather_uplift: number | null; }
 interface Draft { id: string; status: string; draft_type: string; items: OrderItem[]; total_cost_cents: number; aria_reasoning: string | null; week_starting: string | null; created_at: string; approved_at: string | null; }
@@ -140,7 +140,7 @@ export default function OrdersPage() {
             📱 Mobile Scan Order
           </Link>
           <button onClick={generate} disabled={generating || !bid}
-            style={{ padding: '9px 22px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: generating ? 0.6 : 1 }}>
+            style={{ padding: '9px 22px', borderRadius: 9, border: 'none', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: generating ? 0.6 : 1 }}>
             {generating ? '⏳ Analysing…' : "✨ Generate this week's order"}
           </button>
         </div>
@@ -163,7 +163,7 @@ export default function OrdersPage() {
             <p style={{ color: C.dim, fontSize: 13 }}>Loading…</p>
           ) : activeDraft && activeDraft.status === 'pending_approval' ? (
             <>
-              <div style={{ background: C.card, border: `2px solid rgba(139,92,246,0.4)`, borderRadius: 16, padding: '18px 22px', marginBottom: 24, borderLeft: `4px solid ${C.violet}` }}>
+              <div style={{ background: C.card, border: `2px solid rgba(127,184,151,0.4)`, borderRadius: 16, padding: '18px 22px', marginBottom: 24, borderLeft: `4px solid ${C.violet}` }}>
                 <p style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: C.violet, marginBottom: 8 }}>Aria&rsquo;s Analysis</p>
                 <p style={{ fontSize: 14, color: C.text, lineHeight: 1.65 }}>{activeDraft.aria_reasoning}</p>
                 <p style={{ fontSize: 11, color: C.dim, marginTop: 8 }}>Generated {new Date(activeDraft.created_at).toLocaleString('en-AU')}</p>
@@ -209,7 +209,7 @@ export default function OrdersPage() {
                       })}
                     </tbody>
                     <tfoot>
-                      <tr style={{ background: 'rgba(139,92,246,0.06)', borderTop: `2px solid rgba(139,92,246,0.2)` }}>
+                      <tr style={{ background: 'rgba(127,184,151,0.06)', borderTop: `2px solid rgba(127,184,151,0.2)` }}>
                         <td colSpan={8} style={{ padding: '12px 12px', fontSize: 13, fontWeight: 700, color: C.text }}>TOTAL</td>
                         <td style={{ padding: '12px 12px', fontSize: 16, fontWeight: 800, color: C.violet, fontFamily: 'monospace' }}>{fmtCents(totalEdited)}</td>
                         <td />
@@ -220,7 +220,7 @@ export default function OrdersPage() {
               </div>
               <div style={{ display: 'flex', gap: 12, marginBottom: 36 }}>
                 <button onClick={approve} disabled={approving}
-                  style={{ padding: '12px 28px', borderRadius: 10, border: 'none', background: `linear-gradient(135deg, ${C.violet}, #6D28D9)`, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: approving ? 0.6 : 1 }}>
+                  style={{ padding: '12px 28px', borderRadius: 10, border: 'none', background: `linear-gradient(135deg, #2D5240, #3d6b55)`, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: approving ? 0.6 : 1 }}>
                   {approving ? 'Approving…' : `✓ Approve Order — ${fmtCents(totalEdited)}`}
                 </button>
                 <button onClick={discard}
@@ -234,7 +234,7 @@ export default function OrdersPage() {
               <p style={{ fontSize: 14, fontWeight: 700, color: C.green }}>✓ Order approved — {fmtCents(activeDraft.total_cost_cents)}</p>
               <p style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>Approved {activeDraft.approved_at ? new Date(activeDraft.approved_at).toLocaleString('en-AU') : ''}</p>
               <button onClick={generate} disabled={generating}
-                style={{ marginTop: 12, padding: '8px 18px', borderRadius: 9, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                style={{ marginTop: 12, padding: '8px 18px', borderRadius: 9, border: 'none', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                 Generate next week
               </button>
             </div>
@@ -244,7 +244,7 @@ export default function OrdersPage() {
               <p style={{ color: C.muted, fontSize: 15, fontWeight: 600, marginBottom: 6 }}>No order draft for this week</p>
               <p style={{ color: C.dim, fontSize: 13, marginBottom: 20 }}>Click &quot;Generate this week&apos;s order&quot; and Aria will analyse your stock levels and sales velocity</p>
               <button onClick={generate} disabled={generating}
-                style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: C.violet, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                 {generating ? '⏳ Analysing…' : '✨ Generate order'}
               </button>
             </div>

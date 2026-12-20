@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 interface FAQ { q: string; a: string; }
 interface OpeningHours { [day: string]: string; }
@@ -89,6 +90,8 @@ const inputCls = 'w-full bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255
 const textareaCls = `${inputCls} resize-none`;
 
 export default function WebsiteChatPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const { business } = useBusinessContext();
   const [config, setConfig] = useState<WidgetConfig>(DEFAULT_CONFIG);
   const [saving, setSaving] = useState(false);
@@ -449,7 +452,7 @@ export default function WebsiteChatPage() {
             <Panel title="Services & top products">
               <textarea value={config.services} onChange={e => setConfig(c => ({ ...c, services: e.target.value }))}
                 rows={3} className={`${textareaCls} w-full`}
-                placeholder="e.g. Oat flat white ($5.50), Bacon roll ($8), House blend beans ($18/250g)…" />
+                placeholder={vc.productListExample} />
               <p className="text-[11px] text-[rgba(255,255,255,0.3)] mt-1">
                 Used for pricing and availability questions. Auto-populated from Aria POS when products are connected.
               </p>

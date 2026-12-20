@@ -41,7 +41,9 @@ describe('phone audit second pass — visual rows', () => {
 
   // Phase 7. MUTATION: drop min-w-0 max-w-full from the profile sign-out group → red.
   it('row 30: the profile sign-out group can wrap inside a phone width', () => {
-    expect(read('app/profile/page.tsx')).toContain('className="flex items-center flex-wrap gap-2 min-w-0 max-w-full"')
+    // FIX-ROUND-4B — the third pass still saw it clipped; the group now also takes its own full-width row on a
+    // phone (`w-full sm:w-auto`). The wrap classes this test guarded are all still there; the assertion grew.
+    expect(read('app/profile/page.tsx')).toContain('className="flex items-center flex-wrap gap-2 min-w-0 max-w-full w-full sm:w-auto"')
   })
 
   it('row 44: Studio hero has a compact phone layout hook', () => {

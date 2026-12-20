@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
 import { publicMenuUrl } from '@/lib/ui/public-menu-url'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 
@@ -18,6 +19,8 @@ function elapsed(from: string) {
 }
 
 export default function OnlineOrderingPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [bizId, setBizId]       = useState('')
   const [outlet, setOutlet]     = useState<Outlet | null>(null)
   const [orders, setOrders]     = useState<OnlineOrder[]>([])
@@ -130,7 +133,7 @@ export default function OnlineOrderingPage() {
                 {done.slice(0, 20).map(o => <OrderCard key={o.id} order={o} selected={selected?.id === o.id} onClick={() => setSelected(o)} elapsedStr={elapsed(o.created_at)} />)}
               </div>
             )}
-            {orders.length === 0 && <p style={{ color: C.muted, fontSize: 14 }}>No orders yet. Share your menu link to start receiving orders.</p>}
+            {orders.length === 0 && <p style={{ color: C.muted, fontSize: 14 }}>No orders yet. Share your {vc.orderingCatalogue} link to start receiving orders.</p>}
             {/* FIX-ROUND-3B — the sentence above had no link anywhere on this tab (phone audit row 51). */}
             {orders.length === 0 && menuUrl && (
               <div style={{ marginTop: 12, background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>

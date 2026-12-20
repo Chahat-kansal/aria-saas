@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state'
+import { oauthRedirectUri, TIKTOK_CALLBACK_PATH } from '@/lib/integrations/oauth-redirect-uri'
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
@@ -42,7 +43,8 @@ async function _GET(req: Request) {
         client_secret: process.env.TIKTOK_CLIENT_SECRET ?? '',
         code,
         grant_type: 'authorization_code',
-        redirect_uri: appUrl + '/api/social/callback/tiktok',
+        // FIX-SECURITY-LEFTOVERS-1 — the SAME value social/connect/tiktok sent to the authorize step.
+        redirect_uri: oauthRedirectUri(TIKTOK_CALLBACK_PATH),
       }),
     })
     const tokenData = await tokenRes.json()

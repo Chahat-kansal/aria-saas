@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { formatSlotDay, formatSlotTime } from '@/lib/social/smart-scheduler'
 import { loadJson } from '@/lib/ui/load-json'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const PLATFORM_COLORS: Record<string, string> = {
   instagram:       '#E1306C',
@@ -49,6 +50,8 @@ export function ContentCalendar({
   industry: string
   activePlatforms: string[]
 }) {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [posts,          setPosts]          = useState<SocialPost[]>([])
   const [loading,        setLoading]        = useState(true)
   const [generating,     setGenerating]     = useState(false)
@@ -253,7 +256,7 @@ export function ContentCalendar({
         <textarea
           value={requestText}
           onChange={e => setRequestText(e.target.value)}
-          placeholder={'e.g. "Promote our happy hour this Friday at 5pm"\ne.g. "Announce closed Dec 24-26 for renovation"'}
+          placeholder={vc.socialPostPlaceholder}
           rows={2}
           style={{
             ...inputStyle, width: '100%', resize: 'none',

@@ -588,3 +588,15 @@ textarea{width:100%;border:0;outline:0;resize:none;padding:15px 19px 5px;font-fa
   .brow .ax-seg{order:-1}
   .ax-approval .pf{flex-wrap:wrap;row-gap:6px}
 }
+/* FIX-ROUND-4B Phase 1 — phone audit N17: on a phone the rooms pill wrapped "Awaiting you" / "Made for
+   you" onto two lines, grew to ~92px tall and sat on top of the conversation's title row (the stage
+   starts at 88px). Below 640px the pill keeps one line, sits left of "New chat", and stays inside the
+   stage's top padding, so it can never reach the conversation. Desktop unchanged. */
+@media (max-width:640px){
+  .ax-surface .nav{left:12px;transform:none;top:16px;padding:4px;max-width:calc(100% - 132px);
+    overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+  .ax-surface .nav::-webkit-scrollbar{display:none}
+  .ax-surface .nav a{padding:8px 10px;font-size:13px;white-space:nowrap;flex-shrink:0}
+  .ax-surface .nav a.on::after{left:10px;right:10px}
+  .ax-surface .newbtn{top:16px;right:12px;padding:9px 14px;font-size:13px;white-space:nowrap}
+}

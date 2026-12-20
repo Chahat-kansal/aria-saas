@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state';
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -19,9 +20,19 @@ async function _GET(req: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.redirect(`${appUrl}/dashboard/social?error=not_authenticated`);
 
-    const { data: biz } = await supabase.from('businesses').select('id')
-      .eq('user_id', user.id).eq('is_active', true)
-      .order('created_at', { ascending: true }).limit(1).maybeSingle();
+    // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — this callback accepted any code with no `state`, so any
+    // signed-in owner sent a crafted callback URL got the attacker's Google account attached (OAuth
+    // CSRF). The state is now signed by social/connect/google and bound to the user who started the
+    // flow and the business it will write to. Verified before the code exchange.
+    const stateBusinessId = verifyOAuthState(searchParams.get('state'), 'social_callback_google', user.id);
+    if (!stateBusinessId) return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_state`);
+
+    const { data: biz, error: bizErr } = await supabase.from('businesses').select('id')
+      .eq('id', stateBusinessId).eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle();
+    if (bizErr) {
+      console.error('[social/callback/google] ownership read failed:', bizErr.message);
+      return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
+    }
     if (!biz) return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
 
     // Exchange code for tokens

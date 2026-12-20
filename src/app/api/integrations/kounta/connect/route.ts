@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { randomBytes } from 'crypto'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getKountaOAuthUrl, isKountaConfigured } from '@/lib/integrations/kounta'
@@ -28,7 +29,12 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const state = `${bid}:${Date.now()}`
+  // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — the stored nonce was `${bid}:${Date.now()}`: business
+  // ids are public (kiosk URLs) and a millisecond timestamp is guessable, so the callback's
+  // auth_state_token match (its ONLY binding — it has no session check) could be forged to attach an
+  // attacker's account to a business with a pending connect. Now 192 random bits. Hex has no ':', so
+  // the callback's state.split(':') parsing is unchanged.
+  const state = `${bid}:${randomBytes(24).toString('hex')}`
   await supabaseAdmin.from('pos_oauth_integrations').upsert({
     business_id: bid,
     integration_key: 'kounta',

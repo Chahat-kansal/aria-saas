@@ -42,10 +42,11 @@ vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, 
 vi.mock('@/lib/aria/get-business-context', () => ({ getBusinessContext: (...a: unknown[]) => ctx(...(a as [])), hasEnoughData: () => true }))
 vi.mock('@/lib/aria/get-system-prompt', () => ({ getSystemPrompt: () => '' }))
 vi.mock('@/lib/aria/write-outcome', () => ({ writeAriaOutcome: async () => {} }))
-vi.mock('@/lib/aria/ai-telemetry', () => ({ trackAICall: async () => ({ content: [] }) }))
+const track = vi.fn(async (_meta: { businessId?: string }, _fn: unknown) => ({ content: [] }))
+vi.mock('@/lib/aria/ai-telemetry', () => ({ trackAICall: (...a: unknown[]) => track(...(a as [{ businessId?: string }, unknown])) }))
 vi.mock('@/lib/inventory/resolve-cost', () => ({ resolveCostBatch: async () => new Map() }))
 
-beforeEach(() => { adminTables = []; ctx.mockClear() })
+beforeEach(() => { adminTables = []; ctx.mockClear(); track.mockClear() })
 type H = (r: Request) => Promise<Response>
 
 describe('aria/supplier-ai-suggestions GET', () => {
@@ -99,5 +100,27 @@ describe('aria/price-intelligence POST', () => {
     const { POST } = await import('./aria/price-intelligence/route')
     const res = await (POST as H)(post(OWN))
     expect(res.status).toBe(200)
+  })
+
+  // FIX-SECURITY-LEFTOVERS-1 item 3 — getBusinessContext() and the aria_ai_calls attribution took the
+  // RAW body business_id, which is undefined when the client omits it. Both must get the server-
+  // resolved id. MUTATION: put `business_id` back in either call → the matching case goes red.
+  it('business_id omitted → context and telemetry use the server-resolved business', async () => {
+    const prev = process.env.ANTHROPIC_API_KEY
+    process.env.ANTHROPIC_API_KEY = 'test-not-a-key'
+    try {
+      const { POST } = await import('./aria/price-intelligence/route')
+      const res = await (POST as H)(new Request('http://t/x', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cart_items: [{ product_id: 'p1', product_name: 'Flat white', quantity: 1 }] }),
+      }))
+      expect(res.status).toBe(200)
+      expect(ctx).toHaveBeenCalledTimes(1)
+      expect((ctx.mock.calls[0] as unknown[])[0]).toBe(OWN)
+      expect(track).toHaveBeenCalledTimes(1)
+      expect(track.mock.calls[0][0].businessId).toBe(OWN)
+    } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prev
+    }
   })
 })

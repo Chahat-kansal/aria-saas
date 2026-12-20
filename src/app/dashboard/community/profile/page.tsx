@@ -6,6 +6,7 @@ import { loadJson } from '@/lib/ui/load-json'
 import { SitePreviewCard } from '@/components/SitePreviewCard'
 import type { SitePreviewResult } from '@/app/api/site-preview/route'
 import { Globe, Check, Pencil, Trash2, ExternalLink, ChevronLeft, Loader2, AlertCircle, BadgeCheck, Plus, Star } from 'lucide-react'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)',
@@ -38,6 +39,8 @@ function hostname(url: string | null): string | null {
 }
 
 export default function CommunityProfileDashboard() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
   const [editingWebsite, setEditingWebsite] = useState(false)
@@ -331,7 +334,7 @@ export default function CommunityProfileDashboard() {
             <h2 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 4px' }}>Bio</h2>
             <p style={{ fontSize: 12, color: C.dim, margin: '0 0 12px' }}>One or two lines under your name. {280 - bioInput.length} characters left.</p>
             <textarea value={bioInput} onChange={e => setBioInput(e.target.value.slice(0, 280))} rows={3}
-              placeholder="single-origin coffee, fresh pastries every morning."
+              placeholder={vc.knownForExample}
               style={{ ...inp, height: 'auto', resize: 'vertical', minHeight: 72, lineHeight: 1.5 }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
               <button onClick={saveBio} disabled={savingBio}

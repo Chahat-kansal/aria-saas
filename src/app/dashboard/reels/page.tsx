@@ -9,6 +9,7 @@ import {
   Loader2, AlertCircle, CheckCircle2, Users, Image as ImageIcon,
   Layers, Mic, Star, Search,
 } from 'lucide-react'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const TimelineEditor = dynamic(
   () => import('@/components/reels/TimelineEditor').then(m => m.TimelineEditor),
@@ -159,6 +160,8 @@ function PrimaryBtn({ onClick, disabled, loading, children, style }: { onClick: 
 
 // ─── Main component ────────────────────────────────────────────────────────────
 export default function ReelStudioPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const supabase = createBrowserClient(SB_URL, SB_ANON)
   const [bid, setBid] = useState<string | null>(null)
   const [userToken, setUserToken] = useState<string | null>(null)
@@ -643,7 +646,7 @@ export default function ReelStudioPage() {
                   <Mic size={10} />Scene description <span style={{ color: T.textFaint, fontWeight: 400, textTransform: 'none' }}>optional</span>
                 </span>
               </SectionLabel>
-              <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder="e.g. Walks into a warm café, picks up a flat white, smiles at camera" aria-label="Scene description" style={{ width: '100%', padding: '10px 12px', borderRadius: T.r.sm, background: 'rgba(255,255,255,0.04)', border: '1px solid ' + T.border, color: T.text, fontSize: 12, fontFamily: T.font, resize: 'none', outline: 'none', boxSizing: 'border-box', lineHeight: 1.6 }} />
+              <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} placeholder={vc.reelPrompt} aria-label="Scene description" style={{ width: '100%', padding: '10px 12px', borderRadius: T.r.sm, background: 'rgba(255,255,255,0.04)', border: '1px solid ' + T.border, color: T.text, fontSize: 12, fontFamily: T.font, resize: 'none', outline: 'none', boxSizing: 'border-box', lineHeight: 1.6 }} />
             </Card>
 
             {/* Duration */}

@@ -38,10 +38,13 @@ async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
 
   // Public mode: business_id query param + no auth = active bundles only (for kiosk)
+  // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — `times_sold` (an internal sales figure) is no longer sent
+  // to anonymous callers. Its only consumer of this branch, BundlesShelf (in-store kiosk), never read
+  // it in any version. The signed-in dashboard branch below still returns every column.
   const publicBid = searchParams.get('business_id')
   if (publicBid) {
     const { data } = await supabaseAdmin.from('product_bundles')
-      .select('id, bundle_name, bundle_pitch, bundle_price, individual_total, product_ids, times_sold')
+      .select('id, bundle_name, bundle_pitch, bundle_price, individual_total, product_ids')
       .eq('business_id', publicBid)
       .eq('status', 'active')
       .limit(20)

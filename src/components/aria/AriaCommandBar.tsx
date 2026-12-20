@@ -6,6 +6,7 @@ import {
   matchThreadTitles, mergeThreadHits, threadHref, askHref, needsFullLoad,
   type PaletteThreadSource, type PaletteThreadHit,
 } from '@/lib/aria/palette-threads';
+import { rankNav } from '@/lib/ui/palette-rank';
 
 /**
  * PARITY-15A — the palette can be opened from anywhere without a keyboard (the mobile top bar's
@@ -78,19 +79,18 @@ const NAV_ROUTES: NavResult[] = [
   { type: 'nav', label: 'Tables', href: '/pos/tables', description: 'Table management for hospitality', icon: '🪑' },
   { type: 'nav', label: 'Kitchen', href: '/pos/kitchen', description: 'Kitchen display system', icon: '👨‍🍳' },
   { type: 'nav', label: 'Purchase Orders', href: '/pos/orders', description: 'Manage supplier orders', icon: '🛒' },
-  { type: 'nav', label: 'Customers', href: '/pos/customers', description: 'Customer management', icon: '👥' },
+  // FIX-ROUND-4B — the owner's Customers page was missing; the POS list is labelled as such (page-titles.ts).
+  { type: 'nav', label: 'Customers', href: '/dashboard/customers', description: 'Customer insights, segments and history', icon: '👥' },
+  { type: 'nav', label: 'POS customers', href: '/pos/customers', description: 'Customer management', icon: '👥' },
   { type: 'nav', label: 'Reports', href: '/pos/reports', description: 'Sales and performance reports', icon: '📈' },
   { type: 'nav', label: 'Settings', href: '/pos/settings', description: 'POS configuration', icon: '⚙️' },
   { type: 'nav', label: 'Website Chat', href: '/dashboard/website-chat', description: 'Customer website AI assistant', icon: '💬' },
 ];
 
-function searchNav(query: string): NavResult[] {
-  const q = query.toLowerCase();
-  return NAV_ROUTES.filter(r =>
-    r.label.toLowerCase().includes(q) ||
-    r.description.toLowerCase().includes(q) ||
-    r.href.includes(q)
-  ).slice(0, 5);
+// FIX-ROUND-4B — same filter and cap as before; now ranked (exact label first, dashboard routes first
+// for an owner in the dashboard). See lib/ui/palette-rank.ts.
+function searchNav(query: string, pathname?: string | null): NavResult[] {
+  return rankNav(NAV_ROUTES, query, pathname, 5);
 }
 
 const QUICK_ACTIONS = [
@@ -195,7 +195,7 @@ export function AriaCommandBar() {
     if (!q.trim()) { setResults([]); return; }
 
     // Always show nav results immediately
-    const navResults = searchNav(q);
+    const navResults = searchNav(q, pathname);
 
     // Check if it's a question (call API) vs just navigation
     const isQuestion = /\b(how|what|why|which|show|tell|compare|analyse|analyze|is|are|do|did|can|will|who|when)\b/i.test(q) || q.includes('?');

@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
 import { useStepUp } from '@/components/security/useStepUp'
+import { formatAuDate } from '@/lib/date-au'
 
 type Tab = 'overview' | 'visa' | 'pay' | 'bank' | 'skills' | 'documents' | 'leave'
 
@@ -48,7 +49,8 @@ function ExpiryBadge({ date, label }: { date?: string | null; label: string }) {
   const label2 = days < 0 ? `Expired ${Math.abs(days)}d ago` : `${days}d remaining`
   return (
     <div>
-      <span className="text-sm">{date}</span>
+      {/* FIX-ROUND-4B — dd/mm/yyyy, not ISO (falls back to the raw value if it is not a plain date). */}
+      <span className="text-sm">{formatAuDate(date.slice(0, 10)) || date}</span>
       <span className="ml-2 text-xs px-2 py-0.5 rounded" style={{ background: color + '22', color }}>{label2}</span>
     </div>
   )
@@ -520,8 +522,8 @@ export default function StaffProfilePage() {
                   {(member.staff_leave ?? []).map(l => (
                     <tr key={l.id} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
                       <td className="px-3 py-2 capitalize">{l.leave_type}</td>
-                      <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{l.start_date}</td>
-                      <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{l.end_date}</td>
+                      <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{formatAuDate(l.start_date) || l.start_date}</td>
+                      <td className="px-3 py-2" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{formatAuDate(l.end_date) || l.end_date}</td>
                       <td className="px-3 py-2">{l.days_taken ?? '—'}</td>
                       <td className="px-3 py-2 capitalize" style={{ color: l.status === 'approved' ? '#7FB897' : 'var(--text-secondary, #A8B5A8)' }}>{l.status}</td>
                     </tr>
