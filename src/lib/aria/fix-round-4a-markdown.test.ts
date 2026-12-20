@@ -12,8 +12,11 @@ describe('insight surfaces never print raw markdown', () => {
     expect(stripMarkdownToPlainText('**Add your first product to the POS now so transactions can start building that picture.**'))
       .toBe('Add your first product to the POS now so transactions can start building that picture.')
   })
+  // FIX-ROUND-5 P5 — the source strip is now finishInsight(), which runs stripMarkdownToPlainText AND
+  // keeps only complete, link-free sentences (audit 4 U1). Asserted here so this guard stays live.
   it('page-insight strips the model text at the source', () => {
-    expect(code('src/app/api/aria/page-insight/route.ts')).toMatch(/stripMarkdownToPlainText\(msg\.content\[0\]\.text\.trim\(\)\)/)
+    expect(code('src/app/api/aria/page-insight/route.ts')).toMatch(/finishInsight\(block\.text\)/)
+    expect(code('src/lib/aria/insight-text.ts')).toMatch(/stripMarkdownToPlainText\(raw\.trim\(\)\)/)
   })
   it.each([
     ['src/components/dashboard/AriaSays.tsx', /\{stripMarkdownToPlainText\(result\.insight\)\}/],

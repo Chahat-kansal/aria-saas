@@ -18,7 +18,7 @@ import { computeSlowDay } from '@/lib/aria/slow-day'
 import { SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank'
 import { accountAgeDays, accountAgeFact, marketingEmptyVerdict, observedWindow } from '@/lib/aria/insight-window'
 import { getBusinessLifecycle } from '@/lib/aria/business-lifecycle'
-import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
+import { finishInsight } from '@/lib/aria/insight-text'
 
 // M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
 const PageInsightBody = z.object({
@@ -74,13 +74,16 @@ interface PageInsightResult {
   no_data?: boolean;
 }
 
-async function callClaude(prompt: string, systemPrompt?: string): Promise<string> {
+async function callClaude(prompt: string, systemPrompt?: string): Promise<string | null> {
   const sys = systemPrompt ?? 'You are Aria, an AI business co-owner. Be specific and concise.'
   const msg = await trackAICall(
     { route: 'aria/page-insight', model: 'claude-sonnet-4-6', businessId: undefined, purpose: 'page-insight' },
     () => anthropic.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 80,
+      // FIX-ROUND-5 P5 (audit U1) — 80 cut two-sentence answers mid-word ("…add your products at
+      // ariaos.site/menu/my"). 200 fits a full 1–2 sentence insight; RULE 11 entry
+      // fix_round_5_page_insight_max_tokens_200 (+~$0.009/business/day mid).
+      max_tokens: 200,
       temperature: 0.4,
       system: [{ type: 'text' as const, text: sys, cache_control: { type: 'ephemeral' as const } }],
       messages: [{ role: 'user', content: prompt }],
@@ -89,7 +92,12 @@ async function callClaude(prompt: string, systemPrompt?: string): Promise<string
   // FIX-ROUND-4A P2 (audit T2) — every surface shows this as ONE plain sentence (AriaSays, the
   // awareness strip, the POS strip, the Ask-Aria link). The model sometimes answers in **bold**;
   // strip it at the source so no consumer can print the asterisks.
-  return msg.content[0].type === 'text' ? stripMarkdownToPlainText(msg.content[0].text.trim()) : '';
+  // FIX-ROUND-5 P5 (audit U1) — and never a truncated or link-bearing one: finishInsight keeps only
+  // complete sentences with no model-written URL/path (the card's action link is the route's own
+  // `link`, through insightAction). Nothing honest left → null, which every card already renders as
+  // "no insight" rather than a fragment.
+  const block = msg.content.find(b => b.type === 'text')
+  return block && block.type === 'text' ? finishInsight(block.text) : null;
 }
 
 async function _POST(req: Request): Promise<Response> {

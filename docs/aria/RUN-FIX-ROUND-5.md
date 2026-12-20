@@ -211,3 +211,44 @@ in that route's select, so it stays null (as before) — not widened.
 remaining `/api` fetch in the PO page resolves to a route file — asserted).
 **Gates.** tsc 0 · vitest 4,403 green · eslint 0 · eval 45/45 · canon pass · no push.
 **NOT done.** Price-set writes (needs a route + a deletion decision → founder). Not checked in a browser.
+
+---
+
+## PHASE 5 — MAJOR U1 (phone audit 4): Cash flow "Aria says" showed a cut-off, unpaired-bold, wrong-URL line
+
+Added by the coordinator mid-run (audit 4: `/home/claude/reports/Phone audit fourth pass.md`).
+
+**(a) Truncation.** `page-insight` `callClaude` `max_tokens: 80` → **200** (fits a full 1–2 sentence answer). Every
+reply now goes through new `src/lib/aria/insight-text.ts` `finishInsight()`: markdown stripped, then **only complete
+sentences** are kept (a `.`/`!`/`?` followed by a space or the end — `A$4.20` and `ariaos.site` are not sentence
+ends), and **any sentence carrying a model-written URL or app path is dropped**. Nothing complete left → `null`
+(the card already renders null as "no insight"; never a fragment). Text is read by block type, not `content[0]`.
+**RULE 11:** entry `fix_round_5_page_insight_max_tokens_200` — AI as-is **$1.2003 → $1.2093 /business/day**
+(+$0.009 mid; low +$0.0023, high +$0.036), via `npx tsx scripts/ai-cost-model.ts`.
+**(b) Unpaired markdown.** `markdown-lite.ts` `stripMarkdownToPlainText` now also drops leftover `**`/`__`, a lone
+`*` hugging a word, and every stray backtick (after the paired strips, so paired behaviour is unchanged).
+**(c) Wrong URL.** `get-business-context.ts` adds `menu_url_note` (RULE 19 — the fact): menu_url is the PUBLIC
+customer page, read-only, not where the owner adds anything; products are added at Products (`/pos/products`),
+online ordering at `/dashboard/pos/online`. The card's action link is the route's own `link` through `insightAction`
+(cash-flow → its own page → "Ask Aria what to do"), and finishInsight removes any model-written link from the text.
+
+**Cache note.** AriaSays caches an insight in `sessionStorage` for 1 h, so a phone that already holds the bad text
+keeps it until the tab's session ends or the hour passes. Not cleared remotely (no mechanism; listed).
+
+**Test for a truncated, unpaired-markdown reply:** `insight-text.test.ts` uses the audit's exact string → only
+"…so the first sale can be rung up." survives; also fragments → null, money figures intact, link sentences dropped,
+unpaired markers stripped, route/context source checks. `fix-round-4a-markdown.test.ts` rewritten to assert the
+new source strip (it asserted the old `stripMarkdownToPlainText(msg.content[0]…)` line).
+
+**Mutation checks — 3 of 3 caught.** markdown-lite reverted → 1 red · sentence trim removed → 4 red · cap back to
+80 → 1 red.
+
+**Sibling sweep.** Small `max_tokens` on text that reaches a card: `price-intelligence` (60), `deliverables.ts:910`
+(60), `query-agent` (80), `sms-draft` (100), `barcode-lookup` (100) — **listed, not changed** (other surfaces; the
+SMS draft is message wording). Classifiers (`abuse-guard` 5, `privacy-guard` 60, `health/deep` 1) are not prose.
+`menu_url` consumers: 1 (the context) — note added beside it.
+
+**Gates.** tsc 0 · vitest green (full run 4,413 after the test rewrite) · eslint 0 · eval 45/45 · canon pass.
+
+**Discovered (not changed).** The cash-flow branch's revenue read uses `.neq('status', 'voided')` — RULE 6 says
+`= 'completed'` (it counts drafts and refunds). Money figure → listed for a money slice, not changed here.

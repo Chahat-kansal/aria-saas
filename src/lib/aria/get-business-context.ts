@@ -635,6 +635,9 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       year_established: biz.year_established ?? null,
       biggest_challenge: biz.biggest_challenge ?? null,
       menu_url: biz.slug ? ((process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site') + '/menu/' + biz.slug) : null,
+      // FIX-ROUND-5 P5 (audit U1, RULE 19 — the fact, not a prohibition) — the model told an owner to
+      // "add your products at ariaos.site/menu/…" because nothing said what this URL is.
+      menu_url_note: 'menu_url is the PUBLIC page customers see (the online shop / menu). It is read-only and is NOT where the owner adds or edits anything. Owners add and edit products in Aria at Products (/pos/products); online-ordering settings are at /dashboard/pos/online.',
     } : null,
     revenue: {
       last_7_days:    rev7,

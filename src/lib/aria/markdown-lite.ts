@@ -22,6 +22,12 @@ export function stripMarkdownToPlainText(text: string): string {
     // italic (_text_), not part of __ — and only at word edges, so snake_case (pos_sales_total) survives
     .replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, '$1$2')
     .replace(/`([^`]+)`/g, '$1')                      // inline code
+    // FIX-ROUND-5 P5 (audit U1) — UNPAIRED markers: a reply cut mid-bold left "**Do that now…" on the
+    // card. Paired spans are already gone above, so any ** / __ left is syntax with no partner; a lone *
+    // hugging a word, and any backtick, likewise. "2 * 3" (spaced) and snake_case survive.
+    .replace(/\*\*|__/g, '')
+    .replace(/(^|\s)\*(?=\S)|(?<=\S)\*(?=\s|$|[.,;:!?])/g, '$1')
+    .replace(/`+/g, '')
     .replace(/\n+/g, ' ')                             // single-line context — collapse all breaks
     .replace(/\s{2,}/g, ' ')
     .trim()

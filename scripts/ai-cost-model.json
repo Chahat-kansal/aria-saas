@@ -66,6 +66,17 @@
       "rateCaveat": "Sonnet 4.6 is in cost.ts PRICING ($3/$15), so this is a lookup. page-insight had no measuredJobs entry before this sprint; the base cost of the route is not modelled here, only the delta this sprint adds."
     },
     {
+      "key": "fix_round_5_page_insight_max_tokens_200",
+      "label": "FIX-ROUND-5 P5 — /api/aria/page-insight output cap 80 -> 200 tokens so a 1-2 sentence insight is never cut off (sonnet)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0023,
+      "usdPerBusinessPerDayMid": 0.009,
+      "usdPerBusinessPerDayHigh": 0.036,
+      "basis": "DELTA ONLY, output tokens. The cap only bites when the model runs long; a full 1-2 sentence answer is ~40-90 tokens. Assumed extra output per call: low 30 / mid 60 / high 120 (the whole new headroom) tokens at Sonnet $15/M, times 5 / 10 / 20 page-insight calls per business per day (1 h per-page browser cache). Input unchanged except a ~45-token menu_url_note in the shared business context. A reply cut at the cap is now trimmed to its last complete sentence or dropped, never shown.",
+      "rateCaveat": "Sonnet 4.6 is in cost.ts PRICING ($3/$15). The menu_url_note input delta (~45 tokens x every getBusinessContext consumer) is not netted here; at $3/M it is ~$0.00014 per call."
+    },
+    {
       "key": "m12_intent_classifiers_now_logged",
       "label": "M12 phase 5 — the two Ask Aria intent classifiers, which ran unlogged on every turn",
       "source": "measured",
