@@ -141,3 +141,42 @@ restored → 248. New unit tests `src/lib/aria/ask/venue-facts.test.ts` (7).
 
 **Not done** — the bench's "open until 5 pm" turn still ships (a guard for claims against the saved
 hours is evidence-ledger work: BRAIN-3).
+
+---
+
+## PHASE 3 — the anchor set and the sales tools read the VENUE's calendar
+
+**Found by the bench:**
+- `query_sales` / `compare_periods` bounded days with zone-less `"YYYY-MM-DDT00:00:00"` strings — a
+  **UTC** day in Postgres. The café's "today" via `query_sales` was **$269.50 of $519.50** (every sale
+  before 11 am AEDT missing); "yesterday" $590.00 vs the till's $581.50; last week vs this week both off.
+  `day_of_week` used the server's `getDay()` and `day` keys the UTC date.
+- `get_summary` / `get_top` / `get_reviews` read "today" / "this month" / "year" on **Melbourne's** clock
+  for every venue (and "year" on the server's local 1 Jan): the Fremantle shop at 10:30 pm Sunday got
+  Monday's **$0**; its December top seller was off by a Perth/Melbourne month-boundary.
+- `loadAnchorSet` (what the main lane's verifier checks figures against) used Melbourne's today/week:
+  at 10:30 pm Perth, today = **$0** and this week = **$0**, so the verifier would REFUSE the owner's real
+  Sunday figure.
+
+**Changes** — `src/lib/aria-tools.ts`: boundaries via date-au `toAESTStart/toAESTEnd` in
+`resolveBusinessTimezone(businessId)` (the cached resolver revenue-snapshot already uses); grouping keys
+are the sale's venue-local date; `getPeriodStart(period, tz)`. Same sweep fixed `query_bank_balance`
+(month start), `query_bookings` (today/week/month were UTC/server-local), `query_calendar` (today/until),
+`query_online_orders` (today/week/month). `src/lib/aria/ask/pipeline/anchors.ts`: today/week in the venue
+zone. `strategies/main.ts`: the "same week last month" block's Monday in the venue zone.
+
+**Sibling sweep** — `todayAEST()` / `startOfWeekAEST()` with no zone, zone-less `T00:00:00` bounds and UTC
+`toISOString().slice(0,10)` "today" in Ask code: 26 hits; 11 fixed (aria-tools ×8, anchors ×2, main ×1);
+the rest are already zoned (business-context, facts-packet, context-facts) or **listed, not fixed**:
+`strategies/answer-council.ts:360-361` and `lib/aria/answer-council.ts:1050` (council ground-truth "today"/
+"this Monday" on Melbourne's clock — council domain, its anchors would disagree with the venue for
+non-Melbourne businesses); `ask/files.ts:137-138` (export "today"/"week"); `ask/action-planner.ts:156` and
+`ask/promotion-writer.ts:58` (the planner's "today" for a promo's `starts_at` is the **UTC** date — a
+Melbourne promo planned before 11 am starts "yesterday"; touches what a staged promotion says → parked
+for a decision, not swept).
+
+**Mutation** — aria-tools.ts + anchors.ts reverted → eval 256 → **248** (8 red); restored → 256.
+
+**Cost** — no model call or prompt change. +$0.0000/business/day.
+
+**Gates** tsc 0 · vitest 531 / 4,557 · eslint 0 · canon pass · eval **256/313** (floor 248 → 256).

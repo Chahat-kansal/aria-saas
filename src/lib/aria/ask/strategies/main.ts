@@ -107,8 +107,9 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   let weeklyTrackingBlock = ''
   try {
     // SWLM-1: calendar-Monday-aligned window (Mon 4 weeks ago → Mon 3 weeks ago), was rolling d-35/d-28
-    const swlmMonShifted = startOfWeekAEST()
-    const swlmThisMonIso = toAESTStart(swlmMonShifted.toISOString().slice(0, 10))
+    // BRAIN-2B P3 — the venue's Monday (was Melbourne's for every venue).
+    const swlmMonShifted = startOfWeekAEST(ctx.timezone)
+    const swlmThisMonIso = toAESTStart(swlmMonShifted.toISOString().slice(0, 10), ctx.timezone)
     const d35str = new Date(new Date(swlmThisMonIso).getTime() - 28 * 86400000).toISOString()
     const d28str = new Date(new Date(swlmThisMonIso).getTime() - 21 * 86400000).toISOString()
     // INTEL-COMPUTE-3 — was neq('voided'), admitting draft/refunded rows into weeklyTrackingBlock's

@@ -10,7 +10,17 @@ function withholdFabricatedCost<T>(row: T): T {
   const r = row as unknown as { price?: unknown; cost_price?: unknown };
   return r && looksBackCalculatedCost(r.price, r.cost_price) ? ({ ...(row as object), cost_price: null } as T) : row;
 }
-import { todayAEST, toAESTStart, startOfWeekAEST } from '@/lib/date-au';
+import { todayAEST, toAESTStart, toAESTEnd, startOfWeekAEST, businessNow } from '@/lib/date-au';
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
+
+// BRAIN-2B P3 — every sales tool reads the VENUE's calendar. The bench (npm run eval:ask, lane tools)
+// found query_sales and compare_periods bounding days with zone-less "YYYY-MM-DDT00:00:00" strings —
+// a UTC day in Postgres — so a Melbourne café's "today" lost every sale before 11 am, and get_summary /
+// get_top read "today" and "this month" on Melbourne's clock for every venue (a Fremantle shop at
+// 10:30 pm Sunday got Monday's $0). Boundaries now come from date-au in the business's own zone
+// (resolveBusinessTimezone: cached, Melbourne only as the documented fallback), and every grouping key
+// is the sale's venue-local date.
+const venueDate = (iso: string, tz: string) => businessNow(tz, new Date(iso)).date;
 import * as XLSX from 'xlsx';
 import { randomUUID } from 'crypto';
 
@@ -438,15 +448,15 @@ function getMonthKey(dateStr: string): string {
   return dateStr.slice(0, 7);
 }
 
-function getPeriodStart(period: string): string {
+function getPeriodStart(period: string, tz?: string | null): string {
   const now = new Date();
   switch (period) {
-    case 'today': return toAESTStart(todayAEST()); // TZ-1: AEST midnight
+    case 'today': return toAESTStart(todayAEST(tz), tz); // BRAIN-2B P3: the VENUE's midnight
     case '7d': return new Date(now.getTime() - 7 * 86400000).toISOString();
     case '30d': return new Date(now.getTime() - 30 * 86400000).toISOString();
-    case 'month': return toAESTStart(todayAEST().slice(0, 7) + '-01'); // TZ-1: AEST month start
+    case 'month': return toAESTStart(todayAEST(tz).slice(0, 7) + '-01', tz); // BRAIN-2B P3: venue month start
     case '90d': return new Date(now.getTime() - 90 * 86400000).toISOString();
-    case 'year': return new Date(now.getFullYear(), 0, 1).toISOString();
+    case 'year': return toAESTStart(todayAEST(tz).slice(0, 4) + '-01-01', tz); // BRAIN-2B P3: was the server's local 1 Jan
     default: return new Date(now.getTime() - 30 * 86400000).toISOString();
   }
 }
@@ -461,6 +471,7 @@ async function querySales(
   businessId: string
 ): Promise<unknown> {
   const supabase = supabaseAdmin;
+  const tz = await resolveBusinessTimezone(businessId);
   const { data: sales } = await supabase
     .from('pos_sales')
     .select('id, total_amount, payment_method, served_by, created_at, status')
@@ -469,8 +480,8 @@ async function querySales(
     // non-voided that also excludes refunded — a refunded sale must NOT count as revenue. Matches the
     // WIRE-4 P&L convention. (CLAUDE.md RULE 6's `!= voided` is the looser anti-void guard.)
     .eq('status', 'completed')
-    .gte('created_at', `${input.date_from}T00:00:00`)
-    .lte('created_at', `${input.date_to}T23:59:59`)
+    .gte('created_at', toAESTStart(input.date_from, tz))
+    .lte('created_at', toAESTEnd(input.date_to, tz))
     .order('created_at');
 
   const rows = sales ?? [];
@@ -508,8 +519,8 @@ async function querySales(
     const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
     const dowMap: Record<string, { revenue: number; transactions: number; dates: Set<string> }> = {};
     for (const row of rows) {
-      const dayName = DAYS[new Date(row.created_at).getDay()];
-      const dateStr = row.created_at.slice(0, 10);
+      const dateStr = venueDate(row.created_at, tz);
+      const dayName = DAYS[new Date(dateStr + 'T12:00:00Z').getUTCDay()];
       if (!dowMap[dayName]) dowMap[dayName] = { revenue: 0, transactions: 0, dates: new Set() };
       dowMap[dayName].revenue += row.total_amount ?? 0;
       dowMap[dayName].transactions += 1;
@@ -533,12 +544,12 @@ async function querySales(
   const grouped: Record<string, { key: string; revenue: number; transactions: number }> = {};
   for (const row of rows) {
     let key: string;
-    if (input.group_by === 'day') key = row.created_at.slice(0, 10);
-    else if (input.group_by === 'week') key = getWeekKey(row.created_at.slice(0, 10));
-    else if (input.group_by === 'month') key = getMonthKey(row.created_at);
+    if (input.group_by === 'day') key = venueDate(row.created_at, tz);
+    else if (input.group_by === 'week') key = getWeekKey(venueDate(row.created_at, tz));
+    else if (input.group_by === 'month') key = getMonthKey(venueDate(row.created_at, tz));
     else if (input.group_by === 'cashier') key = row.served_by ?? 'unknown';
     else if (input.group_by === 'payment_method') key = row.payment_method ?? 'unknown';
-    else key = row.created_at.slice(0, 10);
+    else key = venueDate(row.created_at, tz);
 
     if (!grouped[key]) grouped[key] = { key, revenue: 0, transactions: 0 };
     grouped[key].revenue += row.total_amount ?? 0;
@@ -633,6 +644,7 @@ async function comparePeriods(
   businessId: string
 ): Promise<unknown> {
   const supabase = supabaseAdmin;
+  const tz = await resolveBusinessTimezone(businessId);
 
   async function fetchPeriodSales(from: string, to: string) {
     // OUTPUT-URGENT-1 ITEM 2 — RULE 6: real sales are status='completed' (not != 'voided', which
@@ -642,8 +654,8 @@ async function comparePeriods(
       .select('total_amount, status')
       .eq('business_id', businessId)
       .eq('status', 'completed')
-      .gte('created_at', `${from}T00:00:00`)
-      .lte('created_at', `${to}T23:59:59`);
+      .gte('created_at', toAESTStart(from, tz))
+      .lte('created_at', toAESTEnd(to, tz));
     if (error) throw new Error('compare_periods: pos_sales read failed: ' + error.message);
     return data ?? [];
   }
@@ -1259,7 +1271,7 @@ async function queryBankBalance(input: { metric?: string }, businessId: string):
   }
 
   // TZ-1: AEST month start (transaction_date is a date column — use the AEST calendar date)
-  const monthStartDate = todayAEST().slice(0, 7) + '-01';
+  const monthStartDate = todayAEST(await resolveBusinessTimezone(businessId)).slice(0, 7) + '-01'; // BRAIN-2B P3: venue month
   const { data: rows } = await supabaseAdmin.from('bank_transactions')
     .select('amount, transaction_date, description, category')
     .eq('business_id', businessId)
@@ -1315,7 +1327,7 @@ async function getTop(
   businessId: string
 ): Promise<unknown> {
   const limit = input.limit ?? 5;
-  const from = getPeriodStart(input.period);
+  const from = getPeriodStart(input.period, await resolveBusinessTimezone(businessId));
 
   if (input.subject === 'products') {
     // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter + RULE 7 error read (every getTop subject).
@@ -1425,7 +1437,7 @@ async function getTop(
 }
 
 async function getSummary(input: { period: string }, businessId: string): Promise<unknown> {
-  const from = getPeriodStart(input.period);
+  const from = getPeriodStart(input.period, await resolveBusinessTimezone(businessId));
   // OUTPUT-URGENT-1 ITEM 2 — RULE 6 canonical filter + RULE 7 error read.
   const { data, error: sumErr } = await supabaseAdmin
     .from('pos_sales').select('total_amount, customer_id').eq('business_id', businessId)
@@ -1447,7 +1459,7 @@ async function getSummary(input: { period: string }, businessId: string): Promis
 }
 
 async function getReviews(input: { period: string }, businessId: string): Promise<unknown> {
-  const from = getPeriodStart(input.period);
+  const from = getPeriodStart(input.period, await resolveBusinessTimezone(businessId));
   const { data } = await supabaseAdmin
     .from('business_reviews').select('rating, review_text, response_status, review_date')
     .eq('business_id', businessId).gte('review_date', from.slice(0, 10))
@@ -1524,12 +1536,15 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return queryBankBalance(inp as { metric?: string }, businessId);
     case 'query_bookings': {
       const { period } = inp as { period: string }
-      const now = new Date()
+      // BRAIN-2B P3 — booking_date is a VENUE calendar date; "today" was the UTC date (yesterday for
+      // a Melbourne venue until 11 am) and "month" the server's local 1st.
+      const bTz = await resolveBusinessTimezone(businessId)
+      const bToday = todayAEST(bTz)
       const fromDate = period === 'today'
-        ? now.toISOString().slice(0, 10)
+        ? bToday
         : period === 'week'
-        ? new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
-        : new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
+        ? businessNow(bTz, new Date(Date.now() - 7 * 86400000)).date
+        : bToday.slice(0, 7) + '-01'
       const { data: bRows } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status').eq('business_id', businessId).gte('booking_date', fromDate)
       const rows = bRows ?? []
       const total = rows.length
@@ -1541,8 +1556,9 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
     case 'query_calendar': {
       // I7 TOOL-USE — READ-ONLY. business_id-scoped on every query; selects only, never writes.
       const daysAhead = Math.max(1, Math.min(90, Math.round(Number((inp as { days_ahead?: number }).days_ahead ?? 14))))
-      const today = todayAEST() // AEST date (YYYY-MM-DD)
-      const until = new Date(Date.now() + daysAhead * 86400000).toISOString().slice(0, 10)
+      const calTz = await resolveBusinessTimezone(businessId) // BRAIN-2B P3: the venue's calendar
+      const today = todayAEST(calTz)
+      const until = businessNow(calTz, new Date(Date.now() + daysAhead * 86400000)).date
       const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
       const [hoursRes, bookingsRes, leaveRes] = await Promise.all([
         supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', businessId).order('day_of_week'),
@@ -1583,12 +1599,13 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
     }
     case 'query_online_orders': {
       const { period, status } = inp as { period: string; status?: string }
-      const now = new Date()
+      // BRAIN-2B P3 — the venue's midnight / Monday / 1st (were Melbourne's for every venue).
+      const oTz = await resolveBusinessTimezone(businessId)
       const from = period === 'today'
-        ? toAESTStart(todayAEST()) // TZ-1: AEST midnight
+        ? toAESTStart(todayAEST(oTz), oTz)
         : period === 'week'
-        ? toAESTStart(startOfWeekAEST().toISOString().slice(0, 10)) // WEEK-1: calendar Mon AEST
-        : toAESTStart(todayAEST().slice(0, 7) + '-01') // TZ-1: AEST month start
+        ? toAESTStart(startOfWeekAEST(oTz).toISOString().slice(0, 10), oTz)
+        : toAESTStart(todayAEST(oTz).slice(0, 7) + '-01', oTz)
       let q = supabaseAdmin.from('pos_online_orders').select('total, fulfillment_type, status').eq('business_id', businessId).gte('created_at', from)
       if (status && status !== 'all') q = (q as typeof q).eq('status', status)
       const { data } = await q

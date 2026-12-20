@@ -36,6 +36,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueSnapshot, getRevenueForRange } from '@/lib/aria/revenue-snapshot'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { todayAEST, startOfWeekAEST, addDaysYmd } from '@/lib/date-au'
 import type { AnchorQuery, LabelledFigure, LaneName, TurnAnchorSet } from './types'
 import { formatWindow, type FigureReceipt } from '@/lib/aria/figure-receipt'
@@ -156,8 +157,13 @@ function asAtReceipt(source: string, kind: FigureReceipt['kind']): FigureReceipt
  * `emptyReason` only when not one query produced a figure, which is a different and louder fact.
  */
 export async function loadAnchorSet(bid: string): Promise<TurnAnchorSet> {
-  const today = todayAEST()
-  const weekStart = startOfWeekAEST().toISOString().slice(0, 10)
+  // BRAIN-2B P3 — "today" and "this week" are the VENUE's. They were Melbourne's for every business:
+  // at 10:30 pm Sunday in Fremantle (already Monday in Melbourne) the anchor said today = $0 and this
+  // week = Monday-only $0, so the verifier would REFUSE the owner's real Sunday figure. The zone comes
+  // from the same cached resolver getRevenueSnapshot already uses for the boundaries themselves.
+  const tz = await resolveBusinessTimezone(bid)
+  const today = todayAEST(tz)
+  const weekStart = startOfWeekAEST(tz).toISOString().slice(0, 10)
   const lastWeekStart = addDaysYmd(weekStart, -7)
   const lastWeekEnd = addDaysYmd(weekStart, -1)
 
