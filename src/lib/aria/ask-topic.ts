@@ -22,7 +22,9 @@ const TOPIC_LABELS: Record<string, string> = {
   community: 'my community',
   'community-profile': 'my community profile',
   customers: 'my customers',
+  // FIX-ROUND-3A P6 — the two pages are now separate topics (audit row 48: Parcel's "Ask more" asked about food delivery).
   delivery: 'my deliveries',
+  'parcel-tracking': 'my parcel deliveries and carriers',
   'dynamic-pricing': 'my dynamic pricing',
   'in-store': 'in-store trade',
   invoices: 'my invoices',

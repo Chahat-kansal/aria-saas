@@ -258,3 +258,51 @@ go this week" now costs $0 instead of ≈ $0.05 (≈31k in / 4.3k out across 4 a
 — not done; this phase found the "industry" claim was not that class. The dashboard weather card and the council use
 two different providers (open-meteo vs OpenWeather) — now the same calendar day, still two sources. Not rendered live
 (no real Ask call was made — it costs money and needs a session).
+
+---
+
+## PHASE 6 — the other wrong statements in this slice (rows 31/61, 36, 46, 48; N11–N15)
+
+**Changes**
+- **Rows 31 / 61 — "starter plan · All features unlocked" beside "Trial ends 27 Dec".** NEW
+  `src/lib/plans/plan-badge.ts` `planBadge()` reads `getEffectivePlan` (what the gates enforce): active trial → "Pro
+  trial · All features unlocked until 27 Dec"; expired trial or paid starter/growth → "Upgrade to unlock more"; pro →
+  "All features unlocked". `Sidebar.tsx` uses it. (The paid starter/growth case was also false before.)
+- **Row 36 — Community "Engagement 0%" with 0 followers.** The route divides by `max(reach, 1)`; the card now shows
+  "—" when reach is 0 (display only; route unchanged). Lower-case headings NOT touched (styling — other agent).
+- **Row 46 — Orders insight pointed at a Settings option that does not exist.** With 0 purchase orders the model filled
+  the gap; the route now returns `no_data` before any model call; AriaSays empty state names the real button
+  ("Generate this week's order").
+- **N11 / row 48 — Delivery and Parcel tracking shared the `delivery` insight key.** Parcel tracking now sends
+  `parcel-tracking` (the existing parcel branch, now with a `no_data` exit); `delivery` reads
+  `third_party_delivery_orders` (the food-delivery platform orders that page shows — columns checked live) with a
+  `no_data` exit, link `/dashboard/delivery`. Ask "Ask more" topic `parcel-tracking` added.
+- **N12 — "Run your first SEO audit under Settings → SEO".** The audit is on the SEO page: now "Tap “Run audit” on this
+  page…" (button label checked).
+- **N13 — Ask Aria flashed "Connected to your till, stock and people" while loading.** `welcomeCopy(null)` (unknown
+  stage) fell through to the trading copy; unknown now claims no connection. Test that pinned the old fallback
+  rewritten with the reason.
+- **N14 — Daily brief "Good morning, there" at 12:06 pm; "Aria analyses your data every 6 hours".** Greeting from the
+  venue's hour (`hourOfDayAEST`), date in the venue zone, no name → no name, and the unverifiable cadence claim
+  replaced with "Aria builds this brief from your own data".
+- **N15 — "Activity today" listed yesterday's "Register opened · 12:44".** The feed is the last 20 events, not today's:
+  heading → "Recent activity", and each time now carries its day in the venue clock ("yesterday at 12:44 pm AEDT",
+  `formatVenueInstant`). The triple display of today's A$0 is layout — not touched.
+
+**Sweep.** `All features unlocked` → 2 (Sidebar fixed; `(dashboard)/settings/SettingsClient.tsx` gates it on `isPro` —
+left). `page="delivery"` → 2 (both fixed). `Settings → SEO` → 0 remaining. `?? 'there'` greetings → 1 (fixed).
+
+**Mutation checks (all red).** Orders `no_data` exit removed → 1 red; `planBadge` always "unlocked" → 2 red;
+`welcomeCopy` unknown branch removed → 1 red.
+
+**Gates.** tsc 0 · vitest 467 files / 4005 green · eslint 0 errors (2 pre-existing warnings in parcel-tracking) ·
+eval:ask 39/39 · canon pass.
+
+**RULE 11.** No new model call; orders/delivery/parcel/staff strips now skip the model on empty data (fewer calls).
+The new `delivery` branch replaces the parcel call it used to make for that page — same count, same model.
+
+**NOT done (in slice, listed).** Row 45 "Active automations 2" vs Winback "0 active" (two different counts — needs a
+decision which is canonical). Row 16 "from your POS data" with no data, row 38 "reads your real stock" empty state,
+row 34 café examples on retail, N19 "Recipes suggested" on retail, row 51 "Share your menu link" with no link — small
+copy rows, not reached this run. `/api/aria/activity-narrative` accepts any `business_id` query param without an
+ownership check (relies on RLS) — **security, listed for the authz owner, not fixed.**

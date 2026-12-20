@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
+import { formatVenueInstant } from '@/lib/aria/venue-clock';
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { parseLLMJsonOr } from '@/lib/ai-json';
 import Anthropic from '@anthropic-ai/sdk';
@@ -86,9 +88,16 @@ function fallback<T>(): SafeResult<T> {
   return { data: null, error: new Error('fetch failed') };
 }
 
-function toHHMM(dateStr: string): string {
+// FIX-ROUND-3A P6 (audit N15) — "Register opened · 12:44" sat under "Activity today" although it
+// happened the previous day: the feed is the last 20 events, and the time had no day. When the venue
+// zone is known the label now carries the day in the venue's clock ("yesterday at 12:44 pm AEDT").
+function toHHMM(dateStr: string, tz?: string | null): string {
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return '00:00';
+  if (tz !== undefined) {
+    const label = formatVenueInstant(dateStr, tz);
+    if (label) return label;
+  }
   return d.toLocaleTimeString('en-AU', {
     hour: '2-digit',
     minute: '2-digit',
@@ -120,6 +129,7 @@ async function _GET(req: Request) {
     return NextResponse.json(cached.payload);
   }
 
+  const venueTz: string | null = await resolveBusinessTimezone(businessId).catch(() => null);
   const now = new Date();
   const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString();
@@ -170,7 +180,7 @@ async function _GET(req: Request) {
       if (!row.created_at) continue;
       rawEvents.push({
         ts: new Date(row.created_at).getTime(),
-        time: toHHMM(row.created_at),
+        time: toHHMM(row.created_at, venueTz),
         icon: '📊',
         narrative: row.description ?? row.action_type ?? 'Activity logged',
         link: null,
@@ -186,7 +196,7 @@ async function _GET(req: Request) {
       const method = row.payment_method ?? 'unknown';
       rawEvents.push({
         ts: new Date(row.created_at).getTime(),
-        time: toHHMM(row.created_at),
+        time: toHHMM(row.created_at, venueTz),
         icon: '💰',
         narrative: `Sale of A$${amount.toFixed(2)} via ${method}`,
         link: null,
@@ -205,7 +215,7 @@ async function _GET(req: Request) {
       const notePart = row.notes ? ` — ${row.notes}` : '';
       rawEvents.push({
         ts: new Date(dateStr).getTime(),
-        time: toHHMM(dateStr),
+        time: toHHMM(dateStr, venueTz),
         icon: '📦',
         narrative: `Stock ${movType}: ${qty > 0 ? '+' : ''}${qty} units (now ${newStock} in stock)${notePart}`,
         link: null,
@@ -221,7 +231,7 @@ async function _GET(req: Request) {
       const stars = '★'.repeat(Math.max(0, Math.min(5, rating)));
       rawEvents.push({
         ts: new Date(row.created_at).getTime(),
-        time: toHHMM(row.created_at),
+        time: toHHMM(row.created_at, venueTz),
         icon: '⭐',
         narrative: `New ${row.rating ?? '?'}-star review received ${stars}`,
         link: '/reviews',

@@ -140,7 +140,12 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
     customers: 'Add your first customer or import from POS to see customer insights.',
     'weekly-reports': 'Generate your first weekly report to see trends here.',
     'shift-reports': 'Complete a shift close to see cash reconciliation insights.',
-    seo: 'Run your first SEO audit under Settings → SEO to see results.',
+    // FIX-ROUND-3A P6 (audit N12) — the audit lives on the SEO page itself, not under Settings.
+    seo: 'Tap “Run audit” on this page to see your first SEO results.',
+    // FIX-ROUND-3A P6 (N11 / rows 46, 48) — honest empty states for the newly separated keys.
+    orders: "Tap “Generate this week's order” or create a purchase order to see ordering insights.",
+    delivery: 'No delivery-platform orders in the last 30 days yet. Connect a platform on this page to see insights.',
+    'parcel-tracking': 'Track your first parcel to see carrier insights.',
     competitors: 'Run a competitor scan to see how you compare locally.',
     'profit-leaks': 'Process some sales so Aria can identify profit improvement opportunities.',
     staff: 'Add a staff member and log some shifts to see staff insights.',

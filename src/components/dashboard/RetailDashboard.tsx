@@ -494,7 +494,8 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
       {/* ─── Section 5: Activity Feed ────────────────────────── */}
       <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
         <div className="flex items-center justify-between mb-4">
-          <p className="text-sm font-semibold text-white">Activity today</p>
+          {/* FIX-ROUND-3A P6 (N15) — the feed is the latest events, not today's; each carries its day. */}
+          <p className="text-sm font-semibold text-white">Recent activity</p>
           <span className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.45)]">Aria narrates</span>
         </div>
         {activityLoading ? (
@@ -512,7 +513,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         ) : !activity || activity.length === 0 ? (
           <div className="py-6 text-center">
             <p className="text-3xl mb-2">🌅</p>
-            <p className="text-sm text-[rgba(255,255,255,0.5)]">No activity yet today.</p>
+            <p className="text-sm text-[rgba(255,255,255,0.5)]">No recent activity yet.</p>
             <p className="text-xs text-[rgba(255,255,255,0.45)] mt-1">Start by opening the register or recording a sale.</p>
           </div>
         ) : (

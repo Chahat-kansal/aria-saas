@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 import { createServerSupabaseClient } from '@/lib/supabase-server';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { ARIA_VOICE } from '@/lib/aria-voice-guide';
@@ -470,6 +471,9 @@ async function _POST(req: Request): Promise<Response> {
         .select('id, status, total_amount, created_at, supplier_id')
         .eq('business_id', business_id).gte('created_at', thirtyDaysAgo);
       const list = pos ?? [];
+      // FIX-ROUND-3A P6 (audit row 46) — with 0 purchase orders the model filled the gap with "connect
+      // supplier orders in Settings", an option that does not exist. Nothing to read → say so.
+      if (list.length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/orders' } satisfies PageInsightResult);
       const totals = list.map((p: { total_amount: number | null }) => Number(p.total_amount ?? 0));
       const avg = totals.length > 0 ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
       const big = totals.filter(t => avg > 0 && t > avg * 2).length;
@@ -521,7 +525,11 @@ async function _POST(req: Request): Promise<Response> {
       return NextResponse.json({ insight, priority, link: '/dashboard/suppliers' } satisfies PageInsightResult);
     }
 
-    if (page === 'delivery') {
+    // FIX-ROUND-3A P6 (audit N11 + row 48) — /dashboard/delivery (food-delivery platforms) and
+    // /dashboard/parcel-tracking (carriers) both sent page="delivery" and both got this PARCEL insight,
+    // with "Take action →" to parcel tracking. Parcel tracking now has its own key; 'delivery' reads
+    // the food-delivery orders it is actually about (below).
+    if (page === 'parcel-tracking') {
       const { data: parcels } = await supabase.from('pos_parcel_tracking')
         .select('carrier, carrier_name, status, created_at, delivered_at')
         .eq('business_id', business_id).gte('created_at', sixtyDaysAgo).limit(500);
@@ -537,10 +545,33 @@ async function _POST(req: Request): Promise<Response> {
           if (d > 5) per[k].late++;
         }
       }
+      if ((parcels ?? []).length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/parcel-tracking' } satisfies PageInsightResult);
       const arr = Object.values(per).filter(c => c.total >= 3).map(c => ({ ...c, avg: c.days.length ? c.days.reduce((a, b) => a + b, 0) / c.days.length : null }));
       const ctx = arr.length === 0 ? 'No delivery data yet.' : arr.map(c => `${c.name}: avg ${c.avg ? c.avg.toFixed(1) + 'd' : 'unknown'}, ${c.late}/${c.total} late`).join('; ');
       const insight = await callClaude(`In ONE sentence, give ${bizName} the most important delivery insight: ${ctx}. If one carrier is clearly slower than another, name them.`, systemPrompt);
       return NextResponse.json({ insight, priority: 'info', link: '/dashboard/parcel-tracking' } satisfies PageInsightResult);
+    }
+
+    if (page === 'delivery') {
+      const { data: orders, error: ordersErr } = await supabaseAdmin.from('third_party_delivery_orders')
+        .select('platform, status, total, created_at')
+        .eq('business_id', business_id).gte('created_at', thirtyDaysAgo).limit(1000);
+      if (ordersErr) throw new Error('delivery orders read failed: ' + ordersErr.message);
+      type O = { platform: string | null; status: string | null; total: number | null };
+      const list = (orders ?? []) as O[];
+      if (list.length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/delivery' } satisfies PageInsightResult);
+      const per: Record<string, { n: number; lost: number; total: number }> = {};
+      for (const o of list) {
+        const k = o.platform ?? 'other';
+        if (!per[k]) per[k] = { n: 0, lost: 0, total: 0 };
+        per[k].n++;
+        if (o.status === 'cancelled' || o.status === 'rejected') per[k].lost++;
+        else per[k].total += Number(o.total ?? 0);
+      }
+      const ctx = Object.entries(per).map(([k, v]) => `${k}: ${v.n} orders, ${v.lost} cancelled/rejected, A$${v.total.toFixed(2)} kept`).join('; ');
+      const insight = await callClaude(`In ONE sentence, give ${bizName} the most important food-delivery-platform insight from the last 30 days: ${ctx}. Be specific with numbers and the platform name.`, systemPrompt);
+      const lostShare = list.filter(o => o.status === 'cancelled' || o.status === 'rejected').length / list.length;
+      return NextResponse.json({ insight, priority: lostShare > 0.2 ? 'warning' : 'info', link: '/dashboard/delivery' } satisfies PageInsightResult);
     }
 
     if (page === 'bookings') {

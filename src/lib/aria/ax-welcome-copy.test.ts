@@ -16,7 +16,13 @@ describe('welcomeCopy — FIX-HONESTY-1: never claim a connection that does not 
     expect(c.tagline).toBe('Takings today A$1,204.50. Connected to your till, stock and people.')
     expect(c.headlineEm).toBeNull()
   })
-  it('an older payload with no stage behaves as before', () => {
-    expect(welcomeCopy(null, null).tagline).toBe('Nothing through the till yet today. Connected to your till, stock and people.')
+  // FIX-ROUND-3A P6 — CHANGED. This used to pin "an older payload with no stage behaves as before"
+  // (the trading copy, "Connected to your till…"). Phone audit 2 (N13): stage is null while the
+  // context is LOADING, so every owner — a setup business included — saw "Connected to your till,
+  // stock and people" flash before the real copy. Unknown now claims no connection at all.
+  it('an unknown stage (loading / unreadable) claims no connection', () => {
+    expect(welcomeCopy(null, null).tagline).not.toMatch(/Connected/)
+    expect(welcomeCopy(undefined, null).pill).not.toMatch(/Connected/)
+    expect(welcomeCopy(null, 'A$12.00').tagline).toBe('Takings today A$12.00.')
   })
 })
