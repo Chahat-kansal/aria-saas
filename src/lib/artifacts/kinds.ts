@@ -10,6 +10,8 @@
 //   · "how do I make a menu?"              → a how-to question, not a request to make one
 
 import type { ArtifactFormat, ArtifactKind, ArtifactLayout, ArtifactSize } from './types'
+import { BOARD_RE } from './board/board'
+import { LIVE_RE } from './live/live'
 
 export interface ArtifactAsk { kind: ArtifactKind; layout: ArtifactLayout; reason: string }
 
@@ -17,12 +19,19 @@ const LEAD_RE = /^\s*(please\s+)?(can|could|would|will)\s+(you|u|aria)\b|^\s*(pl
 const HOWTO_RE = /^\s*(how\s+(do|can|should|would)\s+(i|we)|how\s+to|what('s| is)\s+the\s+best\s+way\s+to|where\s+(do|can)\s+i)\b/i
 
 const NOUNS: Array<{ re: RegExp; kind: ArtifactKind; layout: ArtifactLayout; reason: string }> = [
+  // PARITY-7 P3 (C7) — a plan board / whiteboard. Only with a board word: a bare "plan …" stays with the planner.
+  { re: BOARD_RE, kind: 'other', layout: 'board', reason: 'board' },
+  // PARITY-8 P4 (C8) — live certified numbers (not the legacy dashboard view: that keeps "dashboard").
+  { re: LIVE_RE, kind: 'chart', layout: 'live_numbers', reason: 'live_numbers' },
   // PARITY-7 P2 (C9) — a 15-second animated promo from the business's own figures/products (CSS motion →
   // MP4/GIF). Generated-footage asks (influencer, avatar, AI video) stay with Studio Reels — see REEL_STUDIO_RE.
   { re: /\b(reels?|animated (promo|post|video|ad|sign|menu|chart)|motion graphics?|promo video|(week|month) in numbers|numbers (reel|video)|gif)\b/i, kind: 'image', layout: 'reel', reason: 'reel' },
   { re: /\b(slide ?deck|slides|deck|presentation|power ?point|pptx|pitch deck|keynote)\b/i, kind: 'slides', layout: 'deck', reason: 'deck' },
   { re: /\b(menu|price ?list|specials board|drinks list|wine list|cocktail list)\b/i, kind: 'menu', layout: 'menu', reason: 'menu' },
-  { re: /\b(mini[- ]?app|interactive (page|tool|table|price list|calculator)|calculator|tracker|checklist app|little tool)\b/i, kind: 'mini_app', layout: 'mini_app', reason: 'mini_app' },
+  // PARITY-8 P5 (C13/C14) — a TOOL that works things out and/or keeps a log (saved per app). Calculators and
+  // trackers moved here from the read-only mini_app table page: they now compute and save (an upgrade).
+  { re: /\b(tip[- ]?(split|pool|share)s?|waste (log|tracker|sheet)|temp(erature)? (log|check|checks|sheet|record|tracker)|fridge (log|check|temps?)|cleaning (log|tracker)|delivery (log|check)|log ?book|log sheet|check ?sheet|calculator|tracker|checklist app|little tool)\b/i, kind: 'mini_app', layout: 'tool_app', reason: 'tool_app' },
+  { re: /\b(mini[- ]?app|interactive (page|tool|table|price list|calculator))\b/i, kind: 'mini_app', layout: 'mini_app', reason: 'mini_app' },
   { re: /\b((printable|print|a3|a4|pdf)\s+(poster|flyer|sign|notice)|(poster|flyer|sign|notice)\s+(to print|as a pdf|for print|in a3|in a4|pdf))\b/i, kind: 'image', layout: 'poster', reason: 'printable poster' },
   // PARITY-7 P1 — signage: an A-frame, a table talker, a shop/window/counter sign is a laid-out page.
   { re: /\b(a[- ]?frame( sign| board)?|sandwich board|footpath sign|table talker|table tent|tent card|shop sign|window sign|counter sign|specials sign)\b/i, kind: 'image', layout: 'poster', reason: 'signage' },
@@ -50,7 +59,7 @@ export function detectArtifactRequest(message: string): ArtifactAsk | null {
   if (hit.layout === 'reel' && REEL_STUDIO_RE.test(m)) return null
   // "make me a pdf/report" that is really a spreadsheet export or a dashboard view keeps that path,
   // unless the owner named a document format (pdf / word / slides / menu…) — then they asked for a file.
-  const namedFormat = /\b(pdf|word|docx|slides?|deck|presentation|power ?point|menu|letter|sop|poster|flyer|one[- ]?pager|reels?|gif|animated)\b/i.test(m)
+  const namedFormat = /\b(pdf|word|docx|slides?|deck|presentation|power ?point|menu|letter|sop|poster|flyer|one[- ]?pager|reels?|gif|animated|live|board|whiteboard|kanban)\b/i.test(m)
   if (EXPORT_RE.test(m) && !namedFormat) return null
   if (LEGACY_VIEW_RE.test(m) && !namedFormat) return null
   return { kind: hit.kind, layout: hit.layout, reason: hit.reason }
@@ -75,7 +84,7 @@ export function provisionalTitle(ask: ArtifactAsk, message: string): string {
   const m = String(message).replace(/\s+/g, ' ').trim()
   const about = /\b(?:for|about|on|of)\s+(.{3,60}?)(?:[.?!]|$)/i.exec(m)?.[1]
   // PARITY-7/8 — the newer designs name themselves.
-  const byLayout: Partial<Record<ArtifactLayout, string>> = { reel: 'Reel' }
+  const byLayout: Partial<Record<ArtifactLayout, string>> = { board: 'Plan board', live_numbers: 'Live numbers', tool_app: 'Tool', reel: 'Reel' }
   const name = byLayout[ask.layout] ?? label[ask.kind]
   return about ? name + ' — ' + about.replace(/^(my|our|the)\s+/i, '') : name
 }

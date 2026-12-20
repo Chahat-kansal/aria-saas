@@ -12,7 +12,7 @@ Branch `parity-7-8-design` from `main` 1ae9b49 · worktree `/home/claude/wt/desi
 | P4 live-number dashboards | C8 | **done** (no model call) |
 | P5 AI mini-apps with saved data | C13, C14 | **done** (no new table; scale-path DDL written, not needed) |
 
-Commits: see the per-phase sections (two commits — P1+P2 and P3+P4+P5; why below).
+Commits: `04b4fcd` (P1+P2) and the P3+P4+P5 commit after it — two, not five, because the phases share files and every commit had to be a type-checked tree (why below). Gates on the final tree: tsc 0 · vitest 588 files / 5,258 tests green · eslint 0 · eval:ask 370/390 (floor 362) · canon rail pass.
 
 **The three things the founder needs to know**
 
@@ -61,7 +61,7 @@ Commits: see the per-phase sections (two commits — P1+P2 and P3+P4+P5; why bel
 - files: `src/lib/artifacts/design/{brand-kit,sizes,render-size}.ts` (new), `motion/reel-video.ts` (new), routes `artifacts/[id]/sizes`, `artifacts/[id]/video` (new); `render/html.ts`, `types.ts`, `spec.ts`, `kinds.ts`, `writer.ts`, `engine.ts`, `eval-runner.ts`, `ArtifactCard.tsx`, `artifacts/[id]/route.ts` (+`layout` field, additive), `next.config.mjs` (tracing), `ask.eval.ts` (+1 import line), `tasks-parity78.ts` (new), `artifacts.test.ts` (+1 fake dep line).
 - sibling sweep: `Record<ArtifactLayout|ArtifactFormat` consumers → 0 outside the engine; `ARTIFACT_FORMATS` users → `store.isArtifactFormat` (mp4/gif now download through the same signed route); layout switch statements in `render/html.ts` → 3, all extended; `renderInProcess` callers → 2 (engine + size route).
 - mutation: brand kit not applied → 1 red (`every rendered page carries the logo…`); reel clock CSS removed → 1 red.
-- gates: see commit message (tsc · vitest · eslint · eval:ask · canon rail).
+- gates: tsc 0 · vitest 587 files green · eslint 0 · eval:ask 365/385 (artifact 10/10) · canon rail pass · commit `04b4fcd`.
 
 ## PHASE 3+4+5 — plan board · live numbers · mini-apps
 
@@ -70,4 +70,4 @@ Commits: see the per-phase sections (two commits — P1+P2 and P3+P4+P5; why bel
 - files: `src/lib/artifacts/{dedicated,dedicated-routes}.ts`, `board/board.ts`, `live/live.ts`, `mini-app/{expr,spec,runtime,kv}.ts`, routes `api/aria/{boards,live,mini-apps}`, pages `/dashboard/aria/{make,boards/[id],live/[id],mini-apps/[id]}`, components `BoardEditor`, `LiveNumbersView`, `ToolAppFrame`; `engine.ts` (dispatch + edit/refresh/revert), `kinds.ts` (board/live/tool nouns), `ArtifactCard.tsx`, `aria/types.ts` + `router.ts` + `agents.ts` (2 gateway-only agent keys, same pattern as `artifact_writer`), `product-map.ts` (+1 entry), `scripts/ai-cost-model.json` (+1 job: **+$0.011/business/day mid, est.**), `tasks-parity78.ts` (+5 tasks), `ddl-pack/14` (proposed only).
 - sibling sweep: route-body rule (WALL 11) flagged 7 new routes reading raw JSON → all moved to `validateBody`/`validateOptionalBody`; sealed-frame sweep flagged a comment naming both sandbox tokens → reworded; `Record<AgentKey` maps → 2, both extended.
 - mutation: board scrub off → 2 red; live unknown shown as A$0.00 → 2 red; kv duplicate-key guard off → 1 red; formula check off → 2 red.
-- eval: `npm run eval:ask` 369/390 (floor 362); artifact lane 15/15 after one task's regex was made case-insensitive (`/dietary/i` — the note says "Dietary…"; the code was right).
+- eval: `npm run eval:ask` **370/390** (floor 362; was 365/385 after P1+P2); artifact lane **15/15** after one task's own regex was made case-insensitive (`/dietary/i` — the note says "Dietary…"; the code was right).

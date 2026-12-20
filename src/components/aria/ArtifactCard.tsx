@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
 import { SharePanel } from './SharePanel'
+import { ToolAppFrame } from './ToolAppFrame'
+import { LiveNumbersView } from './LiveNumbersView'
 
 /**
  * BRAIN-8 P3 — the artifact card in Ask: live preview, honest status, version history, "Change this",
@@ -128,7 +130,19 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
           </div>
         </div>
       )}
-      {a?.html && !isOld && a.layout !== 'reel' && (
+      {/* PARITY-8 P5 — a mini-app runs here with its saved data (ToolAppFrame is its only way to save). */}
+      {a?.html && !isOld && a.layout === 'tool_app' && a.status !== 'generating' && <ToolAppFrame appId={id} html={a.html} title={a.title} height={560} />}
+      {a && !isOld && a.layout === 'live_numbers' && a.status !== 'generating' && <LiveNumbersView id={id} compact />}
+      {/* PARITY-7 P3 / PARITY-8 P4 — a board is edited, and live numbers are re-read, on their own page. */}
+      {a && !isOld && (a.layout === 'board' || a.layout === 'live_numbers' || a.layout === 'tool_app') && a.status !== 'generating' && (
+        <div className="px-4 pt-3">
+          <a href={(a.layout === 'board' ? '/dashboard/aria/boards/' : a.layout === 'live_numbers' ? '/dashboard/aria/live/' : '/dashboard/aria/mini-apps/') + encodeURIComponent(id)}
+            className="inline-flex items-center px-4 rounded-xl text-sm font-semibold" style={{ minHeight: 44, background: C.forest, color: '#fff' }}>
+            {a.layout === 'board' ? 'Open the board to edit' : a.layout === 'live_numbers' ? 'Open live numbers' : 'Open the tool full screen'}
+          </a>
+        </div>
+      )}
+      {a?.html && !isOld && a.layout !== 'reel' && a.layout !== 'tool_app' && a.layout !== 'live_numbers' && (
         <iframe
           title={a.title}
           srcDoc={lockPreviewHtml(a.html, interactive)}

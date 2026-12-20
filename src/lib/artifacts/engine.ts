@@ -28,6 +28,8 @@ import { checkRenderedText, htmlToText } from './guards'
 import { formatFigure } from './design/format'
 import { specFigureKeys, LAYOUT_FOR_KIND } from './spec'
 import { formatsFor, detectArtifactSize } from './kinds'
+import { isDedicatedLayout } from './types'
+import { runDedicated, dedicatedVersionData, type DedicatedKind } from './dedicated'
 import { loadBrandKit, type BrandKit } from './design/brand-kit'
 import { viewportFor, freezeReelHtml } from './design/sizes'
 import { writeSpec, critiquePage, writeSourceHtml, type ModelSpend } from './writer'
@@ -343,6 +345,11 @@ export async function startArtifact(p: { businessId: string; userId: string | nu
 
 /** Run the first version for a head created by startArtifact. Never throws for an artifact problem. */
 export async function generateArtifact(artifactId: string, p: { businessId: string; userId: string | null; conversationId: string | null; request: string; kind: ArtifactKind; layout?: ArtifactLayout }, deps: EngineDeps = {}): Promise<ArtifactOutcome> {
+  // PARITY-7/8 — plan board, live numbers and mini-apps run their own pipeline (dedicated.ts).
+  if (isDedicatedLayout(p.layout)) {
+    const layout = p.layout
+    return safeRun(artifactId, p.businessId, () => runDedicated(artifactId, { businessId: p.businessId, userId: p.userId, conversationId: p.conversationId, request: p.request, layout, createdBy: 'aria' }, deps), deps)
+  }
   return safeRun(artifactId, p.businessId, () => runPipeline(artifactId, { ...p, layout: p.layout ?? LAYOUT_FOR_KIND[p.kind], createdBy: 'aria' }, deps), deps)
 }
 
@@ -371,6 +378,16 @@ export type EditResult = { ok: true; outcome: ArtifactOutcome } | { ok: false; s
 
 /** "Change this" — a new version from the current one (or a chosen one) plus the owner's instruction. */
 export async function editArtifact(p: { businessId: string; userId: string | null; artifactId: string; instruction: string; fromVersionId?: string | null }, deps: EngineDeps = {}): Promise<EditResult> {
+  const ded = await dedicatedBase(p.businessId, p.artifactId, p.fromVersionId ?? null, deps)
+  if (ded === 'not_found') return { ok: false, status: 404, error: 'Not found' }
+  if (ded) {
+    if (ded.head.status === 'generating') return { ok: false, status: 409, error: 'This is still being made — try again in a moment.' }
+    const outcome = await safeRun(p.artifactId, p.businessId, () => runDedicated(p.artifactId, {
+      businessId: p.businessId, userId: p.userId, conversationId: ded.head.conversation_id, request: ded.head.task_prompt, layout: ded.kind,
+      prior: ded.data, instruction: p.instruction.slice(0, 4000), parentVersionId: ded.versionId, createdBy: 'owner',
+    }, deps), deps, false)
+    return { ok: true, outcome }
+  }
   const b = await baseVersion(p.businessId, p.artifactId, p.fromVersionId, deps)
   if (!b) return { ok: false, status: 404, error: 'Not found' }
   if (b.head.status === 'generating') return { ok: false, status: 409, error: 'This is still being made — try again in a moment.' }
@@ -385,6 +402,15 @@ export async function editArtifact(p: { businessId: string; userId: string | nul
 
 /** "Refresh with today's numbers" — same design, the ledger re-pulled. No writer call. */
 export async function refreshArtifact(p: { businessId: string; userId: string | null; artifactId: string }, deps: EngineDeps = {}): Promise<EditResult> {
+  const ded = await dedicatedBase(p.businessId, p.artifactId, null, deps)
+  if (ded === 'not_found') return { ok: false, status: 404, error: 'Not found' }
+  if (ded) {
+    const outcome = await safeRun(p.artifactId, p.businessId, () => runDedicated(p.artifactId, {
+      businessId: p.businessId, userId: p.userId, conversationId: ded.head.conversation_id, request: ded.head.task_prompt, layout: ded.kind,
+      prior: ded.data, keep: true, instruction: 'Refreshed with the latest figures and prices', parentVersionId: ded.versionId, createdBy: 'owner',
+    }, deps), deps, false)
+    return { ok: true, outcome }
+  }
   const b = await baseVersion(p.businessId, p.artifactId, null, deps)
   if (!b) return { ok: false, status: 404, error: 'Not found' }
   if (!b.spec) return { ok: false, status: 409, error: 'This version has no saved design to refresh.' }
@@ -398,6 +424,15 @@ export async function refreshArtifact(p: { businessId: string; userId: string | 
 
 /** Revert = a NEW version carrying an old version's design (history is never rewritten or deleted). */
 export async function revertArtifact(p: { businessId: string; userId: string | null; artifactId: string; versionId: string }, deps: EngineDeps = {}): Promise<EditResult> {
+  const ded = await dedicatedBase(p.businessId, p.artifactId, p.versionId, deps, true)
+  if (ded === 'not_found') return { ok: false, status: 404, error: 'Not found' }
+  if (ded) {
+    const outcome = await safeRun(p.artifactId, p.businessId, () => runDedicated(p.artifactId, {
+      businessId: p.businessId, userId: p.userId, conversationId: ded.head.conversation_id, request: ded.head.task_prompt, layout: ded.kind,
+      prior: ded.data, keep: true, instruction: 'Restored version ' + ded.versionNo, parentVersionId: ded.versionId, createdBy: 'owner',
+    }, deps), deps, false)
+    return { ok: true, outcome }
+  }
   const b = await baseVersion(p.businessId, p.artifactId, p.versionId, deps)
   const v = b?.version
   if (!b || !v) return { ok: false, status: 404, error: 'Not found' }
@@ -408,6 +443,28 @@ export async function revertArtifact(p: { businessId: string; userId: string | n
     parentVersionId: v.id, createdBy: 'owner',
   }, deps), deps, false)
   return { ok: true, outcome }
+}
+
+/**
+ * PARITY-7/8 — the base for changing a dedicated artifact: null when the artifact is a document (the
+ * BRAIN-8 path continues), 'not_found' when it is not this business's. A board's base is the head's
+ * CURRENT board (it carries the owner's own edits), unless a specific version is being restored.
+ */
+async function dedicatedBase(businessId: string, artifactId: string, versionId: string | null, deps: EngineDeps, exactVersion = false): Promise<null | 'not_found' | {
+  head: NonNullable<Awaited<ReturnType<typeof readHead>>>; kind: DedicatedKind; data: Record<string, unknown>; versionId: string | null; versionNo: number
+}> {
+  const head = await (deps.store?.readHead ?? readHead)(businessId, artifactId)
+  if (!head) return 'not_found'
+  const snap = (head.data_snapshot ?? {}) as Record<string, unknown>
+  const engine = snap.engine
+  if (engine !== 'board' && engine !== 'live_numbers' && engine !== 'tool_app') return null
+  const v = await dedicatedVersionData(businessId, artifactId, versionId ?? head.current_version_id, deps)
+  if (exactVersion && !v) return 'not_found'
+  let data = v?.data ?? null
+  if (!exactVersion && engine === 'board' && snap.board && typeof snap.board === 'object') data = snap.board as Record<string, unknown>
+  if (!exactVersion && engine === 'live_numbers' && Array.isArray(snap.tiles)) data = { ...(data ?? {}), title: head.title, tiles: snap.tiles }
+  if (!data) return 'not_found'
+  return { head, kind: engine, data, versionId: v?.versionId ?? head.current_version_id, versionNo: v?.versionNo ?? 0 }
 }
 
 /** Any unexpected throw becomes a recorded `failed` head — never a row stuck at `generating`. */
