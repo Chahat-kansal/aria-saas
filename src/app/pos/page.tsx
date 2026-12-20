@@ -52,6 +52,9 @@ export default function POSHomePage() {
   const [lowStockCount, setLowStockCount] = useState(0);
   const [topProduct, setTopProduct] = useState<string | null>(null);
   const [insightText, setInsightText] = useState<string | null>(null);
+  // FIX-ROUND-3A P3 — words for the header, computed server-side in the venue's clock.
+  const [openedByName, setOpenedByName] = useState<string | null>(null);
+  const [openedAtText, setOpenedAtText] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -73,6 +76,8 @@ export default function POSHomePage() {
       const r = await fetch('/api/pos/sessions');
       const d = await r.json();
       setSession(d.openSession ?? null);
+      setOpenedByName(typeof d.opened_by_name === 'string' ? d.opened_by_name : null);
+      setOpenedAtText(typeof d.opened_at_label === 'string' ? d.opened_at_label : null);
     } catch { /* silent */ }
     setLoading(false);
   }, []);
@@ -126,7 +131,11 @@ export default function POSHomePage() {
   const txCount      = session?.transaction_count ?? 0;
   const avgBasket    = txCount > 0 ? todayRevenue / txCount : 0;
   const estCash      = session ? (session.opening_float ?? 0) + (session.total_cash_sales ?? 0) : 0;
-  const openSince    = session ? new Date(session.opened_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }) : '';
+  // FIX-ROUND-3A P3 — date + time (a session can be days old); venue clock from the server, a dated
+  // device-clock fallback only if that label is missing.
+  const openSince    = session
+    ? (openedAtText ?? new Date(session.opened_at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))
+    : '';
 
   if (userChecked && !posUser && businessId) {
     return (
@@ -218,8 +227,8 @@ export default function POSHomePage() {
       {/* Session header */}
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: 'rgba(8,6,16,0.92)', backdropFilter: 'blur(16px)', borderBottom: '1px solid #1C1928', padding: '12px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-          Open since <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{openSince}</span>
-          {session.opened_by && <> · {session.opened_by}</>}
+          Opened <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{openSince}</span>
+          {openedByName && <> · by {openedByName}</>}
           {posUser && (
             <span style={{ marginLeft: 12, color: 'var(--text-tertiary)' }}>
               · 👤 {(posUser as { name: string }).name}
@@ -242,10 +251,10 @@ export default function POSHomePage() {
         {/* KPI strip */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 12, marginBottom: 20 }}>
           {[
-            { label: 'Revenue today',       value: `A$${todayRevenue.toFixed(2)}`, sub: `${txCount} transaction${txCount !== 1 ? 's' : ''}` },
+            { label: 'Revenue this session', value: `A$${todayRevenue.toFixed(2)}`, sub: `${txCount} transaction${txCount !== 1 ? 's' : ''}` },
             { label: 'Avg basket',          value: `A$${avgBasket.toFixed(2)}`,    sub: 'per transaction' },
             { label: 'Est. cash in drawer', value: `A$${estCash.toFixed(2)}`,      sub: 'float + cash sales' },
-            { label: 'Best seller today',   value: topProduct ?? '—',              sub: 'by volume', isText: true },
+            { label: 'Best seller',         value: topProduct ?? '—',              sub: 'busiest recent session', isText: true },
           ].map(kpi => (
             <div key={kpi.label} style={{ background: 'var(--bg-elevated)', border: '1px solid #2A2540', borderRadius: 14, padding: '14px 14px' }}>
               <p style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--text-tertiary)', marginBottom: 8 }}>{kpi.label}</p>
@@ -316,7 +325,13 @@ export default function POSHomePage() {
         )}
 
         {/* 7-day chart */}
-        {chartData.length > 0 && (
+        {chartData.length > 0 && chartData.every(d => !d.revenue) && (
+          <div style={{ background: 'var(--bg-elevated)', border: '1px solid #2A2540', borderRadius: 16, padding: '20px' }}>
+            <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>Last 7 days</p>
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.5 }}>No closed register sessions in the last 7 days. This chart fills in each time you close the register.</p>
+          </div>
+        )}
+        {chartData.length > 0 && chartData.some(d => d.revenue) && (
           <div style={{ background: 'var(--bg-elevated)', border: '1px solid #2A2540', borderRadius: 16, padding: '20px' }}>
             <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Last 7 days</p>
             <ResponsiveContainer width="100%" height={100}>

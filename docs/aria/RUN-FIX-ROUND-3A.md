@@ -108,3 +108,38 @@ call still uses the Melbourne default — listed).
 **NOT done.** Not rendered in a browser. The churn page's weather-vs-revenue history still fetches Melbourne coordinates.
 The audit business has no address/lat/lng at all — the forecast it sees is still Melbourne's, now *labelled* as the
 default rather than presented as the venue's.
+
+---
+
+## PHASE 3 — POS home header: raw user id, dateless time, "Open the register" while open (audit N4)
+
+**Sale logic: looked at, not changed.** Nothing on the sale path (`create-sale`, terminal, `pos_sales` writes, session
+POST/PATCH) was edited. Changes are display-only plus additive GET fields.
+
+**Changes**
+- NEW `src/lib/pos/session-header.ts` — `openedByLabel()` (owner → first name, else "you"/"the owner"; anyone else →
+  "a team member"; **can never return the id**), `openedAtLabel()` (wraps the existing `formatVenueInstant` — venue
+  clock, correct AEDT/AEST label, "yesterday at…" / "Thu 17 Dec at…"), `noSalesYetLine(biz, registerOpen)`.
+- `src/app/api/pos/sessions/route.ts` GET — **additive** `opened_by_name`, `opened_at_label`, `timezone` beside the
+  unchanged `openSession` (default and `?open=true` paths). Consumers: `/pos` home (updated) and the close page (ignores
+  them). Owner read checks its error.
+- `src/app/pos/page.tsx` — header now "Opened yesterday at 12:44 pm AEDT · by Chris"; device-clock fallback carries the
+  date. KPI "Revenue today" → "Revenue this session" and "Best seller today / by volume" → "Best seller / busiest recent
+  session": both figures come from the open session / closures, which the audit showed can be >24 h old, so "today" was
+  false. The "Last 7 days" chart shows a sentence instead of an empty box when every day is A$0.
+- `src/app/api/aria/pos-insight/route.ts` — the no-sales line reads whether a register is open: "The register is open
+  and ready." vs the old "Open the register and start selling!".
+
+**Sweep.** `opened_by` rendered in UI → 4 sites: `/pos` home (fixed); terminal header (already maps a UUID to "Owner" —
+terminal is the other agent's domain and the sale page, not touched); **terminal cashier modal line 4474 "Current:
+{opened_by}" can still print the UUID — listed for the POS-on-phone agent**; `/pos/sessions` (type only, not rendered).
+
+**Mutation checks (all red).** `openedByLabel` returning the id → 1 red; `noSalesYetLine` ignoring register state →
+1 red; putting `{session.opened_by}` back in the page → 1 red (source rail).
+
+**Gates.** tsc 0 · vitest 464 files / 3983 green · eslint clean · eval:ask 34/34 · canon pass.
+
+**NOT done.** Not rendered in a browser. The 7-day chart still keys days by UTC date (display only, listed).
+`pos-insight`'s model call reads `content[0].text` while passing the `web_search` tool — when the model searches, the
+first block is a tool block and the insight comes back empty (falls to the skeleton). Listed, not fixed (model-call
+shape is MODEL-2 territory).
