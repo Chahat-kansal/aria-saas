@@ -4,7 +4,34 @@ Branch `fix-round-5` from `main` = `df7c342`, worktree `/home/claude/wt/round5`.
 `npm run build` skipped by sprint order (it is OOM-killed in this sandbox — see RUN-FIX-ROUND-4A/4B).
 No DDL. No row edits. Read-only SQL only (project nxfzippunqvqsvkmwtjv).
 
-<!-- SUMMARY (written last) -->
+## SUMMARY (read this first)
+
+**6 phases done, 0 parked whole.** Branch `fix-round-5` from `main` `df7c342` (main has not moved), worktree
+`/home/claude/wt/round5`. **Not pushed** (sprint order). Commits: P1 `07165f7` · P2 `55bc893` · P3 `9b7a891` ·
+P4 `8c6b067` · P5 `00cf993` · P6 `eb9ff68` · this summary (docs only).
+Final tree: tsc 0 · vitest 4,439 green · eval:ask 45/45 pass^5 (floor 45) · canon pass vs main · eslint 0 errors on
+changed files. `npm run build` not run (order; OOMs here). AI cost (RULE 11): $1.2003 → **$1.2094 /business/day**.
+
+The three things to know:
+1. **Owners can now set trading hours** (Settings → Business Profile → Trading hours, per day, closed days, 12-hour
+   AU times, venue time zone). It writes the same `business_hours` rows onboarding seeds; every "Set your trading
+   hours" link lands on it. Overnight hours (close after midnight) are refused on purpose — the menu pages can't show
+   them. Check it once on a phone: change a day, save, reload.
+2. **The in-store poster QR now works** — it carries a live `?t=` token from the existing issuer, so a scan opens the
+   chat instead of "Scan the QR in-store". Printed posters still last 5 days (unchanged). Any poster printed from the
+   In-store page before this change never worked and should be reprinted.
+3. **The Cash flow "Aria says" bug (audit 4's only major)** is fixed at the source: insights are never cut off, never
+   show stray `**`, and never contain a link the model wrote; the model is told `/menu/…` is the public shop page and
+   products are added at /pos/products. Phones may show the old cached text for up to an hour.
+
+Also: Staff weeks are venue-local (0 shift rows existed, so nothing moves); Price sets page now loads (saving is
+honestly disabled — no save route exists anywhere, founder decision); PO prints show the real business name; nine
+audit-4 minors and four partly rows fixed (P6 table). Nothing was verified in a browser.
+
+**Listed, not changed:** cash-flow insight revenue uses `!= 'voided'` (RULE 6, money) · menu pages compute open-now
+in Sydney time · payroll/leave/bookings UTC-day dates · Inventory insight bar + Custom features "Mine" tab colours ·
+small `max_tokens` on other card routes · price-set writes.
+
 
 ---
 
