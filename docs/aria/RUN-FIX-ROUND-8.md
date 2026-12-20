@@ -86,3 +86,28 @@ _(written at the end of the run)_
 - Tests: `phone-audit-6.test.ts` W5/W6/W8 (+5). Mutations: drop `m-tab-scroll` → 1 red; FabDodge `covering(FLOAT…)` →
   `covering()` → 1 red; retail copy back to "menu" → 1 red. Restored 8/8; `src/lib/ui` + `src/lib/industry` 387/387.
 - Not verified on a phone (no cloud browser by order): the tuck geometry on Website chat at 500px is the founder check.
+- Gates: tsc 0 · vitest phone-audit-6 8/8, ui+industry 387/387 · eslint 0 errors. Commit (P4) `6fcb2fd`.
+
+## P5 — W7 BAS summary knows the quarter is still running (RULE 19)
+
+- Cause: the handover prompt (`lib/agents/bas-agent.ts` STEP 11) had period + due date but **not today**, so a period
+  end of 31 Dec read as past. Not a prohibition — the missing facts:
+- `src/lib/aria/bas-quarter-facts.ts` (new, pure) — `basQuarterFacts({periodStart, periodEnd, due, today})` →
+  status (in_progress / ended / not_started), days to end, days to due, prompt lines, page label. In progress:
+  "Today: 20/12/2026." · "Quarter status: IN PROGRESS — it ends on 31/12/2026 (11 days from today). Every figure below is
+  quarter-to-date (01/10/2026 to 20/12/2026) …" · "Lodgement: this BAS can only be lodged after the quarter ends on
+  31/12/2026; it is due by 28/02/2027. Until then the figures are a running estimate for review, not a return to lodge."
+  Ended → full-quarter + days to due / overdue. `netGstLabel`: $0 is "(nil)", not "(refund)" (was `> 0 ? payable : refund`).
+- `bas-agent.ts` — the lines go into the prompt; today = `businessToday()` (venue-local, the same default zone
+  `getCurrentQuarter()` uses). Period/Due lines kept.
+- `app/dashboard/bas/page.tsx` — a running quarter's header says "Quarter to date — the quarter ends on 31/12/2026
+  (11 days left). Lodge after it ends; due 28/02/2027."; the Accountant Summary box notes it was written from
+  quarter-to-date figures (the stored summary predates this fix until Regenerate). Summary text itself untouched.
+- Sweep — other BAS prompt sites: `agents/bas/classify-products` (GST classification, no period wording) — n/a.
+  Ask Aria's `bas_current_quarter` context carries period/due/status but no in-progress flag; Ask has today's date
+  in its own prompt, and changing Ask's context is an eval:ask surface — listed, not changed.
+- Test `src/lib/aria/bas-quarter-facts.test.ts` (11): 20 Dec facts, last day, day after, overdue, future, nil, wiring.
+- Mutation: `daysToEnd >= 0` → `> 0` → 1 red (last day); drop the fact lines from the prompt → 1 red. Restored 11/11.
+- RULE 11: +~95 input tokens on the existing bas_compliance call. `scripts/ai-cost-model.json` entry
+  `fix_round_8_bas_quarter_facts`; `npx tsx scripts/ai-cost-model.ts`: $1.2188 → **$1.2191/business/day** (as-is).
+- Not done: no live model call made (no `.env.local` here) — the next summary generated in production is the proof.

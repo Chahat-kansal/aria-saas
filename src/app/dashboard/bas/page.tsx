@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
-import { formatAuDate } from '@/lib/date-au'
+import { formatAuDate, businessToday } from '@/lib/date-au'
+import { basQuarterFacts } from '@/lib/aria/bas-quarter-facts'
 import { zeroTone } from '@/lib/ui/zero-tone'
 
 // FIX-ROUND-7 P3 (phone audit 5, V4) — dates render dd/mm/yyyy, never ISO. A value that is not a plain
@@ -90,6 +91,10 @@ export default function BasPage() {
   // quarter the server says is current (venue calendar) is shown here; older drafts live in History.
   const currentDraft = currentQuarter
     ? drafts.find(d => d.period_start === currentQuarter.period_start) ?? null
+    : null
+  // FIX-ROUND-8 P5 (audit 6 W7) — a running quarter's figures are quarter-to-date; say so (same facts the handover prompt gets).
+  const draftFacts = currentDraft
+    ? basQuarterFacts({ periodStart: currentDraft.period_start.slice(0, 10), periodEnd: currentDraft.period_end.slice(0, 10), due: currentDraft.due_date.slice(0, 10), today: businessToday() })
     : null
   const latestOlderDraft = drafts.find(d => !currentQuarter || d.period_start !== currentQuarter.period_start) ?? null
   const now = new Date()
@@ -180,6 +185,9 @@ export default function BasPage() {
                       <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, margin: '4px 0 0' }}>
                         {auDate(currentDraft.period_start)} to {auDate(currentDraft.period_end)} · Due {auDate(currentDraft.due_date)}
                       </p>
+                      {draftFacts?.pageLabel && (
+                        <p data-bas-qtd style={{ color: '#7FB897', fontSize: 12, margin: '6px 0 0' }}>{draftFacts.pageLabel}</p>
+                      )}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <span style={{ fontSize: 12, padding: '4px 10px', borderRadius: 20, background: statusColor[currentDraft.status] + '22', color: statusColor[currentDraft.status], fontWeight: 700, textTransform: 'uppercase' }}>{currentDraft.status}</span>
@@ -265,6 +273,9 @@ export default function BasPage() {
                   {currentDraft.handover_summary && (
                     <div style={{ background: 'rgba(255,255,255,0.03)', border, borderRadius: 12, padding: 16, marginBottom: 20 }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Accountant Summary</div>
+                      {draftFacts?.status === 'in_progress' && (
+                        <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, margin: '0 0 8px' }}>Written from quarter-to-date figures — they will change until the quarter ends. Tap Regenerate for a fresh summary.</p>
+                      )}
                       {/* FIX-HONESTY-1 — the summary is model text and arrived as raw markdown ("## BAS Handover
                           Notes", "**Period:**", "---", ">"). Shown as plain lines, never as syntax. */}
                       <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 1.6, margin: 0, whiteSpace: 'pre-line' }}>{markdownToPlainLines(currentDraft.handover_summary).replace(/\n{3,}/g, '\n\n').trim()}</p>
