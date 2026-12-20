@@ -38,3 +38,12 @@ Preflight (live, 21 Dec): `aria_condition_alerts` (11 cols, no CHECK on conditio
 - mutation: disabled the owner-delivery block → 2 of 16 watcher tests red. Restored.
 - gates: scoped tsc 0 · eslint 0 · canon-rail pass · vitest 596 files / 5,311 tests · **full eval:ask 424/444 pass^5** (floor 413; +11 otherai tasks all green, 0 regressions).
 - cost: no LLM call. +$0.0000/business/day.
+
+## P3 — Ask Aria Anywhere knows the record — item #33
+- **Finding (failure pattern #1):** the floating Ask (`AriaFloatingPanel`) has sent `page_context: { route, page_name }` on every turn, and **nothing on the server read it** (0 readers in the ask route or pipeline). "Aria knows which page you're on" was a client-side label only.
+- files: `src/lib/aria/ask/page-context.ts` (new: `pageRecordMention`, `withPageRecord`), `page-context.test.ts` (new); `src/app/api/aria/ask/route.ts` (+`page_context` in the zod body, +1 line after `parseMentions`); `src/components/AriaFloatingPanel.tsx` (shows "· about this staff member" on a record page).
+- On `/dashboard/staff/<uuid>` the staff member joins the turn as an @-mention — the PARITY-10 envelope, re-read by id AND business id, minimum personal data (name, role, employment type). It also takes the turn off the context-free general lane (existing `hasMentions` rule).
+- NOT mapped, deliberately: `/dashboard/customers/<id>` (that page reads `customers`; a customer mention resolves `pos_customers` — mapping would attach the wrong person or nobody). Products/suppliers have no dashboard record page (product pages live under `/pos`, where the floating Ask is hidden). Listed for a later sprint, not widened here.
+- mutation: made `withPageRecord` return the mentions unchanged → 1 unit test + 1 eval task red. Restored. The ask-route wiring itself is proven by reading it, not by a route test (parseTurnInput is not exported).
+- gates: scoped tsc 0 · eslint 0 · canon pass · vitest 597 files / 5,320 tests · eval otherai slice 13/13.
+- cost: no LLM call. +$0.0000/business/day (a mention adds ~60 prompt tokens to that turn only).
