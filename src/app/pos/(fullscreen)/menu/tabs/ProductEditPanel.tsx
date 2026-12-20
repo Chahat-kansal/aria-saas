@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -983,9 +984,8 @@ export default function ProductEditPanel({ product, categories, outlets, busines
 
             {imageSource === 'upload' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <input
+                <CatchInput primary label="Product photo"
                   ref={fileInputRef}
-                  type="file"
                   accept="image/*"
                   style={{ display: 'none' }}
                   onChange={handleFileChange}
@@ -1016,9 +1016,8 @@ export default function ProductEditPanel({ product, categories, outlets, busines
 
             {imageSource === 'camera' && (
               <div>
-                <input
+                <CatchInput label="Product photo"
                   ref={cameraInputRef}
-                  type="file"
                   accept="image/*"
                   capture="environment"
                   style={{ display: 'none' }}

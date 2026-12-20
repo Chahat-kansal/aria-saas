@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -609,7 +610,7 @@ export default function AskAriaPage() {
                 <button onClick={() => setPendingAttachment(null)} style={{ fontSize: 14, color: 'var(--text-tertiary)', background: 'none', border: 'none', cursor: 'pointer', padding: '0 4px', lineHeight: 1 }}>✕</button>
               </div>
             )}
-            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" style={{ display: 'none' }}
+            <CatchInput primary label="Photo for Aria" busy={uploading} ref={fileInputRef} accept="image/jpeg,image/png,image/gif,image/webp" style={{ display: 'none' }}
               onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = '' }} />
             <div style={{ display: 'flex', gap: 10 }}>
               <button onClick={() => fileInputRef.current?.click()} disabled={streaming || uploading}

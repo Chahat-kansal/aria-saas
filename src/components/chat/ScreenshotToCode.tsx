@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useCallback } from 'react';
 import { PreviewPanel, CodeArtifact } from './PreviewPanel';
 import toast from 'react-hot-toast';
@@ -142,7 +143,7 @@ export function ScreenshotToCode({ onClose }: Props) {
           onClick={() => fileRef.current?.click()}
           className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all ${dragging ? 'border-[#6C63FF] bg-[#6C63FF]/10' : 'border-white/10 hover:border-white/20'}`}
         >
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])} />
+          <CatchInput label="Screenshot" ref={fileRef} accept="image/*" className="hidden" onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])} />
           {image ? (
             <div className="space-y-3">
               <img src={image.preview} alt="Screenshot" className="max-h-64 mx-auto rounded-xl object-contain" />

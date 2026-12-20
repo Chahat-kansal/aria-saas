@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
 import SocialConnections from '@/components/dashboard/social/SocialConnections';
 import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
@@ -856,7 +857,7 @@ export default function SocialPage() {
           <div style={{ marginBottom: 20, padding: '16px 20px', background: 'rgba(127,184,151,0.06)', borderRadius: 14, border: '1px solid rgba(127,184,151,0.15)' }}>
             <p style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>📸 Your Business Photo Library</p>
             <p style={{ fontSize: 13, color: C.muted, marginBottom: 12 }}>Upload your own photos — Aria will use them when generating posts and the monthly calendar. Your photos = authentic content that customers trust.</p>
-            <input ref={fileInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} onChange={e => uploadMedia(e.target.files)} />
+            <CatchInput label="Business photos & videos" busy={uploadingMedia} ref={fileInputRef} multiple accept="image/*,video/*" style={{ display: 'none' }} onChange={e => uploadMedia(e.target.files)} />
             <button onClick={() => fileInputRef.current?.click()} disabled={uploadingMedia}
               style={{ padding: '10px 20px', background: '#2D5240', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, cursor: 'pointer', fontSize: 14 }}>
               {uploadingMedia ? '⏳ Uploading & analysing…' : '+ Upload photos / videos'}
@@ -1883,7 +1884,7 @@ export default function SocialPage() {
                       }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                         Upload photo
-                        <input type="file" accept="image/*" style={{ display: 'none' }}
+                        <CatchInput label="Reel source photo" accept="image/*" style={{ display: 'none' }}
                           onChange={async e => {
                             const file = e.target.files?.[0]
                             if (!file) return

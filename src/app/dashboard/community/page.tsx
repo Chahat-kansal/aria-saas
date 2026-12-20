@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { CommunityAnalytics, type CommunityAnalyticsData } from './CommunityAnalytics'
@@ -423,9 +424,8 @@ export default function CommunityOwnerPage() {
                 })}
               </div>
             )}
-            <input
+            <CatchInput label="Post media" busy={uploading}
               ref={fileRef}
-              type="file"
               accept={form.post_type === 'reel' || form.post_type === 'video' ? 'video/mp4,video/quicktime,video/webm' : 'image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm'}
               style={{ display: 'none' }}
               onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); if (e.target) e.target.value = '' }}

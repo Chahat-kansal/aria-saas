@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -207,7 +208,7 @@ export default function DeliveryPage() {
               </div>
 
               <div style={{ marginBottom: 12 }}>
-                <input ref={fileRef} type="file" accept=".csv,.txt" style={{ display: 'none' }} id="csvUpload" />
+                <CatchInput label="Delivery CSV" ref={fileRef} accept=".csv,.txt" style={{ display: 'none' }} id="csvUpload" />
                 <label htmlFor="csvUpload" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 20px', background: 'rgba(255,255,255,0.04)', border: `1px solid ${C.border}`, borderRadius: 8, cursor: 'pointer', fontSize: 13, color: C.text }}>
                   📂 Choose CSV file
                 </label>
