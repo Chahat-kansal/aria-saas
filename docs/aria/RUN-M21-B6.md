@@ -45,3 +45,23 @@ which type-checks those files and everything they import. Whole-repo tsc is re-a
 - discovered: `community/live/viewers` POST has no auth — anyone can set `viewer_count`/`peak_viewers`
   on any active stream by id. Not touched (authorisation = PARK); for a repair sprint.
 - no LLM call added or changed: $0.00/business/day.
+- commit: `2e99aee`.
+
+## PHASE 2 — inventory (15 routes)
+
+- routes: inventory/app/[slug]/{adjust, buying, count, expiring, fresh, loss, receive, review, scan,
+  stocktake, tasks, ticket-batch, transfer, waste}, inventory/reports.
+- skipped: `inventory/app/[slug]/login` — a staff PIN sign-in (PIN/auth paths stay on the list, as B5).
+- consumer test (RULE 20): the staff app is an installed PWA and its offline queue (`enqueueSafe`)
+  replays queued payloads after a deploy. Every field nullish and wide (ids string-or-number, numbers
+  number-or-string, flags any form), line lists (`lines`, `items`, `recipients`) only checked to be
+  lists, unknown keys kept — any payload a past or present build of the staff app could have queued
+  still passes. Stock still moves only through the same rails; nothing about what is written changed.
+- proof: 15 schemas, 23 caller bodies (including the queued count/waste/adjust/receive/loss/temp
+  payloads with their nulls) accepted unchanged, 15 wrong-typed bodies refused, 0 failures.
+- sweep: 16 inventory routes were on the list; 15 moved, 1 left (login).
+- mutation: a raw `req.json()` handler added to `inventory/app/[slug]/tasks` → wall red (1 test);
+  restored → 7 green.
+- gates: subset tsc 0 · vitest 5344/5344 (P3 stashed; one earlier run showed 1 failure under load that
+  did not reproduce on two re-runs — not in a file this phase touches) · eslint 0 · canon rail pass.
+- list: 221 → 206.

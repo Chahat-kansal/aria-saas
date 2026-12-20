@@ -9,6 +9,16 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { listRecipes, depleteForPrep, proposeMarkdowns, logTemp, tempStatus } from '@/lib/inventory/fresh'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const FreshBody = z.object({
+  action: z.string().nullish(), recipe_id: zId.nullish(), batches: zNumeric.nullish(), outlet_id: zId.nullish(),
+  location: z.string().nullish(), reading_c: zNumeric.nullish(), threshold_c: zNumeric.nullish(),
+}).passthrough()
 
 // INV-7 — fresh/production endpoint (staff-scoped). GET: recipes / markdowns / temp status (or all). POST: prep
 // (deplete ingredients via canonical adjustOutletStock, attributed) | log_temp (attributed compliance reading).
@@ -43,7 +53,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { action?: string; recipe_id?: string; batches?: number; outlet_id?: string | null; location?: string; reading_c?: number; threshold_c?: number | null }
+  const bodyParse = await validateOptionalBody(req, FreshBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { action?: string; recipe_id?: string; batches?: number; outlet_id?: string | null; location?: string; reading_c?: number; threshold_c?: number | null }
   const outletId = await resolveOutletId(supabaseAdmin, bid, body.outlet_id ?? null)
 
   if (body.action === 'prep') {

@@ -10,6 +10,17 @@ import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { staffCanAdjust } from '@/lib/inventory/adjust'
 import { recallProduct, resolveHold, quarantineView, shrinkageReport, ageGateCheck, logAgeCheck } from '@/lib/inventory/loss'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const LossBody = z.object({
+  action: z.string().nullish(), product_id: zId.nullish(), quantity: zNumeric.nullish(), reason: z.string().nullish(),
+  hold_id: zId.nullish(), resolution: z.string().nullish(), confirmed: zFlag.nullish(), outlet_id: zId.nullish(),
+  idempotency_key: z.string().nullish(),
+}).passthrough()
 
 // INV-8 — loss & compliance endpoint (staff-scoped). GET: quarantine / shrinkage / age-check. POST: recall (any
 // staff — pulling unsafe stock is always allowed) | resolve (MONEY/STOCK GATE — manager, since dispose/return
@@ -49,7 +60,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { action?: string; product_id?: string; quantity?: number; reason?: string; hold_id?: string; resolution?: string; confirmed?: boolean; outlet_id?: string | null; idempotency_key?: string }
+  const bodyParse = await validateOptionalBody(req, LossBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { action?: string; product_id?: string; quantity?: number; reason?: string; hold_id?: string; resolution?: string; confirmed?: boolean; outlet_id?: string | null; idempotency_key?: string }
   const outletId = await resolveOutletId(supabaseAdmin, bid, body.outlet_id ?? null)
 
   if (body.action === 'recall') {

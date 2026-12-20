@@ -9,6 +9,17 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { applyAdjustment, staffCanAdjust, recentAdjustmentsToday, ADJUST_REASONS } from '@/lib/inventory/adjust'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const AdjustBody = z.object({
+  product_id: zId.nullish(), product_name: z.string().nullish(), mode: z.string().nullish(), value: zNumeric.nullish(),
+  reason: z.string().nullish(), outlet_id: zId.nullish(), idempotency_key: z.string().nullish(),
+  staff_id: zId.nullish(), staff_name: z.string().nullish(),
+}).passthrough()
 
 // INV-ADJUST-1 — manual stock correction. GET = permission + today's adjustments (transparent/auditable).
 // POST = apply (permission-gated, reason-mandatory; moves items_on_hand once via the shared rail).
@@ -40,7 +51,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { product_id?: string; product_name?: string; mode?: string; value?: number; reason?: string; outlet_id?: string; idempotency_key?: string; staff_id?: string; staff_name?: string }
+  const bodyParse = await validateOptionalBody(req, AdjustBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { product_id?: string; product_name?: string; mode?: string; value?: number; reason?: string; outlet_id?: string; idempotency_key?: string; staff_id?: string; staff_name?: string }
   if (!body.product_id || !['set', 'add', 'remove'].includes(body.mode ?? '') || body.value == null) {
     return NextResponse.json({ error: 'product_id, mode (set|add|remove) and value required' }, { status: 400 })
   }

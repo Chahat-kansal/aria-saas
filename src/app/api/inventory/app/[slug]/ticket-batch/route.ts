@@ -9,6 +9,15 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { resolveTicketPrice } from '@/lib/tickets/ticket-price'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const TicketBatchBody = z.object({
+  name: z.string().nullish(), outlet_id: zId.nullish(), items: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 // TICKETS-REBUILD+BATCH-1 — staff save a scanned set of products as a print batch. Price + any REAL active
 // promo are SNAPSHOTTED now, so a later price change can't alter a queued batch. Attributed to acting staff.
@@ -22,7 +31,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { name?: string; outlet_id?: string; items?: Array<{ product_id: string; qty?: number }> }
+  const bodyParse = await validateOptionalBody(req, TicketBatchBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { name?: string; outlet_id?: string; items?: Array<{ product_id: string; qty?: number }> }
   const name = (body.name ?? '').trim()
   const items = (body.items ?? []).filter(i => i.product_id)
   if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 })

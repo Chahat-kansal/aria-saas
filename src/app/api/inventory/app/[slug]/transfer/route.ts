@@ -8,6 +8,13 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const TransferBody = z.object({ transfer_id: zId.nullish(), action: z.string().nullish() }).passthrough()
 
 // INV-SUPPLY-TILES — stock transfer between outlets. Multi-outlet only (capability-gated client-side; the GET
 // also reports outlet_count). Each lifecycle transition is an ATOMIC status claim (UPDATE … WHERE status=prev,
@@ -53,7 +60,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { transfer_id?: string; action?: 'approve' | 'send' | 'receive' }
+  const bodyParse = await validateOptionalBody(req, TransferBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { transfer_id?: string; action?: 'approve' | 'send' | 'receive' }
   if (!body.transfer_id || !['approve', 'send', 'receive'].includes(body.action ?? '')) return NextResponse.json({ error: 'transfer_id + valid action required' }, { status: 400 })
   const nowIso = new Date().toISOString()
   const id = body.transfer_id
