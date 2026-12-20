@@ -52,7 +52,7 @@ export default function VoidPage() {
   }
 
   if (done) return (
-    <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-ui)' }}>
+    <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: 64, marginBottom: 16 }}>✓</div>
         <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>Sale voided</h2>
@@ -60,7 +60,7 @@ export default function VoidPage() {
           #{selected?.sale_number ?? selected?.id.slice(-8).toUpperCase()} · A${selected?.total_amount.toFixed(2)} reversed
         </p>
         <button onClick={() => { setDone(false); setSelected(null); setReason(''); setQuery(''); setResults([]); }}
-          style={{ padding: '10px 24px', borderRadius: 12, background: 'var(--violet)', border: 'none', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-ui)' }}>
+          style={{ padding: '10px 24px', borderRadius: 12, background: 'var(--violet)', border: 'none', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
           Void another sale
         </button>
       </div>
@@ -68,7 +68,7 @@ export default function VoidPage() {
   );
 
   return (
-    <div style={{ height: '100%', overflowY: 'auto', background: 'var(--bg-base)', fontFamily: 'var(--font-ui)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ height: '100%', overflowY: 'auto', background: 'var(--bg-base)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', display: 'flex', flexDirection: 'column' }}>
       <div style={{ flexShrink: 0, padding: '20px 28px', borderBottom: '1px solid var(--border-subtle)', background: 'rgba(8,12,16,0.9)' }}>
         <h1 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>Void Sale</h1>
         <p style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Search a completed sale to void. Stock is automatically restored for tracked items.</p>
@@ -78,7 +78,7 @@ export default function VoidPage() {
         <div style={{ position: 'relative', marginBottom: 20 }}>
           <input value={query} onChange={e => search(e.target.value)}
             placeholder="Search receipt #, customer name…"
-            style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 12, padding: '12px 16px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'var(--font-ui)', boxSizing: 'border-box' }}
+            style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 12, padding: '12px 16px', fontSize: 14, color: 'var(--text-primary)', outline: 'none', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', boxSizing: 'border-box' }}
             autoFocus />
           {searching && <span style={{ position: 'absolute', right: 14, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: 'var(--text-tertiary)' }}>Searching…</span>}
         </div>
@@ -92,7 +92,7 @@ export default function VoidPage() {
                   <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 2 }}>#{s.sale_number ?? s.id.slice(-8).toUpperCase()}</p>
                   <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{new Date(s.created_at).toLocaleDateString('en-AU')} · {s.customer_name ?? 'Walk-in'}</p>
                 </div>
-                <p style={{ fontFamily: 'var(--font-mono)', fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>A${s.total_amount.toFixed(2)}</p>
+                <p style={{ fontFamily: 'var(--font-mono, "JetBrains Mono"), monospace', fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>A${s.total_amount.toFixed(2)}</p>
               </button>
             ))}
           </div>
@@ -109,7 +109,7 @@ export default function VoidPage() {
                 <p style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>#{selected.sale_number ?? selected.id.slice(-8).toUpperCase()}</p>
                 <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{new Date(selected.created_at).toLocaleDateString('en-AU')} · A${selected.total_amount.toFixed(2)} · {selected.payment_method}</p>
               </div>
-              <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui)' }}>← Back</button>
+              <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>← Back</button>
             </div>
 
             <div style={{ background: 'rgba(239,68,68,0.07)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '12px 16px', marginBottom: 16 }}>
@@ -119,12 +119,12 @@ export default function VoidPage() {
 
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Reason (optional)</label>
             <input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Customer changed mind, entry error…"
-              style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: 'var(--text-primary)', outline: 'none', fontFamily: 'var(--font-ui)', boxSizing: 'border-box', marginBottom: 16 }} />
+              style={{ width: '100%', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: 'var(--text-primary)', outline: 'none', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', boxSizing: 'border-box', marginBottom: 16 }} />
 
             {error && <p style={{ fontSize: 13, color: '#EF4444', marginBottom: 12 }}>{error}</p>}
 
             <button onClick={processVoid} disabled={processing}
-              style={{ width: '100%', padding: '14px', borderRadius: 14, border: 'none', background: '#EF4444', color: '#fff', fontSize: 15, fontWeight: 700, cursor: processing ? 'not-allowed' : 'pointer', opacity: processing ? 0.5 : 1, fontFamily: 'var(--font-ui)' }}>
+              style={{ width: '100%', padding: '14px', borderRadius: 14, border: 'none', background: '#EF4444', color: '#fff', fontSize: 15, fontWeight: 700, cursor: processing ? 'not-allowed' : 'pointer', opacity: processing ? 0.5 : 1, fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
               {processing ? 'Voiding…' : `Void Sale · A$${selected.total_amount.toFixed(2)}`}
             </button>
           </div>

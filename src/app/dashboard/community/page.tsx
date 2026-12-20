@@ -25,7 +25,7 @@ const C = {
   violet: '#A78BFA',
   blue: '#60A5FA',
 }
-const FONT = 'var(--font-ui, Inter, system-ui, sans-serif)'
+const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 
 type PostType = 'update' | 'offer' | 'new_stock' | 'event' | 'reel' | 'video' | 'story'
 type MediaType = 'image' | 'video' | 'reel'

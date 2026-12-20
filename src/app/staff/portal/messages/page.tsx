@@ -163,7 +163,7 @@ export default function StaffMessagesPage() {
     <div>
       <div style={{ paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE }}>
         <h1 style={{
-          fontFamily: 'var(--font-display, serif)',
+          fontFamily: 'var(--font-display, Cormorant), serif',
           fontSize: 26, fontWeight: 600, color: INK,
           margin: 0, lineHeight: 1.15,
         }}>
@@ -182,7 +182,7 @@ export default function StaffMessagesPage() {
           ✉️
         </div>
         <div style={{
-          fontFamily: 'var(--font-display, serif)',
+          fontFamily: 'var(--font-display, Cormorant), serif',
           fontSize: 18, fontWeight: 600, color: INK, marginBottom: 6,
         }}>
           No messages yet
@@ -210,7 +210,7 @@ export default function StaffMessagesPage() {
       }}>
         <div>
           <h1 style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 26, fontWeight: 600, color: INK,
             margin: 0, lineHeight: 1.15,
           }}>
@@ -251,7 +251,7 @@ export default function StaffMessagesPage() {
                     alignItems: 'flex-start', marginBottom: 8, gap: 8,
                   }}>
                     <div style={{
-                      fontFamily: 'var(--font-display, serif)',
+                      fontFamily: 'var(--font-display, Cormorant), serif',
                       fontSize: 16, fontWeight: 600, color: INK, flex: 1,
                     }}>
                       {a.title}
@@ -444,7 +444,7 @@ export default function StaffMessagesPage() {
             </div>
 
             {selected.subject && (
-              <div style={{ fontFamily: 'var(--font-display, serif)', fontSize: 18, fontWeight: 600, color: INK, marginBottom: 8 }}>
+              <div style={{ fontFamily: 'var(--font-display, Cormorant), serif', fontSize: 18, fontWeight: 600, color: INK, marginBottom: 8 }}>
                 {selected.subject}
               </div>
             )}

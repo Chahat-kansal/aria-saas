@@ -23,8 +23,8 @@ import { HOUSE_RULE_QUESTIONS, deriveHouseRules, buildReadback } from '@/lib/ari
 // their own separate screens.
 const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', LIME = '#d9f54e';
 const BORDER = `1.5px solid ${INK}`;
-const FONT_BODY = "var(--font-body, 'Outfit', system-ui, sans-serif)";
-const FONT_DISPLAY = "var(--font-display, 'Cormorant', Georgia, serif)";
+const FONT_BODY = "var(--font-body, 'Outfit'), system-ui, sans-serif";
+const FONT_DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif";
 
 function validateABN(raw: string): boolean {
   const digits = raw.replace(/\s/g, '');

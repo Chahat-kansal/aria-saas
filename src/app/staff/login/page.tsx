@@ -88,7 +88,7 @@ export default function StaffLoginPage() {
         {/* Branding */}
         <div style={{ textAlign: 'center' }}>
           <div style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 34, fontWeight: 500, fontStyle: 'italic',
             color: DEEP, marginBottom: 4,
           }}>
@@ -103,7 +103,7 @@ export default function StaffLoginPage() {
             style={{ background: CARD, border: '1px solid ' + LINE, boxShadow: SHADOW }}>
             <div style={{ marginBottom: 20 }}>
               <h1 style={{
-                fontFamily: 'var(--font-display, serif)',
+                fontFamily: 'var(--font-display, Cormorant), serif',
                 fontSize: 22, fontWeight: 600, color: INK, margin: 0,
               }}>
                 Sign in
@@ -167,7 +167,7 @@ export default function StaffLoginPage() {
             style={{ background: CARD, border: '1px solid ' + LINE, boxShadow: SHADOW }}>
             <div style={{ marginBottom: 20 }}>
               <h1 style={{
-                fontFamily: 'var(--font-display, serif)',
+                fontFamily: 'var(--font-display, Cormorant), serif',
                 fontSize: 22, fontWeight: 600, color: INK, margin: 0,
               }}>
                 Reset your password
@@ -221,7 +221,7 @@ export default function StaffLoginPage() {
             }}>
             <div style={{ fontSize: 36, marginBottom: 12 }}>📧</div>
             <div style={{
-              fontFamily: 'var(--font-display, serif)',
+              fontFamily: 'var(--font-display, Cormorant), serif',
               fontSize: 20, fontWeight: 600, color: INK, marginBottom: 10,
             }}>
               Check your email

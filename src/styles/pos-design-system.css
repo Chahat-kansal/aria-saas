@@ -239,7 +239,7 @@ html[data-theme="light"] .pos-shell ::-webkit-scrollbar-thumb,
 }
 
 .pos-shell {
-  font-family: var(--font-ui);
+  font-family: var(--font-ui, Inter), system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.5;
   color: var(--text-primary);
@@ -276,7 +276,7 @@ html[data-theme="light"] .pos-shell ::-webkit-scrollbar-thumb,
   color: var(--text-primary);
   border-radius: 8px;
   padding: 8px 12px;
-  font-family: var(--font-ui);
+  font-family: var(--font-ui, Inter), system-ui, sans-serif;
   font-size: 13px;
   outline: none;
   width: 100%;

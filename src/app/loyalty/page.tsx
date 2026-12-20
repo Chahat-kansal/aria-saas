@@ -6,8 +6,8 @@ import TurnstileWidget from '@/components/security/TurnstileWidget'
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
 const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
 const BORDER = `1.5px solid ${INK}`
-const FONT = "var(--font-body, 'Outfit', system-ui, sans-serif)"
-const DISPLAY = "var(--font-display, 'Cormorant', Georgia, serif)"
+const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
+const DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif"
 
 interface Biz { id: string; name: string; industry: string | null; suburb: string | null; logo_url: string | null; slug: string | null }
 type Step = 'email' | 'pin' | 'code' | 'setpin'

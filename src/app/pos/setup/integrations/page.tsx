@@ -50,7 +50,7 @@ function IntegrationCard({
       <div style={{ fontSize: 30 }}>{integration.logo_placeholder}</div>
 
       <div>
-        <div style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: 17, color: 'var(--text-primary)', marginBottom: 4 }}>
+        <div style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontSize: 17, color: 'var(--text-primary)', marginBottom: 4 }}>
           {integration.display_name}
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -184,7 +184,7 @@ export default function IntegrationsPage() {
   return (
     <div style={{ padding: '32px 24px', maxWidth: 1280, margin: '0 auto', fontFamily: "'Manrope',sans-serif" }}>
       <div style={{ marginBottom: 32 }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: 36, fontWeight: 400, letterSpacing: '-0.025em', color: 'var(--text-primary)', margin: '0 0 8px' }}>Integrations</h1>
+        <h1 style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontSize: 36, fontWeight: 400, letterSpacing: '-0.025em', color: 'var(--text-primary)', margin: '0 0 8px' }}>Integrations</h1>
         <p style={{ fontSize: 14, color: 'var(--text-secondary)', margin: 0 }}>Connect Aria to your accounting, supplier, and loyalty systems.</p>
       </div>
 
@@ -222,7 +222,7 @@ export default function IntegrationsPage() {
           <div onClick={e => e.stopPropagation()}
             style={{ background: 'var(--bg-elevated)', borderRadius: 16, padding: 32, maxWidth: 480, width: '100%', boxShadow: '0 24px 64px rgba(0,0,0,0.5)', border: '1px solid rgba(127,184,151,0.12)' }}>
             <div style={{ fontSize: 32, marginBottom: 16 }}>{modal.logo_placeholder}</div>
-            <h3 style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontWeight: 400, fontSize: 24, color: 'var(--text-primary)', margin: '0 0 12px' }}>{modal.display_name}</h3>
+            <h3 style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontWeight: 400, fontSize: 24, color: 'var(--text-primary)', margin: '0 0 12px' }}>{modal.display_name}</h3>
             <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.6, margin: '0 0 20px' }}>
               Aria is in active partnership conversations with {modal.display_name}. Log your interest and we&apos;ll notify you when this integration is live — and prioritise partnerships that customers want most.
             </p>

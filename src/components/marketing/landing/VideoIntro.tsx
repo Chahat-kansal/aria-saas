@@ -176,7 +176,7 @@ export default function VideoIntro({ onDone }: { onDone: () => void }) {
       }}>
         {/* Beat 1 — the pain */}
         <div style={{
-          fontFamily: 'var(--font-body, sans-serif)',
+          fontFamily: 'var(--font-body, Outfit), sans-serif',
           fontWeight: 400,
           fontSize: 'clamp(0.95rem, 2vw, 1.4rem)',
           letterSpacing: '0.01em',
@@ -191,7 +191,7 @@ export default function VideoIntro({ onDone }: { onDone: () => void }) {
         </div>
         {/* Beat 2 — the empathy */}
         <div style={{
-          fontFamily: 'var(--font-body, sans-serif)',
+          fontFamily: 'var(--font-body, Outfit), sans-serif',
           fontWeight: 400,
           fontSize: 'clamp(0.95rem, 2vw, 1.4rem)',
           letterSpacing: '0.01em',
@@ -206,7 +206,7 @@ export default function VideoIntro({ onDone }: { onDone: () => void }) {
         </div>
         {/* Beat 3 — the reassurance + reveal */}
         <div style={{
-          fontFamily: 'var(--font-display, serif)',
+          fontFamily: 'var(--font-display, Cormorant), serif',
           fontWeight: 300,
           fontSize: 'clamp(2.1rem, 5.4vw, 4.6rem)',
           letterSpacing: '-0.03em',
@@ -246,12 +246,12 @@ export default function VideoIntro({ onDone }: { onDone: () => void }) {
           borderRadius: '100px',
           padding: '6px 18px',
           marginBottom: '24px',
-          fontFamily: 'var(--font-body, sans-serif)',
+          fontFamily: 'var(--font-body, Outfit), sans-serif',
         }}>
           Built for Australian small business
         </div>
         <h1 style={{
-          fontFamily: 'var(--font-display, serif)',
+          fontFamily: 'var(--font-display, Cormorant), serif',
           fontWeight: 300,
           fontSize: 'clamp(2.8rem, 7vw, 7rem)',
           letterSpacing: '-0.04em',

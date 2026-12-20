@@ -95,7 +95,7 @@ export default function StaffSchedulePage() {
       {/* ── Page header ────────────────────────────────────────────────── */}
       <div style={{ paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE }}>
         <h1 style={{
-          fontFamily: 'var(--font-display, serif)',
+          fontFamily: 'var(--font-display, Cormorant), serif',
           fontSize: 26, fontWeight: 600, color: INK,
           margin: 0, lineHeight: 1.15,
         }}>
@@ -130,7 +130,7 @@ export default function StaffSchedulePage() {
             📅
           </div>
           <div style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 20, fontWeight: 600, color: INK, marginBottom: 8,
           }}>
             No shifts scheduled yet
@@ -194,7 +194,7 @@ export default function StaffSchedulePage() {
                               {DOW_SHORT[date.getDay()]}
                             </div>
                             <div style={{
-                              fontFamily: 'var(--font-display, serif)',
+                              fontFamily: 'var(--font-display, Cormorant), serif',
                               fontSize: 24, fontWeight: 600, color: DEEP, lineHeight: 1,
                             }}>
                               {date.getDate()}
@@ -229,7 +229,7 @@ export default function StaffSchedulePage() {
 
                             {/* Time — display font */}
                             <div style={{
-                              fontFamily: 'var(--font-display, serif)',
+                              fontFamily: 'var(--font-display, Cormorant), serif',
                               fontSize: 17, fontWeight: 600, color: INK, marginBottom: 8,
                             }}>
                               {s.start_time.slice(11, 16)} – {s.end_time.slice(11, 16)}

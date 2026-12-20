@@ -17,7 +17,7 @@ const C = {
   green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897' /* FIX-ROUND-5 P6 (N20) — accent on the design palette (was a purple accent) */, blue: '#60A5FA',
   fb: '#1877F2', ig: '#E1306C', gb: '#4285F4',
 }
-const FONT = 'var(--font-ui, Inter, system-ui, sans-serif)'
+const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 
 type Channel = 'community' | 'instagram' | 'facebook' | 'google_business'
 type DraftStatus = 'proposed' | 'approved' | 'rejected' | 'posted'

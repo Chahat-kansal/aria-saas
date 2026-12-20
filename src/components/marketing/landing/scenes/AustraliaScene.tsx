@@ -20,20 +20,20 @@ export default function AustraliaScene() {
           {/* Sydney */}
           <circle cx="372" cy="320" r="5" fill="#7FB897"><animate attributeName="opacity" values="1;0.3;1" dur="2.4s" repeatCount="indefinite" begin="0s"/></circle>
           <circle cx="372" cy="320" r="5" fill="#7FB897" opacity="0.4"><animate attributeName="r" values="5;14;5" dur="2.4s" repeatCount="indefinite" begin="0s"/><animate attributeName="opacity" values="0.4;0;0.4" dur="2.4s" repeatCount="indefinite" begin="0s"/></circle>
-          <text x="372" y="338" fontFamily="Inter" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Sydney</text>
+          <text x="372" y="338" fontFamily="Inter, sans-serif" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Sydney</text>
           {/* Melbourne */}
           <circle cx="335" cy="345" r="5" fill="#7FB897"><animate attributeName="opacity" values="1;0.3;1" dur="2.4s" repeatCount="indefinite" begin="0.4s"/></circle>
           <circle cx="335" cy="345" r="5" fill="#7FB897" opacity="0.4"><animate attributeName="r" values="5;14;5" dur="2.4s" repeatCount="indefinite" begin="0.4s"/><animate attributeName="opacity" values="0.4;0;0.4" dur="2.4s" repeatCount="indefinite" begin="0.4s"/></circle>
-          <text x="335" y="365" fontFamily="Inter" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Melbourne</text>
+          <text x="335" y="365" fontFamily="Inter, sans-serif" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Melbourne</text>
           {/* Brisbane */}
           <circle cx="375" cy="200" r="5" fill="#7FB897"><animate attributeName="opacity" values="1;0.3;1" dur="2.4s" repeatCount="indefinite" begin="0.8s"/></circle>
-          <text x="375" y="218" fontFamily="Inter" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Brisbane</text>
+          <text x="375" y="218" fontFamily="Inter, sans-serif" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Brisbane</text>
           {/* Perth */}
           <circle cx="115" cy="240" r="5" fill="#7FB897"><animate attributeName="opacity" values="1;0.3;1" dur="2.4s" repeatCount="indefinite" begin="1.2s"/></circle>
-          <text x="115" y="258" fontFamily="Inter" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Perth</text>
+          <text x="115" y="258" fontFamily="Inter, sans-serif" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Perth</text>
           {/* Adelaide */}
           <circle cx="265" cy="320" r="4" fill="#7FB897"><animate attributeName="opacity" values="1;0.3;1" dur="2.4s" repeatCount="indefinite" begin="1.6s"/></circle>
-          <text x="265" y="338" fontFamily="Inter" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Adelaide</text>
+          <text x="265" y="338" fontFamily="Inter, sans-serif" fontSize="9" fill="rgba(232,237,231,0.75)" textAnchor="middle">Adelaide</text>
         </svg>
       </div>
     </>

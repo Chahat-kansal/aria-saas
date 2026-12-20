@@ -7,7 +7,7 @@ import { useVerticalCopy } from '@/lib/industry/use-industry'
 // TP-1 — Owner course-builder. Authoring only (enrolment / progress / staff "My Training" /
 // cohort dashboard / Aria auto-draft are TP-2..TP-5). Brand palette + Cormorant/Outfit.
 const G = '#7FB897', D = '#2D5240', GOLD = '#C9A37A', AMBER = '#BA7517', RED = '#E24B4A'
-const DISPLAY = "var(--font-display, 'Cormorant', Georgia, serif)"
+const DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif"
 // TP-SEED — honest naming IS the shield (no heavy disclaimer). Presence is permanent; wording is region-editable later.
 const HONEST_LINE = 'Internal training records — for your own onboarding and reference. Not an accredited qualification. Staff must hold any legally required certificates (e.g. Food Safety, RSA) from a registered training organisation (RTO).'
 

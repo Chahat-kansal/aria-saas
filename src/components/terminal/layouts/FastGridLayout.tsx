@@ -181,13 +181,13 @@ export const FastGridLayout = React.memo(function FastGridLayout({
           <div style={{ lineHeight: 1 }}>
             {p.price === 0 ? (
               <span style={{
-                fontFamily: "var(--font-ui,'Inter',system-ui,sans-serif)",
+                fontFamily: "var(--font-ui, 'Inter'), system-ui, sans-serif",
                 fontStyle: 'normal', fontWeight: 500,
                 fontSize: 11, color: 'rgba(127,184,151,0.4)',
               }}>No price set</span>
             ) : (
               <span style={{
-                fontFamily: "var(--font-ui,'Inter',system-ui,sans-serif)",
+                fontFamily: "var(--font-ui, 'Inter'), system-ui, sans-serif",
                 fontStyle: 'normal', fontWeight: 700,
                 fontSize: 15, letterSpacing: '-0.01em',
                 color: 'var(--terminal-sage, #7FB897)',

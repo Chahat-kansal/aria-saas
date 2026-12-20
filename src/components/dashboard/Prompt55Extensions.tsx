@@ -85,7 +85,7 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
       <div style={{ display: 'flex', gap: 6, marginBottom: 14, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         {(['mine', 'popular', 'roadmap'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            style={{ padding: '8px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: tab === t ? 700 : 500, color: tab === t ? '#A78BFA' : 'rgba(255,255,255,0.5)', borderBottom: tab === t ? '2px solid #A78BFA' : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>
+            style={{ padding: '8px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: tab === t ? 700 : 500, color: tab === t ? '#7FB897' : 'rgba(255,255,255,0.5)', borderBottom: tab === t ? '2px solid #7FB897' : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>
             {t}
           </button>
         ))}
@@ -107,9 +107,9 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {popular.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No requests yet.</p> : popular.map(f => (
             <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-              <button onClick={() => upvote(f.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(167,139,250,0.3)', background: 'rgba(167,139,250,0.08)', cursor: 'pointer', fontFamily: 'inherit' }}>
-                <span style={{ fontSize: 14, color: '#A78BFA' }}>▲</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#A78BFA' }}>{Number(f.upvotes ?? 0)}</span>
+              <button onClick={() => upvote(f.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', cursor: 'pointer', fontFamily: 'inherit' }}>
+                <span style={{ fontSize: 14, color: '#7FB897' }}>▲</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#7FB897' }}>{Number(f.upvotes ?? 0)}</span>
               </button>
               <div style={{ flex: 1 }}>
                 <p style={{ fontSize: 13, fontWeight: 600 }}>{f.title ?? f.feature_title ?? 'Untitled'}</p>

@@ -59,8 +59,8 @@ export default function ReviewRequestPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#f0f5f2] flex flex-col items-center px-4 py-12" style={{ fontFamily: 'var(--font-body)' }}>
-      <div className="text-2xl font-semibold mb-8 text-[#2D5240]" style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic' }}>aria</div>
+    <div className="min-h-screen bg-[#f0f5f2] flex flex-col items-center px-4 py-12" style={{ fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif' }}>
+      <div className="text-2xl font-semibold mb-8 text-[#2D5240]" style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic' }}>aria</div>
 
       <div className="w-full max-w-xl bg-white rounded-2xl border border-[rgba(45,82,64,0.12)] shadow-sm p-8">
         <div className="mb-5 p-4 bg-[rgba(251,191,36,0.08)] border border-[rgba(251,191,36,0.3)] rounded-xl">
@@ -68,7 +68,7 @@ export default function ReviewRequestPage() {
           <p className="text-xs text-[rgba(0,0,0,0.5)] mt-1">We couldn't verify your ABN automatically. Please confirm your details and explain why your ABN may not have verified.</p>
         </div>
 
-        <h1 className="text-xl font-semibold text-[#2D5240] mb-1" style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic' }}>
+        <h1 className="text-xl font-semibold text-[#2D5240] mb-1" style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic' }}>
           Confirm your details
         </h1>
         <p className="text-sm text-[rgba(0,0,0,0.45)] mb-5">Please check the details below are correct.</p>

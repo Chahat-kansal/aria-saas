@@ -15,8 +15,8 @@ const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
 const INK_MUTED = '#6b7280'
-const FB = "var(--font-body,'Outfit',system-ui,sans-serif)"
-const FD = "var(--font-display,'Cormorant',Georgia,serif)"
+const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
+const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
 const GLASS_BG = 'rgba(255,255,255,0.65)'
 const GLASS_BORDER = '1px solid rgba(0,0,0,0.05)'

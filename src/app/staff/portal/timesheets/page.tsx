@@ -114,7 +114,7 @@ export default function StaffTimesheetsPage() {
       }}>
         <div>
           <h1 style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 26, fontWeight: 600, color: INK,
             margin: 0, lineHeight: 1.15,
           }}>
@@ -131,7 +131,7 @@ export default function StaffTimesheetsPage() {
           padding: '8px 14px', textAlign: 'center', flexShrink: 0,
         }}>
           <div style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 22, fontWeight: 600, color: DEEP, lineHeight: 1,
           }}>
             {totalHours.toFixed(1)}<span style={{ fontSize: 13, color: MUTED }}>h</span>
@@ -156,7 +156,7 @@ export default function StaffTimesheetsPage() {
             🕒
           </div>
           <div style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 18, fontWeight: 600, color: INK, marginBottom: 6,
           }}>
             No timesheet entries yet
@@ -217,7 +217,7 @@ export default function StaffTimesheetsPage() {
                                 {DOW_SHORT[date.getDay()]}
                               </div>
                               <div style={{
-                                fontFamily: 'var(--font-display, serif)',
+                                fontFamily: 'var(--font-display, Cormorant), serif',
                                 fontSize: 18, fontWeight: 600, color: DEEP, lineHeight: 1,
                               }}>
                                 {date.getDate()}
@@ -241,7 +241,7 @@ export default function StaffTimesheetsPage() {
 
                         {/* Time — display font */}
                         <div style={{
-                          fontFamily: 'var(--font-display, serif)',
+                          fontFamily: 'var(--font-display, Cormorant), serif',
                           fontSize: 17, fontWeight: 600, color: INK, marginBottom: 8,
                         }}>
                           {inTime}

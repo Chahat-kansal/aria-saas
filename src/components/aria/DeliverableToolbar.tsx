@@ -26,7 +26,7 @@ const PALETTE = {
   },
 } as const
 
-const BODY_FONT = 'var(--font-body), Outfit, Inter, sans-serif'
+const BODY_FONT = 'var(--font-body, Outfit), Outfit, Inter, sans-serif'
 
 export function DeliverableToolbar({ deliverable, summaryText, tone = 'dark' }: {
   deliverable: TurnDeliverable

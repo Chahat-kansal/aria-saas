@@ -63,7 +63,7 @@ function ProgressRing({ pct }: { pct: number }) {
       <div style={{
         position: 'absolute', inset: 0,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontFamily: 'var(--font-display, serif)',
+        fontFamily: 'var(--font-display, Cormorant), serif',
         fontSize: 12, fontWeight: 600, color: DEEP,
       }}>
         {pct}%
@@ -187,7 +187,7 @@ export default function StaffPortalHome() {
             width: 54, height: 54, borderRadius: '50%', flexShrink: 0,
             background: 'linear-gradient(135deg, #9fd0b3, #7FB897)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontWeight: 600, fontSize: 20, color: DEEP,
             boxShadow: '0 0 0 3px rgba(255,255,255,.25), 0 0 0 6px rgba(255,255,255,.12)',
           }}>
@@ -195,7 +195,7 @@ export default function StaffPortalHome() {
           </div>
           <div>
             <h2 style={{
-              fontFamily: 'var(--font-display, serif)',
+              fontFamily: 'var(--font-display, Cormorant), serif',
               fontWeight: 500, fontSize: 21, lineHeight: 1.1, margin: 0,
             }}>
               {greeting()}, {displayName}
@@ -268,7 +268,7 @@ export default function StaffPortalHome() {
                     {DOW_SHORT[shiftDate.getDay()]}
                   </div>
                   <div style={{
-                    fontFamily: 'var(--font-display, serif)',
+                    fontFamily: 'var(--font-display, Cormorant), serif',
                     fontSize: 26, fontWeight: 600, color: DEEP, lineHeight: 1,
                   }}>
                     {shiftDate.getDate()}
@@ -278,7 +278,7 @@ export default function StaffPortalHome() {
                 {/* Shift info */}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{
-                    fontFamily: 'var(--font-display, serif)',
+                    fontFamily: 'var(--font-display, Cormorant), serif',
                     fontSize: 18, fontWeight: 600, color: INK,
                   }}>
                     {nextShift.start_time.slice(11, 16)} – {nextShift.end_time.slice(11, 16)}
@@ -378,7 +378,7 @@ export default function StaffPortalHome() {
               </div>
             </div>
             <div style={{
-              fontFamily: 'var(--font-display, serif)',
+              fontFamily: 'var(--font-display, Cormorant), serif',
               fontSize: 25, fontWeight: 600, marginTop: 9, lineHeight: 1, color: INK,
             }}>
               {weekHours.toFixed(1)}<span style={{ fontSize: 14, color: MUTED }}>h</span>
@@ -404,7 +404,7 @@ export default function StaffPortalHome() {
                   </div>
                 </div>
                 <div style={{
-                  fontFamily: 'var(--font-display, serif)',
+                  fontFamily: 'var(--font-display, Cormorant), serif',
                   fontSize: 25, fontWeight: 600, marginTop: 9, lineHeight: 1, color: INK,
                 }}>
                   {b.remaining_days}<span style={{ fontSize: 14, color: MUTED }}>d</span>
@@ -446,7 +446,7 @@ export default function StaffPortalHome() {
             Coming soon
           </span>
           <h3 style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontWeight: 600, fontSize: 17, marginBottom: 4,
           }}>
             Keep your skills sharp ☕

@@ -10,8 +10,8 @@ const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
 const INK_MUTED = '#6b7280'
 const CARD_BG = '#fff'
-const FB = "var(--font-body,'Outfit',system-ui,sans-serif)"
-const FD = "var(--font-display,'Cormorant',Georgia,serif)"
+const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
+const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
 export function SearchClient({ slug, products }: {
   slug: string

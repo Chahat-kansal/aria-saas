@@ -351,7 +351,7 @@ export function RewardRulesTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
-        <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>Behavior-based rewards</h2>
+        <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 4 }}>Behaviour-based rewards</h2>
         <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>Award points for actions beyond purchases.</p>
       </div>
       <div style={{ borderRadius: 12, border: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden' }}>

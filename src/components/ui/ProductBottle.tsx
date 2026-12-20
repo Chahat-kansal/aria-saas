@@ -50,12 +50,12 @@ export function ProductBottle({ name, category, container, color, size = 100 }: 
         <rect x="14" y="9" width="32" height="86" fill={c}/>
         <ellipse cx="30" cy="95" rx="16" ry="2" fill={cDark}/>
         <rect x="16" y="35" width="28" height="44" fill="white" opacity="0.95"/>
-        <text x="30" y="55" fontFamily="Impact" fontSize="9"
+        <text x="30" y="55" fontFamily="Impact, sans-serif" fontSize="9"
               fill={cDark} textAnchor="middle" fontWeight="bold">
           {safeName.toUpperCase()}
         </text>
         <rect x="18" y="60" width="24" height="1" fill={cDark} opacity="0.6"/>
-        <text x="30" y="68" fontFamily="Georgia" fontSize="3.5"
+        <text x="30" y="68" fontFamily="Georgia, serif" fontSize="3.5"
               fill={cDark} textAnchor="middle" opacity="0.7">EST. AU</text>
         <ellipse cx="18" cy="48" rx="1.5" ry="20" fill="white" opacity="0.4"/>
       </svg>
@@ -71,11 +71,11 @@ export function ProductBottle({ name, category, container, color, size = 100 }: 
               strokeOpacity="0.3" strokeWidth="0.8"/>
         <path d="M45 30 L45 70" stroke="white" strokeOpacity="0.2" strokeWidth="0.8"/>
         <rect x="25" y="38" width="40" height="22" fill="white" opacity="0.92" rx="1"/>
-        <text x="45" y="52" fontFamily="Impact" fontSize="9"
+        <text x="45" y="52" fontFamily="Impact, sans-serif" fontSize="9"
               fill={cDark} textAnchor="middle" fontWeight="bold">
           {safeName.toUpperCase()}
         </text>
-        <text x="45" y="58" fontFamily="Georgia" fontSize="3.5"
+        <text x="45" y="58" fontFamily="Georgia, serif" fontSize="3.5"
               fill={cDark} textAnchor="middle">CASE</text>
       </svg>
     )
@@ -87,10 +87,10 @@ export function ProductBottle({ name, category, container, color, size = 100 }: 
            style={{ filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.3))' }}>
         <rect x="5" y="20" width="60" height="60" rx="3" fill={c}/>
         <rect x="10" y="32" width="50" height="36" fill="white" opacity="0.95" rx="1"/>
-        <text x="35" y="48" fontFamily="Georgia" fontSize="9"
+        <text x="35" y="48" fontFamily="Georgia, serif" fontSize="9"
               fill={cDark} textAnchor="middle" fontStyle="italic"
               fontWeight="bold">{safeName}</text>
-        <text x="35" y="60" fontFamily="Georgia" fontSize="4"
+        <text x="35" y="60" fontFamily="Georgia, serif" fontSize="4"
               fill={cDark} textAnchor="middle">CASK · 4L</text>
       </svg>
     )
@@ -109,12 +109,12 @@ export function ProductBottle({ name, category, container, color, size = 100 }: 
       )}
       <rect x="16" y={isWine ? "55" : "40"} width="28"
             height={isWine ? "32" : "44"} fill="white" opacity="0.95" rx="1"/>
-      <text x="30" y={isWine ? "70" : "60"} fontFamily="Georgia"
+      <text x="30" y={isWine ? "70" : "60"} fontFamily="Georgia, serif"
             fontSize="7" fill={cDark} textAnchor="middle"
             fontStyle="italic" fontWeight="bold">{safeName}</text>
       <rect x="18" y={isWine ? "76" : "66"} width="24" height="0.8"
             fill={cDark} opacity="0.6"/>
-      <text x="30" y={isWine ? "82" : "74"} fontFamily="Georgia"
+      <text x="30" y={isWine ? "82" : "74"} fontFamily="Georgia, serif"
             fontSize="3.5" fill={cDark} textAnchor="middle">
         {isWine ? '2024' : 'AU'}
       </text>

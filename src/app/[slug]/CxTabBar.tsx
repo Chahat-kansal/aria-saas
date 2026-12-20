@@ -4,7 +4,7 @@ import { useState } from 'react'
 const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
-const FB = "var(--font-body,'Outfit',system-ui,sans-serif)"
+const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
 // ── Main nav icons ────────────────────────────────────────────────────────────
 

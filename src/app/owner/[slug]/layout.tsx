@@ -54,7 +54,7 @@ export default async function OwnerAppLayout({
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: BG, fontFamily: 'var(--font-body)', display: 'flex', justifyContent: 'center' }}>
+    <div style={{ minHeight: '100vh', background: BG, fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif', display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 480, minHeight: '100vh', background: BG, display: 'flex', flexDirection: 'column' }}>
         <OwnerHeader businessName={business.name} suburb={business.suburb} />
         <OwnerBusinessProvider business={business}>

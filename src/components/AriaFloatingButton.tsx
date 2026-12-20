@@ -45,7 +45,7 @@ export default function AriaFloatingButton() {
       >
         {/* Italic Aria "A" mark */}
         <span style={{
-          fontFamily: 'var(--font-display, Cormorant, Georgia, serif)',
+          fontFamily: 'var(--font-display, Cormorant), Georgia, serif',
           fontStyle: 'italic',
           fontSize: 22,
           fontWeight: 600,

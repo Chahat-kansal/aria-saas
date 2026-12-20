@@ -6,7 +6,7 @@ import TurnstileWidget from '@/components/security/TurnstileWidget'
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
 const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#888888', ACCENT = '#d9f54e'
 const BORDER = `1.5px solid ${INK}`
-const FONT = "var(--font-body, 'Outfit', system-ui, sans-serif)"
+const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
 type Step = 'loading' | 'email' | 'pin' | 'code' | 'setpin' | 'join' | 'landing'
 
@@ -276,7 +276,7 @@ export default function LoyaltySignInPage() {
   const wrap = (children: React.ReactNode) => (
     <div style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 440 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', margin: '0 0 18px', fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>{bizName} Rewards</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', margin: '0 0 18px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{bizName} Rewards</h1>
         {children}
         <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}>Powered by Aria</div>
       </div>
@@ -293,7 +293,7 @@ export default function LoyaltySignInPage() {
     )
     const header = (
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-        <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>Hi{welcome ? `, ${welcome.split(' ')[0]}` : ''} 👋</h2>
+        <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Hi{welcome ? `, ${welcome.split(' ')[0]}` : ''} 👋</h2>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {preload?.enabled && <button onClick={() => setShowPreload(true)} style={link}>Balance</button>}
           {challengesOn && <button onClick={openChallenges} style={link}>Challenges</button>}
@@ -312,11 +312,11 @@ export default function LoyaltySignInPage() {
       return wrap(
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>Your balance</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Your balance</h2>
             <button onClick={() => setShowPreload(false)} style={link}>← Back</button>
           </div>
           <div style={{ textAlign: 'center', padding: '8px 0 16px' }}>
-            <div style={{ fontSize: 48, fontWeight: 800, lineHeight: 1, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>${(Number(preload.balance) || 0).toFixed(2)}</div>
+            <div style={{ fontSize: 48, fontWeight: 800, lineHeight: 1, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>${(Number(preload.balance) || 0).toFixed(2)}</div>
             <p style={{ fontSize: 13, color: INK_SOFT, margin: '6px 0 0' }}>available to spend in store</p>
           </div>
           <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>Top up</p>
@@ -359,7 +359,7 @@ export default function LoyaltySignInPage() {
       return wrap(
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>Invite a friend</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Invite a friend</h2>
             <button onClick={() => setShowInvite(false)} style={link}>← Back</button>
           </div>
           {!invite ? (
@@ -372,7 +372,7 @@ export default function LoyaltySignInPage() {
               {invite.code && (
                 <div style={{ border: BORDER, borderRadius: 14, padding: 16, background: ACCENT, textAlign: 'center' }}>
                   <p style={{ fontSize: 12, fontWeight: 700, color: INK, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Your code</p>
-                  <p style={{ fontSize: 26, fontWeight: 800, margin: 0, letterSpacing: 2, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)" }}>{invite.code}</p>
+                  <p style={{ fontSize: 26, fontWeight: 800, margin: 0, letterSpacing: 2, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif" }}>{invite.code}</p>
                 </div>
               )}
               {invite.share_url && (
@@ -416,7 +416,7 @@ export default function LoyaltySignInPage() {
       return wrap(
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>Your challenges</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Your challenges</h2>
             <button onClick={() => setShowChallenges(false)} style={link}>← Back</button>
           </div>
           {!challenges ? (
@@ -467,7 +467,7 @@ export default function LoyaltySignInPage() {
       return wrap(
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>Offers</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Offers</h2>
             <button onClick={() => setShowOffers(false)} style={link}>← Back</button>
           </div>
           {!offers ? (
@@ -500,7 +500,7 @@ export default function LoyaltySignInPage() {
       return wrap(
         <div style={{ ...card, textAlign: 'center' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>Show this at the counter</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Show this at the counter</h2>
             <button onClick={() => setShowCode(false)} style={link}>← Back</button>
           </div>
           {codeBusy && !qr ? (
@@ -542,7 +542,7 @@ export default function LoyaltySignInPage() {
       return wrap(
         <div style={card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>My details</h2>
+            <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>My details</h2>
             <button onClick={() => { setShowAccount(false); setAcctMsg('') }} style={link}>← Back</button>
           </div>
           {!acct ? <p style={{ textAlign: 'center', color: INK_SOFT, margin: '12px 0' }}>Loading…</p> : (
@@ -589,7 +589,7 @@ export default function LoyaltySignInPage() {
           ) : (
             <div style={{ textAlign: 'center' }}>
               <p style={{ fontSize: 13, color: INK_SOFT, margin: '0 0 4px' }}>Your balance</p>
-              <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1, fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic' }}>{dash.points.balance.toLocaleString()}</div>
+              <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1, fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{dash.points.balance.toLocaleString()}</div>
               <p style={{ fontSize: 14, color: INK_SOFT, margin: '6px 0 0' }}>points · worth ${dash.points.dollar_value.toFixed(2)} in-store</p>
             </div>
           )}

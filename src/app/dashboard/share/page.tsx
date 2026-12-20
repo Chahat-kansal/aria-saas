@@ -116,7 +116,7 @@ export default function SharePage() {
   return (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.text, padding: '32px 28px', fontFamily: "'Manrope', system-ui, sans-serif" }}>
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
-        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 4px' }}>Share</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 4px' }}>Share with customers</h1>
         <p style={{ fontSize: 14, color: C.dim, margin: '0 0 22px' }}>Two links, two QR codes. Your customer hub for everything, and your in-store kiosk.</p>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>

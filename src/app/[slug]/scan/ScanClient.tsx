@@ -9,8 +9,8 @@ const INK = '#fafafa'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
 const INK_MUTED = 'rgba(255,255,255,0.5)'
-const FB = "var(--font-body,'Outfit',system-ui,sans-serif)"
-const FD = "var(--font-display,'Cormorant',Georgia,serif)"
+const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
+const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
 
 export type MeData = {
   found: boolean

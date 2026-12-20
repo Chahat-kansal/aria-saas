@@ -183,7 +183,7 @@ export default function StaffAvailabilityPage() {
       {/* ── Page header ──────────────────────────────────────────────────── */}
       <div style={{ paddingBottom: 16, marginBottom: 22, borderBottom: '1px solid ' + LINE }}>
         <h1 style={{
-          fontFamily: 'var(--font-display, serif)',
+          fontFamily: 'var(--font-display, Cormorant), serif',
           fontSize: 26, fontWeight: 600, color: INK,
           margin: 0, lineHeight: 1.15,
         }}>
@@ -398,7 +398,7 @@ export default function StaffAvailabilityPage() {
           }}>
             <div style={{ fontSize: 22, marginBottom: 8 }}>📆</div>
             <div style={{
-              fontFamily: 'var(--font-display, serif)',
+              fontFamily: 'var(--font-display, Cormorant), serif',
               fontSize: 16, fontWeight: 600, color: INK, marginBottom: 4,
             }}>
               No one-off dates set
@@ -438,7 +438,7 @@ export default function StaffAvailabilityPage() {
                         {DOW_SHORT[dateObj.getDay()]}
                       </div>
                       <div style={{
-                        fontFamily: 'var(--font-display, serif)',
+                        fontFamily: 'var(--font-display, Cormorant), serif',
                         fontSize: 18, fontWeight: 600, color: AMBER, lineHeight: 1,
                       }}>
                         {dateObj.getDate()}

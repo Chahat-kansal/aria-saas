@@ -6,8 +6,8 @@ const INK = '#0a0a0a'
 const ACCENT = '#d9f54e'
 const ACCENT_TEXT = '#2f3a06'
 const INK_MUTED = '#6b7280'
-const FD = "var(--font-display,'Cormorant',Georgia,serif)"
-const FB = "var(--font-body,'Outfit',system-ui,sans-serif)"
+const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
+const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
 // ARIA-FIX-ASSETS-1 — the six /cx-lib/hf_2026….png fallbacks that used to live here NEVER EXISTED
 // in this repo and returned 404 in production, on a customer-facing screen. Because the card paints

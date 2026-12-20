@@ -78,7 +78,7 @@ export default function LaybysPage() {
                 <tr key={l.id} style={{ background: i % 2 === 0 ? 'var(--bg-surface)' : 'var(--bg-elevated)', cursor: 'pointer' }} onClick={() => setSelected(l)}>
                   <td style={{ padding: '11px 14px', fontSize: 13, fontWeight: 600 }}>{(l.customers as any)?.name ?? 'Unknown'}</td>
                   <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace" }}>A${total.toFixed(2)}</td>
-                  <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace', color: '#34D399" }}>A${deposit.toFixed(2)}</td>
+                  <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace", color: '#34D399' }}>A${deposit.toFixed(2)}</td>
                   <td style={{ padding: '11px 14px', fontSize: 13, fontFamily: "'JetBrains Mono',monospace", color: balance > 0 ? '#FBBF24' : '#34D399', fontWeight: 700 }}>A${balance.toFixed(2)}</td>
                   <td style={{ padding: '11px 14px', fontSize: 12, color: overdue ? '#F87171' : 'var(--text-secondary)' }}>{l.due_date ? new Date(l.due_date).toLocaleDateString('en-AU') : '—'}{overdue ? ' ⚠️' : ''}</td>
                   <td style={{ padding: '11px 14px' }}>

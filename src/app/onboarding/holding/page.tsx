@@ -28,8 +28,8 @@ export default function HoldingPage() {
   }, [router]);
 
   return (
-    <div className="min-h-screen bg-[#f0f5f2] flex flex-col items-center justify-center px-4 py-12" style={{ fontFamily: 'var(--font-body)' }}>
-      <div className="text-2xl font-semibold mb-10 text-[#2D5240]" style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic' }}>aria</div>
+    <div className="min-h-screen bg-[#f0f5f2] flex flex-col items-center justify-center px-4 py-12" style={{ fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif' }}>
+      <div className="text-2xl font-semibold mb-10 text-[#2D5240]" style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic' }}>aria</div>
 
       <div className="w-full max-w-md bg-white rounded-2xl border border-[rgba(45,82,64,0.12)] shadow-sm p-10 text-center">
         <div className="w-14 h-14 rounded-full bg-[#f0f5f2] border-2 border-[#7FB897] flex items-center justify-center mx-auto mb-5">
@@ -37,7 +37,7 @@ export default function HoldingPage() {
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" fill="#2D5240" />
           </svg>
         </div>
-        <h1 className="text-xl font-semibold text-[#2D5240] mb-2" style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic' }}>
+        <h1 className="text-xl font-semibold text-[#2D5240] mb-2" style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic' }}>
           Your account is under review
         </h1>
         <p className="text-sm text-[rgba(0,0,0,0.5)] mb-6">

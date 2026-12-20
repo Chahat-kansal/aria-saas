@@ -59,9 +59,9 @@ function BeerCanAnim() {
           <rect x="14" y="9" width="32" height="96" fill="var(--violet)" rx="3"/>
           <ellipse cx="30" cy="105" rx="16" ry="3" fill="var(--violet-700)"/>
           <rect x="16" y="36" width="28" height="42" fill="white" opacity="0.92" rx="2"/>
-          <text x="30" y="56" fontFamily="Georgia" fontSize="9" fill="var(--violet-700)"
+          <text x="30" y="56" fontFamily="Georgia, serif" fontSize="9" fill="var(--violet-700)"
                 textAnchor="middle" fontStyle="italic" fontWeight="bold">Aria</text>
-          <text x="30" y="67" fontFamily="Georgia" fontSize="3.5" fill="var(--violet-700)"
+          <text x="30" y="67" fontFamily="Georgia, serif" fontSize="3.5" fill="var(--violet-700)"
                 textAnchor="middle">AU BREW</text>
           <ellipse cx="20" cy="62" rx="1.5" ry="14" fill="white" opacity="0.35"/>
         </svg>
@@ -100,9 +100,9 @@ function WineBottleAnim() {
         <rect x="30" y="22" width="20" height="10" fill="var(--violet-700)"/>
         <path d="M30 32 L30 56 Q10 64 10 88 L10 192 Q10 200 20 200 L60 200 Q70 200 70 192 L70 88 Q70 64 50 56 L50 32 Z" fill="var(--violet)"/>
         <rect x="14" y="110" width="52" height="64" fill="white" opacity="0.95" rx="2"/>
-        <text x="40" y="138" fontFamily="Georgia" fontSize="13" fill="var(--violet-700)"
+        <text x="40" y="138" fontFamily="Georgia, serif" fontSize="13" fill="var(--violet-700)"
               textAnchor="middle" fontStyle="italic" fontWeight="bold">Aria</text>
-        <text x="40" y="152" fontFamily="Georgia" fontSize="5" fill="var(--violet-700)"
+        <text x="40" y="152" fontFamily="Georgia, serif" fontSize="5" fill="var(--violet-700)"
               textAnchor="middle">PREMIUM · 2024</text>
         <ellipse cx="18" cy="130" rx="2" ry="28" fill="white" opacity="0.35"/>
       </svg>

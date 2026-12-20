@@ -45,7 +45,7 @@ export default function ProductImage({ name, category, size = 80, imageUrl }: Pr
     }}>
       <div style={{ position: 'absolute', inset: 0, opacity: 0.15, background: 'radial-gradient(circle at 30% 30%, ' + c1 + ', transparent 60%)' }} />
       <span style={{
-        fontFamily: 'var(--font-mono)',
+        fontFamily: 'var(--font-mono, "JetBrains Mono"), monospace',
         fontSize: size * 0.25,
         fontWeight: 700,
         color: c1,

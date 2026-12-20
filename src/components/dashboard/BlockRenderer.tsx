@@ -313,7 +313,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
         <div style={{ fontSize: 9, fontWeight: 600, color: blockInk(0.38), textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
           {block.label}
         </div>
-        <div style={{ fontSize: 34, fontWeight: 700, color, fontFamily: 'var(--font-display), Georgia, serif', fontStyle: 'italic', lineHeight: 1, letterSpacing: '-0.01em' }}>
+        <div style={{ fontSize: 34, fontWeight: 700, color, fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', lineHeight: 1, letterSpacing: '-0.01em' }}>
           {fmtVal(block.value)}
         </div>
         {(tv != null || block.trend_label) && (
@@ -356,7 +356,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
               <div key={ri} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: '8px 0', borderBottom: ri < (block.rows?.length ?? 0) - 1 ? '0.5px solid rgba(255,255,255,0.05)' : 'none', alignItems: 'baseline' }}>
                 <div style={{ fontSize: 12, color: blockInk(0.65) }}>{row.metric}</div>
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: 16, fontWeight: 700, color: blockInk(0.95), fontFamily: 'var(--font-display), Georgia, serif', fontStyle: 'italic' }}>
+                  <span style={{ fontSize: 16, fontWeight: 700, color: blockInk(0.95), fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic' }}>
                     {fmt(row.left, row.format)}
                   </span>
                 </div>

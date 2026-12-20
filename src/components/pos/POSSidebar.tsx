@@ -286,7 +286,7 @@ export default function POSSidebar({
               background: 'var(--gradient-aria)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: '#fff', fontSize: 14, fontWeight: 700,
-              fontFamily: 'var(--font-display)', fontStyle: 'italic',
+              fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic',
               flexShrink: 0,
               boxShadow: '0 4px 12px var(--violet-glow)',
             }}>A</div>

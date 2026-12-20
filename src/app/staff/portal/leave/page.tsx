@@ -130,7 +130,7 @@ export default function StaffLeavePage() {
       }}>
         <div>
           <h1 style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 26, fontWeight: 600, color: INK,
             margin: 0, lineHeight: 1.15,
           }}>
@@ -322,7 +322,7 @@ export default function StaffLeavePage() {
             🏖️
           </div>
           <div style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 18, fontWeight: 600, color: INK, marginBottom: 6,
           }}>
             No leave requests yet
@@ -353,7 +353,7 @@ export default function StaffLeavePage() {
                   alignItems: 'flex-start', marginBottom: 6, gap: 8,
                 }}>
                   <div style={{
-                    fontFamily: 'var(--font-display, serif)',
+                    fontFamily: 'var(--font-display, Cormorant), serif',
                     fontSize: 16, fontWeight: 600, color: INK,
                   }}>
                     {label}

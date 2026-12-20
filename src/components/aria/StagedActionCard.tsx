@@ -80,7 +80,7 @@ export default function StagedActionCard({ proposal, conversationId, active, sen
 }
 
 const STAGED_CSS = `
-.aria-staged{width:100%;text-align:left;font-family:var(--font-body, Inter, sans-serif)}
+.aria-staged{width:100%;text-align:left;font-family:var(--font-body, Inter), sans-serif}
 .aria-staged .prop{border:1.5px solid #2D5240;border-radius:16px;margin:6px 0;background:#fff;color:#14231B;
   box-shadow:0 8px 22px rgba(45,82,64,.18);overflow:hidden;max-width:520px}
 .aria-staged .ph{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid rgba(16,24,40,.06);font-size:12px}

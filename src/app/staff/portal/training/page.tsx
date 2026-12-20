@@ -14,7 +14,7 @@ const PosPracticalExam = dynamic(() => import('@/components/training/PosPractica
 const CARD = '#ffffff', INK = '#1d2a24', MUTED = '#6b7d74', LINE = '#e6ece8'
 const SAGE = '#7FB897', DEEP = '#2D5240', AMBER = '#BA7517', RED = '#E24B4A', GOLD = '#C9A37A'
 const SHADOW = '0 1px 2px rgba(45,82,64,.06), 0 8px 24px rgba(45,82,64,.06)'
-const DISPLAY = "var(--font-display, 'Cormorant', Georgia, serif)"
+const DISPLAY = "var(--font-display, 'Cormorant'), Georgia, serif"
 
 const TIER_COLOR: Record<string, string> = { compliance: RED, skill: SAGE, systems: GOLD, culture: AMBER }
 // TP-SEED — display label only (DB tier value stays 'compliance'); 'compliance' shows as 'Required'.

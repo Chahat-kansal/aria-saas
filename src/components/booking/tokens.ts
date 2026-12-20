@@ -9,8 +9,8 @@ export const ACCENT = '#d9f54e'
 export const ACCENT_TEXT = '#2f3a06'
 export const INK_MUTED = '#6b7280'
 export const RED = '#ef4444'
-export const FD = "var(--font-display,'Cormorant',Georgia,serif)"
-export const FB = "var(--font-body,'Outfit',system-ui,sans-serif)"
+export const FD = "var(--font-display, 'Cormorant'), Georgia, serif"
+export const FB = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
 // The exact glass-card recipe used everywhere in RewardsClient.tsx (RewardCard, ChallengeCard,
 // empty states) — reused verbatim rather than inventing a second shadow/border/blur recipe.

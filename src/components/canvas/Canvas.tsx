@@ -282,7 +282,7 @@ Try:
             ) : (
               <div
                 className="p-6 prose prose-invert max-w-none text-[#f0f0f5] leading-7"
-                style={{ fontFamily: 'var(--font-sans)', fontSize: '15px', lineHeight: '1.8' }}
+                style={{ fontFamily: 'var(--font-sans, var(--font-body, Outfit)), system-ui, sans-serif', fontSize: '15px', lineHeight: '1.8' }}
                 dangerouslySetInnerHTML={{ __html: markdownToHtml(content) || '<p class="text-[#555566] italic">Nothing to preview yet</p>' }}
               />
             )}

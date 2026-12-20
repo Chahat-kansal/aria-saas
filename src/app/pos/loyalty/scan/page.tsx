@@ -62,9 +62,9 @@ export default function LoyaltyScanPage() {
     setBusy(false)
   }
 
-  const wrap = { maxWidth: 460, margin: '0 auto', padding: 24, fontFamily: 'var(--font-ui)' } as const
+  const wrap = { maxWidth: 460, margin: '0 auto', padding: 24, fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' } as const
   const cardS = { background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: 16, padding: 20 } as const
-  const inputS = { width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 16, boxSizing: 'border-box' as const, fontFamily: 'var(--font-mono)' }
+  const inputS = { width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 16, boxSizing: 'border-box' as const, fontFamily: 'var(--font-mono, "JetBrains Mono"), monospace' }
   const primary = { width: '100%', padding: '12px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#7FB897', fontWeight: 700, fontSize: 15, cursor: 'pointer', fontFamily: 'inherit' }
 
   return (

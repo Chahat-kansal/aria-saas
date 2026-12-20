@@ -91,16 +91,16 @@ function PINEntry({
     <div style={{ textAlign: 'center', width: '100%', maxWidth: 300 }}>
       {/* User info */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 24 }}>
-        <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'rgba(139,92,246,0.12)', border: '2px solid rgba(139,92,246,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 800, color: 'var(--violet)', fontFamily: 'var(--font-ui)' }}>
+        <div style={{ width: 44, height: 44, borderRadius: '50%', background: 'rgba(139,92,246,0.12)', border: '2px solid rgba(139,92,246,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 800, color: 'var(--violet)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
           {initials}
         </div>
         <div style={{ textAlign: 'left' }}>
-          <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-ui)' }}>{user.name}</p>
-          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'capitalize', fontFamily: 'var(--font-ui)' }}>{user.role}</p>
+          <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>{user.name}</p>
+          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', textTransform: 'capitalize', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>{user.role}</p>
         </div>
       </div>
 
-      <p style={{ fontSize: 13, color: 'var(--text-secondary)', fontFamily: 'var(--font-ui)', marginBottom: 20 }}>Enter your PIN</p>
+      <p style={{ fontSize: 13, color: 'var(--text-secondary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', marginBottom: 20 }}>Enter your PIN</p>
 
       {/* PIN dots */}
       <div className={shaking ? 'shake' : ''} style={{ display: 'flex', justifyContent: 'center', gap: 16, marginBottom: 8 }}>
@@ -108,8 +108,8 @@ function PINEntry({
           <div key={i} style={{ width: 14, height: 14, borderRadius: '50%', transition: 'all 150ms ease', background: pin.length > i ? 'var(--violet)' : 'transparent', border: '2px solid ' + (pin.length > i ? 'var(--violet)' : 'var(--border-strong)') }} />
         ))}
       </div>
-      {error && <p style={{ fontSize: 12, color: 'var(--destructive)', fontFamily: 'var(--font-ui)', marginBottom: 12 }}>{error}</p>}
-      {verifying && <p style={{ fontSize: 12, color: 'var(--violet)', fontFamily: 'var(--font-ui)', marginBottom: 12 }}>Verifying…</p>}
+      {error && <p style={{ fontSize: 12, color: 'var(--destructive)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', marginBottom: 12 }}>{error}</p>}
+      {verifying && <p style={{ fontSize: 12, color: 'var(--violet)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', marginBottom: 12 }}>Verifying…</p>}
       {!error && !verifying && <div style={{ height: 24 }} />}
 
       {/* Number pad */}
@@ -136,7 +136,7 @@ function PINEntry({
         ))}
       </div>
 
-      <button onClick={onBack} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui)' }}>
+      <button onClick={onBack} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
         ← Choose different user
       </button>
     </div>
@@ -219,7 +219,7 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
   }
 
   return (
-    <div style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, fontFamily: 'var(--font-ui)', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ minHeight: '100dvh', background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', position: 'relative', overflow: 'hidden' }}>
       <Orb style={{ ...BAKED_GLOWS.posShellViolet, top: '-150px', left: '-150px', animation: 'orb-breathe 4s ease-in-out infinite' }} />
       <Orb style={{ ...BAKED_GLOWS.posShellCyan, top: '40%', left: '40%', animation: 'orb-breathe 5s ease-in-out infinite 1s' }} />
       <Orb style={{ ...BAKED_GLOWS.posShellVioletSoft, bottom: '-120px', right: '-120px', animation: 'orb-breathe 6s ease-in-out infinite 2s' }} />
@@ -228,7 +228,7 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
 
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}><LogoMark size={36} /></div>
-          <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: 28, color: 'var(--violet)', lineHeight: 1, marginBottom: 6 }}>AriaPOS</p>
+          <p style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: 'var(--violet)', lineHeight: 1, marginBottom: 6 }}>AriaPOS</p>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{businessName}</p>
         </div>
 
@@ -238,12 +238,12 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
           </div>
         ) : showOutletPicker && pendingUser ? (
           <div style={{ textAlign: 'center' }}>
-            <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'var(--font-ui)', marginBottom: 4 }}>Which location today?</p>
-            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui)', marginBottom: 24 }}>Hi {pendingUser.name} — select your outlet</p>
+            <p style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', marginBottom: 4 }}>Which location today?</p>
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', marginBottom: 24 }}>Hi {pendingUser.name} — select your outlet</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {outlets.map(o => (
                 <button key={o.id} type="button" onClick={() => selectOutlet(o.id)}
-                  style={{ padding: '16px 20px', borderRadius: 14, border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer', fontFamily: 'var(--font-ui)', textAlign: 'left', transition: 'all 150ms', WebkitTapHighlightColor: 'transparent' }}
+                  style={{ padding: '16px 20px', borderRadius: 14, border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', textAlign: 'left', transition: 'all 150ms', WebkitTapHighlightColor: 'transparent' }}
                   onPointerDown={e => { const el = e.currentTarget; el.style.background = 'var(--bg-hover)'; el.style.border = '1px solid rgba(139,92,246,0.35)'; }}
                   onPointerUp={e => { const el = e.currentTarget; setTimeout(() => { el.style.background = 'var(--bg-surface)'; el.style.border = '1px solid var(--border-default)'; }, 120); }}
                   onPointerLeave={e => { const el = e.currentTarget; el.style.background = 'var(--bg-surface)'; el.style.border = '1px solid var(--border-default)'; }}>
@@ -263,7 +263,7 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
           />
         ) : (
           <>
-            <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: 18, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 20 }}>
+            <p style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontSize: 18, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 20 }}>
               Who&apos;s working today?
             </p>
 
@@ -274,7 +274,7 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
                   Couldn&apos;t load staff list — check your connection.
                 </p>
                 <button onClick={loadUsers}
-                  style={{ padding: '9px 20px', borderRadius: 10, background: 'var(--bg-surface)', border: '1px solid var(--border-default)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-ui)' }}>
+                  style={{ padding: '9px 20px', borderRadius: 10, background: 'var(--bg-surface)', border: '1px solid var(--border-default)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
                   Retry
                 </button>
               </div>
@@ -325,11 +325,11 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
                         el.style.transform = '';
                       }}
                     >
-                      <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(139,92,246,0.1)', border: '2px solid rgba(139,92,246,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 800, color: 'var(--violet)', fontFamily: 'var(--font-ui)', flexShrink: 0 }}>
+                      <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(139,92,246,0.1)', border: '2px solid rgba(139,92,246,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 800, color: 'var(--violet)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', flexShrink: 0 }}>
                         {initials}
                       </div>
-                      <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-ui)', textAlign: 'center', wordBreak: 'break-word' }}>{u.name}</p>
-                      <span style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui)' }}>{u.role}</span>
+                      <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', textAlign: 'center', wordBreak: 'break-word' }}>{u.name}</p>
+                      <span style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>{u.role}</span>
                     </button>
                   );
                 })}
@@ -352,7 +352,7 @@ function POSUserSelect({ businessId, businessName, onLogin }: {
               <button
                 type="button"
                 onClick={bypassAsOwner}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui)', padding: '8px 16px', WebkitTapHighlightColor: 'transparent' }}>
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--text-tertiary)', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', padding: '8px 16px', WebkitTapHighlightColor: 'transparent' }}>
                 Continue as owner (bypass PIN)
               </button>
             </div>
@@ -519,7 +519,7 @@ export default function POSShell({ children, businessId, businessName }: {
             terminal, so every other /pos page had no navigation at all. This bar shows only ≤767px
             (`.pos-mobile-topbar`, pos-design-system.css) and never on the terminal, which keeps its own. */}
         {!pathname?.startsWith('/pos/terminal') && (
-          <div className="pos-mobile-topbar" style={{ alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-default, rgba(255,255,255,0.08))', background: 'var(--bg-surface)', flexShrink: 0, fontFamily: 'var(--font-ui)' }}>
+          <div className="pos-mobile-topbar" style={{ alignItems: 'center', gap: 10, padding: '8px 12px', borderBottom: '1px solid var(--border-default, rgba(255,255,255,0.08))', background: 'var(--bg-surface)', flexShrink: 0, fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif' }}>
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
@@ -538,17 +538,17 @@ export default function POSShell({ children, businessId, businessName }: {
         )}
         {/* Offline indicator */}
         {!online && (
-          <div style={{ background: 'rgba(248,113,113,0.15)', borderBottom: '1px solid rgba(248,113,113,0.3)', padding: '8px 18px', fontSize: 13, color: '#F87171', fontFamily: 'var(--font-ui)', fontWeight: 600, flexShrink: 0 }}>
+          <div style={{ background: 'rgba(248,113,113,0.15)', borderBottom: '1px solid rgba(248,113,113,0.3)', padding: '8px 18px', fontSize: 13, color: '#F87171', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', fontWeight: 600, flexShrink: 0 }}>
             ⚡ No internet connection — terminal still works, syncing when reconnected
           </div>
         )}
         {online && justReconnected && (
-          <div style={{ background: 'rgba(52,211,153,0.12)', borderBottom: '1px solid rgba(52,211,153,0.3)', padding: '8px 18px', fontSize: 13, color: '#34D399', fontFamily: 'var(--font-ui)', fontWeight: 600, flexShrink: 0 }}>
+          <div style={{ background: 'rgba(52,211,153,0.12)', borderBottom: '1px solid rgba(52,211,153,0.3)', padding: '8px 18px', fontSize: 13, color: '#34D399', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', fontWeight: 600, flexShrink: 0 }}>
             ✓ Back online — syncing...
           </div>
         )}
         {trialDaysLeft !== null && !trialDismissed && (
-          <div style={{ background: 'rgba(251,191,36,0.15)', borderBottom: '1px solid rgba(251,191,36,0.3)', padding: '8px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, color: '#FBBF24', fontFamily: 'var(--font-ui)', flexShrink: 0 }}>
+          <div style={{ background: 'rgba(251,191,36,0.15)', borderBottom: '1px solid rgba(251,191,36,0.3)', padding: '8px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, color: '#FBBF24', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', flexShrink: 0 }}>
             <span style={{ fontWeight: 600 }}>
               Your free trial ends in {trialDaysLeft} day{trialDaysLeft !== 1 ? 's' : ''}.
               {' '}<a href="/pos/settings/billing" style={{ color: '#FBBF24', fontWeight: 700 }}>Choose a plan →</a>
@@ -562,7 +562,7 @@ export default function POSShell({ children, businessId, businessName }: {
         <POSErrorBoundary><div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>{children}</div></POSErrorBoundary>
         <Suspense fallback={null}><TourSpotlight /></Suspense>
         {sidebarHint && (
-          <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 200, background: 'var(--bg-elevated)', color: 'var(--text-secondary)', padding: '10px 18px', borderRadius: 10, fontSize: 12, boxShadow: 'var(--shadow-lg)', whiteSpace: 'nowrap', fontFamily: 'var(--font-ui)', animation: 'fade-up 400ms ease forwards' }}>
+          <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 200, background: 'var(--bg-elevated)', color: 'var(--text-secondary)', padding: '10px 18px', borderRadius: 10, fontSize: 12, boxShadow: 'var(--shadow-lg)', whiteSpace: 'nowrap', fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif', animation: 'fade-up 400ms ease forwards' }}>
             Press <kbd style={{ background: 'var(--bg-base)', padding: '1px 5px', borderRadius: 4, fontSize: 10, color: 'var(--text-primary)' }}>⌘K</kbd> to search · Click <strong>◀</strong> to collapse the sidebar
           </div>
         )}

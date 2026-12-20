@@ -26,7 +26,7 @@ const C = {
   red: '#EF4444',
 }
 
-const FONT = 'var(--font-ui, Inter, system-ui, sans-serif)'
+const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 
 export function SkillPicker() {
   const [skills, setSkills] = useState<Skill[]>([])

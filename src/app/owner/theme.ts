@@ -7,8 +7,8 @@ export const ACCENT = '#d9f54e'
 export const SUBTEXT = '#8a8a8a'
 export const BORDER = '#e5e5e5'
 
-export const FONT_BODY = 'var(--font-body)'
-export const FONT_MONO = 'var(--font-mono)'
+export const FONT_BODY = 'var(--font-body, Outfit), sans-serif'
+export const FONT_MONO = 'var(--font-mono, "JetBrains Mono"), monospace'
 
 export const DOMAIN_LABELS: Record<string, string> = {
   money: 'Money', people: 'People', growth: 'Growth', supply: 'Supply', compliance: 'Compliance',

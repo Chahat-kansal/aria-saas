@@ -14,7 +14,7 @@ const C = {
   text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
   green: '#7FB897', sage: '#2D5240', red: '#EF4444',
 }
-const FONT = 'var(--font-ui, Inter, system-ui, sans-serif)'
+const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 
 interface Profile {
   id: string

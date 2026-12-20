@@ -37,7 +37,7 @@ const GAME_CSS = `
 .aria-game-root .panel .ph{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--sand);font-weight:700;margin-bottom:8px;}
 .aria-game-root .panel .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;}
 .aria-game-root .stat{background:var(--cream);border-radius:12px;padding:10px 12px;}
-.aria-game-root .stat .n{font-family:var(--font-display,'Cormorant',serif);font-style:italic;font-weight:600;font-size:22px;color:var(--green);line-height:1.1;}
+.aria-game-root .stat .n{font-family:var(--font-display, 'Cormorant'), serif;font-style:italic;font-weight:600;font-size:22px;color:var(--green);line-height:1.1;}
 .aria-game-root .stat .l{font-size:11px;color:#8a958d;text-transform:uppercase;letter-spacing:.06em;font-weight:600;margin-top:2px;}
 .aria-game-root .prompt{font-size:16px;font-weight:600;color:var(--ink);line-height:1.4;}
 .aria-game-root .choices{display:flex;flex-direction:column;gap:10px;}
@@ -75,7 +75,7 @@ const GAME_CSS = `
 .aria-game-root .tile .nm{font-size:11.5px;font-weight:600;text-align:center;line-height:1.1;}
 .aria-game-root .tile .pr{font-size:11.5px;color:var(--amber);font-weight:700;}
 .aria-game-root .ticket{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:200px;}
-.aria-game-root .ticket h3{font-family:var(--font-display,'Cormorant',serif);font-style:italic;font-weight:600;font-size:19px;color:var(--green);display:flex;align-items:center;justify-content:space-between;}
+.aria-game-root .ticket h3{font-family:var(--font-display, 'Cormorant'), serif;font-style:italic;font-weight:600;font-size:19px;color:var(--green);display:flex;align-items:center;justify-content:space-between;}
 .aria-game-root .ticket h3 .pill{font-family:inherit;font-style:normal;font-size:11px;background:var(--cream-2);color:var(--green);border-radius:999px;padding:3px 9px;font-weight:600;}
 .aria-game-root .items{display:flex;flex-direction:column;gap:6px;flex:1;overflow:auto;max-height:230px;}
 .aria-game-root .tempty{color:#9aa69e;font-size:13px;text-align:center;padding:22px 6px;font-style:italic;}
@@ -86,9 +86,9 @@ const GAME_CSS = `
 .aria-game-root .trow .x{margin-left:4px;color:var(--red);cursor:pointer;font-weight:700;font-size:14px;padding:0 4px;border-radius:6px;}
 .aria-game-root .ttotal{display:flex;align-items:center;justify-content:space-between;border-top:1px dashed var(--line);padding-top:10px;margin-top:4px;}
 .aria-game-root .ttotal .lbl{font-size:13px;color:#7d8a82;font-weight:600;}
-.aria-game-root .ttotal .amt{font-family:var(--font-display,'Cormorant',serif);font-style:italic;font-weight:600;font-size:24px;color:var(--green);}
+.aria-game-root .ttotal .amt{font-family:var(--font-display, 'Cormorant'), serif;font-style:italic;font-weight:600;font-size:24px;color:var(--green);}
 .aria-game-root .change-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
-.aria-game-root .change-opt{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:14px;font-size:20px;font-weight:700;color:var(--green);cursor:pointer;font-family:var(--font-display,'Cormorant',serif);font-style:italic;transition:transform .08s,border-color .15s;}
+.aria-game-root .change-opt{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:14px;font-size:20px;font-weight:700;color:var(--green);cursor:pointer;font-family:var(--font-display, 'Cormorant'), serif;font-style:italic;transition:transform .08s,border-color .15s;}
 .aria-game-root .change-opt:hover{border-color:var(--sage);}
 .aria-game-root .change-opt:active{transform:scale(.96);}
 .aria-game-root .change-opt.right{background:linear-gradient(120deg,var(--sage),var(--green));color:#fff;border-color:transparent;}

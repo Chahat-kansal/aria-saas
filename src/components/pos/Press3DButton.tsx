@@ -44,7 +44,7 @@ export default function Press3DButton({
         width:        fullWidth ? '100%' : 'auto',
         padding:      '0 20px',
         cursor:       disabled ? 'not-allowed' : 'pointer',
-        fontFamily:   'var(--font-ui)',
+        fontFamily: 'var(--font-ui, Inter), system-ui, sans-serif',
         fontWeight:   700,
         fontSize,
         display:      'flex',

@@ -367,7 +367,7 @@ export function ProductForm({ initial, mode, suppliers = [], categories = [] }: 
       {/* Header */}
       <div style={{ marginBottom: 24 }}>
         <MetricLabel>{mode === 'create' ? 'New product' : 'Edit product'}</MetricLabel>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: 26, margin: '4px 0 0', color: 'var(--text-primary)' }}>
+        <h1 style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontSize: 26, margin: '4px 0 0', color: 'var(--text-primary)' }}>
           {data.name || 'Untitled product'}
         </h1>
       </div>

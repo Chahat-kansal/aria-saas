@@ -27,7 +27,7 @@ const C = {
   violet: '#A78BFA',
 }
 
-const FONT = 'var(--font-ui, Inter, system-ui, sans-serif)'
+const FONT = 'var(--font-ui, Inter), system-ui, sans-serif'
 
 // ── Status config — no emoji, Lucide icons ────────────────────────────
 type StatusKey = 'pending' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'exception' | 'on_hold' | 'awaiting_collection' | 'cancelled' | 'failed' | 'unknown'

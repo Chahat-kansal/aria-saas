@@ -24,12 +24,12 @@ export default function RootError({
   return (
     <div
       className="flex flex-col items-center justify-center min-h-screen gap-4 text-center px-6"
-      style={{ background: '#0E1411', fontFamily: "var(--font-body, 'Outfit', system-ui, sans-serif)" }}
+      style={{ background: '#0E1411', fontFamily: "var(--font-body, 'Outfit'), system-ui, sans-serif" }}
     >
       <div className="text-4xl">⚠️</div>
       <h2
         className="text-xl"
-        style={{ fontFamily: "var(--font-display, 'Cormorant', Georgia, serif)", fontStyle: 'italic', fontWeight: 600, color: '#E8EDE7' }}
+        style={{ fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic', fontWeight: 600, color: '#E8EDE7' }}
       >
         Something went wrong — tap to reload
       </h2>

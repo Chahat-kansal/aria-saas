@@ -114,7 +114,7 @@ export default function StaffResetPasswordPage() {
         {/* Branding */}
         <div style={{ textAlign: 'center' }}>
           <div style={{
-            fontFamily: 'var(--font-display, serif)',
+            fontFamily: 'var(--font-display, Cormorant), serif',
             fontSize: 34, fontWeight: 500, fontStyle: 'italic',
             color: DEEP, marginBottom: 4,
           }}>
@@ -161,7 +161,7 @@ export default function StaffResetPasswordPage() {
             style={{ background: CARD, border: '1px solid ' + LINE, boxShadow: SHADOW }}>
             <div style={{ marginBottom: 20 }}>
               <h1 style={{
-                fontFamily: 'var(--font-display, serif)',
+                fontFamily: 'var(--font-display, Cormorant), serif',
                 fontSize: 22, fontWeight: 600, color: INK, margin: 0,
               }}>
                 Set a new password

@@ -210,9 +210,12 @@ html, body { height: 100%; }
   80%     { transform: translateX(5px)  }
 }
 
-body          { font-family: var(--font-body, 'Outfit', system-ui, sans-serif); }
-.font-ui      { font-family: var(--font-body, 'Outfit', system-ui, sans-serif); }
-.font-display { font-family: var(--font-display, 'Cormorant', Georgia, serif); }
+/* FIX-ROUND-7 P2 (phone audit 5, V3) — next/font sets --font-body to "'__Outfit_x', '__Outfit_Fallback_x'"
+   with no generic family, so the fallback list INSIDE var() was never used once the variable existed. The
+   generic now sits outside the var(), where it always applies. */
+body          { font-family: var(--font-body, 'Outfit'), system-ui, sans-serif; }
+.font-ui      { font-family: var(--font-body, 'Outfit'), system-ui, sans-serif; }
+.font-display { font-family: var(--font-display, 'Cormorant'), Georgia, serif; }
 .font-pos     { font-family: 'JetBrains Mono', monospace; }
 
 

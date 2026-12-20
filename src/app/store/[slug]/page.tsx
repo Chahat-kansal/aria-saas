@@ -72,7 +72,7 @@ export default function StorefrontPage() {
     <div style={{ minHeight: '100vh', background: '#f6f5f1', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ background: '#fff', borderRadius: 18, padding: 36, maxWidth: 420, textAlign: 'center', boxShadow: '0 10px 40px rgba(0,0,0,.12)' }}>
         <div style={{ fontSize: 44 }}>✅</div>
-        <h1 style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontStyle: 'italic', fontSize: 28, color: theme, margin: '8px 0' }}>Order placed!</h1>
+        <h1 style={{ fontFamily: 'var(--font-display, Georgia), serif', fontStyle: 'italic', fontSize: 28, color: theme, margin: '8px 0' }}>Order placed!</h1>
         <p style={{ color: '#555', fontSize: 14 }}>Order <b>{placed.order_number}</b> · {money(placed.total)}</p>
         <p style={{ color: '#888', fontSize: 13, marginTop: 8 }}>{store.store_name} will confirm shortly{store.prep_time_minutes ? ` (≈${store.prep_time_minutes} min prep)` : ''}.</p>
       </div>
@@ -80,10 +80,10 @@ export default function StorefrontPage() {
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f6f5f1', color: '#1d2a24', fontFamily: 'var(--font-body, system-ui, sans-serif)', paddingBottom: 120 }}>
+    <div style={{ minHeight: '100vh', background: '#f6f5f1', color: '#1d2a24', fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif', paddingBottom: 120 }}>
       <header style={{ background: theme, color: '#fff', padding: '28px 20px' }}>
         <div style={{ maxWidth: 760, margin: '0 auto' }}>
-          <h1 style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0 }}>{store.store_name}</h1>
+          <h1 style={{ fontFamily: 'var(--font-display, Georgia), serif', fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0 }}>{store.store_name}</h1>
           <p style={{ opacity: .85, fontSize: 13, marginTop: 4 }}>{store.accept_orders ? 'Order online' : 'Currently not accepting orders'}{store.prep_time_minutes ? ` · ~${store.prep_time_minutes} min` : ''}</p>
         </div>
       </header>
@@ -97,7 +97,7 @@ export default function StorefrontPage() {
 
         {Object.entries(cats).map(([cat, items]) => (
           <section key={cat} style={{ marginBottom: 22 }}>
-            <h2 style={{ fontFamily: 'var(--font-display, Georgia, serif)', fontStyle: 'italic', fontSize: 22, color: theme, margin: '0 0 10px', textTransform: 'capitalize' }}>{cat}</h2>
+            <h2 style={{ fontFamily: 'var(--font-display, Georgia), serif', fontStyle: 'italic', fontSize: 22, color: theme, margin: '0 0 10px', textTransform: 'capitalize' }}>{cat}</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {items.map(p => (
                 <div key={p.id} style={{ background: '#fff', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 1px 3px rgba(0,0,0,.05)' }}>

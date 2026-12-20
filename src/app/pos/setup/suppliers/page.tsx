@@ -132,7 +132,7 @@ export default function SuppliersPage() {
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                      <span style={{ fontFamily: 'var(--font-display), Georgia, serif', fontStyle: 'italic', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{sup.display_name}</span>
+                      <span style={{ fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{sup.display_name}</span>
                       <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: badge.bg, color: badge.color, fontWeight: 700 }}>{badge.label}</span>
                     </div>
                     <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 4px' }}>{sup.setup_instructions}</p>
