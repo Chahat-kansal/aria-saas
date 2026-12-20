@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { useReadOnly } from '@/contexts/ReadOnlyContext'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 interface Service { id: string; name: string; description: string | null; unit_price: number; gst_applicable: boolean; recurring: boolean; active: boolean }
 interface BLine { description: string; quantity: number; unit_price: number; gst_applicable: boolean }
@@ -44,6 +45,8 @@ const EMPTY_SVC = { name: '', description: '', unit_price: 0, gst_applicable: tr
 const EMPTY_LINE: BLine = { description: '', quantity: 1, unit_price: 0, gst_applicable: true }
 
 export default function InvoicesPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const { business } = useBusinessContext()
   const bid = business?.id
   const isReadOnly = useReadOnly()
@@ -292,13 +295,13 @@ export default function InvoicesPage() {
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: C.text }}>Invoices</h1>
         <div style={{ display: 'flex', gap: 8 }}>
           {(['invoices', 'services'] as const).map(t => (
-            <button key={t} style={{ ...BTN(tab === t ? 'p' : 'g'), textTransform: 'capitalize' }} onClick={() => setTab(t)}>{t}</button>
+            <button key={t} style={{ ...BTN(tab === t ? 'p' : 'g'), textTransform: 'capitalize' }} onClick={() => setTab(t)}>{t === 'services' ? vc.billablesTab : t}</button>
           ))}
           {tab === 'invoices' && invoices.some(i => i.status !== 'paid' && i.status !== 'draft' && (i.status === 'overdue' || (!!i.due_date && i.due_date < new Date().toISOString().slice(0, 10)))) && (
             <button style={BTN('g')} onClick={chaseOverdue}>Chase overdue</button>
           )}
           {tab === 'invoices' && <button style={BTN('p')} onClick={() => setBuilding(true)}>+ New Invoice</button>}
-          {tab === 'services' && <button style={BTN('p')} onClick={() => { setSvcModal({}); setSvcForm(EMPTY_SVC) }}>+ Add Service</button>}
+          {tab === 'services' && <button style={BTN('p')} onClick={() => { setSvcModal({}); setSvcForm(EMPTY_SVC) }}>{vc.billableAdd}</button>}
         </div>
       </div>
 
@@ -433,7 +436,7 @@ export default function InvoicesPage() {
       {tab === 'services' && (
         <div>
           {services.length === 0 ? (
-            <p style={{ color: C.muted, fontSize: 13 }}>No services yet. Add your billable services to use them in invoices.</p>
+            <p style={{ color: C.muted, fontSize: 13 }}>{vc.billablesEmpty}</p>
           ) : services.map(s => (
             <div key={s.id} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 10, padding: '12px 16px', marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: s.active ? 1 : 0.5 }}>
               <div>
@@ -452,7 +455,7 @@ export default function InvoicesPage() {
       {svcModal !== null && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: C.card, borderRadius: 16, padding: 24, width: 400, maxWidth: '90vw' }}>
-            <h2 style={{ margin: '0 0 16px', fontSize: 16, color: C.text }}>{(svcModal as Service)?.id ? 'Edit Service' : 'New Service'}</h2>
+            <h2 style={{ margin: '0 0 16px', fontSize: 16, color: C.text }}>{(svcModal as Service)?.id ? vc.billableEditTitle : vc.billableNewTitle}</h2>
             {(['name', 'description'] as const).map(k => (
               <div key={k} style={{ marginBottom: 12 }}>
                 <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>{k === 'name' ? 'Name *' : 'Description'}</label>

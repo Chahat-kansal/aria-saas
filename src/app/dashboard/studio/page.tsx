@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 interface StudioAsset {
   id: string; name: string | null; prompt: string | null; enhanced_prompt: string | null
@@ -1009,6 +1010,8 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
 
 /* ─── Video Studio Component (Veo) ──────────────────────── */
 function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoSaved?: (a: StudioAsset) => void }) {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [videoPrompt, setVideoPrompt] = useState('')
   const [imageUrl, setImageUrl]       = useState('')
   const [uploadingImg, setUploadingImg] = useState(false)
@@ -1083,7 +1086,7 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
       <div style={{marginBottom:20}}>
         <span className="lbl">Video prompt</span>
         <textarea className="inp" rows={4} value={videoPrompt} onChange={e=>setVideoPrompt(e.target.value)}
-          placeholder="e.g. A barista pouring latte art in slow motion, warm café atmosphere, golden hour lighting…" style={{resize:'vertical'}}/>
+          placeholder={vc.studioPrompt} style={{resize:'vertical'}}/>
       </div>
 
       <div style={{marginBottom:24}}>

@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { routeForInsight } from '@/lib/aria/insight-route'
+import FabDodge from '@/components/ui/FabDodge'
 
 interface Insight {
   id: string
@@ -65,6 +66,8 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
 
   return (
     <>
+      {/* FIX-ROUND-4B — phone only: tucks this button aside whenever it would cover text or a control. */}
+      <FabDodge />
       {/* Floating trigger */}
       <button
         onClick={() => setOpen(o => !o)}

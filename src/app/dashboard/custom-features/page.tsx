@@ -4,6 +4,7 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import FeatureRenderer, { type BusinessFeature } from '@/components/features/FeatureRenderer';
 import { FeaturesExtensions } from '@/components/dashboard/Prompt55Extensions';
 import { apiFetch } from '@/lib/api/client';
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 type FeatureConfig = Record<string, unknown>;
 
@@ -15,6 +16,8 @@ interface FeaturePreview {
 type BuildState = 'idle' | 'generating' | 'previewing' | 'confirming' | 'done' | 'error';
 
 export default function CustomFeaturesPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const { business } = useBusinessContext();
   const [features, setFeatures] = useState<BusinessFeature[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,7 +143,7 @@ export default function CustomFeaturesPage() {
                 value={request}
                 onChange={e => setRequest(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generate(); }}}
-                placeholder={'e.g. "Show me a leaderboard of my top cashiers by sales this week"\nor "Track which customers are closest to their 10th coffee"'}
+                placeholder={'e.g. "Show me a leaderboard of my top cashiers by sales this week"\nor "Track which customers are ' + vc.tenthVisit + '"'}
                 rows={3}
                 className="flex-1 px-4 py-3 rounded-xl text-sm outline-none resize-none"
                 style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff' }}
@@ -161,7 +164,7 @@ export default function CustomFeaturesPage() {
             <div className="flex flex-wrap gap-2 mt-4">
               {[
                 'Sales leaderboard by cashier this week',
-                '10th coffee free — punch card tracker',
+                vc.punchCardExample,
                 'Commission earned calculator',
                 'Top products by revenue this month',
               ].map(ex => (

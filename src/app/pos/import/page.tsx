@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { normalizeImportStatus, type ImportStatus } from '@/lib/integrations/import-status';
 
-const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444', amber:'#F59E0B' };
+const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#2D5240', sage:'#7FB897', /* FIX-ROUND-4B — was 006AFF (off-palette blue, audit T9/N20); `violet` kept as the key so every use moves together */ green:'#00B140', red:'#EF4444', amber:'#F59E0B' };
 
 // IntegrationStatus moved to src/lib/integrations/import-status.ts (ImportIntegrationStatus) — FIX-ROUND-3B P1.
 
@@ -212,18 +212,18 @@ export default function ImportPage() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <p style={{ fontSize: 16, fontWeight: 700, color: C.text }}>Migrate from Shopfront</p>
-                <span style={{ fontSize: 10, padding: '2px 9px', borderRadius: 99, background: 'rgba(0,229,255,0.12)', color: '#006AFF', fontWeight: 700 }}>RECOMMENDED</span>
+                <span style={{ fontSize: 10, padding: '2px 9px', borderRadius: 99, background: 'rgba(127,184,151,0.12)', color: '#7FB897', fontWeight: 700 }}>RECOMMENDED</span>
               </div>
               <p style={{ fontSize: 13, color: C.muted }}>Import all your products, customers, price lists, and sales history in one click. Everything transfers automatically.</p>
             </div>
           </div>
-          <a href="/api/integrations/shopfront/connect" style={{ padding: '13px 26px', borderRadius: 12, background: 'linear-gradient(135deg,#0060B0,#0099CC)', color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', flexShrink: 0 }}>
+          <a href="/api/integrations/shopfront/connect" style={{ padding: '13px 26px', borderRadius: 12, background: 'linear-gradient(135deg,#2D5240,#3d6b55)', color: '#fff', fontWeight: 700, fontSize: 14, textDecoration: 'none', flexShrink: 0 }}>
             Connect Shopfront →
           </a>
         </div>
 
-        {/* Option cards — 3-col */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 36 }}>
+        {/* Option cards — 3-col; FIX-ROUND-4B (T9): `m-stack` stacks them on a phone (they were three 2–3-word columns). */}
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 36 }}>
           {/* Connect & Import */}
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 18, padding: '24px 20px' }}>
             <div style={{ fontSize: 30, marginBottom: 10 }}>🔗</div>
@@ -237,7 +237,7 @@ export default function ImportPage() {
           {/* Spreadsheet / CSV */}
           <button
             onClick={() => { const el = document.getElementById('csv-section'); el?.scrollIntoView({ behavior: 'smooth' }); }}
-            style={{ background: C.card, border: `1px solid rgba(139,92,246,0.3)`, borderRadius: 18, padding: '24px 20px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', transition: 'border-color 150ms' }}>
+            style={{ background: C.card, border: `1px solid rgba(127,184,151,0.3)`, borderRadius: 18, padding: '24px 20px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', transition: 'border-color 150ms' }}>
             <div style={{ fontSize: 30, marginBottom: 10 }}>📊</div>
             <h2 style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>Spreadsheet Import</h2>
             <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6, marginBottom: 12 }}>
@@ -265,7 +265,7 @@ export default function ImportPage() {
         <div id="csv-section" style={{ marginBottom: 36 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
             <h2 style={{ fontSize: 16, fontWeight: 700, color: C.text }}>Spreadsheet Import</h2>
-            <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 99, background: 'rgba(139,92,246,0.15)', color: C.violet, fontWeight: 700 }}>✨ AI column mapping</span>
+            <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: C.sage, fontWeight: 700 }}>✨ AI column mapping</span>
           </div>
 
           <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>
@@ -275,7 +275,7 @@ export default function ImportPage() {
               <input ref={fileRef} type="file" accept=".csv,.txt" onChange={handleFileSelect} style={{ display: 'none' }} id="csv-file-input" />
               <div
                 onClick={() => fileRef.current?.click()}
-                style={{ border: `2px dashed ${csvFileName ? C.violet : C.dim}`, borderRadius: 12, padding: '28px 20px', textAlign: 'center', cursor: 'pointer', transition: 'all 200ms', background: csvFileName ? 'rgba(139,92,246,0.05)' : 'transparent' }}>
+                style={{ border: `2px dashed ${csvFileName ? C.sage : C.dim}`, borderRadius: 12, padding: '28px 20px', textAlign: 'center', cursor: 'pointer', transition: 'all 200ms', background: csvFileName ? 'rgba(127,184,151,0.05)' : 'transparent' }}>
                 <p style={{ fontSize: 28, marginBottom: 8 }}>{csvFileName ? '📄' : '📊'}</p>
                 {csvFileName ? (
                   <>
@@ -304,7 +304,7 @@ export default function ImportPage() {
               )}
               {csvPhase === 'mapping' && (
                 <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 18, height: 18, border: `2px solid ${C.violet}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                  <div style={{ width: 18, height: 18, border: `2px solid ${C.sage}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                   <span style={{ fontSize: 13, color: C.muted }}>Aria is mapping your columns…</span>
                 </div>
               )}
@@ -339,7 +339,7 @@ export default function ImportPage() {
                           <select
                             value={csvMapping[col] ?? ''}
                             onChange={e => setCsvMapping(m => ({ ...m, [col]: e.target.value || null }))}
-                            style={{ background: '#FFFFFF', border: `1px solid ${C.border}`, borderRadius: 6, padding: '4px 8px', fontSize: 11, color: csvMapping[col] ? C.violet : C.dim, outline: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
+                            style={{ background: '#FFFFFF', border: `1px solid ${C.border}`, borderRadius: 6, padding: '4px 8px', fontSize: 11, color: csvMapping[col] ? C.sage : C.dim, outline: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
                             <option value="">— ignore —</option>
                             {Object.entries(FIELD_LABELS).map(([v, l]) => <option key={v} value={v} style={{ background: '#111' }}>{l}</option>)}
                           </select>
@@ -421,7 +421,7 @@ export default function ImportPage() {
                 )}
                 {csvPhase === 'importing' && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 18, height: 18, border: `2px solid ${C.violet}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+                    <div style={{ width: 18, height: 18, border: `2px solid ${C.sage}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
                     <span style={{ fontSize: 13, color: C.muted }}>Importing {csvTotalRows} products…</span>
                   </div>
                 )}
@@ -584,7 +584,7 @@ export default function ImportPage() {
                     {dup.products.map((p, j) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.02)', borderRadius: 8, padding: '8px 12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 99, background: 'rgba(139,92,246,0.15)', color: C.violet, fontWeight: 700 }}>{p.source}</span>
+                          <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: C.sage, fontWeight: 700 }}>{p.source}</span>
                           <span style={{ fontSize: 12, color: C.muted }}>A${p.price.toFixed(2)}</span>
                           {p.sku && <span style={{ fontSize: 10, color: C.dim }}>SKU: {p.sku}</span>}
                         </div>
@@ -605,7 +605,7 @@ export default function ImportPage() {
         )}
 
         <div style={{ marginTop: 28, padding: '14px 0', borderTop: `1px solid ${C.border}` }}>
-          <Link href="/pos/products" style={{ fontSize: 13, color: C.violet, textDecoration: 'none', fontWeight: 600 }}>
+          <Link href="/pos/products" style={{ fontSize: 13, color: C.sage, textDecoration: 'none', fontWeight: 600 }}>
             View all products →
           </Link>
         </div>
@@ -623,7 +623,7 @@ function ImportResultBanner({ result, platform }: { result: ImportResult; platfo
       <span style={{ fontSize: 12, color: '#00B140' }}>↑ {result.imported} new</span>
       <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>↻ {result.updated} updated</span>
       {result.skipped > 0 && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>✗ {result.skipped} skipped</span>}
-      <Link href="/pos/products" style={{ fontSize: 12, color: '#006AFF', textDecoration: 'none', marginLeft: 'auto' }}>View products →</Link>
+      <Link href="/pos/products" style={{ fontSize: 12, color: '#7FB897', textDecoration: 'none', marginLeft: 'auto' }}>View products →</Link>
     </div>
   );
 }

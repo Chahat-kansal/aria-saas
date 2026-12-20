@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 interface Config {
   program_type: string
@@ -31,6 +32,8 @@ const inp: React.CSSProperties = {
 }
 
 export default function LoyaltyPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [config,   setConfig]   = useState<Config>({
     program_type: 'points', points_per_dollar: 1, point_value_cents: 1,
     stamps_to_reward: 10, stamp_reward_text: 'Free coffee',
@@ -144,7 +147,7 @@ export default function LoyaltyPage() {
                 </div>
                 <div>
                   <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 5 }}>Reward text</label>
-                  <input style={inp} placeholder="e.g. Free coffee" value={config.stamp_reward_text}
+                  <input style={inp} placeholder={vc.rewardExample} value={config.stamp_reward_text}
                     onChange={e => setConfig(c => ({ ...c, stamp_reward_text: e.target.value }))} />
                 </div>
               </div>
