@@ -5,7 +5,30 @@ Branch `fix-round-6` from `main` = `a92c9d2`, worktree `/home/claude/wt/round6`.
 
 ## SUMMARY (read this first)
 
-_(written at the end of the run)_
+**4 phases done, 0 parked whole** (6 single lines parked inside P1). Branch `fix-round-6` from `main` `a92c9d2`,
+worktree `/home/claude/wt/round6`. **Not pushed** (sprint order). Commits: P1 `8a0765c` · P2 `e6064e6` · P3 `62848e0` ·
+P4 `0ac9aa7` · this summary (docs only). Final tree: tsc 0 · vitest 526 files / 4,488 green · eval:ask 45/45 pass^5 ·
+canon pass · eslint 0 errors on changed files. `npm run build` not run (order). AI cost (RULE 11): $1.2094 →
+**$1.2157 /business/day** (P3 only).
+
+The three things to know:
+1. **Revenue now means completed sales everywhere it is computed.** All 111 "everything but voided" filters were
+   classified: 84 revenue reads → `completed`, 6 cash/Xero reconciliation reads → completed + refunds (refunds still net),
+   15 genuinely non-revenue kept with a comment. A rail test fails if a new one appears unmarked. Live effect today is
+   small (2 held carts, $9.00, were being counted). **6 lines are parked for you** because changing them changes who
+   gets a message or points: review-request, win-back and NPS SMS audiences, campaign sequence stop, referral points.
+2. **Days are the venue's day.** The canonical revenue helpers and Ask's facts packet use `businesses.timezone`
+   (Melbourne only as fallback); menu open-now no longer uses Sydney; payroll, leave, bookings and the report date
+   picker no longer show the previous day on an Australian device (bookings week/month cells and leave cells were all
+   one day early; the picker's "Today" sent yesterday→today). All 6 businesses are Melbourne today, so revenue numbers
+   don't move; Ask's month-to-date did (it was UTC — 172 of 1,808 sales sit on a different UTC day).
+3. **No owner/customer text ships cut off.** Five small caps raised with complete-sentences-only guards; the SMS draft
+   used to be sliced at 140 chars and is now refused if incomplete. The kiosk token issuer no longer mints an extra
+   token when its read fails.
+
+Not verified in a browser or on a phone; no live model calls (mocked). Founder checks: Bookings → week view shows
+Monday's bookings under Mon; Leave calendar; POS Reports → "Today"; a customer SMS draft from a POS customer page.
+Discovered for later: Xero sync posts UTC days (money); 38 other hard-coded Sydney sites; 11 more small caps.
 
 ---
 
