@@ -49,6 +49,8 @@ export interface TurnGoal {
   period_start: string | null
   period_end: string | null
   status: string
+  /** OTHER-AI-45 P5 — progress MEASURED from the ledger (goals/progress.ts), or why it is unknown. Optional: older callers set none. */
+  progress_line?: string | null
 }
 
 const store = new AsyncLocalStorage<TurnPrivacy>()

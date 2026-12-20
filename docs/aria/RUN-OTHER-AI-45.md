@@ -58,3 +58,14 @@ Preflight (live, 21 Dec): `aria_condition_alerts` (11 cols, no CHECK on conditio
 - mutation: removed the "already hired" check → the no-twin test went red (1). Restored.
 - gates: scoped tsc 0 · eslint 0 · canon pass · vitest 598 files / 5,334 tests · **full eval:ask 430/450** (floor 413; +17 otherai, 0 regressions).
 - cost: no LLM call (skills are code). +$0.0000/business/day.
+
+## P5 — Goals measured from the ledger + goal → campaign draft — items #35, #36
+- files: `src/lib/aria/goals/progress.ts` (new), `goals/campaign-draft.ts` (new), `goals/progress.test.ts` (new); `goals/goals.ts` (`loadTurnGoal` adds the measured line; `goalFact` hands it over, else says nothing was measured as before);
+  `privacy/turn-scope.ts` (`TurnGoal.progress_line?` optional); `api/aria/goals/route.ts` (GET +`progress` per goal — additive, the goals page is the only consumer); `api/aria/goals/[id]/campaign-draft/route.ts` (new POST); `dashboard/aria/goals/page.tsx` (progress bar + line, "Draft a campaign for this goal", header copy).
+- Measured: revenue (getRevenueForRange — completed sales, venue calendar), average sale (same revenue ÷ same count), new customers (pos_customers created in the period, not deleted/merged). **Unknown with the reason:** gross profit % and waste (costs are placeholders), labour % (no canonical period labour-cost helper chosen), covers (nothing records covers), custom.
+- Campaign draft: only for a measured, unmet sales/avg-sale/new-customer goal with ≥1 consenting customer. Code-written text, **no offer invented** (a discount is the owner's money decision), Spam Act opt-out included. Lands in Decisions (`kind goal_campaign_draft`, `notify:false`, `propose_only` in payload); approving only flips status (no execute hook for this kind) — the card says so; sending stays in Marketing. Audience is a COUNT only.
+- Live (read-only): Sip has 0 goals, 0 consenting lapsed customers and no completed December sales — so today a revenue goal would read "$0.00 of …" and the draft would be refused ("no customer has agreed to marketing"). Not exercised through a running app.
+- mutation: removed the "progress unknown → refuse" guard → 1 test red. Restored.
+- gates: scoped tsc 0 · eslint 0 · canon pass · vitest 599 files / 5,340 tests · eval otherai 19/19.
+- cost: no LLM call. +$0.0000/business/day (goal chats get one more prompt line).
+- NOT done: a smoke assertion for the new POST route (RULE 13 — no prod build in this sandbox); the route uses the standard `withBusinessContext` ownership gate.

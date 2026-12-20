@@ -40,8 +40,26 @@ async function _GET(req: Request, _ctx: unknown, { businessId: bid }: BusinessCo
     if (f.error) console.error('[aria/goals] file counts failed:', f.error.message)
     for (const r of (c.data ?? []) as Array<{ goal_id: string }>) chats.set(r.goal_id, (chats.get(r.goal_id) ?? 0) + 1)
     for (const r of (f.data ?? []) as Array<{ goal_id: string }>) files.set(r.goal_id, (files.get(r.goal_id) ?? 0) + 1)
+    // OTHER-AI-45 P5 — each measurable goal's progress, read from the ledger (goals/progress.ts). A failure is
+    // unknown with its reason, never a number. Additive field; the goals page is the only consumer.
+    const progress = new Map<string, { line: string; value: number | null; share_of_target: number | null; gap: number | null; unknown_reason: string | null }>()
+    const measurable = goals.filter(g => g.target_metric && g.target_value != null && g.status !== 'archived').slice(0, 20)
+    if (measurable.length) {
+      const { goalProgress, progressLine } = await import('@/lib/aria/goals/progress')
+      const { resolveBusinessTimezone } = await import('@/lib/aria/business-timezone')
+      const tz = await resolveBusinessTimezone(bid)
+      await Promise.all(measurable.map(async g => {
+        try {
+          const p = await goalProgress(bid, g as never, tz)
+          progress.set(g.id, { line: progressLine(p, Number(g.target_value)), value: p.value, share_of_target: p.share_of_target, gap: p.gap, unknown_reason: p.unknown_reason })
+        } catch (e) {
+          console.error('[aria/goals] progress failed:', (e as Error).message)
+          progress.set(g.id, { line: 'Progress: unknown — your records could not be read just now.', value: null, share_of_target: null, gap: null, unknown_reason: 'read failed' })
+        }
+      }))
+    }
     return NextResponse.json({
-      goals: goals.map(g => ({ ...g, chat_count: c.error ? null : (chats.get(g.id) ?? 0), file_count: f.error ? null : (files.get(g.id) ?? 0) })),
+      goals: goals.map(g => ({ ...g, chat_count: c.error ? null : (chats.get(g.id) ?? 0), file_count: f.error ? null : (files.get(g.id) ?? 0), progress: progress.get(g.id) ?? null })),
     })
   }
   return NextResponse.json({ goals: [] })

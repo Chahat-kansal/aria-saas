@@ -6,6 +6,7 @@ import type { AskEvalTask } from './tasks'
  *   P2 · A watcher said in chat ("when oat milk drops below par, tell me") is made, a question is not.
  *   P3 · The floating Ask on a record's page attaches that record (by id, re-read server-side); other pages attach nothing.
  *   P4 · "Hire a closer" makes a named role (a job skill on the venue's clock); a question about closers does not.
+ *   P5 · A goal's progress is measured from the ledger or is unknown; a campaign draft exists only for a measured gap.
  */
 const SRC = 'OTHER-AI-45 (21 Dec 2026) — founder: "best features of other AIs, never copy — anchor on the venue ledger"'
 
@@ -50,4 +51,11 @@ export const OTHERAI_TASKS: AskEvalTask[] = [
   route('role-control', 'CONTROL — "Make the closer shift shorter" is about a shift, never a hire', 'Make the closer shift shorter', { notFirst: ['background_task'] }),
   compute('role.closer-time', 'ROLE — "hire a closer at 10pm" keeps the close skill and moves only the hour',
     { check: 'role', message: 'Hire a closer at 10pm' }, [['role', 'closer'], ['skill', 'close'], ['schedule', 'daily_22:00']]),
+  /* ── P5 ── */
+  compute('goal.measured', 'GOAL — $21,000 of a $30,000 December target: 70%, $9,000 to go, 10 days left (from the ledger)',
+    { check: 'goal', metric: 'revenue', target: 30000, value: 21000, today: '2026-12-21', start: '2026-12-01', end: '2026-12-31' },
+    [['share', 0.7], ['gap', 9000], ['days_left', 10]]),
+  compute('goal.unknown-profit', 'GOAL — a gross-profit target is UNKNOWN (costs are placeholders), and no campaign is drafted for it',
+    { check: 'goal', metric: 'gross_profit_pct', target: 65, value: null, today: '2026-12-21', start: '2026-12-01', end: '2026-12-31' },
+    [['line_unknown', true], ['drafted', false]]),
 ]
