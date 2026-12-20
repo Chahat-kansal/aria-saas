@@ -9,6 +9,7 @@ import { todayAEST } from '@/lib/date-au'
 import { adjustOutletStock, setOutletStock, resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
 import { checkTargets, massDecision, validateActionPayload, TARGET_ROW_LIMIT, STOCK_MATCH_LIMIT } from './action-targets'
+import { denyRuleFor } from '@/lib/aria/proactive/rules-store'
 
 // ASK-ARIA-CONSOLIDATE-2 (RC2/RC6): executor-level safety thresholds. These are the BACKSTOP — a mass write or
 // an absurd quantity must be explicitly confirmed (payload.confirm_mass) before it executes, so prompt-injection
@@ -151,6 +152,15 @@ export async function executeAction(
   if (isProposeOnly(action)) {
     await appendActionLog(supabase, businessId, action, userId, conversationId, messageExcerpt, 'refused', 'propose_only')
     return { ok: false, affected_count: 0, error: 'This change needs your review first — it was left as a plan and not carried out.', rollback_available: false }
+  }
+
+  // PARITY-12 P1 — the owner's STANDING RULES, at the chokepoint. A confirmed "never …" rule refuses here
+  // even when the action was confirmed in chat, and the refusal is logged like the others. Only DENY acts at
+  // this point (an Ask action is already owner-confirmed, which satisfies "ask me first").
+  const denied = await denyRuleFor(businessId, action.type)
+  if (denied) {
+    await appendActionLog(supabase, businessId, action, userId, conversationId, messageExcerpt, 'refused', 'standing_rule:' + denied.rule_id)
+    return { ok: false, affected_count: 0, error: denied.reason + ' Change the rule in Rules & alerts if you want Aria to do this.', rollback_available: false }
   }
 
   // PILLAR 3 — role gate on destructive/mass actions.
