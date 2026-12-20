@@ -1,4 +1,5 @@
 import { summariseMoneyFound, findRegulars } from '@/lib/aria/skills/runners-ledger'
+import { parseWatchRequest, belowPar } from '@/lib/aria/watchers/parse'
 
 /**
  * OTHER-AI-45 — the pure checks behind tasks-otherai.ts (subject 'otherai'). Each `check` runs the REAL
@@ -14,6 +15,11 @@ export function otherAiEval(i: Record<string, unknown>): Record<string, unknown>
       const r = findRegulars((i.sales ?? []) as never, (i.items ?? []) as never, new Map(Object.entries((i.names ?? {}) as Record<string, string>)), Number(i.weekday), String(i.today), String(i.tz ?? 'Australia/Melbourne'))
       return { names: r.map(x => x.name).join(','), first_usual: r[0]?.usual ?? null }
     }
+    case 'watch': {
+      const w = parseWatchRequest(String(i.message))
+      return { kind: w?.kind ?? null, term: w && w.kind === 'stock_below' ? w.term : null, threshold: w?.threshold ?? null }
+    }
+    case 'below_par': return { below: belowPar({ stock_quantity: i.stock as number | null, reorder_point: i.reorder_point as number | null, low_stock_threshold: i.low_stock_threshold as number | null }) }
     default: return { error: 'unknown check ' + String(i.check) }
   }
 }

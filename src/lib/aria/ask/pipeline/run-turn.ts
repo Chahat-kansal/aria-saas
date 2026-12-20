@@ -45,6 +45,7 @@ import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import { detectArtifactRequest } from '@/lib/artifacts/kinds'
 import { isSkillInvocation } from '@/lib/aria/skills/invoke'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
+import { parseWatchRequest } from '@/lib/aria/watchers/parse'
 import type { NoticeRef } from '@/lib/aria/notice-context'
 import type { TalkStyle } from '@/lib/aria/talk-style'
 import type { AnswerDepth } from '@/lib/aria/answer-depth'
@@ -275,6 +276,8 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // name, no registry change), which creates the schedule and says so. parseScheduleRequest() is pure and
   // strict: it needs a cadence AND a doing-word, refuses questions and unsupported cadences ("fortnightly").
   if (!artifactAsk && parseScheduleRequest(u.message)) out.push(candidate('background_task', 'SCHEDULE_REQUEST', fired))
+  // OTHER-AI-45 P2 — "when oat milk drops below par, tell me": a WATCHER on the ledger, made by the same lane.
+  else if (!artifactAsk && parseWatchRequest(u.message)) out.push(candidate('background_task', 'WATCH_REQUEST', fired))
 
   // route.ts:618
   if (f.isAgentCompose) out.push(candidate('agent_composer', 'AGENT_COMPOSE_RE', fired))

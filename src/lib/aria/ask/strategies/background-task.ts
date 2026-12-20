@@ -20,6 +20,7 @@ import { waitUntil } from '@vercel/functions'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
+import { parseWatchRequest } from '@/lib/aria/watchers/parse'
 
 export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
   const { bid, userId, message, conversationId } = input
@@ -64,6 +65,28 @@ export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding,
         tool_calls: [],
       })
     }
+  }
+
+  // OTHER-AI-45 P2 — A WATCHER SAID IN CHAT ("when oat milk drops below par, tell me"). One row in the existing
+  // aria_condition_alerts store, checked every hour by proactive-tick → checkConditionAlerts(). It only ever
+  // tells the OWNER (their own channels); it sends nothing to anyone else, spends nothing, changes nothing.
+  const watch = !sched ? parseWatchRequest(message) : null
+  if (watch) {
+    const { createWatcher } = await import('@/lib/aria/watchers/create')
+    const made = await createWatcher(bid, watch, message)
+    const convId = await upsertConversation(bid, userId, conversationId, message, made.reply, 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
+    return makeTurnResult('background_task', {
+      response: made.reply,
+      conversation_id: convId ?? conversationId,
+      intent: 'background_task',
+      blocks: made.ok ? [{ type: 'task_plan', title: 'Watching', steps: [{ label: made.label, status: 'done', detail: 'Checked every hour' }], estimated_seconds: 0 } as import('@/lib/aria/ask-types').AskBlock] : [],
+      followups: [],
+      used_council: false,
+      cost_usd_cents: 0,
+      downloads: null,
+      action: null,
+      tool_calls: [],
+    })
   }
 
   if (features.isBackgroundTask) {

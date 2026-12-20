@@ -24,3 +24,17 @@ Preflight (live, 21 Dec): `aria_condition_alerts` (11 cols, no CHECK on conditio
 - mutation: removed the natural-language clause from `isSkillInvocation` → eval 4/6 (2 route tasks red), unit 4 red. Restored.
 - gates: scoped tsc (every changed file + imports, `tsconfig.oa.json`, not committed) 0 — full tsc OOM-killed twice (137) on the shared 8 GB box · eslint 0 · canon-rail (base + working tree) pass · vitest 594 files / 5,295 tests green · eval (otherai slice) 6/6 pass^5.
 - cost: no LLM call. +$0.0000/business/day.
+
+## P2 — POS-event triggers from chat (watchers) — item #32
+- files: `src/lib/aria/watchers/parse.ts` (new — strict: needs a notify phrase AND a condition), `create.ts` (new — resolves the product, saves to the existing `aria_condition_alerts`, reads back the current count and par),
+  `parse.test.ts`, `alerts-watch.test.ts` (new); `ask/pipeline/run-turn.ts` (+1 candidate, `else if` after the schedule line), `ask/strategies/background-task.ts` (+watch branch);
+  `intelligence/alerts.ts` (par comparison for chat watchers, new `voids_above`, owner delivery for `source:'ask'`, alert-list read error now thrown, `revenue_below` now counts completed sales only);
+  `cron/proactive-tick/route.ts` (step 1b: condition alerts checked HOURLY — they were daily at h08 although the old cron comment said "every hour").
+- Delivery: `deliverToOwner` (push by default, SMS/email/WhatsApp only if the owner opted in and verified), at most once per watcher per day (ledger key `runKey('watch', id, date)`), quiet hours respected. Sends to nobody but the owner.
+- "Below par" = product's `reorder_point`, else `low_stock_threshold`; neither set → the watcher is refused at creation with the reason; at check time unknown is never "low".
+- Live proof: rolled-back DO block inserted a watcher row with exactly the shape the code writes into `aria_condition_alerts` (accepted; rolled back by a raised exception). Not exercised through a running app (no session).
+- decisions (standing table): `revenue_below` filter fixed to `status='completed'` (RULE 6 bug in the file I was changing; 1 live row of that type — its alert now ignores held drafts/refunds). Recorded, not parked: it is a correctness fix, not a wording/money/auth change.
+- sweep: other condition-alert checkers → 1 (`checkConditionAlerts`, called from signal-runner h03, aria-intelligence h08, and now proactive-tick hourly; 4h debounce shared). Product-name watchers elsewhere: 0.
+- mutation: disabled the owner-delivery block → 2 of 16 watcher tests red. Restored.
+- gates: scoped tsc 0 · eslint 0 · canon-rail pass · vitest 596 files / 5,311 tests · **full eval:ask 424/444 pass^5** (floor 413; +11 otherai tasks all green, 0 regressions).
+- cost: no LLM call. +$0.0000/business/day.
