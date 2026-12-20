@@ -29,3 +29,17 @@ describe('insightAction (FIX-MOBILE-2 — "Take action →" must not link to the
     expect(insightAction(undefined, '/dashboard', 'x')).toBeNull()
   })
 })
+
+// FIX-ROUND-4A P2 (phone audit T2) — the Customers card's link carried the raw insight:
+// `**Add your first product to the POS now…**` with literal asterisks and %0A%0A line breaks.
+describe('insightAction — the Ask link is one plain line, never markdown', () => {
+  const raw = 'You have no customers yet.\n\n**Add your first product to the POS now so transactions can start building that picture.**'
+  it('strips ** and line breaks from the question it types into Ask', () => {
+    const a = insightAction('/dashboard/customers', '/dashboard/customers', raw)!
+    const q = decodeURIComponent(a.href.split('q=')[1])
+    expect(q).not.toContain('**')
+    expect(q).not.toContain('\n')
+    expect(a.href).not.toContain('%0A')
+    expect(q).toContain('Add your first product to the POS now')
+  })
+})

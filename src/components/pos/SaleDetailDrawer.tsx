@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 
 interface SaleDetail {
   id: string
@@ -147,7 +148,7 @@ export default function SaleDetailDrawer({ saleId, onClose, onVoided }: Props) {
                 </button>
               </div>
               {insight ? (
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary, #E8EDE7)' }}>{insight}</p>
+                <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary, #E8EDE7)' }}>{stripMarkdownToPlainText(insight)}</p>
               ) : (
                 <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Click to ask Aria what is notable about this sale.</p>
               )}

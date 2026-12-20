@@ -62,3 +62,34 @@ cost model: AI as-is $1.2003/biz/day (delta for this phase $0.0011–0.0042/biz/
 **NOT done.** The other insight routes above. Live rendered output not exercised: no `.env.local`
 in this sandbox, so the route was not called against the real model — proven by unit tests on the
 pure helpers and pinned source checks only.
+
+Commit: `c33a271`.
+
+---
+
+## PHASE 2 — no raw markdown on any insight card or in its Ask link (T2)
+
+**Root cause.** `callClaude` in page-insight returned the model text verbatim; the Customers answer
+came back as `**…**`. AriaSays printed it as text, and `insightAction()` copied it (asterisks and
+`\n\n`) into the `?q=` of "Ask Aria what to do →".
+
+**Changes** — strip at the source AND at every renderer (the card caches answers for an hour in
+sessionStorage, so a pre-fix cached answer would otherwise still print raw):
+- `page-insight/route.ts` — `callClaude` returns `stripMarkdownToPlainText(...)` (existing helper in
+  `markdown-lite.ts`; no new helper).
+- `AriaSays.tsx`, `AriaAwarenessBar.tsx`, `POSAriaInsight.tsx` (page-insight consumers),
+  `SaleDetailDrawer.tsx` (sale-insight), `app/pos/dashboard/page.tsx` (pos-insight) — render through
+  `stripMarkdownToPlainText`.
+- `lib/ui/insight-link.ts` — the Ask question is one plain line.
+
+**Sibling sweep.** JSX rendering an insight string raw: `grep "{(…)?insight}"` over components/app
+→ 5 hits outside warehouse (parked) — all 5 fixed. `FirstInsightBanner` already used
+`markdownToPlainLines` (0 change). `app/dashboard/warehouse/suppliers` — parked vertical, not touched.
+
+**Mutation check.** Reverting each of insight-link.ts / AriaSays.tsx / route.ts to `main` turns 1 test
+red each (3 of 3 mutations caught).
+
+**Gates.** tsc 0 · vitest 496 / 4162 green · eslint changed 0 · canon pass.
+
+**NOT done.** Not seen in a browser (no session in this sandbox). The phone check: open
+/dashboard/customers and confirm the card and the Ask link have no `**`.

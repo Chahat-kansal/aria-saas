@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
 
 interface Props {
   page: string;
@@ -45,7 +46,7 @@ export function POSAriaInsight({ page, businessId }: Props) {
       {loading ? (
         <div className="h-3 bg-gray-100 rounded animate-pulse flex-1 max-w-md" />
       ) : (
-        <p className="text-sm text-gray-700 truncate">{insight}</p>
+        <p className="text-sm text-gray-700 truncate">{stripMarkdownToPlainText(insight ?? '')}</p>
       )}
     </div>
   );

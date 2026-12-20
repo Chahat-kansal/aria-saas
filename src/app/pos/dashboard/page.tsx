@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
 import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip } from 'recharts';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
@@ -131,7 +132,7 @@ export default function POSDashboardPage() {
             {insightLoading && <div style={{ width: 12, height: 12, borderRadius: '50%', border: `1.5px solid ${C.violet}`, borderTopColor: 'transparent', animation: 'pos-processing 0.7s linear infinite', marginLeft: 'auto' }} />}
           </div>
           {insight ? (
-            <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, flex: 1 }}>{insight}</p>
+            <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, flex: 1 }}>{stripMarkdownToPlainText(insight)}</p>
           ) : insightLoading ? (
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
               {[90, 75, 55].map((w, i) => (

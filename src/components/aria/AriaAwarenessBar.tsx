@@ -9,6 +9,7 @@ import { isPageInsightClaimed, ARIA_SAYS_CLAIM_EVENT, normalisePath } from '@/li
 // sibling), so without the wait it always fired first.
 const CLAIM_GRACE_MS = 400;
 import { insightAction } from '@/lib/ui/insight-link';
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite';
 
 interface Insight {
   insight: string;
@@ -132,7 +133,7 @@ export function AriaAwarenessBar() {
           <p className={`text-xs flex-1 min-w-0 ${TEXT[priority]}`}>
             {/* FIX-ROUND-3B (N16) — a real space after the label: the text read "Aria:No reorder alerts…" when copied or read aloud. */}
             <span className="font-medium text-[rgba(255,255,255,0.35)]">Aria:</span>{' '}
-            {insight.insight}
+            {stripMarkdownToPlainText(insight.insight)}
           </p>
           {(() => {
             // FIX-MOBILE-2 — the strip's "→" never links back to the page it is on (see insight-link.ts).

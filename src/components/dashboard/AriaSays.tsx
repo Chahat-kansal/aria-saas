@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { claimPageInsight, ariaSaysView } from '@/lib/aria/aria-says-registry'
 import { insightAction } from '@/lib/ui/insight-link'
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 
 type Priority = 'info' | 'warning' | 'critical'
 interface InsightResult { insight: string | null; priority?: Priority; link?: string; no_data?: boolean }
@@ -168,7 +169,7 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
         {loading ? (
           <div style={{ marginTop: 6, height: 14, width: '70%', background: 'rgba(255,255,255,0.06)', borderRadius: 4, animation: 'aria-shimmer 1.4s linear infinite', backgroundImage: 'linear-gradient(90deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.04) 100%)', backgroundSize: '200% 100%' }} />
         ) : result?.insight ? (
-          <p style={{ fontSize: 13, lineHeight: 1.55, color: 'rgba(255,255,255,0.92)', margin: '4px 0 0' }}>{result.insight}</p>
+          <p style={{ fontSize: 13, lineHeight: 1.55, color: 'rgba(255,255,255,0.92)', margin: '4px 0 0' }}>{stripMarkdownToPlainText(result.insight)}</p>
         ) : (
           <div>
             <p style={{ fontSize: 12, color: c.dim, margin: '4px 0 0', fontStyle: 'italic' }}>{emptyMsg}</p>

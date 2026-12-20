@@ -18,6 +18,7 @@ import { computeSlowDay } from '@/lib/aria/slow-day'
 import { SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank'
 import { accountAgeDays, accountAgeFact, marketingEmptyVerdict, observedWindow } from '@/lib/aria/insight-window'
 import { getBusinessLifecycle } from '@/lib/aria/business-lifecycle'
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 
 // M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
 const PageInsightBody = z.object({
@@ -85,7 +86,10 @@ async function callClaude(prompt: string, systemPrompt?: string): Promise<string
       messages: [{ role: 'user', content: prompt }],
     })
   )
-  return msg.content[0].type === 'text' ? msg.content[0].text.trim() : '';
+  // FIX-ROUND-4A P2 (audit T2) — every surface shows this as ONE plain sentence (AriaSays, the
+  // awareness strip, the POS strip, the Ask-Aria link). The model sometimes answers in **bold**;
+  // strip it at the source so no consumer can print the asterisks.
+  return msg.content[0].type === 'text' ? stripMarkdownToPlainText(msg.content[0].text.trim()) : '';
 }
 
 async function _POST(req: Request): Promise<Response> {
