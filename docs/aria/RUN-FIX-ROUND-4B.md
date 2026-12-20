@@ -152,3 +152,48 @@ Facebook or Google Business to unlock "Generate new". Sibling sweep of `Click "�
 states on owner pages (11 hits): 1 more mismatch — Social's reel empty state named a "Create New Reel"
 button that does not exist (it is "Open Reel Studio →"); fixed. Others name real, enabled buttons.
 (The "happy hour" placeholder half of T10 was Phase 2.) **Mutation check: red.**
+
+## PHASE 8 — Inventory opens on Valuation (row 52) — BY DESIGN, no change
+
+`app/dashboard/inventory/page.tsx` line 21: *"INV-NAV-FIX — default to the Valuation panel (the INV-COST-1
+stock-value surface) when arriving from the sidebar; other tabs remain one click away."* The sidebar
+entry was added in the same change specifically to surface that tool, and FIX-MOBILE-2 kept the default
+while adding `?tab=`. Deliberate → left; audit row 52 is **by design**. (If the founder wants Overview
+first, it is a one-line default change — his call, not a bug.) No commit.
+
+## PHASE 9 — design-system greens + the two-tone band (N18, N20, row 63)
+
+- **Band (N18) — cause found, fixed generally.** Pages like Xero, Marketing, Competitors, Slow day paint
+  their root `var(--bg-base)` (#0E1411); `DashboardShell` paints `bg-[#0f0f13]` behind them. Below a
+  short page — and in main's 120px floating-button clearance — the shell colour showed. New rule in
+  globals.css (all sizes): `.aria-shell main#main-content:has(> [style*="var(--bg-base"] | [class*="bg-[var(--bg-base"])`
+  paints `var(--bg-base)` itself, so main and page can never differ. 11 dashboard pages paint bg-base on
+  their root; pages that paint nothing or another colour are untouched. The shell colour is NOT changed
+  (that would move the band onto every other page).
+- **Off-palette buttons (N20, row 63).** Buttons/fills → forest `#2D5240` (white text kept, ~8:1);
+  accent text, borders, tints → sage `#7FB897`. Pages: Competitors (Scan Area, Find opportunities, tabs,
+  selection), Weekly Orders (`C.violet` → sage; 3 buttons + gradient → forest), Cash flow (`C.violet` →
+  sage; purple tints → sage; amber kept — it marks estimates), Reviews (Sync Google; tab tint; Google
+  link; the Google/Facebook platform identity dot is kept as data colour), Xero (Connect Xero), /pos
+  (Open register, New Sale, logo, spinner, links, chart bar, shadows). `/pos/import` was Phase 6.
+  Kept: Competitors `TYPE_COLORS` (category legend), status colours (red/amber/green).
+- **Mutation checks:** remove the band rule → 1 red. Restore purple on Competitors' Scan Area inside its
+  ternary → **the first version of the test did NOT go red** (it looked for `background: '#8B5CF6'` only).
+  Finding recorded; test strengthened to forbid `#8B5CF6` anywhere on the page except the TYPE_COLORS
+  legend; re-run → red.
+- **Sweep / NOT done:** a repo-wide off-palette sweep is far larger than the audit (many pages define
+  their own `violet`). Only the pages the audit named were changed. NOT rendered in a browser.
+
+## PHASE 10 — In-store kiosk URL shows the business ID (row 35) — STAYS PARKED
+
+Checked whether `/in-store/[business_id]` can resolve a slug before the session check without changing
+who can access. Mechanically it can (server page: non-UUID param → look up id by slug → redirect to
+`/in-store/<id>` keeping `?t=`). Not done, because: (1) it is a public-route/routing change, so RULE 13
+requires `npm run test:smoke`, which cannot run here (no browser, no `.env.local`); (2) after the
+redirect the customer's address bar, every KioskClient link and the session cookie name still carry
+the UUID, so only the dashboard display would change. Stays **PARKED**.
+**Discovered (functional, not in this slice):** the dashboard's kiosk QR/poster encodes
+`https://ariaos.site/in-store/<id>` **without a `?t=` token**; the page only starts a session from a
+token, so a customer scanning that poster lands on "Scan the QR in-store" — the QR points at itself.
+Needs a check of where real kiosk tokens are minted (tablet key / session route) before anyone prints
+the poster.

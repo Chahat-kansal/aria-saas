@@ -474,7 +474,7 @@ export default function CompetitorsPage() {
           </p>
         </div>
         <button onClick={scan} disabled={scanning}
-          style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: scanning ? 'rgba(139,92,246,0.3)' : '#8B5CF6', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: scanning ? 0.7 : 1 }}>
+          style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: scanning ? 'rgba(127,184,151,0.3)' : '#2D5240', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: scanning ? 0.7 : 1 }}>
           {scanning ? '🔍 Scanning...' : '🔍 Scan Area'}
         </button>
       </div>
@@ -486,7 +486,7 @@ export default function CompetitorsPage() {
           const unread = t === 'alerts' ? alertRows.filter(a => !(a.is_read ?? a.read)).length : 0
           return (
             <button key={t} onClick={() => setActiveTab(t)}
-              style={{ padding: '8px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 700 : 500, color: active ? '#fff' : 'rgba(255,255,255,0.5)', borderBottom: active ? '2px solid #8B5CF6' : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>
+              style={{ padding: '8px 14px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 700 : 500, color: active ? '#fff' : 'rgba(255,255,255,0.5)', borderBottom: active ? '2px solid #7FB897' : '2px solid transparent', marginBottom: -1, textTransform: 'capitalize' }}>
               {t === 'watches' ? 'Manage watches' : t === 'market' ? '💰 Market Prices' : t}
               {unread > 0 && <span style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px', borderRadius: 99, background: '#EF4444', color: '#fff', fontWeight: 700 }}>{unread}</span>}
             </button>
@@ -495,8 +495,8 @@ export default function CompetitorsPage() {
       </div>
 
       {/* Daily competitive brief — always visible at top */}
-      <div style={{ marginBottom: 18, padding: '14px 18px', borderRadius: 12, background: 'rgba(139,92,246,0.06)', border: '1px solid rgba(139,92,246,0.25)' }}>
-        <p style={{ fontSize: 10, fontWeight: 700, color: '#8B5CF6', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>✦ Yesterday's competitive landscape</p>
+      <div style={{ marginBottom: 18, padding: '14px 18px', borderRadius: 12, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)' }}>
+        <p style={{ fontSize: 10, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>✦ Yesterday's competitive landscape</p>
         {briefLoading ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>Aria is thinking…</p>
           : <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.55 }}>{brief || 'No data yet — Aria starts monitoring once you add competitor watches.'}</p>}
       </div>
@@ -517,7 +517,7 @@ export default function CompetitorsPage() {
             Click "Scan Area" to detect competitors within 5km and monitor their activity.
           </p>
           <button onClick={scan} disabled={scanning}
-            style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
             {scanning ? '🔍 Scanning...' : '🔍 Scan Now'}
           </button>
         </div>
@@ -534,11 +534,11 @@ export default function CompetitorsPage() {
                   const isSelected = selectedComp === c.name
                   return (
                     <button key={c.name} onClick={() => setSelectedComp(c.name)}
-                      style={{ background: isSelected ? 'rgba(139,92,246,0.12)' : 'var(--bg-surface)', border: '1px solid ' + (isSelected ? 'rgba(139,92,246,0.4)' : 'rgba(255,255,255,0.07)'), borderRadius: 10, padding: '12px 14px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
+                      style={{ background: isSelected ? 'rgba(127,184,151,0.12)' : 'var(--bg-surface)', border: '1px solid ' + (isSelected ? 'rgba(127,184,151,0.4)' : 'rgba(255,255,255,0.07)'), borderRadius: 10, padding: '12px 14px', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: isSelected ? '#8B5CF6' : 'var(--text-primary)' }}>{c.name}</span>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: isSelected ? '#7FB897' : 'var(--text-primary)' }}>{c.name}</span>
                         {c.alertCount > 0 ? (
-                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 99, background: isSelected ? 'rgba(139,92,246,0.2)' : 'rgba(255,255,255,0.06)', color: isSelected ? '#8B5CF6' : 'var(--text-secondary)' }}>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 99, background: isSelected ? 'rgba(127,184,151,0.2)' : 'rgba(255,255,255,0.06)', color: isSelected ? '#7FB897' : 'var(--text-secondary)' }}>
                             {c.alertCount}
                           </span>
                         ) : c.rating != null ? (
@@ -610,7 +610,7 @@ export default function CompetitorsPage() {
                 <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Aria reads competitor complaints and tells you how to win those customers.</p>
               </div>
               <button onClick={loadOpportunities} disabled={oppsLoading}
-                style={{ padding: '8px 16px', borderRadius: 9, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: oppsLoading ? 0.6 : 1 }}>
+                style={{ padding: '8px 16px', borderRadius: 9, border: 'none', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: oppsLoading ? 0.6 : 1 }}>
                 {oppsLoading ? 'Analysing…' : opps.length > 0 ? 'Refresh' : '✦ Analyse'}
               </button>
             </div>
@@ -647,7 +647,7 @@ export default function CompetitorsPage() {
                 const meta = alertIcon(a.alert_type)
                 const isRead = a.is_read ?? a.read
                 return (
-                  <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 10, background: isRead ? 'rgba(255,255,255,0.02)' : 'rgba(139,92,246,0.05)', border: '1px solid ' + (isRead ? 'rgba(255,255,255,0.05)' : 'rgba(139,92,246,0.2)') }}>
+                  <div key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: '12px 14px', borderRadius: 10, background: isRead ? 'rgba(255,255,255,0.02)' : 'rgba(127,184,151,0.05)', border: '1px solid ' + (isRead ? 'rgba(255,255,255,0.05)' : 'rgba(127,184,151,0.2)') }}>
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.color, marginTop: 6, flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.9)', marginBottom: 2 }}>{meta.icon} {a.message}</p>

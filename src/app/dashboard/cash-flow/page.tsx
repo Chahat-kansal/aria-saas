@@ -21,7 +21,7 @@ interface ManualExpense { label: string; amount: number }
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: 'var(--text-primary)',
   muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)',
-  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#8B5CF6',
+  green: '#22C55E', red: '#EF4444', amber: '#F59E0B', violet: '#7FB897' /* FIX-ROUND-4B — was 8B5CF6 purple (audit N20) */,
   border: 'rgba(255,255,255,0.07)',
 }
 function fmt(n: number) { return 'A$' + Math.abs(n).toLocaleString('en-AU', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }
@@ -226,7 +226,7 @@ export default function CashFlowPage() {
           labels,
           datasets: [
             { type: 'bar', label: 'Actual Revenue', data: actuals, backgroundColor: 'rgba(34,197,94,0.7)', borderRadius: 4, order: 2 },
-            { type: 'bar', label: 'Forecast Revenue', data: forecasts, backgroundColor: 'rgba(139,92,246,0.4)', borderRadius: 4, order: 3 },
+            { type: 'bar', label: 'Forecast Revenue', data: forecasts, backgroundColor: 'rgba(127,184,151,0.4)', borderRadius: 4, order: 3 },
             { type: 'line', label: 'Cumulative Net', data: cumul, borderColor: '#F59E0B', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.4, yAxisID: 'y2', order: 1 },
           ],
         },
@@ -333,7 +333,7 @@ export default function CashFlowPage() {
           <div style={{ width: 1, background: C.border, margin: '0 4px' }} />
           {(['chart', 'table'] as const).map(v => (
             <button key={v} onClick={() => setView(v)}
-              style={{ padding: '6px 12px', borderRadius: 8, border: view === v ? '1px solid ' + C.violet : '1px solid ' + C.border, background: view === v ? 'rgba(139,92,246,0.1)' : 'transparent', color: view === v ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+              style={{ padding: '6px 12px', borderRadius: 8, border: view === v ? '1px solid ' + C.violet : '1px solid ' + C.border, background: view === v ? 'rgba(127,184,151,0.1)' : 'transparent', color: view === v ? C.violet : C.muted, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
               {v}
             </button>
           ))}
@@ -463,7 +463,7 @@ export default function CashFlowPage() {
         <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap' }}>
           {[
             { color: 'rgba(34,197,94,0.7)', label: 'Actual revenue' },
-            { color: 'rgba(139,92,246,0.4)', label: 'Forecast revenue' },
+            { color: 'rgba(127,184,151,0.4)', label: 'Forecast revenue' },
             { color: '#F59E0B', label: 'Cumulative net', line: true },
           ].map(l => (
             <span key={l.label} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: C.muted }}>
@@ -494,9 +494,9 @@ export default function CashFlowPage() {
               {days.map((d, i) => {
                 const isToday = !d.is_past && i === 7
                 return (
-                  <tr key={d.date} style={{ borderBottom: '1px solid ' + C.border, background: isToday ? 'rgba(139,92,246,0.05)' : 'transparent' }}>
+                  <tr key={d.date} style={{ borderBottom: '1px solid ' + C.border, background: isToday ? 'rgba(127,184,151,0.05)' : 'transparent' }}>
                     <td style={{ padding: '8px 12px', fontWeight: isToday ? 700 : 400, color: isToday ? C.violet : C.text }}>
-                      {isToday && <span style={{ fontSize: 9, fontWeight: 800, color: C.violet, marginRight: 6, background: 'rgba(139,92,246,0.15)', padding: '1px 5px', borderRadius: 4 }}>TODAY</span>}
+                      {isToday && <span style={{ fontSize: 9, fontWeight: 800, color: C.violet, marginRight: 6, background: 'rgba(127,184,151,0.15)', padding: '1px 5px', borderRadius: 4 }}>TODAY</span>}
                       {d.day}
                     </td>
                     <td style={{ padding: '8px 12px', color: d.revenue_actual != null ? C.green : C.dim }}>{d.revenue_actual != null ? fmt(d.revenue_actual) : '—'}</td>

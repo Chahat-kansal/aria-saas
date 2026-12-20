@@ -159,7 +159,7 @@ export default function XeroPage() {
             </a>
           ) : (
             <a href={'/api/integrations/xero/connect?business_id=' + business?.id}
-              style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#1AB4D7', color: '#fff', fontSize: 13, fontWeight: 700, textDecoration: 'none', fontFamily: 'inherit', lineHeight: '22px' }}>
+              style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 700, textDecoration: 'none', fontFamily: 'inherit', lineHeight: '22px' }}>
               Connect Xero
             </a>
           )}

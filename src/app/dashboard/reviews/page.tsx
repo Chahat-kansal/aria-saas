@@ -138,7 +138,7 @@ export default function ReviewsPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {syncMsg && <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{syncMsg}</span>}
-          <button onClick={syncNow} disabled={syncing} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: syncing ? 'var(--bg-elevated)' : '#4285F4', color: syncing ? 'var(--text-tertiary)' : '#fff', fontSize: 12, fontWeight: 700, cursor: syncing ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
+          <button onClick={syncNow} disabled={syncing} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: syncing ? 'var(--bg-elevated)' : '#2D5240', color: syncing ? 'var(--text-tertiary)' : '#fff', fontSize: 12, fontWeight: 700, cursor: syncing ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
             {syncing ? '⏳ Syncing…' : '🔄 Sync Google'}
           </button>
         </div>
@@ -219,7 +219,7 @@ export default function ReviewsPage() {
           <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
             {['google','facebook','yelp','all'].map(p => (
               <button key={p} onClick={() => { setPlatform(p); loadReviews(tab, p) }}
-                style={{ padding: '5px 14px', borderRadius: 8, border: '1px solid ' + (platform === p ? '#4285F4' : 'var(--divider)'), background: platform === p ? 'rgba(66,133,244,0.1)' : 'transparent', color: platform === p ? '#4285F4' : 'var(--text-secondary)', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
+                style={{ padding: '5px 14px', borderRadius: 8, border: '1px solid ' + (platform === p ? '#7FB897' : 'var(--divider)'), background: platform === p ? 'rgba(127,184,151,0.1)' : 'transparent', color: platform === p ? '#7FB897' : 'var(--text-secondary)', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize' }}>
                 {p === 'all' ? 'All Platforms' : p.charAt(0).toUpperCase() + p.slice(1)}
               </button>
             ))}
@@ -268,7 +268,7 @@ export default function ReviewsPage() {
                         <button onClick={async () => { await navigator.clipboard.writeText(drafts[review.id] ?? '').catch(() => {}) }}
                           style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#2D5240', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>📋 Copy</button>
                         {stats?.google_place_id && <a href={`https://search.google.com/local/writereview?placeid=${stats.google_place_id}`} target="_blank" rel="noreferrer"
-                          style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(66,133,244,0.3)', background: 'rgba(66,133,244,0.08)', color: '#4285F4', fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>Open Google ↗</a>}
+                          style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 11, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>Open Google ↗</a>}
                         <button onClick={() => publishReply(review.id)} disabled={acting === review.id}
                           style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 11, fontWeight: 600, cursor: acting === review.id ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
                           {acting === review.id ? '…' : '✓ Mark replied'}
@@ -314,7 +314,7 @@ export default function ReviewsPage() {
                     {['Business','Rating','Reviews'].map(h => <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>)}
                   </tr></thead>
                   <tbody>
-                    <tr style={{ borderBottom: '1px solid var(--divider)', background: 'rgba(139,92,246,0.04)' }}>
+                    <tr style={{ borderBottom: '1px solid var(--divider)', background: 'rgba(127,184,151,0.04)' }}>
                       <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 700, color: 'var(--violet)' }}>Your Business ⭐</td>
                       <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 700 }}>{compData.our_rating ?? '—'}★</td>
                       <td style={{ padding: '12px 16px', fontSize: 13 }}>{compData.our_reviews ?? '—'}</td>
@@ -346,7 +346,7 @@ export default function ReviewsPage() {
                     {compData.analysis.gaps.map((g, i) => <p key={i} style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '3px 0', paddingLeft: 12 }}>→ {g}</p>)}
                   </div>
                 )}
-                <div style={{ padding: '10px 14px', background: 'rgba(139,92,246,0.06)', borderRadius: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
+                <div style={{ padding: '10px 14px', background: 'rgba(127,184,151,0.06)', borderRadius: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
                   <strong style={{ color: 'var(--text-primary)' }}>Top action: </strong>{compData.analysis.action}
                 </div>
               </div>

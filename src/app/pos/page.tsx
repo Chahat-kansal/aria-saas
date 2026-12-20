@@ -20,9 +20,9 @@ interface DayRevenue { date: string; revenue: number; label: string; }
 function LogoMark() {
   return (
     <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-      <path d="M16 2L28 9v14L16 30 4 23V9z" fill="rgba(0,106,255,0.10)" stroke="#006AFF" strokeWidth="1.5"/>
-      <path d="M16 8l7 4v8l-7 4-7-4V12z" fill="rgba(139,92,246,0.25)" stroke="#006AFF" strokeWidth="1"/>
-      <circle cx="16" cy="16" r="2.5" fill="#006AFF"/>
+      <path d="M16 2L28 9v14L16 30 4 23V9z" fill="rgba(127,184,151,0.10)" stroke="#7FB897" strokeWidth="1.5"/>
+      <path d="M16 8l7 4v8l-7 4-7-4V12z" fill="rgba(127,184,151,0.25)" stroke="#7FB897" strokeWidth="1"/>
+      <circle cx="16" cy="16" r="2.5" fill="#7FB897"/>
     </svg>
   );
 }
@@ -154,7 +154,7 @@ export default function POSHomePage() {
   if (loading) {
     return (
       <div className="h-full flex items-center justify-center" style={{ background: 'var(--bg-base)' }}>
-        <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid rgba(0,106,255,0.15)', borderTopColor: '#006AFF', animation: 'processing 0.7s linear infinite' }} />
+        <div style={{ width: 24, height: 24, borderRadius: '50%', border: '2px solid rgba(127,184,151,0.15)', borderTopColor: '#7FB897', animation: 'processing 0.7s linear infinite' }} />
       </div>
     );
   }
@@ -167,10 +167,10 @@ export default function POSHomePage() {
         <Orb style={{ ...BAKED_GLOWS.registerIndigo, bottom: '-80px', right: '-80px', animation: 'orb-pulse-1 5s ease-in-out infinite 1s' }} />
         <Orb style={{ ...BAKED_GLOWS.registerViolet, top: '40%', left: '60%', animation: 'orb-pulse-2 6s ease-in-out infinite 2s' }} />
 
-        <div className="w-full max-w-sm relative z-10 pos-scale-in" style={{ background: 'rgba(26,23,40,0.8)', backdropFilter: 'blur(24px)', border: '1px solid rgba(0,106,255,0.12)', borderRadius: 24, padding: 40, boxShadow: '0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,106,255,0.06)' }}>
+        <div className="w-full max-w-sm relative z-10 pos-scale-in" style={{ background: 'rgba(26,23,40,0.8)', backdropFilter: 'blur(24px)', border: '1px solid rgba(127,184,151,0.12)', borderRadius: 24, padding: 40, boxShadow: '0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(127,184,151,0.06)' }}>
           <div className="flex flex-col items-center mb-8">
             <LogoMark />
-            <p style={{ fontFamily: "'Instrument Serif',serif", fontStyle: 'italic', fontSize: 28, color: '#006AFF', marginTop: 12, lineHeight: 1 }}>AriaPOS</p>
+            <p style={{ fontFamily: "'Instrument Serif',serif", fontStyle: 'italic', fontSize: 28, color: '#7FB897', marginTop: 12, lineHeight: 1 }}>AriaPOS</p>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>{businessName}</p>
           </div>
 
@@ -197,17 +197,17 @@ export default function POSHomePage() {
             disabled={opening}
             style={{
               width: '100%', height: 52, borderRadius: 14, border: 'none',
-              background: '#006AFF',
-              boxShadow: '0 4px 0 rgba(124,58,237,0.4), 0 6px 20px rgba(139,92,246,0.33)',
+              background: '#2D5240',
+              boxShadow: '0 4px 0 rgba(45,82,64,0.4), 0 6px 20px rgba(127,184,151,0.33)',
               color: '#fff', fontFamily: "'Manrope',sans-serif", fontWeight: 700, fontSize: 15,
               cursor: opening ? 'not-allowed' : 'pointer', opacity: opening ? 0.6 : 1,
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
               transition: 'all 150ms ease',
             }}
-            onMouseEnter={e => { if (!opening) { const el = e.currentTarget; el.style.transform = 'translateY(-1px)'; el.style.boxShadow = '0 6px 0 rgba(124,58,237,0.4),0 8px 28px rgba(139,92,246,0.4)'; }}}
-            onMouseLeave={e => { const el = e.currentTarget; el.style.transform = ''; el.style.boxShadow = '0 4px 0 rgba(124,58,237,0.4),0 6px 20px rgba(139,92,246,0.33)'; }}
-            onMouseDown={e => { const el = e.currentTarget; el.style.transform = 'translateY(2px) scale(0.98)'; el.style.boxShadow = '0 1px 0 rgba(124,58,237,0.5),0 2px 8px rgba(139,92,246,0.44)'; }}
-            onMouseUp={e => { const el = e.currentTarget; el.style.transform = 'translateY(-1px)'; el.style.boxShadow = '0 6px 0 rgba(124,58,237,0.4),0 8px 28px rgba(139,92,246,0.4)'; }}
+            onMouseEnter={e => { if (!opening) { const el = e.currentTarget; el.style.transform = 'translateY(-1px)'; el.style.boxShadow = '0 6px 0 rgba(45,82,64,0.4),0 8px 28px rgba(127,184,151,0.4)'; }}}
+            onMouseLeave={e => { const el = e.currentTarget; el.style.transform = ''; el.style.boxShadow = '0 4px 0 rgba(45,82,64,0.4),0 6px 20px rgba(127,184,151,0.33)'; }}
+            onMouseDown={e => { const el = e.currentTarget; el.style.transform = 'translateY(2px) scale(0.98)'; el.style.boxShadow = '0 1px 0 rgba(45,82,64,0.5),0 2px 8px rgba(127,184,151,0.44)'; }}
+            onMouseUp={e => { const el = e.currentTarget; el.style.transform = 'translateY(-1px)'; el.style.boxShadow = '0 6px 0 rgba(45,82,64,0.4),0 8px 28px rgba(127,184,151,0.4)'; }}
           >
             {opening ? <><Spinner /><span>Opening…</span></> : 'Open Register'}
           </button>
@@ -234,7 +234,7 @@ export default function POSHomePage() {
               · 👤 {(posUser as { name: string }).name}
               <button onClick={() => { localStorage.removeItem('aria_pos_user'); setPosUser(null); }}
                 aria-label="Switch POS user"
-                style={{ marginLeft: 6, minHeight: 36, padding: '0 4px', color: '#006AFF', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, textDecoration: 'underline' }}>
+                style={{ marginLeft: 6, minHeight: 36, padding: '0 4px', color: '#7FB897', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, textDecoration: 'underline' }}>
                 switch
               </button>
             </span>
@@ -270,16 +270,16 @@ export default function POSHomePage() {
             onClick={() => router.push('/pos/terminal')}
             style={{
               width: '100%', height: 72, borderRadius: 20,
-              background: '#006AFF',
-              boxShadow: '0 4px 0 rgba(124,58,237,0.4), 0 8px 32px rgba(139,92,246,0.4)',
+              background: '#2D5240',
+              boxShadow: '0 4px 0 rgba(45,82,64,0.4), 0 8px 32px rgba(127,184,151,0.4)',
               border: 'none', cursor: 'pointer', color: '#fff',
               fontFamily: "'Instrument Serif',serif", fontStyle: 'italic', fontSize: 22,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               transition: 'all 150ms ease',
             }}
-            onMouseEnter={e => { const el = e.currentTarget; el.style.transform = 'translateY(-2px)'; el.style.boxShadow = '0 6px 0 rgba(124,58,237,0.4),0 12px 40px rgba(139,92,246,0.5)'; }}
-            onMouseLeave={e => { const el = e.currentTarget; el.style.transform = ''; el.style.boxShadow = '0 4px 0 rgba(124,58,237,0.4),0 8px 32px rgba(139,92,246,0.4)'; }}
-            onMouseDown={e => { const el = e.currentTarget; el.style.transform = 'translateY(2px) scale(0.98)'; el.style.boxShadow = '0 1px 0 rgba(124,58,237,0.5),0 2px 8px rgba(139,92,246,0.44)'; }}
+            onMouseEnter={e => { const el = e.currentTarget; el.style.transform = 'translateY(-2px)'; el.style.boxShadow = '0 6px 0 rgba(45,82,64,0.4),0 12px 40px rgba(127,184,151,0.5)'; }}
+            onMouseLeave={e => { const el = e.currentTarget; el.style.transform = ''; el.style.boxShadow = '0 4px 0 rgba(45,82,64,0.4),0 8px 32px rgba(127,184,151,0.4)'; }}
+            onMouseDown={e => { const el = e.currentTarget; el.style.transform = 'translateY(2px) scale(0.98)'; el.style.boxShadow = '0 1px 0 rgba(45,82,64,0.5),0 2px 8px rgba(127,184,151,0.44)'; }}
             onMouseUp={e => { const el = e.currentTarget; el.style.transform = 'translateY(-2px)'; }}
           >
             New Sale →
@@ -288,15 +288,15 @@ export default function POSHomePage() {
 
         {/* Mobile selling card */}
         <a href="/pos/mobile" style={{ display: 'block', background: 'var(--bg-elevated)', border: '1px solid #2A2540', borderRadius: 20, padding: '16px 20px', marginBottom: 16, textDecoration: 'none', transition: 'border 150ms ease' }}
-          onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.border = '1px solid rgba(0,106,255,0.15)'; }}
+          onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.border = '1px solid rgba(127,184,151,0.15)'; }}
           onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.border = '1px solid #2A2540'; }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 8 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(139,92,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>📱</div>
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(127,184,151,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>📱</div>
             <div>
               <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>Mobile selling</p>
               <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Camera barcode scanning · Works offline</p>
             </div>
-            <span style={{ marginLeft: 'auto', fontSize: 13, color: '#006AFF', fontWeight: 600 }}>Open →</span>
+            <span style={{ marginLeft: 'auto', fontSize: 13, color: '#7FB897', fontWeight: 600 }}>Open →</span>
           </div>
           <p style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
             Point your phone camera at any product barcode to add it to a sale instantly. Sales are queued offline when there&apos;s no internet.
@@ -304,13 +304,13 @@ export default function POSHomePage() {
         </a>
 
         {/* Aria insight */}
-        <div style={{ background: 'rgba(139,92,246,0.06)', border: '1px solid rgba(0,106,255,0.10)', borderRadius: 14, padding: '14px 14px', marginBottom: 16 }}>
+        <div style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.10)', borderRadius: 14, padding: '14px 14px', marginBottom: 16 }}>
           {insightText ? (
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              <span style={{ color: '#006AFF', fontWeight: 600 }}>Aria: </span>{insightText}
+              <span style={{ color: '#7FB897', fontWeight: 600 }}>Aria: </span>{insightText}
             </p>
           ) : (
-            <div style={{ height: 16, borderRadius: 6, background: 'rgba(139,92,246,0.1)', width: '70%', animation: 'pulse 2s ease-in-out infinite' }} />
+            <div style={{ height: 16, borderRadius: 6, background: 'rgba(127,184,151,0.1)', width: '70%', animation: 'pulse 2s ease-in-out infinite' }} />
           )}
         </div>
 
@@ -336,7 +336,7 @@ export default function POSHomePage() {
             <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 12 }}>Last 7 days</p>
             <ResponsiveContainer width="100%" height={100}>
               <BarChart data={chartData} barCategoryGap="30%">
-                <Bar dataKey="revenue" fill="#006AFF" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="revenue" fill="#7FB897" radius={[3, 3, 0, 0]} />
                 <Tooltip
                   contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid #2A2540', borderRadius: 8, fontSize: 12, color: 'var(--text-primary)' }}
                   formatter={(v: unknown) => { const num = typeof v === 'number' ? v : 0; return [`A$${num.toFixed(2)}`, 'Revenue']; }}
