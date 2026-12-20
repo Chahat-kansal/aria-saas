@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
 
@@ -13,6 +15,9 @@ import { withBusinessContext } from '@/lib/api/with-error-capture'
  * Scoped to the caller's own business: another business's task id reads as not found.
  */
 type Params = { params: Promise<{ id: string }> }
+
+// WALL 11 — the body has a schema (house rule: passthrough).
+const PatchBody = z.object({ action: z.unknown().optional() }).passthrough()
 
 async function load(id: string, businessId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { row: null, error: null }
@@ -36,7 +41,9 @@ async function _GET(_req: Request, ctx: Params, biz: { businessId: string }) {
 
 async function _PATCH(req: Request, ctx: Params, biz: { businessId: string }) {
   const { id } = await ctx.params
-  const body = await req.json().catch(() => ({})) as { action?: unknown }
+  const parsed = await validateBody(req, PatchBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   if (body.action !== 'cancel') return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
   const { row, error } = await load(id, biz.businessId)
   if (error) return NextResponse.json({ error: 'Could not read the research task' }, { status: 500 })

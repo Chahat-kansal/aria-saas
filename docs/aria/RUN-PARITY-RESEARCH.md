@@ -3,9 +3,26 @@
 Branch `parity-research` from `main` @ `469e764`. Worktree `/home/claude/wt/research`. Autonomous (RULE 20).
 Not pushed (coordinator instruction). DDL: none applied.
 
-## Summary (updated at the end of the run)
+## Summary (for someone who has been away all day)
 
-_Written incrementally; see the per-phase sections below._
+**4 of 4 phases done, 0 parked. 5 commits on `parity-research` (not pushed — coordinator instruction). No DDL: every column used already exists in production (read live).**
+
+| phase | commit | what it gives the owner |
+|---|---|---|
+| P1 search layer | `4008026` | Anthropic web search (`web_search_20260318`) is the default — it works with the ANTHROPIC key already set; Tavily kept; daily cap checked BEFORE each paid search; every search/page read in `aria_ai_calls` with `cost_tag search:*` and its real cost in micro-dollars |
+| P2 Ask web mode | `97340d4` | "Search the web" switch; Aria also searches by itself for prices elsewhere, competitor menus, rules/award rates, weather, news; web facts appear as "web · site" source chips; the owner's own figures never get a web citation |
+| P3 research mode | `29eaa00` (+ fix `see below`) | "Research" button → background job: plan, several searches, reads the best pages, writes a cited report saved to Made for you; real progress steps in the thread; Cancel; 50¢ cost cap per task |
+| P4 evals | `fcdb10e` | 8 web-search tasks in `eval:ask`; **308/329** at k=5 (was 300/321); floor 300 → 308. The eval caught a real P2 bug (slim-path facts), fixed in P4 |
+| P3 fix | (final commit) | the two new research routes read their bodies through `validateBody()` + a zod schema (WALL 11 rail, caught by the full vitest run at the end) |
+
+**The three things to know:**
+1. **Web search is on as soon as this merges** — no new account needed (it uses the existing Anthropic key). It costs US$0.01 per search + tokens (~$0.02 a search all-in) and is capped per business per day by the plan's existing web-search limit (starter 30/day). Optional: `ARIA_SEARCH_DAILY_CAP` for a lower ceiling, `ARIA_SEARCH_PROVIDER=tavily` to go back to Tavily, `ARIA_SEARCH_PROVIDER=none` to switch search off.
+2. **Nothing was exercised live** — no paid call was made and no browser was used, by instruction. Every behaviour is proven against recorded responses (documented shapes) and fakes. One fact is UNVERIFIED: that Haiku 4.5 is accepted for the web-search tool (needs the Models API); if the first live search 400s, set `ARIA_SEARCH_MODEL=claude-sonnet-4-6`. Founder checks are listed under P2 and P3.
+3. **30 older routes still call `web_search_20250305` directly** (price-check, briefing, roster, pos-chat, …) — they bypass the new cap and write no `search:*` row. Outside this sprint's file domain; a follow-up sprint should move them onto `runWebSearch`.
+
+**Gates on the final tree:** full `tsc --noEmit` **0** (after several OOM kills from the shared 8 GB memory cgroup — re-run when memory was free); full `vitest run` **557 files / 4,909 tests green**; `eval:ask` 308/329 ≥ floor; eslint on every changed file 0; canon rail (`--base=main`) pass. `npm run build` skipped per coordinator. Pre-push hook did not run (no push).
+
+**RULE 11:** ai-cost-model as-is **$1.2341 → $1.3957 /business/day** (+$0.11 searches, +$0.0016 web-turn prompt facts, +$0.05 research tasks, mid estimates).
 
 ## Preflight — facts read live, 20 Dec 2026
 
@@ -138,3 +155,16 @@ _Written incrementally; see the per-phase sections below._
 **GATES.** `npm run eval:ask` (k=5): **308/329** — was 300/321; all 8 new tasks pass every trial, no existing task changed. Floor raised 300 → **308** (the ratchet). One run was OOM-killed by the shared memory cgroup and re-run when memory was free. vitest evals + search + research + ask: 46 files / 512 tests green. Scoped tsc incl. the eval files: 0. eslint: 0.
 
 **RULE 11.** No new or changed LLM call (the evals replay recorded responses; the slim-path fix moves the same ~260 tokens from system to user prompt). $0/business/day delta; ai-cost-model unchanged at $1.3957.
+
+**COMMIT.** `fcdb10e`.
+
+## End-of-sprint gates
+
+- Full `tsc --noEmit` on `fcdb10e`: **0** (attempt 1 of the memory-waiting loop; four earlier attempts during P1 were OOM-killed by the shared cgroup).
+- Full `vitest run`: first pass **1 red** — `route-input-rule.test.ts` (WALL 11): the two new research routes read `req.json()` without a schema. Fixed with `validateBody()` + passthrough zod schemas (house rule); second pass **557 files / 4,909 tests green**. Committed as a separate P3 fix commit (no interactive rebase available to fold it in).
+- Canon rail `--base=main`: pass.
+
+## Environment variables (names only)
+
+New, all optional: `ARIA_SEARCH_PROVIDER`, `ARIA_FETCH_PROVIDER`, `ARIA_SEARCH_ALLOWED_DOMAINS`, `ARIA_SEARCH_BLOCKED_DOMAINS`, `ARIA_SEARCH_DAILY_CAP`, `ARIA_SEARCH_MODEL`, `ARIA_RESEARCH_TASK_CAP_CENTS`.
+Existing, used: `ANTHROPIC_API_KEY` (default search), `TAVILY_API_KEY` (kept adapter), `CRON_SECRET` + `NEXT_PUBLIC_APP_URL` (research dispatch, same as the background lane).

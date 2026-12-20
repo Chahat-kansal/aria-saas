@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
 import { waitUntil } from '@vercel/functions'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
@@ -22,8 +24,13 @@ import { NOT_CONNECTED_TEXT, searchLimitText } from '@/lib/aria/search'
  */
 const MAX_RUNNING = 2
 
+// WALL 11 — the body has a schema. Unknown keys pass through (house rule); odd values are handled below.
+const StartBody = z.object({ question: z.unknown().optional(), conversation_id: z.unknown().optional() }).passthrough()
+
 async function _POST(req: Request, _ctx: unknown, biz: { businessId: string; userId: string }) {
-  const body = await req.json().catch(() => ({})) as { question?: unknown; conversation_id?: unknown }
+  const parsed = await validateBody(req, StartBody)
+  if ('error' in parsed) return parsed.error
+  const body = parsed.data
   const question = typeof body.question === 'string' ? body.question.trim().slice(0, 1_000) : ''
   if (question.length < 4) return NextResponse.json({ error: 'Type the question you want researched.' }, { status: 400 })
   const conversationId = typeof body.conversation_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.conversation_id) ? body.conversation_id : null
