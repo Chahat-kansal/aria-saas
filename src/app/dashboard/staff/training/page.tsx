@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Link from 'next/link'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 // TP-1 — Owner course-builder. Authoring only (enrolment / progress / staff "My Training" /
 // cohort dashboard / Aria auto-draft are TP-2..TP-5). Brand palette + Cormorant/Outfit.
@@ -228,6 +229,8 @@ function CourseGrid({ courses, skills, onOpen }: { courses: Course[]; skills: Sk
 }
 
 function CourseBuilder({ course, skills, staff, onClose, onChange }: { course: Course; skills: Skill[]; staff: Staff[]; onClose: () => void; onChange: () => void }) {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [c, setC] = useState<Course>(course)
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -310,7 +313,7 @@ function CourseBuilder({ course, skills, staff, onClose, onChange }: { course: C
           </div>
           <div>
             <label style={lbl}>Roles (comma-separated — auto-assign)</label>
-            <input style={inp} defaultValue={(c.role_tags ?? []).join(', ')} placeholder="barista, manager" onBlur={e => { const tags = e.target.value.split(',').map(s => s.trim()).filter(Boolean); save({ role_tags: tags }) }} />
+            <input style={inp} defaultValue={(c.role_tags ?? []).join(', ')} placeholder={vc.roleTagsExample} onBlur={e => { const tags = e.target.value.split(',').map(s => s.trim()).filter(Boolean); save({ role_tags: tags }) }} />
           </div>
           <div>
             <label style={lbl}>Pass mark (%)</label>

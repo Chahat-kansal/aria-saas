@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 interface Tier { id: string; tier_name: string; tier_order: number; min_spend: number; points_multiplier: number; perks: string | null; color: string }
 interface Referral { id: string; referral_code: string | null; referral_date: string; referrer_points_awarded: number | null; referred_points_awarded: number | null }
@@ -115,6 +116,8 @@ const RULE_TYPES = [
 ]
 
 export function TiersTab() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [tiers, setTiers] = useState<Tier[]>([])
   const [form, setForm] = useState({ tier_name: '', tier_order: 1, min_spend: 0, points_multiplier: 1, perks: '', color: '#7FB897' })
   const [saving, setSaving] = useState(false)
@@ -177,7 +180,7 @@ export function TiersTab() {
           <button onClick={add} disabled={saving || !form.tier_name.trim()}
             style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#0E1812', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving || !form.tier_name.trim() ? 0.5 : 1 }}>Add</button>
         </div>
-        <input style={{ ...inp, marginTop: 6 }} placeholder="Perks (e.g. Free coffee, priority service)" value={form.perks} onChange={e => setForm(f => ({ ...f, perks: e.target.value }))} />
+        <input style={{ ...inp, marginTop: 6 }} placeholder={vc.perksExample} value={form.perks} onChange={e => setForm(f => ({ ...f, perks: e.target.value }))} />
       </div>
     </div>
   )
@@ -279,6 +282,8 @@ export function ReferralsTab() {
 const TRIGGER_LABELS: Record<string, string> = { spend_threshold: 'Spend ≥ $', visit_count: 'On the Nth visit', category_purchase: 'Buys from category' }
 
 export function RewardRulesTab() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [rules, setRules] = useState<Rule[]>([])
   const [flags, setFlags] = useState<FraudFlag[]>([])
   const [trigForm, setTrigForm] = useState({ rule_type: 'spend_threshold', threshold_value: '', category: '', points_value: '50' })
@@ -391,7 +396,7 @@ export function RewardRulesTab() {
             {BEHAVIOUR_RULE_TYPES.map(t => <option key={t} value={t} style={{ color: '#000' }}>{TRIGGER_LABELS[t]}</option>)}
           </select>
           {trigForm.rule_type === 'category_purchase' ? (
-            <input placeholder="Category (e.g. Coffee)" value={trigForm.category} onChange={e => setTrigForm(f => ({ ...f, category: e.target.value }))}
+            <input placeholder={vc.categoryExample} value={trigForm.category} onChange={e => setTrigForm(f => ({ ...f, category: e.target.value }))}
               style={{ width: 150, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 12 }} />
           ) : (
             <input type="number" min={1} placeholder={trigForm.rule_type === 'spend_threshold' ? 'Min spend $' : 'Visit number'} value={trigForm.threshold_value} onChange={e => setTrigForm(f => ({ ...f, threshold_value: e.target.value }))}

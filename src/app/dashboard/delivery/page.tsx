@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: '#A8B5A8', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 const PLATFORMS = [
@@ -46,6 +47,8 @@ function OrderCard({ order, selected, onClick, elapsedStr }: { order: Order; sel
 }
 
 export default function DeliveryPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [tab, setTab] = useState<'orders' | 'import' | 'analytics'>('import')
   const [connections, setConns] = useState<Connection[]>([])
   const [orders, setOrders] = useState<Order[]>([])
@@ -398,7 +401,7 @@ export default function DeliveryPage() {
             </div>
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Store name (as it appears on the platform)</label>
-              <input value={connectForm.store_name} onChange={e => setConnectForm(f => ({ ...f, store_name: e.target.value }))} placeholder="e.g. Sip Café Brunswick" style={INP} />
+              <input value={connectForm.store_name} onChange={e => setConnectForm(f => ({ ...f, store_name: e.target.value }))} placeholder={vc.storeNameExample} style={INP} />
             </div>
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Your commission rate (%)</label>

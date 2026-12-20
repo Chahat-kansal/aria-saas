@@ -5,6 +5,7 @@ import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
 import { BestTimesHeatmap } from '@/components/dashboard/social/BestTimesHeatmap';
 import { loadJson } from '@/lib/ui/load-json';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#8B5CF6', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
 
@@ -45,6 +46,8 @@ function CommunityMirrorChip({ postId, value, onChange }: { postId: string; valu
 }
 
 export default function SocialPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [socialTab, setSocialTab]   = useState<'calendar' | 'best-times'>('calendar');
   const [bid, setBid]               = useState<string | null>(null);
   const [industry, setIndustry]     = useState<string>('retail');
@@ -874,7 +877,7 @@ export default function SocialPage() {
             </div>
             <div style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12 }}>
               <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}># Hashtag sets</p>
-              <input value={libHashtags} onChange={e => setLibHashtags(e.target.value)} placeholder="#cafe #melbourne #coffee"
+              <input value={libHashtags} onChange={e => setLibHashtags(e.target.value)} placeholder={vc.socialHashtagPlaceholder}
                 style={{ width: '100%', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff', fontSize: 12, fontFamily: 'inherit', marginBottom: 8 }} />
               <button onClick={() => saveLibAsset('hashtag_set')} disabled={savingLibAsset || !libHashtags.trim()}
                 style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: savingLibAsset || !libHashtags.trim() ? 0.5 : 1, marginBottom: 8 }}>+ Save set</button>
@@ -891,7 +894,7 @@ export default function SocialPage() {
             <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>📦 Bulk schedule</p>
             <p style={{ fontSize: 11, color: C.muted, marginBottom: 8 }}>CSV columns: date, time, platform, caption, image_url</p>
             <textarea value={bulkCsv} onChange={e => setBulkCsv(e.target.value)} rows={4}
-              placeholder="date,time,platform,caption,image_url&#10;2026-06-01,09:00,instagram,Morning coffee call,https://…"
+              placeholder={vc.socialCsvPlaceholder}
               style={{ width: '100%', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff', fontSize: 11, fontFamily: 'monospace', resize: 'vertical', marginBottom: 8 }} />
             <button onClick={runBulkSchedule} disabled={!bulkCsv.trim()}
               style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: bulkCsv.trim() ? 1 : 0.5 }}>

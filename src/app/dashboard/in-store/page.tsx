@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import QRCode from 'qrcode'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 interface KioskConfig {
   kiosk_name: string | null
@@ -42,6 +43,8 @@ const inp: React.CSSProperties = {
 }
 
 export default function InStoreDashboardPage() {
+  // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
+  const vc = useVerticalCopy()
   const [config, setConfig] = useState<KioskConfig | null>(null)
   const [bid, setBid] = useState<string>('')
   const [insights, setInsights] = useState<Insights | null>(null)
@@ -118,7 +121,7 @@ export default function InStoreDashboardPage() {
         .footer { font-size: 11px; color: #888; margin-top: 16px; }
       </style></head><body>
       <h1>${kioskName}</h1>
-      <p>Scan to ask us anything — recommendations, recipes, what's good today.</p>
+      <p>${vc.kioskPosterLine}</p>
       <img src="${qrDataUrl}" alt="Kiosk QR" />
       <p style="font-size: 12px; color: #555">ariaos.site/in-store/${bid.slice(0, 8)}…</p>
       <p class="footer">Powered by Aria</p>
@@ -147,7 +150,7 @@ export default function InStoreDashboardPage() {
             { label: 'Conversations', value: insights.metrics.conversations, color: C.green },
             { label: 'Questions answered', value: insights.metrics.questions_answered, color: C.text },
             { label: 'Items recommended', value: insights.metrics.items_recommended, color: C.text },
-            { label: 'Recipes suggested', value: insights.metrics.recipes_suggested, color: C.violet },
+            { label: vc.kioskIdeasMetric, value: insights.metrics.recipes_suggested, color: C.violet },
             { label: 'Emails captured', value: insights.metrics.emails_captured, color: C.green },
             // FIX-HONESTY-1 — with no kiosk conversations there is nothing to have missed: —, not A$0.
             { label: 'Missed demand', value: insights.metrics.conversations > 0 ? 'A$' + insights.metrics.missed_demand_value_aud.toFixed(0) : '—', color: insights.metrics.missed_demand_value_aud > 0 ? C.red : C.dim },
@@ -189,7 +192,7 @@ export default function InStoreDashboardPage() {
           {[
             { key: 'voice_enabled' as const, label: 'Voice input + speech output' },
             { key: 'loyalty_enabled' as const, label: 'Loyalty signup' },
-            { key: 'recipe_suggestions' as const, label: 'Recipe suggestions' },
+            { key: 'recipe_suggestions' as const, label: vc.kioskIdeasToggle },
             { key: 'enabled' as const, label: 'Kiosk enabled' },
           ].map(t => (
             <label key={t.key} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, cursor: 'pointer' }}>
