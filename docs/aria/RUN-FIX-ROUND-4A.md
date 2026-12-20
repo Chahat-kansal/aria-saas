@@ -5,13 +5,43 @@ Not pushed (coordinator merges). No DDL. Another agent owns UI/layout/business-t
 
 ## SUMMARY
 
-_(filled in at the end of the run)_
+7 phases done, 0 parked whole (3 items parked inside phases). Commits: c33a271 · 23483b6 · 367c216 ·
+0127969 · 4df4d29 · cc91c65 · f12ed65, then merge of main (894aeca, round-4b) → 5345eeb. Not pushed.
+Final tree: tsc 0 · vitest 515 files / 4358 tests · eval:ask 45/45 (floor 39 → 45) · canon pass vs main
+· eslint 0 errors. **`npm run build` could NOT be run here: SIGKILLed for memory twice (7 GB sandbox,
+shared).** Run it before merging.
+
+Three things to know:
+1. The three majors are fixed at the cause: insight prompts now carry the account's age and the
+   observed window (RULE 19), insight text is stripped of markdown at the source and at every
+   renderer, and the "Council" card was the setup plan mislabelled — the daily council truly has
+   never run for this business (0 subscriptions, 0 sessions); council spend is Ask answers.
+2. Marketing's "2 active automations" was a hard-coded '2'. Truth is 0.
+3. Nothing in Aria lets an owner set trading hours (only onboarding writes them). Ask no longer
+   offers that step; the dashboard SetupGuide/Tour still do (UI slice — listed).
 
 ## AUDIT ROW → OUTCOME
 
 | audit row | outcome | phase |
 |---|---|---|
-| T1 Marketing "no marketing in 60 days" on a 7-day account | _pending_ | P1 |
+| T1 Marketing invented 60-day history | fixed (all 17 window contexts) | P1 |
+| T2 raw markdown in Aria says + Ask link | fixed (source + 5 renderers + link) | P2 |
+| T3 council contradiction | fixed (card labelled by real source; agents + AI usage explain) | P3 |
+| T6 / N7 "How did I go this week?" = checklist | fixed (week first, one step) | P4 |
+| 61 / 31 plan names disagree | fixed (planLabel everywhere except billing — parked) | P5 |
+| 45 automations 2 vs 0 | fixed (one source) | P6 |
+| 19 weekly target 0 vs blank | fixed | P7 |
+| T12 shift reports A$0.00 | fixed ("—") | P7 |
+| T11 inbox sentiment stable | fixed ("—") | P7 |
+| N10 profit-leaks axis | fixed (one point/day) — stray "$0" element not located | P7 |
+| T4 dashboard A$0k ×4 | fixed | P7 |
+| N12 SEO "Run audit" | fixed (names real controls) | P7 |
+| T5 trading-hours step | fixed in Ask/briefing; SetupGuide/Tour listed for UI slice | P7 |
+| T8 smart reorder slow empty state | fixed (business-brain short-circuit) | P7 |
+| 11 reorder US time | fixed (en-AU, venue tz) | P7 |
+| AI-usage budget during Pro trial (US$10 Starter default) | PARKED — money/entitlement | P5 |
+| Should a trial business be on the council dispatcher? | PARKED — billing/entitlement | P3 |
+| billing page's own plan label | PARKED — money surface | P5 |
 
 ---
 
@@ -256,3 +286,7 @@ UI agent, not changed.** Axis formatters `Math.round(v/1000)+'k'`: 1 hit (fixed)
 pre-existing — same count on `main`) · canon pass · eval 45/45.
 
 **NOT done.** Profit-leaks "stray $0 element at the end of the page" — not located with confidence; left.
+
+
+Commit: `f12ed65`. Merge of main (round-4b, 894aeca) → `5345eeb`: auto-merged, only overlap
+`src/app/profile/page.tsx` (planLabel intact). Gates re-run on the merged tree (see summary).
