@@ -201,6 +201,8 @@ export interface ComputeTask extends Base {
   subject: 'holiday' | 'award' | 'bas' | 'clock' | 'hours' | 'money' | 'public_money' | 'days_between'
     // PARITY-12 — the proactive co-owner's pure checks (lib/aria/proactive/eval-compute.ts).
     | 'proactive'
+    // PARITY-14+15 — phone / admin / browser-helper pure checks (lib/aria/evals/phone-eval-compute.ts).
+    | 'phone'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { normaliseCapabilityConfig, readCapabilitySettings, capabilityAllowed, saveCapabilitySettings, CAPABILITY_DEFAULTS, ROW_TYPE } from './capabilities'
-import { runWebSearch } from './search/index'
+import { runWebSearch, runWebFetch } from './search/index'
 
 function db(row: { config: unknown } | null, opts: { readError?: boolean; throws?: boolean } = {}) {
   const writes: Array<Record<string, unknown>> = []
@@ -67,5 +67,14 @@ describe('the toggle actually gates web search (execution layer)', () => {
     expect(paid).toBe(0); expect(logs).toHaveLength(0)
     expect(r).toMatchObject({ disabled: true, source: 'web' })
     expect((r as { error: string }).error).toMatch(/turned off/)
+  })
+  it('off → a research page read (runWebFetch) is refused too, and never falls back to the direct fetch', async () => {
+    let paid = 0
+    const r = await runWebFetch({ businessId: 'b', url: 'https://example.com/menu' }, {
+      env: { ANTHROPIC_API_KEY: 'k' }, capabilityOn: async () => false,
+      fetchImpl: (async () => { paid++; return new Response('{}') }) as typeof fetch,
+    })
+    expect(paid).toBe(0)
+    expect(r).toMatchObject({ kind: 'done', result: { disabled: true } })
   })
 })

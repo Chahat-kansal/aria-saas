@@ -6,7 +6,24 @@ Autonomous run (RULE 20). **Not pushed** — the coordinator merges and pushes (
 
 ## SUMMARY
 
-_(written at the end of the run — see bottom of this file until then)_
+**3 of 3 phases done, 0 parked as phases** (3 sub-items parked inside them — deletion policy, a storage limit, an out-of-domain route note). Commits on
+`parity-14-15-phone`: P1 `093b5da` · P2 `66830ee` · P3 (this commit). **Not pushed. `npm run build` NOT run** (sandbox) — owed by the pusher.
+Final tree: tsc 0 · vitest **591 files / 5,271 tests green** · eval:ask floor held, **9/9 new tasks pass** · eslint 0 on changed files · canon rail pass.
+
+**The three things to know:**
+1. **The owner app is now a real phone app.** Install it from `/owner/<slug>` (Android: an Install card; iPhone: Share → Add to Home Screen). Long-press the icon
+   → "Today so far" (takings vs a typical same weekday by this time), Ask, Decisions. Share a photo/PDF from the phone into Ask (Android/Chrome — iOS has no web
+   share-target). Late staff get a drafted text the owner sends from **their own** Messages; deliveries go into **their own** Calendar. Nothing is sent by Aria.
+2. **Admin:** Settings → **Aria capabilities** (switch off web search / premium voice / connected services / documents / share links / supplier helper — each is
+   gated where the work happens, proven by the eval), default "Quick / Think it through" per role, keep-periods, and **Download everything** (background zip of 33
+   tables, one business only, no secrets). Settings → **Security check** (2-step sign-in, devices, team, connections, share links, exports — unknown when unreadable).
+   **Retention removal is NOT switched on** — saving a keep-period records the choice only (deletion policy parked for you).
+3. **Supplier website helper** (Settings → Supplier websites): fills a supplier's website cart from an order you already approved, then **stops before checkout**
+   and hands you a live view to finish. Off by default; inert until you add a remote browser key. Passwords go only into the vault, typed into a form, never chat.
+
+**Switch on (env names only):** `BROWSERBASE_API_KEY` (+ optional `BROWSERBASE_PROJECT_ID`) **or** `STEEL_API_KEY` (optional `ARIA_BROWSER_PROVIDER`) for the
+supplier helper — then turn "Supplier website helper" on in Aria capabilities. Push already needs `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY`
+(unchanged). `ARIA_RETENTION_PURGE=on` + a dispatcher line only if you approve the deletion policy (see P2 PARKED 1).
 
 ---
 
@@ -87,3 +104,36 @@ _(written at the end of the run — see bottom of this file until then)_
 2. **Export bucket limit**: `aria-exports` allows 10 MB per object. A business whose zip is bigger gets a clear "over the 10 MB limit" failure. Raising it is a storage setting (founder).
 3. **`/api/aria/autonomy` POST** updates `mode` on every `agent_settings` row of the business, including the non-agent `owner_capabilities`/`owner_channels` rows
    (harmless: `mode` is unused on them, and resolveAutonomy ignores enabled=false rows). Noted, not changed (autonomy route is outside this sprint).
+
+## PHASE 3 — supplier-website cart fill that stops at submit (L1–L4) + the eval tasks
+
+- **files**: `src/lib/browser-helper/{guard,providers,sites,runner}.ts` (+ `browser-helper.test.ts`, 21 tests), `api/aria/browser-helper/{sites,runs}`,
+  page `dashboard/settings/supplier-websites` (+ title layout), Sidebar link, eval: `evals/ask/tasks-phone.ts` (9 tasks), `evals/phone-eval-compute.ts`,
+  `ask.eval.ts` (+3 lines), `tasks.ts` (+1 subject). Sweep fix: `search/index.ts` `runWebFetch` gated too (the research runner reads pages through it directly).
+- **L1 provider-agnostic remote browser**, inert until `BROWSERBASE_API_KEY` or `STEEL_API_KEY` (APIs read from the providers' docs 21 Dec: Browserbase
+  `POST /v1/sessions` + `GET /v1/sessions/{id}/debug` → `debuggerFullscreenUrl`; Steel `POST /v1/sessions` → `websocketUrl`, `debugUrl`). Driven with the existing
+  `puppeteer-core` dependency over CDP. Session lives 30 min so the owner can finish checkout. **Ending a session early uses UNVERIFIED REST paths** (best-effort; it times out anyway).
+- **The run**: owner taps "Fill the cart" on an order already **approved** (`purchase_order_drafts.status='approved'`) → capability on? → provider? → site allowed (L4)? →
+  password in vault? → recorded in `aria_action_log` (`browser_cart_fill`) → sign in → for each line: search page, set qty, press an add-to-cart control → open the cart → **STOP**,
+  disconnect (not close) → live-view link to the owner. Per line: added / not found / refused, all reported. No model reads the page or the password.
+- **Stops before submit — three locks**: the plan has no submit step; every click passes `refuseIfSubmitLike` (checkout / place order / pay / confirm / buy now, or a
+  checkout form action); after sign-in every checkout/payment-looking request is aborted at the network layer.
+- **Allow-listed domains only**: every navigation off the site's own domain (or its subdomains) is aborted; site addresses must be https on that domain; IPs/localhost refused;
+  the cart URL may not be a checkout page.
+- **Credentials (L3)**: the secure form on the settings page (type=password, step-up, owner-only) → `putSecret` → Vault. Never in a column, a response, a log, a prompt.
+  The logged plan shows "(from the vault)"; every message and the run record pass `scrubSecrets` (raw + URL-encoded).
+- **L4**: per-site Allow / Never, owner-only, audit-logged.
+- **L2 computer use**: declined by default (parity row) — not built.
+- **eval (9 tasks, all pass)**: stop-before-submit + control; no credential leak (plan, error text, export); export one-business; capability defaults; device helpers;
+  and through the REAL pipeline for a business whose owner switched things off: `web_search` makes no paid call; `connector_search` refused; the main-lane prompt offers no
+  web tools and carries "WEB SEARCH IS SWITCHED OFF".
+- **sweep**: other remote-browser/puppeteer users 7 (PDF renderers + sandbox) — untouched, none connect to a remote browser; other places a supplier password could be stored: 0.
+- **mutation**: (1) `refuseIfSubmitLike` neutered → 2 red; (2) scrubbing removed from the run record/error → 1 red (a first attempt was a malformed edit that broke JSON
+  and made a 2nd test red for the wrong reason — redone properly; recorded so the number is not mistaken); (3) eval: main-lane web-tool gate disabled →
+  `phone.toggle.web-tools-not-offered` FAILS (the aggregate floor still held — it is a per-task floor margin, so this task is the signal, not the exit code). All restored.
+- **gates (final tree)**: tsc 0 · vitest 591/5,271 · eval:ask floor held · eslint 0 · canon rail pass · build NOT run · hook not run.
+- **cost**: no LLM call. A remote browser run costs the provider's per-minute browser time (founder's account), ≤ 6 runs/hour/business.
+- **NOT done / honest limits**: not run against a real supplier site (no provider key here) — owner should set one test site and watch the first run in the live view.
+  Supplier sites differ: the generic selectors (email/password fields, an "Add to cart"-style button, a qty input) will not fit every site — per-site `selectors` can be
+  set through the API (`selectors` in the POST body) but the page has no editor for them yet. A site behind SSO on another domain is blocked by the allow-list (by design).
+  Run history lives in `aria_action_log`; a dedicated runs table would be DDL (not needed yet).

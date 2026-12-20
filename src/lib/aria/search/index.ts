@@ -252,6 +252,9 @@ export async function runWebFetch(
   const log = deps.log ?? defaultLog
   const costTag = a.costTag ?? 'search:fetch'
   if (!env.ANTHROPIC_API_KEY) return { kind: 'fallback', reason: 'ANTHROPIC_API_KEY not set' }
+  // PARITY-14+15 P3 sweep — the research runner reads pages through runWebFetch directly (not runFetchTool):
+  // the owner's Web search switch gates it too. 'done', not 'fallback': the direct path must not walk around it.
+  if (!(await webSearchAllowed(a.businessId, deps))) return { kind: 'done', result: { error: SEARCH_OFF_TEXT, url: a.url, disabled: true } }
   if (!urlAllowedByDomainRules(a.url, cfg)) {
     return { kind: 'done', result: { error: 'That site is outside the web sources this business allows.', url: a.url, blocked_by_rules: true } }
   }
