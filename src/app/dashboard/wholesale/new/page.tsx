@@ -593,7 +593,7 @@ export default function WholesaleNewPage() {
 
       {/* Mobile cart FAB */}
       {cart.length > 0 && (
-        <div className="wholesale-cart-fab" style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 30 }}>
+        <div className="wholesale-cart-fab m-bottom-bar" style={{ position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 30 }}>
           <button
             onClick={() => setShowCart(true)}
             style={{

@@ -669,7 +669,8 @@ Blowout"/>
       </div>
 
       {/* Live preview */}
-      <div className="fixed bottom-6 right-6 z-30">
+      {/* FIX-ROUND-3B — `m-bottom-bar`: on a phone the floating 🧠/A buttons lift above this control (they covered it). */}
+      <div className="m-bottom-bar fixed bottom-6 right-6 z-30">
         <button onClick={() => setPreviewOpen(p => !p)}
           className="text-xs font-medium px-3 py-2 rounded-xl border border-[rgba(255,255,255,0.1)] text-[rgba(255,255,255,0.5)] hover:text-white bg-[#13131a] transition-colors">
           {previewOpen ? 'Hide preview' : 'Preview widget'}

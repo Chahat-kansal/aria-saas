@@ -66,3 +66,26 @@ _(filled in at the end of the run)_
 - **Not verified in a rendered browser** (no session here). Owner check at 390–500px: /pos/products
   (cards, no sideways scroll), /pos/terminal (Close reg. fully visible on row 2, + Cust. readable,
   bottom tabs uncovered).
+
+## PHASE 3 — floating buttons vs bottom controls; audit-log table (rows 23, 31, 59)
+
+- **General mechanism (globals.css, ≤640px):** a page marks a fixed bottom control with `m-bottom-bar`;
+  `body:has(.m-bottom-bar)` lifts the Talk "A" button to 76px and the 🧠 to 128px (+ safe area), moves the
+  brain drawer up to match, and grows the scrolling main area's bottom room to 180px. `m-fab-clear` adds
+  96px room under any element. Desktop untouched.
+- **Applied:** Website chat "Preview widget" (row 59) · Wholesale new-order mobile cart button (same
+  overlap class, found by the sweep) · Scheduled reports empty state (row 31, `m-fab-clear`).
+- **Audit log (row 23):** raw-records table → `m-table-cards` with `data-label` per cell (one card per
+  record, nothing off the right edge); "Check this" and action pills `whitespace-nowrap` (they wrapped
+  mid-word); filter row wraps.
+- **Sibling sweep:** fixed bottom elements on owner pages: 12. Persistent controls tagged: 2 (website-chat,
+  wholesale cart). The other 10 are transient toasts (intelligence, slow-day, roster, payroll, integrations,
+  profit-leaks, daily-briefing ×2, ApiErrorToaster) and ask-aria/classic's decorative avatar — left alone.
+  Tables still on scroll-in-box `m-table-scroll` only: 28 dashboard pages — not flagged by the audit; listed,
+  not converted (each needs per-cell labels).
+- **Test:** `src/lib/ui/fab-clearance.test.ts` (4) — numeric clearance from the phone CSS (Talk ≥ preview top + 8,
+  🧠 ≥ Talk + 44 + 4), Website chat marked, audit-log labels match headers in order.
+  **Mutations (3, all red then restored):** removed the lift rule ⇒ 1 red; dropped `m-bottom-bar` from website-chat ⇒ 1 red;
+  removed `data-label="IP Address"` ⇒ 1 red.
+- **Gates:** tsc 0 · vitest 463 / 3963 green · eslint 0 problems.
+- **Not rendered in a browser.** Owner check at 500px: Website chat → "Preview widget" fully tappable with 🧠/A above it.

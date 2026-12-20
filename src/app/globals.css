@@ -507,4 +507,17 @@ html.intro-pending body {
     color: var(--text-tertiary, #6E7E73);
   }
   .m-table-cards > table > tbody > tr > td[colspan] { display: block; text-align: center; white-space: normal; }
+
+  /* FIX-ROUND-3B — pages with a bottom action bar or bottom-right controls: reserve room so the
+     floating 🧠 / A buttons never sit on top of the page's last control. `m-fab-clear` on any
+     element adds bottom room under it. A page that marks a fixed bottom control with
+     `m-bottom-bar` lifts both buttons (and the brain drawer) above it and gives the scrolling
+     main area extra room to match. */
+  .m-fab-clear { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
+  body:has(.m-bottom-bar) .aria-fab-talk { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
+  body:has(.m-bottom-bar) .aria-fab-brain { bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important; }
+  body:has(.m-bottom-bar) .aria-shell main#main-content.overflow-y-auto {
+    padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.m-bottom-bar) .aria-brain-drawer { bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important; }
 }
