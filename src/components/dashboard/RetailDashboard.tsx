@@ -1,4 +1,5 @@
 'use client';
+import { revenueAxisTick } from '@/lib/aria/fix-round-4a-data'
 import { pulseFromSeries } from '@/lib/pos/daily-series';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -94,6 +95,7 @@ function RevenueChart({ businessId }: { businessId: string }) {
       const ChartJS = win.Chart as { new(el: HTMLCanvasElement, cfg: unknown): unknown }
       if (chartInst.current) (chartInst.current as { destroy(): void }).destroy()
       const max = Math.max(...data.map(d => d.revenue), 1)
+      const dataMax = Math.max(0, ...data.map(d => Number(d.revenue) || 0))
       chartInst.current = new ChartJS(chartRef.current!, {
         type: 'bar',
         data: {
@@ -105,7 +107,8 @@ function RevenueChart({ businessId }: { businessId: string }) {
           plugins: { legend: { display: false } },
           scales: {
             x: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 } }, grid: { display: false } },
-            y: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 }, callback: (v: number) => 'A$' + Math.round(v/1000) + 'k' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            // FIX-ROUND-4A P7 (audit T4) — was 'A$' + Math.round(v/1000) + 'k' → "A$0k" ×4 on a $0 week.
+            y: { ticks: { display: dataMax > 0, color: 'rgba(255,255,255,0.4)', font: { size: 10 }, callback: (v: number) => revenueAxisTick(Number(v), dataMax) ?? '' }, grid: { color: 'rgba(255,255,255,0.05)' } },
           }
         }
       })

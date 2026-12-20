@@ -218,3 +218,41 @@ Automation counts elsewhere: winback tab label (fixed). 0 others.
 **Mutation check.** marketing page reverted → 1 red.
 
 **Gates.** tsc 0 · vitest 499 / 4196 · eslint 0 · canon pass.
+
+Commit: `cc91c65`.
+
+---
+
+## PHASE 7 — data minors
+
+NEW `src/lib/aria/fix-round-4a-data.ts` (pure helpers) + `fix-round-4a-data.test.ts` (18 tests).
+
+| audit row | fix |
+|---|---|
+| 19 Weekly reports target "0" vs Settings blank | input shows blank + "Not set" when target ≤ 0 (Settings and the lifecycle already treat 0 as unset). Live: `weekly_revenue_target='0'`. |
+| T12 Shift reports A$0.00 / A$0.00 with no data | `labourCardHasData()` — both tiles "—" when there are no timesheets, no sales, no staff rows. |
+| T11 Inbox "sentiment: stable" with 0 interactions | route writes `'unknown'` when there is no data; page prints `sentimentLabel()` → "—" (also for 24 h-cached old "stable" no-data summaries). |
+| N10 Profit-leaks axis "19 Dec ×3, 20 Dec" | `dailyLeakSeries()` — one point per venue day (latest run), venue time zone. Trend maths untouched. |
+| T4 Dashboard 7-day y-axis "A$0k" ×4 | `revenueAxisTick()`; ticks hidden on an all-zero week (no scale to label). |
+| N12 SEO "Tap 'Run audit'" with only "Preview & confirm" | the no-data text names both real controls in order (Run audit exists only once a site is connected — seo/page.tsx:134 vs :1375). |
+| T5 Ask "Set your trading hours" → Settings with no hours field | Verified: **no owner surface writes `business_hours`** (only `api/onboarding/provision` inserts). `buildSetupSteps()` no longer offers the step (`TRADING_HOURS_EDITABLE = false`, flip when an editor ships). Setup checklists are now 6 steps. |
+| T8 Smart reorder 15–30 s on "Analysing…/Checking connected business records…" | `/api/aria/business-brain` answers reorder/inventory with 0 products immediately (`missing_data: ['products']`, same shape as its timeout branch) — no model call. The reorder-forecast route already short-circuited after its item read. |
+| 11 Reorder "Last updated" US format / UTC | `en-AU`, venue time zone. |
+
+**Tests changed to the new behaviour (reason written in each):** `business-lifecycle.test.ts`,
+`briefing-recs.test.ts` (7 → 6 steps), `setup-period.test.ts` (0 of 6). Eval: +1 task
+`setup.no-trading-hours-step`, floor **44 → 45**, 45/45 pass^5.
+
+**Mutation check.** business-brain route, AriaSays, business-lifecycle, inbox summary route → 1 red
+each. **profit-leaks page → 0 red: the mutation check failed to fail** (only the pure helper was
+tested). Wiring pins added for profit-leaks, shift-reports and inbox page; re-run → 1 red each.
+
+**Sibling sweep.** Hours: `SetupGuide.tsx`, `SetupGuideCard.tsx`, `TourSpotlight.tsx` still offer
+"Confirm/Set your trading hours" → `/dashboard/settings?guide=set_hours` (the tour spotlights the
+"Save changes" button). Same false step, **UI components outside this slice — listed for the
+UI agent, not changed.** Axis formatters `Math.round(v/1000)+'k'`: 1 hit (fixed).
+
+**Gates.** tsc 0 · vitest 500 / 4214 · eslint 0 errors (1 warning in profit-leaks/page.tsx:105 is
+pre-existing — same count on `main`) · canon pass · eval 45/45.
+
+**NOT done.** Profit-leaks "stray $0 element at the end of the page" — not located with confidence; left.

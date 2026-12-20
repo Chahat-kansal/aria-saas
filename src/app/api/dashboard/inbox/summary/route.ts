@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { NO_INTERACTIONS_HEADLINE } from '@/lib/aria/fix-round-4a-data'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -40,8 +41,9 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
 
   const hasData = (demand?.length ?? 0) > 0 || (kioskCount ?? 0) > 0 || (unread ?? 0) > 0
   let summary: Summary = {
-    headline: hasData ? 'Customers are interacting — here\'s what stands out.' : 'No customer interactions yet this period.',
-    asks: topAsks, loved: null, disliked: null, faq: [], sentiment: 'stable',
+    headline: hasData ? 'Customers are interacting — here\'s what stands out.' : NO_INTERACTIONS_HEADLINE,
+    // FIX-ROUND-4A P7 (audit T11) — was 'stable' with zero interactions; with none, the trend is unknown.
+    asks: topAsks, loved: null, disliked: null, faq: [], sentiment: hasData ? 'stable' : 'unknown',
   }
 
   if (hasData && process.env.ANTHROPIC_API_KEY) {

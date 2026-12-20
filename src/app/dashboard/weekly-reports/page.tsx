@@ -153,7 +153,8 @@ export default function WeeklyReportsPage() {
         <div style={{ marginTop: 18, padding: 12, borderRadius: 8, background: C.surface, border: '1px solid ' + C.border }}>
           <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Weekly revenue target</p>
           <div style={{ display: 'flex', gap: 6 }}>
-            <input type="number" min={0} step={100} value={target} onChange={e => setTarget(Number(e.target.value))}
+            {/* FIX-ROUND-4A P7 (row 19) — 0 is "no target" (Settings shows it blank; the lifecycle treats only > 0 as set). */}
+            <input type="number" min={0} step={100} value={target > 0 ? target : ''} placeholder="Not set" onChange={e => setTarget(Number(e.target.value))}
               style={{ flex: 1, padding: '6px 10px', borderRadius: 6, background: 'rgba(255,255,255,0.05)', border: '1px solid ' + C.border, color: C.text, fontSize: 12, fontFamily: 'inherit' }} />
             <button onClick={saveTarget} disabled={targetSaving} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: C.sage, color: C.green, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{targetSaving ? '…' : 'Save'}</button>
           </div>

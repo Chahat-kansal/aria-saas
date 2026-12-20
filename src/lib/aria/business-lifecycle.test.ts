@@ -39,7 +39,8 @@ describe('deriveLifecycle — the fact the brain receives', () => {
     expect(lc.days_since_created).toBe(6)
   })
   it('coaches concrete steps that link to real pages, products first', () => {
-    expect(lc.next_steps.map(s => s.key)).toEqual(['add_products', 'import_history', 'connect_pos', 'first_sale', 'add_staff', 'set_weekly_target', 'set_hours'])
+    // FIX-ROUND-4A P7 — 'set_hours' is no longer offered: no owner surface can set trading hours (TRADING_HOURS_EDITABLE).
+    expect(lc.next_steps.map(s => s.key)).toEqual(['add_products', 'import_history', 'connect_pos', 'first_sale', 'add_staff', 'set_weekly_target'])
     for (const s of lc.next_steps) expect(s.href).toMatch(/^\/(pos|dashboard)\//)
   })
   it('a completed sale ticks first_sale, import and connect', () => {

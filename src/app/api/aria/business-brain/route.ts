@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { brainMissingWithoutModel } from '@/lib/aria/fix-round-4a-data';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { trackUsage } from '@/lib/track-usage';
@@ -158,6 +159,17 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
 
     const businessData = await collectBusinessData(businessId, { userId: user.id, supabase });
     if (!businessData.business) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    // FIX-ROUND-4A P7 (audit T8) — reorder/inventory with 0 products: nothing to plan, answer now
+    // (same shape as the timeout branch) instead of a 15–30 s model call that can only say so.
+    const missingNow = brainMissingWithoutModel(mode, businessData.raw_counts)
+    if (missingNow) {
+      return NextResponse.json({
+        summary: '', business_health_score: null, data_status: businessData.data_status,
+        observations: [], recommendations: [], questions_to_ask_owner: [],
+        missing_data: missingNow, cached: false, raw_counts: businessData.raw_counts,
+      })
+    }
 
     // Fetch live weather for daily briefing mode
     const weatherCtx = mode === 'daily'

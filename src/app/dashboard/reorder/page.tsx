@@ -124,7 +124,7 @@ export default function ReorderPage() {
           <p style={{ color: '#6b7280' }}>Forecast based on sales velocity, stock levels and AU calendar signals.</p>
           {forecast?.generated_at && (
             <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.25)' }}>
-              {forecast.cached ? 'Cached · ' : ''}Last updated: {new Date(forecast.generated_at).toLocaleString()}
+              {forecast.cached ? 'Cached · ' : ''}Last updated: {new Date(forecast.generated_at).toLocaleString('en-AU', { timeZone: (business as { timezone?: string | null } | null)?.timezone ?? 'Australia/Melbourne', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
             </p>
           )}
         </div>

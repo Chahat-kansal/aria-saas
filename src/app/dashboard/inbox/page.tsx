@@ -1,4 +1,5 @@
 'use client'
+import { sentimentLabel } from '@/lib/aria/fix-round-4a-data'
 import { useState, useEffect, useCallback } from 'react'
 
 // Locked Pipel design system (prompt 83) — light, ink-on-cream, hard 1.5px borders.
@@ -110,7 +111,7 @@ export default function InboxPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <span style={{ width: 22, height: 22, borderRadius: 7, background: ACCENT, border: BORDER, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800 }}>a</span>
               <span style={{ fontSize: 13, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Aria&apos;s weekly read</span>
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: INK_SOFT }}>sentiment: {summary.sentiment}</span>
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: INK_SOFT }}>sentiment: {sentimentLabel(summary)}</span>
             </div>
             <p style={{ fontSize: 15, fontWeight: 600, margin: '0 0 10px', lineHeight: 1.5 }}>{summary.headline}</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>

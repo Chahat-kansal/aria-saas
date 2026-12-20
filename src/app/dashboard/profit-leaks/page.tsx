@@ -1,4 +1,5 @@
 'use client';
+import { dailyLeakSeries } from '@/lib/aria/fix-round-4a-data';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
@@ -189,10 +190,8 @@ export default function ProfitLeaksPage() {
     return { key, cfg, items, total: items.reduce((s, l) => s + (Number(l.monthly_loss) || 0), 0) };
   }).filter(c => c.items.length > 0);
 
-  const chartData = [...history].reverse().map(h => ({
-    date: new Date(h.run_at).toLocaleDateString('en-AU', { month: 'short', day: 'numeric' }),
-    leaks: Math.round((h.total_leak_cents ?? 0) / 100),
-  }));
+  // FIX-ROUND-4A P7 (audit N10) — one point per venue day (was one per run: "19 Dec 19 Dec 19 Dec 20 Dec").
+  const chartData = dailyLeakSeries(history, (business as { timezone?: string | null } | null)?.timezone ?? 'Australia/Melbourne');
 
   const trend = history.length >= 2
     ? Math.round(((history[history.length - 1].total_leak_cents - history[0].total_leak_cents) / Math.max(history[history.length - 1].total_leak_cents, 1)) * 100)

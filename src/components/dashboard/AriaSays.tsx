@@ -142,7 +142,9 @@ export function AriaSays({ businessId, page, pageData, dismissable = true }: Pro
     'weekly-reports': 'Generate your first weekly report to see trends here.',
     'shift-reports': 'Complete a shift close to see cash reconciliation insights.',
     // FIX-ROUND-3A P6 (audit N12) — the audit lives on the SEO page itself, not under Settings.
-    seo: 'Tap “Run audit” on this page to see your first SEO results.',
+    // FIX-ROUND-4A P7 (audit N12) — "Run audit" only exists once a website is connected; before that the
+    // only control is "Preview & confirm". Name both, in the order the owner meets them.
+    seo: 'No SEO audit yet. If your website isn’t connected, paste its URL and tap “Preview & confirm”, then tap “Run audit”.',
     // FIX-ROUND-3A P6 (N11 / rows 46, 48) — honest empty states for the newly separated keys.
     orders: "Tap “Generate this week's order” or create a purchase order to see ordering insights.",
     delivery: 'No delivery-platform orders in the last 30 days yet. Connect a platform on this page to see insights.',

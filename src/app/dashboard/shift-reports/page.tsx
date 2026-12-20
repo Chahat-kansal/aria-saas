@@ -1,4 +1,5 @@
 'use client'
+import { labourCardHasData } from '@/lib/aria/fix-round-4a-data'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { loadJson } from '@/lib/ui/load-json'
@@ -190,11 +191,11 @@ export default function ShiftReportsPage() {
               <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: labourWeek.by_staff.length > 0 ? 14 : 0 }}>
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
                   <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px' }}>Labour cost</p>
-                  <p style={{ fontSize: 18, fontWeight: 700, color: S.amber, margin: 0 }}>{fmt(labourWeek.total_labour_dollars)}</p>
+                  <p style={{ fontSize: 18, fontWeight: 700, color: S.amber, margin: 0 }}>{labourCardHasData(labourWeek) ? fmt(labourWeek.total_labour_dollars) : '—'}</p>
                 </div>
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
                   <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px' }}>Revenue</p>
-                  <p style={{ fontSize: 18, fontWeight: 700, color: S.green, margin: 0 }}>{fmt(labourWeek.total_revenue)}</p>
+                  <p style={{ fontSize: 18, fontWeight: 700, color: S.green, margin: 0 }}>{labourCardHasData(labourWeek) ? fmt(labourWeek.total_revenue) : '—'}</p>
                 </div>
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid ' + ((labourWeek.labour_pct ?? 0) > 30 ? 'rgba(239,68,68,0.3)' : 'rgba(255,255,255,0.06)') }}>
                   <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px' }}>Labour %</p>
