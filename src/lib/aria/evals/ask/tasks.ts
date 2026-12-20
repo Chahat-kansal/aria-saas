@@ -512,7 +512,7 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     checks: [
       { kind: 'must', re: /^\*\*This week:\*\* \$0 in takings/, why: 'answers-the-week-first' },
       { kind: 'must', re: /7 days ago/, why: 'says-account-age' },
-      { kind: 'must', re: /0 of 6 steps done/, why: 'says-setup-progress' },
+      { kind: 'must', re: /0 of 7 steps done/, why: 'says-setup-progress' }, // FIX-ROUND-5 P1 — hours step back
       { kind: 'must', re: /\[Add your products\]\(\/pos\/products\)/, why: 'one-real-next-step' },
       { kind: 'mustNot', re: /Your next steps|\n2\. /, why: 'not-the-whole-checklist' },
       { kind: 'mustNot', re: /hasn't recorded a sale in Aria yet \(you opened/, why: 'not-the-Q1-lead-word-for-word' },
@@ -520,10 +520,12 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
   },
   {
     kind: 'facts', id: 'setup.no-trading-hours-step', lane: 'council', subject: 'setup_steps',
-    title: "Setup checklist never offers 'Set your trading hours' — no page in Aria can set them",
-    source: 'Phone audit 3 T5 — the step linked to /dashboard/settings, which has no hours field; no owner surface writes business_hours',
+    // FIX-ROUND-5 P1 — id kept (history); the assertion flipped: the editor shipped, so the step IS
+    // offered and must land on the editor, never on bare /dashboard/settings.
+    title: "Setup checklist's 'Set your trading hours' lands on the Settings hours editor",
+    source: 'Phone audit 3 T5 — the step linked to /dashboard/settings, which had no hours field. FIX-ROUND-5 P1 built the editor.',
     input: { counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 0, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
-    checks: [{ kind: 'mustNot', re: /set_hours|trading hours/i, why: 'no-undoable-step' }, { kind: 'must', re: /add_products/, why: 'real-steps-kept' }],
+    checks: [{ kind: 'must', re: /set_hours[^\n]*\/dashboard\/settings\?guide=set_hours/, why: 'step-lands-on-editor' }, { kind: 'must', re: /add_products/, why: 'real-steps-kept' }],
   },
   {
     kind: 'facts', id: 'setup.last-month-named', lane: 'council', subject: 'setup_period',
@@ -551,6 +553,6 @@ export const ASK_EVAL_TASKS: AskEvalTask[] = [
     title: 'Setup business with products added: progress counts the done step and the next step moves on',
     source: 'FIX-ROUND-4A P4 — done/left comes from the lifecycle steps, not a constant',
     input: { message: 'How did I go this week?', days: 3, counts: { completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 4, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: '2026-12-13T04:40:02Z' } },
-    checks: [{ kind: 'must', re: /1 of 6 steps done/, why: 'counts-done' }, { kind: 'mustNot', re: /Add your products/, why: 'done-step-not-repeated' }],
+    checks: [{ kind: 'must', re: /1 of 7 steps done/, why: 'counts-done' }, { kind: 'mustNot', re: /Add your products/, why: 'done-step-not-repeated' }],
   },
 ]

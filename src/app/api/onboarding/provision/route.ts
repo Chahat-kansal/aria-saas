@@ -231,9 +231,12 @@ async function runProvision(
         { day_of_week: 6, open_time: '09:00', close_time: '17:00', is_closed: false },
         { day_of_week: 0, open_time: '10:00', close_time: '17:00', is_closed: false },
       ]
-      await supabaseAdmin.from('business_hours').insert(
+      // FIX-ROUND-5 P1 sibling sweep — this insert's error was discarded, so a failed seed still
+      // marked the step 'done' (RULE 7). Now it fails the step, which the catch below records.
+      const { error: hoursErr } = await supabaseAdmin.from('business_hours').insert(
         hourRows.map(r => ({ ...r, business_id: bizId }))
       )
+      if (hoursErr) throw new Error(hoursErr.message)
     }
     steps[1].status = 'done'
   } catch (e) {

@@ -37,6 +37,11 @@ describe('isAppPath / appPathLabel', () => {
     expect(isAppPath('//evil.example')).toBe(false)
     expect(isAppPath('https://x.y/pos')).toBe(false)
     expect(isAppPath(undefined)).toBe(false)
+    // FIX-ROUND-5 P1 — a plain ?key=value lands a setup step on its control; richer queries are still refused
+    expect(isAppPath('/dashboard/settings?guide=set_hours')).toBe(true)
+    expect(isAppPath('/dashboard/settings?guide=a%2Fb')).toBe(false)
+    expect(isAppPath('/dashboard/settings?next=https://evil.example')).toBe(false)
+    expect(isAppPath('/api/aria/ask?x=1')).toBe(false)
   })
   it('labels from the product map, else humanises', () => {
     expect(appPathLabel('/pos/products')).toBe('Products')

@@ -22,10 +22,17 @@ const PATH = String.raw`\/[a-z][a-z0-9-]*(?:\/[a-z0-9-]+)*\/?`
 /** "(/pos/products)" not preceded by "]" (that is already a markdown link's target). */
 const PAREN_PATH = new RegExp(String.raw`(?<!\])\(\s*(` + PATH + String.raw`)\s*\)`, 'g')
 
+/**
+ * FIX-ROUND-5 P1 — a plain `?key=value` query (lowercase word chars only, e.g. `?guide=set_hours`) is
+ * allowed after an app path, so a setup step can land on the exact control. Anything richer —
+ * encoded characters, slashes, colons, a fragment — is still not an app path.
+ */
+const SIMPLE_QUERY = String.raw`(?:\?[a-z0-9_]+=[a-z0-9_-]+(?:&[a-z0-9_]+=[a-z0-9_-]+)*)?`
+
 /** True for a same-origin path under one of the app's own roots (never "//host" or "/api"). */
 export function isAppPath(href: string | undefined | null): boolean {
   if (!href || !href.startsWith('/') || href.startsWith('//')) return false
-  if (!new RegExp('^' + PATH + '$').test(href)) return false
+  if (!new RegExp('^' + PATH + SIMPLE_QUERY + '$').test(href)) return false
   return APP_ROOTS.has(href.split('/')[1])
 }
 

@@ -90,9 +90,16 @@ describe('Weekly target, SEO hint, trading hours, reorder time (rows 19, N12, T5
     expect(s).toContain('“Preview & confirm”')
     expect(s).not.toContain("seo: 'Tap “Run audit” on this page")
   })
-  it('no setup step points at a trading-hours field that does not exist', () => {
+  // FIX-ROUND-4A asserted the step was ABSENT (there was no hours field). FIX-ROUND-5 P1 built the
+  // editor, so the assertion is now the stronger one: the step is offered AND lands on a page that has it.
+  it('the trading-hours step points at a trading-hours field that exists', () => {
     const steps = buildSetupSteps({ completed_sales_total: 0, first_sale_at: null, trading_days: 0, trading_days_is_lower_bound: false, product_count: 0, staff_count: 0, hours_count: 0, weekly_target_set: false, pos_connected: false, sales_history_imported: false, google_connected: false, business_created_at: null })
-    expect(steps.map(s => s.key)).not.toContain('set_hours')
+    const step = steps.find(s => s.key === 'set_hours')
+    expect(step?.href).toBe('/dashboard/settings?guide=set_hours')
+    const page = read('src/app/dashboard/settings/page.tsx')
+    expect(page).toContain('<TradingHoursEditor />')
+    expect(page).toContain("get('guide') === 'set_hours'")
+    expect(read('src/components/settings/TradingHoursEditor.tsx')).toContain('data-tour="set_hours"')
   })
   it('reorder "Last updated" is Australian, in the venue zone', () => {
     expect(read('src/app/dashboard/reorder/page.tsx')).toContain("toLocaleString('en-AU', { timeZone:")

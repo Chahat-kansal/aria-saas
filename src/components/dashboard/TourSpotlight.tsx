@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 const TOOLTIPS: Record<string, string> = {
   add_product:    'Click here to add your first product',
   test_sale:      'Add items to cart, then click here to charge',
-  set_hours:      'Save your business details to confirm trading hours',
+  set_hours:      'Set each day\'s opening and closing times here, then save',
   invite_staff:   'Fill in the form and save to invite a team member',
   connect_google: 'Enter your Google Place ID here to connect your listing',
   add_service:    'Click here to open the services catalogue',

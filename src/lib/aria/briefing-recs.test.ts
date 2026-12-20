@@ -50,13 +50,14 @@ describe('setup coach', () => {
   }, 'Australia/Melbourne', new Date('2026-12-19T07:45:00Z'))
   it('one card per missing step, first one high, real pages', () => {
     const recs = setupCoachRecs(lc.next_steps)
-    // FIX-ROUND-4A P7 — six steps, not seven: 'Set your trading hours' is no longer offered (no page in Aria can set hours).
-    expect(recs.map(r => r.priority)).toEqual(['high', 'medium', 'medium', 'low', 'low', 'low'])
+    // FIX-ROUND-4A P7 had six steps ('Set your trading hours' hidden — no page could set hours).
+    // FIX-ROUND-5 P1 — the Settings hours editor shipped, so the step is back: seven cards.
+    expect(recs.map(r => r.priority)).toEqual(['high', 'medium', 'medium', 'low', 'low', 'low', 'low'])
     expect(recs[0]).toMatchObject({ title: 'Add your products', href: '/pos/products', label: 'Start here' })
   })
   it('the brief never asks whether the shop was open', () => {
     const b = setupCoachBriefing('My Business', lc.next_steps, lc.days_since_created)
-    expect(b).toBe("My Business hasn't recorded a sale in Aria yet (you opened your account 6 days ago), so there's no trading to review — a $0 day is expected right now. Next: add your products. After that, 5 more setup steps will get Aria reading your sales, stock and staff.")
+    expect(b).toBe("My Business hasn't recorded a sale in Aria yet (you opened your account 6 days ago), so there's no trading to review — a $0 day is expected right now. Next: add your products. After that, 6 more setup steps will get Aria reading your sales, stock and staff.")
     expect(b).not.toMatch(/open today|was the shop/i)
   })
 })

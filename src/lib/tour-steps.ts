@@ -118,7 +118,7 @@ export const TOUR_STEPS: TourStep[] = [
     href: '/dashboard/settings',
     dataTourId: 'set_hours',
     title: 'Confirm your trading hours',
-    narration: () => `Quick one — confirm your trading hours so your customer app and Google listing always show the right open/closed status. Save your business details to lock them in.`,
+    narration: () => `Quick one — confirm your trading hours so your customer app and Google listing always show the right open/closed status. Set each day's times under Trading hours and save.`,
     ctaLabel: 'Set trading hours',
   },
   {

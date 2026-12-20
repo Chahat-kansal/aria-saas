@@ -95,11 +95,13 @@ export function classifyLifecycle(c: Pick<LifecycleCounts, 'completed_sales_tota
 
 /**
  * FIX-ROUND-4A P7 (phone audit 3, T5) — "Set your trading hours" linked to /dashboard/settings, which
- * has no hours field. Verified 20 Dec: NO owner surface writes `business_hours` — the only writer in
- * src/ is the onboarding provision insert (api/onboarding/provision). A step the owner cannot do is
- * not presented. When an hours editor ships, set this true and point the step's href at it.
+ * had no hours field, so the step was hidden (false).
+ * FIX-ROUND-5 P1 — the editor shipped: Settings → Business Profile → Trading hours
+ * (components/settings/TradingHoursEditor → /api/settings/trading-hours, writes business_hours).
+ * The step is offered again and its href lands on the editor.
  */
-export const TRADING_HOURS_EDITABLE = false
+export const TRADING_HOURS_EDITABLE = true
+export const TRADING_HOURS_HREF = '/dashboard/settings?guide=set_hours'
 
 /** Pure: the setup steps for these counts, in coaching order. */
 export function buildSetupSteps(c: LifecycleCounts): SetupStep[] {
@@ -138,7 +140,7 @@ export function buildSetupSteps(c: LifecycleCounts): SetupStep[] {
     {
       key: 'set_hours', label: 'Set your trading hours',
       why: 'Trading hours let Aria tell a closed day from a quiet one.',
-      href: '/dashboard/settings', done: c.hours_count > 0,
+      href: TRADING_HOURS_HREF, done: c.hours_count > 0,
     },
   ]
   return TRADING_HOURS_EDITABLE ? steps : steps.filter(s => s.key !== 'set_hours')

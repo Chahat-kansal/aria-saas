@@ -197,7 +197,7 @@ const deps: Deps = {
         const period = setupPeriodAsked(i.message)
         return period ? setupPeriodAnswer(period, buildSetupSteps(i.counts), i.days) : '(not a period question)'
       }
-      case 'setup_steps': return JSON.stringify(buildSetupSteps((t.input as { counts: never }).counts).map(st => ({ key: st.key, label: st.label })))
+      case 'setup_steps': return JSON.stringify(buildSetupSteps((t.input as { counts: never }).counts).map(st => ({ key: st.key, label: st.label, href: st.href })))  // FIX-ROUND-5 P1 — href added so a step's landing page is checked
     }
   },
   async revenue(t) {

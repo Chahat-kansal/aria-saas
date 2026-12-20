@@ -26,7 +26,7 @@ describe('setupPeriodAnswer — the week first, then ONE step', () => {
     expect(a.split('\n').filter(l => /^\d+\. /.test(l))).toHaveLength(0)
   })
   it('one line about the week with real counts, one next step', () => {
-    expect(a.split('\n')[0]).toBe('**This week:** $0 in takings — no completed sale has been recorded in Aria yet since your account opened 7 days ago. Setup: 0 of 6 steps done.')
+    expect(a.split('\n')[0]).toBe('**This week:** $0 in takings — no completed sale has been recorded in Aria yet since your account opened 7 days ago. Setup: 0 of 7 steps done.') // FIX-ROUND-5 P1 — trading-hours step offered again (editor shipped)
     expect((a.match(/\]\(\//g) ?? []).length).toBe(1)
   })
   it('the $0 carries the lifecycle receipt', () => {
@@ -34,7 +34,7 @@ describe('setupPeriodAnswer — the week first, then ONE step', () => {
   })
   it('all steps done → no step, no invented history', () => {
     const done = buildSetupSteps({ ...COUNTS, product_count: 1, sales_history_imported: true, pos_connected: true, staff_count: 1, weekly_target_set: true, hours_count: 7 }).map(s => ({ ...s, done: true }))
-    expect(setupPeriodAnswer('this week', done, 7)).toContain('6 of 6 steps done')
+    expect(setupPeriodAnswer('this week', done, 7)).toContain('7 of 7 steps done') // FIX-ROUND-5 P1 — 7 steps
   })
   it('the council lane uses it for period questions', () => {
     const src = readFileSync(join(process.cwd(), 'src/lib/aria/ask/strategies/answer-council.ts'), 'utf8')

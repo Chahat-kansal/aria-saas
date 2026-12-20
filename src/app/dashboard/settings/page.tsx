@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
+import { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'
 
 interface Business { id: string; name: string; industry: string; abn?: string; city?: string; address?: string; phone?: string; google_place_id?: string | null; google_average_rating?: number | null; google_total_reviews?: number | null; google_reviews_last_synced?: string | null }
 interface Outlet { id: string; name: string; address: string | null; phone: string | null; is_active: boolean; is_global: boolean; }
@@ -109,6 +110,12 @@ export default function DashboardSettingsPage() {
       }
     }).catch(() => {})
     loadOutlets()
+    // FIX-ROUND-5 P1 — every "Set your trading hours" link lands here with ?guide=set_hours:
+    // open the Business Profile tab and bring the hours editor into view.
+    if (new URLSearchParams(window.location.search).get('guide') === 'set_hours') {
+      setTab(0)
+      setTimeout(() => document.getElementById('trading-hours')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300)
+    }
   }, [])
 
   useEffect(() => {
@@ -219,6 +226,8 @@ export default function DashboardSettingsPage() {
             <label style={lbl}>Address</label>
             <input style={inp} value={address} onChange={e => setAddress(e.target.value)} placeholder="e.g. 123 Collins St, Melbourne VIC 3000" />
           </div>
+          {/* FIX-ROUND-5 P1 — trading hours (business_hours), saved by its own button. */}
+          <TradingHoursEditor />
           {/* Google Reviews */}
           <div style={{ marginTop: 8, paddingTop: 20, borderTop: '1px solid var(--divider)' }}>
             <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Google Reviews</p>
@@ -259,7 +268,7 @@ export default function DashboardSettingsPage() {
             </div>
           )}
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', paddingTop: 8 }}>
-            <button data-tour="set_hours" onClick={save} disabled={saving}
+            <button onClick={save} disabled={saving}
               style={{ padding: '10px 24px', borderRadius: 9, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: saving ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>
               {saving ? 'Saving…' : 'Save changes'}
             </button>
