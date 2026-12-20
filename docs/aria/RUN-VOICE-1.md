@@ -8,7 +8,33 @@ that you just need to connect the account and that's it."*
 
 ## SUMMARY (read this first)
 
-_Filled in at the end of the run._
+**Phases done: 5 of 5. Parked: none. Commits (branch `voice-1`, NOT pushed):** `f00655b` P1 ·
+`189e506` P2 · `15b3993` P3 · `9d3c108` P4 · `f963349` P5 · `bcd5cc7` merge of main (brain-1-3,
+clean, no shared files) · `e14c60b` route-exports fix found by the full suite on the merged tree.
+
+**Everything is inert until a key is added. With no keys, nothing a user sees changes** — the 🎙️ and
+🙌 buttons render nothing, the mic and read-aloud are the browser's own as today, the phone routes
+answer 404. The only new visible thing is Settings → **Voice**, which explains how to connect.
+
+**The three things to know:**
+1. **To switch voice on, add ONE provider's env vars in Vercel and redeploy** — recommended
+   `DEEPGRAM_API_KEY` (dictation in all 7 languages + 2 Australian voices). Add `ELEVENLABS_API_KEY`
+   too if staff need Punjabi/Arabic read-aloud. Azure (`AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION=
+   australiaeast`) if audio must stay in Australia. Then Settings → Voice → **Test voice**.
+2. **Phone line:** `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER_MAP` (`{"+61…":"<business id>"}`),
+   optional `PLIVO_FROM_NUMBER` for outbound; set the Plivo app's Answer URL to
+   `/api/voice/plivo/answer`. Callers get the **website-chat brain** (guarded; needs website chat
+   enabled), never the owner brain. **Call recording is OFF and cannot be switched on** until AU
+   consent law is reviewed — that is your decision to make, recorded here.
+3. **Not verified in a browser or against live providers** (no keys, no session, cloud browser and
+   build excluded by the sprint). Proven by 100+ unit/route tests with providers mocked and 11
+   mutation checks (two of which failed to fail first time — both findings fixed, see P4). Request
+   shapes were read live from the docs; points the docs did not settle are marked UNVERIFIED in code.
+
+**Gates on the merged tree:** vitest 4718/4721 — the 3 others: 2 load timeouts in
+`authz-sweep-p3.test.ts` (pass alone; untouched files) + route-exports (fixed in `e14c60b`, then
+green). Canon rail: pass. eslint on changed files: clean. Full tsc: see final line below.
+
 
 ---
 
@@ -171,3 +197,6 @@ tree is recorded in the SUMMARY. `npm run build` skipped (sprint instruction).
   build). The card, the popover, the mic and hands-busy mode are proven by unit/route tests and
   typecheck only. **Founder check after keys:** Settings → Voice → Test voice must show "✓ Voice
   works end to end"; then in Ask: 🎙️ appears, the mic dictates, 🙌 answers aloud.
+
+**FULL-PROJECT tsc on the merged tree (after `e14c60b`): exit 0, 0 errors** — run once host memory
+was free (earlier attempts OOM-killed, see the gate note). Not pushed (sprint instruction).
