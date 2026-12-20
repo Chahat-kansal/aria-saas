@@ -268,6 +268,8 @@ function fakeDeps(over: Partial<EngineDeps> = {}) {
     renderInProcess: vi.fn(async () => ({ pdf: Buffer.from('%PDF-1.7 fake'), png: Buffer.from([0x89, 0x50, 0x4e, 0x47]) })),
     sandboxEnabled: () => false,
     persistLedger: vi.fn(async () => 'stored' as const),
+    // PARITY-7 P1 — the brand kit reader is faked here so the engine tests never touch the database.
+    loadBrandKit: vi.fn(async () => ({ name: 'Sip Café', logoUrl: null, logoEmoji: null, accent: null, font: null, sources: [] })),
     store: {
       createHead: async () => { heads[AID] = { status: 'generating' }; return AID },
       readHead: async () => ({ id: AID, business_id: BID, title: 'Week 3', task_prompt: 'make me a report', output_kind: 'pdf', status: (heads[AID]?.status ?? 'ready') as never, status_note: null, kind_detail: null, current_version_id: 'v-1', render_html: null, data_snapshot: null, error_message: null, created_at: new Date().toISOString(), conversation_id: null }),

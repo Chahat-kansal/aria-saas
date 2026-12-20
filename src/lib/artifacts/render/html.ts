@@ -8,6 +8,8 @@
 import type { ArtifactCheckIssue, ArtifactLedger, ArtifactSpec, LedgerTable, RenderedArtifact, SpecBlock } from '../types'
 import { esc, formatFigure, formatValue, todayAu, UNKNOWN_TEXT } from '../design/format'
 import { resolvePalette, FONT_LINK, type Palette } from '../design/tokens'
+import { applyBrandKit, brandFontFamilyParam, type BrandKit } from '../design/brand-kit'
+import { sizeRules, REEL_SECONDS, reelSceneCss, reelClockCss } from '../design/sizes'
 import { renderChartSvg, resolveChart } from '../design/charts'
 import { cleanModelText, htmlToText } from '../guards'
 import { FIG_RE } from '../spec'
@@ -19,6 +21,16 @@ export interface RenderContext {
   /** "Fitzroy" style business name for the masthead; null → omitted, never invented. */
   businessName: string | null
   dateText: string
+  /** PARITY-7 P1 — the owner's brand kit (logo/colour/font). Absent = house style only. */
+  brand?: BrandKit | null
+}
+
+/** PARITY-7 P1 — the brand mark: the owner's logo (https only, checked in brand-kit.ts), else their Menu Builder emoji. */
+export function brandMark(ctx: RenderContext, cls = 'logo'): string {
+  const b = ctx.brand
+  if (b?.logoUrl) return '<img class="' + cls + '" src="' + esc(b.logoUrl) + '" alt="' + esc(b.name ?? ctx.businessName ?? 'Logo') + '">'
+  if (b?.logoEmoji) return '<span class="' + cls + ' emoji" aria-hidden="true">' + esc(b.logoEmoji) + '</span>'
+  return ''
 }
 
 /** Model text → safe HTML with ledger figures substituted. */
@@ -154,6 +166,7 @@ function pageRules(spec: ArtifactSpec, p: Palette): string {
     case 'deck': return '@page{size:338.67mm 190.5mm;margin:0}'
     case 'dashboard': return `@page{size:A4 landscape;margin:12mm 12mm 14mm;${foot}}`
     case 'poster': return '@page{size:A3;margin:0}'
+    case 'reel': return '' // sizeRules() sets the canvas (default: Instagram story)
     case 'menu': return '@page{size:A4;margin:0}'
     case 'letter': return `@page{size:A4;margin:18mm 18mm 20mm}`
     default: return `@page{size:A4;margin:14mm 0 16mm;${foot}}@page:first{margin-top:0}`
@@ -162,7 +175,7 @@ function pageRules(spec: ArtifactSpec, p: Palette): string {
 
 function layoutCss(spec: ArtifactSpec, p: Palette): string {
   switch (spec.layout) {
-    case 'report': case 'one_pager': case 'invoice': return `
+    case 'report': case 'one_pager': case 'invoice': case 'board': case 'live_numbers': case 'tool_app': return `
 .cover{background:${p.primary};color:${p.onPrimary};padding:22mm 16mm 14mm;position:relative;overflow:hidden}
 .cover+.page{padding-top:9mm}
 .cover::after{content:"";position:absolute;right:-30mm;top:-30mm;width:90mm;height:90mm;border-radius:50%;background:${p.accent};opacity:.22}
@@ -194,9 +207,13 @@ h1{font-size:20pt;margin-bottom:14px}`
 .page::before{content:"";position:absolute;left:-60mm;top:-60mm;width:220mm;height:220mm;border-radius:50%;background:${p.accent};opacity:.22}
 .page::after{content:"";position:absolute;right:-50mm;bottom:-50mm;width:170mm;height:170mm;border-radius:50%;background:${p.primary};opacity:.12}
 .page>*{position:relative}h1{font-size:${spec.theme.headline_scale === 'normal' ? 54 : 84}pt;line-height:.95}.sub{font-size:20pt}
-.page p,.page li{font-size:16pt}.kpi-v{font-size:44pt}`
+.page p,.page li{font-size:16pt}.kpi-v{font-size:44pt}
+.menu-sec h2{font-size:30pt;margin:0 0 4mm}.menu-items{list-style:none;margin:0}.menu-items li{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;padding:5px 0;font-size:20pt}
+.mi-name{font-weight:500}.mi-dots{flex:1;border-bottom:2px dotted ${p.rule};transform:translateY(-4px);min-width:20px}
+.mi-price{font-family:${p.displayFont};font-style:italic;font-weight:600;color:${p.primary};font-size:24pt}.mi-tags{flex-basis:100%;font-size:11pt;color:${p.muted}}.menu-note{color:${p.muted}}`
     case 'dashboard': return `.page{padding:0}@media screen{.page{padding:10mm 12mm}}.kpis.k4{grid-template-columns:repeat(4,1fr)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 h1{font-size:30pt}`
+    case 'reel': return reelCss(spec, p)
     case 'mini_app': return `.page{max-width:980px;margin:0 auto}.toolbar{display:flex;gap:8px;margin:6px 0 10px}
 .toolbar input{flex:1;padding:8px 12px;border:1px solid ${p.rule};border-radius:10px;font:inherit;background:#fff;color:${p.ink}}
 th[data-k]{cursor:pointer}th[data-k]:hover{color:${p.primary}}`
@@ -206,7 +223,7 @@ th[data-k]{cursor:pointer}th[data-k]:hover{color:${p.primary}}`
 /* ── layouts ──────────────────────────────────────────────────────────────────────────────────── */
 
 function mast(ctx: RenderContext, kindLabel: string): string {
-  return '<div class="mast"><span>' + (ctx.businessName ? '<b>' + esc(ctx.businessName) + '</b> · ' : '') + esc(kindLabel) + '</span><span>' + esc(ctx.dateText) + '</span></div>'
+  return '<div class="mast"><span>' + brandMark(ctx, 'mlogo') + (ctx.businessName ? '<b>' + esc(ctx.businessName) + '</b> · ' : '') + esc(kindLabel) + '</span><span>' + esc(ctx.dateText) + '</span></div>'
 }
 
 function footer(ctx: RenderContext): string {
@@ -221,7 +238,7 @@ function bodyFor(spec: ArtifactSpec, ctx: RenderContext): string {
     case 'report': case 'one_pager': case 'invoice':
       return '<header class="cover">' + mast(ctx, spec.layout === 'invoice' ? 'Statement' : 'Report') + '<h1>' + title + '</h1>' + sub + '</header><main class="page">' + blocks(spec.blocks) + footer(ctx) + '</main>'
     case 'letter':
-      return '<main class="page"><div class="lh"><div class="brand">' + esc(ctx.businessName ?? '') + '</div><div class="date">' + esc(ctx.dateText) + '</div></div><h1>' + title + '</h1>' + sub + blocks(spec.blocks) + '</main>'
+      return '<main class="page"><div class="lh"><div class="brand">' + brandMark(ctx, 'mlogo') + esc(ctx.businessName ?? '') + '</div><div class="date">' + esc(ctx.dateText) + '</div></div><h1>' + title + '</h1>' + sub + blocks(spec.blocks) + '</main>'
     case 'deck': {
       const slides = spec.slides && spec.slides.length ? spec.slides : [{ title: spec.title, blocks: spec.blocks }]
       const total = slides.length + 1
@@ -230,7 +247,7 @@ function bodyFor(spec: ArtifactSpec, ctx: RenderContext): string {
         + '</main>'
     }
     case 'menu':
-      return '<main class="page"><div class="menu-head">' + (ctx.businessName ? '<div class="mast" style="justify-content:center;border:none">' + esc(ctx.businessName) + '</div>' : '') + '<h1>' + title + '</h1><div class="orn">✦ ✦ ✦</div>' + sub + '</div>' + blocks(spec.blocks) + '<div class="notes">Prices from your product list as of ' + esc(ctx.dateText) + '. Allergen notes are only those you entered on each product.</div></main>'
+      return '<main class="page"><div class="menu-head">' + brandMark(ctx, 'menu-logo') + (ctx.businessName ? '<div class="mast" style="justify-content:center;border:none">' + esc(ctx.businessName) + '</div>' : '') + '<h1>' + title + '</h1><div class="orn">✦ ✦ ✦</div>' + sub + '</div>' + blocks(spec.blocks) + '<div class="notes">Prices from your product list as of ' + esc(ctx.dateText) + '. Allergen notes are only those you entered on each product.</div></main>'
     case 'poster':
       return '<main class="page"><div>' + mast(ctx, 'Notice') + '<h1>' + title + '</h1>' + sub + '</div><div>' + blocks(spec.blocks, { chartW: 900, chartH: 380 }) + '</div></main>'
     case 'dashboard': {
@@ -239,10 +256,29 @@ function bodyFor(spec: ArtifactSpec, ctx: RenderContext): string {
       const rest = spec.blocks.filter(b => b.type !== 'kpis' && b.type !== 'chart' && b.type !== 'table')
       return '<main class="page">' + mast(ctx, 'Dashboard') + '<h1>' + title + '</h1>' + sub + blocks(kpiBlocks) + '<div class="grid2">' + charts.map(b => '<div>' + blockHtml(b, ctx, { chartW: 480, chartH: 240 }) + '</div>').join('') + '</div>' + blocks(rest) + footer(ctx) + '</main>'
     }
+    case 'reel': {
+      // PARITY-7 P2 (C9) — one scene per block, a title card first and a brand card last. Every
+      // figure is still a ledger value (blockHtml); the motion is pure CSS driven by --t (seconds).
+      const body = spec.blocks.slice(0, 6)
+      const scenes = [
+        '<div class="sc-title">' + brandMark(ctx, 'reel-logo') + '<h1>' + title + '</h1>' + sub + '</div>',
+        ...body.map(b => blockHtml(b, ctx, { chartW: 900, chartH: 520 })).filter(h => h.trim()),
+        '<div class="sc-end">' + brandMark(ctx, 'reel-logo') + (ctx.businessName ? '<div class="end-name">' + esc(ctx.businessName) + '</div>' : '') + '<div class="end-date">' + esc(ctx.dateText) + '</div></div>',
+      ]
+      return '<main class="page reel">' + scenes.map((h, i) => '<section class="scene s' + i + '">' + h + '</section>').join('') + '<div class="reel-bar"></div></main>'
+    }
+    case 'board': case 'live_numbers': case 'tool_app':
+      // These layouts have their own renderers (src/lib/artifacts/{board,live,mini-app}); a spec that
+      // reaches this template prints as a plain one-pager so nothing is ever blank.
+      return '<header class="cover">' + mast(ctx, 'Report') + '<h1>' + title + '</h1>' + sub + '</header><main class="page">' + blocks(spec.blocks) + footer(ctx) + '</main>'
     case 'mini_app':
       return '<main class="page">' + mast(ctx, 'Tool') + '<h1>' + title + '</h1>' + sub + '<div class="toolbar"><input id="q" type="search" placeholder="Filter rows…" aria-label="Filter rows"></div>' + blocks(spec.blocks) + footer(ctx) + '</main>'
   }
 }
+
+/** PARITY-7 P1 — the logo in a masthead / letterhead / menu head. */
+const BRAND_CSS = `.mlogo{height:22px;width:auto;max-width:90px;object-fit:contain;vertical-align:middle;margin-right:8px;border-radius:4px}.mlogo.emoji{font-size:16px;margin-right:6px}
+.lh .brand .mlogo{height:40px;max-width:140px}.menu-logo{display:block;height:64px;width:auto;max-width:160px;object-fit:contain;margin:0 auto 8px}.menu-logo.emoji{font-size:40px;text-align:center}`
 
 /** The ONE script any template carries: filter + sort for the mini-app layout. Fixed code, no data. */
 const MINI_APP_SCRIPT = `<script>(function(){var q=document.getElementById('q');function rows(){return Array.prototype.slice.call(document.querySelectorAll('tbody tr'))}
@@ -253,18 +289,47 @@ export interface RenderOptions {
   businessName?: string | null
   tz?: string
   now?: Date
+  /** PARITY-7 P1 — applied to every artifact when present. */
+  brand?: BrandKit | null
+}
+
+/** PARITY-7 P2 — the reel's scenes: big type on a fixed canvas, each scene faded in/out by --t. */
+function reelCss(spec: ArtifactSpec, p: Palette): string {
+  const n = Math.min(6, spec.blocks.length) + 2
+  return `.page.reel{position:relative;overflow:hidden;background:${p.primary};color:${p.onPrimary};padding:0}
+.page.reel::before{content:"";position:absolute;width:140%;height:60%;left:-20%;top:calc(-30% + var(--t) * 1.2%);border-radius:50%;background:${p.accent};opacity:.28}
+.scene{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:120px 90px;font-size:44px;line-height:1.25}
+.scene h1{color:${p.onPrimary};font-size:120px;line-height:1}.scene .sub{color:${p.onPrimary};opacity:.85;font-size:46px;margin-top:24px}
+.scene h2{color:${p.onPrimary};font-size:84px}.scene p,.scene li{font-size:48px;max-width:none}
+.scene .kpis{grid-template-columns:1fr!important;gap:36px}.scene .kpi{background:rgba(255,255,255,.1);border-top-color:${p.accent};padding:36px 44px}
+.scene .kpi-l{color:${p.onPrimary};opacity:.8;font-size:30px}.scene .kpi-v{color:${p.onPrimary};font-size:110px}
+.scene .menu-items{list-style:none;margin:0}.scene .menu-items li{display:flex;flex-wrap:wrap;align-items:baseline;gap:14px;font-size:52px;padding:10px 0}.scene .mi-dots{flex:1;border-bottom:3px dotted rgba(255,255,255,.35);min-width:30px}.scene .mi-price{font-family:${p.displayFont};font-style:italic;font-weight:600}.scene .mi-price{color:${p.onPrimary};font-size:60px}.scene .mi-dots{border-color:rgba(255,255,255,.35)}.scene .mi-tags{color:${p.onPrimary};opacity:.75;font-size:26px}
+.scene .menu-sec h2{text-align:left}.scene figure.chart{background:${p.paper};border-radius:28px;padding:30px}
+.scene .callout{background:rgba(255,255,255,.1);color:${p.onPrimary};font-size:52px}.scene .fig{color:${p.onPrimary}}.scene .unknown{color:${p.accent}}
+.scene table{font-size:34px;color:${p.onPrimary}}.scene thead th{color:${p.onPrimary}}.scene .src{color:${p.onPrimary};opacity:.7;font-size:22px}
+.sc-title,.sc-end{display:flex;flex-direction:column;gap:20px}.sc-end{align-items:center;text-align:center}
+.end-name{font-family:${p.displayFont};font-style:italic;font-weight:600;font-size:110px;line-height:1.05}.end-date{font-size:32px;opacity:.8}
+.reel-logo{width:200px;height:200px;object-fit:contain;border-radius:28px;background:#fff;padding:14px}.reel-logo.emoji{display:flex;align-items:center;justify-content:center;font-size:120px;background:rgba(255,255,255,.12)}
+.reel-bar{position:absolute;left:0;bottom:0;height:12px;background:${p.accent};width:calc(var(--t) / ${REEL_SECONDS} * 100%)}
+${reelSceneCss(n)}`
 }
 
 /** spec + ledger → page. Every issue found while rendering is appended to `issues`. */
 export function renderArtifactHtml(spec: ArtifactSpec, ledger: ArtifactLedger, issues: ArtifactCheckIssue[], opts: RenderOptions = {}): RenderedArtifact {
-  const { palette, accentRejected } = resolvePalette(spec.theme)
+  const { palette: basePalette, accentRejected } = resolvePalette(spec.theme)
   if (accentRejected) issues.push({ code: 'contrast', detail: accentRejected + ' — used the palette accent instead' })
-  const ctx: RenderContext = { ledger, issues, palette, businessName: opts.businessName ?? ledger.business_name, dateText: todayAu(opts.tz ?? ledger.tz ?? undefined, opts.now) }
+  // PARITY-7 P1 — the brand kit on top of the palette (its own contrast check; refusals are reported).
+  const branded = applyBrandKit(basePalette, opts.brand ?? null, spec.theme.accent)
+  for (const n of branded.notes) issues.push({ code: 'contrast', detail: n })
+  const palette = branded.palette
+  const ctx: RenderContext = { ledger, issues, palette, businessName: opts.businessName ?? opts.brand?.name ?? ledger.business_name, dateText: todayAu(opts.tz ?? ledger.tz ?? undefined, opts.now), brand: opts.brand ?? null }
+  const brandFont = brandFontFamilyParam(opts.brand?.font ?? null)
+  const fontLink = brandFont ? FONT_LINK.replace('&display=swap', '&' + brandFont + '&display=swap') : FONT_LINK
   const body = bodyFor(spec, ctx)
   const html = '<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + esc(spec.title.replace(FIG_RE, '')) + '</title>'
-    + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="' + FONT_LINK + '">'
-    + '<style>' + pageRules(spec, palette) + baseCss(palette, spec) + layoutCss(spec, palette) + '</style></head><body>'
+    + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="' + esc(fontLink) + '">'
+    + '<style>' + pageRules(spec, palette) + baseCss(palette, spec) + layoutCss(spec, palette) + BRAND_CSS + sizeRules(spec) + (spec.layout === 'reel' ? reelClockCss() : '') + '</style></head><body>'
     + body + (spec.layout === 'mini_app' ? MINI_APP_SCRIPT : '') + '</body></html>'
   return { html, text: htmlToText(html) }
 }
