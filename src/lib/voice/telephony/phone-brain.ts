@@ -24,6 +24,9 @@ import { PHONE_REPLY_MAX_CHARS } from './plivo'
  */
 
 export const PHONE_NOT_SET_UP = 'Thanks for calling. Our phone assistant is not set up yet, so please call back during opening hours or visit us in store. Goodbye.'
+/** A call is a conversation, not a session that runs forever (route.ts may export only route names). */
+export const MAX_PHONE_TURNS = 12
+
 export const PHONE_TROUBLE = 'Sorry, I’m having trouble right now. Please call back a little later. Goodbye.'
 
 /** A stable, non-reversible key for the caller — the raw number is never stored as the visitor id. */

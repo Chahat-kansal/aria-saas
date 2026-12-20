@@ -10,9 +10,7 @@ import { isVoiceLanguage, DEFAULT_VOICE_LANGUAGE } from '@/lib/voice/languages'
 import { VoiceProviderError } from '@/lib/voice/types'
 import { logVoiceCall, voiceModelFor } from '@/lib/voice/log'
 import { sttCostMicros } from '@/lib/voice/pricing'
-
-/** 60 s of 16 kHz mono 16-bit WAV is ~1.9 MB; 8 MB leaves room for compressed formats. */
-export const STT_MAX_BYTES = 8 * 1024 * 1024
+import { STT_MAX_BYTES } from '@/lib/voice/wav'
 
 /**
  * VOICE-1 — POST /api/voice/stt (multipart: audio, language). Owner-authenticated server dictation.

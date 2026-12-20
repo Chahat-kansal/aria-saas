@@ -9,6 +9,9 @@
 
 export const WAV_RATE = 16000
 
+/** Upload cap for /api/voice/stt: 60 s of 16 kHz mono 16-bit WAV is ~1.9 MB; 8 MB leaves room for compressed formats. */
+export const STT_MAX_BYTES = 8 * 1024 * 1024
+
 /** Linear-interpolation resample of a mono buffer to `outRate`. */
 export function downsample(input: Float32Array, inRate: number, outRate = WAV_RATE): Float32Array {
   if (inRate === outRate) return input

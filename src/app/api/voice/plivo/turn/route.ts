@@ -6,12 +6,9 @@ import { NextResponse } from 'next/server'
 import { plivoProvider, plivoListenXml, plivoSayAndHangupXml } from '@/lib/voice/telephony/plivo'
 import { parseNumberMap } from '@/lib/voice/telephony/status'
 import { readWebhook, publicOrigin, xmlResponse } from '@/lib/voice/telephony/webhook'
-import { phoneTurn, isGoodbye, PHONE_NOT_SET_UP } from '@/lib/voice/telephony/phone-brain'
+import { phoneTurn, isGoodbye, PHONE_NOT_SET_UP, MAX_PHONE_TURNS } from '@/lib/voice/telephony/phone-brain'
 import { logVoiceCall } from '@/lib/voice/log'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-
-/** A call is a conversation, not a session that runs forever. */
-export const MAX_PHONE_TURNS = 12
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
