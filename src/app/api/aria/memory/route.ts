@@ -6,10 +6,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zNumeric } from '@/lib/api/validate'
+import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { classifySensitivity } from '@/lib/aria/memory/write-gate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), reason: z.string().optional() }).passthrough()
 
 // M21 — a memory the owner adds by hand. The handler keeps its own 'content too short' and its own defaults.
 const AddMemoryBody = z.object({
@@ -77,9 +80,12 @@ async function _DELETE(req: Request) {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const url = new URL(req.url)
-  const id = url.searchParams.get('id')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
-  const reason = url.searchParams.get('reason') ?? 'owner_deleted'
+  const reason = searchParams.get('reason') ?? 'owner_deleted'
 
   const { data: mem } = await supabaseAdmin.from('aria_business_memory').select('business_id').eq('id', id).maybeSingle()
   if (!mem) return NextResponse.json({ error: 'Not found' }, { status: 404 })

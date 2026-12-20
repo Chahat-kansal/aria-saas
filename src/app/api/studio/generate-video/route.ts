@@ -6,8 +6,11 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { guardUrl } from '@/lib/security/url-guard'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ job_id: z.string().optional(), prompt: z.string().optional() }).passthrough()
 
 // M21 — a video prompt and an optional source image URL. The handler keeps its own messages.
 const GenerateVideoBody = z.object({
@@ -111,8 +114,11 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const url = new URL(req.url)
-  const jobId = url.searchParams.get('job_id')
-  const prompt = url.searchParams.get('prompt') ?? null
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const jobId = searchParams.get('job_id')
+  const prompt = searchParams.get('prompt') ?? null
   if (!jobId) return NextResponse.json({ error: 'job_id required' }, { status: 400 })
 
   const key = process.env.GEMINI_API_KEY

@@ -3,13 +3,20 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ lat: z.string().optional(), lng: z.string().optional(), mode: z.string().optional(), tz: z.string().optional() }).passthrough()
 
 // Server-side proxy for open-meteo so the browser never calls an external host
 // directly (which CSP connect-src would block). Clients call /api/weather instead.
 // mode=forecast → next 2 days (weather code + rain chance)
 // mode=history  → last 30 days precipitation
 async function _GET(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const lat = Number(searchParams.get('lat') ?? '-37.8136')   // default Melbourne
   const lng = Number(searchParams.get('lng') ?? '144.9631')
   const mode = searchParams.get('mode') === 'history' ? 'history' : 'forecast'

@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ days: z.string().optional() }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: active } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -22,7 +27,10 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const url = new URL(req.url)
-  const days = parseInt(url.searchParams.get('days') ?? '7')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const days = parseInt(searchParams.get('days') ?? '7')
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
 
   const { data: summaries } = await supabaseAdmin

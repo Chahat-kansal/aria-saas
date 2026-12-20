@@ -6,13 +6,20 @@ import { put } from '@vercel/blob'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { storePrivateFile } from '@/lib/storage/private-files'
+import { z } from 'zod'
+import { parseForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), itemId: zFormText.optional() }).passthrough()
 
 export async function POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const form = await req.formData().catch(() => null)
+  const fp = await parseForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const form = fp.form
   if (!form) return NextResponse.json({ error: 'Invalid form data' }, { status: 400 })
 
   const file = form.get('file') as File | null

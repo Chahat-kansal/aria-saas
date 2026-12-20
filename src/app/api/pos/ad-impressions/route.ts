@@ -4,7 +4,10 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
-import { validateBody, zId } from '@/lib/api/validate'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 // M21 — an ad impression: which campaign, for which business. The handler keeps its own messages.
 const AdImpressionBody = z.object({
@@ -49,7 +52,9 @@ export async function POST(req: Request) {
 // Public GET — returns active campaigns for a business (for display rotation)
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const business_id = searchParams.get('business_id')
     if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
     const today = new Date().toISOString().slice(0, 10)

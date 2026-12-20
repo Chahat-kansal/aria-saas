@@ -6,6 +6,11 @@ import { toAESTStart, toAESTEnd, businessToday, addDaysYmd } from '@/lib/date-au
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { venueDailySeries } from '@/lib/pos/daily-series'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ days: z.string().optional(), from: z.string().optional(), to: z.string().optional() }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   // FIX-SWEEP-A P12 (RULE 7) — a failed read throws (→ 500) instead of reading as "no business".
@@ -36,7 +41,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ summary: null, daily: [] });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   // FIX-SWEEP-A P12 — the venue's calendar, not the server's. Defaults and day boundaries use the
   // business's own zone; `?days=N` (additive) asks for the N venue days ending today, zero-filled, so a
   // client never has to work out "today" from its own or the server's clock.

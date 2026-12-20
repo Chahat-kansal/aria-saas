@@ -6,7 +6,10 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { markBriefingStale } from '@/lib/aria/briefing-invalidate'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
 import { z } from 'zod'
-import { validateBody, zId, zFlag } from '@/lib/api/validate'
+import { validateBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ direction: z.string().optional(), search: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 — adding a parcel: text fields from the add form. The handler keeps its own messages.
 const ParcelAddBody = z.object({
@@ -291,7 +294,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ parcels: [] })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const direction = searchParams.get('direction')
   const status = searchParams.get('status')
   const search = searchParams.get('search')?.trim()

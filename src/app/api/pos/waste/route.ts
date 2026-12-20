@@ -3,7 +3,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ days: z.string().optional() }).passthrough()
 
 // M21 — one waste-log entry. The handler keeps its own 'product_name and quantity required'.
 const WasteBody = z.object({
@@ -30,7 +33,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ entries: [], total_cost_cents: 0 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const days = parseInt(searchParams.get('days') ?? '30')
   const since = new Date(Date.now() - days * 86400000).toISOString()
 

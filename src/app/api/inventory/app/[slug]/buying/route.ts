@@ -10,6 +10,15 @@ import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { staffCanAdjust } from '@/lib/inventory/adjust'
 import { reorderSuggestions, createDraftPO, approveAndSendPO, supplierPriceList, type DraftLineIn } from '@/lib/inventory/buying'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const BuyingBody = z.object({
+  action: z.string().nullish(), supplier_id: zId.nullish(), lines: z.array(z.unknown()).nullish(), po_id: zId.nullish(),
+}).passthrough()
 
 // INV-5 — buying endpoint (staff-scoped). GET: reorder suggestions / suppliers / price list / PO detail / PO list.
 // POST: draft (any staff) | approve (MONEY GATE — manager/owner/admin only, via staffCanAdjust). A PO never sends
@@ -77,7 +86,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { action?: string; supplier_id?: string; lines?: DraftLineIn[]; po_id?: string }
+  const bodyParse = await validateOptionalBody(req, BuyingBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { action?: string; supplier_id?: string; lines?: DraftLineIn[]; po_id?: string }
 
   if (body.action === 'draft') {
     if (!body.supplier_id || !Array.isArray(body.lines) || !body.lines.length) return NextResponse.json({ error: 'supplier_id and lines required' }, { status: 400 })

@@ -5,7 +5,10 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — an ad campaign form. The handler keeps its own 'required' / 'Invalid status' messages.
 const AdCampaignFields = {
@@ -111,7 +114,9 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
 }
 
 async function _DELETE(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   const { error } = await supabaseAdmin.from('ad_campaigns').delete().eq('id', id).eq('business_id', bid)

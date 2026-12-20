@@ -8,6 +8,15 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { logWaste } from '@/lib/inventory/waste'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const ExpiringBody = z.object({
+  batch_id: zId.nullish(), alert_id: zId.nullish(), action: z.string().nullish(), qty: zNumeric.nullish(),
+}).passthrough()
 
 // INV-SUPPLY-TILES — Expiring stock. Reads pos_product_batches (expiry_tracked, qty remaining) and buckets by
 // days-to-expiry. Two attributed actions: WASTE (atomically zero the batch then run the canonical waste path —
@@ -88,7 +97,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { batch_id?: string; alert_id?: string; action?: 'waste' | 'markdown' | 'acknowledge_markdown'; qty?: number }
+  const bodyParse = await validateOptionalBody(req, ExpiringBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { batch_id?: string; alert_id?: string; action?: 'waste' | 'markdown' | 'acknowledge_markdown'; qty?: number }
   if (!body.action || !['waste', 'markdown', 'acknowledge_markdown'].includes(body.action)) return NextResponse.json({ error: 'valid action required' }, { status: 400 })
 
   // ── ACKNOWLEDGE MARKDOWN: dismiss the alert flag (owner has actioned it) ──

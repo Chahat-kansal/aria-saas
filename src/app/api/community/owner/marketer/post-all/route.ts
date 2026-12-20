@@ -8,6 +8,11 @@ import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBu
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { crossPost, type ChannelKey } from '@/lib/community/cross-post'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — owner posts all approved marketing drafts (optionally one plan run or a list of ids).
+const PostAllBody = z.object({ plan_run_id: zId.nullish(), ids: z.array(zId).nullish() }).passthrough()
 
 
 // POST — bulk-publish every approved draft (optionally limited to one plan_run_id)
@@ -18,7 +23,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { plan_run_id?: string; ids?: string[] }
+  const bodyParse = await validateOptionalBody(req, PostAllBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { plan_run_id?: string; ids?: string[] }
 
   let q = supabaseAdmin.from('aria_marketing_drafts')
     .select('id, post_type, draft_title, draft_body, draft_hashtags, channels')

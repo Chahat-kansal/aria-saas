@@ -8,6 +8,14 @@ import { COMMUNITY_BUSINESS_CARD } from '@/lib/community/query-helpers'
 import { ensureCommunityMember, getCommunityMember } from '@/lib/community/session'
 import { checkPrivacyFull } from '@/lib/community/privacy-guard'
 import { checkAbuseFull, logMessage } from '@/lib/community/abuse-guard'
+import { z } from 'zod'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), listing_id: z.string().optional() }).passthrough()
+
+// M21 B6 — called by the installed customer app (market chat). The handler keeps its own 400.
+const ChatBody = z.object({ listing_id: zId.nullish(), text: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 interface ChatMessage {
   from: 'member' | 'owner'
@@ -21,7 +29,9 @@ export async function GET(req: Request) {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ chats: [], member: null })
 
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const id = searchParams.get('id')
     const listing_id = searchParams.get('listing_id')
 
@@ -61,7 +71,9 @@ export async function GET(req: Request) {
 // Body: { listing_id, text }. Member is the anonymous community visitor (auto-created if absent).
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { listing_id?: string; text?: string }
+    const bodyParse = await validateOptionalBody(req, ChatBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { listing_id?: string; text?: string }
     if (!body.listing_id || !body.text) {
       return NextResponse.json({ error: 'listing_id and text required' }, { status: 400 })
     }

@@ -4,7 +4,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zFlag } from '@/lib/api/validate'
+import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), platform: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 — update one Google review: its status, the reply text, and whether it has been replied to.
 // A null reply_text is a real value the reviews page sends. The handler keeps its own messages.
@@ -32,7 +35,9 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ reviews: [], stats: null })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id')
   const status      = searchParams.get('status')
 

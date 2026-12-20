@@ -4,7 +4,10 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ limit: z.string().optional() }).passthrough()
 
 // M21 — one email-log row (a record only; nothing is sent). Text stored as given.
 const EmailLogBody = z.object({
@@ -27,7 +30,9 @@ async function _GET(req: Request) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ logs: [] })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const limit = parseInt(searchParams.get('limit') ?? '50')
   const { data } = await supabase.from('email_log').select('*').eq('business_id', bid).order('sent_at', { ascending: false }).limit(limit)
   return NextResponse.json({ logs: data ?? [] })

@@ -9,7 +9,10 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import Anthropic from '@anthropic-ai/sdk'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { z } from 'zod'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ limit: z.string().optional(), type: z.string().optional() }).passthrough()
 
 // M21 — one completed shift audit: the checklist results plus who/which shift. The handler keeps its own messages.
 const ShiftAuditPostBody = z.object({
@@ -34,7 +37,9 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ audits: [], templates: [] })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
 
   if (searchParams.get('type') === 'templates') {
     const { data: biz } = await supabase.from('businesses').select('industry').eq('id', bid).maybeSingle()

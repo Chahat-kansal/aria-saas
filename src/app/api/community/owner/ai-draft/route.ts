@@ -10,6 +10,11 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { parseLLMJsonOr } from '@/lib/ai-json'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 B6 — owner asks for a drafted post. Both fields optional; unknown post types fall back to 'update'.
+const AiDraftBody = z.object({ post_type: z.string().nullish(), hint: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -33,7 +38,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'AI is not configured.' }, { status: 503 })
   }
 
-  const body = await req.json().catch(() => ({})) as { post_type?: string; hint?: string }
+  const bodyParse = await validateOptionalBody(req, AiDraftBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { post_type?: string; hint?: string }
   const postType = body.post_type && TYPE_GUIDANCE[body.post_type] ? body.post_type : 'update'
   const hint = (body.hint ?? '').toString().slice(0, 400)
 

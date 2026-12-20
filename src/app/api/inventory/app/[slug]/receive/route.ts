@@ -9,6 +9,15 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { captureReceiptCost } from '@/lib/inventory/resolve-cost'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const ReceiveBody = z.object({
+  po_id: zId.nullish(), outlet_id: zId.nullish(), note: z.string().nullish(), lines: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 // INV-SUPPLY-TILES — Receive a delivery against a sent PO. Reuses adjustOutletStock (canonical items_on_hand),
 // captureReceiptCost (real cost → item_cost/last_item_cost), and the attributed pos_stock_adjustments rail.
@@ -48,7 +57,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { po_id?: string; outlet_id?: string; note?: string; lines?: Array<{ line_id: string; product_id: string; received_qty: number; expiry_date?: string }> }
+  const bodyParse = await validateOptionalBody(req, ReceiveBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { po_id?: string; outlet_id?: string; note?: string; lines?: Array<{ line_id: string; product_id: string; received_qty: number; expiry_date?: string }> }
   if (!body.po_id || !Array.isArray(body.lines) || body.lines.length === 0) return NextResponse.json({ error: 'po_id and lines required' }, { status: 400 })
 
   // Atomic claim — only the first receive of a 'sent' PO succeeds (no double-receive).

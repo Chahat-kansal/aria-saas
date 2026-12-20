@@ -5,6 +5,21 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember, getCommunityMember, hashIp } from '@/lib/community/session'
 import { notifyFollow } from '@/lib/community/notifications'
+import { z } from 'zod'
+import { validateBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
+
+// M21 B6 — follow / update a follow from the installed customer app. Flags are read by `=== true` /
+// `!== false` / `!!`, so any flag form is accepted exactly as before.
+const FollowBody = z.object({
+  business_id: zId.nullish(),
+  consent_marketing: zFlag.nullish(),
+  notifications_on: zFlag.nullish(),
+  is_hidden: zFlag.nullish(),
+  nickname: z.string().nullish(),
+}).passthrough()
 
 function clientIp(req: Request): string | null {
   const fwd = req.headers.get('x-forwarded-for')
@@ -53,7 +68,9 @@ export async function GET() {
 // POST — follow a business with explicit per-business consent record
 export async function POST(req: Request) {
   try {
-    const body = await req.json() as {
+    const bodyParse = await validateBody(req, FollowBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as {
       business_id?: string
       consent_marketing?: boolean
       notifications_on?: boolean
@@ -123,7 +140,9 @@ export async function PATCH(req: Request) {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ error: 'No session' }, { status: 401 })
 
-    const body = await req.json() as {
+    const bodyParse = await validateBody(req, FollowBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as {
       business_id?: string
       consent_marketing?: boolean
       notifications_on?: boolean
@@ -162,7 +181,9 @@ export async function DELETE(req: Request) {
   try {
     const member = await getCommunityMember()
     if (!member) return NextResponse.json({ error: 'No session' }, { status: 401 })
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const business_id = searchParams.get('business_id')
     if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

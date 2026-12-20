@@ -7,7 +7,10 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — a POS Ask Aria question, new { message } or old { messages: [...] } shape. The handler keeps its own messages.
 const PosAskBody = z.object({
@@ -16,7 +19,6 @@ const PosAskBody = z.object({
   messages: z.array(z.unknown()).nullish(),
   conversation_id: z.unknown(),
 }).passthrough()
-
 
 
 async function _POST(request: NextRequest) {
@@ -55,7 +57,9 @@ async function _GET(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return Response.json({ error: 'unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(request.url)
+  const qp = validateQuery(request, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()

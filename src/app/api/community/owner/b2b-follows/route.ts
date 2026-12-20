@@ -6,7 +6,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
 
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ following_business_id: z.string().optional() }).passthrough()
+
+// M21 B6 — owner follows another business.
+const B2bFollowBody = z.object({ following_business_id: zId.nullish() }).passthrough()
 
 // GET — the businesses this owner's active business is following (B2B network)
 async function _GET() {
@@ -31,7 +38,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as { following_business_id?: string }
+  const bodyParse = await validateOptionalBody(req, B2bFollowBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { following_business_id?: string }
   if (!body.following_business_id) return NextResponse.json({ error: 'following_business_id required' }, { status: 400 })
   if (body.following_business_id === bid) return NextResponse.json({ error: 'A business cannot follow itself.' }, { status: 400 })
 
@@ -55,7 +64,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const following_business_id = searchParams.get('following_business_id')
   if (!following_business_id) return NextResponse.json({ error: 'following_business_id required' }, { status: 400 })
 

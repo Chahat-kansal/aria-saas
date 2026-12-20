@@ -6,6 +6,21 @@ import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
 import { fmtDateInTz } from '@/components/booking/tokens'
+import { z } from 'zod'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ slug: z.string().optional(), token: z.string().optional() }).passthrough()
+
+// M21 B6 — the live booking page (POST) and the manage / cancel pages (PATCH). The handler keeps
+// its own 'required' 400; Turnstile and the rate limit are unchanged and still run first.
+const PublicBookingBody = z.object({
+  business_id: zId.nullish(), service_id: zId.nullish(), customer_name: z.string().nullish(),
+  customer_email: z.string().nullish(), customer_phone: zId.nullish(), booking_date: z.string().nullish(),
+  booking_time: z.string().nullish(), notes: z.string().nullish(), party_size: zNumeric.nullish(),
+  table_id: zId.nullish(), seating_area: z.string().nullish(), turnstile_token: z.string().nullish(),
+  action: z.string().nullish(), cancellation_reason: z.string().nullish(),
+}).passthrough()
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site'
 
@@ -49,7 +64,9 @@ async function sendCancellationEmail(to: string, customerName: string, businessN
 }
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const slug = searchParams.get('slug')
   const token = searchParams.get('token')
 
@@ -101,7 +118,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const body = await req.json() as Record<string, unknown>
+  const bodyParse = await validateBody(req, PublicBookingBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as Record<string, unknown>
   const { business_id, service_id, customer_name, customer_email, customer_phone, booking_date, booking_time, notes, party_size, table_id, seating_area } = body
   if (!business_id || !booking_date || !customer_name) {
     return NextResponse.json({ error: 'business_id, booking_date, customer_name required' }, { status: 400 })
@@ -186,7 +205,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const token = searchParams.get('token')
   if (!token) return NextResponse.json({ error: 'token required' }, { status: 400 })
 
@@ -200,7 +221,9 @@ export async function PATCH(req: Request) {
   const ex = existing as unknown as { id: string; status: string; booking_time: string | null; booking_date: string | null; business_id: string; service_id: string | null; customer_email: string | null; customer_name: string; businesses: { name: string; booking_link_slug: string | null; timezone: string | null } | null }
   if (ex.status === 'cancelled') return NextResponse.json({ error: 'Already cancelled' }, { status: 400 })
 
-  const body = await req.json() as Record<string, unknown>
+  const bodyParse = await validateBody(req, PublicBookingBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as Record<string, unknown>
   const { action, booking_date, booking_time, cancellation_reason } = body
 
   if (action === 'cancel') {

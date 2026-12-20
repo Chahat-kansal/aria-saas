@@ -5,6 +5,15 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember } from '@/lib/community/session'
 import { getPublicVapidKey } from '@/lib/community/push'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 B6 — the browser's PushSubscription.toJSON() (endpoint, keys, expirationTime) plus user_agent.
+const PushSubBody = z.object({
+  endpoint: z.string().nullish(),
+  keys: z.object({ p256dh: z.string().nullish(), auth: z.string().nullish() }).passthrough().nullish(),
+  user_agent: z.union([z.string(), z.number()]).nullish(),
+}).passthrough()
 
 // GET — returns the public VAPID key so the client can subscribe.
 export async function GET() {
@@ -17,7 +26,9 @@ export async function GET() {
 // Body: { endpoint, keys: { p256dh, auth }, user_agent? }
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as {
+    const bodyParse = await validateOptionalBody(req, PushSubBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as {
       endpoint?: string
       keys?: { p256dh?: string; auth?: string }
       user_agent?: string

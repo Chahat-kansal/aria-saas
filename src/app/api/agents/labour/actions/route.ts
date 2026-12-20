@@ -7,7 +7,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — the staff member's answer to a labour suggestion. The handler keeps its own
 // 'staff_response required' and 'Invalid staff_response'.
@@ -56,7 +59,10 @@ async function _PATCH(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const url = new URL(req.url)
-  const id = url.searchParams.get('id')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const parsed = await validateOptionalBody(req, LabourActionPatchBody)

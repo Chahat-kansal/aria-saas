@@ -5,7 +5,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zNumeric } from '@/lib/api/validate'
+import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // LIVE-REPAIR-5 A4 — PATCH used `.update(body)`, so a request could rewrite id, business_id or
 // created_at. Writable = live pos_customer_groups columns (18 Dec 2026) minus those three. The
@@ -66,7 +69,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
@@ -89,7 +94,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 

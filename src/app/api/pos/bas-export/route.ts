@@ -3,8 +3,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zNumeric, zJsonObject } from '@/lib/api/validate'
+import { validateBody, zNumeric, zJsonObject, validateQuery } from '@/lib/api/validate'
 import { summariseBasSales } from '@/lib/bas/sales-totals'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ ends_at: z.string().optional(), starts_at: z.string().optional() }).passthrough()
 
 // M21 — a saved BAS run: the period and its computed totals. The handler keeps its own messages.
 const BasExportBody = z.object({
@@ -21,7 +24,9 @@ const BasExportBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const startsAt = searchParams.get('starts_at')
   const endsAt = searchParams.get('ends_at')
   if (!startsAt || !endsAt) return NextResponse.json({ error: 'starts_at + ends_at required' }, { status: 400 })

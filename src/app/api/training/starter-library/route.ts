@@ -4,7 +4,10 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zFlag } from '@/lib/api/validate'
+import { validateOptionalBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ alcohol: z.string().optional() }).passthrough()
 
 // M21 — the starter courses the owner ticked, and whether the venue serves alcohol.
 // The handler keeps its own 'Select at least one course'.
@@ -93,7 +96,9 @@ async function _GET(req: Request) {
   if (!bid) return NextResponse.json({ courses: [], alcohol_default: false })
 
   const profile = await loadProfile(supabase, bid)
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   // alcohol: explicit query overrides; otherwise infer from subtype.
   const alcoholParam = searchParams.get('alcohol')
   const alcohol = alcoholParam != null ? alcoholParam === 'true' : looksLicensed(profile.subtype)

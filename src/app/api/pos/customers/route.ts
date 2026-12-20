@@ -10,7 +10,13 @@ import { toE164AU } from '@/lib/phone'
 import { linkLoyaltyIdentity } from '@/lib/loyalty/link-identity'
 import { logger } from '@/lib/observability/logger'
 import { z } from 'zod'
-import { validateBody, zFlag } from '@/lib/api/validate'
+import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({
+  business_id: z.string().optional(), id: z.string().optional(), q: z.string().optional(),
+  tag: z.string().optional(), sort: z.string().optional(), limit: z.string().optional(), offset: z.string().optional(),
+}).passthrough()
 
 // LIVE-REPAIR-5 A2 — PATCH used to spread the whole body into pos_customers, so a request could
 // rewrite id/business_id/created_at, the loyalty invite token, or a loyalty balance directly
@@ -64,7 +70,9 @@ async function _GET(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const q = searchParams.get('q');
   const id = searchParams.get('id');
   const explicitBid = searchParams.get('business_id');
@@ -88,7 +96,7 @@ async function _GET(req: Request) {
     return NextResponse.json({ customer: customer ?? null });
   }
 
-  const { searchParams: sp } = new URL(req.url);
+  const sp = searchParams;
   const tag    = sp.get('tag');
   const sortBy = sp.get('sort') ?? 'last_visit_at';
   const limit  = Math.min(parseInt(sp.get('limit') ?? '50'), 200);
@@ -227,7 +235,9 @@ async function _PATCH(req: Request) {
   const bid = await getBusinessId(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 

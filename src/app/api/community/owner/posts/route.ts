@@ -6,6 +6,25 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), status: z.string().optional() }).passthrough()
+
+// M21 B6 — owner creates / edits a community post. Types, media and status are checked by the handler.
+const OwnerPostBody = z.object({
+  id: zId.nullish(),
+  post_type: z.string().nullish(),
+  title: z.string().nullish(),
+  body: z.string().nullish(),
+  media_urls: z.array(z.string()).nullish(),
+  media_type: z.string().nullish(),
+  is_story: zFlag.nullish(),
+  scheduled_for: z.string().nullish(),
+  status: z.string().nullish(),
+  ai_generated: zFlag.nullish(),
+}).passthrough()
 
 const VALID_TYPES = new Set(['update', 'offer', 'new_stock', 'event', 'reel', 'video', 'story'])
 const VALID_MEDIA = new Set(['image', 'video', 'reel'])
@@ -65,7 +84,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const status = searchParams.get('status')
 
   let q = supabaseAdmin.from('community_posts')
@@ -95,7 +116,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as PostPayload
+  const bodyParse = await validateOptionalBody(req, OwnerPostBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as PostPayload
   if (!body.title && !body.body && !(Array.isArray(body.media_urls) && body.media_urls.length > 0)) {
     return NextResponse.json({ error: 'A post needs at least a title, body, or one media item.' }, { status: 400 })
   }
@@ -134,7 +157,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as PostPayload
+  const bodyParse = await validateOptionalBody(req, OwnerPostBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as PostPayload
   if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
   const { data: existing } = await supabaseAdmin.from('community_posts')
@@ -201,7 +226,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

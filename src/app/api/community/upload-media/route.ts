@@ -5,6 +5,11 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { put } from '@vercel/blob'
+import { z } from 'zod'
+import { parseForm, zFormText, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), type: zFormText.optional(), business_id: zFormText.optional() }).passthrough()
 
 const BUNNY_API_KEY  = process.env.BUNNY_STREAM_API_KEY ?? ''
 const BUNNY_LIB_ID  = process.env.BUNNY_STREAM_LIBRARY_ID ?? ''
@@ -21,9 +26,12 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   let formData: FormData
-  try { formData = await req.formData() } catch {
+  const fp = await parseForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  if (!fp.form) {
     return NextResponse.json({ error: 'Invalid multipart body' }, { status: 400 })
   }
+  formData = fp.form
 
   const file  = formData.get('file') as File | null
   const type  = (formData.get('type') as string | null) ?? 'post'

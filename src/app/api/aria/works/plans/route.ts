@@ -7,6 +7,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { listPlans, STEP_COLUMNS } from '@/lib/aria/works/persist'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional(), conversation_id: z.string().optional() }).passthrough()
 
 /**
  * M11B PHASE 5 — HISTORY. THE JOBS THAT BELONG TO A CONVERSATION.
@@ -30,8 +35,11 @@ async function _GET(req: Request) {
   if (authError || !user) return NextResponse.json({ plans: [] }, { status: 401 })
 
   const url = new URL(req.url)
-  const businessId = url.searchParams.get('business_id') ?? ''
-  const conversationId = toNullableUuid(url.searchParams.get('conversation_id'))
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const businessId = searchParams.get('business_id') ?? ''
+  const conversationId = toNullableUuid(searchParams.get('conversation_id'))
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz, error: bizErr } = await supabase

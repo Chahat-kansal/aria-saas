@@ -8,6 +8,14 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { generateReport, REPORT_LIBRARY, visibleReportLibrary, type ReportType, type Period } from '@/lib/inventory/reports'
 import { renderReportHtml, generateReportPdf } from '@/lib/inventory/report-pdf'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+
+// M21 B6 — owner schedules an inventory report. recipients arrive as objects or plain emails.
+const ReportScheduleBody = z.object({
+  type: z.string().nullish(), period: z.string().nullish(), frequency: z.string().nullish(),
+  day_of_week: zNumeric.nullish(), send_hour_aest: zNumeric.nullish(), recipients: z.array(z.unknown()).nullish(),
+}).passthrough()
 
 // INV-REPORTS — owner/dashboard report endpoint. GET = report JSON / PDF / list schedules. POST = schedule an
 // inventory report onto the EXISTING scheduled_pdf_reports rail (page_path encodes type+period; the
@@ -48,7 +56,9 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
 }
 
 async function _POST(req: Request, _context: unknown, { userId, businessId: bid }: BusinessContext) {
-  const body = await req.json().catch(() => ({})) as { type?: string; period?: string; frequency?: string; day_of_week?: number; send_hour_aest?: number; recipients?: Array<{ name?: string; email: string }> | string[] }
+  const bodyParse = await validateOptionalBody(req, ReportScheduleBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { type?: string; period?: string; frequency?: string; day_of_week?: number; send_hour_aest?: number; recipients?: Array<{ name?: string; email: string }> | string[] }
   if (!TYPES.has(body.type as ReportType)) return NextResponse.json({ error: 'valid report type required' }, { status: 400 })
   const recipientsRaw = body.recipients ?? []
   const recipients = recipientsRaw.map(r => typeof r === 'string' ? { name: 'Recipient', email: r } : { name: r.name ?? 'Recipient', email: r.email }).filter(r => r.email)

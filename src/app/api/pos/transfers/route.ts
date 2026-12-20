@@ -5,7 +5,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zFlag } from '@/lib/api/validate'
+import { validateBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), product_id: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 — a new stock transfer between outlets. Item rows are not typed here (one odd row must not refuse the request).
 const TransferCreateBody = z.object({
@@ -31,7 +34,9 @@ async function _GET(req: Request) {
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ transfers: [] });
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   const productId = searchParams.get('product_id');
 

@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { COMMUNITY_BUSINESS_CARD, getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ limit: z.string().optional(), q: z.string().optional(), type: z.string().optional() }).passthrough()
 
 // Public — unified search across businesses + marketplace listings.
 //
@@ -13,7 +18,9 @@ import { COMMUNITY_BUSINESS_CARD, getTestBusinessIds, excludeIdsClause } from '@
 //   limit   — max results per type (default 12, max 30)
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const qRaw = (searchParams.get('q') ?? '').trim()
     if (qRaw.length < 2) {
       return NextResponse.json({ businesses: [], listings: [], query: qRaw })

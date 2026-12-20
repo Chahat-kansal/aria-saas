@@ -5,6 +5,10 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { z } from 'zod';
 import { validateBody, zId, zNumeric } from '@/lib/api/validate';
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ item_id: z.string().optional() }).passthrough()
 
 // M21 — one line added to a draft stock transfer. The handler keeps its own
 // 'product_id and quantity_requested required'.
@@ -49,7 +53,9 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
 
 async function _DELETE(req: Request, { params }: Params) {
   const { id } = await params;
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const itemId = searchParams.get('item_id');
   if (!itemId) return NextResponse.json({ error: 'item_id required' }, { status: 400 });
   const supabase = createServerSupabaseClient();

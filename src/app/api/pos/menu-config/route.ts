@@ -6,7 +6,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId } from '@/lib/api/validate'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — saving a menu config: menu_key plus the allow-listed fields, passed through as sent.
 const MenuConfigPutBody = z.object({
@@ -234,7 +237,9 @@ async function _DELETE(req: NextRequest) {
   const bid = await getBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 

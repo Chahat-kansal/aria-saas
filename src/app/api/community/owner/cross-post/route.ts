@@ -7,6 +7,21 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { crossPost, type ChannelKey } from '@/lib/community/cross-post'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — owner cross-posts to the chosen channels. Channel names are checked by crossPost itself.
+const CrossPostBody = z.object({
+  title: z.string().nullish(),
+  body: z.string().nullish(),
+  hashtags: z.array(z.string()).nullish(),
+  media_urls: z.array(z.string()).nullish(),
+  media_type: z.string().nullish(),
+  post_type: z.string().nullish(),
+  is_story: zFlag.nullish(),
+  channels: z.array(z.string()).nullish(),
+  draft_id: zId.nullish(),
+}).passthrough()
 
 
 async function _POST(req: Request) {
@@ -16,7 +31,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, CrossPostBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     title?: string | null
     body?: string
     hashtags?: string[]

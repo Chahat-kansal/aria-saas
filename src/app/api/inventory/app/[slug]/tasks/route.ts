@@ -14,6 +14,13 @@ import { ensureTempTask } from '@/lib/inventory/fresh'
 import { ensureRecallTask } from '@/lib/inventory/loss'
 import { generateReplenishmentDrafts } from '@/lib/inventory/replenishment-agent'
 import { scanExceptions } from '@/lib/inventory/exception-agent'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const TaskBody = z.object({ action: z.string().nullish(), task_id: zId.nullish() }).passthrough()
 
 // INV-STAFF-APP-2 / INV-6 — today's tasks for the acting staff. Generates (idempotently) the base par/cycle/expiry
 // set PLUS the INV-6 velocity/weather signals, enriches count tasks with the live "expected" (items_on_hand) for
@@ -90,7 +97,9 @@ async function _POST(req: Request, { params }: Params) {
   if (!bid) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
-  const body = await req.json().catch(() => ({})) as { action?: string; task_id?: string }
+  const bodyParse = await validateOptionalBody(req, TaskBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { action?: string; task_id?: string }
   if (body.action !== 'complete' || !body.task_id) return NextResponse.json({ error: 'action=complete and task_id required' }, { status: 400 })
   const res = await completeTask(supabaseAdmin, bid, body.task_id, acting.staff_id)
   return NextResponse.json({ ...res, by: acting.staff_name })

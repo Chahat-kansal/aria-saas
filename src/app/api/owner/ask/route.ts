@@ -9,6 +9,16 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { POST as askAria } from '@/app/api/aria/ask/route'
 import { deriveChatActions, buildSuggestedChips } from '@/lib/owner-app/chat'
 import { buildManagerContext } from '@/lib/manager/voice'
+import { z } from 'zod'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
+
+// M21 B6 — the installed owner phone app's Ask page. History rows are only checked to be a list.
+const OwnerAskBody = z.object({
+  business_id: zId.nullish(), message: z.string().nullish(), messages: z.array(z.unknown()).nullish(), conversation_id: zId.nullish(),
+}).passthrough()
 
 // OWNER-APP PH-3 — the phone's Aria tab is a THIN owner-scoped adapter over the EXISTING Ask Aria
 // brain (src/app/api/aria/ask/route.ts), never a second reasoning engine.
@@ -33,7 +43,9 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const business_id = searchParams.get('business_id')
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
@@ -49,7 +61,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, OwnerAskBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     business_id?: string
     message?: string
     messages?: Array<{ role: 'user' | 'assistant'; content: string }>

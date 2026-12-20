@@ -8,7 +8,10 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, parseForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), business_id: zFormText.optional() }).passthrough()
 
 // M21 — the paste path: recipe text plus the business it belongs to. The handler keeps its own messages.
 const RecipePasteBody = z.object({
@@ -325,7 +328,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ imported: pasteResult.imported, failed: pasteResult.failed, skipped: pasteResult.skipped, recipes: pasteResult.recipes })
   }
 
-  const formData = await req.formData().catch(() => null)
+  const fp = await parseForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   if (!formData) return NextResponse.json({ error: 'Multipart form required' }, { status: 400 })
 
   const file = formData.get('file') as File | null

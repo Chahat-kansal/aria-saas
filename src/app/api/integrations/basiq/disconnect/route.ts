@@ -6,13 +6,20 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { deleteUser, isConfigured } from '@/lib/integrations/basiq';
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — owner disconnects the bank feed (cash-flow Bank tab).
+const BasiqDisconnectBody = z.object({ business_id: zId.nullish() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id } = await req.json();
+  const bodyParse = await validateBody(req, BasiqDisconnectBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { business_id } = bodyParse.data as { business_id?: string };
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 
   const { data: biz } = await supabase.from('businesses')

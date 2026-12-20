@@ -4,8 +4,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateOptionalBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 // M21 — a new draft purchase order header. Optional body; every field has a default.
 const PurchaseOrderPostBody = z.object({
@@ -131,7 +134,9 @@ async function _DELETE(req: Request) {
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bizId = await getBizId(supabase, user.id)
   if (!bizId) return NextResponse.json({ error: 'No business' }, { status: 404 })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   await supabaseAdmin.from('pos_purchase_orders').delete().eq('id', id).eq('business_id', bizId)

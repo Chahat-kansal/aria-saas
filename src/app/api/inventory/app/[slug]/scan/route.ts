@@ -12,6 +12,15 @@ import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { resolveTicketPrice } from '@/lib/tickets/ticket-price'
 import { scanLookup, locateStock } from '@/lib/inventory/scan-engine'
 import { staffCanAdjust } from '@/lib/inventory/adjust'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const ScanCreateBody = z.object({
+  barcode: zId.nullish(), name: z.string().nullish(), category: z.string().nullish(), price: zNumeric.nullish(), cost_price: zNumeric.nullish(),
+}).passthrough()
 
 // INV-STAFF-APP-3 — scan lookup. A barcode resolves via pos_product_barcodes; Sip has 0 barcodes today, so a
 // miss falls back to a name/SKU search (the primary path). A resolved product shows live on-hand
@@ -156,7 +165,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { barcode?: string; name?: string; category?: string; price?: number; cost_price?: number }
+  const bodyParse = await validateOptionalBody(req, ScanCreateBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { barcode?: string; name?: string; category?: string; price?: number; cost_price?: number }
   if (!body.name || !body.name.trim()) return NextResponse.json({ error: 'name required' }, { status: 400 })
 
   const { data: product, error } = await supabaseAdmin.from('pos_products').insert({

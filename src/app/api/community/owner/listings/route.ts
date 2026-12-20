@@ -6,6 +6,23 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), status: z.string().optional() }).passthrough()
+
+// M21 B6 — owner creates / edits a market listing. price arrives as a number, a string or null.
+const ListingBody = z.object({
+  id: zId.nullish(),
+  title: z.string().nullish(),
+  description: z.string().nullish(),
+  price: zNumeric.nullish(),
+  media_urls: z.array(z.string()).nullish(),
+  category: z.union([z.string(), z.number()]).nullish(),
+  product_id: zId.nullish(),
+  status: z.string().nullish(),
+}).passthrough()
 
 const VALID_STATUS = new Set(['active', 'sold', 'hidden'])
 
@@ -18,7 +35,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const status = searchParams.get('status')
   let q = supabaseAdmin.from('marketplace_listings')
     .select('id, product_id, title, description, price, media_urls, category, status, created_at, updated_at')
@@ -40,7 +59,9 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, ListingBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     title?: string
     description?: string
     price?: number | string | null
@@ -92,7 +113,9 @@ async function _PATCH(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, ListingBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     id?: string
     title?: string
     description?: string
@@ -125,7 +148,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

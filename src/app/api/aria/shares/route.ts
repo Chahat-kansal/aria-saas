@@ -5,9 +5,12 @@ import { NextResponse } from 'next/server'
 import { capabilityAllowed, capabilityOffText } from '@/lib/aria/capabilities'
 import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { createShare, isSubjectKind, listShares, publicShare, shareUrl, ShareError } from '@/lib/sharing/shares'
 import { sendShareInvite } from '@/lib/sharing/invite'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), kind: z.string().optional() }).passthrough()
 
 // PARITY-9 P1/P2 — the owner's Share action (a view-only link, or a named invite as viewer/commenter). Business comes from the canon rail (withBusinessContext →
 // resolveOwnerBusinessId), never from the request, so another business's item is a 404 in checkSubject.
@@ -16,8 +19,11 @@ const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
 async function _GET(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
   const url = new URL(req.url)
-  const kind = url.searchParams.get('kind')
-  const id = url.searchParams.get('id') ?? ''
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const kind = searchParams.get('kind')
+  const id = searchParams.get('id') ?? ''
   if (!isSubjectKind(kind)) return NextResponse.json({ error: 'kind must be artifact, conversation or goal' }, { status: 400, headers: NO_STORE })
   try {
     const rows = await listShares(businessId, kind, id)

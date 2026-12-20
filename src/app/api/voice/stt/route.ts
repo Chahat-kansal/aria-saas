@@ -12,6 +12,11 @@ import { VoiceProviderError } from '@/lib/voice/types'
 import { logVoiceCall, voiceModelFor } from '@/lib/voice/log'
 import { sttCostMicros } from '@/lib/voice/pricing'
 import { STT_MAX_BYTES } from '@/lib/voice/wav'
+import { z } from 'zod'
+import { parseForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ audio: zFormFile.optional(), language: zFormText.optional() }).passthrough()
 
 /**
  * VOICE-1 — POST /api/voice/stt (multipart: audio, language). Owner-authenticated server dictation.
@@ -24,7 +29,9 @@ export const POST = withBusinessContext('voice/stt', async (req: Request, _ctx, 
   if (!rl.ok) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
   // PARITY-14+15 P2 — the owner's Premium voice switch. 403 voice_off → the client keeps the phone's own voice.
   if (!(await capabilityAllowed(businessId, 'voice'))) return NextResponse.json({ error: 'voice_off', message: capabilityOffText('voice') }, { status: 403 })
-  const form = await req.formData().catch(() => null)
+  const fp = await parseForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const form = fp.form
   const file = form?.get('audio')
   if (!form || !file || typeof file === 'string') return NextResponse.json({ error: 'audio required' }, { status: 400 })
   const lang = form.get('language')

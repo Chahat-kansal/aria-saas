@@ -7,6 +7,11 @@ import sharp from 'sharp'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { callGemini } from '@/lib/aria/providers/gemini'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateForm, zFormFile } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional() }).passthrough()
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_BYTES = 10 * 1024 * 1024  // 10 MB
@@ -89,7 +94,9 @@ async function _POST(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const formData = await req.formData()
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const file = formData.get('file') as File | null
 
   if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 })

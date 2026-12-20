@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { getCommunityMember, ensureCommunityMember } from '@/lib/community/session'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { COMMUNITY_BUSINESS_CARD } from '@/lib/community/query-helpers'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed customer app: every field optional and wide, unknown keys kept.
+const BlockBody = z.object({ business_id: zId.nullish() }).passthrough()
 
 // CX-ACCOUNT-CENTRE-1 — a MEMBER blocking a BUSINESS (member's perspective).
 // Stored in community_member_blocks. This is the INVERSE of community_blocked_visitors (a business
@@ -29,7 +34,9 @@ export async function GET() {
 // POST { business_id } — block a business. Also hides + mutes any existing follow (defence in depth).
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { business_id?: string }
+    const bodyParse = await validateOptionalBody(req, BlockBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { business_id?: string }
     if (!body.business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
     const { data: biz } = await supabaseAdmin.from('businesses').select('id').eq('id', body.business_id).maybeSingle()
     if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })

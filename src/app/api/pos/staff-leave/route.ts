@@ -6,7 +6,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId } from '@/lib/api/validate'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), status: z.string().optional() }).passthrough()
 
 // M21 — a new leave request. The handler keeps its own 'required' message.
 const LeaveCreateBody = z.object({
@@ -38,7 +41,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ leave: [] })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const status = searchParams.get('status')
 
   let q = supabaseAdmin
@@ -78,7 +83,9 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
 }
 
 async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 

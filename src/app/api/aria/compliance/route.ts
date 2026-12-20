@@ -4,6 +4,11 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
 
 const DEFAULTS: Record<string, { title: string; category: string }[]> = {
   retail: [
@@ -131,7 +136,9 @@ async function _POST(req: Request) {
 // onto withBusinessContext is the fix and the canonicalization in one act; GET/POST keep their
 // existing local getBid() (still used, untouched).
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
   const { is_completed } = await req.json();

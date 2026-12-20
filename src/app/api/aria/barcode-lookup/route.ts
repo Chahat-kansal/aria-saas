@@ -4,11 +4,18 @@ import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { lookupBarcode } from '@/lib/aria/signals/barcode'
 import { ariaInvoke } from '@/lib/aria/invoke'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ barcode: z.string().optional() }).passthrough()
 
 // CANON-RAIL-1 beachhead — business_id now resolved by withBusinessContext (the rail), replacing
 // this file's own local getBid().
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const barcode = searchParams.get('barcode')
   if (!barcode) return NextResponse.json({ error: 'barcode required' }, { status: 400 })
 

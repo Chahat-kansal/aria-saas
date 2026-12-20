@@ -6,6 +6,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getSlackAccessToken } from '@/lib/integrations/slack'
+import { z } from 'zod'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
+
+// M21 B6 — owner picks the Slack channel for briefings.
+const SlackChannelBody = z.object({ business_id: zId.nullish(), channel_id: z.string().nullish(), channel_name: z.string().nullish() }).passthrough()
 
 // GET — list channels for the connected workspace
 async function _GET(req: Request) {
@@ -13,7 +21,9 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const businessId = searchParams.get('business_id')
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
@@ -41,7 +51,9 @@ async function _PUT(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as { business_id: string; channel_id: string; channel_name: string }
+  const bodyParse = await validateBody(req, SlackChannelBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id: string; channel_id: string; channel_name: string }
   const { business_id, channel_id, channel_name } = body
   if (!business_id || !channel_id) return NextResponse.json({ error: 'business_id and channel_id required' }, { status: 400 })
 

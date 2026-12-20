@@ -8,6 +8,11 @@ import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { AU_ENGLISH_LINE } from '@/lib/aria/au-english'
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), business_id: zFormText.optional(), tags: zFormText.optional() }).passthrough()
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
   const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -46,7 +51,9 @@ async function _POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const formData = await req.formData()
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const formData = fp.form
   const file = formData.get('file') as File | null
   const business_id = formData.get('business_id') as string | null
   const tags = (formData.get('tags') as string | null)?.split(',').map(t => t.trim()).filter(Boolean) ?? []

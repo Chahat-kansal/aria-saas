@@ -4,11 +4,18 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { COMMUNITY_BUSINESS_CARD, getTestBusinessIds, excludeIdsClause } from '@/lib/community/query-helpers'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ before: z.string().optional(), category: z.string().optional(), limit: z.string().optional(), q: z.string().optional() }).passthrough()
 
 // Public — browse the marketplace. Supports search + category filter + pagination.
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const limit = Math.min(60, Math.max(8, parseInt(searchParams.get('limit') ?? '24')))
     const before = searchParams.get('before')
     const category = searchParams.get('category')

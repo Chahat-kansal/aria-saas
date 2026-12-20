@@ -4,7 +4,10 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional(), outlet_id: z.string().optional(), product_id: z.string().optional() }).passthrough()
 
 // LIVE-REPAIR-5 A1 — PATCH used to `.update(body)`, so a request could rewrite id or created_at,
 // or move the price point onto ANOTHER business's product via product_id. Writable columns are the
@@ -24,7 +27,9 @@ const PricePointBody = z.object({
 }).passthrough()
 
 async function _GET(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const product_id = searchParams.get('product_id');
   const outlet_id  = searchParams.get('outlet_id');
 
@@ -78,7 +83,9 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 }
 
 async function _PATCH(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
@@ -111,7 +118,9 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
 }
 
 async function _DELETE(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 

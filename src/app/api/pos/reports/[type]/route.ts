@@ -8,12 +8,19 @@ import { toAESTStart, toAESTEnd, todayAEST, thirtyDaysAgoAEST, buildDateRange } 
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ from: z.string().optional(), insight: z.string().optional(), outlet_id: z.string().optional(), pos_user_id: z.string().optional(), to: z.string().optional() }).passthrough()
 
 type Params = { params: Promise<{ type: string }> };
 
 async function _GET(req: Request, { params }: Params, { supabase, businessId: bid }: BusinessContext) {
   const { type } = await params;
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
 
   // ── Permission check: view reports ────────────────────────────────
   const report_pos_user_id = searchParams.get('pos_user_id')

@@ -5,6 +5,15 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { isAllowedTable, isAllowedColumn } from '@/lib/aria/feature-schema'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — a built feature's data query. The table and every column are still checked against the
+// allow-lists by the handler; the boundary checks the shape (query is an object).
+const FeatureQueryBody = z.object({
+  business_id: zId.nullish(),
+  query: z.object({ table: z.string().nullish(), type: z.string().nullish() }).passthrough().nullish(),
+}).passthrough()
 
 const ALLOWED_TABLES = new Set([
   'pos_sales', 'pos_sale_items', 'pos_commissions', 'pos_customers',
@@ -58,7 +67,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { business_id, query }: { business_id: string; query: QueryConfig } = await req.json().catch(() => ({}));
+  const bodyParse = await validateOptionalBody(req, FeatureQueryBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { business_id, query } = bodyParse.data as { business_id: string; query: QueryConfig };
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
   if (!query?.table) return NextResponse.json({ error: 'query.table required' }, { status: 400 });
 

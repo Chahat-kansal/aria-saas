@@ -5,6 +5,13 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalSession } from '@/lib/staff-portal/session'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 B6 — a staff member requests leave from the staff portal. The handler keeps its own 400.
+const LeaveBody = z.object({
+  leave_type: z.string().nullish(), start_date: z.string().nullish(), end_date: z.string().nullish(), notes: z.string().nullish(),
+}).passthrough()
 
 async function _GET(req: Request) {
   const identity = await resolvePortalSession(req)
@@ -34,7 +41,9 @@ async function _POST(req: Request) {
   const identity = await resolvePortalSession(req)
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}))
+  const bodyParse = await validateOptionalBody(req, LeaveBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data
   const { leave_type, start_date, end_date, notes } = body
   if (!start_date || !end_date) return NextResponse.json({ error: 'start_date and end_date required' }, { status: 400 })
 

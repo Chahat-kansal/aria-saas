@@ -6,7 +6,10 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
-import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
+import { validateOptionalBody, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ certificates: z.string().optional(), course_id: z.string().optional(), lesson_id: z.string().optional(), menu: z.string().optional() }).passthrough()
 
 // M21 — one lesson attempt: which enrolment/lesson, plus quiz answers or a game/practical score.
 // The handler keeps its own 'enrolment_id and lesson_id required'.
@@ -39,7 +42,9 @@ async function _GET(req: Request) {
   const identity = await resolvePortalIdentity()
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const db = supabaseAdmin
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const courseId = searchParams.get('course_id')
   const lessonId = searchParams.get('lesson_id')
 

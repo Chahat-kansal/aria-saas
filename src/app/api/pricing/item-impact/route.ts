@@ -7,6 +7,11 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { computeItemImpact, type ItemInput } from '@/lib/aria/compute/item-card-impact'
 import type { CardCostTier } from '@/lib/aria/compute/card-cost'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ days: z.string().optional() }).passthrough()
 
 /**
  * M14 PHASE 2 — the per-item table, built from real sales and the CANONICAL cost resolver.
@@ -21,7 +26,10 @@ import type { CardCostTier } from '@/lib/aria/compute/card-cost'
  */
 async function _GET(req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
   const url = new URL(req.url)
-  const days = Math.min(Math.max(Number(url.searchParams.get('days') ?? 90), 1), 365)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
+  const days = Math.min(Math.max(Number(searchParams.get('days') ?? 90), 1), 365)
   const since = new Date(Date.now() - days * 86400000).toISOString()
 
   // ── the venue's surcharge position, the same read phase 1 makes ───────────────────────────────

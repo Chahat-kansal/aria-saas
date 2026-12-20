@@ -8,7 +8,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
-import { validateBody, zFlag } from '@/lib/api/validate'
+import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ folder: z.string().optional(), id: z.string().optional(), limit: z.string().optional() }).passthrough()
 
 // M21 — POST is either a prompt to refine (action: 'refine_prompt') or an image to generate.
 // The handler keeps its own 'prompt required'.
@@ -251,7 +254,9 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ assets: [] })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const limit = Math.min(parseInt(searchParams.get('limit') ?? '40'), 100)
   const folder = searchParams.get('folder') ?? null
   let q = supabase.from('aria_studio_assets').select('*').eq('business_id', bid).order('created_at', { ascending: false }).limit(limit)
@@ -346,7 +351,9 @@ async function _PATCH(req: Request, _context: unknown, { businessId: bid }: Busi
 }
 
 async function _DELETE(req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   const { error } = await supabaseAdmin.from('aria_studio_assets').delete().eq('id', id).eq('business_id', bid)

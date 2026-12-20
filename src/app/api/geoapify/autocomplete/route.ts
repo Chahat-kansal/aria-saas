@@ -3,6 +3,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { limit } from '@/lib/rate-limit'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ text: z.string().optional() }).passthrough()
 
 // Part B.2 (ADDRESS-1) — LOCKED RULE: Geoapify only (not Google Places, not
 // OSM/Nominatim type-ahead). The API key must never reach the client, so this
@@ -35,7 +40,9 @@ async function _GET(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const text = (searchParams.get('text') ?? '').trim()
   if (text.length < 3) return NextResponse.json({ suggestions: [] })
 

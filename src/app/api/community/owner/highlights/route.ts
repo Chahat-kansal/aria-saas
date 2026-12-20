@@ -6,6 +6,19 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
+
+// M21 B6 — owner saves a highlight. post_ids is filtered to strings by the handler, so any list passes.
+const HighlightBody = z.object({
+  title: z.union([z.string(), z.number()]).nullish(),
+  post_ids: z.array(z.unknown()).nullish(),
+  cover_url: z.string().nullish(),
+  use_latest_story: zFlag.nullish(),
+}).passthrough()
 
 // CX-OWNER-TRUST-2 — owner management of story highlights shown on the public community profile.
 
@@ -34,7 +47,9 @@ async function _GET() {
 async function _POST(req: Request) {
   const r = await resolveOwner()
   if ('error' in r) return r.error
-  const body = await req.json().catch(() => ({})) as { title?: string; post_ids?: string[]; cover_url?: string; use_latest_story?: boolean }
+  const bodyParse = await validateOptionalBody(req, HighlightBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { title?: string; post_ids?: string[]; cover_url?: string; use_latest_story?: boolean }
   const title = (body.title ?? '').toString().trim().slice(0, 32)
   if (!title) return NextResponse.json({ error: 'Title is required.' }, { status: 400 })
 
@@ -72,7 +87,9 @@ async function _POST(req: Request) {
 async function _DELETE(req: Request) {
   const r = await resolveOwner()
   if ('error' in r) return r.error
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   // Scoped to the owner's business — cannot delete another business's highlight.

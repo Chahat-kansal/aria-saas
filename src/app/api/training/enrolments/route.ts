@@ -4,7 +4,10 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateOptionalBody, zId } from '@/lib/api/validate'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ course_id: z.string().optional(), id: z.string().optional() }).passthrough()
 
 // M21 — assigning a published course, by role or to hand-picked staff, with an optional due date.
 // The handler keeps its own messages.
@@ -30,7 +33,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ enrolments: [] })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const courseId = searchParams.get('course_id')
   let q = supabase.from('training_enrolments')
     .select('id, course_id, staff_member_id, status, progress_pct, due_at, completed_at, certified, staff_members(first_name, last_name, position)')
@@ -104,7 +109,9 @@ async function _DELETE(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
   const { error } = await supabase.from('training_enrolments').delete().eq('id', id).eq('business_id', bid)

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { z } from 'zod'
 import {
   validateBody, validateOptionalBody, validateInput, zId, zNumeric, zFlag, zJsonObject,
+  validateQuery, queryObject, validateForm, parseForm, formObject, zFormText, zFormFile,
 } from './validate'
 
 // M21 ZOD-BOUNDARY phase 2 — the helpers every migrated route reads its body through.
@@ -93,5 +94,75 @@ describe('validateBody (unchanged by M21)', () => {
   it('still answers 400 for a body that is not JSON', async () => {
     const r = await validateBody(post('not json'), Body)
     expect(await status(r)).toBe(400)
+  })
+})
+
+// M21 B6 — validateQuery / queryObject. MUTATION CHECK: make queryObject keep the LAST value
+// ("first value, like get()" goes red) or make validateQuery skip the parse ("refuses" goes red).
+
+describe('validateQuery — the query-string boundary', () => {
+  const Q = z.object({ id: z.string().optional(), limit: z.string().regex(/^\d+$/).optional() }).passthrough()
+  const get = (qs: string) => new Request('http://aria.test/api/x' + qs)
+
+  it('takes each key\'s first value, like searchParams.get()', () => {
+    expect(queryObject(new URLSearchParams('a=1&a=2&b=3'))).toEqual({ a: '1', b: '3' })
+  })
+
+  it('returns the data and the SAME params, so get/getAll/has are unchanged', () => {
+    const r = validateQuery(get('?id=x&tag=a&tag=b'), Q)
+    expect('error' in r).toBe(false)
+    if ('error' in r) return
+    expect(r.data.id).toBe('x')
+    expect(r.params.get('id')).toBe('x')
+    expect(r.params.getAll('tag')).toEqual(['a', 'b'])
+    expect(r.params.get('missing')).toBeNull()
+  })
+
+  it('an empty query string is {}', () => {
+    const r = validateQuery(get(''), Q)
+    expect('error' in r ? 'error' : r.data).toEqual({})
+  })
+
+  it('refuses a value the schema rejects, with a 400', () => {
+    const r = validateQuery(get('?limit=abc'), Q)
+    expect('error' in r ? r.error.status : 'ok').toBe(400)
+  })
+})
+
+// M21 B6 — validateForm / parseForm. MUTATION CHECK: make parseForm return an error for an unreadable
+// body ("keeps the route's own answer" goes red) or make formObject keep the LAST value.
+describe('validateForm / parseForm — the multipart boundary', () => {
+  const F = z.object({ file: zFormFile.optional(), kind: zFormText.optional() }).passthrough()
+  const multipart = (fd: FormData) => new Request('http://aria.test/api/x', { method: 'POST', body: fd })
+  const notMultipart = () => new Request('http://aria.test/api/x', { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain' } })
+
+  it('returns the data and the SAME form, so get/getAll are unchanged', async () => {
+    const fd = new FormData()
+    fd.append('file', new Blob(['a']), 'a.txt'); fd.append('kind', 'image'); fd.append('kind', 'video')
+    const r = await validateForm(multipart(fd), F)
+    expect('error' in r).toBe(false)
+    if ('error' in r) return
+    expect(r.data.kind).toBe('image')
+    expect(r.form.getAll('kind')).toEqual(['image', 'video'])
+    expect(formObject(r.form).kind).toBe('image')
+  })
+
+  it('validateForm: an unreadable body is a 400', async () => {
+    const r = await validateForm(notMultipart(), F)
+    expect('error' in r ? r.error.status : 'ok').toBe(400)
+  })
+
+  it('parseForm: an unreadable body gives form null, so the route keeps its own answer', async () => {
+    const r = await parseForm(notMultipart(), F)
+    expect('error' in r).toBe(false)
+    if ('error' in r) return
+    expect(r.form).toBeNull()
+  })
+
+  it('refuses a file where text is expected, with a 400', async () => {
+    const fd = new FormData()
+    fd.append('kind', new Blob(['x']), 'x.bin')
+    const r = await parseForm(multipart(fd), F)
+    expect('error' in r ? r.error.status : 'ok').toBe(400)
   })
 })

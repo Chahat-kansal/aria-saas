@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropic } from '@/lib/aria/providers/anthropic'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
+
+// M21 B6 — a customer's question about a post (public). The handler keeps its own 400.
+const AriaReplyBody = z.object({ question: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 // CX-1-P3 — explicit-trigger "Ask Aria about this post". PUBLIC + rate-limited. GROUNDING-TEETH:
 // Aria answers ONLY from the post body + the business's PUBLIC profile fields (no owner-private data,
@@ -18,7 +23,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const rl = await rateLimit(`community:aria:${clientIp(req)}`, 5, 60)
     if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
-    const body = await req.json().catch(() => ({})) as { question?: string }
+    const bodyParse = await validateOptionalBody(req, AriaReplyBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { question?: string }
     const question = (body.question ?? '').toString().trim().slice(0, 300)
     if (!question) return NextResponse.json({ error: 'question required' }, { status: 400 })
 

@@ -4,6 +4,10 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod';
 import { validateBody, zId } from '@/lib/api/validate';
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ all: z.string().optional() }).passthrough()
 
 // M21 — one kitchen ticket. No in-repo POST caller, so values are kept wide and stored as sent.
 const KdsOrderBody = z.object({
@@ -29,7 +33,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ orders: [] });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const includeAll = searchParams.get('all') === 'true';
 
   let query = supabase

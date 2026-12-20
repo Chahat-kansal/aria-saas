@@ -6,6 +6,18 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — owner edits the auto-marketer rules. Numbers are clamped by the handler.
+const MarketerRulesBody = z.object({
+  enabled: zFlag.nullish(),
+  channels: z.array(z.string()).nullish(),
+  max_per_week: zNumeric.nullish(),
+  allowed_post_types: z.array(z.string()).nullish(),
+  earliest_hour: zNumeric.nullish(),
+  latest_hour: zNumeric.nullish(),
+}).passthrough()
 
 const VALID_CHANNELS = new Set(['community', 'instagram', 'facebook', 'google_business'])
 const VALID_TYPES = new Set(['update', 'offer', 'new_stock', 'event', 'story'])
@@ -38,7 +50,9 @@ async function _PUT(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json().catch(() => ({})) as {
+  const bodyParse = await validateOptionalBody(req, MarketerRulesBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as {
     enabled?: boolean
     channels?: string[]
     max_per_week?: number

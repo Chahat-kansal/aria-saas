@@ -1,6 +1,11 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody } from '@/lib/api/validate'
+
+// M21 B6 — run a code snippet. The handler keeps its own checks on code and language.
+const ExecuteBody = z.object({ code: z.string().nullish(), language: z.string().nullish(), stdin: z.string().nullish() }).passthrough()
 
 // Judge0 CE — free code execution API
 // Free tier: 100 requests/day on rapidapi, or use the public instance
@@ -48,7 +53,9 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'Code execution is disabled' }, { status: 503 });
   }
 
-  const { code, language, stdin = '' } = await req.json();
+  const bodyParse = await validateBody(req, ExecuteBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { code, language, stdin = '' } = bodyParse.data as { code?: string; language: string; stdin?: string };
 
   if (!code?.trim()) return NextResponse.json({ error: 'Code required' }, { status: 400 });
   if (code.length > 50000) return NextResponse.json({ error: 'Code too large (max 50KB)' }, { status: 400 });

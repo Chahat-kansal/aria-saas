@@ -3,6 +3,11 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ industry: z.string().optional(), query: z.string().optional() }).passthrough()
 
 const INDUSTRY_CONTEXT: Record<string, string> = {
   cafe: 'coffee latte cafe barista',
@@ -14,7 +19,9 @@ const INDUSTRY_CONTEXT: Record<string, string> = {
 }
 
 async function _GET(req: Request) {
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const query = searchParams.get('query') ?? ''
   const industry = searchParams.get('industry') ?? 'cafe'
   const context = INDUSTRY_CONTEXT[industry] ?? ''

@@ -9,6 +9,19 @@ import { notifyEngagement } from '@/lib/community/notifications'
 import { batchResolveMemberCustomerLinks } from '@/lib/community/loyalty-link'
 import { getLifetimePointsBatch } from '@/lib/community/points'
 import { pointsToLevel } from '@/lib/community/levels'
+import { z } from 'zod'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ post_id: z.string().optional() }).passthrough()
+
+// M21 B6 — like/save/view/share/comment from the installed customer app. The handler keeps its own 400.
+const EngagementBody = z.object({
+  post_id: zId.nullish(),
+  type: z.string().nullish(),
+  comment_text: z.union([z.string(), z.number()]).nullish(),
+  parent_id: zId.nullish(),
+}).passthrough()
 
 const VALID_TYPES = new Set(['like', 'comment', 'save', 'view', 'share'])
 
@@ -28,7 +41,9 @@ function commentIsBlocked(text: string): { blocked: boolean; reason?: string } {
 // Body: { post_id, type: like|save|share|view|comment, comment_text? }
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { post_id?: string; type?: string; comment_text?: string; parent_id?: string }
+    const bodyParse = await validateOptionalBody(req, EngagementBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { post_id?: string; type?: string; comment_text?: string; parent_id?: string }
     if (!body.post_id || !body.type || !VALID_TYPES.has(body.type)) {
       return NextResponse.json({ error: 'post_id and a valid type are required.' }, { status: 400 })
     }
@@ -141,7 +156,9 @@ export async function POST(req: Request) {
 // GET — comments for a post (public, anonymous read OK)
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const post_id = searchParams.get('post_id')
     if (!post_id) return NextResponse.json({ error: 'post_id required' }, { status: 400 })
 

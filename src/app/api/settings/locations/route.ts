@@ -6,8 +6,11 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateBusinessIdAndSlug } from '@/lib/slug'
 import { ensureDefaultOutlet } from '@/lib/pos/ensure-default-outlet'
 import { z } from 'zod'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ parent_id: z.string().optional() }).passthrough()
 
 // M21 — a new sibling location: its name, and optionally its city and address.
 // The handler keeps its own 'name required'.
@@ -30,7 +33,9 @@ async function _GET(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const parentId = searchParams.get('parent_id')
   if (!parentId) return NextResponse.json({ locations: [] })
   // LIVE-REPAIR-3 A5 — parent_id is spliced into a PostgREST `.or()` filter string below; a value

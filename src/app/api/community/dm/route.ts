@@ -6,6 +6,14 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ensureCommunityMember, getCommunityMember } from '@/lib/community/session'
 import { checkPrivacyFull } from '@/lib/community/privacy-guard'
+import { z } from 'zod'
+import { validateOptionalBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
+
+// M21 B6 — called by the installed customer app (DM a business). The handler keeps its own 400.
+const DmBody = z.object({ business_id: zId.nullish(), text: z.union([z.string(), z.number()]).nullish() }).passthrough()
 
 interface DmMessage {
   from: 'member' | 'owner'
@@ -17,7 +25,9 @@ interface DmMessage {
 // ?business_id=xxx — returns thread id + messages + business info
 export async function GET(req: Request) {
   try {
-    const { searchParams } = new URL(req.url)
+    const qp = validateQuery(req, RouteQuery)
+    if ('error' in qp) return qp.error
+    const searchParams = qp.params
     const business_id = searchParams.get('business_id')
     if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
@@ -60,7 +70,9 @@ export async function GET(req: Request) {
 // Privacy filter applied before insert. Flagged messages are logged and rejected.
 export async function POST(req: Request) {
   try {
-    const body = await req.json().catch(() => ({})) as { business_id?: string; text?: string }
+    const bodyParse = await validateOptionalBody(req, DmBody)
+    if ('error' in bodyParse) return bodyParse.error
+    const body = bodyParse.data as { business_id?: string; text?: string }
     if (!body.business_id || !body.text) {
       return NextResponse.json({ error: 'business_id and text required' }, { status: 400 })
     }

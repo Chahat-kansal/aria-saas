@@ -3,7 +3,10 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ modifier_id: z.string().optional(), pmg_id: z.string().optional(), type: z.string().optional() }).passthrough()
 
 // M21 — attach a modifier group to a product, or (type='default') set a default modifier.
 const ProductModifierPostBody = z.object({
@@ -101,7 +104,9 @@ async function _DELETE(req: Request, { params }: Params) {
   if (!product) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   if (product === 'not_cafe') return NextResponse.json({ error: 'Modifier system is cafe-only at this stage' }, { status: 403 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const type = searchParams.get('type')
 
   if (type === 'default') {

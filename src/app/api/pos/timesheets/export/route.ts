@@ -9,6 +9,11 @@ import { recordDataExport } from '@/lib/security/export-watch'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { getBid } from '@/lib/auth/get-bid'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ end_date: z.string().optional(), format: z.string().optional(), start_date: z.string().optional() }).passthrough()
 
 // SCAM-FIX-1 P4 — was a local getBid that trusted user_active_business as-is. That row is written
 // from the browser and its RLS checks only user_id, so a signed-in user could point it at another
@@ -154,7 +159,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 })
 
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const startDate = searchParams.get('start_date')
   const endDate = searchParams.get('end_date')
   const format = searchParams.get('format') ?? 'csv'

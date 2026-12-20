@@ -8,6 +8,15 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
+// an older payload after a deploy: every field optional and wide, unknown keys kept, line lists only
+// checked to be lists. The handler keeps its own 400 messages.
+const ReviewBody = z.object({
+  review_id: zId.nullish(), action: z.string().nullish(), reason_code: z.string().nullish(), notes: z.string().nullish(),
+}).passthrough()
 
 // INV-STAFF-APP-3 — the owner review queue. Surfaces open inventory_review_queue rows (count_variance etc.)
 // and resolves them. THE LOCKED PRINCIPLE: a count never moves stock; the ONLY path that moves items_on_hand
@@ -97,7 +106,9 @@ async function _POST(req: Request, { params }: Params) {
   const acting = await getActingStaff(bid)
   if (!acting) return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { review_id?: string; action?: string; reason_code?: string; notes?: string }
+  const bodyParse = await validateOptionalBody(req, ReviewBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { review_id?: string; action?: string; reason_code?: string; notes?: string }
   if (!body.review_id || !['accept', 'investigate', 'dismiss'].includes(body.action ?? '')) {
     return NextResponse.json({ error: 'review_id and a valid action required' }, { status: 400 })
   }

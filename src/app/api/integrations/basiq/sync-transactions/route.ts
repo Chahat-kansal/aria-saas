@@ -7,6 +7,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { listTransactions, isConfigured } from '@/lib/integrations/basiq'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — owner pulls bank transactions now. A missing body is {} as before.
+const BasiqSyncBody = z.object({ business_id: zId.nullish() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -15,7 +20,9 @@ async function _POST(req: Request) {
 
   if (!isConfigured()) return NextResponse.json({ error: 'BASIQ_API_KEY not configured' }, { status: 500 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string }
+  const bodyParse = await validateOptionalBody(req, BasiqSyncBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id?: string }
   const { business_id } = body
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 

@@ -13,6 +13,11 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { geminiVision } from '@/lib/gemini'
 import { runVisionOrMedia } from '@/lib/aria/grounded'
+import { z } from 'zod'
+import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+
+// M21 B6 — the multipart fields this route reads. Unknown fields are kept.
+const RouteForm = z.object({ file: zFormFile.optional(), business_id: zFormText.optional(), update_costs: zFormText.optional() }).passthrough()
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -82,7 +87,9 @@ async function _POST(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const form = await req.formData();
+  const fp = await validateForm(req, RouteForm)
+  if ('error' in fp) return fp.error
+  const form = fp.form
   const file = form.get('file') as File | null;
   const business_id = form.get('business_id') as string | null;
   const updateCostsFlag = String(form.get('update_costs') ?? '') === 'true';

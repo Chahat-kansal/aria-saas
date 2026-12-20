@@ -4,6 +4,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { recoverSaleForOnlineOrder } from '@/lib/pos/recover-online-order-sale'
 import { promoteOnlineSaleToCompleted } from '@/lib/pos/promote-online-sale'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ slug: z.string().optional() }).passthrough()
 
 type Params = { params: Promise<{ orderNumber: string }> | { orderNumber: string } }
 
@@ -15,7 +20,9 @@ type Params = { params: Promise<{ orderNumber: string }> | { orderNumber: string
 // real state instead of inferring one.
 export async function GET(req: Request, { params }: Params) {
   const { orderNumber } = 'then' in params ? await params : params
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const slug = searchParams.get('slug')
 
   if (!slug) return NextResponse.json({ error: 'slug required' }, { status: 400 })

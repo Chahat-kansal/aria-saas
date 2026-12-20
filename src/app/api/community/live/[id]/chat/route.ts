@@ -3,12 +3,26 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { z } from 'zod'
+import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ limit: z.string().optional() }).passthrough()
+
+// M21 B6 — a live-stream chat line (viewer page and broadcaster page). The handler keeps its own 400.
+const LiveChatBody = z.object({
+  sender_name: z.string().nullish(),
+  message: z.string().nullish(),
+  business_id: zId.nullish(),
+}).passthrough()
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const streamId = params.id
   if (!streamId) return NextResponse.json({ error: 'stream_id required' }, { status: 400 })
 
-  const body = await req.json() as { sender_name?: string; message?: string; business_id?: string }
+  const bodyParse = await validateBody(req, LiveChatBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { sender_name?: string; message?: string; business_id?: string }
   const { sender_name, message, business_id } = body
 
   if (!sender_name || !message?.trim()) {
@@ -37,7 +51,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const streamId = params.id
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const limit = Math.min(50, parseInt(searchParams.get('limit') ?? '20'))
 
   const { data } = await supabaseAdmin

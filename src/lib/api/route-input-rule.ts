@@ -29,3 +29,42 @@ export function stripComments(source: string): string {
 export function readsRawBody(source: string): boolean {
   return RAW_BODY_READ.test(stripComments(source))
 }
+
+// ── M21 B6 — WALL 11b: a route may not read its query string without a schema ───────────────────
+//
+// Raw query reads, in every form the route tree uses (measured 21 Dec 2026):
+//   1. `new URL(req.url).searchParams`                       (inline)
+//   2. `const { searchParams } = new URL(req.url)`           (destructured, with or without other keys)
+//   3. `req.nextUrl.searchParams` / `{ searchParams } = req.nextUrl`
+//   4. `const url = new URL(req.url)` … `url.searchParams.get(…)` — any local name; writes to an
+//      outbound URL (`.set/.append/.delete`) are not reads and are not counted
+// A migrated route reads `validateQuery(req, Schema).params` instead, so none of these appear.
+// NOT caught, on purpose: `req.url` parsed by hand (string split) — none found on the day the wall
+// went up; a regex that guessed at them would be the "claims more than it checks" problem.
+
+const REQ = String.raw`_?(?:req|request)`
+const RAW_QUERY_FORMS: RegExp[] = [
+  new RegExp(String.raw`new URL\(\s*${REQ}\.url\s*\)\s*\.searchParams`),
+  new RegExp(String.raw`\{[^}]*\bsearchParams\b[^}]*\}\s*=\s*new URL\(\s*${REQ}\.url\s*\)`),
+  new RegExp(String.raw`\b${REQ}\.nextUrl\.searchParams\b`),
+  new RegExp(String.raw`\{[^}]*\bsearchParams\b[^}]*\}\s*=\s*${REQ}\.nextUrl\b`),
+]
+
+/** True when the route source reads the request's query string directly, with no schema in front of it. */
+export function readsRawQuery(source: string): boolean {
+  const s = stripComments(source)
+  if (RAW_QUERY_FORMS.some(re => re.test(s))) return true
+  // form 4: a local bound to `new URL(req.url)` whose searchParams are read
+  const locals = [...s.matchAll(new RegExp(String.raw`(?:const|let)\s+(\w+)\s*=\s*new URL\(\s*${REQ}\.url\s*\)`, 'g'))].map(m => m[1])
+  return locals.some(name => new RegExp(String.raw`\b${name}\.searchParams\b(?!\.(?:set|append|delete)\()`).test(s))
+}
+
+// ── M21 B6 — WALL 11c: a route may not read a multipart body without a schema ───────────────────
+// `req.formData()` / `request.formData()` in a route file. A migrated route reads
+// validateForm() / parseForm() from @/lib/api/validate instead.
+export const RAW_FORM_READ = /\b_?(?:req|request)(?:\.clone\(\))?\.formData\(\)/
+
+/** True when the route source reads a multipart body directly, with no schema in front of it. */
+export function readsRawForm(source: string): boolean {
+  return RAW_FORM_READ.test(stripComments(source))
+}

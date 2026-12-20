@@ -7,7 +7,10 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveHourlyRateCents } from '@/lib/staff/pay-rates'
 import { z } from 'zod'
-import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+import { validateBody, zId, zNumeric, zFlag, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ from: z.string().optional(), to: z.string().optional() }).passthrough()
 
 // M21 — clock in: a staff id, or the staff member's name to resolve. The handler keeps its own messages.
 const TimesheetPostBody = z.object({
@@ -37,7 +40,9 @@ async function _GET(req: Request) {
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ sessions: [] });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const fromParam = searchParams.get('from');
   const toParam = searchParams.get('to');
 

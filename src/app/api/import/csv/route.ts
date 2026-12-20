@@ -3,6 +3,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod';
 import { validateOptionalBody, zJsonObject } from '@/lib/api/validate';
+import { validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
 
 // M21 — one parsed CSV upload (columns, rows, mapping). The handler keeps its own checks and messages.
 const ImportCsvBody = z.object({
@@ -23,7 +27,9 @@ async function _GET(req: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const { searchParams } = new URL(req.url);
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const businessId = searchParams.get('business_id');
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 });
 

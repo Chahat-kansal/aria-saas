@@ -3,7 +3,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
-import { validateBody, zFlag, zId, zNumeric } from '@/lib/api/validate'
+import { validateBody, zFlag, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+
+// M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
+const RouteQuery = z.object({ product_id: z.string().optional() }).passthrough()
 
 // M21 — a new variant group (e.g. Size: S, M, L) on one product.
 const VariantGroupBody = z.object({
@@ -28,7 +31,9 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ groups: [] })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ groups: [] })
-  const { searchParams } = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const searchParams = qp.params
   const product_id = searchParams.get('product_id')
   let q = supabase.from('pos_product_variant_groups').select('*').eq('business_id', bid).order('sort_order')
   if (product_id) q = q.eq('product_id', product_id)
