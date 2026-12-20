@@ -101,3 +101,18 @@ Two plausible implementations, no instruction → took the one that preserves ob
                        arrays deliberately NOT edited: that would be a code change beyond the declaration) ·
                        canon-rail-guard Pass · build not run (brief)
   NOT done, and why    no handler, effect or JSX line touched.
+
+---
+
+## PHASE 2 — slices `data` (16) · `orders` (9) onto the store — 66 of 149
+
+  files changed        terminal/page.tsx (25 declarations) · terminal-store.test.ts (2 replays, migrated set)
+  sibling sweep        25 expected, 25 migrated (script-asserted); 83 remain on useState (test-asserted)
+  replay               data = boot Promise.all continuation (business, products, parked, low-stock, loading) then
+                       handleBusinessChange (switching → refetch → done), outlet toggle, barcode lookup, recentSales
+                       updater; orders = order type / floor plan / table, KDS ready-orders Set updater (twice, the
+                       second a no-op), online-order poll, scan & go. OLD vs NEW vs half-migrated, 2 clicks each.
+  mutation check       (A) setter ignores updater functions → 7 red (incl. every slice replay); (B) `loading` initial
+                       true→false on the page → 1 red (declarations). Restored → 19/19.
+  gates                scoped tsc 0 · vitest 5,566 green · eslint 0 errors (warnings: see P1 note) · canon Pass
+  NOT done, and why    no handler/effect/JSX touched.

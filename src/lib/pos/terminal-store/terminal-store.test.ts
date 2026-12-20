@@ -212,7 +212,7 @@ describe('M22 slices — shape', () => {
 });
 
 /** Which slices are migrated onto the store so far. Each phase adds its slices here. */
-const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings'];
+const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders'];
 
 describe('M22 declarations — the page against the pre-M22 baseline', () => {
   const page = parseStateDecls(readFileSync(PAGE, 'utf8'));
@@ -307,6 +307,38 @@ const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<v
     set('setSavingMissed')(true); await net(); set('setSavingMissed')(false); set('setShowMissedModal')(false);
     set('setShowQuickPanel')((v: unknown) => !v); set('setShowCafeSetup')(true); set('setShowShortcutsModal')(true);
     set('setReceiptTemplate')({ id: 't' }); set('setPosSettings')({ x: 1 });
+  },
+  // boot load (Promise.all continuation) then handleBusinessChange, as written on the page
+  data: async s => {
+    const set = S(s);
+    const prods = [{ id: 'p1', track_stock: true, stock_quantity: 2, low_stock_threshold: 5, is_active: true }, { id: 'p2', track_stock: false, stock_quantity: 0, is_active: true }];
+    await net();
+    set('setBusinessId')('b1'); set('setBusinessName')('Sip'); set('setBusinessType')('cafe');
+    set('setProducts')(prods); set('setParkedSales')([]);
+    set('setLowStockItems')(prods.filter(p => p.track_stock && p.stock_quantity <= (p.low_stock_threshold ?? 5) && p.is_active));
+    set('setLoading')(false);
+    set('setOutlets')([{ id: 'o1' }]); set('setActiveOutletId')('o1'); set('setHasDedicatedScanner')(true);
+    // handleBusinessChange
+    set('setSwitchingBusiness')(true); set('setParkedSales')([]); set('setLowStockItems')([]);
+    await net();
+    set('setBusinessId')('b2'); set('setBusinessName')('Other'); set('setProducts')([]); set('setLowStockItems')([]);
+    set('setSwitchingBusiness')(false);
+    set('setLowStockDismissed')(true); set('setShowOutletDropdown')((v: unknown) => !v);
+    set('setBarcodeScanning')(true); await net(); set('setBarcodeLookupHit')({ name: 'x' }); set('setBarcodeScanning')(false);
+    set('setRecentSales')((prev: unknown) => [{ id: 's', total: 1, items: 1, time: 0 }, ...(prev as unknown[])].slice(0, 5));
+  },
+  // order type, floor plan, KDS channel, online-order poll, scan & go
+  orders: async s => {
+    const set = S(s);
+    set('setOrderType')('dine_in'); set('setShowFloorPlan')(true); set('setSelectedTable')({ id: 't1', name: 'T1' });
+    set('setShowFloorPlan')(false); set('setFloorPlanEditMode')((v: unknown) => !v);
+    await net();
+    set('setKdsReadyOrders')((prev: unknown) => [...new Set([...(prev as string[]), 'sale1'])]);
+    set('setKdsReadyOrders')((prev: unknown) => [...new Set([...(prev as string[]), 'sale1'])]);
+    set('setShowKdsTracker')(true);
+    await net();
+    set('setPendingOnlineOrders')([{ id: 'o', order_number: '1', customer_name: 'A', total: 5 }]); set('setShowOnlineBell')(true);
+    set('setScanGoOpen')(true); set('setScanGoOpen')(false);
   },
 };
 

@@ -171,7 +171,7 @@ export default function TerminalPage() {
   // M22 POS-STORE — every `posStore.slice(...)` below is the useState it replaced: same name, type, initial.
   const posStore = useTerminalStore();
   /* ── Data ─────────────────────────────────────────────────────── */
-  const [products,       setProducts]       = useState<Product[]>([]);
+  const [products,       setProducts]       = posStore.slice<Product[]>('products', []);
   // O(1) barcode/SKU lookup — rebuilt whenever products list changes
   const barcodeMap = useMemo(() => {
     const m = new Map<string, Product>();
@@ -187,13 +187,13 @@ export default function TerminalPage() {
   // loaded alongside modifierCache above. Lets the tap handler open the sheet with
   // real data on the same tick as the tap, zero network.
   const modifierGroupsCache = useRef<Record<string, PrefetchedModifierGroup[]>>({});
-  const [parkedSales,    setParkedSales]    = useState<ParkedSale[]>([]);
-  const [loading,        setLoading]        = useState(true);
-  const [businessId,     setBusinessId]     = useState<string | null>(null);
-  const [businessName,   setBusinessName]   = useState<string>('AriaPOS');
-  const [lowStockItems,  setLowStockItems]  = useState<Product[]>([]);
-  const [lowStockDismissed, setLowStockDismissed] = useState(false);
-  const [recentSales,    setRecentSales]    = useState<RecentSale[]>([]);
+  const [parkedSales,    setParkedSales]    = posStore.slice<ParkedSale[]>('parkedSales', []);
+  const [loading,        setLoading]        = posStore.slice('loading', true);
+  const [businessId,     setBusinessId]     = posStore.slice<string | null>('businessId', null);
+  const [businessName,   setBusinessName]   = posStore.slice<string>('businessName', 'AriaPOS');
+  const [lowStockItems,  setLowStockItems]  = posStore.slice<Product[]>('lowStockItems', []);
+  const [lowStockDismissed, setLowStockDismissed] = posStore.slice('lowStockDismissed', false);
+  const [recentSales,    setRecentSales]    = posStore.slice<RecentSale[]>('recentSales', []);
   const [showMobileBanner, setShowMobileBanner] = posStore.slice('showMobileBanner', false);
   const { showToast, ToastContainer } = useToast();
 
@@ -236,14 +236,14 @@ export default function TerminalPage() {
    * pay attempt, and it is cleared ONLY by clearSale() when the cart is finished with.
    */
   const saleRef = useRef<string | null>(null);
-  const [scanGoOpen,     setScanGoOpen]     = useState(false);
+  const [scanGoOpen,     setScanGoOpen]     = posStore.slice('scanGoOpen', false);
 
   // Multi-business killer feature: INSTANT in-place re-skin on business switch.
   // No window.location.reload() — we clear the cart, wipe all venue-scoped
   // state, refetch this venue's products and re-skin the terminal. The API
   // is already scoped to user_active_business, so the new fetch returns ONLY
   // the switched-to venue's catalogue.
-  const [switchingBusiness, setSwitchingBusiness] = useState(false);
+  const [switchingBusiness, setSwitchingBusiness] = posStore.slice('switchingBusiness', false);
   useEffect(() => {
     async function handleBusinessChange() {
       setSwitchingBusiness(true);
@@ -349,7 +349,7 @@ export default function TerminalPage() {
   const [simplePriceModal, setSimplePriceModal] = useState<{ product: Product; variants: SimpleVariant[] } | null>(null);
 
   /* ── UI ───────────────────────────────────────────────────────── */
-  const [showOutletDropdown, setShowOutletDropdown] = useState(false);
+  const [showOutletDropdown, setShowOutletDropdown] = posStore.slice('showOutletDropdown', false);
   const [search,           setSearch]           = useState('');
   const [activeCategory,   setActiveCategory]   = useState<string | null>(null);
   const [showParked,       setShowParked]       = useState(false);
@@ -396,8 +396,8 @@ export default function TerminalPage() {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
 
   /* ── Barcode external lookup (/api/products/barcode-lookup) ────── */
-  const [barcodeLookupHit,  setBarcodeLookupHit]  = useState<GlobalProductHit | null>(null);
-  const [barcodeScanning,   setBarcodeScanning]   = useState(false);
+  const [barcodeLookupHit,  setBarcodeLookupHit]  = posStore.slice<GlobalProductHit | null>('barcodeLookupHit', null);
+  const [barcodeScanning,   setBarcodeScanning]   = posStore.slice('barcodeScanning', false);
 
   /* ── ARIA-ATTACH-CUSTOMER-1 — scan a customer's loyalty code at the till ──────────────────────
      The last sale carrying a customer_id was 5 June; every loyalty engine hangs off customerId and
@@ -471,7 +471,7 @@ export default function TerminalPage() {
   // Layout system — additive
   const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
   const [recentProductIds, setRecentProductIds] = useState<string[]>([]);
-  const [businessType, setBusinessType] = useState<string>('liquor');
+  const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'liquor');
   const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
   const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
@@ -479,12 +479,12 @@ export default function TerminalPage() {
   // Sandwich/food builder (Sprint C) — additive, cafe-only
   const [sandwichBuilderProduct, setSandwichBuilderProduct] = useState<Product | null>(null);
   // Order context (Sprint D) — additive, cafe-only
-  const [orderType,            setOrderType]            = useState<OrderType>('takeaway');
+  const [orderType,            setOrderType]            = posStore.slice<OrderType>('orderType', 'takeaway');
   const [showCustomerCapture,  setShowCustomerCapture]  = useState(false);
-  const [showFloorPlan,        setShowFloorPlan]        = useState(false);
+  const [showFloorPlan,        setShowFloorPlan]        = posStore.slice('showFloorPlan', false);
   const [customerDetails,      setCustomerDetails]      = useState<CustomerDetails | null>(null);
-  const [selectedTable,        setSelectedTable]        = useState<{ id: string; name: string } | null>(null);
-  const [floorPlanEditMode,    setFloorPlanEditMode]    = useState(false);
+  const [selectedTable,        setSelectedTable]        = posStore.slice<{ id: string; name: string } | null>('selectedTable', null);
+  const [floorPlanEditMode,    setFloorPlanEditMode]    = posStore.slice('floorPlanEditMode', false);
 
   // Sprint H — cart customisation (modifier picker, price override, line menu)
   const [modifierPicker, setModifierPicker] = useState<null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }>(null);
@@ -499,20 +499,20 @@ export default function TerminalPage() {
   }, []);
 
   // Outlet awareness — additive
-  const [activeOutletId, setActiveOutletId] = useState<string | null>(null);
-  const [outlets, setOutlets] = useState<any[]>([]);
+  const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
+  const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
 
   // Bill splitting
   const [showSplitModal,   setShowSplitModal]   = useState(false);
   const [splitSaleId,      setSplitSaleId]      = useState<string | null>(null);
 
   // KDS tracker — cafe-only
-  const [showKdsTracker,   setShowKdsTracker]   = useState(false);
-  const [kdsReadyOrders,   setKdsReadyOrders]   = useState<string[]>([]);
+  const [showKdsTracker,   setShowKdsTracker]   = posStore.slice('showKdsTracker', false);
+  const [kdsReadyOrders,   setKdsReadyOrders]   = posStore.slice<string[]>('kdsReadyOrders', []);
 
   // Online orders bell — Sprint J, cafe-only
-  const [pendingOnlineOrders, setPendingOnlineOrders] = useState<Array<{ id: string; order_number: string; customer_name: string; total: number }>>([])
-  const [showOnlineBell,      setShowOnlineBell]      = useState(false)
+  const [pendingOnlineOrders, setPendingOnlineOrders] = posStore.slice<Array<{ id: string; order_number: string; customer_name: string; total: number }>>('pendingOnlineOrders', [])
+  const [showOnlineBell,      setShowOnlineBell]      = posStore.slice('showOnlineBell', false)
 
   // Loyalty — all business types with loyalty configured
   const [loyaltyConfig, setLoyaltyConfig] = useState<{ program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string } | null>(null);
@@ -1102,7 +1102,7 @@ export default function TerminalPage() {
   }, [products, variantModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Hardware scanner hook — enabled when a dedicated USB/HID scanner is registered
-  const [hasDedicatedScanner, setHasDedicatedScanner] = useState(false);
+  const [hasDedicatedScanner, setHasDedicatedScanner] = posStore.slice('hasDedicatedScanner', false);
   useEffect(() => {
     fetch('/api/pos/hardware-devices')
       .then(r => r.json())
