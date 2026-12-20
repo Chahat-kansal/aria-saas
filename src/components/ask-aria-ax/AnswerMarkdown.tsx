@@ -124,6 +124,63 @@ function FigurePanel({ seg }: { seg: FigureSegment }) {
           <span className="ax-rcpt-row"><i>Computed</i><span>{formatComputedAt(r.computedAt)}</span></span>
         </span>
       )}
+      {seg.evidence && <LedgerRows evidence={seg.evidence} />}
+    </span>
+  )
+}
+
+type LedgerRow = { source_id: string; tool_name: string; row_count: number | null; computed_at: string; result_preview: string; result_truncated: boolean; query_text: string | null }
+
+/**
+ * BRAIN-3 P2 — the rows behind a figure, read from the evidence ledger for THIS turn on request
+ * (GET /api/aria/evidence, owner-scoped). Three honest states: loading · the rows · "not recorded".
+ * The ledger is written off the answer path, so a tap in the first second can find nothing yet —
+ * that is said, and the owner can try again; it is never shown as an empty proof.
+ */
+function LedgerRows({ evidence }: { evidence: NonNullable<FigureSegment['evidence']> }) {
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'none' | 'error'>('idle')
+  const [rows, setRows] = useState<LedgerRow[]>([])
+  const load = useCallback(async (e: { stopPropagation(): void }) => {
+    e.stopPropagation()
+    setState('loading')
+    try {
+      const qs = new URLSearchParams({ turn_id: evidence.turnId })
+      for (const id of evidence.sourceIds) qs.append('source_id', id)
+      const res = await fetch('/api/aria/evidence?' + qs.toString())
+      if (!res.ok) { setState('error'); return }
+      const body = await res.json() as { rows?: LedgerRow[] }
+      const got = Array.isArray(body.rows) ? body.rows : []
+      setRows(got)
+      setState(got.length ? 'done' : 'none')
+    } catch { setState('error') }
+  }, [evidence])
+
+  if (state === 'idle' || state === 'error' || state === 'none') {
+    return (
+      <span className="ax-rcpt">
+        {state === 'none' && <span className="ax-rcpt-row"><i>Rows</i><span>Not recorded yet for this answer. Try again in a moment.</span></span>}
+        {state === 'error' && <span className="ax-rcpt-row"><i>Rows</i><span>Could not load the rows just now.</span></span>}
+        <span className="ax-rcpt-row" role="button" tabIndex={0} onClick={load}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void load(e) } }}>
+          <i>Rows</i><span><u>{state === 'idle' ? 'Show the rows behind this' : 'Try again'}</u></span>
+        </span>
+      </span>
+    )
+  }
+  if (state === 'loading') return <span className="ax-rcpt"><span className="ax-rcpt-row"><i>Rows</i><span>Loading…</span></span></span>
+  return (
+    <span className="ax-rcpt">
+      {rows.map(r => (
+        <span key={r.source_id} className="ax-rcpt-row">
+          <i>{r.tool_name}</i>
+          <span>
+            {r.row_count != null ? `${r.row_count} row${r.row_count === 1 ? '' : 's'} · ` : ''}{formatComputedAt(r.computed_at)}
+            <code style={{ display: 'block', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 160, overflow: 'auto', fontSize: 11 }}>
+              {r.result_preview.slice(0, 1200)}{r.result_preview.length > 1200 || r.result_truncated ? ' …' : ''}
+            </code>
+          </span>
+        </span>
+      ))}
     </span>
   )
 }

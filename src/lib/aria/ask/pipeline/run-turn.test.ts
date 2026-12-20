@@ -596,3 +596,43 @@ describe('PARITY-2A P5 · "Think it through" opens the EXISTING council gate; Qu
     expect(decide(u, INPUT({ message: msg, depth: 'think' })).map(x => x.name)).not.toContain('council')
   })
 })
+
+/* ── BRAIN-3 P2 — the evidence ledger, driven through runTurn ─────────────────────────────────── */
+describe('BRAIN-3 P2 · runTurn maps every figure to a ledger source', () => {
+  it('a lane\'s tool result and the spine\'s anchor query both become sources; the body gains provenance.evidence; persist is handed the ledger', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const persisted: Array<{ bid: string; conv: string | null; size: number; turnId: string }> = []
+    const res = await runTurn(ENV(), {
+      registry: {
+        council: async () => null,
+        main: async ({ ledger }) => {
+          ledger?.record({ sourceId: 'tool:sales_by_product:1', toolName: 'sales_by_product', result: { rows: [{ revenue_cents: 106000 }] } })
+          return makeTurnResult('main', { response: 'Today $22.50; flat whites $1,060.00; muffins $99.', conversation_id: 'c-new' })
+        },
+      },
+      parse: async () => PARSED({ message: 'how did flat whites do' }),
+      persistEvidence: (bid, conv, ledger) => { persisted.push({ bid, conv, size: ledger.size, turnId: ledger.turnId }) },
+    })
+    const body = await res.json() as { response: string; provenance: { evidence: { turn_id: string; figures: Array<{ text: string; status: string; source_ids: string[] }> } } }
+    expect(body.response).toBe('Today $22.50; flat whites $1,060.00; muffins $99.')
+    const figs = Object.fromEntries(body.provenance.evidence.figures.map(f => [f.text, f]))
+    expect(figs['$22.50']).toMatchObject({ status: 'sourced', source_ids: ['anchor:revenue_today'] })
+    expect(figs['$1,060.00']).toMatchObject({ status: 'sourced', source_ids: ['tool:sales_by_product:1'] })
+    expect(figs['$99']).toMatchObject({ status: 'unknown', source_ids: [] })
+    expect(persisted).toEqual([{ bid: 'b1', conv: 'c-new', size: 2, turnId: body.provenance.evidence.turn_id }])
+  })
+
+  it('a figure-free answer is rendered byte-for-byte (no evidence key), and a gate records nothing', async () => {
+    classifyIntent.mockResolvedValue(INTENT())
+    classifyAriaIntent.mockResolvedValue(ARIA())
+    const body = { response: 'Sure — happy to help.', conversation_id: 'c1' }
+    const persist = vi.fn()
+    const res = await runTurn(ENV(), { registry: { council: async () => null, main: async () => makeTurnResult('main', body) }, parse: async () => PARSED(), persistEvidence: persist })
+    expect(JSON.stringify(await res.json())).toBe(JSON.stringify(body))
+    const gate = await runTurn(ENV(), { registry: {}, beforeParse: async () => makeTurnResult('rate_limited_user', { error: 'slow down' }, 429), parse: async () => PARSED(), persistEvidence: persist })
+    expect(gate.status).toBe(429)
+    // Neither the figure-free answer nor the gate writes ledger rows: there is no figure to show a source for.
+    expect(persist).not.toHaveBeenCalled()
+  })
+})

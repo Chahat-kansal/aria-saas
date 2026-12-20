@@ -90,7 +90,7 @@ vi.mock('@/lib/aria-tools', () => ({ ARIA_POS_TOOLS: [], executePOSTool: async (
 
 /* ── the pipeline, real ────────────────────────────────────────────────────────────────────── */
 
-const { understand, decide } = await import('@/lib/aria/ask/pipeline/run-turn')
+const { understand, decide, recordGrounding } = await import('@/lib/aria/ask/pipeline/run-turn')
 const { verifyAnswer, guardMainAnswer } = await import('@/lib/aria/ask/pipeline/verify')
 const { makeTurnResult } = await import('@/lib/aria/ask/pipeline/types')
 const { validateAndHeal } = await import('@/lib/aria/response-validator')
@@ -98,7 +98,15 @@ const { dropBlocksEchoingAnswer } = await import('@/lib/aria/block-content')
 const { venueClock } = await import('@/lib/aria/venue-clock')
 const { getRevenueSnapshot } = await import('@/lib/aria/revenue-snapshot')
 const { actionPlannerStrategy } = await import('@/lib/aria/ask/strategies/action-planner')
-const { ASK_EVAL_TASKS } = await import('./tasks')
+const { ASK_EVAL_TASKS: BENCH_TASKS } = await import('./tasks')
+// BRAIN-1+3 P3 — the substrate + ledger tasks live in their own file (the bench in tasks.ts is grown by another session).
+const { BRAIN13_TASKS } = await import('./tasks-brain13')
+const ASK_EVAL_TASKS = [...BENCH_TASKS, ...BRAIN13_TASKS]
+const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
+const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
+const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
+const { TurnLedger } = await import('@/lib/aria/evidence/ledger')
+const { buildTurnEvidence } = await import('@/lib/aria/evidence/turn-evidence')
 const { industryFacts, posReadinessFact, groupForecastByVenueDay } = await import('@/lib/aria/ask/context-facts')
 const { SETUP_OVERVIEW_RE, setupPeriodAsked, setupPeriodAnswer } = await import('@/lib/aria/ask/strategies/answer-council')
 const { buildSetupSteps } = await import('@/lib/aria/business-lifecycle')
@@ -200,6 +208,32 @@ const deps: Deps = {
       case 'setup_steps': return JSON.stringify(buildSetupSteps((t.input as { counts: never }).counts).map(st => ({ key: st.key, label: st.label, href: st.href })))  // FIX-ROUND-5 P1 — href added so a step's landing page is checked
     }
   },
+  async snapshot(t) {
+    // The builder reads through the fake (which really filters, counts and fails); the revenue helpers read
+    // `supabaseAdmin` — this file's in-memory table set — so both see the task's rows.
+    db.tables.pos_sales = (t.tables.pos_sales ?? []).map(r => ({ ...r }))
+    const fake = makeFakeDb(JSON.parse(JSON.stringify(t.tables)), { fail: t.fail })
+    const now = new Date(t.at)
+    const s = await buildBusinessSnapshot(BID, { db: fake as never, now, tz: t.tz })
+    const direct: Record<string, number> = {}
+    const win = takingsWindows(t.tz, now)
+    for (const key of t.direct ?? []) direct[key] = Math.round((await getRevenueForRange(BID, win[key].start, win[key].end, t.tz)).revenue * 100) / 100
+    return { snapshot: s as unknown as Record<string, unknown>, unknown_fields: s.unknown_fields, direct }
+  },
+  async ledger(t) {
+    // As the spine runs it: the lane records its tool rows → guardMainAnswer(ledger) → the spine records
+    // the grounding (recordGrounding) → the figure map over the text that SHIPS.
+    const ledger = new TurnLedger('00000000-0000-4000-8000-000000000013')
+    for (const src of t.sources) ledger.record(src)
+    const grounding = {
+      kind: 'full', ctx: null,
+      anchorSet: { figures: t.anchors.map(value => ({ value, label: 'fixture' })), queries: [{ name: 'revenue_today', ran: true, rows: 1, anchors: t.anchors.map(value => ({ value, label: 'fixture' })) }], emptyReason: null },
+    } as never
+    const g = guardMainAnswer({ text: t.raw, question: t.question, grounding, shown: { prose: [t.question] }, ledger: ledger.numbers() })
+    recordGrounding(ledger, grounding, makeTurnResult('main', { response: g.text }))
+    const ev = buildTurnEvidence(ledger, g.text, t.question)
+    return { text: g.text, figures: (ev?.figures ?? []).map(f => ({ text: f.text, status: f.status, source_ids: f.source_ids })) }
+  },
   async revenue(t) {
     db.tables.pos_sales = t.rows.map(r => ({ ...r, business_id: BID }))
     const s = await getRevenueSnapshot(BID, t.date)
@@ -207,8 +241,8 @@ const deps: Deps = {
   },
 }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 45
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 52/52 after BRAIN-1+3 P3 (snapshot facts = rows and = the canonical helper; every shipped figure carries a ledger source_id; unknown stays unknown in the snapshot and in the answer — 7 tasks, tasks-brain13.ts). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 52
 
 describe('npm run eval:ask', () => {
   it('runs every task through the pipeline and holds the pass^k floor', async () => {

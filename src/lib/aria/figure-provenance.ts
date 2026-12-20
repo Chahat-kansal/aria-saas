@@ -20,6 +20,7 @@
  */
 
 import { isReceipt, type FigureKind, type FigureReceipt } from './figure-receipt'
+import { matchFigure } from './evidence/number-matcher'
 
 /**
  * TRUST-1 adds a fourth treatment, `untraced`, and it is OPT-IN (`markUntraced`).
@@ -41,13 +42,34 @@ export interface FigureSegment {
   receipt?: FigureReceipt
   /** TRUST-1 — present only on `untraced`: why this number could not be traced. */
   reason?: string
+  /** BRAIN-3 P2 — the evidence-ledger rows behind this figure (this turn), when the turn recorded them. */
+  evidence?: FigureEvidence
+}
+
+/**
+ * BRAIN-3 P2 — the per-turn figure→ledger map the spine attaches as `provenance.evidence`
+ * (lib/aria/evidence/turn-evidence.ts). Declared structurally HERE because this module runs in the
+ * browser and must not import the server-side evidence modules.
+ */
+export interface ProvenanceEvidence {
+  turn_id: string
+  figures: Array<{ text: string; value: number; status: 'sourced' | 'derived' | 'unknown' | 'absence'; source_ids: string[]; derivation?: string }>
+  sources: Array<{ source_id: string; tool_name: string; computed_at: string; row_count: number | null }>
+}
+
+export interface FigureEvidence {
+  turnId: string
+  status: 'sourced' | 'derived'
+  sourceIds: string[]
+  sources: ProvenanceEvidence['sources']
+  derivation?: string
 }
 
 /** Same shape the verifier already matches on. Kept identical on purpose. */
 const FIGURE_RE = /(?:A?\$\s?-?[\d,]+(?:\.\d+)?)|(?:-?[\d,]+(?:\.\d+)?\s?%)/g
 
-/** 0.5% — a rounded citation of a real figure is the same figure, not a different one. */
-const TOLERANCE = 0.005
+/** 0.5% — a rounded citation of a real figure is the same figure, not a different one.
+ *  BRAIN-3 P2: the rule lives in evidence/number-matcher.ts as 'symmetric_half_pct'. */
 
 export interface ProvenanceInput {
   /** Values computed from real rows this turn. EMPTY means "we know nothing" — not "nothing matches". */
@@ -62,6 +84,49 @@ export interface ProvenanceInput {
   markUntraced?: boolean
   /** TRUST-1 — also recognise counts ("954 sales"), matched ONLY against count-kind receipts. */
   matchCounts?: boolean
+  /** BRAIN-3 P2 — the turn's ledger map. Only ever ADDS a source; never downgrades a figure. */
+  evidence?: ProvenanceEvidence
+}
+
+function isEvidence(x: unknown): x is ProvenanceEvidence {
+  if (!x || typeof x !== 'object') return false
+  const e = x as Record<string, unknown>
+  return typeof e.turn_id === 'string' && Array.isArray(e.figures) && Array.isArray(e.sources)
+}
+
+/** The ledger rows behind this figure, matched by its text first, then its value. null when none. */
+function evidenceFor(ev: ProvenanceEvidence | undefined, raw: string, value: number | null): FigureEvidence | undefined {
+  if (!isEvidence(ev) || value === null) return undefined
+  const backed = ev.figures.filter(f => (f.status === 'sourced' || f.status === 'derived') && Array.isArray(f.source_ids) && f.source_ids.length > 0)
+  const hit = backed.find(f => f.text === raw) ?? backed.find(f => f.value === value)
+  if (!hit) return undefined
+  const ids = new Set(hit.source_ids)
+  return {
+    turnId: ev.turn_id,
+    status: hit.status as 'sourced' | 'derived',
+    sourceIds: [...hit.source_ids],
+    sources: ev.sources.filter(s => ids.has(s.source_id)),
+    ...(hit.derivation ? { derivation: hit.derivation } : {}),
+  }
+}
+
+/** Owner-facing names for the ledger's tool names. Unlisted names are shown as they are. */
+const TOOL_LABEL: Record<string, string> = {
+  anchor_query: 'completed sales and records Aria checked this turn',
+  lane_provenance: 'figures Aria computed for this answer',
+  buildAskAriaContext: 'your business summary Aria read this turn',
+}
+
+function evidenceSentence(e: FigureEvidence): string {
+  const names = [...new Set(e.sources.map(s => TOOL_LABEL[s.tool_name] ?? s.tool_name.replace(/_/g, ' ')))]
+  const from = names.length ? names.join('; ') : 'your records, this turn'
+  return e.status === 'derived' ? `Worked out from ${from}.` : `From ${from}.`
+}
+
+function evidenceReceipt(e: FigureEvidence, kind: FigureKind): FigureReceipt | undefined {
+  const at = e.sources.map(s => s.computed_at).filter(Boolean).sort().pop()
+  if (!at) return undefined
+  return { source: [...new Set(e.sources.map(s => s.tool_name))].join(' + ') + ' · evidence ledger', computedAt: at, kind }
 }
 
 /**
@@ -99,12 +164,7 @@ function parseFigure(raw: string): number | null {
 }
 
 function matchAnchor(value: number, anchors: number[]): number | null {
-  for (const a of anchors) {
-    if (a === value) return a
-    const scale = Math.max(Math.abs(a), Math.abs(value), 1)
-    if (Math.abs(a - value) / scale <= TOLERANCE) return a
-  }
-  return null
+  return matchFigure(value, anchors, 'symmetric_half_pct')
 }
 
 /**
@@ -192,7 +252,19 @@ export function segmentFigures(text: string, input: ProvenanceInput = {}): Figur
     // An unbacked count is never flagged: "3 items" in a list is the answer's own arithmetic, not a
     // claim about the ledger. GROUNDING-TEETH is about dollars and percentages.
     const flaggable = input.markUntraced === true && figKind !== 'count'
-    if (anchors.length === 0 || value === null) {
+    // BRAIN-3 P2 — a figure an anchor cannot vouch for, but the turn's evidence ledger can, is verified
+    // FROM THE LEDGER (its own source sentence and receipt). Evidence never downgrades: an anchor match
+    // keeps its anchor label/receipt and simply carries the ledger rows too.
+    const ev = evidenceFor(input.evidence, raw, value)
+    const anchorHit = anchors.length === 0 || value === null ? null
+      : figKind === 'count' ? (candidates.find(a => a === value) ?? null) : matchAnchor(value, candidates)
+    if (ev && anchorHit === null) {
+      const receipt = evidenceReceipt(ev, figKind)
+      segments.push({
+        kind: 'figure', text: raw, tier: input.weakCostTiers ? 'estimated' : 'verified',
+        source: evidenceSentence(ev), evidence: ev, ...(receipt ? { receipt } : {}),
+      })
+    } else if (anchors.length === 0 || value === null) {
       // Nothing to check against — say nothing about it, unless the caller asked for the honest flag.
       segments.push(flaggable && value !== null
         ? { kind: 'figure', text: raw, tier: 'untraced', reason: UNTRACED_NO_ANCHORS }
@@ -216,6 +288,7 @@ export function segmentFigures(text: string, input: ProvenanceInput = {}): Figur
           text: raw,
           tier,
           ...(receipt ? { receipt } : {}),
+          ...(ev ? { evidence: ev } : {}),
           source: tier === 'estimated'
             ? `${label ?? 'Computed from your data this turn'} — but the cost behind it is an estimate, not a recorded purchase price, so treat the margin as indicative.`
             : (label ?? 'Computed from your data this turn.'),

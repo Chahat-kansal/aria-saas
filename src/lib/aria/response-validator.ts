@@ -5,6 +5,7 @@ import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { reconcileDayCounts, upcomingDatesFromContext } from '@/lib/aria/day-count-check'
 import { resolveCheapModelId, shapeRequestForModel, textOfContent } from '@/lib/ai/model-rules'
+import { matchesAny } from './evidence/number-matcher'
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0 })
 
@@ -130,7 +131,7 @@ export function stripUngroundedNumbers(text: string, anchorNumbers: number[]): {
     for (const m of matches) {
       const v = parseFloat(m.replace(/[^0-9.]/g, ''))
       if (!isFinite(v)) continue
-      const grounded = anchorNumbers.some(n => n === v || (n > 0 && Math.abs(n - v) / n <= 0.02))
+      const grounded = matchesAny(v, anchorNumbers, 'relative_2pct') // BRAIN-3 P2 — the one number-matcher
       if (!grounded) { fabricated = true; break }
     }
     if (fabricated) stripped.push(sentence)
@@ -391,7 +392,7 @@ Respond now. Call the tool first, then answer. If the question warrants a visual
         for (const m of matches) {
           const v = parseFloat(m.replace(/[^0-9.]/g, ''))
           if (!isFinite(v)) continue
-          const grounded = corpusNumbers.some(n => n === v || (n > 0 && Math.abs(n - v) / n <= 0.02))
+          const grounded = matchesAny(v, corpusNumbers, 'relative_2pct') // BRAIN-3 P2 — the one number-matcher
           if (!grounded) { fabricated = true; break }
         }
         if (fabricated) strippedCount++
