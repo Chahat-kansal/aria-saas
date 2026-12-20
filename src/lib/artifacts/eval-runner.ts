@@ -7,7 +7,8 @@
 import { createArtifact, editArtifact, type EngineDeps } from './engine'
 import { normaliseSpec } from './spec'
 import { checkRenderedText, htmlToText } from './guards'
-import type { ArtifactKind, ArtifactSpec } from './types'
+import type { ArtifactKind, ArtifactLayout, ArtifactSpec } from './types'
+import { brandKitFromRows } from './design/brand-kit'
 import type { LedgerSources } from './data-ledger'
 
 export interface ArtifactEvalInput {
@@ -16,6 +17,10 @@ export interface ArtifactEvalInput {
   writerSpec: Record<string, unknown> | null
   writerError?: string
   sources: { dashboard?: Record<string, unknown>; snapshotFacts?: Record<string, unknown>; products?: Array<Record<string, unknown>> }
+  /** PARITY-7/8 — the layout the request routes to (default: the kind's layout). */
+  layout?: ArtifactLayout
+  /** PARITY-7 P1 — the business's brand kit rows (businesses.logo_url + the default menu's brand_kit). */
+  brand?: { logo_url?: string | null; menuKit?: Record<string, unknown> | null }
 }
 
 export const EVAL_BID = 'ff5055a0-c351-4ada-817a-1804961035f3'
@@ -40,6 +45,9 @@ export async function runArtifactEvalTask(t: ArtifactEvalInput) {
     renderInProcess: async () => ({ pdf: Buffer.from('%PDF-1.7 eval'), png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }),
     sandboxEnabled: () => false,
     persistLedger: async () => 'stored',
+    loadBrandKit: async () => brandKitFromRows({ name: 'Sip Café', logo_url: t.brand?.logo_url ?? null }, t.brand?.menuKit ?? null),
+    // PARITY-7/8 — the dedicated pipelines (board, tool_app) replay the recorded model reply the same way.
+    draftDedicated: async () => (t.writerSpec ? { data: t.writerSpec, error: null } : { data: null, error: t.writerError ?? 'the writer did not answer' }),
     now: () => new Date('2026-12-20T03:00:00Z'),
     tz: 'Australia/Melbourne',
     store: {
@@ -61,7 +69,7 @@ export async function runArtifactEvalTask(t: ArtifactEvalInput) {
       downloadArtifactFile: async (bid, aid, n, name) => files.get(bid + '/' + aid + '/v' + n + '/' + name) ?? null,
     },
   }
-  const o = await createArtifact({ businessId: EVAL_BID, userId: null, conversationId: null, request: t.request, kind: t.artifactKind, title: 'Eval' }, deps)
+  const o = await createArtifact({ businessId: EVAL_BID, userId: null, conversationId: null, request: t.request, kind: t.artifactKind, layout: t.layout, title: 'Eval' }, deps)
   const html = o.html ?? ''
   const pageText = htmlToText(html)
   const specBuf = files.get(EVAL_BID + '/' + AID + '/v1/ledger.json')

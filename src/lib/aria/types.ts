@@ -40,6 +40,8 @@ export type AgentKey =
   // BRAIN-8 — the artifact maker: the spec writer (Sonnet) and the look-and-fix critic (cheap tier,
   // vision). Own keys so artifact spend is attributable. No CHECK on agent_key (see above).
   | 'artifact_writer' | 'artifact_critic'
+  // PARITY-7/8 — plan-board drafts and AI mini-app specs/reruns (cheap tier). Own keys for attribution.
+  | 'artifact_board' | 'artifact_mini_app'
   // PARITY-RESEARCH P3 — the research task's two model calls (plan the searches; write the report).
   // Own keys so research spend is attributable. No CHECK on agent_key (see above).
   | 'research_plan' | 'research_synthesis'

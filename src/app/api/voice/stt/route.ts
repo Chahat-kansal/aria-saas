@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { capabilityAllowed, capabilityOffText } from '@/lib/aria/capabilities'
 import { NextResponse } from 'next/server'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
@@ -21,6 +22,8 @@ import { STT_MAX_BYTES } from '@/lib/voice/wav'
 export const POST = withBusinessContext('voice/stt', async (req: Request, _ctx, { businessId }) => {
   const rl = await limit('voice:stt:' + businessId, { requests: 60, window: '1 m' })
   if (!rl.ok) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  // PARITY-14+15 P2 — the owner's Premium voice switch. 403 voice_off → the client keeps the phone's own voice.
+  if (!(await capabilityAllowed(businessId, 'voice'))) return NextResponse.json({ error: 'voice_off', message: capabilityOffText('voice') }, { status: 403 })
   const form = await req.formData().catch(() => null)
   const file = form?.get('audio')
   if (!form || !file || typeof file === 'string') return NextResponse.json({ error: 'audio required' }, { status: 400 })

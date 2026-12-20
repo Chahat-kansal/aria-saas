@@ -112,6 +112,8 @@ export const PRODUCT_MAP: ProductEntry[] = [
   // PARITY-FEAT-1 P3 — the file library.
   // PARITY-FEAT-1 P4 — goals.
   { feature: 'Goals', route: '/dashboard/aria/goals', aliases: ['goals', 'projects', 'my goals', 'targets'], blurb: 'Group chats and files around a goal, with instructions Aria follows inside it' },
+  // PARITY-7/8 — boards, live numbers and tools.
+  { feature: 'Make — boards, live numbers, tools', route: '/dashboard/aria/make', aliases: ['plan board', 'whiteboard', 'live numbers', 'live dashboard', 'mini apps', 'my tools', 'waste log', 'temperature log', 'tip split'], blurb: 'Plan boards Aria drafts and you edit, live numbers re-read from your records, and little tools that keep a log' },
   { feature: 'Your files', route: '/dashboard/aria/files', aliases: ['my files', 'file library', 'uploaded files', 'attachments'], blurb: 'Every file you attached in Ask Aria — open, download, or attach to a new chat' },
   { feature: 'AI Agents', route: '/dashboard/agents', aliases: ['agents', 'ai workers', 'background agents'], blurb: 'Manage autonomous AI agents running background tasks' },
   { feature: 'Compliance', route: '/dashboard/compliance', aliases: ['compliance hub', 'licensing', 'regulations', 'visa compliance'], blurb: 'Track liquor licences, Fair Work, visa right-to-work compliance' },

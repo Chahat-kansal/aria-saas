@@ -50,7 +50,7 @@ import { TurnDownloads } from '@/components/aria/TurnDownloads'
 import { storedTurnExtras } from '@/lib/aria/stored-turn-extras'
 import { planRegenerate, visibleTurns, versionPosition } from '@/lib/aria/answer-versions'
 import { TALK_STYLES, readTalkStyle, writeTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
-import { readAnswerDepth, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
+import { readAnswerDepth, hasDeviceDepthChoice, writeAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
 // PARITY-RESEARCH P2 — the "Search the web" switch.
 import { readWebMode, writeWebMode } from '@/lib/aria/search/web-mode'
 // PARITY-RESEARCH P3 — a research task's live progress inside the thread.
@@ -279,7 +279,16 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
-  useEffect(() => { setDepth(readAnswerDepth()) }, [])
+  useEffect(() => {
+    setDepth(readAnswerDepth())
+    // PARITY-14+15 P2 (P9) — no choice on this device yet → the owner's default for this role.
+    if (hasDeviceDepthChoice()) return
+    let cancelled = false
+    fetch('/api/aria/capabilities').then(r => (r.ok ? r.json() : null))
+      .then((j: { my_default_depth?: unknown } | null) => { if (!cancelled && j && (j.my_default_depth === 'think' || j.my_default_depth === 'quick')) setDepth(j.my_default_depth) })
+      .catch(() => { /* Quick, exactly as before */ })
+    return () => { cancelled = true }
+  }, [])
   const chooseDepth = useCallback((d: AnswerDepth) => { setDepth(d); writeAnswerDepth(d) }, [])
   // PARITY-RESEARCH P2 — "Search the web", per device. Off sends nothing and changes nothing.
   const [webMode, setWebMode] = useState(false)
@@ -635,10 +644,28 @@ export default function AskAriaTransition() {
     p.delete('attach')
     const qs = p.toString()
     window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash)
-    libraryFileAsFile(id)
-      .then(f => addFiles([f]))
+    // PARITY-14+15 P1 — a share from the phone can carry several files: `attach=id1,id2` (≤5).
+    // One id is exactly the old behaviour.
+    const ids = id.split(',').map(s => s.trim()).filter(Boolean).slice(0, 5)
+    Promise.all(ids.map(one => libraryFileAsFile(one)))
+      .then(fs => addFiles(fs))
       .catch(e => { setAttachNote((e as Error).message); setRoom('ask'); setWorking(true) })
   }, [addFiles])
+
+  // PARITY-14+15 P1 — `?draft=` (shared words from the phone's share sheet) fills the composer and is
+  // NOT sent: the owner did not type it. Never stomps a thread URL or a `?q=`. Fires once.
+  const draftParamRef = useRef(false)
+  useEffect(() => {
+    if (draftParamRef.current || typeof window === 'undefined') return
+    draftParamRef.current = true
+    const p = new URLSearchParams(window.location.search)
+    const d = (p.get('draft') ?? '').trim()
+    if (!d || readThreadId(window.location.search) || (p.get('q') ?? '').trim()) return
+    p.delete('draft')
+    const qs = p.toString()
+    window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash)
+    setInput(d.slice(0, 1000))
+  }, [])
 
   const onPasteFiles = useCallback((e: React.ClipboardEvent) => {
     const files = Array.from(e.clipboardData?.files ?? [])

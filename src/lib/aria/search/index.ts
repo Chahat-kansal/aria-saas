@@ -34,7 +34,27 @@ export interface SearchDeps {
   fetchImpl?: typeof fetch
   spend?: SpendGate
   log?: (row: AiCallRow) => Promise<boolean>
+  /** PARITY-14+15 P2 — the owner's Web search switch. Default reads agent_settings (capabilities.ts). */
+  capabilityOn?: (businessId: string) => Promise<boolean>
 }
+
+/**
+ * PARITY-14+15 P2 — is web search switched on for this business? An unreadable setting is the
+ * default (on — today's behaviour); a thrown import/client error is logged and also the default.
+ */
+async function webSearchAllowed(businessId: string, deps: SearchDeps): Promise<boolean> {
+  try {
+    if (deps.capabilityOn) return await deps.capabilityOn(businessId)
+    const { capabilityAllowed } = await import('@/lib/aria/capabilities')
+    return await capabilityAllowed(businessId, 'web_search')
+  } catch (e) {
+    console.error('[aria/search] capability check failed — default (on):', (e as Error).message)
+    return true
+  }
+}
+
+export const SEARCH_OFF_TEXT = 'Web search is turned off for this business by the owner (Settings › Aria capabilities). '
+  + 'Answer from business data only and say live web information is switched off.'
 
 async function defaultSpend(): Promise<SpendGate> {
   const { checkSpendAllowed, trackSpend, getDailySpend } = await import('@/lib/aria/cost-guard')
@@ -74,7 +94,7 @@ export type WebSearchToolResult =
     citations?: WebCitation[]
     note: string
   }
-  | { error: string; limit_reached?: true; not_configured?: true; source: 'web'; query?: string }
+  | { error: string; limit_reached?: true; not_configured?: true; disabled?: true; source: 'web'; query?: string }
 
 export const WEB_RESULT_NOTE =
   'WEB results, not this business\'s own figures. Cite each web fact inline as [Source: Title](URL) using only URLs listed here. '
@@ -102,6 +122,8 @@ export async function runWebSearch(a: RunWebSearchArgs, deps: SearchDeps = {}): 
   for (const w of cfg.warnings) console.warn('[aria/search] config:', w)
 
   if (cfg.provider === 'none') return { error: NOT_CONNECTED_TEXT, not_configured: true, source: 'web', query }
+  // PARITY-14+15 P2 — the owner's switch, BEFORE the cap and before any paid call. No ledger row: nothing ran.
+  if (!(await webSearchAllowed(a.businessId, deps))) return { error: SEARCH_OFF_TEXT, disabled: true, source: 'web', query }
 
   // 2 · the cap, BEFORE the paid call.
   const spend = deps.spend ?? await defaultSpend()
@@ -209,6 +231,8 @@ export async function runFetchTool(
   const extract = String(input.extract ?? 'main_content')
   if (!url) return { error: 'url required' }
   if (!/^https?:\/\//.test(url)) return { error: 'Invalid URL — must start with https://' }
+  // PARITY-14+15 P2 — reading a web page is web access too: the same switch gates it, on every path.
+  if (!(await webSearchAllowed(businessId, deps))) return { error: SEARCH_OFF_TEXT, url, disabled: true }
   if (!urlAllowedByDomainRules(url, cfg)) {
     return { error: 'That site is outside the web sources this business allows (ARIA_SEARCH_ALLOWED_DOMAINS / ARIA_SEARCH_BLOCKED_DOMAINS).', url, blocked_by_rules: true }
   }
@@ -228,6 +252,9 @@ export async function runWebFetch(
   const log = deps.log ?? defaultLog
   const costTag = a.costTag ?? 'search:fetch'
   if (!env.ANTHROPIC_API_KEY) return { kind: 'fallback', reason: 'ANTHROPIC_API_KEY not set' }
+  // PARITY-14+15 P3 sweep — the research runner reads pages through runWebFetch directly (not runFetchTool):
+  // the owner's Web search switch gates it too. 'done', not 'fallback': the direct path must not walk around it.
+  if (!(await webSearchAllowed(a.businessId, deps))) return { kind: 'done', result: { error: SEARCH_OFF_TEXT, url: a.url, disabled: true } }
   if (!urlAllowedByDomainRules(a.url, cfg)) {
     return { kind: 'done', result: { error: 'That site is outside the web sources this business allows.', url: a.url, blocked_by_rules: true } }
   }

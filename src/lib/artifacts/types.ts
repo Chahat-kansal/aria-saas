@@ -23,11 +23,47 @@ export const ARTIFACT_BUCKET = 'aria-artifacts'
 export const ARTIFACT_SIGNED_TTL_SECONDS = 60
 
 /** Page designs. Each is a fixed, tested template — model-written code runs ONLY in the sandbox. */
-export const ARTIFACT_LAYOUTS = ['report', 'one_pager', 'deck', 'menu', 'poster', 'invoice', 'dashboard', 'letter', 'mini_app'] as const
+export const ARTIFACT_LAYOUTS = ['report', 'one_pager', 'deck', 'menu', 'poster', 'invoice', 'dashboard', 'letter', 'mini_app', 'reel', 'board', 'live_numbers', 'tool_app'] as const
 export type ArtifactLayout = typeof ARTIFACT_LAYOUTS[number]
 
+/**
+ * PARITY-7/8 — layouts that run their OWN pipeline (not the spec writer → page template path):
+ *   board        plan board / whiteboard (columns + sticky notes), owner-edited   (src/lib/artifacts/board)
+ *   live_numbers certified-figure tiles, re-read from the canonical helpers on every open (./live)
+ *   tool_app     AI mini-app with per-app saved data (form + formulas + log)        (./mini-app)
+ * `reel` DOES use the spec path; it adds an MP4/GIF render (./motion). The spec writer is never shown
+ * the three dedicated layouts.
+ */
+export const DEDICATED_LAYOUTS = ['board', 'live_numbers', 'tool_app'] as const
+export type DedicatedLayout = typeof DEDICATED_LAYOUTS[number]
+export const SPEC_LAYOUTS: readonly ArtifactLayout[] = ARTIFACT_LAYOUTS.filter(l => !(DEDICATED_LAYOUTS as readonly string[]).includes(l))
+export function isDedicatedLayout(l: unknown): l is DedicatedLayout {
+  return typeof l === 'string' && (DEDICATED_LAYOUTS as readonly string[]).includes(l)
+}
+
+/**
+ * PARITY-7 P1 (C6/D6) — print and platform sizes. One design renders at any of these. Pixel sizes are
+ * the platforms' own recommended canvases; paper sizes are ISO. `table_talker` = A5 portrait (the
+ * common counter/table tent insert); `a_frame` = A1 portrait (standard A-frame / sandwich board).
+ */
+export const ARTIFACT_SIZES = {
+  a4: { label: 'A4 poster', w: 210, h: 297, unit: 'mm' },
+  a3: { label: 'A3 poster', w: 297, h: 420, unit: 'mm' },
+  a_frame: { label: 'A-frame sign (A1)', w: 594, h: 841, unit: 'mm' },
+  table_talker: { label: 'Table talker (A5)', w: 148, h: 210, unit: 'mm' },
+  ig_post: { label: 'Instagram post (4:5)', w: 1080, h: 1350, unit: 'px' },
+  ig_square: { label: 'Instagram square', w: 1080, h: 1080, unit: 'px' },
+  ig_story: { label: 'Instagram / Facebook story', w: 1080, h: 1920, unit: 'px' },
+  fb_post: { label: 'Facebook post', w: 1200, h: 630, unit: 'px' },
+} as const
+export type ArtifactSize = keyof typeof ARTIFACT_SIZES
+export const ARTIFACT_SIZE_KEYS = Object.keys(ARTIFACT_SIZES) as ArtifactSize[]
+export function isArtifactSize(v: unknown): v is ArtifactSize {
+  return typeof v === 'string' && (ARTIFACT_SIZE_KEYS as string[]).includes(v)
+}
+
 /** Every file format the engine can hand back. Which ones a given artifact has depends on its kind. */
-export const ARTIFACT_FORMATS = ['pdf', 'png', 'html', 'docx', 'pptx', 'xlsx', 'csv'] as const
+export const ARTIFACT_FORMATS = ['pdf', 'png', 'html', 'docx', 'pptx', 'xlsx', 'csv', 'mp4', 'gif'] as const
 export type ArtifactFormat = typeof ARTIFACT_FORMATS[number]
 
 export const FORMAT_MIME: Record<ArtifactFormat, string> = {
@@ -38,6 +74,8 @@ export const FORMAT_MIME: Record<ArtifactFormat, string> = {
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   csv: 'text/csv; charset=utf-8',
+  mp4: 'video/mp4',
+  gif: 'image/gif',
 }
 
 /* ── the data ledger ──────────────────────────────────────────────────────────────────────────── */
@@ -120,6 +158,8 @@ export interface ArtifactSpec {
   blocks: SpecBlock[]
   /** Deck only. */
   slides?: SpecSlide[]
+  /** PARITY-7 — print/platform size for poster, menu and reel layouts. Absent = the layout's default. */
+  size?: ArtifactSize
   /** What the writer could not do honestly (e.g. "no cost data recorded"). Drives partial / needs_input. */
   gaps: string[]
   /** Set when the request cannot proceed without the owner: drives needs_input / unable. */

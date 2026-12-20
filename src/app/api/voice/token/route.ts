@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { capabilityAllowed, capabilityOffText } from '@/lib/aria/capabilities'
 import { NextResponse } from 'next/server'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
@@ -22,6 +23,8 @@ const TokenBody = z.object({ language: z.unknown().optional() }).passthrough()
 export const POST = withBusinessContext('voice/token', async (req: Request, _ctx, { businessId }) => {
   const rl = await limit('voice:token:' + businessId, { requests: 30, window: '1 m' })
   if (!rl.ok) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
+  // PARITY-14+15 P2 — the owner's Premium voice switch. 403 voice_off → the client keeps the phone's own voice.
+  if (!(await capabilityAllowed(businessId, 'voice'))) return NextResponse.json({ error: 'voice_off', message: capabilityOffText('voice') }, { status: 403 })
   const parsed = await validateOptionalBody(req, TokenBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data

@@ -1,3 +1,4 @@
+import { capabilityAllowed, capabilityOffText } from '@/lib/aria/capabilities'
 import type { Tool } from '@anthropic-ai/sdk/resources/messages'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { CONNECTORS, knownIntegrationKeys, type ConnectorTool } from './catalog'
@@ -75,6 +76,8 @@ export async function availableConnectorTools(businessId: string): Promise<Avail
 
 /** Cheap per-turn check: should Ask be handed the two connector tools at all? */
 export async function businessHasConnectors(businessId: string): Promise<boolean> {
+  // PARITY-14+15 P2 — the owner's "Connected services" switch: off → Ask is not handed the tools at all.
+  if (!(await capabilityAllowed(businessId, 'connectors'))) return false
   try {
     if ((await connectedRows(businessId)).length > 0) return true
     return await hasShopify(businessId)
@@ -107,6 +110,10 @@ export function rankTools(tools: AvailableTool[], query: string, limit = 5): Ava
 
 export async function handleConnectorAskTool(name: string, input: unknown, businessId: string, userId: string | null = null): Promise<unknown> {
   const inp = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  // PARITY-14+15 P2 — and refused at execution too (a model that remembers the tool names gets nothing).
+  if ((name === 'connector_search' || name === 'connector_call') && !(await capabilityAllowed(businessId, 'connectors'))) {
+    return { error: capabilityOffText('connectors'), disabled: true }
+  }
   if (name === 'connector_search') {
     const tools = await availableConnectorTools(businessId)
     if (tools.length === 0) return { tools: [], message: 'No outside services are connected. The owner can connect Gmail, Google Calendar, Drive, Outlook, Xero, MYOB, Slack and more in Settings › Connections.' }

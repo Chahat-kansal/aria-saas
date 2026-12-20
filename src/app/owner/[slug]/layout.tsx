@@ -10,6 +10,18 @@ import { OwnerHeader } from '@/components/owner-app/Header'
 import { OwnerBottomNav, OwnerHelpButton } from '@/components/owner-app/BottomNav'
 import { OwnerBusinessProvider } from './OwnerBusinessContext'
 import { BG } from '@/app/owner/theme'
+import type { Metadata } from 'next'
+import { OwnerPwa } from '@/components/owner-app/OwnerPwa'
+
+// PARITY-14+15 P1 — the owner app installs as ITS OWN app (per-venue manifest: shortcuts + share
+// target), instead of inheriting the dashboard's root manifest.
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> | { slug: string } }): Promise<Metadata> {
+  const { slug } = 'then' in params ? await params : params
+  return {
+    manifest: '/owner/' + encodeURIComponent(slug) + '/manifest.webmanifest',
+    appleWebApp: { capable: true, title: 'Aria', statusBarStyle: 'default' },
+  }
+}
 
 // OWNER-APP PH-1 — /owner/[slug] resolves the URL slug to a business the same way public-by-slug
 // routes already do (resolveBusinessId, src/lib/aria/resolve-business.ts), but this surface is
@@ -57,6 +69,7 @@ export default async function OwnerAppLayout({
     <div style={{ minHeight: '100vh', background: BG, fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif', display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 480, minHeight: '100vh', background: BG, display: 'flex', flexDirection: 'column' }}>
         <OwnerHeader businessName={business.name} suburb={business.suburb} />
+        <OwnerPwa />
         <OwnerBusinessProvider business={business}>
           <div style={{ flex: 1, overflowY: 'auto' }}>{children}</div>
         </OwnerBusinessProvider>

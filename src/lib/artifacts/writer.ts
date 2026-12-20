@@ -8,14 +8,15 @@
 
 import { callModel } from '@/lib/ai/gateway'
 import type { ArtifactKind, ArtifactLayout, ArtifactSpec } from './types'
-import { ARTIFACT_LAYOUTS } from './types'
+import { ARTIFACT_SIZE_KEYS, SPEC_LAYOUTS } from './types'
 import { normaliseSpec } from './spec'
 
 export interface ModelSpend { cost_cents: number; calls: number }
 
 const SPEC_SCHEMA = `{
   "kind": "document|pdf|slides|spreadsheet|chart|mini_app|image|menu|other",
-  "layout": "${ARTIFACT_LAYOUTS.join('|')}",
+  "layout": "${SPEC_LAYOUTS.join('|')}",
+  "size": "${ARTIFACT_SIZE_KEYS.join('|')}?"   (poster, menu and reel only — the print/platform canvas; omit for the default)
   "title": "string", "subtitle": "string?", "audience": "string?",
   "theme": { "palette": "aria|warm|mono|bold|pastel|retro|night", "accent": "#RRGGBB?", "density": "airy|balanced|compact", "headline_scale": "normal|large|xl" },
   "blocks": [ one of:
@@ -46,7 +47,9 @@ If the request cannot be done honestly with this ledger (e.g. it needs data the 
 
 Design: commit to a clear direction. Strong hierarchy — one idea per section, short paragraphs (2–4 sentences), meaningful headings that say the finding ("Saturday carries the week"), KPIs for the 2–4 numbers that matter, a chart where a trend or comparison is the point, tables only for detail. Default palette "aria" (forest green and sage, Fraunces italic headlines) unless the owner asks for a look; then pick the nearest palette and optionally an accent hex. Plain Australian English. No filler, no hype.
 
-Layouts: report (multi-page document), one_pager, letter (formal letter or SOP), deck (slides — fill "slides"), menu (menu_section per category), poster (flyer/sign: short headline, few words), invoice (statement-style), dashboard (KPIs + charts, landscape), mini_app (interactive page: tables become searchable/sortable).
+Layouts: report (multi-page document), one_pager, letter (formal letter or SOP), deck (slides — fill "slides"), menu (menu_section per category), poster (flyer/sign: short headline, few words), invoice (statement-style), dashboard (KPIs + charts, landscape), mini_app (interactive page: tables become searchable/sortable), reel (a 15-second animated promo for Instagram/Facebook: each block becomes one scene — keep 3–6 blocks: a heading, 1–2 kpis blocks or a menu_section, a short paragraph or callout; the business name and logo close it).
+
+Signage and social: a poster with "size" a_frame (A-frame board), table_talker (counter/table tent), a4/a3 (wall poster), ig_post / ig_square / ig_story / fb_post (social image). The owner's brand kit (logo, colours, font) is applied by code — do not choose a palette unless the owner asks for a different look.
 
 Return ONLY the JSON object, no prose, no code fences. Schema:
 ${SPEC_SCHEMA}`

@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
 import { SharePanel } from './SharePanel'
+import { ToolAppFrame } from './ToolAppFrame'
+import { LiveNumbersView } from './LiveNumbersView'
 
 /**
  * BRAIN-8 P3 — the artifact card in Ask: live preview, honest status, version history, "Change this",
@@ -19,10 +21,19 @@ type Version = {
 }
 type Artifact = {
   id: string; title: string; kind: string; status: string; status_note: string | null; stale: boolean; html: string | null
+  /** PARITY-7/8 — the design (reel, board, live_numbers, tool_app…); older rows have none. */
+  layout?: string | null; engine?: string | null
 }
 
-const FORMAT_LABEL: Record<string, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV', png: 'Image', html: 'Web page' }
-const FORMAT_ORDER = ['pdf', 'docx', 'pptx', 'xlsx', 'csv', 'png', 'html']
+const FORMAT_LABEL: Record<string, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV', png: 'Image', html: 'Web page', mp4: 'Video (MP4)', gif: 'GIF' }
+const FORMAT_ORDER = ['mp4', 'gif', 'pdf', 'docx', 'pptx', 'xlsx', 'csv', 'png', 'html']
+/** PARITY-7 P1 — the sizes offered under a poster/sign/menu/reel (see src/lib/artifacts/types.ts ARTIFACT_SIZES). */
+const SIZE_LINKS = [
+  { key: 'ig_post', label: 'Instagram post', format: 'png' }, { key: 'ig_story', label: 'Story', format: 'png' },
+  { key: 'ig_square', label: 'Square', format: 'png' }, { key: 'fb_post', label: 'Facebook', format: 'png' },
+  { key: 'a4', label: 'A4 PDF', format: 'pdf' }, { key: 'a3', label: 'A3 PDF', format: 'pdf' },
+  { key: 'a_frame', label: 'A-frame PDF', format: 'pdf' }, { key: 'table_talker', label: 'Table talker PDF', format: 'pdf' },
+] as const
 const STATUS_LABEL: Record<string, { text: string; tone: 'ok' | 'warn' | 'bad' | 'busy' }> = {
   ready: { text: 'Ready', tone: 'ok' }, partial: { text: 'Partly done', tone: 'warn' }, needs_input: { text: 'Needs your input', tone: 'warn' },
   unable: { text: "Couldn't be made", tone: 'bad' }, failed: { text: "Couldn't be made", tone: 'bad' }, generating: { text: 'Making it…', tone: 'busy' },
@@ -41,6 +52,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   const [busy, setBusy] = useState<'' | 'edit' | 'refresh' | 'revert'>('')
   const [instruction, setInstruction] = useState('')
   const [msg, setMsg] = useState('')
+  const [videoBusy, setVideoBusy] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
@@ -110,7 +122,27 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
         <div className="px-4 py-2 text-xs" style={{ color: a.status === 'ready' ? C.muted : C.warn, background: a.status === 'ready' ? 'transparent' : 'rgba(138,75,8,0.05)' }}>{a.status_note}</div>
       )}
 
-      {a?.html && !isOld && (
+      {/* PARITY-7 P2 — a reel previews as its own animation (pure CSS, no script) at phone size. */}
+      {a?.html && !isOld && a.layout === 'reel' && (
+        <div className="flex justify-center py-3" style={{ background: '#F4F6F3' }}>
+          <div style={{ width: 324, height: 576, overflow: 'hidden', borderRadius: 18, boxShadow: '0 6px 24px rgba(16,24,40,.18)' }}>
+            <iframe title={a.title} srcDoc={a.html} sandbox="" referrerPolicy="no-referrer" style={{ width: 1080, height: 1920, border: 'none', transform: 'scale(0.3)', transformOrigin: '0 0' }} />
+          </div>
+        </div>
+      )}
+      {/* PARITY-8 P5 — a mini-app runs here with its saved data (ToolAppFrame is its only way to save). */}
+      {a?.html && !isOld && a.layout === 'tool_app' && a.status !== 'generating' && <ToolAppFrame appId={id} html={a.html} title={a.title} height={560} />}
+      {a && !isOld && a.layout === 'live_numbers' && a.status !== 'generating' && <LiveNumbersView id={id} compact />}
+      {/* PARITY-7 P3 / PARITY-8 P4 — a board is edited, and live numbers are re-read, on their own page. */}
+      {a && !isOld && (a.layout === 'board' || a.layout === 'live_numbers' || a.layout === 'tool_app') && a.status !== 'generating' && (
+        <div className="px-4 pt-3">
+          <a href={(a.layout === 'board' ? '/dashboard/aria/boards/' : a.layout === 'live_numbers' ? '/dashboard/aria/live/' : '/dashboard/aria/mini-apps/') + encodeURIComponent(id)}
+            className="inline-flex items-center px-4 rounded-xl text-sm font-semibold" style={{ minHeight: 44, background: C.forest, color: '#fff' }}>
+            {a.layout === 'board' ? 'Open the board to edit' : a.layout === 'live_numbers' ? 'Open live numbers' : 'Open the tool full screen'}
+          </a>
+        </div>
+      )}
+      {a?.html && !isOld && a.layout !== 'reel' && a.layout !== 'tool_app' && a.layout !== 'live_numbers' && (
         <iframe
           title={a.title}
           srcDoc={lockPreviewHtml(a.html, interactive)}
@@ -130,6 +162,29 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
               {formats.map(f => (
                 <a key={f} className={btn} style={btnStyle} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?format=' + f + (shown ? '&v=' + shown.version_no : '')} target="_blank" rel="noopener noreferrer">{FORMAT_LABEL[f] ?? f.toUpperCase()}</a>
               ))}
+            </div>
+          )}
+          {/* PARITY-7 P1 (C6/D6) — one design, every print and social size (same figures, brand kit applied). */}
+          {(a.kind === 'image' || a.kind === 'menu') && shown && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-xs" style={{ color: C.muted }}>Sizes</span>
+              {SIZE_LINKS.map(sz => (
+                <a key={sz.key} className={btn} style={{ ...btnStyle, minHeight: 36 }} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/sizes?size=' + sz.key + '&format=' + sz.format + '&v=' + shown.version_no} target="_blank" rel="noopener noreferrer">{sz.label}</a>
+              ))}
+            </div>
+          )}
+          {a.layout === 'reel' && shown && !formats.includes('mp4') && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <button type="button" className={btn} style={{ background: C.forest, color: '#fff', border: 'none', minHeight: 44 }} disabled={videoBusy} onClick={async () => {
+                setVideoBusy(true); setMsg('')
+                try {
+                  const res = await fetch('/api/aria/artifacts/' + encodeURIComponent(id) + '/video', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: shown.version_no }) })
+                  const j = await res.json().catch(() => ({})) as { error?: string }
+                  if (!res.ok) setMsg(j.error ?? 'The video could not be made.')
+                  else { setMsg('Saved the video (MP4) and GIF to version ' + shown.version_no + '.'); await load() }
+                } catch (e) { setMsg((e as Error).message) } finally { setVideoBusy(false) }
+              }}>{videoBusy ? 'Making the video…' : 'Make the video (MP4 + GIF)'}</button>
+              <span className="text-xs" style={{ color: C.muted }}>15 seconds, story size. You post it yourself — Aria never posts for you.</span>
             </div>
           )}
           {versions.length > 1 && (
