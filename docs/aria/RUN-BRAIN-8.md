@@ -89,3 +89,59 @@ sealed-frame sweep (a comment wording), font-stack rail (PowerPoint takes one fa
 ~$0.003, fix round ~$0.050 → **~$0.047–0.152 per artifact** (mid $0.099). Projection **AI $1.2218 →
 $1.3208/business/day (+$0.0990)** mid. Sealed path (not in projection, inert): + designer ~$0.14/round +
 **~$0.0016 per sandbox render**.
+
+**Gates.** `tsc --noEmit` 0 · vitest **541 files / 4,739 tests green** (full suite, P1 tree alone, P3
+set aside) · eslint (changed files) clean · canon rail pass · `npm run build` not run (instruction).
+**Commit** `95e3da3`.
+
+**NOT done, and why.**
+- **Model-written pptxgenjs / python code in the sandbox.** With the sandbox on, the model writes free-form
+  HTML (→ PDF/PNG). PowerPoint, Word and Excel are still produced from the spec by fixed in-process
+  templates (pptxgenjs/docx/exceljs). Running model-written deck/spreadsheet code needs a second sandbox
+  job script and a text extractor for the deterministic check; left for BRAIN-9/11 rather than shipping
+  it unverified (no sandbox credentials here).
+- **No live run.** No `.env.local` in this session: no Anthropic or Supabase service key, so the writer
+  and critic were never called for real and nothing was written to production except the rolled-back proof.
+- `typst` / `react` source kinds: not used (the DDL allows them; nothing writes them).
+
+**Discovered.**
+- `src/lib/menu/menu-pdf.ts` (Menu Builder, MENU-1) already prints menus with saved brand kits and
+  per-item overrides. The Ask "make me a menu" artifact reads `pos_products` directly. BRAIN-10 (brand
+  tokens) should make the artifact menu read the Menu Builder's saved config instead of a second look.
+- `fetchDashboardData`'s `pos_sale_items` read has no sale-status filter (items from voided/draft sales
+  count toward "top products"). Pre-existing, not changed (out of scope); the artifact ledger inherits it
+  for `top_products_7d` — flagged for a money/grounding sprint.
+
+---
+
+## PHASE 2 — design quality
+
+**Scope.** The design system itself shipped with P1 (the renderer needs it): `design/tokens.ts` (7
+palettes, WCAG contrast, accent refusal), `design/format.ts` (A$1,234.50, dd/mm/yyyy, "unknown"),
+`design/charts.ts` (ECharts SSR → SVG, no DOM/network; null = gap), and 9 layouts in `render/html.ts`
+(report, one_pager, letter/SOP, deck 16:9, menu, poster A3, invoice-style, dashboard landscape, mini_app)
+with `@page` sizes and "Page X of Y" running footers. **This phase:** the **legacy deliverable views**
+(dashboard, scorecard, comparison, ranked list, single answer — `deliverables.ts`) re-skinned into the
+same system, plus screen padding for the letter/dashboard previews, plus the accessibility proof.
+
+**How (RULE 0).** All five generators begin their `<style>` with `SHARED_CSS`, so the new look is ONE
+override layer (`LEGACY_THEME_CSS`, with `LEGACY_FONT_IMPORT` leading the sheet because `@import` is
+ignored anywhere else). Inline dark colours are re-coloured by attribute selector + `!important`. No
+generator, figure, script (sort, filter, tooltip, CSV), or data path changed.
+
+**Before → after** (`/home/claude/shots/brain8/legacy-*-before.png` / `-after.png`, real Chromium):
+near-black page, grey-on-black 10 px labels, Cormorant falling back to Times, pale sage bars →
+warm paper, forest Fraunces italic titles and totals, AA-legible labels, forest bars, zebra tables,
+amber low-stock accent kept. Number formatting (`$4446.90`, no separators) deliberately NOT changed:
+those strings are what the grounding verifiers already match.
+
+**Verify.** `design/design.test.ts` (13): every palette — ink/paper, ink/surface, muted/paper ≥ 4.5,
+primary/paper ≥ 3 (large), onPrimary/primary ≥ 4.5, warn ("unknown")/paper ≥ 4.5; accent refusal; AU
+formats; chart gap-not-zero and no "A$" in the SVG; the legacy layer's every text colour ≥ 4.5 on its
+surface and present in the CSS; the font import leads. Existing `deliverables-*.test.ts` unchanged and green.
+**Mutation.** Legacy muted `#4A5A50` → `#B0B0B0` in the layer → **1 red**; `aria` palette muted →
+`#9AA79E` → **1 red**. Restored → green.
+**Sweep.** `SHARED_CSS` users: 5 generators, all covered by the one layer. Other dark-themed HTML
+outputs outside this domain (`canopy-reports.ts`, `reports/weekly-pdf.ts`, `inventory/report-pdf.ts`,
+`menu/menu-pdf.ts`): **4**, listed, not touched.
+**Cost.** No model call added or changed: **+$0.0000/business/day**.

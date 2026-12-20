@@ -168,7 +168,7 @@ function layoutCss(spec: ArtifactSpec, p: Palette): string {
 .cover::after{content:"";position:absolute;right:-30mm;top:-30mm;width:90mm;height:90mm;border-radius:50%;background:${p.accent};opacity:.22}
 .cover h1{color:${p.onPrimary};position:relative}.cover .sub{color:${p.onPrimary};opacity:.86;position:relative;margin-bottom:0}
 .cover .mast{color:${p.onPrimary};opacity:.8;border-color:rgba(255,255,255,.25)}.cover .mast b{color:${p.onPrimary}}`
-    case 'letter': return `.page{padding:0}.lh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid ${p.primary};padding-bottom:10px;margin-bottom:26px}
+    case 'letter': return `.page{padding:0}@media screen{.page{padding:18mm}}.lh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid ${p.primary};padding-bottom:10px;margin-bottom:26px}
 .lh .brand{font-family:${p.displayFont};font-style:italic;font-weight:600;font-size:22pt;color:${p.primary}}.lh .date{color:${p.muted};font-size:9.5pt}
 h1{font-size:20pt;margin-bottom:14px}`
     case 'deck': return `.page{padding:0}
@@ -195,7 +195,7 @@ h1{font-size:20pt;margin-bottom:14px}`
 .page::after{content:"";position:absolute;right:-50mm;bottom:-50mm;width:170mm;height:170mm;border-radius:50%;background:${p.primary};opacity:.12}
 .page>*{position:relative}h1{font-size:${spec.theme.headline_scale === 'normal' ? 54 : 84}pt;line-height:.95}.sub{font-size:20pt}
 .page p,.page li{font-size:16pt}.kpi-v{font-size:44pt}`
-    case 'dashboard': return `.page{padding:0}.kpis.k4{grid-template-columns:repeat(4,1fr)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+    case 'dashboard': return `.page{padding:0}@media screen{.page{padding:10mm 12mm}}.kpis.k4{grid-template-columns:repeat(4,1fr)}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 h1{font-size:30pt}`
     case 'mini_app': return `.page{max-width:980px;margin:0 auto}.toolbar{display:flex;gap:8px;margin:6px 0 10px}
 .toolbar input{flex:1;padding:8px 12px;border:1px solid ${p.rule};border-radius:10px;font:inherit;background:#fff;color:${p.ink}}
