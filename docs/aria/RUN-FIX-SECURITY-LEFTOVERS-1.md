@@ -95,3 +95,23 @@ _Filled in at the end of the run._
   `business_id` to `getBusinessContext` / a `businessId:` field → **0** after the fix (53 files pass
   a variable named `business_id`, but in all of them it is the route's only/resolved id).
 - **Gates:** tsc 0 · vitest 496 / 4169 · eslint 0 · canon rail: see commit.
+
+### P4 — aria/bundle-builder: no sales figures in anonymous kiosk mode
+
+- **Bug:** `GET /api/aria/bundle-builder?business_id=…` with no session (kiosk mode, admin client)
+  returned `times_sold` — an internal sales metric — for any business to anyone.
+- **Fix:** public branch's select no longer includes `times_sold`. Signed-in branch (`select('*')`)
+  unchanged.
+- **Consumer test (RULE 20):** the public branch's only consumer is
+  `src/components/bundles/BundlesShelf.tsx` (rendered by `in-store/[business_id]/KioskClient.tsx`).
+  It never read `times_sold` in **any** version (`git log` of the file: 1 commit, 0 references), so a
+  cached kiosk bundle cannot break. `dashboard/bundles/page.tsx` reads `times_sold` but calls without
+  `business_id` → signed-in branch → still gets it (asserted). Removal proceeds unattended.
+- **Test:** `src/app/api/aria/bundle-builder/public-kiosk.test.ts` — the admin mock holds a full row and
+  projects only the selected columns; anonymous response has no `times_sold`/`revenue_generated` and
+  has every field BundlesShelf renders; signed-in response still has `times_sold`. 2/2.
+- **Mutation:** `times_sold` restored to the public select → **1 red**.
+- **Sweep:** sales-figure columns (`times_sold|revenue_generated|units_sold|total_sold|sales_count`)
+  in any anonymous route (`api/public`, `api/cx`, `api/menu`) → **0**; the 15 other hits are on
+  signed-in/cron routes already classified by FIX-AUTHZ-SWEEP-1.
+- **Gates:** tsc 0 · vitest 497 / 4171 · eslint 0 · canon rail: see commit.
