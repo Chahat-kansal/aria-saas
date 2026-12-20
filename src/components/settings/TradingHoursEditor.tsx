@@ -16,6 +16,15 @@ const sel: React.CSSProperties = {
   padding: '8px 10px', fontSize: 13, color: 'var(--text-primary)', fontFamily: 'inherit', minWidth: 112,
 }
 
+// FIX-ROUND-7 P4 (phone audit 5, V5) — on a phone each day wrapped: the "Closes…" select dropped alone
+// onto a second line, splitting "to" from its value and doubling the list. The row was a wrapping flex
+// row whose fixed widths (92 + 78 + 112 + 112 + gaps) needed ~450px, more than a 500px screen leaves
+// inside the card. It is now a five-column grid — day · Closed · opens · "to" · closes — where the two
+// time selects share the remaining width and may shrink (minWidth 0), so a day is always ONE row.
+// Measured budget at 500px (≈410px inside the card): 64 + ~62 + 14 + 2 × ≥90 + 4 × 8 ≈ 352px.
+export const HOURS_ROW_COLUMNS = 'minmax(64px, 92px) auto minmax(0, 1fr) auto minmax(0, 1fr)'
+const rowSel: React.CSSProperties = { ...sel, minWidth: 0, width: '100%', maxWidth: 160, padding: '8px 6px' }
+
 export function TradingHoursEditor() {
   const [days, setDays] = useState<EditorDay[] | null>(null)
   const [timezone, setTimezone] = useState<string>('')
@@ -84,23 +93,23 @@ export function TradingHoursEditor() {
       {days && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {days.map(d => (
-            <div key={d.day_of_week} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ width: 92, fontSize: 13, fontWeight: 600 }}>{DAY_NAMES[d.day_of_week]}</span>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)', width: 78 }}>
+            <div key={d.day_of_week} data-hours-row style={{ display: 'grid', gridTemplateColumns: HOURS_ROW_COLUMNS, alignItems: 'center', columnGap: 8, maxWidth: 560 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{DAY_NAMES[d.day_of_week]}</span>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                 <input type="checkbox" checked={d.is_closed} onChange={e => patch(d.day_of_week, { is_closed: e.target.checked })} />
                 Closed
               </label>
               {d.is_closed ? (
-                <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Closed all day</span>
+                <span style={{ fontSize: 12, color: 'var(--text-tertiary)', gridColumn: '3 / 6' }}>Closed all day</span>
               ) : (
                 <>
-                  <select aria-label={`${DAY_NAMES[d.day_of_week]} opening time`} style={sel} value={d.open} onChange={e => patch(d.day_of_week, { open: e.target.value })}>
+                  <select aria-label={`${DAY_NAMES[d.day_of_week]} opening time`} style={rowSel} value={d.open} onChange={e => patch(d.day_of_week, { open: e.target.value })}>
                     {!d.open && <option value="">Opens…</option>}
                     {d.open && !TIMES.some(t => t.value === d.open) && <option value={d.open}>{d.open}</option>}
                     {TIMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                   <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>to</span>
-                  <select aria-label={`${DAY_NAMES[d.day_of_week]} closing time`} style={sel} value={d.close} onChange={e => patch(d.day_of_week, { close: e.target.value })}>
+                  <select aria-label={`${DAY_NAMES[d.day_of_week]} closing time`} style={rowSel} value={d.close} onChange={e => patch(d.day_of_week, { close: e.target.value })}>
                     {!d.close && <option value="">Closes…</option>}
                     {d.close && !TIMES.some(t => t.value === d.close) && <option value={d.close}>{d.close}</option>}
                     {TIMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}

@@ -134,3 +134,48 @@ export function isAllowedTimezone(tz: unknown, current?: string | null): tz is s
   if (!AU_TIMEZONES.some(z => z.value === tz) && tz !== current) return false
   try { new Intl.DateTimeFormat('en-AU', { timeZone: tz }); return true } catch { return false }
 }
+
+// FIX-ROUND-7 P4 (phone audit 5, V6) — Website chat kept its own free-text "Opening hours" (Mon–Sun) in
+// widget_configs.opening_hours, separate from these business_hours rows, so the same fact lived in two
+// places. Readers of the widget's field (sibling sweep, 3): the public widget chat prompt, the embedded
+// widget chat's intent context, and buildWebsiteAssistantContext. business_hours is now the source of
+// truth for all three; the widget's old text is used ONLY when no business_hours row exists, so an
+// owner who typed hours there before the editor existed loses nothing.
+
+/** Row times → '9:00 am – 5:00 pm' | 'Closed'; null when the row says nothing usable. */
+function dayText(r: HoursRow): string | null {
+  if (r.is_closed) return 'Closed'
+  const o = normaliseTime(r.open_time), c = normaliseTime(r.close_time)
+  if (!o || !c) return null
+  return `${formatAuTime(o)} – ${formatAuTime(c)}`
+}
+
+/** business_hours rows → { Monday: '9:00 am – 5:00 pm', …, Sunday: 'Closed' } in Australian week order. Days with no usable row are omitted, never invented. */
+export function hoursRowsToDayText(rows: HoursRow[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const dow of WEEK_ORDER) {
+    const r = rows.find(x => Number(x.day_of_week) === dow)
+    const t = r ? dayText(r) : null
+    if (t) out[DAY_NAMES[dow]] = t
+  }
+  return out
+}
+
+/** The widget's legacy free-text hours, cleaned: string values only, blanks dropped. */
+export function legacyWidgetHours(legacy: unknown): Record<string, string> {
+  if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(legacy as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim()
+  }
+  return out
+}
+
+/** What Website chat says the hours are: the trading-hours editor's rows when there are any, else the widget's old text. */
+export function widgetOpeningHours(rows: HoursRow[] | null | undefined, legacy: unknown): { hours: Record<string, string>; source: 'trading_hours' | 'widget_legacy' | 'none' } {
+  const fromRows = hoursRowsToDayText(rows ?? [])
+  if (Object.keys(fromRows).length > 0) return { hours: fromRows, source: 'trading_hours' }
+  const old = legacyWidgetHours(legacy)
+  if (Object.keys(old).length > 0) return { hours: old, source: 'widget_legacy' }
+  return { hours: {}, source: 'none' }
+}

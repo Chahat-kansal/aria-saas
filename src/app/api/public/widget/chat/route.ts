@@ -5,6 +5,7 @@ export const maxDuration = 45
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { loadWidgetOpeningHours } from '@/lib/trading-hours-widget'
 import Anthropic from '@anthropic-ai/sdk'
 import { limit } from '@/lib/rate-limit'
 import { createDecision } from '@/lib/decisions/createDecision'
@@ -169,6 +170,9 @@ export async function POST(req: Request) {
     // ── Build system prompt ───────────────────────────────────────────────
     const now = new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney' })
     const apptEnabled = config.appointments_enabled === true
+    // FIX-ROUND-7 P4 (V6) — hours come from Settings → Trading hours (business_hours); the widget's own
+    // stored text only when the owner has never set trading hours.
+    const openingHours = await loadWidgetOpeningHours(businessId, config.opening_hours)
 
     const systemPrompt = [
       'You are ' + (config.bot_name ?? 'Aria') + ', the AI assistant for ' + (biz?.name ?? 'this business') + ' — an Australian ' + (biz?.industry ?? 'retail') + ' business' + (biz?.city ? ' in ' + biz.city : '') + '.',
@@ -178,8 +182,8 @@ export async function POST(req: Request) {
         ? 'Your goal is to help visitors with questions, guide them to products, and encourage them to visit or book.'
         : 'Your goal is to answer questions accurately and helpfully.',
       '',
-      config.opening_hours && Object.keys(config.opening_hours).length > 0
-        ? 'Opening hours:\n' + Object.entries(config.opening_hours).map(([d, h]) => d + ': ' + h).join('\n')
+      Object.keys(openingHours).length > 0
+        ? 'Opening hours:\n' + Object.entries(openingHours).map(([d, h]) => d + ': ' + h).join('\n')
         : '',
       config.services ? 'Services offered:\n' + config.services : '',
       biz?.phone ? 'Phone: ' + biz.phone : '',

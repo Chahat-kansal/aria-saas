@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getBusinessItems, getBusinessSales, type Item } from '@/lib/business-data';
 import { buildWebsiteAssistantContext, buildProductContext } from '@/lib/aria/website-assistant-data';
+import { loadWidgetOpeningHours } from '@/lib/trading-hours-widget';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
@@ -189,7 +190,10 @@ async function _POST(req: Request) {
     const intent = classifyIntent(message);
 
     // Build enriched context (includes recipes/menu for cafes/restaurants)
-    const assistantCtx = await buildWebsiteAssistantContext(businessId, config);
+    // FIX-ROUND-7 P4 (V6) — hours come from Settings → Trading hours (business_hours); the widget's own
+    // stored text only when the owner has never set trading hours. Both readers below get the same value.
+    const openingHours = await loadWidgetOpeningHours(businessId, config.opening_hours);
+    const assistantCtx = await buildWebsiteAssistantContext(businessId, { ...config, opening_hours: openingHours });
     const enrichedIntentContext = buildProductContext(intent, message, assistantCtx);
 
     // Fall back to legacy item-based context if enriched context is empty
@@ -210,7 +214,7 @@ async function _POST(req: Request) {
     }
 
     if (!intentContext) {
-      const hours = (config.opening_hours as Record<string, string>) ?? {};
+      const hours = openingHours;
       intentContext = buildIntentContext(intent, message, items, hours);
     }
 

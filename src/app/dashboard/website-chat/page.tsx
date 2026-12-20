@@ -4,6 +4,7 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import { useVerticalCopy } from '@/lib/industry/use-industry'
+import { widgetOpeningHours, type HoursRow } from '@/lib/trading-hours'
 
 interface FAQ { q: string; a: string; }
 interface OpeningHours { [day: string]: string; }
@@ -99,6 +100,23 @@ export default function WebsiteChatPage() {
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('setup');
+  // FIX-ROUND-7 P4 (phone audit 5, V6) — opening hours live in ONE place: Settings → Trading hours
+  // (business_hours). The chat assistant reads them from there (lib/trading-hours-widget.ts); this page
+  // shows them read-only and links to the editor. The widget's old free-text hours are kept in the
+  // payload untouched (never wiped) and are shown — and used by the assistant — only until trading
+  // hours are set. null = still loading; a failed read is shown, not hidden.
+  const [tradingRows, setTradingRows] = useState<HoursRow[] | null>(null);
+  const [tradingErr, setTradingErr] = useState('');
+  useEffect(() => {
+    fetch('/api/settings/trading-hours')
+      .then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error ?? 'Could not load trading hours.');
+        setTradingRows((d.hours ?? []) as HoursRow[]);
+      })
+      .catch((e: Error) => { setTradingErr(e.message || 'Could not load trading hours.'); setTradingRows([]); });
+  }, []);
+  const shownHours = widgetOpeningHours(tradingRows, config.opening_hours);
 
   const load = useCallback(async () => {
     if (!business?.id) return;
@@ -222,7 +240,7 @@ export default function WebsiteChatPage() {
     { label: 'Widget enabled', done: config.enabled },
     { label: 'Bot name set', done: !!config.bot_name },
     { label: 'Greeting message set', done: !!config.greeting },
-    { label: 'Opening hours added', done: Object.values(config.opening_hours).some(v => v.trim()) },
+    { label: 'Opening hours added', done: shownHours.source !== 'none' },
     { label: 'FAQs added', done: config.faqs.length > 0 },
     { label: 'Escalation contact set', done: !!(config.escalation_phone || config.escalation_email) },
     { label: 'Allowed domain set', done: !!config.allowed_domain },
@@ -363,16 +381,29 @@ export default function WebsiteChatPage() {
               </Panel>
 
               <Panel title="Opening hours">
-                <div className="space-y-2">
-                  {DAYS.map(day => (
-                    <div key={day} className="flex items-center gap-3">
-                      <span className="text-xs text-[rgba(255,255,255,0.4)] w-24 flex-shrink-0">{day}</span>
-                      <input value={config.opening_hours[day] ?? ''}
-                        onChange={e => setConfig(c => ({ ...c, opening_hours: { ...c.opening_hours, [day]: e.target.value } }))}
-                        className={`${inputCls} flex-1 text-xs`} placeholder="e.g. 9am – 5pm or Closed" />
-                    </div>
-                  ))}
-                </div>
+                <p className="text-xs text-[rgba(255,255,255,0.45)] mb-3">
+                  {shownHours.source === 'trading_hours'
+                    ? 'The assistant uses your trading hours from Settings.'
+                    : shownHours.source === 'widget_legacy'
+                      ? 'These are the hours you typed here before. Set your trading hours in Settings and the assistant will use those instead.'
+                      : 'No hours set yet. Set your trading hours in Settings and the assistant will use them.'}
+                </p>
+                {tradingRows === null ? (
+                  <p className="text-xs text-[rgba(255,255,255,0.4)]">Loading…</p>
+                ) : shownHours.source !== 'none' ? (
+                  <dl className="space-y-1.5">
+                    {DAYS.filter(day => shownHours.hours[day]).concat(Object.keys(shownHours.hours).filter(k => !DAYS.includes(k))).map(day => (
+                      <div key={day} className="flex items-center gap-3 text-xs">
+                        <dt className="text-[rgba(255,255,255,0.4)] w-24 flex-shrink-0">{day}</dt>
+                        <dd className="text-[rgba(255,255,255,0.85)]">{shownHours.hours[day]}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+                {tradingErr && <p className="text-xs text-red-400 mt-2">{tradingErr}</p>}
+                <Link href="/dashboard/settings?guide=set_hours" className="inline-block mt-3 text-xs font-semibold text-[#7FB897] hover:underline">
+                  Edit trading hours in Settings →
+                </Link>
               </Panel>
 
               <Panel title="FAQs">
