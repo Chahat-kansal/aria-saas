@@ -65,3 +65,46 @@ error rather than throwing (callers depend on it). The slow-day POST route still
 browser — proven by unit tests + tsc; the page/route were not hit against a running build.
 
 **Discovered.** `/api/aria/generate-promotion` (churn's "Create promo") was not audited for invented uplifts.
+
+---
+
+## PHASE 2 — new false all-clears + invented weather figures (audit N3, N5, N8)
+
+**Changes**
+- NEW `src/lib/aria/all-clear-verdict.ts` — pure `stockVerdict()`, `visaInsight()`, `weatherPlaceLabel()`.
+- `src/components/dashboard/RetailDashboard.tsx` (N3) — tracks how many products Aria could see (`null` when the
+  `/api/pos/products` read failed — its catch used to return `[]`, which also produced "healthy"). "All stock levels
+  healthy ✓" only when products > 0 and none low; 0 products → "No products in Aria yet, so there is no stock to check.
+  Add products"; failed read → "Couldn't check stock just now." Passes the venue's lat/lng/suburb/state/timezone to the
+  weather card.
+- `src/app/api/aria/page-insight/route.ts` (N5) — staff strip counts staff and staff with a visa date first. 0 staff →
+  `no_data` (the AriaSays "No data yet" state). Nobody expiring → a deterministic sentence that says what Aria actually
+  checked ("No recorded visa expiries in the next 30 days. 2 of 4 staff have no visa date recorded, so they aren't
+  checked.") — **no model call, never "compliance is clear"**. The model is only asked when someone IS expiring. All
+  three reads check `error`.
+- Same route, slow-day strip — **a third copy of the slow-day maths** (server-local weekday = UTC on Vercel, `neq
+  voided`, any 3 weekdays "qualified", ranked by 60-day *total*). Now reads `computeSlowDay()` with the venue tz, so the
+  strip and the page cannot disagree; the prompt is handed "no past promotion is recorded, so uplift is unknown"
+  (RULE 19). Sibling of Phase 1, found here.
+- `src/components/dashboard/ProWidgets.tsx` (N8) — `WeatherWidget` takes the venue's coordinates/place/timezone.
+  With coordinates: "Tomorrow's forecast — Fitzroy, VIC". Without (the audit business has none): "— Melbourne
+  (default)" plus "Add your address in Settings for your own forecast →". The line is now just "63% chance of rain" —
+  the hard-coded "expect 15% lower foot traffic" and "foot traffic should be normal" are gone.
+- `src/app/api/weather/route.ts` — optional `tz` (IANA-validated) so "tomorrow" is the venue's tomorrow.
+- `src/app/api/aria/daily-briefing/route.ts` — sibling: the 7-day forecast carried hard-coded "+30% / -15% / +10% foot
+  traffic". Replaced with qualitative text; the leading +/- the briefing page colours on is kept.
+
+**Sweep.** `stock levels healthy|All stock|compliance is clear|No visa expiry|lower foot traffic` → 3 hits:
+RetailDashboard (fixed), ProWidgets (fixed), `src/app/dashboard/page.tsx:150` "All stock levels look healthy" —
+**dead code**: every industry returns a dedicated dashboard component before that JSX, so not touched. `foot traffic`
+with a number → 1 more (daily-briefing, fixed). `/api/weather` consumers → 2 (ProWidgets fixed; churn page's history
+call still uses the Melbourne default — listed).
+
+**Mutation checks (all red).** Removed the 0-products branch → 1 red. Removed the 0-staff branch → 1 red. Put the
+"expect 15% lower foot traffic" line back → 1 red (source rail).
+
+**Gates.** tsc 0 · vitest 463 files / 3974 tests green · eslint clean · eval:ask 34/34 · canon rail pass.
+
+**NOT done.** Not rendered in a browser. The churn page's weather-vs-revenue history still fetches Melbourne coordinates.
+The audit business has no address/lat/lng at all — the forecast it sees is still Melbourne's, now *labelled* as the
+default rather than presented as the venue's.

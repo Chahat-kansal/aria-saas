@@ -12,6 +12,9 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { z } from 'zod'
 import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+import { visaInsight } from '@/lib/aria/all-clear-verdict'
+import { computeSlowDay } from '@/lib/aria/slow-day'
+import { SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank'
 
 // M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
 const PageInsightBody = z.object({
@@ -107,7 +110,7 @@ async function _POST(req: Request): Promise<Response> {
   // Ownership check
   const { data: biz } = await supabase
     .from('businesses')
-    .select('id, name')
+    .select('id, name, timezone')
     .eq('id', business_id)
     .eq('user_id', user.id)
     .maybeSingle();
@@ -211,14 +214,25 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'staff') {
-      const { data: staff } = await supabase
+      // FIX-ROUND-3A P2 (audit N5) — with 0 staff the model was told "0 staff members have visa
+      // expiring" and answered "your team's compliance is clear". Count what there is to check first.
+      const [{ count: staffTotal, error: totalErr }, { count: withVisaDate, error: visaErr }] = await Promise.all([
+        supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', business_id),
+        supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', business_id).not('visa_expiry_date', 'is', null),
+      ]);
+      if (totalErr || visaErr) throw new Error('staff count failed: ' + (totalErr ?? visaErr)!.message);
+      const { data: staff, error: staffErr } = await supabase
         .from('staff_members')
         .select('id, first_name, last_name, visa_expiry_date')
         .eq('business_id', business_id)
         .lte('visa_expiry_date', thirtyDaysFromNow)
         .gte('visa_expiry_date', today);
+      if (staffErr) throw new Error('staff visa read failed: ' + staffErr.message);
 
       const count = (staff ?? []).length;
+      const verdict = visaInsight({ staffTotal: staffTotal ?? 0, withVisaDate: withVisaDate ?? 0, expiringSoon: count });
+      if (verdict.kind === 'no_data') return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/staff' } satisfies PageInsightResult);
+      if (verdict.kind === 'text') return NextResponse.json({ insight: verdict.text, priority: 'info', link: '/dashboard/staff' } satisfies PageInsightResult);
       const context = `${count} staff members have visa expiring within 30 days. Names: ${(staff ?? [])
         .slice(0, 3)
         .map(
@@ -693,27 +707,16 @@ async function _POST(req: Request): Promise<Response> {
     }
 
     if (page === 'slow-day') {
-      const { data: sales } = await supabase.from('pos_sales')
-        .select('total_amount, created_at, status')
-        .eq('business_id', business_id).neq('status', 'voided')
-        .gte('created_at', sixtyDaysAgo).limit(3000);
-      type S = { total_amount: number | null; created_at: string };
-      const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const byDow: Record<number, { rev: number; tx: number }> = {};
-      for (const s of (sales ?? []) as S[]) {
-        const dow = new Date(s.created_at).getDay();
-        if (!byDow[dow]) byDow[dow] = { rev: 0, tx: 0 };
-        byDow[dow].rev += Number(s.total_amount ?? 0);
-        byDow[dow].tx++;
-      }
-      const entries = Object.entries(byDow).map(([d, v]) => ({ dow: parseInt(d), avg: v.tx > 0 ? v.rev / v.tx : 0, total: v.rev }));
-      if (entries.length < 3) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/slow-day' } satisfies PageInsightResult);
-      const sorted = entries.sort((a, b) => a.total - b.total);
-      const slowest = sorted[0];
-      const best = sorted[sorted.length - 1];
-      const gapPct = best.total > 0 ? ((best.total - slowest.total) / best.total) * 100 : 0;
-      const ctx = `Slowest day last 60d: ${DAYS[slowest.dow]} (A$${slowest.total.toFixed(0)} total). Best day: ${DAYS[best.dow]} (A$${best.total.toFixed(0)}). Gap ${gapPct.toFixed(0)}%.`;
-      const insight = await callClaude(`In ONE sentence, give ${bizName} one specific promo idea to lift ${DAYS[slowest.dow]} sales: ${ctx}. Be concrete about the offer.`, systemPrompt);
+      // FIX-ROUND-3A P2 — this was a THIRD copy of the slow-day maths (server-local weekday — UTC on
+      // Vercel — neq 'voided', any 3 weekdays with a sale "qualified", ranked by 60-day TOTAL). It now
+      // reads the canonical computation, so the strip and the page can never disagree.
+      const slowRes = await computeSlowDay(business_id, (biz as { timezone?: string | null }).timezone ?? null);
+      if (!slowRes) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/slow-day' } satisfies PageInsightResult);
+      const slowest = slowRes.slowest;
+      const best = slowRes.all[slowRes.all.length - 1];
+      const gapPct = best.avgRev > 0 ? ((best.avgRev - slowest.avgRev) / best.avgRev) * 100 : 0;
+      const ctx = `Slowest day (last ${SLOW_DAY_WINDOW_DAYS} days, average per trading day): ${slowest.name} (A$${slowest.avgRev.toFixed(0)}). Best day: ${best.name} (A$${best.avgRev.toFixed(0)}). Gap ${gapPct.toFixed(0)}%. No past promotion is recorded for this business, so how much any promotion would lift sales is unknown.`;
+      const insight = await callClaude(`In ONE sentence, give ${bizName} one specific promo idea to lift ${slowest.name} sales: ${ctx}. Be concrete about the offer.`, systemPrompt);
       const priority: Priority = gapPct > 50 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/slow-day' } satisfies PageInsightResult);
     }

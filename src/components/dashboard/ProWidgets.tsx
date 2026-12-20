@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useCountUp } from '@/lib/anim/use-count-up'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { weatherPlaceLabel } from '@/lib/aria/all-clear-verdict'
 
 const G = '#1D9E75'
 const CARD: React.CSSProperties = { padding: '16px 20px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }
@@ -321,36 +322,52 @@ function weatherInfo(code: number): [string, string] {
   return ['⛈️', 'Stormy']
 }
 
-export function WeatherWidget() {
+/**
+ * FIX-ROUND-3A P2 (audit N8) — the card said "Tomorrow's forecast — Melbourne" for every business
+ * (the city was a literal, and /api/weather fell back to Melbourne coordinates), and "expect 15%
+ * lower foot traffic" — a hard-coded figure no data ever produced (GROUNDING-TEETH). It now shows the
+ * venue's own place when Aria has coordinates for it, says plainly when it is falling back to the
+ * Melbourne default, and states only the forecast itself.
+ */
+export function WeatherWidget({ lat, lng, place, timezone }: { lat?: number | null; lng?: number | null; place?: string | null; timezone?: string | null } = {}) {
   const [w, setW] = useState<{ code: number; rain: number } | null>(null)
+  const hasCoords = typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
+  const label = weatherPlaceLabel({ hasCoords, place })
 
   useEffect(() => {
-    fetch('/api/weather?mode=forecast')
+    const qs = new URLSearchParams({ mode: 'forecast' })
+    if (hasCoords) { qs.set('lat', String(lat)); qs.set('lng', String(lng)) }
+    if (timezone) qs.set('tz', timezone)
+    fetch('/api/weather?' + qs.toString())
       .then(r => r.json())
       .then((d: { daily?: { weathercode: number[]; precipitation_probability_max: number[] } | null }) => {
         if (d.daily) setW({ code: d.daily.weathercode[1], rain: d.daily.precipitation_probability_max[1] })
       })
       .catch(() => {})
-  }, [])
+  }, [hasCoords, lat, lng, timezone])
 
   if (!w) return null
-  const [emoji, label] = weatherInfo(w.code)
+  const [emoji, conditions] = weatherInfo(w.code)
   const isRainy = w.code >= 51
 
   return (
     <div style={CARD}>
-      <p style={LABEL}>Tomorrow&apos;s forecast — Melbourne</p>
+      <p style={LABEL}>Tomorrow&apos;s forecast — {label}</p>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{ fontSize: 28 }}>{emoji}</span>
         <div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>{label}</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>{conditions}</div>
           <div style={{ fontSize: 11, marginTop: 3, color: isRainy ? '#f87171' : G }}>
-            {isRainy
-              ? `${w.rain}% rain chance — expect 15% lower foot traffic`
-              : 'Good weather — foot traffic should be normal'}
+            {`${Number(w.rain) || 0}% chance of rain`}
           </div>
+          {!hasCoords && (
+            <a href="/dashboard/settings" style={{ fontSize: 10, marginTop: 4, display: 'inline-block', color: 'rgba(255,255,255,0.45)' }}>
+              Add your address in Settings for your own forecast →
+            </a>
+          )}
         </div>
       </div>
     </div>
   )
 }
+
