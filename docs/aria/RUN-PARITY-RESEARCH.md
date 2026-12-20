@@ -113,3 +113,28 @@ _Written incrementally; see the per-phase sections below._
 **RULE 11.** + `parity_research_task` (low $0 / mid $0.05 / high $1.00 per business per day; typical task ≈ $0.14–0.18, hard cap 50 ¢). ai-cost-model as-is **$1.3457 → $1.3957/biz/day**.
 
 **NOT VERIFIED.** No research task was run against the live stack (no paid calls; no session). The founder should check: Ask → type "should I open on Sundays in Fitzroy?" → Research → steps tick through → Cancel works mid-run → a finished task shows the report card with numbered links and a Sources list; Jobs tab shows the same task.
+
+**COMMIT.** `29eaa00` (amended once before any push to read a discarded Supabase error the canon rail flagged in the runner's new slug read).
+
+## PHASE 4 — evals: citations present, web vs business figures, the cap
+
+**SCOPE.** `src/lib/aria/evals/ask/tasks-research.ts` — 8 tasks in the Ask eval (`npm run eval:ask`), new topic **web_search** on the scorecard. The REAL search layer runs (provider choice, cap check, response parsing, ledger row) with only its network, cap store and ledger replaced by a recorded Anthropic response (documented block shapes) — `ask.eval.ts` mocks `@/lib/aria/search` so `runWebSearch` gets those deps only for tasks that carry `web`; every other task gets the unmocked layer (keys scrubbed → "not connected"). `LaneTask`/`ToolTask` gain optional `web` and `webMode`.
+
+| task | promise |
+|---|---|
+| web.tool.results-and-ledger | results titled + linked + `source:'web'`; one paid call; ledger `search:web`, `search_units 1`, `cost_usd_micros 15,800` (exact) |
+| web.tool.cap-no-paid-call | cap spent → **0 paid calls**, "Search limit reached for today — … 30/day on starter plan", ledger success=false cost 0 |
+| web.turn.citation-added | an uncited competitor price reaches the owner with `[Source: …](…)` on its line |
+| web.turn.sources-footer | a web answer citing nothing gets "Sources (web): …" |
+| web.turn.business-figure-not-web | the owner's $5.20 (their words) never gets a web citation; the competitor's $5.80 does |
+| web.turn.cap-honest | cap spent → no `[Source:` and no result text leaks into the answer |
+| web.prompt.facts-on-web-turn | a regulation question carries the WEB vs BUSINESS facts and offers `web_search` |
+| web.prompt.ledger-question-no-web-facts | control: "How were sales this week?" is not a web turn |
+
+**FOUND BY THE EVAL — a P2 bug, fixed here.** On the slim lookup path, P2 appended the web facts to the system prompt one line BEFORE `slimSystemPrompt()` replaced it, so a lookup-shaped web question never received them (`web.prompt.facts-on-web-turn` red). Fixed in main.ts by sending them with the question (like the existing venue facts), which also keeps the slim system prompt byte-identical for PROMPT-CACHE-1. Recorded here rather than rewriting P2's commit.
+
+**MUTATIONS.** (1) The citation pass's result discarded in main.ts (`cleanResponse = cited.text` → `void cited`) → 3 tasks red (citation-added, sources-footer, business-figure-not-web). (2) The plan-cap branch disabled in `runWebSearch` → 2 tasks red (cap-no-paid-call, cap-honest). Restored: 8/8.
+
+**GATES.** `npm run eval:ask` (k=5): **308/329** — was 300/321; all 8 new tasks pass every trial, no existing task changed. Floor raised 300 → **308** (the ratchet). One run was OOM-killed by the shared memory cgroup and re-run when memory was free. vitest evals + search + research + ask: 46 files / 512 tests green. Scoped tsc incl. the eval files: 0. eslint: 0.
+
+**RULE 11.** No new or changed LLM call (the evals replay recorded responses; the slim-path fix moves the same ~260 tokens from system to user prompt). $0/business/day delta; ai-cost-model unchanged at $1.3957.

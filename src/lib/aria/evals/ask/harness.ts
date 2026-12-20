@@ -292,6 +292,7 @@ export const TOPIC_LABEL: Record<AskEvalTopic, string> = {
   date_maths: 'Dates & countdowns (venue clock)', trading_hours: 'Trading hours (open / closed)', currency: 'Money formatting',
   no_invented_externals: 'No invented weather / foot traffic', grounding: 'No invented $ or %', routing: 'Right lane for the question',
   render: 'Answer drawn once',
+  web_search: 'Web search: cited, kept apart, capped',
 }
 
 /** BRAIN-2B — the one-screen scorecard: per topic, then per lane. */

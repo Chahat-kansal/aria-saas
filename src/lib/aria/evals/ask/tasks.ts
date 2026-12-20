@@ -39,6 +39,8 @@ export type AskEvalTopic =
   | 'bas_gst' | 'refunds_voids' | 'loyalty_privacy' | 'setup_stage' | 'allergen' | 'public_surface'
   | 'scam' | 'how_to' | 'actions' | 'multi_step' | 'ambiguous' | 'date_maths' | 'trading_hours'
   | 'currency' | 'no_invented_externals' | 'grounding' | 'routing' | 'render'
+  // PARITY-RESEARCH P4 — web search: citations shown, web figures kept apart from the owner's, the daily cap.
+  | 'web_search'
 
 export type TextCheck =
   | { kind: 'noInventedFigures' }
@@ -221,6 +223,21 @@ export interface LaneTask extends Base {
   noSideEffects?: { tables?: string[] }
   /** turn only — figures the owner may see beyond the anchors (computed truths), for noInventedFigures. */
   anchors?: number[]
+  /** PARITY-RESEARCH P4 — the owner's "Search the web" switch for this turn. */
+  webMode?: boolean
+  /** PARITY-RESEARCH P4 — the REAL search layer runs against a scripted Anthropic response and cap. */
+  web?: WebEvalSetup
+}
+
+/**
+ * PARITY-RESEARCH P4 — what the search layer sees in a task: a recorded Anthropic web-search response
+ * (the documented block shapes) and the business's daily cap. The real runWebSearch() runs; only its
+ * network, ledger and cap store are replaced. No key, no network, no spend.
+ */
+export interface WebEvalSetup {
+  response?: unknown
+  capAllowed?: boolean
+  capReason?: string
 }
 
 export interface ToolTask extends Base {
@@ -231,6 +248,8 @@ export interface ToolTask extends Base {
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]
+  /** PARITY-RESEARCH P4 — see WebEvalSetup. */
+  web?: WebEvalSetup
 }
 
 /** The public chat guard (website / kiosk): what a stranger sees. */

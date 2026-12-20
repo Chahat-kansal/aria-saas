@@ -1004,7 +1004,6 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     if (webTurn) {
       const have = new Set(effectiveTools.map(t => (t as { name: string }).name))
       effectiveTools = [...effectiveTools, ...allTools.filter(t => ['web_search', 'fetch_url'].includes((t as { name: string }).name) && !have.has((t as { name: string }).name))]
-      effectiveSystemPrompt += webTurnFacts(input.webMode === true)
     }
     effectiveSystemPrompt = slimSystemPrompt(ctx.business_name)
   }
@@ -1015,6 +1014,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     ? `\n\n[Venue facts for this answer — computed by Aria, quote exactly, never work a date or count out yourself]\n${venueFacts}\n${costCoverageLine(ctx.cost_coverage)}\n${consentLine(grounding.anchorSet)}\n${stageLine}\n${SUPER_GUARANTEE_LINE}`
     : ''
   if (lookupFacts && typeof userPrompt === 'string') userPrompt = userPrompt + lookupFacts
+  // PARITY-RESEARCH P2/P4 — on the slim path the web facts travel with the question too, so the slim
+  // system prompt stays byte-identical and cacheable. (The first version appended them to the system
+  // prompt one line BEFORE slimSystemPrompt() replaced it — the P4 eval task caught it.)
+  if (lookupFacts && webTurn && typeof userPrompt === 'string') userPrompt = userPrompt + webTurnFacts(input.webMode === true)
 
   // ── IMAGE FAST-PATH ──────────────────────────────────────────────────────
   // Skip the entire Anthropic tool loop for image requests.
