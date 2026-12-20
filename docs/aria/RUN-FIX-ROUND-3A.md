@@ -8,6 +8,56 @@ Gates per phase: `tsc --noEmit` = 0 (NODE_OPTIONS=--max-old-space-size=6144) · 
 changed files clean · `npm run eval:ask` ≥ floor (start of run: **34/34 pass^5**) · canon rail `--working-tree` pass.
 `npm run build` skipped per the sprint instruction. Pre-push hook NOT run (nothing pushed).
 
+## SUMMARY — read this first
+
+**6 phases done, 0 halted, 1 decision parked. 6 code commits + this summary, on branch `fix-round-3a` (from `64ab422`). Not pushed.**
+
+| phase | sha | what |
+|---|---|---|
+| 1 | `c5fa643` | slow-day: no invented slowest/busiest day, no AI on load, no predicted uplift; one shared threshold |
+| 2 | `9eb4cc4` | no all-clear on empty data (stock, visa); weather card venue place, no invented foot-traffic % |
+| 3 | `4a79b83` | POS home header: who + when in venue clock, never a raw user id; register state honest |
+| 4 | `9c4be59` | council "hasn't run today" — venue-day lookup (proven against a production row) |
+| 5 | `9262e87` | Ask "How did I go this week?": setup coach not 5 models; council told industry/POS/weather facts; eval 34→39 |
+| 6 | `4555d03` | plan badge, 0% engagement, shared delivery key, SEO/orders pointers, welcome/brief/activity copy |
+
+**The three things to know**
+1. **"Industry not set" was true in the database.** `businesses.industry` is NULL for the audit business; the app
+   shows "Retail" because null defaults to retail everywhere. Ask is now told "Aria treats this business as retail" so
+   it says what the owner sees. If the owner should actually choose an industry, that is an onboarding gap, not an Ask bug.
+2. **The council never runs for the audit business at all.** The dispatcher only runs businesses with an active/trialing
+   `business_subscriptions` row; trial businesses tracked only on `businesses.subscription_status` are skipped. The page
+   now says so instead of promising a 7 am run. **PARKED (money): should trials get the daily council?**
+3. **Ask eval floor raised 34 → 39** with a new `facts` task kind that grades what the council is TOLD — the three false
+   claims in the audit answer all came from missing/wrong facts, not from the answer guard.
+
+Gates every phase: tsc 0 · full vitest green (467 files / 4005 tests at the end) · eslint 0 errors · eval:ask ≥ floor ·
+canon rail pass. `npm run build` skipped (sprint instruction). Nothing rendered in a browser or hit live; no real Ask call.
+
+### Audit row → status
+
+| audit row | status | phase |
+|---|---|---|
+| N2 slow-day invented figures (critical) | **fixed** | 1 (+ churn page's invented $250 / 30%) |
+| N3 "All stock levels healthy" with 0 products | **fixed** | 2 |
+| N5 "visa… compliance is clear" with 0 staff | **fixed** | 2 |
+| N8 weather "15% lower foot traffic", "Melbourne" | **fixed** (labelled default when no address) | 2 (+ daily-briefing ±% removed) |
+| N4 POS header UUID / dateless time / "Open the register" | **fixed** (terminal modal line 4474 listed for POS agent) | 3 |
+| N6 council "hasn't run today" | **fixed** (TZ); eligibility **parked** | 4 |
+| N7 Ask 50 s + false claims | **fixed**: latency (setup coach), industry, POS, weather | 5 |
+| N9 "How do I add my products?" thin | **fixed** (How list) | 5 |
+| row 31 / 61 Trial vs "All features unlocked" | **fixed** | 6 |
+| row 36 Community "0%" engagement | **fixed** (lower-case headings: layout, not touched) | 6 |
+| row 46 Orders insight → nonexistent Settings option | **fixed** | 6 |
+| row 48 / N11 Parcel/Delivery shared insight key | **fixed** | 6 |
+| N12 SEO pointer to Settings | **fixed** | 6 |
+| N13 Ask welcome "Connected…" flash | **fixed** | 6 |
+| N14 "Good morning, there" / "every 6 hours" | **fixed** | 6 |
+| N15 "Activity today" shows yesterday | **fixed** (triple A$0 display = layout, not touched) | 6 |
+| row 45 automations 2 vs 0 | **not done** — needs a canonical-count decision | — |
+| rows 16, 34, 38, 51, N19 (small copy) | **not done** — not reached | — |
+| N1, N10, N16–N18, N20, rows 20–23, 27, 29–30, 44, 50, 53, 59–60, 66 | out of slice (crash / layout / POS-on-phone agent) | — |
+
 ---
 
 ## PHASE 1 — /dashboard/slow-day invents data (audit N2, critical)
