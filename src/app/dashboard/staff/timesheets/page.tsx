@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { venueMonday } from '@/lib/staff/schedule-week'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b' }
 const INP: React.CSSProperties = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
@@ -12,15 +14,18 @@ interface Timesheet {
   notes: string | null; approved: boolean; approved_by: string | null; status: string
 }
 
-function getMondayOf(date: Date) {
-  const d = new Date(date), day = d.getDay(), diff = day === 0 ? -6 : 1 - day
-  d.setDate(d.getDate() + diff); return d.toISOString().slice(0, 10)
+// FIX-ROUND-5 P2 sibling sweep — was local time rendered as a UTC date: before ~10–11 am on an
+// Australian Monday it returned the PREVIOUS week's Monday. Now the venue's Monday (lib/staff/schedule-week).
+function getMondayOf(date: Date, tz?: string | null) {
+  return venueMonday(tz, date)
 }
 function fmt(iso: string | null) { if (!iso) return '—'; return new Date(iso).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: true }) }
 function fmtHours(h: number) { return `${Math.floor(h)}h ${Math.round((h % 1) * 60)}m` }
 
 export default function TimesheetsPage() {
-  const [weekStart, setWeekStart] = useState(() => getMondayOf(new Date()))
+  const { business } = useBusinessContext()
+  const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
+  const [weekStart, setWeekStart] = useState(() => getMondayOf(new Date(), venueTz))
   const [timesheets, setTimesheets] = useState<Timesheet[]>([])
   const [loading, setLoading] = useState(true)
   const [approving, setApproving] = useState<string | null>(null)

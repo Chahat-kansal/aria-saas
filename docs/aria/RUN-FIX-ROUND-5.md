@@ -89,3 +89,58 @@ stick; then the public menu page's open-now pill. Overnight hours not supported 
   paths within 10 minutes, not instantly.
 - `pos_settings.timezone` is still a third copy of the zone (date-au.ts already records this); the editor writes
   `businesses.timezone` only, the column the rail reads.
+
+---
+
+## PHASE 2 — Staff schedule week maths → venue-local dates
+
+**The bug (confirmed, not assumed).** `dashboard/staff/page.tsx` built every week date as
+`new Date(ymd + 'T00:00:00')…toISOString().slice(0, 10)` — LOCAL midnight rendered as a UTC date. On a device at
+UTC+8…+11 that is always the previous day, so the "Mon–Sun" grid ran Sun–Sat, fetched shifts for Sun–Sat and
+"+ add" under "Mon" created a shift dated Sunday. Timesheet windows were sent naive (`…T00:00:00`), which the
+server (UTC) reads as UTC midnight, 10–11 h from the venue's midnight. Proven in a test: the old formula run with
+`TZ=Australia/Melbourne` returns `2026-12-13` for the week of Mon 14 Dec; under `TZ=UTC` it returns `2026-12-14`
+(why the auditor's browser looked right).
+
+**Read-only count before fixing (RULE: report, no backfill, no row edits).**
+- `staff_shifts`: **0 rows in production** (as `postgres`, so not an RLS-empty read) → **0 shift rows would appear
+  on a different day.** (Had there been rows: for anyone viewing from an Australian device, EVERY row would move
+  one weekday-column left-to-right correctly — the date never changed, only the column it was drawn under.)
+- `pos_roster_templates.week_starting` (the roster the Schedule tab matches on `week_starting === ws`): 4 rows,
+  **all Mondays** (dow 1) — written by `/api/aria/roster`'s `startOfWeekAEST()`. The fixed `ws` is always a
+  Monday, so these now match reliably; before, `ws` was the Sunday whenever an AU device loaded before ~10–11 am.
+
+**Changes.**
+- `src/lib/staff/schedule-week.ts` (new, composes the rail — no new date implementation): `venueToday` =
+  `businessToday(tz, at)`, `mondayOf`/`weekDatesFrom`/`shiftWeek` = calendar maths via `addDaysYmd`,
+  `venueDayWindow` = `toAESTStart`/`toAESTEnd` (true UTC instants of venue midnight).
+- `src/app/dashboard/staff/page.tsx` — `monOfWeek` removed in favour of `venueMonday(tz)`; Schedule `weekDates`,
+  `navWeek`; Roster `weekDates`; Timesheets week + Prev/Next; Labour metrics week; Live "on shift" and Clock widget
+  "today"; Performance 7-day timesheet window — all venue-local. Venue zone = `businesses.timezone` from the
+  provider row (it selects `*`), null → Melbourne (the rail's default). Query params now URL-encoded ISO instants.
+- Sibling sweep, same domain: `staff/timesheets/page.tsx` `getMondayOf` and `staff/roster/page.tsx`
+  `getMondayOfWeek` rendered "now" (not midnight) as a UTC date → the previous week's Monday before ~10–11 am on
+  an AU Monday. Both now return `venueMonday(tz, d)` (signature kept, `tz` added).
+
+**Server routes unchanged.** `/api/pos/staff-shifts` filters `shift_date` (a `date`) by `from`/`to` YYYY-MM-DD —
+now correct dates are sent. `/api/pos/timesheets` does `new Date(param)` — an ISO instant with `Z` parses exactly.
+`/api/pos/sales` `since` is a `created_at` gte — now the true instant of venue Monday 00:00.
+
+**Tests.** `schedule-week.test.ts` — every case run with the device zone pinned via `process.env.TZ` to
+Australia/Melbourne, UTC and Australia/Perth: Mon–Sun dates, prev/next across a month end, venue Monday at Mon 08:00
+AEDT (still Sunday in UTC), Melbourne window instants in AEDT and AEST, the old formula's off-by-one shown, and
+source checks on the three pages.
+
+**Mutation checks — 4 of 4 caught.** `weekDatesFrom` back to the old formula → 3 red (Melbourne + Perth device
+cases; UTC passes, as expected) · `venueToday` as UTC date → 3 red · staff page reverted to main → 2 red · roster
+page reverted → 1 red.
+
+**Gates.** tsc 0 · vitest 518 files / 4,391 green · eslint 0 on changed files · eval:ask 45/45 · canon pass · build
+skipped (order) · no push.
+
+**NOT done.** Not exercised on a phone/browser. The first render uses Melbourne until the provider row loads (its
+zone is read at mount); the venue Monday differs between AU zones only in the ~3 h around Monday midnight.
+**Listed, not changed (not week maths, other screens):** `staff/payroll` default period (1st / 14th via
+`toISOString` of "now"), `staff/leave` `todayStr`, `staff/training` CSV filename date — same UTC-day class, ≤ a
+morning off on the 1st/today; `dashboard/bookings` `weekStart()` and `components/reports/DateRangePicker`,
+`booking/BookingFlow`, `book/[slug]/manage` also build dates from local midnight (bookings domain).

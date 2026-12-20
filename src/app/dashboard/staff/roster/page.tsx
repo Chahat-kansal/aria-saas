@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { venueMonday } from '@/lib/staff/schedule-week'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
 import ShiftModal from '@/components/staff/ShiftModal'
@@ -11,11 +13,10 @@ interface StaffMember { id: string; first_name: string; last_name: string; posit
 interface AreaOption { id: string; name: string }
 interface LeaveRecord { staff_member_id: string; start_date: string; end_date: string; leave_type: string }
 
-function getMondayOfWeek(d: Date): string {
-  const day = d.getDay()
-  const diff = (day === 0 ? -6 : 1 - day)
-  const mon = new Date(d); mon.setDate(d.getDate() + diff)
-  return mon.toISOString().slice(0, 10)
+// FIX-ROUND-5 P2 sibling sweep — was local time rendered as a UTC date: before ~10–11 am on an
+// Australian Monday it returned the PREVIOUS week's Monday. Now the venue's Monday (lib/staff/schedule-week).
+function getMondayOfWeek(d: Date, tz?: string | null): string {
+  return venueMonday(tz, d)
 }
 
 function addWeeks(weekStart: string, n: number): string {
@@ -27,7 +28,9 @@ function addWeeks(weekStart: string, n: number): string {
 const EMPTY_SUMMARY: RosterSummary = { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] }
 
 export default function RosterPage() {
-  const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(new Date()))
+  const { business } = useBusinessContext()
+  const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
+  const [weekStart, setWeekStart] = useState(() => getMondayOfWeek(new Date(), venueTz))
   const [shifts, setShifts] = useState<ShiftEntry[]>([])
   const [summary, setSummary] = useState<RosterSummary>(EMPTY_SUMMARY)
   const [staff, setStaff] = useState<StaffMember[]>([])

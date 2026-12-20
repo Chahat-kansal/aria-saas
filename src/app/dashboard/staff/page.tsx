@@ -8,8 +8,9 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { apiFetch } from '@/lib/api/client'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { tabFromQuery } from '@/lib/ui/query-tab'
-import { formatAuDate } from '@/lib/date-au'
+import { formatAuDate, addDaysYmd } from '@/lib/date-au'
 import { clockInOptions, type PickerOption } from '@/lib/staff/clock-in-picker'
+import { venueMonday, venueToday, weekDatesFrom, shiftWeek, venueDayWindow } from '@/lib/staff/schedule-week'
 
 const G = '#7FB897', G2 = '#1D9E75'
 const card: React.CSSProperties = { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: 16 }
@@ -35,7 +36,14 @@ const ini = (n: string) => n.split(' ').map(x => x[0]).join('').toUpperCase().sl
 const avatarBg = (n: string) => COLORS[(n.charCodeAt(0) ?? 0) % COLORS.length]
 const fmtTime = (ts: string) => ts?.includes('T') ? ts.slice(11, 16) : (ts?.slice(0, 5) ?? '--:--')
 const fmtHrs = (m: number | null) => m == null ? '—' : `${Math.floor(m / 60)}h ${m % 60}m`
-const monOfWeek = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10) }
+// FIX-ROUND-5 P2 — weeks and days are the VENUE's, not the device's and not UTC (see lib/staff/schedule-week.ts).
+// The old monOfWeek() rendered local midnight as a UTC date, so on an Australian phone the week ran Sun–Sat.
+// `businesses.timezone` arrives on the provider's row (it selects *); null → Melbourne, the rail's default.
+function useVenueTz(): string | null {
+  const { business } = useBusinessContext()
+  return (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
+}
+const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`
 
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{ini(name)}</div>
@@ -43,11 +51,12 @@ function Avatar({ name, size = 28 }: { name: string; size?: number }) {
 
 function LiveWidget({ bid }: { bid: string }) {
   const [active, setActive] = useState<TS[]>([])
+  const tz = useVenueTz()
   useEffect(() => {
     if (!bid) return
-    const load = () => { const t = new Date().toISOString().slice(0, 10); apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?from=${t}T00:00:00&to=${t}T23:59:59`).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
+    const load = () => { const t = venueToday(tz); apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(t, t, tz))}`).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
     load(); const iv = setInterval(load, 120000); return () => clearInterval(iv)
-  }, [bid])
+  }, [bid, tz])
   return (
     <div style={{ background: 'rgba(29,158,117,0.05)', border: '1px solid rgba(29,158,117,0.15)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
       <span style={{ fontSize: 11, color: G, fontWeight: 700, letterSpacing: '0.06em' }}>ON SHIFT</span>
@@ -67,6 +76,7 @@ function ClockWidget({ bid }: { bid: string }) {
   // FIX-ROUND-4B — pick from the active staff list instead of typing a name. `null` = list could not
   // be loaded → the free-text box stays as the fallback (nothing a manager could do before is lost).
   const [options, setOptions] = useState<PickerOption[] | null>(null)
+  const tz = useVenueTz()
   useEffect(() => {
     if (!bid) return
     let cancelled = false
@@ -79,9 +89,8 @@ function ClockWidget({ bid }: { bid: string }) {
 
   const load = useCallback(async () => {
     if (!bid || !name.trim()) return
-    const today = new Date().toISOString().slice(0, 10)
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-    const r = await fetch(`/api/pos/timesheets?from=${today}T00:00:00&to=${tomorrow}T00:00:00`).then(r => r.json()).catch(() => ({ sessions: [] }))
+    const today = venueToday(tz)
+    const r = await fetch(`/api/pos/timesheets?${q(venueDayWindow(today, today, tz))}`).then(r => r.json()).catch(() => ({ sessions: [] }))
     const mine = ((r.sessions ?? []) as TS[]).filter(s => (s.staff_name ?? '').toLowerCase() === name.trim().toLowerCase())
     const open = mine.find(s => !s.clock_out)
     setActive(open ? { id: open.id, clock_in: open.clock_in } : null)
@@ -89,7 +98,7 @@ function ClockWidget({ bid }: { bid: string }) {
     let mins = completed.reduce((sum, s) => sum + (s.total_minutes ?? 0), 0)
     if (open) mins += Math.floor((Date.now() - new Date(open.clock_in).getTime()) / 60000)
     setTodayMins(mins)
-  }, [bid, name])
+  }, [bid, name, tz])
 
   useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [load])
 
@@ -148,12 +157,13 @@ function ClockWidget({ bid }: { bid: string }) {
 
 function LabourMetrics({ bid }: { bid: string }) {
   const [d, setD] = useState({ labour: 0, revenue: 0, hours: 0 })
+  const tz = useVenueTz()
   useEffect(() => {
     if (!bid) return
-    const mon = monOfWeek(); const sun = new Date(mon + 'T00:00:00'); sun.setDate(sun.getDate() + 6); const sunStr = sun.toISOString().slice(0, 10)
+    const mon = venueMonday(tz); const w = venueDayWindow(mon, weekDatesFrom(mon)[6], tz)
     Promise.all([
-      fetch(`/api/pos/timesheets?from=${mon}T00:00:00&to=${sunStr}T23:59:59`).then(r => r.json()),
-      fetch(`/api/pos/sales?business_id=${bid}&since=${mon}T00:00:00&limit=1000`).then(r => r.json()),
+      fetch(`/api/pos/timesheets?${q(w)}`).then(r => r.json()),
+      fetch(`/api/pos/sales?business_id=${bid}&since=${encodeURIComponent(w.from)}&limit=1000`).then(r => r.json()),
     ]).then(([ts, sl]) => {
       const done: TS[] = (ts.sessions ?? []).filter((s: TS) => s.clock_out)
       const labour = done.reduce((s, t) => s + ((t.total_minutes ?? 0) / 60) * ((t.pay_rate_cents ?? 2500) / 100), 0)
@@ -161,7 +171,7 @@ function LabourMetrics({ bid }: { bid: string }) {
       const revenue = (sl.sales ?? []).reduce((s: number, x: Record<string, unknown>) => s + Number(x.total_amount ?? 0), 0)
       setD({ labour, revenue, hours })
     }).catch(() => {})
-  }, [bid])
+  }, [bid, tz])
   const ratio = d.revenue > 0 ? (d.labour / d.revenue) * 100 : 0
   const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
   const metrics: [string, string, string][] = [['Labour cost (wk)', `$${d.labour.toFixed(0)}`, G], ['Revenue (wk)', `$${d.revenue.toFixed(0)}`, G], ['Hours worked', `${d.hours.toFixed(1)}h`, G], ['Labour ratio', d.revenue > 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 ? rc : 'rgba(255,255,255,0.4)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
@@ -179,7 +189,8 @@ function LabourMetrics({ bid }: { bid: string }) {
 }
 
 function ScheduleTab({ bid }: { bid: string }) {
-  const [ws, setWs] = useState(monOfWeek)
+  const tz = useVenueTz()
+  const [ws, setWs] = useState(() => venueMonday(tz))
   const [shifts, setShifts] = useState<Shift[]>([])
   const [forecast, setForecast] = useState<FD[]>([])
   const [suggested, setSuggested] = useState<Array<Record<string, string>>>([])
@@ -187,7 +198,7 @@ function ScheduleTab({ bid }: { bid: string }) {
   const [msg, setMsg] = useState('')
   const [addForm, setAddForm] = useState<{ date: string; staff_name: string; start_time: string; end_time: string; role: string } | null>(null)
 
-  const weekDates = Array.from({ length: 7 }, (_, i) => { const d = new Date(ws + 'T00:00:00'); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10) })
+  const weekDates = weekDatesFrom(ws)
   const DS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
   const load = useCallback(() => {
@@ -197,7 +208,7 @@ function ScheduleTab({ bid }: { bid: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (bid) load() }, [bid, ws])
 
-  const navWeek = (n: number) => { const d = new Date(ws + 'T00:00:00'); d.setDate(d.getDate() + n * 7); setWs(d.toISOString().slice(0, 10)) }
+  const navWeek = (n: number) => setWs(w => shiftWeek(w, n))
 
   async function autoSchedule() {
     setAiLoading(true); setMsg('')
@@ -294,7 +305,7 @@ function RosterBuilder({ bid, weekStart, forecast }: { bid: string; weekStart: s
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
-  const weekDates = Array.from({ length: 7 }, (_, i) => { const d = new Date(weekStart + 'T00:00:00'); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10) })
+  const weekDates = weekDatesFrom(weekStart)
   const DS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
   const load = useCallback(async () => {
@@ -439,15 +450,15 @@ function RosterBuilder({ bid, weekStart, forecast }: { bid: string; weekStart: s
 function TimesheetTab({ bid }: { bid: string }) {
   const [sessions, setSessions] = useState<TS[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [week, setWeek] = useState(monOfWeek)
+  const tz = useVenueTz()
+  const [week, setWeek] = useState(() => venueMonday(tz))
   const [exportStart, setExportStart] = useState('')
   const [exportEnd, setExportEnd] = useState('')
   const [exporting, setExporting] = useState(false)
 
   const load = useCallback(() => {
-    const sun = new Date(week + 'T00:00:00'); sun.setDate(sun.getDate() + 6)
-    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?from=${week}T00:00:00&to=${sun.toISOString().slice(0, 10)}T23:59:59`).then(d => setSessions(d.sessions ?? [])).catch(() => {})
-  }, [week])
+    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`).then(d => setSessions(d.sessions ?? [])).catch(() => {})
+  }, [week, tz])
   useEffect(() => { if (bid) load() }, [bid, week, load])
 
   const approve = async (id: string) => { await fetch('/api/pos/timesheets', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: id, approve: true }) }); load() }
@@ -476,9 +487,9 @@ function TimesheetTab({ bid }: { bid: string }) {
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button onClick={() => { const d = new Date(week + 'T00:00:00'); d.setDate(d.getDate() - 7); setWeek(d.toISOString().slice(0, 10)) }} style={smBtn()}>‹ Prev</button>
+        <button onClick={() => setWeek(w => shiftWeek(w, -1))} style={smBtn()}>‹ Prev</button>
         <span style={{ fontSize: 13, fontWeight: 600 }}>Week of {formatAuDate(week)}</span>
-        <button onClick={() => { const d = new Date(week + 'T00:00:00'); d.setDate(d.getDate() + 7); setWeek(d.toISOString().slice(0, 10)) }} style={smBtn()}>Next ›</button>
+        <button onClick={() => setWeek(w => shiftWeek(w, 1))} style={smBtn()}>Next ›</button>
         {selected.size > 0 && <button onClick={approveAll} style={smBtn(G2)}>Approve {selected.size}</button>}
         <button onClick={csvExport} style={smBtn()}>Export CSV</button>
       </div>
@@ -532,15 +543,16 @@ function PerformanceTab({ bid }: { bid: string }) {
   const [rows, setRows] = useState<PerfRow[]>([])
   const [period, setPeriod] = useState(30)
   const [loading, setLoading] = useState(false)
+  const tz = useVenueTz()
 
   useEffect(() => {
     if (!bid) return
     setLoading(true)
     const since = new Date(Date.now() - period * 86400000).toISOString()
-    const sinceWk = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
+    const todayV = venueToday(tz) // FIX-ROUND-5 P2 — the last 7 venue days, venue midnight to venue midnight
     Promise.all([
       fetch(`/api/pos/sales?business_id=${bid}&limit=2000&since=${since}`).then(r => r.json()),
-      fetch(`/api/pos/timesheets?from=${sinceWk}T00:00:00&to=${new Date().toISOString().slice(0, 10)}T23:59:59`).then(r => r.json()),
+      fetch(`/api/pos/timesheets?${q(venueDayWindow(addDaysYmd(todayV, -7), todayV, tz))}`).then(r => r.json()),
     ]).then(([sl, ts]) => {
       const sm: Record<string, { revenue: number; count: number }> = {}
       ;(sl.sales ?? []).filter((s: Record<string, unknown>) => s.status !== 'voided' && s.served_by).forEach((s: Record<string, unknown>) => {
@@ -553,7 +565,7 @@ function PerformanceTab({ bid }: { bid: string }) {
       data.sort((a, b) => (b.hours > 0 ? b.revenue / b.hours : 0) - (a.hours > 0 ? a.revenue / a.hours : 0))
       setRows(data); setLoading(false)
     }).catch(() => setLoading(false))
-  }, [bid, period])
+  }, [bid, period, tz])
 
   const MEDALS = ['🥇', '🥈', '🥉']
   return (
