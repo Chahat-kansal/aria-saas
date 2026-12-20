@@ -81,6 +81,73 @@ their windows.
 
 ---
 
+## P2 — Day boundaries: the venue's day, not Melbourne's / the server's / the device's
+
+**Scope and what changed.**
+- `revenue-snapshot.ts` — `getRevenueSnapshot(bid, date, tz?)` and `getRevenueForRange(bid, start, end, tz?)`: boundary
+  zone = the caller's `tz`, else `businesses.timezone` via `resolveBusinessTimezone` (cached 10 min). Melbourne is the
+  documented fallback for no/invalid zone. `getRevenueComparison` resolves once for both periods. Optional trailing
+  param → every existing caller is unchanged in shape; provenance now records the zone (v1.1.0). (getRevenueSnapshot is
+  the sibling of the named helper — same Melbourne-only bug, fixed together.)
+- `ask/facts-packet.ts` — today / this-week / same-week-last-month / default calendar week use the venue zone; the
+  window label shows that zone (AWST, ACDT…). **`last_month` MTD was not Melbourne but server-local `new Date(y,m,d)` =
+  UTC on Vercel** (month started 10–11 h late; "today" was the UTC date) — now venue calendar days, same month
+  arithmetic. `windowPairForPeriod` exported for the test. RULE 11: prompt facts change only in which rows are summed
+  and the zone label — no token change, no new call.
+- Menu pages (`menu/[slug]`, `menu/[slug]/[menu_key]`, `pos/(fullscreen)/menu`) — open-now and the daypart menu use the
+  venue wall clock (`toAESTWallClock(now, businesses.timezone)`; selects add `timezone`). The greeting on the two public
+  pages now gets the venue zone too (`currentGreeting(tz)` — was called with none).
+- Payroll — default period is the 1st–14th of the venue month (was the UTC date of local midnight on the 1st = the last
+  day of the PREVIOUS month on an AU device).
+- Leave — today, "approved this month" and every calendar cell are venue dates (cells were `new Date(y,m,i).toISOString()`
+  → each cell looked up the previous day's leave on an AU device).
+- Bookings dashboard — `dateStr` reads local calendar fields (every week/month cell was the previous day and the week
+  ran Sun–Sat under Mon–Sun headings); today / new-booking default / Today buttons / tomorrow's reminders are venue
+  dates. Public `BookingFlow` and `book/[slug]/manage` — "today" (past-day gating) is the venue's, not the guest
+  device's.
+- Report date picker — presets come from the venue's today; maths moved to `components/reports/date-range.ts`
+  (re-exported, unit-testable). Six report pages read picked days with `rangeYmd` (was `.toISOString().split('T')[0]`
+  → "Today" sent yesterday→today on an AU device). **Also fixed in the same function:** "This Week" on a Sunday jumped
+  to NEXT Monday and "Last Week" on a Sunday returned this week (`getDate()-getDay()+1`) — Monday-first now.
+- Helpers: `schedule-week.ts` gains `calendarYmd(Date)` and `localDateOfYmd(ymd)` beside the existing venue helpers
+  (no fourth date implementation; date-au remains the rail).
+
+**Read-only counts — rows whose day would read differently (no backfill, forward-only).**
+- `businesses.timezone`: all **6** businesses are `Australia/Melbourne` → revenue-helper / facts today-week / menu
+  open-now changes move **0** rows and **0** `business_hours` rows today. They matter the day a non-Melbourne venue signs up.
+- facts-packet `last_month` (UTC → venue day): **172 of 1,808** completed sales sit on a different UTC date vs Melbourne
+  date — those are the rows whose MTD bucket changes.
+- payroll_runs: **0** rows (the bad default never produced a run). staff_leave: **1** (approved) — display only.
+- bookings: **39**; **0** were dated on the UTC day of creation where that differs from the Melbourne day (no stored
+  date was written wrong by the old default that the data can show).
+
+**Tests.** `src/lib/aria/fix-round-6-venue-tz.test.ts` (28): every behavioural case runs with the process clock
+pinned to **UTC** and to **Australia/Perth** — snapshot (Perth / Melbourne / null / invalid zone), range (Adelaide +
+explicit-tz override, the query's `gte` instant and `status='completed'`), facts today/week/SWLM (Perth vs Melbourne,
+AWST label), last_month across New Year (venue already in January while UTC is in December), buildFactsPacket reads the
+venue zone, open-now wall clock, calendarYmd round-trip (and proof the old read is the previous day in Perth), picker
+presets on a Sunday; plus source checks on the three menu pages, payroll/leave/bookings and six report pages.
+
+**Mutation checks — 4 of 4 caught.** snapshot ignores zone → 2 red · facts "today" back to Melbourne → 2 red · old
+week formula → 2 red · `calendarYmd` via `toISOString` → 2 red (the Perth runs — under UTC the old read is right, which
+is exactly why the TZ pin matters).
+
+**Sibling sweep (listed, not changed).** `'Australia/Sydney'` still hard-coded at **38** sites outside the menu pages
+(inventory app day keys, loyalty lifecycle, Ask main.ts "current date" prompt line, marketing/briefing date strings,
+booking fallbacks). `.toISOString().slice(0,10)`/`split('T')[0]` remains in **22** dashboard/component files (not all
+are the local-midnight shape; not audited one by one). **3** callers pass a Melbourne `todayAEST()` date string into
+getRevenueSnapshot (pos/tables, run-manager, labour-realtime) — the window is now venue-zoned, but "which date is today"
+there is still Melbourne's (differs only around midnight for non-Melbourne venues).
+
+**Gates.** tsc 0 · vitest 524 files / 4,471 green · eslint 0 errors (1 pre-existing font warning) · eval:ask 45/45 ·
+canon pass · build skipped (order) · no push.
+
+**NOT done.** Not exercised in a browser or on a phone. Client screens read the zone from the BusinessProvider row,
+so the first render uses Melbourne until the row loads (same as RUN-FIX-ROUND-5 P2). Leave calendar's first-day offset
+(day 1 always under "Mon") is a pre-existing layout bug — listed. Xero UTC day boundaries (P1 discovered) not touched.
+
+---
+
 ### P1 classification table (file:line on main · class · purpose)
 
 ```

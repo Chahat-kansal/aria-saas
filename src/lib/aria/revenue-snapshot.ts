@@ -1,5 +1,6 @@
 import { toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { resolveBusinessTimezone } from './business-timezone'
 import { makeProvenance, type ComputeResult, type Provenance } from './compute/provenance'
 
 export interface RevenueSnapshot {
@@ -28,9 +29,15 @@ export interface RevenueSnapshot {
 // AEST (Australia/Melbourne) day boundaries via date-au.ts's toAESTStart/toAESTEnd — this is what
 // "pulls TZ-2-LIB-FIX forward" for every caller of this function: one DST-aware boundary
 // computation, not each call site doing its own (sometimes UTC, sometimes local-server-time) math.
-export async function getRevenueSnapshot(businessId: string, dateStr: string): Promise<RevenueSnapshot> {
-  const window_start = toAESTStart(dateStr)
-  const window_end = toAESTEnd(dateStr)
+//
+// FIX-ROUND-6 P2 — the day is the VENUE's day. The boundary zone is `tz` when the caller already has
+// it, otherwise businesses.timezone via resolveBusinessTimezone() (cached). Australia/Melbourne is
+// only the documented fallback for a business with no/invalid zone. Before this every caller got
+// Melbourne midnight — 2-3 h wrong for a Perth venue, 30 min for Adelaide, 1 h for Brisbane in summer.
+export async function getRevenueSnapshot(businessId: string, dateStr: string, tz?: string | null): Promise<RevenueSnapshot> {
+  const zone = tz || await resolveBusinessTimezone(businessId)
+  const window_start = toAESTStart(dateStr, zone)
+  const window_end = toAESTEnd(dateStr, zone)
 
   const { data, error } = await supabaseAdmin
     .from('pos_sales')
@@ -53,7 +60,7 @@ export async function getRevenueSnapshot(businessId: string, dateStr: string): P
     window_start,
     window_end,
     computed_at: new Date().toISOString(),
-    provenance: makeProvenance('getRevenueSnapshot', '1.0.0', { businessId, dateStr }, "status='completed', AEST calendar-day boundary, direct sum", 'verified'),
+    provenance: makeProvenance('getRevenueSnapshot', '1.1.0', { businessId, dateStr, timezone: zone }, "status='completed', venue-timezone calendar-day boundary, direct sum", 'verified'),
   }
 }
 
@@ -80,9 +87,12 @@ export async function getRevenueForRange(
   businessId: string,
   startDate: string,
   endDate: string,
+  tz?: string | null,
 ): Promise<RangeRevenueSnapshot> {
-  const window_start = toAESTStart(startDate)
-  const window_end = toAESTEnd(endDate)
+  // FIX-ROUND-6 P2 — venue-timezone boundaries (see getRevenueSnapshot); Melbourne only as fallback.
+  const zone = tz || await resolveBusinessTimezone(businessId)
+  const window_start = toAESTStart(startDate, zone)
+  const window_end = toAESTEnd(endDate, zone)
 
   const { data, error } = await supabaseAdmin
     .from('pos_sales')
@@ -106,7 +116,7 @@ export async function getRevenueForRange(
     window_start,
     window_end,
     computed_at: new Date().toISOString(),
-    provenance: makeProvenance('getRevenueForRange', '1.0.0', { businessId, startDate, endDate }, "status='completed', AEST boundaries, direct sum", 'verified'),
+    provenance: makeProvenance('getRevenueForRange', '1.1.0', { businessId, startDate, endDate, timezone: zone }, "status='completed', venue-timezone boundaries, direct sum", 'verified'),
   }
 }
 
@@ -128,9 +138,11 @@ export async function getRevenueComparison(
   current: { start: string; end: string },
   prior: { start: string; end: string },
 ): Promise<ComputeResult<RevenueComparison>> {
+  // FIX-ROUND-6 P2 — one zone for both periods, resolved once.
+  const zone = await resolveBusinessTimezone(businessId)
   const [currentSnap, priorSnap] = await Promise.all([
-    getRevenueForRange(businessId, current.start, current.end),
-    getRevenueForRange(businessId, prior.start, prior.end),
+    getRevenueForRange(businessId, current.start, current.end, zone),
+    getRevenueForRange(businessId, prior.start, prior.end, zone),
   ])
 
   const inputs = { businessId, current, prior }

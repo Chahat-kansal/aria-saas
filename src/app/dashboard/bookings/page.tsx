@@ -6,13 +6,19 @@ import { FloorPlan } from '@/components/pos/FloorPlan'
 import { VenueView3D } from '@/components/venue/VenueView3D'
 import type { Service, Booking, Availability, BusinessHours } from './types'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { venueToday, calendarYmd, localDateOfYmd } from '@/lib/staff/schedule-week'
+import { addDaysYmd } from '@/lib/date-au'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa', border: 'rgba(127,184,151,0.15)' }
 const STATUS_COLOR: Record<string, string> = { confirmed: C.green, pending: C.amber, cancelled: C.red, no_show: '#6b7280', completed: C.muted }
 const STATUS_LABELS = ['confirmed', 'pending', 'cancelled', 'no_show', 'completed']
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function dateStr(d: Date) { return d.toISOString().slice(0, 10) }
+// FIX-ROUND-6 P2 — the calendar date a grid Date names (local fields). Was `.toISOString().slice(0,10)`:
+// the UTC date of LOCAL midnight, so on an AU device every week/month cell showed and fetched the
+// PREVIOUS day's bookings, and the week ran Sun–Sat under Mon–Sun headings.
+function dateStr(d: Date) { return calendarYmd(d) }
 function fmtDate(s: string) { return new Date(s + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) }
 function fmtTime(t: string | null) { if (!t) return '—'; const [h, m] = t.split(':'); const hr = parseInt(h); return `${hr > 12 ? hr - 12 : hr || 12}:${m}${hr >= 12 ? 'pm' : 'am'}` }
 function addDays(d: Date, n: number) { const r = new Date(d); r.setDate(r.getDate() + n); return r }
@@ -23,6 +29,10 @@ const iStyle: React.CSSProperties = { background: 'rgba(255,255,255,0.05)', bord
 const btnPrimary: React.CSSProperties = { background: C.darkGreen, color: C.green, border: 'none', borderRadius: 8, padding: '8px 18px', cursor: 'pointer', fontSize: 13, fontWeight: 600, minHeight: 36 }
 
 export default function BookingsPage() {
+  // FIX-ROUND-6 P2 — "today" is the VENUE's (businesses.timezone; Melbourne until the row loads).
+  const { business } = useBusinessContext()
+  const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
+  const venueTodayDate = () => localDateOfYmd(venueToday(venueTz))
   const [bid, setBid] = useState('')
   const [bookings, setBookings] = useState<Booking[]>([])
   const [services, setServices] = useState<Service[]>([])
@@ -31,13 +41,13 @@ export default function BookingsPage() {
   const [calView, setCalView] = useState<'week' | 'month'>('week')
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
-  const [selectedDate, setSelectedDate] = useState(dateStr(new Date()))
-  const [weekOf, setWeekOf] = useState(() => weekStart(new Date()))
-  const [monthOf, setMonthOf] = useState(() => monthStart(new Date()))
+  const [selectedDate, setSelectedDate] = useState(() => venueToday(venueTz))
+  const [weekOf, setWeekOf] = useState(() => weekStart(venueTodayDate()))
+  const [monthOf, setMonthOf] = useState(() => monthStart(venueTodayDate()))
   const [statusFilter, setStatusFilter] = useState('all')
   const [sending, setSending] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ customer_name: '', customer_email: '', customer_phone: '', booking_date: dateStr(new Date()), booking_time: '12:00', party_size: 2, service_id: '', notes: '' })
+  const [form, setForm] = useState({ customer_name: '', customer_email: '', customer_phone: '', booking_date: venueToday(venueTz), booking_time: '12:00', party_size: 2, service_id: '', notes: '' })
   const [svcForm, setSvcForm] = useState({ name: '', duration_minutes: 60, price: '', max_party_size: 20, description: '', color: '#7FB897' })
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
   const [savingService, setSavingService] = useState(false)
@@ -159,7 +169,7 @@ export default function BookingsPage() {
     setSaving(true)
     const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, party_size: Number(form.party_size), service_id: form.service_id || null }) })
     const d = await res.json()
-    if (d.booking) { setBookings(p => [{ ...d.booking, booking_date: d.booking.booking_date?.slice(0, 10) }, ...p]); setShowAdd(false); setForm({ customer_name: '', customer_email: '', customer_phone: '', booking_date: dateStr(new Date()), booking_time: '12:00', party_size: 2, service_id: '', notes: '' }) }
+    if (d.booking) { setBookings(p => [{ ...d.booking, booking_date: d.booking.booking_date?.slice(0, 10) }, ...p]); setShowAdd(false); setForm({ customer_name: '', customer_email: '', customer_phone: '', booking_date: venueToday(venueTz), booking_time: '12:00', party_size: 2, service_id: '', notes: '' }) }
     setSaving(false)
   }
 
@@ -235,12 +245,12 @@ export default function BookingsPage() {
     navigator.clipboard.writeText(window.location.origin + '/book/' + bizSlug).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
   }
 
-  const today = dateStr(new Date())
+  const today = venueToday(venueTz)
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekOf, i))
   const filteredBookings = bookings.filter(b => statusFilter === 'all' || b.status === statusFilter)
   const todayBookings = bookings.filter(b => b.booking_date === today && b.status !== 'cancelled')
   const upcomingCount = bookings.filter(b => b.booking_date >= today && b.status === 'confirmed').length
-  const needReminder = bookings.filter(b => b.status === 'confirmed' && !b.reminder_sent_at && b.booking_date === dateStr(addDays(new Date(), 1)))
+  const needReminder = bookings.filter(b => b.status === 'confirmed' && !b.reminder_sent_at && b.booking_date === addDaysYmd(today, 1))
 
   // Month view helpers
   const monthDays = (() => {
@@ -383,7 +393,7 @@ export default function BookingsPage() {
                 <button onClick={() => setWeekOf(p => addDays(p, -7))} style={{ ...btnPrimary, padding: '5px 12px' }}>‹</button>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{fmtDate(dateStr(weekDays[0]))} – {fmtDate(dateStr(weekDays[6]))}</span>
                 <button onClick={() => setWeekOf(p => addDays(p, 7))} style={{ ...btnPrimary, padding: '5px 12px' }}>›</button>
-                <button onClick={() => setWeekOf(weekStart(new Date()))} style={{ ...btnPrimary, background: 'transparent', color: C.muted, border: '1px solid ' + C.border, fontSize: 12 }}>Today</button>
+                <button onClick={() => setWeekOf(weekStart(venueTodayDate()))} style={{ ...btnPrimary, background: 'transparent', color: C.muted, border: '1px solid ' + C.border, fontSize: 12 }}>Today</button>
               </>
             )}
             {calView === 'month' && (
@@ -391,7 +401,7 @@ export default function BookingsPage() {
                 <button onClick={() => setMonthOf(p => new Date(p.getFullYear(), p.getMonth() - 1, 1))} style={{ ...btnPrimary, padding: '5px 12px' }}>‹</button>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{monthOf.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}</span>
                 <button onClick={() => setMonthOf(p => new Date(p.getFullYear(), p.getMonth() + 1, 1))} style={{ ...btnPrimary, padding: '5px 12px' }}>›</button>
-                <button onClick={() => setMonthOf(monthStart(new Date()))} style={{ ...btnPrimary, background: 'transparent', color: C.muted, border: '1px solid ' + C.border, fontSize: 12 }}>Today</button>
+                <button onClick={() => setMonthOf(monthStart(venueTodayDate()))} style={{ ...btnPrimary, background: 'transparent', color: C.muted, border: '1px solid ' + C.border, fontSize: 12 }}>Today</button>
               </>
             )}
           </div>

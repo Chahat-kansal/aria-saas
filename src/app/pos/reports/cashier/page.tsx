@@ -4,7 +4,7 @@ import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable, { Column } from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
-import DateRangePicker, { DateRange } from '@/components/reports/DateRangePicker';
+import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { fmtAUD, fmtCount, ChartTheme } from '@/lib/recharts-theme';
 import { track } from '@/lib/analytics';
@@ -22,8 +22,8 @@ export default function CashierReportPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    const from = range.from.toISOString().split('T')[0];
-    const to = range.to.toISOString().split('T')[0];
+    const from = rangeYmd(range.from);
+    const to = rangeYmd(range.to);
     fetch(`/api/pos/reports/cashier?from=${from}&to=${to}`)
       .then(r => r.json())
       .then(d => {

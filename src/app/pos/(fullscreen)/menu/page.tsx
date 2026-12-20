@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import MenuBuilderClient from './MenuBuilderClient'
+import { toAESTWallClock } from '@/lib/date-au'
 
 type ItemOverride = { desc?: string; photo_url?: string; badge?: string; price_override?: number; hidden?: boolean }
 type MenuCfg = {
@@ -51,7 +52,7 @@ export default async function MenuBuilderPage() {
   if (!bid) redirect('/pos/setup/welcome')
 
   const [bizRes, configsRes, catsRes, productsRes, hoursRes, outletsRes] = await Promise.all([
-    supabaseAdmin.from('businesses').select('name, slug, logo_url, suburb, city').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name, slug, logo_url, suburb, city, timezone').eq('id', bid).maybeSingle(),
     supabaseAdmin
       .from('menu_configs')
       .select('*')
@@ -73,9 +74,11 @@ export default async function MenuBuilderPage() {
 
   type HoursRow = { day_of_week: number; open_time: string | null; close_time: string | null; is_closed: boolean | null }
   const hoursRows: HoursRow[] = (hoursRes.data ?? []) as HoursRow[]
-  const nowSyd = new Date(new Date().toLocaleString('en-US', { timeZone: 'Australia/Sydney' }))
-  const dow = nowSyd.getDay()
-  const nowMin = nowSyd.getHours() * 60 + nowSyd.getMinutes()
+  // FIX-ROUND-6 P2 — the VENUE's wall clock (businesses.timezone; Melbourne fallback via date-au), not
+  // hard-coded Sydney, which was 30 min-3 h wrong for SA, NT, QLD (summer) and WA venues.
+  const venueWall = toAESTWallClock(new Date().toISOString(), biz.timezone as string | null | undefined)
+  const dow = venueWall.getUTCDay()
+  const nowMin = venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes()
   const todayHours = hoursRows.find(h => h.day_of_week === dow && !h.is_closed && h.open_time && h.close_time)
   let isOpenNow = false
   let closesAt: string | null = null

@@ -4,6 +4,7 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useParams } from 'next/navigation'
 import { BG, INK, INK_MUTED, ACCENT, ACCENT_TEXT, RED, FD, FB, glassCard, pillPrimary, pillOutline, localDateStr, fmtDateInTz } from '@/components/booking/tokens'
+import { businessToday } from '@/lib/date-au'
 
 function addDays(d: Date, n: number) { const r = new Date(d); r.setDate(r.getDate() + n); return r }
 function fmtTime(t: string | null) { if (!t) return ''; const [h, m] = t.split(':'); const hr = parseInt(h); return `${hr > 12 ? hr - 12 : hr || 12}:${m} ${hr >= 12 ? 'pm' : 'am'}` }
@@ -74,7 +75,8 @@ function ManageContent({ slug }: { slug: string }) {
     setSubmitting(false)
   }
 
-  const today = localDateStr(new Date())
+  // FIX-ROUND-6 P2 — the venue's today (was the guest device's); same zone fallback as `tz` below.
+  const today = businessToday(booking?.businesses?.timezone || 'Australia/Sydney')
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekOf, i))
   const tz = booking?.businesses?.timezone || 'Australia/Sydney'
   const fmtD = (s: string) => fmtDateInTz(s, tz)

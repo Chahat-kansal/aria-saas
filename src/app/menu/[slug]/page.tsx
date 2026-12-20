@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import MenuClient from './MenuClient'
 import { currentGreeting } from '@/lib/greeting'
+import { toAESTWallClock } from '@/lib/date-au'
 
 type ItemOverride = { desc?: string; photo_url?: string; badge?: string; price_override?: number; hidden?: boolean }
 type MenuConfig = {
@@ -24,17 +25,18 @@ type MenuConfig = {
 
 type Props = { params: Promise<{ slug: string }> | { slug: string } }
 
-// Resolve which menu to show based on current AEST time + daypart schedules.
+// Resolve which menu to show based on the venue's current time + daypart schedules.
 // Returns the daypart-active menu if one matches, otherwise the default.
-function resolveActiveConfig(configs: MenuConfig[]): MenuConfig | null {
+function resolveActiveConfig(configs: MenuConfig[], tz?: string | null): MenuConfig | null {
   if (configs.length === 0) return null
 
   const defaultMenu = configs.find(c => c.is_default) ?? configs[0]
 
-  // Get current time in AEST (Australia/Sydney handles DST automatically)
-  const nowSydney = new Date(new Date().toLocaleString('en-US', { timeZone: 'Australia/Sydney' }))
-  const dow = nowSydney.getDay()       // 0=Sun … 6=Sat
-  const minutes = nowSydney.getHours() * 60 + nowSydney.getMinutes()
+  // FIX-ROUND-6 P2 — current time in the VENUE's zone (was a hard-coded NSW zone). Shifted Date:
+  // read its UTC fields, which hold the venue wall clock (DST-aware).
+  const venueWall = toAESTWallClock(new Date().toISOString(), tz)
+  const dow = venueWall.getUTCDay()       // 0=Sun … 6=Sat
+  const minutes = venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes()
 
   for (const cfg of configs) {
     if (cfg.is_default) continue
@@ -74,7 +76,7 @@ export default async function MenuPage({ params }: Props) {
   if (!bid) notFound()
 
   const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes] = await Promise.all([
-    supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, timezone').eq('id', bid).maybeSingle(),
     supabaseAdmin.from('pos_online_settings').select('enabled, accept_orders').eq('business_id', bid).maybeSingle(),
     supabaseAdmin
       .from('menu_configs')
@@ -118,7 +120,7 @@ export default async function MenuPage({ params }: Props) {
     if (seeded) configs = [seeded as MenuConfig]
   }
 
-  const menuConfig = resolveActiveConfig(configs)
+  const menuConfig = resolveActiveConfig(configs, (bizRes.data.timezone as string | null | undefined) ?? null)
 
   // Sort categories by the resolved config's section_order (server-side, no client fetch needed)
   type CatRow = { id: string; name: string; color: string | null; ordering_archetype: string | null }
@@ -203,12 +205,14 @@ export default async function MenuPage({ params }: Props) {
   const city   = (biz.city   as string | null | undefined) ?? null
   const locationSubtitle = [suburb, city].filter(Boolean).join(', ') || null
 
-  // Open-now pill: compute in AEST. Show only when currently open; hide when closed or no hours row.
+  // Open-now pill: compute in the venue's zone. Show only when currently open; hide when closed or no hours row.
   type HoursRow = { day_of_week: number; open_time: string | null; close_time: string | null; is_closed: boolean | null }
   const hoursRows: HoursRow[] = (hoursRes.data ?? []) as HoursRow[]
-  const nowSyd = new Date(new Date().toLocaleString('en-US', { timeZone: 'Australia/Sydney' }))
-  const dow = nowSyd.getDay()
-  const nowMin = nowSyd.getHours() * 60 + nowSyd.getMinutes()
+  // FIX-ROUND-6 P2 — the VENUE's wall clock (businesses.timezone; Melbourne fallback via date-au), not
+  // hard-coded Sydney, which was 30 min-3 h wrong for SA, NT, QLD (summer) and WA venues.
+  const venueWall = toAESTWallClock(new Date().toISOString(), biz.timezone as string | null | undefined)
+  const dow = venueWall.getUTCDay()
+  const nowMin = venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes()
   const todayRow = hoursRows.find(h => h.day_of_week === dow && !h.is_closed && h.open_time && h.close_time)
   let isOpenNow = false
   let closesAt: string | null = null
@@ -246,7 +250,7 @@ export default async function MenuPage({ params }: Props) {
         initialCategories={orderedCats}
         initialProducts={(productsRes.data ?? []) as ProdRow[]}
         locationSubtitle={locationSubtitle}
-        greeting={currentGreeting()}
+        greeting={currentGreeting(biz.timezone as string | null | undefined)}
         isOpenNow={isOpenNow}
         closesAt={closesAt}
         productModifiers={productModifiers}

@@ -2,6 +2,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { PAY_FLAG_TEXT, type PayFlag } from '@/lib/staff/award-pay'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { venueToday } from '@/lib/staff/schedule-week'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary,#E8EDE7)', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider,rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b', blue: '#60a5fa' }
 const INP = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, outline: 'none' }
@@ -29,12 +31,13 @@ export default function PayrollPage() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [approving, setApproving] = useState<string | null>(null)
-  const [periodStart, setPeriodStart] = useState(() => {
-    const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10)
-  })
-  const [periodEnd, setPeriodEnd] = useState(() => {
-    const d = new Date(); d.setDate(14); return d.toISOString().slice(0, 10)
-  })
+  // FIX-ROUND-6 P2 — the default period is the 1st–14th of the VENUE's current month. It was
+  // `new Date(); setDate(1); toISOString()` — the UTC date of local midnight on the 1st, which on an
+  // AU device is the LAST day of the previous month (and the device's month, not the venue's).
+  const { business } = useBusinessContext()
+  const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
+  const [periodStart, setPeriodStart] = useState(() => venueToday(venueTz).slice(0, 8) + '01')
+  const [periodEnd, setPeriodEnd] = useState(() => venueToday(venueTz).slice(0, 8) + '14')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [tab, setTab] = useState<'runs' | 'settings'>('runs')
   const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; bank_bsb: string | null; bank_account: string | null; bank_account_number?: string | null; bank_account_name: string | null; tax_free_threshold: boolean }>>([])

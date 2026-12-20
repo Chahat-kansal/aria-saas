@@ -1,5 +1,7 @@
 'use client';
 import React, { useState, useRef, useEffect } from 'react';
+import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { today, presetRange } from './date-range';
 
 export interface DateRange {
   from: Date;
@@ -11,21 +13,9 @@ const PRESETS = ['Today','Yesterday','This Week','Last Week','This Month','Last 
 
 function startOfDay(d: Date) { const n = new Date(d); n.setHours(0,0,0,0); return n; }
 function endOfDay(d: Date) { const n = new Date(d); n.setHours(23,59,59,999); return n; }
-function today() { return startOfDay(new Date()); }
-
-function presetRange(p: string): { from: Date; to: Date } {
-  const t = today();
-  switch (p) {
-    case 'Today': return { from: t, to: endOfDay(new Date()) };
-    case 'Yesterday': { const y = new Date(t); y.setDate(y.getDate()-1); return { from: y, to: endOfDay(y) }; }
-    case 'This Week': { const s = new Date(t); s.setDate(s.getDate()-s.getDay()+1); return { from: s, to: endOfDay(new Date()) }; }
-    case 'Last Week': { const s = new Date(t); s.setDate(s.getDate()-s.getDay()-6); const e = new Date(s); e.setDate(s.getDate()+6); return { from: s, to: endOfDay(e) }; }
-    case 'This Month': { const s = new Date(t.getFullYear(), t.getMonth(), 1); return { from: s, to: endOfDay(new Date()) }; }
-    case 'Last Month': { const s = new Date(t.getFullYear(), t.getMonth()-1, 1); const e = new Date(t.getFullYear(), t.getMonth(), 0); return { from: s, to: endOfDay(e) }; }
-    case 'This Year': { const s = new Date(t.getFullYear(), 0, 1); return { from: s, to: endOfDay(new Date()) }; }
-    default: return { from: t, to: endOfDay(new Date()) };
-  }
-}
+// FIX-ROUND-6 P2 — preset maths and the venue's today live in ./date-range (a .ts module, so it is
+// unit-testable); re-exported here so report pages import one place.
+export { rangeYmd, presetRange } from './date-range';
 
 interface CalendarProps {
   month: Date;
@@ -38,19 +28,20 @@ interface CalendarProps {
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
+  tz?: string | null;
 }
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
 }
 
-function Calendar({ month, from, to, selecting, hoverDate, onSelect, onHover, onPrev, onNext, onToday }: CalendarProps) {
+function Calendar({ month, from, to, selecting, hoverDate, onSelect, onHover, onPrev, onNext, onToday, tz }: CalendarProps) {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const startDow = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(month.getFullYear(), month.getMonth()+1, 0).getDate();
   const cells: (Date|null)[] = Array(startDow).fill(null);
   for (let d=1;d<=daysInMonth;d++) cells.push(new Date(month.getFullYear(), month.getMonth(), d));
-  const t = today();
+  const t = today(tz);
 
   const previewEnd = selecting === 'end' && from && hoverDate ? hoverDate : to;
 
@@ -114,6 +105,8 @@ interface Props {
 }
 
 export default function DateRangePicker({ value, onChange }: Props) {
+  const { business } = useBusinessContext();
+  const tz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null;
   const [open, setOpen] = useState(false);
   const [selecting, setSelecting] = useState<'start' | 'end'>('start');
   const [customFrom, setCustomFrom] = useState<Date | null>(null);
@@ -142,7 +135,7 @@ export default function DateRangePicker({ value, onChange }: Props) {
       setSelecting('start');
       return;
     }
-    const r = presetRange(p);
+    const r = presetRange(p, tz);
     onChange({ ...r, preset: p });
     setOpen(false);
   }
@@ -209,6 +202,7 @@ export default function DateRangePicker({ value, onChange }: Props) {
             selecting={selecting}
             hoverDate={hoverDate}
             onSelect={handleCalendarSelect}
+            tz={tz}
             onHover={setHoverDate}
             onPrev={() => setMonth1(new Date(month1.getFullYear(), month1.getMonth()-1, 1))}
             onNext={() => setMonth1(new Date(month1.getFullYear(), month1.getMonth()+1, 1))}
@@ -221,6 +215,7 @@ export default function DateRangePicker({ value, onChange }: Props) {
             selecting={selecting}
             hoverDate={hoverDate}
             onSelect={handleCalendarSelect}
+            tz={tz}
             onHover={setHoverDate}
             onPrev={() => setMonth2(new Date(month2.getFullYear(), month2.getMonth()-1, 1))}
             onNext={() => setMonth2(new Date(month2.getFullYear(), month2.getMonth()+1, 1))}

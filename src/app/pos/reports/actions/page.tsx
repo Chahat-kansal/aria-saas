@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ReportHeader from '@/components/reports/ReportHeader';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
-import DateRangePicker, { DateRange } from '@/components/reports/DateRangePicker';
+import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { track } from '@/lib/analytics';
 
@@ -35,8 +35,8 @@ export default function ActionsReportPage() {
 
   const load = useCallback((pg = 1, append = false) => {
     if (pg === 1) setLoading(true); else setLoadingMore(true);
-    const from = range.from.toISOString().split('T')[0];
-    const to = range.to.toISOString().split('T')[0];
+    const from = rangeYmd(range.from);
+    const to = rangeYmd(range.to);
     const qs = new URLSearchParams({ from, to, page: String(pg) });
     if (actionType) qs.set('action_type', actionType);
     fetch(`/api/pos/reports/actions?${qs}`)

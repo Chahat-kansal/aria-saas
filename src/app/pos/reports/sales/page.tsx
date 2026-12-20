@@ -6,7 +6,7 @@ import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
 import MetricCard from '@/components/reports/MetricCard';
-import DateRangePicker, { DateRange } from '@/components/reports/DateRangePicker';
+import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { ChartTheme, fmtAUD, fmtCount } from '@/lib/recharts-theme';
 import { track } from '@/lib/analytics';
@@ -18,7 +18,7 @@ const iS: React.CSSProperties = { background: 'var(--bg-input)', border: '1px so
 const tBtn = (active: boolean): React.CSSProperties => ({ padding: '5px 14px', borderRadius: 6, border: '1px solid', borderColor: active ? 'var(--violet)' : 'var(--border-default)', background: active ? 'var(--violet-dim)' : 'var(--bg-elevated)', color: active ? 'var(--violet)' : 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' });
 
 function presetToISO(range: DateRange) {
-  return { from: range.from.toISOString().split('T')[0], to: range.to.toISOString().split('T')[0] };
+  return { from: rangeYmd(range.from), to: rangeYmd(range.to) };
 }
 
 function SkeletonLoader() {

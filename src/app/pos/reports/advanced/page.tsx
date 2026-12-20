@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable, { Column } from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
-import DateRangePicker, { DateRange } from '@/components/reports/DateRangePicker';
+import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { fmtAUD, fmtCount, fmtPct } from '@/lib/recharts-theme';
 import { track } from '@/lib/analytics';
@@ -64,8 +64,8 @@ export default function AdvancedReportPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    const from = range.from.toISOString().split('T')[0];
-    const to = range.to.toISOString().split('T')[0];
+    const from = rangeYmd(range.from);
+    const to = rangeYmd(range.to);
     const qs = new URLSearchParams({ from, to, report_type: reportType, group_by: groupBy, include_deleted: includeDeleted ? '1' : '0' });
     fetch(`/api/pos/reports/advanced?${qs}`)
       .then(r => r.json())

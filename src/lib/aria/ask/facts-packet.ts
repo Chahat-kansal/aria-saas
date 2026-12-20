@@ -1,8 +1,11 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, toAESTStart, startOfWeekAEST, zoneAbbreviation } from '@/lib/date-au'
-// FIX-SWEEP-A P11 — these windows are computed with the date-au default zone (Melbourne), so their
-// label is that zone's abbreviation for today — AEDT in summer, AEST in winter — never a typed 'AEST'.
-const windowZone = (): string => zoneAbbreviation()
+import { resolveBusinessTimezone } from '../business-timezone'
+// FIX-SWEEP-A P11 — the label is the window zone's abbreviation for today (AEDT in summer, AEST in
+// winter), never a typed 'AEST'.
+// FIX-ROUND-6 P2 — the window zone is now the VENUE's (businesses.timezone via
+// resolveBusinessTimezone); Australia/Melbourne is only the fallback for a business with no valid zone.
+const windowZone = (tz: string): string => zoneAbbreviation(tz)
 import type { ComparisonPeriod } from './aria-intent'
 
 export interface FactsPacket {
@@ -31,37 +34,41 @@ interface WindowPair {
   same_length: boolean
 }
 
-function windowPairForPeriod(period: ComparisonPeriod): WindowPair | null {
+export function windowPairForPeriod(period: ComparisonPeriod, tz: string): WindowPair | null {
   const now = Date.now()
   const dayMs = 86_400_000
-  const today = new Date()
 
   switch (period) {
     case 'last_month': {
-      // Canonical definition (verified by direct SQL 2026-06-08):
-      //   current    = YYYY-MM-01 00:00:00 UTC (incl) → YYYY-MM-{N+1} 00:00:00 UTC (excl)
-      //   comparison = YYYY-{M-1}-01 00:00:00 UTC (incl) → YYYY-{M-1}-{N+1} 00:00:00 UTC (excl)
-      //   where N = UTC day-of-month of today.  Both windows are exactly N full calendar days.
-      //   Column: pos_sales.total_amount, status != 'voided', UTC, calendar-day-aligned.
-      //   Both ends use new Date(year, monthIndex, day+1) — identical boundary logic, no TZ drift.
-      const dayOfMonth = today.getDate()
-      const firstOfThisMonth = new Date(today.getFullYear(), today.getMonth(), 1)
-      const firstOfLastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1)
+      // Canonical definition (verified by direct SQL 2026-06-08; zone corrected FIX-ROUND-6 P2):
+      //   current    = YYYY-MM-01 00:00 venue (incl) → YYYY-MM-{N+1} 00:00 venue (excl)
+      //   comparison = YYYY-{M-1}-01 00:00 venue (incl) → YYYY-{M-1}-{N+1} 00:00 venue (excl)
+      //   where N = the VENUE's day-of-month today.  Both windows are exactly N full calendar days.
+      //   Column: pos_sales.total_amount, status = 'completed' (the query below), venue calendar days.
+      //   This used to be server-local `new Date(y, m, d)` — UTC on Vercel, so an AU month started
+      //   10-11 h late and "today" was the UTC date. Month arithmetic is unchanged (Date.UTC
+      //   overflow, as before: day N+1 of a shorter month rolls into the next one).
+      const todayYmd = todayAEST(tz) // venue calendar date (shifted at `now`)
+      const [ty, tm, td] = todayYmd.split('-').map(Number)
+      const ymd = (y: number, mIdx: number, d: number) => new Date(Date.UTC(y, mIdx, d)).toISOString().slice(0, 10)
+      const dayOfMonth = td
+      const firstOfThisMonth = ymd(ty, tm - 1, 1)
+      const firstOfLastMonth = ymd(ty, tm - 2, 1)
       // N+1 of this month: exclusive upper bound so all N full days are included in both windows
-      const currentEnd = new Date(today.getFullYear(), today.getMonth(), dayOfMonth + 1)
-      const comparisonEnd = new Date(today.getFullYear(), today.getMonth() - 1, dayOfMonth + 1)
-      const thisMonthStr = firstOfThisMonth.toISOString().slice(0, 7)
-      const lastMonthStr = firstOfLastMonth.toISOString().slice(0, 7)
+      const currentEnd = ymd(ty, tm - 1, dayOfMonth + 1)
+      const comparisonEnd = ymd(ty, tm - 2, dayOfMonth + 1)
+      const thisMonthStr = firstOfThisMonth.slice(0, 7)
+      const lastMonthStr = firstOfLastMonth.slice(0, 7)
       const dayLabel = `${dayOfMonth} day${dayOfMonth !== 1 ? 's' : ''}`
       return {
         current: {
-          start: firstOfThisMonth.toISOString(),
-          end: currentEnd.toISOString(),
+          start: toAESTStart(firstOfThisMonth, tz),
+          end: toAESTStart(currentEnd, tz),
           label: `${thisMonthStr}-01 to ${thisMonthStr}-${String(dayOfMonth).padStart(2, '0')} (${dayLabel}, MTD)`,
         },
         comparison: {
-          start: firstOfLastMonth.toISOString(),
-          end: comparisonEnd.toISOString(),
+          start: toAESTStart(firstOfLastMonth, tz),
+          end: toAESTStart(comparisonEnd, tz),
           label: `${lastMonthStr}-01 to ${lastMonthStr}-${String(dayOfMonth).padStart(2, '0')} (${dayLabel})`,
         },
         same_length: true,
@@ -70,8 +77,8 @@ function windowPairForPeriod(period: ComparisonPeriod): WindowPair | null {
     case 'same_week_last_month': {
       // SWLM-1: calendar-Monday-aligned, 28-day-shifted — replaces the d-35/d-28 rolling window
       // whose request-time anchoring caused the $4,419/$4,442/$4,553 drift (AUDIT-1 finding #2).
-      const monShifted = startOfWeekAEST() // shifted Date — its ISO date-part IS the AEST Monday
-      const thisMonIso = toAESTStart(monShifted.toISOString().slice(0, 10))
+      const monShifted = startOfWeekAEST(tz) // shifted Date — its ISO date-part IS the venue Monday
+      const thisMonIso = toAESTStart(monShifted.toISOString().slice(0, 10), tz)
       const swlmStartIso = new Date(new Date(thisMonIso).getTime() - 28 * dayMs).toISOString()
       const swlmEndIso = new Date(new Date(thisMonIso).getTime() - 21 * dayMs).toISOString()
       const swlmMonStr = new Date(monShifted.getTime() - 28 * dayMs).toISOString().slice(0, 10)
@@ -80,7 +87,7 @@ function windowPairForPeriod(period: ComparisonPeriod): WindowPair | null {
         current: {
           start: thisMonIso,
           end: new Date(now).toISOString(),
-          label: `this week (Mon 00:00 ${windowZone()} → now)`,
+          label: `this week (Mon 00:00 ${windowZone(tz)} → now)`,
         },
         comparison: {
           start: swlmStartIso,
@@ -120,12 +127,12 @@ function windowPairForPeriod(period: ComparisonPeriod): WindowPair | null {
         same_length: true,
       }
     case 'today': {
-      // TZ-1: AEST midnight, not server/UTC midnight
+      // TZ-1: venue midnight (FIX-ROUND-6 P2: was Melbourne midnight), not server/UTC midnight
       return {
         current: {
-          start: toAESTStart(todayAEST()),
+          start: toAESTStart(todayAEST(tz), tz),
           end: new Date(now).toISOString(),
-          label: `today (since midnight ${windowZone()})`,
+          label: `today (since midnight ${windowZone(tz)})`,
         },
         comparison: null,
         same_length: false,
@@ -142,13 +149,14 @@ export async function buildFactsPacket(
 ): Promise<FactsPacket> {
   const caveats: string[] = []
   const now = Date.now()
-  const pair = windowPairForPeriod(comparisonPeriod)
+  const tz = await resolveBusinessTimezone(businessId)
+  const pair = windowPairForPeriod(comparisonPeriod, tz)
 
   // WEEK-1-EXTEND: when NO comparison period was detected (e.g. "how am I doing this week?"),
   // the default current window is the CALENDAR week (Mon 00:00 AEST → now), not rolling 7 days —
   // on_track / pct_of_target below compare against the WEEKLY target, so the window must match.
   // Named comparison cases (last_week / SWLM / last_year) keep their own honest windows above.
-  const calWeekStartIso = toAESTStart(startOfWeekAEST().toISOString().slice(0, 10))
+  const calWeekStartIso = toAESTStart(startOfWeekAEST(tz).toISOString().slice(0, 10), tz)
   const currentStart = pair?.current.start ?? calWeekStartIso
   const currentEnd = pair?.current.end ?? new Date(now).toISOString()
   // SWLM-1 (WEEK-1-EXTEND flagged caveat): on_track / pct_of_target compare against the WEEKLY
@@ -181,7 +189,7 @@ export async function buildFactsPacket(
   const current_period_revenue = (currentResult.data ?? []).reduce(
     (s: number, r: { total_amount: number | null }) => s + Number(r.total_amount ?? 0), 0,
   )
-  const current_window = pair?.current.label ?? `this week (Mon 00:00 ${windowZone()} → now)`
+  const current_window = pair?.current.label ?? `this week (Mon 00:00 ${windowZone(tz)} → now)`
 
   let comparison_revenue: number | null = null
   let pct_change: string | null = null

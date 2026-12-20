@@ -7,6 +7,7 @@ import TurnstileWidget from '@/components/security/TurnstileWidget'
 import { CxTabBar } from '@/app/[slug]/CxTabBar'
 import { FloorCanvas, type FloorElement } from './FloorCanvas'
 import { BG, INK, INK_MUTED, ACCENT, ACCENT_TEXT, RED, FD, FB, glassCard, pillPrimary, pillOutline, h1Style, shimmerCss, localDateStr, fmtDateInTz } from './tokens'
+import { businessToday } from '@/lib/date-au'
 
 interface Business { id: string; name: string; booking_link_slug: string | null; booking_table_mode?: 'auto' | 'area' | 'table'; timezone?: string | null }
 interface Service { id: string; name: string; duration_minutes: number; price: number | null; color: string; description: string | null; max_party_size?: number }
@@ -306,7 +307,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
               const days: (Date | null)[] = Array(offset).fill(null)
               const inMonth = new Date(monthOf.getFullYear(), monthOf.getMonth() + 1, 0).getDate()
               for (let i = 1; i <= inMonth; i++) days.push(new Date(monthOf.getFullYear(), monthOf.getMonth(), i))
-              const today = localDateStr(new Date())
+              const today = businessToday(tz) // FIX-ROUND-6 P2 — the venue's today (was the guest device's)
               return days.map((day, i) => {
                 if (!day) return <div key={i} />
                 const ds = localDateStr(day)

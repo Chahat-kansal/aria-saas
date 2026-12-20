@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { venueToday } from '@/lib/staff/schedule-week'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', border: 'var(--divider, rgba(232,237,231,0.08))', red: '#ef4444', amber: '#f59e0b' }
 const INP: React.CSSProperties = { background: C.elevated, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 14, width: '100%', outline: 'none' }
@@ -31,6 +33,8 @@ function daysBetween(start: string, end: string) {
 }
 
 export default function LeavePage() {
+  const { business } = useBusinessContext()
+  const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
   const [leave, setLeave] = useState<LeaveRequest[]>([])
   const [balances, setBalances] = useState<LeaveBalance[]>([])
   const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; employment_type: string }>>([])
@@ -83,12 +87,17 @@ export default function LeavePage() {
   }
 
   const pending = leave.filter(l => l.status === 'pending')
-  const approvedThisMonth = leave.filter(l => l.status === 'approved' && l.start_date >= new Date().toISOString().slice(0,7)).length
+  // FIX-ROUND-6 P2 — today, this month and every calendar cell are VENUE calendar dates. The cells
+  // were `new Date(y, m, i + 1).toISOString()` — the UTC date of local midnight, so on an AU device
+  // each cell looked up the PREVIOUS day's leave, and "today" was the UTC date until 10-11 am.
+  const todayStr = venueToday(venueTz)
+  const monthPrefix = todayStr.slice(0, 7)
+  const approvedThisMonth = leave.filter(l => l.status === 'approved' && l.start_date >= monthPrefix).length
 
-  const now = new Date()
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const [vy, vm] = todayStr.split('-').map(Number)
+  const now = new Date(Date.UTC(vy, vm - 1, 1))   // the venue month; read with timeZone 'UTC' below
+  const daysInMonth = new Date(Date.UTC(vy, vm, 0)).getUTCDate()
   const approvedLeave = leave.filter(l => l.status === 'approved')
-  const todayStr = now.toISOString().slice(0, 10)
 
   return (
     <div style={{ padding: 24, maxWidth: 900, color: C.text, fontFamily: 'Inter, sans-serif' }}>
@@ -256,7 +265,7 @@ export default function LeavePage() {
       {tab === 'calendar' && (
         <div>
           <p style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
-            Approved leave — {now.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
+            Approved leave — {now.toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 8 }}>
             {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
@@ -265,8 +274,7 @@ export default function LeavePage() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
             {Array.from({ length: daysInMonth }, (_, i) => {
-              const day = new Date(now.getFullYear(), now.getMonth(), i + 1)
-              const dayStr = day.toISOString().slice(0, 10)
+              const dayStr = `${monthPrefix}-${String(i + 1).padStart(2, '0')}`
               const onLeave = approvedLeave.filter(l => l.start_date <= dayStr && l.end_date >= dayStr)
               const isToday = dayStr === todayStr
               return (

@@ -48,3 +48,21 @@ export function shiftWeek(monday: string, n: number): string {
 export function venueDayWindow(fromYmd: string, toYmd: string, tz?: string | null): { from: string; to: string } {
   return { from: toAESTStart(fromYmd, tz), to: toAESTEnd(toYmd, tz) }
 }
+
+// FIX-ROUND-6 P2 — the same bug class on other screens (payroll period, leave calendar, bookings
+// calendar, report date picker). Those UIs hold calendar days as device-local `Date`s built with
+// `new Date(y, m, d)` / `setDate(...)`, then read them back with `.toISOString().slice(0, 10)` — the
+// UTC date of LOCAL midnight, i.e. the previous day on any Australian device. These two convert at
+// the boundary so a screen can keep its Date-based grid while every date it shows or sends is the
+// calendar date it means, and "today" is the venue's.
+
+/** The calendar date a device-local Date names, read from its LOCAL fields (never via UTC). */
+export function calendarYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** A device-local midnight Date for a calendar date — e.g. the venue's today for a Date-based grid. */
+export function localDateOfYmd(ymd: string): Date {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
