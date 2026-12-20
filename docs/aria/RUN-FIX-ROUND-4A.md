@@ -93,3 +93,40 @@ red each (3 of 3 mutations caught).
 
 **NOT done.** Not seen in a browser (no session in this sandbox). The phone check: open
 /dashboard/customers and confirm the card and the Ask link have no `**`.
+
+Commit: `23483b6`.
+
+---
+
+## PHASE 3 — the council tells one true story on three surfaces (T3)
+
+**Truth, from the live DB (read-only):** business `324375ca-…` has **0** `business_subscriptions`
+rows and **0** `agent_council_sessions` → the daily Revenue Council has never run; the agents page
+("isn't scheduled") was TRUE. Its `aria_ai_calls` council rows (`council_synthesis` 10 calls /
+23¢, growth/risk/context/strategy 9 each / 9¢) are `runAriaCouncil` answering Ask questions
+(`request_summary` = "How did I go this week?", 19 Dec 21:02 UTC; "How is my business doing this
+week…", 19 Dec 09:00). The dashboard card was `/api/aria/briefing`'s deterministic **setup plan**
+(`setup_mode: true, council_mode: false`) under a hard-coded `Council · {mood}` header — the false one.
+
+**Changes**
+- NEW `src/lib/aria/briefing-source.ts` — `briefingSourceLabel()` from the route's own fields:
+  setup_mode → "Setup plan", council_mode → "Council · mood", from_cache → "Daily brief", else "Aria".
+- `AriaBriefingCard.tsx` — header uses it; date is the briefing's `generated_at` when the route sends it.
+- `dashboard/agents/page.tsx` — the empty state now says it is the *daily council plan* that isn't
+  scheduled, and that council spend in AI usage is the council answering Ask questions.
+- `usage-breakdown.ts` — council_* keys labelled "Council answers · …", setup coach labelled.
+  `api/dashboard/ai-usage/route.ts` — unmapped keys fall back to that shared table (it had its own
+  drifting copy; RULE 16 #4) — so the AI usage page shows the same names.
+
+**Sibling sweep.** Hard-coded "Council ·" labels in components/app: 1 hit (the card), fixed. Label
+tables for agent keys: 2 (route + lib) — route now defers to lib for anything it doesn't map.
+
+**Mutation check.** card → 1 red; usage-breakdown → 5 red; agents page → 1 red (3/3 caught).
+
+**Gates.** tsc 0 · vitest 497 / 4172 · eslint 0 · canon pass.
+
+**NOT done / discovered.** The skeleton line "Council is deliberating…" and the no-data copy "Not
+enough data yet for a council briefing" still say council; they are loading/empty copy owned by the
+UI-wording slice — listed for them. Whether this business SHOULD be on the council dispatcher (it is
+on a Starter trial per `businesses.plan/subscription_status`, but has no `business_subscriptions`
+row) is a billing/entitlement decision — not changed (PARK: money/authorisation).

@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { normalizePlan } from '@/lib/plans/resolve-plan'
 import { summariseMonthUsage, type MonthUsageRow } from '@/lib/aria/ai-usage-month'
+import { featureLabel } from '@/lib/aria/usage-breakdown'
 
 const PLAN_DEFAULTS: Record<string, number> = { starter: 1000, growth: 3000, pro: 8000 }
 
@@ -15,7 +16,9 @@ const FEATURE_LABELS: Record<string, string> = {
   seo_fix: 'SEO fixes', council: 'Aria council', autopilot: 'Autopilot',
   competitor_intel: 'Competitor intel', bundle_builder: 'Bundle builder',
 }
-const labelFor = (k: string | null) => FEATURE_LABELS[k ?? ''] ?? (k ?? 'other').replace(/_/g, ' ')
+// FIX-ROUND-4A P3 — unmapped keys fall back to the shared label table (usage-breakdown.ts) instead of a
+// second, drifting copy; its fallback is the same de-underscored key, and null still reads 'other'.
+const labelFor = (k: string | null) => FEATURE_LABELS[k ?? ''] ?? (k ? featureLabel(k) : 'other')
 
 async function _GET(_req: Request, _context: unknown, { businessId: bid }: BusinessContext) {
   const now = new Date()

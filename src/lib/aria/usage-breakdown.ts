@@ -80,6 +80,12 @@ const FEATURE_LABELS: Record<string, string> = {
   parallel_merge: 'Daily briefings (merge)',
   hypothesis_engine_batch: 'Pattern finding',
   agents_council: 'Aria council', council: 'Aria council',
+  // FIX-ROUND-4A P3 (audit T3) — runAriaCouncil's advisors (Ask Aria answers, briefings, weekly report),
+  // NOT the daily Revenue Council plan. Named so AI usage cannot be read as "the daily council ran".
+  council_synthesis: 'Council answers · synthesis', council_growth: 'Council answers · growth advisor',
+  council_risk: 'Council answers · risk advisor', council_context: 'Council answers · context advisor',
+  council_strategy: 'Council answers · strategy advisor', council_reasoning: 'Council answers · reasoning',
+  council_setup_coach: 'Ask Aria setup coach', council_outcome: 'Council answers · outcome log',
   reliability_eval: 'Answer quality checks',
   schedule: 'Rostering', bas_compliance: 'BAS & compliance',
   inventory_financing: 'Stock forecasting', signal_engine_synth: 'Business signals',

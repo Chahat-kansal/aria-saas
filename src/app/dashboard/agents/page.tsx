@@ -788,7 +788,10 @@ export default function AgentsPage() {
                 {/* FIX-ROUND-3A P4 — the council dispatcher only runs businesses with an active/trialing
                     subscription row; for any other business "it runs automatically every day" was false. */}
                 {council?.scheduled === false
-                  ? "The council isn't scheduled for this business yet, so there's no plan to show today."
+                  // FIX-ROUND-4A P3 (audit T3) — true (0 business_subscriptions rows, 0 agent_council_sessions
+                  // for the audited business), but AI usage shows council spend: that spend is the council
+                  // answering questions asked in Ask Aria (agent_key council_*), a different thing. Say so.
+                  ? "The daily council plan isn't scheduled for this business yet, so there's no plan to show today. Aria's council can still answer questions you ask in Ask Aria — that is the council spend you may see under AI usage."
                   : <>Council hasn&apos;t run today yet. It runs automatically {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</>}
               </p>
             </div>

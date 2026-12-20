@@ -4,6 +4,7 @@ import { BlockRenderer } from '@/components/dashboard/BlockRenderer'
 import type { AskBlock } from '@/lib/aria/ask-types'
 import { loadJson } from '@/lib/ui/load-json'
 import { briefingCardState, shouldAutoGenerate } from '@/components/dashboard/briefing-card-state'
+import { briefingSourceLabel } from '@/lib/aria/briefing-source'
 
 /* ─── Types ─────────────────────────────────────────────────── */
 interface BriefingLayout {
@@ -19,6 +20,8 @@ interface BriefingLayout {
 interface Contested { topic: string; optimist_view: string; critic_view: string; strategist_view: string }
 interface BriefingResponse {
   briefing: string; council_mode: boolean
+  /** FIX-ROUND-4A P3 — additive fields the route already sends; they decide the header's source label. */
+  setup_mode?: boolean; from_cache?: boolean; generated_at?: string | null
   ask_blocks?: AskBlock[]
   consensus?: string[]; contested?: Contested[]
   confidence_map?: Record<string, string>
@@ -359,7 +362,8 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
         <div>
           <div style={{ fontSize: 10, fontWeight: 700, color: A.main, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Aria Briefing</div>
           <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.25)', marginTop: 1 }}>
-            Council · {layout.mood} · {new Date().toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}
+            {/* FIX-ROUND-4A P3 (audit T3) — was a hard-coded "Council · {mood}" on every briefing, including the setup plan. */}
+            {briefingSourceLabel(data, layout.mood)} · {(data.generated_at ? new Date(data.generated_at) : new Date()).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
