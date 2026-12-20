@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag } from '@/lib/api/validate'
@@ -28,8 +29,14 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const url = new URL(req.url)
-  const bid = url.searchParams.get('business_id') ?? await getBid(supabase, user.id)
+  const requestedBid = url.searchParams.get('business_id')
+  const bid = requestedBid ?? await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — the read below is on the ADMIN client; a caller-supplied
+  // business_id returned any business's supplier suggestions. It must be one this user can use.
+  if (requestedBid && !(await userCanUseBusiness(user.id, requestedBid))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
   const { data, error } = await supabaseAdmin

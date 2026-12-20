@@ -7,6 +7,7 @@ import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-conte
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,12 @@ async function _POST(req: Request) {
   const { business_id, cart_items } = await req.json();
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'Business not found' }, { status: 404 });
+  // FIX-AUTHZ-SWEEP-1 (20 Dec 2026) — a caller-supplied business_id must be one this user can use.
+  // It reached getBusinessContext() below, which reads on the ADMIN client and puts that business's
+  // figures into the model prompt whose answer comes back to the caller. Same 404 as "not found".
+  if (business_id && !(await userCanUseBusiness(user.id, String(business_id)))) {
+    return NextResponse.json({ error: 'Business not found' }, { status: 404 });
+  }
   const resolvedBid = (business_id as string | undefined) ?? bid;
 
   // MS10 phase 2 — one batch resolution for every product in the cart; the map is consulted per
