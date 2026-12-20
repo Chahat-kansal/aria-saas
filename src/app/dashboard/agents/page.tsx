@@ -15,6 +15,8 @@ interface CouncilData {
   pending_count: number
   auto_executed_count: number
   has_conflicts: boolean
+  /** FIX-ROUND-3A P4 — false when the council dispatcher does not run this business; null = unknown. */
+  scheduled?: boolean | null
 }
 
 interface HistorySession extends AgentCouncilSession {
@@ -783,7 +785,11 @@ export default function AgentsPage() {
               <div style={{ fontSize: 40, marginBottom: 12 }}>☀️</div>
               <p style={{ fontFamily: 'Fraunces, Georgia, serif', fontStyle: 'italic', fontSize: 20, color: 'rgba(255,255,255,0.6)' }}>
                 {/* FIX-SWEEP-B — was "It runs at 6am AEST": the council runs from the 20:00 UTC dispatcher, 7 am in a Melbourne summer. */}
-                Council hasn't run today yet. It runs automatically {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.
+                {/* FIX-ROUND-3A P4 — the council dispatcher only runs businesses with an active/trialing
+                    subscription row; for any other business "it runs automatically every day" was false. */}
+                {council?.scheduled === false
+                  ? "The council isn't scheduled for this business yet, so there's no plan to show today."
+                  : <>Council hasn&apos;t run today yet. It runs automatically {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</>}
               </p>
             </div>
           ) : (
