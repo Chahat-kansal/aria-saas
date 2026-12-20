@@ -127,3 +127,20 @@ Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`.
 - **Sweep.** `start_time.slice(11, 16)` elsewhere: `components/staff/ShiftCard.tsx`, `staff/portal/page.tsx`,
   `staff/portal/schedule/page.tsx` (client display of possibly-zoned strings — listed, not fixed: UI/staff-app
   domain, staff portal may be a cached client), `dashboard/staff/roster/page.tsx:220` (builds naive strings — fine).
+
+## PHASE 8 — snapshot said "unknown" for any takings window with ≥1,000 sales
+
+- **Premise verified.** `business-snapshot.ts` threw (→ unknown) when `transaction_count >= ROW_CAP`. Since
+  FIX-ROSTER-TZ P2 the revenue helpers page by keyset and throw on a failed page / runaway loop, so a returned sum
+  is exact. Live: Sip Café has **1,802** completed sales — its 28-day/all-time windows were being hidden.
+- **Change.** Guard removed for takings only; a helper throw still lands in `fact()` → unknown. The stock and
+  timesheet cap guards stay (those are single requests).
+- **Test.** The old test asserting "fills the row cap → unknown" was **rewritten, not deleted** (reason in the
+  file): 1,500 sales today → shown, count 1,500, $3,000; plus a new case: failed `pos_sales` read → still unknown.
+- **Mutation.** Re-added the guard → 1 red. Restored.
+- **Sweep.** Other `transaction_count >=` / row-cap guards on paged revenue sums: **0**.
+- **Residual, recorded.** Paging is exact only while PostgREST max-rows ≥ `REVENUE_PAGE_SIZE` (1,000 — the
+  Supabase default). That setting is not readable from SQL (`pgrst.db_max_rows` unset in the DB; it lives in the
+  dashboard) — **unverified**. If it were ever lowered below 1,000, `sumCompletedSales` would stop after a short
+  first page. Hardening = page until an EMPTY page (one extra request per sum); not done — revenue-snapshot.ts
+  was not in this sprint's scope.

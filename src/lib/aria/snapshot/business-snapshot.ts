@@ -256,8 +256,12 @@ export async function buildBusinessSnapshot(businessId: string, opts: BuildOptio
     const s = w.start === w.end && key === 'today'
       ? await getRevenueSnapshot(businessId, w.start, tz).then(r => ({ ...r, start_date: r.date, end_date: r.date }))
       : await getRevenueForRange(businessId, w.start, w.end, tz)
-    // A window that returned exactly the row cap may have been truncated: say unknown, never undercount.
-    if (s.transaction_count >= cap) throw new Error(`window returned ${s.transaction_count} rows (row cap ${cap}) — sum may be truncated`)
+    // REPAIR-6 P8 — no row-cap guard here any more. It said "unknown" for any window with ≥ the row cap
+    // of sales, which was right while the revenue helpers summed ONE request. Since FIX-ROSTER-TZ P2 they
+    // page by keyset through the whole window and THROW on a failed page or a runaway loop — they never
+    // return a partial sum — so a returned figure is the exact sum and is shown. A throw still lands in
+    // fact() and makes this window unknown: "unknown" now means a read failed, nothing else.
+    // (The stock and timesheet reads below are single requests, so their cap guards stay.)
     return {
       revenue: Math.round(s.revenue * 100) / 100,
       transaction_count: s.transaction_count,
