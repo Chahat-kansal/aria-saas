@@ -232,7 +232,10 @@ const { FEEDBACK_TASKS } = await import('./tasks-feedback')
 const { runInTurnScope, setTurnFeedback } = await import('@/lib/aria/privacy/turn-scope')
 // PARITY-RESEARCH P4 — web search tasks (citations, web vs business figures, the daily cap).
 const { RESEARCH_TASKS } = await import('./tasks-research')
-const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS]
+// PARITY-12 — proactive co-owner tasks (schedules in the venue zone, the rule gate, quiet hours, unverified senders).
+const { PROACTIVE_TASKS } = await import('./tasks-proactive')
+const { proactiveEval } = await import('@/lib/aria/proactive/eval-compute')
+const ASK_EVAL_TASKS = [...LEGACY_TASKS, ...BRAIN13_TASKS, ...BRAIN8_TASKS, ...FEEDBACK_TASKS, ...RESEARCH_TASKS, ...PROACTIVE_TASKS]
 const { buildBusinessSnapshot, takingsWindows } = await import('@/lib/aria/snapshot/business-snapshot')
 const { makeFakeDb } = await import('@/lib/aria/snapshot/snapshot-fake-db')
 const { getRevenueForRange } = await import('@/lib/aria/revenue-snapshot')
@@ -455,6 +458,7 @@ const deps: Deps = {
       case 'days_between': return { days: ymdDiffDays(String(i.from), String(i.to)) }
       case 'public_money': return { text: formatPrice(Number(i.cents)) }
       case 'money': case 'hours': return { error: 'subject not modelled' }
+      case 'proactive': return proactiveEval(i)
     }
   },
   async lane(t) {
@@ -558,8 +562,8 @@ const supabaseAdminMod = await import('@/lib/supabase-admin')
 /** Freeze Date at the task's instant (fixtures.NOW by default). Only Date is faked — promises run normally. */
 function clockAt(at?: string) { vi.setSystemTime(new Date(at ?? F.NOW)) }
 
-/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar); 271/314 after P4 (context facts: like-for-like month, low stock by reorder level, full month of sale lines, cost coverage, consent, stage, super rate; +1 task); 285 after P5 (routing); 293 after P6 (verifier precision). MERGED with main (BRAIN-1+3: +7 substrate tasks in tasks-brain13.ts, their floor 52/52): 300/321 merged (293 bench + 7 substrate); 301/321 after FIX-ROSTER-TZ (facts.staff_award.075 un-parked: roster costing reads the venue's wall clock — docs/aria/RUN-FIX-ROSTER-TZ.md); 308/328 MERGED with BRAIN-8 (+7 artifact tasks, tasks-brain8.ts, their branch floor 59/59); 315/335 MERGED with FEEDBACK-LEARN-1 (+7 tasks, tasks-feedback.ts: a 👎 reaches the next turn, a 👍 adds nothing); 323/343 MERGED with PARITY-RESEARCH (+8 web-search tasks, tasks-research.ts). A fix raises it; nothing may lower it unannounced. */
-const BASELINE_FLOOR = 323
+/** Baseline recorded in the run log: 12 at 536affd; 15 after P4 (Check 6 anchor parsing); 18/22 after ASK-QUALITY-2 P1 (main lane applies verify's refusal + a control task); 19 after P2 (main-lane day counts); 22/23 after P3 (business-intent routing + a control); 28/29 after P7 (how-to never plans; non-actions stage nothing; 6 tasks); 29/29 after P4 (no hedge over nothing); 34/34 after P8 (derived figures + allergen precision, 5 tasks); 39/39 after FIX-ROUND-3A P5 (what the council is told: industry, POS readiness, venue-day weather, overview routing — 5 tasks); 44/44 after FIX-ROUND-4A P4 (a setup business's period question answers the period, then one step — 5 tasks); 45/45 after FIX-ROUND-4A P7 (no trading-hours step: nothing in Aria can set hours — 1 task); 234/313 after BRAIN-2B P1 (the 300-task bench, honest baseline against bd30dcf — docs/aria/RUN-BRAIN-2B.md); 248 after P2 (venue clock, state holidays, BAS date, trading hours in the main-lane prompt); 256 after P3 (anchors + sales tools on the venue's calendar); 271/314 after P4 (context facts: like-for-like month, low stock by reorder level, full month of sale lines, cost coverage, consent, stage, super rate; +1 task); 285 after P5 (routing); 293 after P6 (verifier precision). MERGED with main (BRAIN-1+3: +7 substrate tasks in tasks-brain13.ts, their floor 52/52): 300/321 merged (293 bench + 7 substrate); 301/321 after FIX-ROSTER-TZ (facts.staff_award.075 un-parked: roster costing reads the venue's wall clock — docs/aria/RUN-FIX-ROSTER-TZ.md); 308/328 MERGED with BRAIN-8 (+7 artifact tasks, tasks-brain8.ts, their branch floor 59/59); 315/335 MERGED with FEEDBACK-LEARN-1 (+7 tasks, tasks-feedback.ts: a 👎 reaches the next turn, a 👍 adds nothing); 323/343 MERGED with PARITY-RESEARCH (+8 web-search tasks, tasks-research.ts); 339/359 with PARITY-12 (+16 proactive tasks, tasks-proactive.ts: venue-zone schedules, the rule gate, quiet hours, unverified senders — all 16 pass). A fix raises it; nothing may lower it unannounced. */
+const BASELINE_FLOOR = 339
 // (main's floor before the merge was 52 = 45 legacy + 7 BRAIN-1+3 substrate tasks, all passing.)
 
 describe('npm run eval:ask', () => {
