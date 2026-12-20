@@ -50,7 +50,8 @@ export async function runPreparedDraft(job: { id: string; business_id: string; t
     if (doneErr) console.error('[prepared-draft] done update failed:', doneErr.message)
     await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: 'job_completed', actor: 'cron' })
     if (drafts !== 0) {
-      const { data: b } = await supabaseAdmin.from('businesses').select('slug').eq('id', job.business_id).maybeSingle()
+      const { data: b, error: bErr } = await supabaseAdmin.from('businesses').select('slug').eq('id', job.business_id).maybeSingle()
+      if (bErr) console.error('[prepared-draft] business slug read failed:', bErr.message)
       void notifyOwner({
         business_id: job.business_id, subject_type: 'job', subject_id: runKey(job.id, done.slice(0, 10)), reason: 'job_done',
         title: 'Supplier order drafted', body: note, url: '/owner/' + ((b?.slug as string) ?? '') + '/decisions',

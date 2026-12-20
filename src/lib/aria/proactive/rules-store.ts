@@ -151,7 +151,8 @@ async function venueWeekday(businessId: string, now: Date): Promise<number> {
 async function recordFiring(businessId: string, ruleId: string, actionId: string | null, outcome: 'blocked' | 'held_for_approval' | 'allowed' | 'card_suppressed'): Promise<void> {
   const { error } = await supabaseAdmin.from('aria_rule_firings').insert({ business_id: businessId, rule_id: ruleId, autopilot_action_id: actionId, outcome })
   if (error) { console.error('[proactive/rules] firing insert failed:', error.message); return }
-  const { data: r } = await supabaseAdmin.from('aria_standing_rules').select('fire_count').eq('id', ruleId).maybeSingle()
+  const { data: r, error: rErr } = await supabaseAdmin.from('aria_standing_rules').select('fire_count').eq('id', ruleId).maybeSingle()
+  if (rErr) console.error('[proactive/rules] fire_count read failed:', rErr.message)
   const { error: upErr } = await supabaseAdmin.from('aria_standing_rules')
     .update({ fire_count: Number(r?.fire_count ?? 0) + 1, last_fired_at: new Date().toISOString() }).eq('id', ruleId)
   if (upErr) console.error('[proactive/rules] fire_count update failed:', upErr.message)

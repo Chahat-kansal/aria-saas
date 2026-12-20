@@ -211,7 +211,8 @@ export async function deliverToOwner(a: DeliverArgs, deps: { now?: Date } = {}):
 export async function ownerEmailFor(businessId: string, userId?: string, businessEmail?: string): Promise<string | null> {
   if (userId) {
     try {
-      const { data } = await supabaseAdmin.auth.admin.getUserById(userId)
+      const { data, error: uErr } = await supabaseAdmin.auth.admin.getUserById(userId)
+      if (uErr) console.error('[proactive/channels] owner user read failed:', uErr.message)
       if (data?.user?.email) return data.user.email
     } catch (e) { console.error('[proactive/channels] owner email lookup failed:', (e as Error).message) }
   }
