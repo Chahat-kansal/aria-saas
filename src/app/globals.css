@@ -525,3 +525,7 @@ html.intro-pending body {
 /* FIX-ROUND-3B — `m-example-ph`: an input whose placeholder is an EXAMPLE, drawn faint and italic so it
    never reads as saved data (same treatment Settings uses — phone audit rows 22 and 55). All sizes. */
 .m-example-ph::placeholder { color: rgba(255,255,255,0.28) !important; font-style: italic; opacity: 1; }
+
+/* FIX-ROUND-3B — AuDateInput (components/ui/AuDateInput.tsx): its native date input is transparent,
+   so keyboard focus is drawn on the visible box instead. */
+.au-date:focus-within { outline: 2px solid #7FB897; outline-offset: 2px; }

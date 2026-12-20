@@ -86,7 +86,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning>
+    <html lang="en-AU" data-theme="dark" suppressHydrationWarning>
       <head>
       {/* MONITOR-1 — server-rendered, no JS required to read it. The silent-
           blank synthetic check does a plain headless fetch of '/' and parses

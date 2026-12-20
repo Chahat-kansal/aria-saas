@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { supabase } from '@/lib/supabase';
+import { AuDateInput } from '@/components/ui/AuDateInput';
 
 interface AuditLog {
   id: string;
@@ -213,8 +214,9 @@ export default function AuditLogPage() {
               <option key={a} value={a}>{ACTION_LABELS[a]?.label ?? a}</option>
             ))}
           </select>
-          <input
-            type="date"
+          {/* FIX-ROUND-3B — shows dd/mm/yyyy on any browser locale; value stays ISO */}
+          <AuDateInput
+            aria-label="Filter by date"
             value={filterDate}
             onChange={e => setFilterDate(e.target.value)}
             className="text-[12px] bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-[rgba(255,255,255,0.7)] outline-none"

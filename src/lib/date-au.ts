@@ -322,3 +322,26 @@ export function ymdDiffDays(a: string, b: string): number {
   const db = Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10));
   return Math.round((db - da) / 86_400_000);
 }
+
+/**
+ * FIX-ROUND-3B Phase 6 — Australian date display for date pickers (phone audit row 66).
+ *
+ * A native <input type="date"> draws its value in the BROWSER's locale (mm/dd/yyyy on a US-locale
+ * browser), whatever the page says. The value itself is always ISO `yyyy-mm-dd`, which is what every
+ * route here expects — so the input keeps that value and only the DISPLAY is formatted, here.
+ *
+ * Pure string work on purpose: `new Date('2026-12-20')` is UTC midnight, which renders as the 19th
+ * in any timezone west of UTC. A calendar date has no timezone.
+ */
+const ISO_DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
+
+export function formatAuDate(iso: string | null | undefined): string {
+  if (typeof iso !== 'string') return ''
+  const m = ISO_DATE_ONLY.exec(iso.trim())
+  if (!m) return ''
+  const [, y, mo, d] = m
+  const month = Number(mo)
+  const day = Number(d)
+  if (month < 1 || month > 12 || day < 1 || day > 31) return ''
+  return `${d}/${mo}/${y}`
+}

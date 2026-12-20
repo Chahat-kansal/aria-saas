@@ -1,6 +1,7 @@
 'use client'
 import React, { useState, useEffect, useCallback } from 'react'
 import { todayAEST } from '@/lib/date-au'
+import { AuDateInput } from '@/components/ui/AuDateInput'
 import { forecastHasData, anomaliesEmptyMessage } from './honesty'
 
 // WIRE-4 — owner finance: computed P&L + cash-flow forecast + POS reconciliation + expense anomalies.
@@ -64,9 +65,10 @@ export default function FinancePage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
               <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: 0 }}>Profit &amp; Loss</h2>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
-                <input type="date" value={from} onChange={e => setFrom(e.target.value)} style={dateInp} />
+                {/* FIX-ROUND-3B — shows dd/mm/yyyy on any browser locale; value stays ISO */}
+                <AuDateInput aria-label="From date" value={from} onChange={e => setFrom(e.target.value)} style={dateInp} />
                 <span style={{ color: 'rgba(255,255,255,0.3)' }}>→</span>
-                <input type="date" value={to} onChange={e => setTo(e.target.value)} style={dateInp} />
+                <AuDateInput aria-label="To date" value={to} onChange={e => setTo(e.target.value)} style={dateInp} />
               </div>
             </div>
             {p && (

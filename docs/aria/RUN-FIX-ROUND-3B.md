@@ -133,3 +133,24 @@ _(filled in at the end of the run)_
   report; not guessed. Community "Engagement 0% with 0 followers" (row 36) — a figure-honesty fix in the analytics
   route, wrong-statement domain.
 - **Gates:** tsc 0 · vitest 466 / 3973 · eslint 0 errors (7 pre-existing warnings, identical count on base).
+
+## PHASE 6 — dd/mm/yyyy date pickers (row 66)
+
+- **Why native inputs can't just be "set to AU":** `<input type="date">` draws its value in the browser's own
+  locale (the audit browser was US). The value is always ISO `yyyy-mm-dd`, which every route expects — so the
+  value is kept and only the display changes.
+- **Helper (sweep first, RULE 16 #4):** `src/lib/date-au.ts` (the canonical AU date module) had no ymd → dd/mm/yyyy
+  formatter; `formatAuDate()` added there — pure string work (no `new Date(ymd)`, which shifts a day west of UTC).
+- **Component:** `src/components/ui/AuDateInput.tsx` — visible box shows `dd/mm/yyyy` (or a faint italic
+  "dd/mm/yyyy" hint) with a calendar icon; the real native date input sits on top, transparent, so a tap opens the
+  phone's own calendar; desktop Chrome opens it from anywhere via `showPicker()`; focus ring on the box
+  (`.au-date:focus-within`). Value/onChange unchanged.
+- **Applied where the audit saw it:** Finance P&L From/To (row 3/66) · Audit log raw-records date filter (row 23/66).
+  Root `<html lang>` `en` → `en-AU` (Firefox formats date inputs by page language; screen readers/hyphenation).
+- **Sweep:** other native date inputs: **68** across dashboard/POS/staff — listed, not converted (each is a
+  one-line swap to `<AuDateInput>`; done here only where the audit observed the problem, to keep the diff reviewable).
+- **Tests:** `src/lib/date-au.format.test.ts` (3) and `src/lib/ui/au-date-input.test.ts` (4).
+  **Mutations:** US order in `formatAuDate` ⇒ 1 red (01/01 is order-symmetric, so only the first case catches it);
+  raw date input back on Finance ⇒ 1 red; component showing the raw value ⇒ 1 red. All restored.
+- **Gates:** tsc 0 · vitest 468 / 3980 · eslint clean.
+- **Not rendered in a browser.** Owner check: Finance on a phone → From/To read like "01/12/2026"; tapping opens the calendar.
