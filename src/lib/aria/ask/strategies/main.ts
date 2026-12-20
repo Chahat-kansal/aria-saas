@@ -42,6 +42,7 @@ import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { replyLanguageFact } from '@/lib/aria/language/reply-language'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
 import { modelForDepth, thinkingForDepth } from '@/lib/aria/answer-depth'
@@ -810,6 +811,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       systemPrompt += await mentionContextBlock(bid, input.mentions)
     } catch (e) { console.error('[aria/ask] mention read failed (answered without them):', (e as Error).message) }
   }
+  // PARITY-13 P4 — the owner wrote in another language: reply in it ('' for English). Decided in code.
+  systemPrompt += replyLanguageFact(message)
 
   // 4. Add troubleshoot addendum if needed
   if (intent.type === 'troubleshoot' || intent.type === 'escalate') {

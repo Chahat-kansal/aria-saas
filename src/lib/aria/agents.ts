@@ -62,6 +62,7 @@ Return ONLY valid JSON. No prose. No code fences.`
     // PARITY-RESEARCH P3 — research task keys; called via the gateway, never runAgent.
     research_plan: `Schema: { "type": "insight", "title": "n/a", "description": "research plan — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     research_synthesis: `Schema: { "type": "insight", "title": "n/a", "description": "research report — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
+    staff_translate: `Schema: { "type": "insight", "title": "n/a", "description": "staff translation (PARITY-13) — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     ask_suggestions: `Schema: { "type": "insight", "title": "suggestions", "description": "contextual questions", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     ask_files: `Schema: { "type": "insight", "title": "export", "description": "file export", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
     ask_troubleshoot: `Schema: { "type": "insight", "title": "diagnosis", "description": "troubleshoot response", "rationale": "n/a", "confidence": "high", "estimated_impact_dollars": 0, "payload": {} }`,
@@ -133,7 +134,7 @@ export async function runAgent(
     promo: 'sonnet', pricing: 'sonnet', inventory: 'haiku',
     compliance: 'sonnet', product_lookup: 'haiku', hardware: 'haiku',
     ops_narrative: 'haiku', generic: 'haiku',
-    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku', research_plan: 'haiku', research_synthesis: 'sonnet',
+    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku', research_plan: 'haiku', research_synthesis: 'sonnet', staff_translate: 'haiku',
     ask_files: 'haiku', ask_troubleshoot: 'sonnet',
     rostering: 'sonnet', hypothesis_engine: 'haiku',
     signal_engine_synth: 'haiku', memory_extractor: 'haiku',

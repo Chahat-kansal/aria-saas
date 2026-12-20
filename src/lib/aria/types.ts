@@ -43,6 +43,9 @@ export type AgentKey =
   // PARITY-RESEARCH P3 — the research task's two model calls (plan the searches; write the report).
   // Own keys so research spend is attributable. No CHECK on agent_key (see above).
   | 'research_plan' | 'research_synthesis'
+  // PARITY-13 P4 — the staff translation helper (cheap tier). Own key so its spend is attributable.
+  // No CHECK on agent_key (see above).
+  | 'staff_translate'
 
 export type AgentRole = 'agent' | 'judge' | 'data' | 'narrative' | 'classify' | 'chat' | 'export' | 'analysis' | 'other' | 'document' | 'forecast'
 

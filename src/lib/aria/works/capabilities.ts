@@ -135,6 +135,10 @@ export const CAPABILITIES: Record<CapabilityId, Capability> = {
   create_roster: W('create_roster', 'Draft a roster for a week', 'propose_only', true, 'authorisation'),
   // An agent acts on the owner's behalf afterwards. Creating one is granting authority.
   create_agent: W('create_agent', 'Create an agent that acts on your behalf', 'propose_only', false, 'authorisation'),
+  // PARITY-3 P1 — a docket photo's stock receipt (it also changes what a supplier is recorded as
+  // charging) and a shelf photo's count. Both are proposals the owner applies himself.
+  receive_delivery: W('receive_delivery', 'Receive a delivery and update supplier costs from a docket photo', 'propose_only', false, 'money'),
+  stock_count: W('stock_count', 'Record a shelf count from a photo', 'propose_only', false, 'money'),
 }
 
 /** Every capability id, for prompts and for exhaustiveness tests. */

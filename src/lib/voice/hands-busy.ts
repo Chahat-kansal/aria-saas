@@ -1,4 +1,5 @@
 import { actionMoneyLines, type ActionProposal } from '@/lib/aria/action-approval'
+import { findCapability } from '@/lib/aria/works/capabilities'
 
 /**
  * VOICE-1 PHASE 3 — HANDS-BUSY VOICE MODE: the two decisions that must never be fuzzy.
@@ -51,8 +52,39 @@ export function readBackScript(p: ActionProposal): string {
     return parts.join(' ')
   }
   parts.push(p.planned.reversible ? 'It can be undone.' : 'It cannot be undone.')
+  if (needsTapToApprove(p)) {
+    parts.push('This one involves money, so it needs a tap as well. Say yes, confirm — then tap Approve on the screen.')
+    return parts.join(' ')
+  }
   parts.push('Say yes to approve, or no to cancel.')
   return parts.join(' ')
+}
+
+/**
+ * PARITY-13 P3 — MONEY NEEDS THE TAP. A spoken yes alone never approves an action that moves, charges
+ * or commits money. "Money" is read from the ONE place that already decides it — the capability
+ * registry's `gate_reason: 'money'` (works/capabilities.ts) — or from the payload carrying a dollar
+ * figure the card would show (actionMoneyLines). Either one → the voice can only ARM the approval;
+ * the owner's on-screen tap is what sends it. An unknown action type is treated as money: when in
+ * doubt, ask for the tap.
+ */
+export function needsTapToApprove(p: ActionProposal | null | undefined): boolean {
+  if (!p) return true
+  const cap = findCapability(p.planned.type)
+  if (!cap) return true
+  if (cap.gate_reason === 'money') return true
+  return actionMoneyLines(p.planned).length > 0
+}
+
+/**
+ * For a money action the spoken confirmation must be explicit: "yes, confirm" / "confirm" /
+ * "approve" — a bare "yeah" or "ok" while stacking the cool room is not enough to arm it.
+ */
+export function parseSpokenMoneyConfirm(transcript: string | null | undefined): SpokenDecision {
+  const d = parseSpokenDecision(transcript)
+  if (d !== 'yes') return d
+  const t = norm(String(transcript ?? ''))
+  return hasPhrase(t, ['confirm', 'confirmed', 'approve', 'approved']) ? 'yes' : null
 }
 
 /** Whether a spoken yes may even be listened for. */

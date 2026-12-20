@@ -61,7 +61,14 @@ describe('ASK-PARITY-1 P3 — full attachments, paste and drop on the default su
   })
 
   it('the receipt reader is kept (RULE 0), and classic reads the same accept list', () => {
-    expect(s).toContain("fetch('/api/aria/ask/upload'")
+    // PARITY-3 P1 (21 Dec 2026) — CHANGED, not dropped: a docket PHOTO now goes to
+    // /api/aria/ask/photo-proposal, which runs the SAME reader (readDocument) and returns the same
+    // `document`, so the same summary is shown — plus a propose-only stock-receipt card. Any other
+    // file still goes to the original /api/aria/ask/upload route.
+    expect(s).toContain("? await fetch('/api/aria/ask/photo-proposal'")
+    expect(s).toContain(": await fetch('/api/aria/ask/upload'")
+    expect(read('src/app/api/aria/ask/photo-proposal/route.ts')).toContain('document = await readDocument(base64, file.type)')
+    expect(s).toContain("'Document read: ' + doc.type")
     expect(s).toContain('aria-label="Read a receipt or invoice"')
     expect(read('src/app/dashboard/ask-aria/classic/page.tsx')).toContain('accept={ATTACH_ACCEPT}')
   })

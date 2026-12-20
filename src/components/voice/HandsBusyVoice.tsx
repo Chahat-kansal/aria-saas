@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVoiceStatus, serverSttFor, serverTtsFor, transcribeOnServer, fetchServerSpeech, browserListenOnce, browserCanListen } from '@/lib/voice/client'
 import { readVoicePrefs } from '@/lib/voice/prefs'
 import { bcp47 } from '@/lib/voice/languages'
-import { parseSpokenDecision, readBackScript, canApproveByVoice } from '@/lib/voice/hands-busy'
+import { parseSpokenDecision, readBackScript, canApproveByVoice, needsTapToApprove, parseSpokenMoneyConfirm } from '@/lib/voice/hands-busy'
 import type { VoiceStatus } from '@/lib/voice/status'
 import type { ActionProposal } from '@/lib/aria/action-approval'
 import type { Take } from '@/lib/voice/recorder'
@@ -38,13 +38,15 @@ interface Props {
   onApprove: (index: number) => void
   onReject: (index: number) => void
   onActiveChange: (active: boolean) => void
+  /** PARITY-13 P3 — a money action was confirmed by voice; the surface highlights its Approve for the tap. */
+  onArmMoney?: (index: number) => void
 }
 
 type Phase = 'off' | 'listening' | 'thinking' | 'speaking' | 'confirming'
 
 const MAX_EMPTY_TAKES = 3
 
-export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprove, onReject, onActiveChange }: Props) {
+export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprove, onReject, onActiveChange, onArmMoney }: Props) {
   const [status, setStatus] = useState<VoiceStatus | null>(null)
   const [phase, setPhase] = useState<Phase>('off')
   const [note, setNote] = useState<string | null>(null)
@@ -166,10 +168,18 @@ export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprov
         await say(readBackScript(t.proposal))
         if (canApproveByVoice(t.proposal, t.proposalState, mutedRef.current)) {
           setPhase('confirming')
+          // PARITY-13 P3 — a money action: the voice can only ARM it ("yes, confirm"); the tap on the
+          // card's Approve is what sends it. onApprove is never called from here for money.
+          const money = needsTapToApprove(t.proposal)
           for (let attempt = 0; attempt < 2 && activeRef.current; attempt++) {
             const heard = await hear()
             if (!activeRef.current) return
-            const d = parseSpokenDecision(heard)
+            const d = money ? parseSpokenMoneyConfirm(heard) : parseSpokenDecision(heard)
+            if (d === 'yes' && money) {
+              onArmMoney?.(t.index)
+              await say('Confirmed. Now tap Approve on the screen to finish — nothing runs until you tap.')
+              break
+            }
             if (d === 'yes') {
               lastAskedRef.current = t.index
               setPhase('thinking')
@@ -181,7 +191,9 @@ export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprov
               await say('Cancelled. Nothing ran.')
               break
             }
-            await say(attempt === 0 ? 'I didn’t catch a clear yes or no. Say yes to approve, or no to cancel.' : 'I’ll leave it on screen for you to tap.')
+            await say(attempt === 0
+              ? (money ? 'I didn’t catch it. Say yes, confirm — or no to cancel.' : 'I didn’t catch a clear yes or no. Say yes to approve, or no to cancel.')
+              : 'I’ll leave it on screen for you to tap.')
           }
         }
       }
@@ -189,7 +201,7 @@ export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprov
     } finally {
       handlingRef.current = false
     }
-  }, [hear, listenForQuestion, onApprove, onReject, say])
+  }, [hear, listenForQuestion, onApprove, onReject, onArmMoney, say])
 
   useEffect(() => {
     if (!activeRef.current || phase !== 'thinking' || isBusy || !settled) return

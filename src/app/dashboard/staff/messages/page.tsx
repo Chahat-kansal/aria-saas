@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
+import DictateInto from '@/components/voice/DictateInto'
+import StaffTranslateHelper from '@/components/staff/StaffTranslateHelper'
 
 interface StaffMessage {
   id: string
@@ -116,10 +118,17 @@ export default function StaffMessagesPage() {
             className="w-full px-3 py-2 rounded-lg text-sm"
             style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
 
+          {/* PARITY-13 P2 (M7) — dictate the body; what is said is appended. */}
+          <div className="flex gap-2 items-start">
           <textarea rows={4} placeholder="Message…" value={form.body}
             onChange={e => setForm(f => ({ ...f, body: e.target.value }))}
-            className="w-full px-3 py-2 rounded-lg text-sm resize-none"
+            className="flex-1 w-full px-3 py-2 rounded-lg text-sm resize-none"
             style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid var(--divider, rgba(232,237,231,0.08))', color: 'var(--text-primary, #E8EDE7)' }} />
+            <DictateInto value={form.body} onChange={body => setForm(f => ({ ...f, body }))} label="Dictate the message" />
+          </div>
+
+          {/* PARITY-13 P4 — translate into the recipient's language for the owner to check; sends nothing. */}
+          <StaffTranslateHelper text={form.body} staffMemberId={form.is_broadcast ? null : (form.recipient_id || null)} onUse={body => setForm(f => ({ ...f, body }))} />
 
           {error && <p className="text-xs text-red-400">{error}</p>}
 

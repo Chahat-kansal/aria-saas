@@ -38,6 +38,7 @@ import { RecipesSheet } from '@/components/aria/RecipesSheet'
 import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
+import { photoProposalKind, type PhotoProposalKind } from '@/lib/aria/input/photo-proposal'
 import AnswerFeedback, { type SavedRating } from './AnswerFeedback'
 import RuleSuggestions from '@/components/aria/RuleSuggestions'
 import FileLibraryPicker from './FileLibraryPicker'
@@ -57,6 +58,7 @@ import { JobStrip } from './JobStrip'
 import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
+import { spokenToRequest } from '@/lib/voice/spoken-request'
 import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
@@ -389,6 +391,8 @@ export default function AskAriaTransition() {
     } finally { setSavingMode(false) }
   }, [autonomy, savingMode])
 
+  // PARITY-3 P1 — the photo-proposal reader is declared further down; ask() reaches it through a ref.
+  const uploadFileRef = useRef<((file: File, kind?: PhotoProposalKind, message?: string) => Promise<void>) | null>(null)
   const ask = useCallback(async (
     prompt: string,
     /**
@@ -417,6 +421,15 @@ export default function AskAriaTransition() {
     // re-runs an earlier question and never picks up files meant for the next one.
     const files = branch ? [] : attachedFiles
     if ((!msg && files.length === 0) || isBusy) return
+    // PARITY-3 P1 (E4) — ONE photo with "we got this delivery" / "count this shelf" becomes a
+    // propose-only card (photo-proposal route) instead of a free-text read. Private chats keep the
+    // ordinary path (the proposal route stores an ordinary thread).
+    const photoKind = !branch && !privateMode && files.length === 1 && files[0].type.startsWith('image/') ? photoProposalKind(msg) : null
+    if (photoKind) {
+      setAttachedFiles([]); setAttachNote(null); setInput(''); setWelcomeInput('')
+      await uploadFileRef.current?.(files[0], photoKind, msg)
+      return
+    }
     // PARITY-FEAT-1 P2 — a private chat's row is created BEFORE its first question, so that turn is
     // already private when it runs. If it cannot be created, nothing is sent: sending it as an
     // ordinary chat would be the one outcome the owner asked us not to produce.
@@ -845,35 +858,56 @@ export default function AskAriaTransition() {
    * File upload — migrated from the old surface's `uploadFile` (page.tsx:842). Same route, same
    * FormData shape, same document summary. The behaviour moved; it was not rewritten.
    */
-  const uploadFile = useCallback(async (file: File) => {
+  const uploadFile = useCallback(async (file: File, kind: PhotoProposalKind = 'delivery', message = '') => {
     if (uploading) return
     setUploading(true)
     setRoom('ask')
     setWorking(true)
     setTurns(prev => [...prev,
-      { role: 'user', text: '📎 ' + file.name },
+      { role: 'user', text: (message ? message + '\n\n' : '') + '📎 ' + file.name },
       { role: 'aria', text: '', streaming: true },
     ])
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await fetch('/api/aria/ask/upload', { method: 'POST', body: fd })
+      // PARITY-3 P1 (E4) — a docket/invoice PHOTO now goes to the photo-proposal route: the same
+      // reader (readDocument) and the same summary below, PLUS a propose-only stock receipt card.
+      // Anything else keeps the original reader route unchanged.
+      const asProposal = file.type.startsWith('image/')
+      if (asProposal) {
+        fd.append('kind', kind)
+        if (message) fd.append('message', message)
+        if (conversationId) fd.append('conversation_id', conversationId)
+      }
+      const res = asProposal
+        ? await fetch('/api/aria/ask/photo-proposal', { method: 'POST', body: fd })
+        : await fetch('/api/aria/ask/upload', { method: 'POST', body: fd })
       const data = await res.json() as {
-        document?: { type: string; supplier?: string; date?: string; line_items: unknown[]; suggested_action: string }
+        document?: { type: string; supplier?: string; date?: string; line_items: unknown[]; suggested_action: string } | null
+        response?: string
+        conversation_id?: string | null
+        action?: unknown
         error?: string
       }
       if (data.error) throw new Error(data.error)
-      const doc = data.document!
-      const n = doc.line_items.length
-      const summary = 'Document read: ' + doc.type + (doc.supplier ? ' from ' + doc.supplier : '')
-        + (doc.date ? ' (' + doc.date + ')' : '') + '. Found ' + n + ' line item'
-        + (n === 1 ? '' : 's') + '. ' + doc.suggested_action
+      const doc = data.document ?? null
+      const n = doc ? (Array.isArray(doc.line_items) ? doc.line_items.length : 0) : 0
+      const summary = doc
+        ? 'Document read: ' + doc.type + (doc.supplier ? ' from ' + doc.supplier : '')
+          + (doc.date ? ' (' + doc.date + ')' : '') + '. Found ' + n + ' line item'
+          + (n === 1 ? '' : 's') + '. ' + doc.suggested_action
+        : ''
+      const text = [summary, data.response ?? ''].filter(Boolean).join('\n\n')
+      const proposal = proposalFrom(data.action)
       setTurns(prev => {
-        const u = [...prev]
+        const u = proposal
+          ? prev.map(t => (t.proposal && t.proposalState === 'pending' ? { ...t, proposalState: 'replaced' as const } : t))
+          : [...prev]
         const last = u[u.length - 1]
-        if (last?.role === 'aria') u[u.length - 1] = { ...last, text: summary, streaming: false }
+        if (last?.role === 'aria') u[u.length - 1] = { ...last, text, streaming: false, ...(proposal ? { proposal, proposalState: 'pending' as const, proposalNote: null } : {}) }
         return u
       })
+      if (data.conversation_id) { setConversationId(data.conversation_id); syncThreadUrl(data.conversation_id) }
     } catch (e) {
       setTurns(prev => {
         const u = [...prev]
@@ -885,7 +919,8 @@ export default function AskAriaTransition() {
       setUploading(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
-  }, [uploading])
+  }, [uploading, conversationId])
+  uploadFileRef.current = uploadFile
 
   /** Restore a past conversation — migrated from `loadConversation` (page.tsx:610). */
   const openThread = useCallback((id: string, messages: Array<{ role: string; content: string; ts?: unknown; provenance?: ProvenanceInput; downloads?: unknown; blocks?: unknown; followups?: unknown; earlier_versions?: unknown }>, incognito = false, threadGoalId: string | null = null) => {
@@ -1524,10 +1559,14 @@ export default function AskAriaTransition() {
                 muted={muted}
                 isBusy={isBusy}
                 settled={settledTurn}
-                onAsk={t => void ask(t)}
+                // PARITY-13 P4 — a spoken request is cleaned of filler so "make a poster…" reaches the
+                // artifact maker as the typed request would; the bubble shows what was actually said.
+                onAsk={t => { const req = spokenToRequest(t) || t; void ask(req, undefined, undefined, req === t ? undefined : t) }}
                 onApprove={approveProposal}
                 onReject={i => void rejectProposal(i)}
                 onActiveChange={setHandsBusy}
+                // PARITY-13 P3 — money confirmed by voice is only ARMED: the card says so; the tap sends it.
+                onArmMoney={i => setTurns(prev => prev.map((t, k) => (k === i && t.proposal && t.proposalState === 'pending' ? { ...t, proposalNote: 'Confirmed by voice — tap Approve to finish. Nothing has run.' } : t)))}
               />
               {/* ASK-PARITY-1 P6 — export this conversation. Real files, built from what is on screen. */}
               <button
@@ -1958,6 +1997,7 @@ export default function AskAriaTransition() {
                   ref={fileInputRef}
                   type="file"
                   hidden
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={e => { const f = e.target.files?.[0]; if (f) void uploadFile(f) }}
                 />
                 <button
