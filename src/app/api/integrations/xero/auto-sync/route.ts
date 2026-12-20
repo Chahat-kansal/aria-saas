@@ -5,13 +5,20 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateOptionalBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — owner turns Xero auto-sync on/off.
+const XeroAutoSyncBody = z.object({ business_id: zId.nullish(), enabled: zFlag.nullish() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { business_id, enabled } = await req.json().catch(() => ({})) as { business_id?: string; enabled?: boolean }
+  const bodyParse = await validateOptionalBody(req, XeroAutoSyncBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const { business_id, enabled } = bodyParse.data as { business_id?: string; enabled?: boolean }
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase

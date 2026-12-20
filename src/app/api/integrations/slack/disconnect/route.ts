@@ -6,13 +6,20 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { disconnectSlack } from '@/lib/integrations/slack'
+import { z } from 'zod'
+import { validateOptionalBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — owner disconnects Slack.
+const SlackDisconnectBody = z.object({ business_id: zId.nullish() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as { business_id?: string }
+  const bodyParse = await validateOptionalBody(req, SlackDisconnectBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id?: string }
   const businessId = body.business_id
 
   if (!businessId) return NextResponse.json({ error: 'business_id required' }, { status: 400 })

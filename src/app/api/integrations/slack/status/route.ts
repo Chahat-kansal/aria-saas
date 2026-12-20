@@ -5,6 +5,11 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { z } from 'zod'
+import { validateBody, zId, zFlag } from '@/lib/api/validate'
+
+// M21 B6 — owner turns the Slack briefing on/off.
+const SlackStatusBody = z.object({ business_id: zId.nullish(), slack_briefing_enabled: zFlag.nullish() }).passthrough()
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -36,7 +41,9 @@ async function _PATCH(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as { business_id: string; slack_briefing_enabled: boolean }
+  const bodyParse = await validateBody(req, SlackStatusBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id: string; slack_briefing_enabled: boolean }
   const { business_id, slack_briefing_enabled } = body
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()

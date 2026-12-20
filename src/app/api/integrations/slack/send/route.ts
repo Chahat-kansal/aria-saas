@@ -6,13 +6,20 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { sendSlackMessage, getSlackAccessToken } from '@/lib/integrations/slack'
+import { z } from 'zod'
+import { validateBody, zId } from '@/lib/api/validate'
+
+// M21 B6 — a message to the owner's own Slack (the integrations page 'send test'). blocks pass whole.
+const SlackSendBody = z.object({ business_id: zId.nullish(), message: z.string().nullish(), blocks: z.array(z.unknown()).nullish() }).passthrough()
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const body = await req.json() as { business_id: string; message: string; blocks?: unknown[] }
+  const bodyParse = await validateBody(req, SlackSendBody)
+  if ('error' in bodyParse) return bodyParse.error
+  const body = bodyParse.data as { business_id: string; message: string; blocks?: unknown[] }
   const { business_id, message, blocks } = body
   if (!business_id || !message) return NextResponse.json({ error: 'business_id and message required' }, { status: 400 })
 

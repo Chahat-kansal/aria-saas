@@ -102,3 +102,18 @@ which type-checks those files and everything they import. Whole-repo tsc is re-a
 | staff-portal/auth, staff-portal/verify | sign-in / OTP (auth) |
 | owner/access, owner/decisions, owner/decisions/stepup | who may do what, and approving decisions with a step-up token (authorisation) |
 | staff, staff/[id] | body goes through the `pickStaffFields` allow-list whole (B4 decision kept) |
+- commit: `1b23b4d`.
+
+## PHASE 4 — integrations (10 routes)
+
+- routes: basiq/{disconnect, sync-transactions}, csv (the JSON branch; the multipart branch is the
+  form-data wall's business), slack/{channel, disconnect, send, status}, square/{disconnect,
+  import-products}, xero/auto-sync. All owner-dashboard callers, all in this repo.
+- skipped (left on the list): lightspeed/import-products, shopify/import-products, shopfront/import
+  (each takes a third-party access token in the body — secrets, not a sweep); square/sync (a `_cron`
+  flag in the body chooses between CRON_SECRET auth and user auth — auth path); xero/approve-sync,
+  xero/skip-sync (approving what is posted to the owner's accounting ledger — money/authorisation).
+- proof: 10 schemas, 11 caller bodies accepted unchanged, 10 wrong-typed bodies refused, 0 failures.
+- mutation: a raw-read handler added to `slack/send` → wall red (1 test); restored → 7 green.
+- gates: subset tsc 0 · vitest 5344/5344 · eslint 0 · canon rail pass.
+- list: 188 → 178.
