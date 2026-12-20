@@ -13,7 +13,7 @@
  * Pure.
  */
 import { priceShift, type DraftShift } from './roster-price'
-import { DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
+import { DEFAULT_AWARD_CONTEXT, shiftWallClock, type AwardContext } from './roster'
 
 export interface LeaveRow { staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }
 export interface Unavailability {
@@ -96,10 +96,12 @@ export function rankCover(
 
   const needs: CoverNeed[] = []
   for (const s of draft) {
-    const date = s.start_time.slice(0, 10)
+    // FIX-ROSTER-TZ — leave, availability and the owner-facing times are the venue's wall clock.
+    const startWall = shiftWallClock(s.start_time, ctx), endWall = shiftWallClock(s.end_time, ctx)
+    const date = startWall.slice(0, 10)
     const l = onLeave(leave, s.staff_member_id, date)
     if (!l) continue
-    const start = s.start_time.slice(11, 16), end = s.end_time.slice(11, 16)
+    const start = startWall.slice(11, 16), end = endWall.slice(11, 16)
     const sStart = new Date(s.start_time).getTime(), sEnd = new Date(s.end_time).getTime()
 
     const candidates: CoverCandidate[] = []

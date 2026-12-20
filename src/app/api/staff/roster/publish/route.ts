@@ -8,6 +8,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster } from '@/lib/staff/roster'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
@@ -64,7 +65,7 @@ async function _POST(req: Request) {
 
   const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
   const bizName = (biz as { name?: string } | null)?.name ?? 'Your employer'
-  const summary = summariseRoster(shifts)
+  const summary = summariseRoster(shifts, { timezone: await resolveBusinessTimezone(bid) })
 
   const rosterData = {
     business_id: bid, week_start: weekStart, shifts,

@@ -9,7 +9,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
 import { type AwardKind, type RateOnFile } from './roster-underpay'
-import { awardContextFor, loadEmploymentTypes, type AwardContext } from './roster'
+import { awardContextFor, loadEmploymentTypes, shiftWallClock, type AwardContext } from './roster'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
 const HISTORY_DAYS = 56
@@ -29,7 +30,11 @@ export interface RosterPriceInputs {
 }
 
 export async function loadRosterPriceInputs(businessId: string, shifts: DraftShift[], today: string): Promise<RosterPriceInputs> {
-  const dates = [...new Set(shifts.map(s => s.start_time.slice(0, 10)))].sort()
+  // FIX-ROSTER-TZ — the venue's zone (canonical cached resolver). Forecast rows are venue dates, so the
+  // shifts' dates are read on the venue's wall clock, as priceShift now labels them.
+  const timezone = await resolveBusinessTimezone(businessId)
+  const tzCtx = { timezone }
+  const dates = [...new Set(shifts.map(s => shiftWallClock(s.start_time, tzCtx).slice(0, 10)))].sort()
   const since = new Date(new Date(today + 'T00:00:00Z').getTime() - HISTORY_DAYS * 86400_000).toISOString().slice(0, 10)
 
   const staffIds = [...new Set(shifts.map(s => s.staff_member_id).filter(Boolean))]
@@ -68,12 +73,12 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
   }
 
   const biz = (bizQ.data ?? {}) as { industry?: string | null; business_state?: string | null }
-  const ctx = awardContextFor(biz.industry, biz.business_state)
+  const ctx = awardContextFor(biz.industry, biz.business_state, timezone)
 
   const rates: ShiftRateMap = {}
   for (const s of shifts) {
     if (!s.staff_member_id) { rates[s.id] = null; continue }
-    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, new Date(s.start_time), s.start_time.slice(11, 16))
+    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, new Date(s.start_time), shiftWallClock(s.start_time, ctx).slice(11, 16), timezone)
     rates[s.id] = cents > 0 ? cents : null
   }
 
@@ -121,7 +126,11 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
   candidateRates: Record<string, number | null>
 }> {
   const empty = { leave: [], staff: [], unavailable: [], candidateRates: {} }
-  const dates = [...new Set(shifts.map(s => s.start_time.slice(0, 10)))].sort()
+  // FIX-ROSTER-TZ — leave dates are venue dates; read each shift's date on the venue's wall clock.
+  const timezone = await resolveBusinessTimezone(businessId)
+  const tzCtx = { timezone }
+  const dateOf = (s: DraftShift) => shiftWallClock(s.start_time, tzCtx).slice(0, 10)
+  const dates = [...new Set(shifts.map(dateOf))].sort()
   if (dates.length === 0) return empty
 
   const leaveQ = await supabaseAdmin.from('staff_leave')
@@ -134,7 +143,7 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
     leave_type: String(l.leave_type ?? 'leave'), status: String(l.status),
   }))
   const affected = shifts.filter(s => leave.some(l => l.staff_id === s.staff_member_id
-    && s.start_time.slice(0, 10) >= l.start_date && s.start_time.slice(0, 10) <= l.end_date))
+    && dateOf(s) >= l.start_date && dateOf(s) <= l.end_date))
   if (affected.length === 0) return { ...empty, leave }
 
   const [staffQ, availQ] = await Promise.all([
@@ -159,7 +168,7 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
   for (const s of affected) {
     for (const c of staff) {
       if (c.id === s.staff_member_id) continue
-      const cents = await resolveHourlyRateCents(businessId, c.id, new Date(s.start_time), s.start_time.slice(11, 16))
+      const cents = await resolveHourlyRateCents(businessId, c.id, new Date(s.start_time), shiftWallClock(s.start_time, tzCtx).slice(11, 16), timezone)
       candidateRates[c.id + '|' + s.id] = cents > 0 ? cents : null
     }
   }

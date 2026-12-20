@@ -1,14 +1,20 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { localWallClock } from './award-pay'
 
 export async function resolveHourlyRateCents(
   businessId: string,
   staffMemberId: string,
   onDate: Date,
   atTime?: string,
+  /** FIX-ROSTER-TZ — the venue's IANA zone. Given, the rate's effective date and weekday/weekend day are
+   *  read on the venue's wall clock (a 7 am Sunday Melbourne shift picks the Sunday rate). Omitted =
+   *  the old behaviour (UTC date, server-local weekday). Pass `atTime` on the same clock. */
+  timezone?: string | null,
 ): Promise<number> {
   const supabase = createServerSupabaseClient()
-  const dateStr = onDate.toISOString().slice(0, 10)
-  const dayIndex = onDate.getDay()
+  const wall = timezone ? localWallClock(onDate.toISOString(), timezone) : null
+  const dateStr = wall ? wall.slice(0, 10) : onDate.toISOString().slice(0, 10)
+  const dayIndex = wall ? new Date(dateStr + 'T12:00:00Z').getUTCDay() : onDate.getDay()
 
   const { data: rates } = await supabase
     .from('staff_pay_rates')

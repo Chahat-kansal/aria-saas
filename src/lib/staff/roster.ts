@@ -2,7 +2,8 @@ import { resolveHourlyRateCents } from './pay-rates'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardDayType, type AwardKind } from './award-rates'
 import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-public-holidays'
-import { awardCandidatesFor, priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
+import { awardCandidatesFor, localWallClock, priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
 export interface ShiftEntry {
   id: string
@@ -43,14 +44,17 @@ export function computeShiftHours(startIso: string, endIso: string, breakMinutes
   return Math.max(0, +(totalMinutes / 60).toFixed(2))
 }
 
-export function summariseRoster(shifts: ShiftEntry[]): RosterSummary {
+/** FIX-ROSTER-TZ — `ctx.timezone` (the venue's zone) buckets by_day and labels conflicts on the venue's
+ *  wall clock (WageSummary keys by_day by the venue's week dates). Omitted = the timestamp's own clock. */
+export function summariseRoster(shifts: ShiftEntry[], ctx: Pick<AwardContext, 'timezone'> = {}): RosterSummary {
+  const wall = (iso: string) => localWallClock(iso, ctx.timezone)
   const byDay: Record<string, { hours: number; cost_cents: number; shift_count: number }> = {}
   const byStaff: Record<string, { hours: number; cost_cents: number; name: string }> = {}
   const byStaffShifts: Record<string, ShiftEntry[]> = {}
   const conflicts: Array<{ staff_name: string; shift1: string; shift2: string }> = []
 
   for (const s of shifts) {
-    const day = s.start_time.slice(0, 10)
+    const day = wall(s.start_time).slice(0, 10)
     if (!byDay[day]) byDay[day] = { hours: 0, cost_cents: 0, shift_count: 0 }
     byDay[day].hours += s.hours
     byDay[day].cost_cents += s.cost_cents
@@ -69,8 +73,8 @@ export function summariseRoster(shifts: ShiftEntry[]): RosterSummary {
       if (new Date(a.end_time) > new Date(b.start_time)) {
         conflicts.push({
           staff_name: a.staff_name,
-          shift1: `${a.start_time.slice(11, 16)}–${a.end_time.slice(11, 16)} ${a.start_time.slice(0, 10)}`,
-          shift2: `${b.start_time.slice(11, 16)}–${b.end_time.slice(11, 16)} ${b.start_time.slice(0, 10)}`,
+          shift1: `${wall(a.start_time).slice(11, 16)}–${wall(a.end_time).slice(11, 16)} ${wall(a.start_time).slice(0, 10)}`,
+          shift2: `${wall(b.start_time).slice(11, 16)}–${wall(b.end_time).slice(11, 16)} ${wall(b.start_time).slice(0, 10)}`,
         })
       }
     }
@@ -100,19 +104,37 @@ export interface AwardContext {
   state: AuState
   /** FIX-MONEY-1 P8 — the VERIFIED award(s) that may cover this business; >1 = not confirmed → the higher is paid. */
   awards: VerifiedAwardKind[]
+  /** FIX-ROSTER-TZ — the venue's IANA zone (businesses.timezone via resolveBusinessTimezone;
+   *  Australia/Melbourne is that resolver's documented fallback). A zoned instant (staff_shifts.start_time
+   *  is timestamptz) is read on THIS wall clock, so a 7 am Sunday Melbourne shift is a Sunday — not the
+   *  Saturday its UTC timestamp reads as. Omitted = the timestamp's own clock (unchanged behaviour,
+   *  the same contract payroll.ts applyPenaltyRates has). */
+  timezone?: string | null
 }
 /** No business known: VIC (what every caller assumed before), and EVERY candidate award — the
  *  engine pays the highest of them and flags "award not confirmed". */
 export const DEFAULT_AWARD_CONTEXT: AwardContext = { award: 'retail', state: 'VIC', awards: ['retail', 'hospitality', 'restaurant', 'fast_food'] }
 
 /** The award context of a business — its industry picks the award, business_state the holidays. */
-export function awardContextFor(industry: string | null | undefined, businessState: string | null | undefined): AwardContext {
-  return { award: awardKindFor(industry), state: normaliseAuState(businessState) ?? 'VIC', awards: awardCandidatesFor(industry) }
+export function awardContextFor(
+  industry: string | null | undefined, businessState: string | null | undefined,
+  /** FIX-ROSTER-TZ — the venue's zone; see AwardContext.timezone. */
+  timezone?: string | null,
+): AwardContext {
+  const ctx: AwardContext = { award: awardKindFor(industry), state: normaliseAuState(businessState) ?? 'VIC', awards: awardCandidatesFor(industry) }
+  if (timezone) ctx.timezone = timezone
+  return ctx
+}
+
+/** FIX-ROSTER-TZ — a shift instant on the venue's wall clock, 'YYYY-MM-DDTHH:MM'. Naive local strings
+ *  and a context with no zone come back as the string's own first 16 characters (the old .slice()). */
+export function shiftWallClock(iso: string, ctx: Pick<AwardContext, 'timezone'> = DEFAULT_AWARD_CONTEXT): string {
+  return localWallClock(iso, ctx.timezone)
 }
 
 /** The shift's day type and penalty multiplier, read from the award table. Day = the shift's local start date. */
 export function penaltyFor(startIso: string, ctx: AwardContext = DEFAULT_AWARD_CONTEXT): { multiplier: number; day_type: AwardDayType; holiday_unknown: boolean } {
-  const { day_type, holiday_unknown } = awardDayOf(startIso.slice(0, 10), ctx.state)
+  const { day_type, holiday_unknown } = awardDayOf(shiftWallClock(startIso, ctx).slice(0, 10), ctx.state)
   return { multiplier: awardMultipliers(ctx.award)[day_type], day_type, holiday_unknown }
 }
 
@@ -129,13 +151,16 @@ export function applyOvertimePenalty(hours: number, baseRateCents: number, multi
 }
 
 /** FIX-MONEY-1 P2 — the business's award + state, read once. A failed read throws (RULE 7) rather
- *  than silently costing the roster under the wrong award. */
+ *  than silently costing the roster under the wrong award. FIX-ROSTER-TZ — plus the venue's zone, from
+ *  the canonical cached resolver (no second resolver). */
 export async function loadAwardContext(businessId: string): Promise<AwardContext> {
-  const { data, error } = await supabaseAdmin.from('businesses')
-    .select('industry, business_state').eq('id', businessId).maybeSingle()
+  const [{ data, error }, timezone] = await Promise.all([
+    supabaseAdmin.from('businesses').select('industry, business_state').eq('id', businessId).maybeSingle(),
+    resolveBusinessTimezone(businessId),
+  ])
   if (error) throw new Error('businesses read failed: ' + error.message)
   const b = (data ?? {}) as { industry?: string | null; business_state?: string | null }
-  return awardContextFor(b.industry, b.business_state)
+  return awardContextFor(b.industry, b.business_state, timezone)
 }
 
 /** staff_members.employment_type by id (RULE 7: a failed read throws). Missing = unknown → higher rate. */
@@ -158,13 +183,15 @@ export async function hydrateShiftCosts(
   for (const s of shifts) {
     const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
     const startDate = new Date(s.start_time)
-    const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, startDate, s.start_time.slice(11, 16))
+    // FIX-ROSTER-TZ — the rate on file is picked by the venue's day and time, not UTC's.
+    const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, startDate, shiftWallClock(s.start_time, ctx).slice(11, 16), ctx.timezone ?? null)
     // FIX-MONEY-1 P8 — priced by the verified-award engine: every hour at no less than the award,
     // the higher candidate where anything is unknown. A missing rate keeps the old 0 cost (unchanged
     // contract for a stored roster) and is flagged.
     const pay = priceShiftPay({
       start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: baseRateCents,
       employmentType: employment[s.staff_member_id] ?? null, awards: ctx.awards, state: ctx.state,
+      timezone: ctx.timezone ?? null,
     })
     const cost_cents = baseRateCents > 0 ? pay.cents : 0
     const entry: ShiftEntry = { ...s, hours, cost_cents }

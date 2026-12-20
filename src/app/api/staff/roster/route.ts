@@ -7,6 +7,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster, hydrateShiftCosts } from '@/lib/staff/roster'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import { getBid } from '@/lib/auth/get-bid'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
 
@@ -37,7 +38,7 @@ async function _GET(req: Request) {
   }
 
   const shifts = Array.isArray(roster.shifts) ? roster.shifts as ShiftEntry[] : []
-  return NextResponse.json({ roster, shifts, summary: summariseRoster(shifts) })
+  return NextResponse.json({ roster, shifts, summary: summariseRoster(shifts, { timezone: await resolveBusinessTimezone(bid) }) })
 }
 
 async function _POST(req: Request) {
@@ -56,7 +57,7 @@ async function _POST(req: Request) {
   const rawShifts = Array.isArray(body.shifts) ? body.shifts as Omit<ShiftEntry, 'cost_cents'>[] : []
   const status = String(body.status ?? 'draft')
   const shifts = await hydrateShiftCosts(rawShifts, bid)
-  const summary = summariseRoster(shifts)
+  const summary = summariseRoster(shifts, { timezone: await resolveBusinessTimezone(bid) })
 
   const upsertData = {
     business_id: bid,

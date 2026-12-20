@@ -17,7 +17,7 @@
  * with no forecast rows has no labour % — never 0 %. A total that includes an unknown-rate shift
  * is itself unknown; the known part is reported beside it, labelled as partial.
  */
-import { computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, type AwardContext } from './roster'
+import { computeShiftHours, DEFAULT_AWARD_CONTEXT, PENALTY_MULTIPLIERS, penaltyFor, shiftWallClock, type AwardContext } from './roster'
 import { priceShiftPay, type PayFlag } from './award-pay'
 
 export interface DraftShift {
@@ -137,15 +137,17 @@ export function priceShift(
   // unknown, each flagged. An unknown RATE still leaves the cost unknown here (the card says so).
   const pay = priceShiftPay({
     start: s.start_time, end: s.end_time, breakMinutes: s.break_minutes, rateCents: rate,
-    employmentType, awards: ctx.awards, state: ctx.state,
+    employmentType, awards: ctx.awards, state: ctx.state, timezone: ctx.timezone ?? null,
   })
+  // FIX-ROSTER-TZ — the date and times the owner sees are the venue's wall clock, not a UTC slice.
+  const startWall = shiftWallClock(s.start_time, ctx), endWall = shiftWallClock(s.end_time, ctx)
   return {
     id: s.id,
     staff_member_id: s.staff_member_id,
     staff_name: s.staff_name,
-    date: s.start_time.slice(0, 10),
-    start_hhmm: s.start_time.slice(11, 16),
-    end_hhmm: s.end_time.slice(11, 16),
+    date: startWall.slice(0, 10),
+    start_hhmm: startWall.slice(11, 16),
+    end_hhmm: endWall.slice(11, 16),
     hours,
     day_type: pen.day_type,
     multiplier: pen.multiplier,
