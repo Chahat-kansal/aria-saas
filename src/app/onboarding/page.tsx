@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -856,12 +857,12 @@ function ProductsScreen({ form, set }: { form: FD; set: Setter }) {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '11px', borderRadius: 12, border: '1.5px solid rgba(10,10,10,0.15)', fontSize: 13, color: INK, fontWeight: 600, cursor: 'pointer', background: SURFACE }}>
           Import CSV
-          <input type="file" accept=".csv,text/csv" style={{ display: 'none' }}
+          <CatchInput label="Products CSV" accept=".csv,text/csv" style={{ display: 'none' }}
             onChange={e => { const f = e.target.files?.[0]; if (f) handleCsvFile(f); e.target.value = ''; }} />
         </label>
         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '11px', borderRadius: 12, border: '1.5px solid rgba(10,10,10,0.15)', fontSize: 13, color: INK, fontWeight: 600, cursor: 'pointer', background: SURFACE }}>
           {photoState === 'loading' ? 'Reading photo…' : 'Import from photo'}
-          <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} disabled={photoState === 'loading'}
+          <CatchInput label="Menu photo" busy={photoState === 'loading'} accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} disabled={photoState === 'loading'}
             onChange={e => { const f = e.target.files?.[0]; if (f) handlePhotoFile(f); e.target.value = ''; }} />
         </label>
       </div>

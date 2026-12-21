@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -397,7 +398,7 @@ export default function IntegrationsPage() {
           </div>
           <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Works with Shopfront, Vend, and any standard CSV. Headers auto-detected.</p>
           <div className="space-y-2">
-            <input type="file" accept=".csv,text/csv" ref={fileRef} onChange={e => setCsvFile(e.target.files?.[0] ?? null)}
+            <CatchInput label="Products CSV" accept=".csv,text/csv" ref={fileRef} onChange={e => setCsvFile(e.target.files?.[0] ?? null)}
               className="w-full text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }} />
             {csvFile && (
               <button onClick={importCsv} disabled={importing} className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897' }}>

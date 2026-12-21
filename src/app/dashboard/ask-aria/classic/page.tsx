@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import dynamic from 'next/dynamic'
@@ -1432,9 +1433,8 @@ export default function AskAriaPage() {
 
         {/* ── Composer ──────────────────────────────────────────────────── */}
         <div className="an-bottom-sheet" style={{ padding: '10px 14px 14px', borderTop: '1px solid rgba(255,255,255,0.06)', background: 'rgba(22,24,26,0.98)', flexShrink: 0, position: 'relative' }}>
-          <input
+          <CatchInput primary label="Ask Aria attachment"
             ref={fileInputRef}
-            type="file"
             multiple
             accept={ATTACH_ACCEPT}
             className="hidden"

@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import React, { useState, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -161,7 +162,7 @@ export default function SupplierImportPage() {
             <p style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>or click to browse</p>
             <label style={{ padding: '10px 24px', borderRadius: 10, background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'inline-block' }}>
               Browse CSV
-              <input type="file" accept=".csv,text/csv" onChange={onFileInput} style={{ display: 'none' }} />
+              <CatchInput label="Supplier price CSV" accept=".csv,text/csv" onChange={onFileInput} style={{ display: 'none' }} />
             </label>
           </div>
 

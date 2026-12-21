@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef } from 'react'
 import Link from 'next/link'
 
@@ -132,7 +133,7 @@ export default function ImportProductsPage() {
               </p>
             )}
           </div>
-          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden"
+          <CatchInput label="Inventory CSV" ref={fileRef} accept=".csv,text/csv" className="hidden"
             onChange={e => handleFile(e.target.files?.[0] ?? null)} />
 
           {error && <p className="text-sm text-red-400">{error}</p>}

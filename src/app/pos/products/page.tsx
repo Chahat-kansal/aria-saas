@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -233,7 +234,7 @@ export default function ProductsPage() {
 
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
-      <input ref={fileRef} type="file" accept=".csv" style={{ display: 'none' }} onChange={handleCSVFile} />
+      <CatchInput label="Products CSV" ref={fileRef} accept=".csv" style={{ display: 'none' }} onChange={handleCSVFile} />
       <div style={{ padding: '20px 24px' }}>
 
         {/* Header */}

@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
@@ -245,7 +246,7 @@ export default function CreatePost() {
   if (step === 1) return (
     <div style={PAGE}>
       {header}
-      <input ref={fileRef} type="file"
+      <CatchInput label={type === 'reel' ? 'Reel video' : 'Post photo'} ref={fileRef}
         accept={type === 'reel' ? 'video/mp4,video/mov,video/webm,video/*' : 'image/*'}
         capture="environment" style={{ display: 'none' }} onChange={handleFilePick} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20, gap: 20 }}>

@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated'
@@ -593,7 +594,7 @@ export default function ReelStudioPage() {
             </Card>
 
             {/* Upload Own Video */}
-            <input ref={uploadRef} type="file" accept="video/*" style={{ display: 'none' }} onChange={e => e.target.files?.[0] && handleVideoUpload(e.target.files[0])} aria-label="Upload your own video" />
+            <CatchInput label="Your own video" ref={uploadRef} accept="video/*" style={{ display: 'none' }} onChange={e => e.target.files?.[0] && handleVideoUpload(e.target.files[0])} aria-label="Upload your own video" />
             <div style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)', borderRadius: T.r.lg, padding: T.sp.md + 'px ' + T.sp.lg + 'px' }}>
               <SectionLabel>Upload Your Own Video</SectionLabel>
               {uploadedVideoUrl ? (
@@ -617,7 +618,7 @@ export default function ReelStudioPage() {
                   <ImageIcon size={10} />Scene photo <span style={{ color: T.textFaint, fontWeight: 400, textTransform: 'none' }}>optional</span>
                 </span>
               </SectionLabel>
-              <input ref={sceneRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && handleSceneUpload(e.target.files[0])} aria-label="Upload scene photo" />
+              <CatchInput label="Scene photo" busy={sceneUploading} ref={sceneRef} accept="image/*" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && handleSceneUpload(e.target.files[0])} aria-label="Upload scene photo" />
               {scenePreview ? (
                 <div style={{ position: 'relative', display: 'inline-block' }}>
                   <img src={scenePreview} alt="Scene preview" style={{ height: 72, borderRadius: T.r.sm, objectFit: 'cover', border: '1.5px solid ' + T.borderAccent }} />

@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { C, RADIUS, MAX_W, FONT_DISPLAY, SIGNAL_COLORS } from '../theme'
@@ -340,7 +341,7 @@ export default function CommunityHomePage() {
       {/* ════ SECTION 1 — IDENTITY ════ */}
       <p style={secLabel}>Identity</p>
       <section style={{ background: C.surface, border: '1px solid ' + C.border, borderRadius: RADIUS.lg, padding: 18, marginBottom: 22 }}>
-        <input ref={avatarFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAvatarPick} />
+        <CatchInput label="Avatar" busy={avatarUploading} ref={avatarFileRef} accept="image/*" style={{ display: 'none' }} onChange={handleAvatarPick} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
           <button onClick={() => avatarFileRef.current?.click()} disabled={avatarUploading} aria-label="Change avatar"
             style={{ position: 'relative', width: 80, height: 80, borderRadius: '50%', flexShrink: 0, padding: 0, cursor: 'pointer',

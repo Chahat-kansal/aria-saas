@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef, useCallback, ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { TEMPLATES, FONTS, BGS, deriveTheme as sharedDeriveTheme } from '@/lib/menu/menu-theme'
@@ -554,7 +555,7 @@ function ItemEditor({ product, override, onUpdate, onClose, onUploadPhoto, imgBu
           <button onClick={() => fileRef.current?.click()} disabled={imgBusy} style={{ flex: 1, padding: '7px 0', borderRadius: 8, border: '1.5px solid #e4e4e7', background: '#fff', color: '#18181b', fontSize: 11, fontWeight: 600, cursor: imgBusy ? 'wait' : 'pointer' }}>{imgBusy ? 'Uploading…' : '⬆ Upload photo'}</button>
           {override.photo_url && <button onClick={() => onUpdate({ photo_url: undefined })} style={{ padding: '7px 10px', borderRadius: 8, border: '1.5px solid #fca5a5', background: '#fff', color: '#dc2626', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Remove</button>}
         </div>
-        <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleFile} />
+        <CatchInput label="Menu item photo" busy={imgBusy} ref={fileRef} accept="image/*" style={{ display: 'none' }} onChange={handleFile} />
       </div>
       <div style={{ marginBottom: 10 }}>
         <label style={{ fontSize: 10.5, fontWeight: 600, color: '#71717a', display: 'block', marginBottom: 2 }}>Display price</label>
@@ -1019,7 +1020,7 @@ export default function MenuBuilderClient({ businessId, slug: _slug, businessNam
             </div>
           </div>
           <button onClick={() => importFileRef.current?.click()} title="Upload a photo of your existing menu — AI extracts items for review" style={{ padding: '5px 9px', borderRadius: 7, border: '1.5px solid ' + C.border, background: C.card, color: C.ink, fontSize: 10.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' as const, flexShrink: 0 }}>⬆ Import</button>
-          <input ref={importFileRef} type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { void handleImportFile(f) } e.target.value = '' }} />
+          <CatchInput label="Menu photo to import" ref={importFileRef} accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { void handleImportFile(f) } e.target.value = '' }} />
         </div>
         {orderedCats.map(cat => {
           const catProds = sharedProducts.filter(p => p.category_id === cat.id)

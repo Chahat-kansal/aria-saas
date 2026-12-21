@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 interface Ingredient { item: string; quantity: string; unit: string; }
@@ -57,7 +58,7 @@ function FileImportSection({ businessId, onImported }: { businessId: string; onI
         onClick={() => fileRef.current?.click()}
         className="rounded-xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors"
         style={{ height: 110, border: `2px dashed ${dragging ? accentGreen : 'rgba(255,255,255,0.12)'}`, background: dragging ? 'rgba(29,158,117,0.06)' : 'rgba(255,255,255,0.02)' }}>
-        <input ref={fileRef} type="file" accept=".csv,.pdf,image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ''; }} />
+        <CatchInput label="Recipe file" busy={uploading} ref={fileRef} accept=".csv,.pdf,image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ''; }} />
         {uploading ? (
           <span className="flex items-center gap-2 text-sm" style={{ color: accentGreen }}>
             <span className="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" /> Importing…

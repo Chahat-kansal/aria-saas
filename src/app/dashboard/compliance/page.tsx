@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { buildSurchargeBanCard } from '@/lib/aria/compute/surcharge-card'
@@ -392,7 +393,7 @@ export default function CompliancePage() {
                           </div>
                           <p style={{ fontSize: 11, color: C.dim, marginBottom: 6, fontWeight: 600 }}>Compliance document</p>
                           <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                            <input type="file" ref={el => { fileRefs.current[item.id] = el }} style={{ display: 'none' }}
+                            <CatchInput label="Compliance document" busy={uploading === item.id} ref={el => { fileRefs.current[item.id] = el }} style={{ display: 'none' }}
                               onChange={e => { const f = e.target.files?.[0]; if (f) uploadDoc(item.id, f) }} />
                             <button onClick={() => fileRefs.current[item.id]?.click()} disabled={uploading === item.id}
                               style={{ ...BTN, background: 'rgba(255,255,255,0.06)', color: C.muted, border: '1px solid ' + C.border, opacity: uploading === item.id ? 0.6 : 1 }}>

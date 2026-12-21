@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { useSearchParams } from 'next/navigation'
@@ -324,9 +325,8 @@ export default function MarketplaceOwnerPage() {
                 ))}
               </div>
             )}
-            <input
+            <CatchInput label="Listing photo" busy={uploading}
               ref={fileRef}
-              type="file"
               accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
               style={{ display: 'none' }}
               onChange={e => { const f = e.target.files?.[0]; if (f) uploadImage(f); if (e.target) e.target.value = '' }}
