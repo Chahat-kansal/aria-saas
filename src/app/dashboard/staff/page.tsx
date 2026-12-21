@@ -127,7 +127,7 @@ function ClockWidget({ bid }: { bid: string }) {
       <span style={{ fontSize: 11, color: active ? G : 'rgba(255,255,255,0.4)', fontWeight: 700, letterSpacing: '0.06em' }}>{active ? 'CLOCKED IN' : 'CLOCK IN/OUT'}</span>
       {options && options.length > 0 ? (
         <select value={options.some(o => o.value === name.trim()) ? name.trim() : ''} onChange={e => setName(e.target.value)}
-          aria-label="Who is clocking in" disabled={!!active}
+          aria-label="Who is clocking in"
           style={{ ...inp, background: '#1a2420', width: 200, maxWidth: '100%', height: 30, padding: '4px 8px' }}>
           <option value="" style={{ background: '#1a2420' }}>Choose staff member…</option>
           {options.map(o => <option key={o.value} value={o.value} style={{ background: '#1a2420' }}>{o.label}</option>)}
@@ -329,12 +329,14 @@ function RosterBuilder({ bid, weekStart, forecast }: { bid: string; weekStart: s
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_starting: weekStart, forecast: forecastHint }),
       })
-      const d = await r.json()
+      // ROSTER-TIMEOUT — a timed-out or crashed function answers with an HTML/text page, not JSON; say so in
+      // plain words instead of "Unexpected token 'A'… is not valid JSON".
+      const d = await r.json().catch(() => ({ error: r.status === 504 || r.status === 500 ? 'Aria took too long to build the roster — please try again.' : 'Could not generate the roster (' + r.status + ').' }))
       if (!r.ok || d.error) { setErr(d.error ?? 'Generation failed'); return }
       setRoster(d.roster)
       setMsg(`Draft roster ready · ${d.roster?.shifts?.length ?? 0} shifts · ${(d.roster?.total_hours ?? 0).toFixed(1)}h`)
     } catch (e) { setErr((e as Error).message) }
-    setGenerating(false)
+    finally { setGenerating(false) }
   }
 
   async function publish() {

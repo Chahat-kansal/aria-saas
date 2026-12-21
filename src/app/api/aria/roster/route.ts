@@ -1,4 +1,7 @@
 export const runtime = "nodejs";
+// ROSTER-TIMEOUT (22 Dec, live logs: "Task timed out after 60 seconds" on every Generate roster) — a
+// 4,000-token roster from the model takes longer than the 60 s default. Paid plan: 300 s (RULE 4).
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 import { createServerSupabaseClient } from "@/lib/supabase-server";
