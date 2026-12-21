@@ -55,7 +55,13 @@ function LiveWidget({ bid }: { bid: string }) {
   useEffect(() => {
     if (!bid) return
     const load = () => { const t = venueToday(tz); apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(t, t, tz))}`).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
-    load(); const iv = setInterval(load, 120000); return () => clearInterval(iv)
+    // STAFF-FIX-2 — the ON SHIFT strip polled every 2 minutes and never heard about a clock-in on the same
+    // page, so it said "No staff currently clocked in" beside someone who just clocked in. It now refreshes
+    // the moment the clock widget changes anything, and every 30 s.
+    const onChange = () => load()
+    window.addEventListener('aria:clock-changed', onChange)
+    load(); const iv = setInterval(load, 30000)
+    return () => { clearInterval(iv); window.removeEventListener('aria:clock-changed', onChange) }
   }, [bid, tz])
   return (
     <div style={{ background: 'rgba(29,158,117,0.05)', border: '1px solid rgba(29,158,117,0.15)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -111,6 +117,7 @@ function ClockWidget({ bid }: { bid: string }) {
     if (!r.ok) setMsg(d.error ?? 'Could not clock in')
     else { setMsg('Clocked in'); setTimeout(() => setMsg(''), 1800) }
     setWorking(false); load()
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
   }
   async function clockOut() {
     if (!active) return
@@ -120,6 +127,7 @@ function ClockWidget({ bid }: { bid: string }) {
     if (!r.ok) setMsg(d.error ?? 'Could not clock out')
     else { setMsg('Clocked out'); setTimeout(() => setMsg(''), 1800) }
     setWorking(false); load()
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
   }
 
   return (
