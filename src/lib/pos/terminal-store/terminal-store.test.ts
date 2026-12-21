@@ -212,7 +212,7 @@ describe('M22 slices — shape', () => {
 });
 
 /** Which slices are migrated onto the store so far. Each phase adds its slices here. */
-const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer'];
+const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer', 'itemPrompts'];
 
 describe('M22 declarations — the page against the pre-M22 baseline', () => {
   const page = parseStateDecls(readFileSync(PAGE, 'utf8'));
@@ -356,6 +356,36 @@ const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<v
     set('setSuggestionLoading')(true); await net(); set('setDisplaySuggestion')({ id: 'd', offer_text: 'x', discount_pct: 10 }); set('setSuggestionLoading')(false);
     set('setShowCustomerCapture')(true); set('setCustomerDetails')({ name: 'Jay' }); set('setShowCustomerCapture')(false);
     set('setCustomer')(null); set('setCustomerSearch')(''); set('setPendingRedemption')(null);
+  },
+  // the sheets between a tap and a cart line: variant, weight, serial, pharmacy, expiry, custom item, modifiers
+  itemPrompts: async s => {
+    const set = S(s);
+    set('setVariantLoading')(true);
+    await net();
+    set('setVariantModal')({ product: { id: 'p' }, variantGroups: [], modifiers: [] });
+    set('setSelectedVariants')({}); set('setSelectedMods')({}); set('setVariantQty')(1); set('setVariantLoading')(false);
+    set('setSelectedVariants')((v: unknown) => ({ ...(v as object), Size: 'L' }));
+    set('setSelectedMods')((m: unknown) => ({ ...(m as object), oat: !(m as Record<string, boolean>).oat }));
+    set('setVariantQty')((q: unknown) => Math.max(1, (q as number) - 1)); set('setVariantQty')((q: unknown) => (q as number) + 1);
+    set('setVariantModal')(null);
+    set('setSimplePriceModal')({ product: { id: 'p' }, variants: [] }); set('setSimplePriceModal')(null);
+    set('setWeightModal')({ product: { id: 'w' } }); set('setWeightInput')('0.5'); set('setWeightModal')(null); set('setWeightInput')('');
+    set('setSerialPrompt')({ product: { id: 's' } }); set('setSerialInput')('SN1'); set('setSerialPrompt')(null); set('setSerialInput')('');
+    set('setPharmPrompt')({ product: { id: 'ph' } }); set('setPharmConfirmed')(true); set('setPharmPrompt')(null);
+    set('setExpiryPrompt')({ product_id: 'e', product_name: 'E', existing_batch: null, mode: 'ask_new', pending_date: '' });
+    set('setExpiryPrompt')((p: unknown) => p ? { ...(p as object), pending_date: '2027-01-01' } : p); set('setExpiryPrompt')(null);
+    set('setShowCustomItem')(true);
+    set('setCustomItemForm')((f: unknown) => ({ ...(f as object), desc: 'Misc', price: '3' }));
+    set('setCustomItemForm')({ desc: '', price: '', qty: '1', taxable: true, isNote: false }); set('setShowCustomItem')(false);
+    set('setBundleModal')({ product: {}, bundleProduct: {}, bundlePrice: 9 }); set('setBundleModal')(null);
+    set('setModifierModalProduct')({ id: 'm' }); set('setModifierModalProduct')(null);
+    set('setSandwichBuilderProduct')({ id: 'sb' }); set('setSandwichBuilderProduct')(null);
+    set('setModifierPicker')({ product: { id: 'mp' } }); set('setModifierPicker')(null);
+    set('setPriceOverride')({ index: 0, line: {} }); set('setPriceOverride')(null);
+    set('setEditNotesState')({ index: 0, line: {} }); set('setEditNotesState')(null);
+    set('setPriceCheckMode')((v: unknown) => !v); set('setPriceCheckProd')({ id: 'pc' }); set('setPriceCheckProd')(null);
+    set('setContextMenu')({ product: {}, x: 1, y: 2 }); set('setContextMenu')(null);
+    set('setShowAgeModal')(true); set('setShowAgeModal')(false); set('setShowScamPause')(true); set('setShowScamPause')(false);
   },
 };
 

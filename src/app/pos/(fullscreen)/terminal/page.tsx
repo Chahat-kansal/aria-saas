@@ -312,12 +312,12 @@ export default function TerminalPage() {
   // Surcharge rules — loaded once on mount, applied to total based on payment method
   const [surchargeRules, setSurchargeRules] = useState<Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }>>([]);
   // Pharmacist consultation prompt (pharmacy schedule drugs)
-  const [pharmPrompt,    setPharmPrompt]    = useState<{ product: Product } | null>(null);
-  const [pharmConfirmed, setPharmConfirmed] = useState(false);
+  const [pharmPrompt,    setPharmPrompt]    = posStore.slice<{ product: Product } | null>('pharmPrompt', null);
+  const [pharmConfirmed, setPharmConfirmed] = posStore.slice('pharmConfirmed', false);
 
   // Serial number prompt
-  const [serialPrompt,   setSerialPrompt]   = useState<{ product: Product; label?: string } | null>(null);
-  const [serialInput,    setSerialInput]    = useState('');
+  const [serialPrompt,   setSerialPrompt]   = posStore.slice<{ product: Product; label?: string } | null>('serialPrompt', null);
+  const [serialInput,    setSerialInput]    = posStore.slice('serialInput', '');
   const [cashTendered,   setCashTendered]   = useState('');
   const [splitCash,      setSplitCash]      = useState('');
   const [processing,     setProcessing]     = useState(false);
@@ -341,12 +341,12 @@ export default function TerminalPage() {
   const [registerError,     setRegisterError]     = posStore.slice<string | null>('registerError', null);
 
   /* ── Variants/modifiers ───────────────────────────────────────── */
-  const [variantModal,     setVariantModal]     = useState<VariantModalState | null>(null);
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
-  const [selectedMods,     setSelectedMods]     = useState<Record<string, boolean>>({});
-  const [variantQty,       setVariantQty]       = useState(1);
-  const [variantLoading,   setVariantLoading]   = useState(false);
-  const [simplePriceModal, setSimplePriceModal] = useState<{ product: Product; variants: SimpleVariant[] } | null>(null);
+  const [variantModal,     setVariantModal]     = posStore.slice<VariantModalState | null>('variantModal', null);
+  const [selectedVariants, setSelectedVariants] = posStore.slice<Record<string, string>>('selectedVariants', {});
+  const [selectedMods,     setSelectedMods]     = posStore.slice<Record<string, boolean>>('selectedMods', {});
+  const [variantQty,       setVariantQty]       = posStore.slice('variantQty', 1);
+  const [variantLoading,   setVariantLoading]   = posStore.slice('variantLoading', false);
+  const [simplePriceModal, setSimplePriceModal] = posStore.slice<{ product: Product; variants: SimpleVariant[] } | null>('simplePriceModal', null);
 
   /* ── UI ───────────────────────────────────────────────────────── */
   const [showOutletDropdown, setShowOutletDropdown] = posStore.slice('showOutletDropdown', false);
@@ -364,8 +364,8 @@ export default function TerminalPage() {
   const [chatInput,      setChatInput]      = posStore.slice('chatInput', '');
   const [chatMessages,   setChatMessages]   = posStore.slice<AriaChatMsg[]>('chatMessages', []);
   // Weight-based pricing modal
-  const [weightModal, setWeightModal] = useState<{ product: Product } | null>(null);
-  const [weightInput, setWeightInput] = useState('');
+  const [weightModal, setWeightModal] = posStore.slice<{ product: Product } | null>('weightModal', null);
+  const [weightInput, setWeightInput] = posStore.slice('weightInput', '');
   const [chatLoading,    setChatLoading]    = posStore.slice('chatLoading', false);
 
   /* ── Missed sale ──────────────────────────────────────────────── */
@@ -377,10 +377,10 @@ export default function TerminalPage() {
 
   /* ── Age verification ──────────────────────────────────────────── */
   const [ageVerified,    setAgeVerified]    = useState(false);
-  const [showAgeModal,   setShowAgeModal]   = useState(false);
+  const [showAgeModal,   setShowAgeModal]   = posStore.slice('showAgeModal', false);
 
   /* ── SCAM-FIX-1 P2 — "coached by a scammer" pause (local check, no network wait) ── */
-  const [showScamPause,      setShowScamPause]      = useState(false);
+  const [showScamPause,      setShowScamPause]      = posStore.slice('showScamPause', false);
   const [giftCardWarnAmount, setGiftCardWarnAmount] = useState<number>(DEFAULT_GIFT_CARD_WARN_AMOUNT);
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   useEffect(() => {
@@ -423,23 +423,23 @@ export default function TerminalPage() {
   const [showQuickPanel,   setShowQuickPanel]   = posStore.slice('showQuickPanel', false);
 
   /* ── Expiry tracking ──────────────────────────────────────────── */
-  const [expiryPrompt, setExpiryPrompt] = useState<{
+  const [expiryPrompt, setExpiryPrompt] = posStore.slice<{
     product_id: string; product_name: string;
     existing_batch: { id: string; expiry_date: string; quantity_remaining: number } | null;
     mode: 'confirm_existing' | 'ask_new' | 'ask_track';
     pending_date: string;
-  } | null>(null);
+  } | null>('expiryPrompt', null);
 
   /* ── Custom item / Note ───────────────────────────────────────── */
-  const [showCustomItem,   setShowCustomItem]   = useState(false);
-  const [customItemForm,   setCustomItemForm]   = useState({ desc: '', price: '', qty: '1', taxable: true, isNote: false });
+  const [showCustomItem,   setShowCustomItem]   = posStore.slice('showCustomItem', false);
+  const [customItemForm,   setCustomItemForm]   = posStore.slice('customItemForm', { desc: '', price: '', qty: '1', taxable: true, isNote: false });
 
   /* ── Bundle choice modal (agent bundle deal) ────────────────── */
-  const [bundleModal, setBundleModal] = useState<{ product: Product; bundleProduct: Product; bundlePrice: number } | null>(null);
+  const [bundleModal, setBundleModal] = posStore.slice<{ product: Product; bundleProduct: Product; bundlePrice: number } | null>('bundleModal', null);
 
   /* ── Price check mode ─────────────────────────────────────────── */
-  const [priceCheckMode,   setPriceCheckMode]   = useState(false);
-  const [priceCheckProd,   setPriceCheckProd]   = useState<Product | null>(null);
+  const [priceCheckMode,   setPriceCheckMode]   = posStore.slice('priceCheckMode', false);
+  const [priceCheckProd,   setPriceCheckProd]   = posStore.slice<Product | null>('priceCheckProd', null);
 
   /* ── Refund ───────────────────────────────────────────────────── */
   const [showRefundModal,  setShowRefundModal]  = useState(false);
@@ -466,7 +466,7 @@ export default function TerminalPage() {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
 
   /* ── Context menu ─────────────────────────────────────────────── */
-  const [contextMenu,      setContextMenu]      = useState<{ product: Product; x: number; y: number } | null>(null);
+  const [contextMenu,      setContextMenu]      = posStore.slice<{ product: Product; x: number; y: number } | null>('contextMenu', null);
 
   // Layout system — additive
   const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
@@ -475,9 +475,9 @@ export default function TerminalPage() {
   const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
   const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
-  const [modifierModalProduct,  setModifierModalProduct]  = useState<Product | null>(null);
+  const [modifierModalProduct,  setModifierModalProduct]  = posStore.slice<Product | null>('modifierModalProduct', null);
   // Sandwich/food builder (Sprint C) — additive, cafe-only
-  const [sandwichBuilderProduct, setSandwichBuilderProduct] = useState<Product | null>(null);
+  const [sandwichBuilderProduct, setSandwichBuilderProduct] = posStore.slice<Product | null>('sandwichBuilderProduct', null);
   // Order context (Sprint D) — additive, cafe-only
   const [orderType,            setOrderType]            = posStore.slice<OrderType>('orderType', 'takeaway');
   const [showCustomerCapture,  setShowCustomerCapture]  = posStore.slice('showCustomerCapture', false);
@@ -487,9 +487,9 @@ export default function TerminalPage() {
   const [floorPlanEditMode,    setFloorPlanEditMode]    = posStore.slice('floorPlanEditMode', false);
 
   // Sprint H — cart customisation (modifier picker, price override, line menu)
-  const [modifierPicker, setModifierPicker] = useState<null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }>(null);
-  const [priceOverride, setPriceOverride] = useState<null | { index: number; line: CartItem }>(null);
-  const [editNotesState, setEditNotesState] = useState<null | { index: number; line: CartItem }>(null);
+  const [modifierPicker, setModifierPicker] = posStore.slice<null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }>('modifierPicker', null);
+  const [priceOverride, setPriceOverride] = posStore.slice<null | { index: number; line: CartItem }>('priceOverride', null);
+  const [editNotesState, setEditNotesState] = posStore.slice<null | { index: number; line: CartItem }>('editNotesState', null);
   const [canOverridePrice, setCanOverridePrice] = posStore.slice('canOverridePrice', false);
   useEffect(() => {
     fetch('/api/pos/users/me-permissions')

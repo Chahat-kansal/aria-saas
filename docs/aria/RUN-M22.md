@@ -130,3 +130,19 @@ Two plausible implementations, no instruction → took the one that preserves ob
   gates                scoped tsc 0 · vitest 5,567 green · eslint 0 errors (18 warnings total, see P1) · canon Pass
   NOT done, and why    no handler/effect/JSX touched. Paused here for a usage-limit reset; resumed, main had not
                        touched the terminal page (git log 456226f..main -- page.tsx → 0 commits).
+
+---
+
+## PHASE 4 — slice `itemPrompts` (26) onto the store — 103 of 149
+
+  files changed        terminal/page.tsx (26 declarations) · terminal-store.test.ts (replay, migrated set)
+  sibling sweep        26 expected, 26 migrated; 46 remain on useState
+  replay               variant sheet (load → choose size/mods/qty updaters → close), simple price, weight, serial,
+                       pharmacy, expiry (updater on a nullable), custom item form (updater then reset), bundle,
+                       modifier modal/picker, sandwich builder, price override, notes, price check, context menu,
+                       age and scam-pause modals. OLD/NEW/mixed.
+  mutation check       `variantQty` given an explicit `<number>` type argument it did not have → 1 red (the
+                       declaration check compares type arguments too, not only names). Restored → 21/21.
+  gates                scoped tsc 0 · vitest 615 files / 5,568 green (first run OOM-killed 137 by the shared
+                       memory limit; re-run with --maxWorkers=1, exit 0) · eslint 0 errors (19 warnings, see P1) ·
+                       canon Pass
