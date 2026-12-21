@@ -330,9 +330,13 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // main lane is handed the mentioned records (strategies/main.ts) — so it skips the general lane and the
   // council, and is answered by main with the records and the tools.
   const hasMentions = (input.mentions?.length ?? 0) > 0
+  // ASK-SMART-1 (22 Dec, founder's phone: tapping the welcome card "Optimise Inventory System Configuration"
+  // got "I don't have access to your business records") — a turn opened from one of Aria's own notices is
+  // about THIS business by definition: it carries the notice's row. It never takes the context-free lane.
+  const fromNotice = !!input.noticeRef
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',
