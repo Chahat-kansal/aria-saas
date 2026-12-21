@@ -290,11 +290,11 @@ export default function TerminalPage() {
     return () => window.removeEventListener('aria:business-changed', handleBusinessChange)
   }, [])
   const [selectedItem,   setSelectedItem]   = useState<string | null>(null);
-  const [customer,       setCustomer]       = useState<Customer | null>(null);
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [customerResults, setCustomerResults] = useState<Customer[]>([]);
-  const [displaySuggestion, setDisplaySuggestion] = useState<{ id: string; offer_text: string; discount_pct: number } | null>(null);
-  const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const [customer,       setCustomer]       = posStore.slice<Customer | null>('customer', null);
+  const [customerSearch, setCustomerSearch] = posStore.slice('customerSearch', '');
+  const [customerResults, setCustomerResults] = posStore.slice<Customer[]>('customerResults', []);
+  const [displaySuggestion, setDisplaySuggestion] = posStore.slice<{ id: string; offer_text: string; discount_pct: number } | null>('displaySuggestion', null);
+  const [suggestionLoading, setSuggestionLoading] = posStore.slice('suggestionLoading', false);
   const [lastAddedId,    setLastAddedId]    = useState<string | null>(null);
   const [agentUpsellProduct, setAgentUpsellProduct] = useState<Product | null>(null);
   const [discountMode,   setDiscountMode]   = useState<'pct' | 'amt' | null>(null);
@@ -408,12 +408,12 @@ export default function TerminalPage() {
      for every product — and ZERO screen interactions. Stated as 1, not rounded to 0.
      Nothing new server-side: /api/pos/loyalty/scan-lookup already accepts a 10-digit short_code,
      and /[slug]/scan already renders it. This wires up a loop that was already closed at both ends. */
-  const [customerScan, setCustomerScan] = useState<
+  const [customerScan, setCustomerScan] = posStore.slice<
     | { kind: 'looking' }
     | { kind: 'not_found'; code: string }
     | { kind: 'replace'; incoming: Customer; current: Customer }
     | null
-  >(null);
+  >('customerScan', null);
   // Read inside the wedge handler so the latest attachment is visible WITHOUT adding `customer` to
   // that effect's deps — re-subscribing a global keydown listener on every customer change is the
   // kind of churn that drops a keystroke mid-scan.
@@ -480,9 +480,9 @@ export default function TerminalPage() {
   const [sandwichBuilderProduct, setSandwichBuilderProduct] = useState<Product | null>(null);
   // Order context (Sprint D) — additive, cafe-only
   const [orderType,            setOrderType]            = posStore.slice<OrderType>('orderType', 'takeaway');
-  const [showCustomerCapture,  setShowCustomerCapture]  = useState(false);
+  const [showCustomerCapture,  setShowCustomerCapture]  = posStore.slice('showCustomerCapture', false);
   const [showFloorPlan,        setShowFloorPlan]        = posStore.slice('showFloorPlan', false);
-  const [customerDetails,      setCustomerDetails]      = useState<CustomerDetails | null>(null);
+  const [customerDetails,      setCustomerDetails]      = posStore.slice<CustomerDetails | null>('customerDetails', null);
   const [selectedTable,        setSelectedTable]        = posStore.slice<{ id: string; name: string } | null>('selectedTable', null);
   const [floorPlanEditMode,    setFloorPlanEditMode]    = posStore.slice('floorPlanEditMode', false);
 
@@ -515,9 +515,9 @@ export default function TerminalPage() {
   const [showOnlineBell,      setShowOnlineBell]      = posStore.slice('showOnlineBell', false)
 
   // Loyalty — all business types with loyalty configured
-  const [loyaltyConfig, setLoyaltyConfig] = useState<{ program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string } | null>(null);
-  const [redeemActive,  setRedeemActive]  = useState(false);
-  const [pendingRedemption, setPendingRedemption] = useState<PendingRedemption | null>(null);
+  const [loyaltyConfig, setLoyaltyConfig] = posStore.slice<{ program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string } | null>('loyaltyConfig', null);
+  const [redeemActive,  setRedeemActive]  = posStore.slice('redeemActive', false);
+  const [pendingRedemption, setPendingRedemption] = posStore.slice<PendingRedemption | null>('pendingRedemption', null);
 
   // Discounts & promotions — Sprint I, cafe-only
   const [appliedDiscounts, setAppliedDiscounts] = useState<AppliedDiscount[]>([])

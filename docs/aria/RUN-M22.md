@@ -116,3 +116,17 @@ Two plausible implementations, no instruction → took the one that preserves ob
                        true→false on the page → 1 red (declarations). Restored → 19/19.
   gates                scoped tsc 0 · vitest 5,566 green · eslint 0 errors (warnings: see P1 note) · canon Pass
   NOT done, and why    no handler/effect/JSX touched.
+
+---
+
+## PHASE 3 — slice `customer` (11) onto the store — 77 of 149
+
+  files changed        terminal/page.tsx (11 declarations) · terminal-store.test.ts (replay, migrated set)
+  sibling sweep        11 expected, 11 migrated; 72 remain on useState
+  replay               customer search → attach → scan "replace" prompt → loyalty config → redeem then clear →
+                       display suggestion → customer capture → detach (the onSelect(null) shape). OLD/NEW/mixed.
+  mutation check       `customer` declaration given the key 'customerSearch' (two variables sharing one store key)
+                       → 1 red (key == name). Restored → 20/20.
+  gates                scoped tsc 0 · vitest 5,567 green · eslint 0 errors (18 warnings total, see P1) · canon Pass
+  NOT done, and why    no handler/effect/JSX touched. Paused here for a usage-limit reset; resumed, main had not
+                       touched the terminal page (git log 456226f..main -- page.tsx → 0 commits).

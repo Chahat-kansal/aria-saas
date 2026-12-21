@@ -212,7 +212,7 @@ describe('M22 slices — shape', () => {
 });
 
 /** Which slices are migrated onto the store so far. Each phase adds its slices here. */
-const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders'];
+const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer'];
 
 describe('M22 declarations — the page against the pre-M22 baseline', () => {
   const page = parseStateDecls(readFileSync(PAGE, 'utf8'));
@@ -339,6 +339,23 @@ const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<v
     await net();
     set('setPendingOnlineOrders')([{ id: 'o', order_number: '1', customer_name: 'A', total: 5 }]); set('setShowOnlineBell')(true);
     set('setScanGoOpen')(true); set('setScanGoOpen')(false);
+  },
+  // customer search → attach → scan-replace prompt → loyalty config → redeem/clear, as on the page
+  customer: async s => {
+    const set = S(s);
+    set('setCustomerSearch')('ja');
+    await net();
+    set('setCustomerResults')([{ id: 'c1', name: 'Jay' }]);
+    set('setCustomer')({ id: 'c1', name: 'Jay', points_balance: 10 }); set('setCustomerResults')([]); set('setCustomerSearch')('');
+    set('setCustomerScan')({ kind: 'looking' });
+    await net();
+    set('setCustomerScan')({ kind: 'replace', incoming: { id: 'c2' }, current: { id: 'c1' } }); set('setCustomerScan')(null);
+    set('setLoyaltyConfig')({ program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 10, stamp_reward_text: '' });
+    set('setRedeemActive')(true); set('setPendingRedemption')({ discount_dollars: 5 });
+    set('setPendingRedemption')(null); set('setRedeemActive')(false);
+    set('setSuggestionLoading')(true); await net(); set('setDisplaySuggestion')({ id: 'd', offer_text: 'x', discount_pct: 10 }); set('setSuggestionLoading')(false);
+    set('setShowCustomerCapture')(true); set('setCustomerDetails')({ name: 'Jay' }); set('setShowCustomerCapture')(false);
+    set('setCustomer')(null); set('setCustomerSearch')(''); set('setPendingRedemption')(null);
   },
 };
 
