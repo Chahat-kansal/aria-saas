@@ -4,12 +4,17 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { MAX_BODY, MAX_KB, deleteKbEntry, listKb, saveKbEntry, searchKb } from '@/lib/inbox/kb'
 
 /** INBOX-1 P5 — the knowledge base: list, add/edit, remove an entry, and "what would Aria find?" for a test question. */
+// M21 WALL 11b — the query keys this route reads (all optional; nothing refused yet).
+const RouteQuery = z.object({ 'q': z.string().optional() }).passthrough()
+
 async function _GET(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
-  const q = new URL(req.url).searchParams.get('q')
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const q = qp.params.get('q')
   if (q) return NextResponse.json({ hits: await searchKb(businessId, q.slice(0, 500), 4) })
   return NextResponse.json({ entries: await listKb(businessId), max: MAX_KB })
 }

@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { limit } from '@/lib/rate-limit'
@@ -16,8 +18,13 @@ import { customerVisible } from '@/lib/inbox/pure'
 // The widget runs on the business's own website (another origin). Token + visitor id gate the data.
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }
 
+// M21 WALL 11b — the query keys this route reads (all optional; nothing refused yet).
+const RouteQuery = z.object({ 'chat_token': z.string().optional(), 'conversation_id': z.string().optional(), 'visitor_id': z.string().optional(), 'since': z.string().optional() }).passthrough()
+
 export async function GET(req: Request) {
-  const u = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const u = { searchParams: qp.params }
   const token = u.searchParams.get('chat_token') ?? ''
   const convId = u.searchParams.get('conversation_id') ?? ''
   const visitorId = u.searchParams.get('visitor_id') ?? ''

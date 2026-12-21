@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
@@ -17,10 +19,15 @@ import { parseMetaWebhook, metaSignatureValid } from '@/lib/inbox/meta'
  *   POST — every payload must carry X-Hub-Signature-256 = HMAC-SHA256(app secret, raw body).
  * A message is filed against the business whose inbox settings hold that phone_number_id; none → dropped.
  */
+// M21 WALL 11b — the query keys this route reads (all optional; nothing refused yet).
+const RouteQuery = z.object({ 'hub.mode': z.string().optional(), 'hub.verify_token': z.string().optional(), 'hub.challenge': z.string().optional() }).passthrough()
+
 export async function GET(req: Request) {
   const token = process.env.META_WA_VERIFY_TOKEN
   if (!token || !process.env.META_WA_APP_SECRET) return NextResponse.json({ error: 'not_configured' }, { status: 404 })
-  const u = new URL(req.url)
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const u = { searchParams: qp.params }
   if (u.searchParams.get('hub.mode') === 'subscribe' && u.searchParams.get('hub.verify_token') === token) {
     return new Response(u.searchParams.get('hub.challenge') ?? '', { status: 200, headers: { 'content-type': 'text/plain' } })
   }
