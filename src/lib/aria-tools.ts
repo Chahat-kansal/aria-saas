@@ -1,3 +1,4 @@
+import { bookingStatus } from '@/lib/bookings/no-show'
 import type { Tool } from '@anthropic-ai/sdk/resources/messages';
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -1318,11 +1319,12 @@ async function queryBankBalance(input: { metric?: string }, businessId: string):
 }
 
 async function getBusinessProfile(businessId: string): Promise<unknown> {
-  const { data: biz } = await supabaseAdmin
+  const { data: biz, error: bizErr } = await supabaseAdmin
     .from('businesses')
-    .select('id, name, type, city, suburb, address, phone, timezone, closing_hour_local, google_average_rating, google_total_reviews')
+    .select('id, name, type:industry, city, suburb, address, phone, timezone, closing_hour_local, google_average_rating, google_total_reviews')
     .eq('id', businessId)
     .maybeSingle();
+  if (bizErr) return { error: 'Business profile could not be read: ' + bizErr.message };
   if (!biz) return { error: 'Business not found' };
   const b = biz as Record<string, unknown>;
   const trackFields = ['city', 'suburb', 'address', 'phone', 'closing_hour_local', 'timezone'];
@@ -1571,10 +1573,10 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : period === 'week'
         ? businessNow(bTz, new Date(Date.now() - 7 * 86400000)).date
         : bToday.slice(0, 7) + '-01'
-      const { data: bRows } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status').eq('business_id', businessId).gte('booking_date', fromDate)
+      const { data: bRows } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status,cancellation_reason').eq('business_id', businessId).gte('booking_date', fromDate)
       const rows = bRows ?? []
       const total = rows.length
-      const noShows = rows.filter(r => (r as Record<string,unknown>).status === 'no_show').length
+      const noShows = rows.filter(r => bookingStatus(r) === 'no_show').length
       const confirmed = rows.filter(r => (r as Record<string,unknown>).status === 'confirmed').length
       const totalGuests = rows.reduce((s, r) => s + (Number((r as Record<string,unknown>).party_size) || 1), 0)
       return { total_bookings: total, confirmed, no_shows: noShows, no_show_rate: total > 0 ? `${Math.round(noShows/total*100)}%` : '0%', total_guests: totalGuests, period }

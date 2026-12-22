@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { NO_SHOW_REASON, bookingStatus, noShowUpdate } from '@/lib/bookings/no-show'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -37,12 +38,14 @@ async function _GET(req: Request) {
     .order('booking_time', { ascending: true })
     .limit(200);
   if (date) q = (q as typeof q).eq('booking_date', date);
-  if (status) q = (q as typeof q).eq('status', status);
+  if (status === 'no_show') q = (q as typeof q).eq('status', 'cancelled').eq('cancellation_reason', NO_SHOW_REASON);
+  else if (status) q = (q as typeof q).eq('status', status);
   const { data, error: e } = await q;
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
   // Normalize booking_date to YYYY-MM-DD
   const normalized = (data ?? []).map(b => ({
     ...b,
+    status: bookingStatus(b),
     booking_date: b.booking_date ? String(b.booking_date).slice(0, 10) : b.booking_date
   }));
   return NextResponse.json({ bookings: normalized });
@@ -81,15 +84,17 @@ async function _PATCH(req: Request) {
   if (!await verifyBiz(supabase, user.id, business_id as string)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const update: Record<string, unknown> = { updated_at: new Date().toISOString(), ...rest };
-  if (status) {
+  if (status === 'no_show') Object.assign(update, noShowUpdate());
+  else if (status) {
     update.status = status;
     if (status === 'cancelled') { update.cancelled_at = new Date().toISOString(); update.cancellation_reason = cancellation_reason || null; }
+    else { update.cancelled_at = null; update.cancellation_reason = null; } // a corrected no-show is no longer one
   }
   if (aria_notes) update.aria_notes = aria_notes;
 
   const { data, error: e } = await supabaseAdmin.from('bookings').update(update).eq('id', id as string).eq('business_id', business_id as string).select().single();
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
-  const cleaned = data ? { ...data, booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date } : data;
+  const cleaned = data ? { ...data, status: bookingStatus(data), booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date } : data;
   return NextResponse.json({ booking: cleaned });
 }
 
@@ -106,7 +111,8 @@ async function _DELETE(req: Request) {
   if (!id || !business_id) return NextResponse.json({ error: 'id and business_id required' }, { status: 400 });
   if (!await verifyBiz(supabase, user.id, business_id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  await supabase.from('bookings').delete().eq('id', id).eq('business_id', business_id);
+  const { error: delErr } = await supabase.from('bookings').delete().eq('id', id).eq('business_id', business_id);
+  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
 
