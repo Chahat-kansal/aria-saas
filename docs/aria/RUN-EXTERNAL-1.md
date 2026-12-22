@@ -2,7 +2,7 @@
 
 ## SUMMARY (23 Dec 2026)
 
-Branch `external-1`, worktree `/home/claude/wt/ext1`, main merged in twice (till-fix-1, M22, FILES-1, POS gap). Not pushed. No DDL needed, no production write, nothing ordered, booked, paid or sent. No AI call added: $0.0000/business/day. The full table is `EXTERNAL-LINKS.md`.
+Branch `external-1`, worktree `/home/claude/wt/ext1`, main merged in three times (till-fix-1, M22, FILES-1, POS gap, phone pass). Not pushed. No DDL needed, no production write, nothing ordered, booked, paid or sent. No AI call added: $0.0000/business/day. The full table is `EXTERNAL-LINKS.md`.
 
 **Three things to know**
 1. **Customers could not read an invoice.** The venue, every line and the total were near-white on white. Same fault hid every item name on the kiosk. Fixed on every light page, with a test that stops it coming back.
@@ -26,6 +26,10 @@ Both changed the order route. Sold out moved inside `verifyOrder`, so it is refu
 ## Mutation checks (fix removed, test must go red)
 
 Quantity check 3 red · past booking time 1 · invoice column 1 · pickup screen main outlet 1 · delivery line from another order 1 · unsubscribe not saved 1 · link list address 2 · login link 1 · chat website rule 1 · sold out 2 · invoice text colour 1. None stayed green.
+
+## Gates (real exit codes, on the merged tree)
+
+full tsc 0 (queue) · eslint 0 errors · canon rail pass · vitest on the touched folders green, one worker · no full suite and no `next build` on this box (asked for) · `eval:ask` not run: no Ask code changed · the pre-push hook has not run, nothing was pushed.
 
 ## Decisions taken
 

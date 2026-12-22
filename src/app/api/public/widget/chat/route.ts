@@ -4,6 +4,8 @@ export const maxDuration = 45
 
 import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { sendSMS } from '@/lib/clicksend'
 import { gateFor, widgetPreflight } from '@/lib/widget/origin'
 import { appointmentProblem } from '@/lib/widget/appointment'
@@ -31,9 +33,11 @@ function parseAppointmentJSON(text: string): Record<string, string> | null {
 }
 
 const METHODS = 'POST, OPTIONS'
+const PreflightQuery = z.object({ w: z.string().optional() }).passthrough()
 
 export async function OPTIONS(req: Request) {
-  return widgetPreflight(new URL(req.url).searchParams.get('w'), req.headers.get('origin'), METHODS)
+  const q = validateQuery(req, PreflightQuery)
+  return 'error' in q ? q.error : widgetPreflight(q.params.get('w'), req.headers.get('origin'), METHODS)
 }
 
 // EXTERNAL-1 — this route is called from the business's own website and never said that was allowed, so on
