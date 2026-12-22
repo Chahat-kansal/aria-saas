@@ -39,7 +39,9 @@ function expectLegal(r: R, tz: string, restHours: number) {
     by.set(s.staff_member_id, [...(by.get(s.staff_member_id) ?? []), s])
   }
   for (const list of by.values()) {
-    expect(list.reduce((a, s) => a + s.hours, 0)).toBeLessThanOrEqual(38)
+    let worked = 0
+    for (const s of list) worked += s.hours
+    expect(worked).toBeLessThanOrEqual(38)
     expect(new Set(list.map(s => s.start_time.slice(0, 10))).size).toBe(list.length)
     expect(list.length).toBeLessThanOrEqual(6)
     for (let i = 1; i < list.length; i++) {

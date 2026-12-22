@@ -6,7 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
 import { auPublicHolidaysFor, isAuPublicHoliday, normaliseAuState } from '@/lib/au-public-holidays'
-import { hydrateShiftCosts, loadAwardContext, type ShiftEntry } from './roster'
+import { hydrateShiftCosts, loadAwardContext, summariseRoster, type ShiftEntry } from './roster'
 import type { LeaveRow, Unavailability } from './roster-cover'
 import { mondayOf, venueToday } from './schedule-week'
 import { naiveWall, unavailableOn, unavailableWindow, usableShifts } from './roster-shape'
@@ -177,17 +177,18 @@ export async function draftRosterWeek(businessId: string, week: string, opts: Dr
   for (const h of plan.holidays.filter(x => x.rostered)) {
     const day = priced.filter(s => s.start_time.startsWith(h.date))
     if (!day.length) continue
+    const wages = summariseRoster(day, { timezone: tz })
     warnings.push(day.some(s => !(s.cost_cents > 0))
       ? `The wage cost for ${h.name} is unknown, because someone on it has no pay rate on file.`
-      : `Opening on ${h.name} costs $${(day.reduce((a, s) => a + s.cost_cents, 0) / 100).toFixed(2)} in wages for ${+day.reduce((a, s) => a + s.hours, 0).toFixed(2)} hours, at public holiday rates.`)
+      : `Opening on ${h.name} costs $${(wages.total_cost_cents / 100).toFixed(2)} in wages for ${wages.total_hours} hours, at public holiday rates.`)
   }
   if (stateMissing && tz !== 'Australia/Melbourne') warnings.push(`Your state isn't set, so ${state} public holidays were used. Set it in Settings → Business Profile.`)
   if (severalOutlets) warnings.push('You have more than one outlet. This roster is for one of them, and staff are not tied to an outlet, so check nobody is needed at another.')
 
+  const totals = summariseRoster(shifts, { timezone: tz })
   return {
     ...plan, warnings, shifts, week_start: weekStart, outlet_id: outletId,
-    total_hours: +shifts.reduce((a, s) => a + s.hours, 0).toFixed(2),
-    total_cost_cents: shifts.reduce((a, s) => a + s.cost_cents, 0),
+    total_hours: totals.total_hours, total_cost_cents: totals.total_cost_cents,
     unknown_cost_shifts: unknown,
   }
 }

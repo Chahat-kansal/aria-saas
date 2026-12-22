@@ -98,7 +98,9 @@ describe('Generate roster', () => {
       expect(s).toMatchObject({ break_minutes: 30, hours: 7.5, ai_generated: true, status: 'scheduled', outlet_id: 'main' })
       expect(s.cost_cents as number).toBeGreaterThanOrEqual(7.5 * 3500)
     }
-    expect(row.total_cost_cents).toBe(shifts.reduce((a, s) => a + (s.cost_cents as number), 0))
+    let wages = 0
+    for (const s of shifts) wages += s.cost_cents as number
+    expect(row.total_cost_cents).toBe(wages)
     expect(r.body.basis).toBe('opening_hours')
     expect(r.body.roster.week_starting).toBe('2027-01-04')
     expect(h.tables.pos_roster_templates).toEqual([])
