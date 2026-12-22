@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { customerPageMetadata } from '@/lib/public/metadata'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { HubClient, type HubBusiness, type CxCustomer } from './HubClient'
@@ -16,6 +17,12 @@ const RESERVED = new Set([
   'signup', 'staff', 'terms', 'track', 'visa', 'vs', 'in-store', 'data-deletion',
   'forgot-password', 'goodbye', 'install-chat', 'sitemap.xml', 'robots.txt', 'favicon.ico',
 ])
+
+/** The prep time the owner set for online orders; null when none is set (the page then makes no promise). */
+async function venueReadyMinutes(businessId: string): Promise<number | null> {
+  const { data } = await supabaseAdmin.from('pos_online_settings').select('prep_time_minutes').eq('business_id', businessId).maybeSingle()
+  return Number(data?.prep_time_minutes) > 0 ? Number(data?.prep_time_minutes) : null
+}
 
 /** Direct DB read — avoids an HTTP round-trip to own API */
 async function fetchBizForMeta(slug: string) {
@@ -36,22 +43,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = locality ? (biz.name as string) + ' — ' + locality : (biz.name as string)
   const bio = biz.community_bio as string | null
   const description = bio ? bio.slice(0, 160) : ('Visit ' + (biz.name as string) + (locality ? ' in ' + locality : '') + ' — order, book, and earn loyalty points online.')
-  const canonicalUrl = 'https://www.ariaos.site/' + (biz.slug as string ?? slug)
-  const logoUrl = biz.logo_url as string | null
-
-  return {
-    title,
-    description,
-    alternates: { canonical: canonicalUrl },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      url: canonicalUrl,
-      ...(logoUrl ? { images: [{ url: logoUrl }] } : {}),
-    },
-    twitter: { card: 'summary', title, description },
-  }
+  return customerPageMetadata({ title, description, path: '/' + ((biz.slug as string) ?? slug), image: biz.logo_url as string | null, siteName: biz.name as string })
 }
 
 export default async function CustomerHubPage({ params }: { params: { slug: string } }) {
@@ -192,6 +184,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
           price: Number(first.unit_price ?? 0),
           image_url: first.image_url ?? null,
           product_id: first.product_id ?? null,
+          ready_minutes: await venueReadyMinutes(biz.id as string),
         }
       }
       initialCustomer = {

@@ -359,7 +359,7 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
         <SectionLabel title="Privacy" />
         <GlassCard>
           <div style={{ borderBottom: 'none' }}>
-            <RowItem label="Privacy policy" href={'/' + slug + '#privacy'} />
+            <RowItem label="Privacy policy" href="/privacy" />
           </div>
         </GlassCard>
 

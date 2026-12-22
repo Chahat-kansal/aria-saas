@@ -7,6 +7,8 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { NotificationsClient } from './NotificationsClient'
 
+export const metadata = { title: 'Notifications' }
+
 export default async function NotificationsPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()

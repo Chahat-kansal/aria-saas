@@ -314,7 +314,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
       {showFeatured && featured && (
         <>
           <a
-            href={'/menu/' + slug}
+            href={'/' + slug + '/item/' + featured.id}
             style={{
               display: 'block', margin: '16px 18px 0', borderRadius: 20,
               overflow: 'hidden', textDecoration: 'none', position: 'relative',

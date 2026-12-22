@@ -8,12 +8,12 @@ const INK = '#0a0a0a', CREAM = '#fafafa', SURFACE = '#ffffff', INK_SOFT = '#8888
 const BORDER = `1.5px solid ${INK}`
 const FONT = "var(--font-body, 'Outfit'), system-ui, sans-serif"
 
-interface Config { program_type?: string; points_per_dollar?: number; stamps_to_reward?: number; stamp_reward_text?: string; public_enrol_enabled?: boolean; tier_silver_points?: number; tier_gold_points?: number; tier_platinum_points?: number }
+interface Config { program_enabled?: boolean | null; program_type?: string; points_per_dollar?: number; stamps_to_reward?: number; stamp_reward_text?: string; public_enrol_enabled?: boolean; tier_silver_points?: number; tier_gold_points?: number; tier_platinum_points?: number }
 
 export default function LoyaltyEnrolPage() {
   const params = useParams()
   const bid = params?.business_id as string
-  const [biz, setBiz] = useState<{ name: string } | null>(null)
+  const [biz, setBiz] = useState<{ name: string; slug?: string | null } | null>(null)
   const [config, setConfig] = useState<Config | null>(null)
   const [form, setForm] = useState({ name: '', email: '', phone: '', birthday: '' })
   const [turnstileToken, setTurnstileToken] = useState('')
@@ -26,6 +26,7 @@ export default function LoyaltyEnrolPage() {
   const [checking, setChecking] = useState(false)
   const [balance, setBalance] = useState<{ name: string; points: number; visits: number } | null>(null)
   const [checkMsg, setCheckMsg] = useState('')
+  const [needsCode, setNeedsCode] = useState(false)
 
   useEffect(() => {
     if (!bid) return
@@ -37,10 +38,10 @@ export default function LoyaltyEnrolPage() {
   const submit = async () => {
     if (!form.name || !form.phone) { setError('Name and phone are required'); return }
     setSubmitting(true); setError('')
-    const r = await fetch(`/api/public/loyalty/${bid}/enrol`, {
+    const r = await fetch(`/api/public/loyalty/${bid}/enrol`, { // a dropped connection left the button on "…" for good
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, turnstile_token: turnstileToken }),
-    })
-    const d = await r.json()
+    }).catch(() => null)
+    const d = await r?.json().catch(() => null) ?? { error: 'We could not reach the server. Please try again.' }
     if (d.error) setError(d.error); else setDone(true)
     setSubmitting(false)
   }
@@ -49,7 +50,11 @@ export default function LoyaltyEnrolPage() {
     if (!checkPhone.trim()) return
     setChecking(true); setCheckMsg(''); setBalance(null)
     try {
-      const d = await fetch(`/api/public/loyalty/${bid}/balance?phone=${encodeURIComponent(checkPhone.trim())}`).then(r => r.json())
+      const r = await fetch(`/api/public/loyalty/${bid}/balance?phone=${encodeURIComponent(checkPhone.trim())}`)
+      // EXTERNAL-1 — points are private, so the number must be confirmed first. A signed-out member used to be
+      // told "we couldn't find a member with that number".
+      if (r.status === 401) { setNeedsCode(true); setChecking(false); return }
+      const d = await r.json()
       if (d.found) setBalance({ name: d.name, points: d.points, visits: d.visits })
       else setCheckMsg("We couldn't find a member with that number. Join below!")
     } catch { setCheckMsg('Something went wrong — try again.') }
@@ -74,7 +79,7 @@ export default function LoyaltyEnrolPage() {
   )
 
   // Program exists but the owner hasn't switched it on yet — friendly holding state.
-  if (config.public_enrol_enabled === false) return wrap(
+  if (config.public_enrol_enabled === false || config.program_enabled === false) return wrap(
     <div style={{ background: SURFACE, border: BORDER, borderRadius: 22, padding: 28, textAlign: 'center', boxShadow: '4px 4px 0 #0a0a0a' }}>
       <div style={{ width: 56, height: 56, borderRadius: 16, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px', fontSize: 26 }}>★</div>
       <h1 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 8px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>Loyalty rewards coming soon</h1>
@@ -99,7 +104,7 @@ export default function LoyaltyEnrolPage() {
         <div style={{ width: 56, height: 56, borderRadius: 16, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 26 }}>★</div>
         <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 6px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{biz.name} Rewards</h1>
         <p style={{ color: INK_SOFT, fontSize: 14, margin: 0 }}>
-          {isStamps ? `Collect stamps — ${config.stamp_reward_text ?? 'a free reward'} after ${config.stamps_to_reward ?? 10} visits` : `Earn ${config.points_per_dollar ?? 1} point per $1 spent`}
+          {isStamps ? `Collect stamps — ${config.stamp_reward_text ?? 'a free reward'} after ${config.stamps_to_reward ?? 10} visits` : `Earn ${config.points_per_dollar ?? 1} ${Number(config.points_per_dollar ?? 1) === 1 ? 'point' : 'points'} per $1 spent`}
         </p>
         {tiers.length > 0 && (
           <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'center' }}>
@@ -130,6 +135,9 @@ export default function LoyaltyEnrolPage() {
                 <div style={{ fontSize: 34, fontWeight: 800 }}>{balance.points} pts</div>
                 <div style={{ fontSize: 12, color: INK_SOFT }}>{balance.visits} visits</div>
               </div>
+            )}
+            {needsCode && biz.slug && (
+              <a href={'/' + biz.slug + '/onboarding?next=' + encodeURIComponent('/' + biz.slug + '/wallet')} style={{ display: 'block', textAlign: 'center', border: BORDER, borderRadius: 12, padding: '13px 12px', background: SURFACE, color: INK, fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>Confirm your number with a code to see your points</a>
             )}
             {checkMsg && <p style={{ fontSize: 13, color: INK_SOFT, textAlign: 'center' }}>{checkMsg}</p>}
           </div>

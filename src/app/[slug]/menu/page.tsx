@@ -6,6 +6,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { CxMenuClient, type CxCategory, type CxProduct } from './CxMenuClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 
+export const metadata = { title: 'Menu' }
+
 export default async function CxMenuPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()
@@ -28,7 +30,7 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
       .eq('is_active', true)
       .order('sort_order', { ascending: true, nullsFirst: false })
       .order('name')
-      .limit(20),
+      .limit(100),
     supabaseAdmin
       .from('pos_products')
       .select('id, name, description, price, image_url, category_id, featured, sort_order')
@@ -38,7 +40,7 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
       .order('featured', { ascending: false, nullsFirst: false })
       .order('sort_order', { ascending: true, nullsFirst: false })
       .order('name')
-      .limit(50),
+      .limit(500), // 50 hid every item after the 50th from a venue with more (Sip has 74)
   ])
 
   const categories: CxCategory[] = (catsRes.data ?? []) as CxCategory[]

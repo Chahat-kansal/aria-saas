@@ -9,6 +9,8 @@ import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { rewardProgress, type RedemptionRule, type RewardProgress } from '@/lib/loyalty/closest-reward'
 
+export const metadata = { title: 'Loyalty card' }
+
 export default async function WalletPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()
@@ -129,8 +131,10 @@ export default async function WalletPage({ params }: { params: { slug: string } 
     }
   }
 
-  // TOP-UP GATE: only pass topUpUrl when signed in
-  const topUpUrl = session && customerId ? '/loyalty/' + bid + '#topup' : null
+  // EXTERNAL-1 — the button went to /loyalty/<id>#topup, and that page has no top-up. Credit is loaded by
+  // staff at the till, so the card says that instead (WalletClient, preloadEnabled). Set a URL here when an
+  // online top-up page exists.
+  const topUpUrl: string | null = null
 
   return (
     <WalletClient

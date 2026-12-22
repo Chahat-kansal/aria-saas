@@ -24,7 +24,8 @@ async function _GET(req: Request, { params }: Params) {
   if (!realId) return NextResponse.json({ found: false })
 
   const session = await getCxSession(req, realId)
-  if (!session || !session.phone || session.phone !== phone) {
+  // Compared in one form: a member who signed in as +61412… and typed 0412… was told they do not exist.
+  if (!session?.phone || (toE164AU(session.phone) ?? session.phone) !== (toE164AU(phone) ?? phone)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -32,7 +33,7 @@ async function _GET(req: Request, { params }: Params) {
     .select('name, points_balance, loyalty_points, visit_count, total_spent, total_spend')
     // S-PHONE-E164 — raw match meant a customer enrolled as +61… who typed 0… saw "found: false"
     // and a zero balance, despite having points.
-    .eq('business_id', realId).eq('phone', toE164AU(phone) ?? phone).maybeSingle()
+    .eq('business_id', realId).eq('phone', toE164AU(phone) ?? phone).is('deleted_at', null).limit(1).maybeSingle()
   if (!data) return NextResponse.json({ found: false })
 
   return NextResponse.json({
