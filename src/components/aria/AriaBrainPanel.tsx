@@ -41,10 +41,13 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
     setLoading(false)
   }, [])
 
+  // SPEED-1 — this panel renders nothing on Ask Aria (see the early return below), so it does not
+  // fetch there either; leaving Ask loads it.
+  const onAsk = !!pathname?.startsWith('/dashboard/ask-aria')
   useEffect(() => {
     // Load on mount AND when opened to keep badge count accurate
-    load()
-  }, [load])
+    if (!onAsk) load()
+  }, [load, onAsk])
 
   async function approve(id: string) {
     setActing(id)
@@ -62,7 +65,7 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
 
   const pendingCount = insights.filter(i => i.status === 'pending').length
 
-  if (pathname?.startsWith('/dashboard/ask-aria')) return null
+  if (onAsk) return null
 
   return (
     <>
