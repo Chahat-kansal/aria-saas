@@ -43,7 +43,8 @@ export async function GET(
   const chatToken = JSON.stringify((config.chat_token as string | null) ?? '')
   // Always the www address: the bare one answers with a redirect, which a browser refuses to follow here.
   const baseUrl = JSON.stringify(publicOrigin())
-  const { data: biz } = await supabaseAdmin.from('businesses').select('website').eq('id', config.business_id as string).maybeSingle()
+  const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('website').eq('id', config.business_id as string).maybeSingle()
+  if (readErr) console.error('[widget/embed] read failed:', readErr.message)
   const domains = JSON.stringify([...domainList(config.allowed_domain as string | null, biz?.website as string | null), new URL(publicOrigin()).hostname.replace(/^www\./, '')])
 
   const js = `

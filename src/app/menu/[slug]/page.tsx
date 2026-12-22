@@ -34,7 +34,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const bid = await resolveBusinessId(supabaseAdmin, slug)
     if (!bid) return { title: 'Menu' }
-    const { data: biz } = await supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).maybeSingle()
+    const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).maybeSingle()
+    if (readErr) console.error('[menu title] read failed:', readErr.message)
     const name = (biz?.name as string | null) ?? 'Menu'
     return customerPageMetadata({
       title: name + ' menu', description: 'See the menu and order from ' + name + '.',

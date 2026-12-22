@@ -20,7 +20,8 @@ const RESERVED = new Set([
 
 /** The prep time the owner set for online orders; null when none is set (the page then makes no promise). */
 async function venueReadyMinutes(businessId: string): Promise<number | null> {
-  const { data } = await supabaseAdmin.from('pos_online_settings').select('prep_time_minutes').eq('business_id', businessId).maybeSingle()
+  const { data, error: readErr } = await supabaseAdmin.from('pos_online_settings').select('prep_time_minutes').eq('business_id', businessId).maybeSingle()
+  if (readErr) console.error('[hub] read failed:', readErr.message)
   return Number(data?.prep_time_minutes) > 0 ? Number(data?.prep_time_minutes) : null
 }
 

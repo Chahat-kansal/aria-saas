@@ -23,7 +23,11 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({ error: 'The screen could not load. It will try again.' }, { status: 500 })
   }
   if (!outlet?.business_id) return NextResponse.json({ error: 'This screen link does not match a venue.' }, { status: 404 })
-  const { data: biz } = await supabaseAdmin.from('businesses').select('name, timezone').eq('id', outlet.business_id as string).eq('is_active', true).maybeSingle()
+  const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('name, timezone').eq('id', outlet.business_id as string).eq('is_active', true).maybeSingle()
+  if (readErr) {
+    console.error('[pickup-display] business read failed:', readErr.message)
+    return NextResponse.json({ error: 'The screen could not be loaded.' }, { status: 500 })
+  }
   if (!biz) return NextResponse.json({ error: 'This screen link does not match a venue.' }, { status: 404 })
 
   // EXTERNAL-1 — the list was filtered on the order's outlet, and no order had one, so this screen was always

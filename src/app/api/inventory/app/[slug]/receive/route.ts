@@ -86,7 +86,8 @@ async function _POST(req: Request, { params }: Params) {
     const qty = Math.max(0, Math.round(Number(line.received_qty) || 0))
     if (!line.product_id || qty <= 0) continue
     // line cost (real)
-    const { data: poLine } = await supabaseAdmin.from('pos_purchase_order_items').select('unit_cost, quantity_ordered').eq('id', line.line_id).eq('order_id', body.po_id).eq('product_id', line.product_id).maybeSingle()
+    const { data: poLine, error: readErr } = await supabaseAdmin.from('pos_purchase_order_items').select('unit_cost, quantity_ordered').eq('id', line.line_id).eq('order_id', body.po_id).eq('product_id', line.product_id).maybeSingle()
+    if (readErr) console.error('[inventory/receive] read failed:', readErr.message)
     // EXTERNAL-1 — the line id was trusted as sent: a wrong one updated another order's line, any business's.
     if (!poLine) { problems.push(line.line_id); continue }
     const unitCost = poLine?.unit_cost != null ? Number(poLine.unit_cost) : null

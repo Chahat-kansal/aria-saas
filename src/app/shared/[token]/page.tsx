@@ -24,7 +24,8 @@ async function getSharedData(token: string) {
   // which pages. This read stopped at the database's 1,000-row limit, so a busy venue's 30 days came out low
   // on the page it sends to its accountant.
   const bid = link.business_id as string
-  const { data: biz } = await supabaseAdmin.from('businesses').select('id, name, trading_name, city, industry, timezone').eq('id', bid).maybeSingle()
+  const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('id, name, trading_name, city, industry, timezone').eq('id', bid).maybeSingle()
+  if (readErr) console.error('[shared] read failed:', readErr.message)
   const tz = (biz?.timezone as string | null) ?? null
   const yday = addDaysYmd(todayAEST(tz), -1)
   const [yesterday, month] = await Promise.all([

@@ -5,7 +5,8 @@ import { customerPageMetadata } from '@/lib/public/metadata'
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const slug = params.slug
-  const { data: set } = await supabaseAdmin.from('pos_online_settings').select('business_id, store_name, enabled').eq('store_slug', slug).limit(1).maybeSingle()
+  const { data: set, error: readErr } = await supabaseAdmin.from('pos_online_settings').select('business_id, store_name, enabled').eq('store_slug', slug).limit(1).maybeSingle()
+  if (readErr) console.error('[store layout] read failed:', readErr.message)
   const bid = (set?.business_id as string | undefined) ?? await resolveBusinessId(supabaseAdmin, slug)
   const { data: biz } = bid ? await supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).eq('is_active', true).maybeSingle() : { data: null }
   if (!biz) return customerPageMetadata({ title: 'Online store', description: 'This store is not available.', noindex: true })

@@ -23,7 +23,8 @@ export async function GET(req: Request) {
   const token = searchParams.get('token')
   let moving: { id: string; service_id: string | null; party_size: number | null } | null = null
   if (token && business_id) {
-    const { data } = await supabaseAdmin.from('bookings').select('id, service_id, party_size').eq('booking_token', token).eq('business_id', business_id).maybeSingle()
+    const { data, error: readErr } = await supabaseAdmin.from('bookings').select('id, service_id, party_size').eq('booking_token', token).eq('business_id', business_id).maybeSingle()
+    if (readErr) console.error('[bookings/availability] read failed:', readErr.message)
     moving = data
   }
   if (!business_id || !date) return NextResponse.json({ error: 'business_id and date required' }, { status: 400 })
