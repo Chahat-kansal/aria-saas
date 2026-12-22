@@ -71,6 +71,6 @@ describe('outcome-learning — RULE 6', () => {
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     expect(code).not.toMatch(/neq\('status', 'voided'\)/)
     expect(code).not.toMatch(/stock_quantity/)
-    expect(code).toMatch(/from\('pos_outlet_inventory'\)[\s\S]{0,200}lte\('items_on_hand', 2\)/)
+    expect(code).toMatch(/from\('pos_outlet_inventory'\)[\s\S]{0,330}lte\('items_on_hand', 2\)/)
   })
 })

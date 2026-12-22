@@ -109,6 +109,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   let depth: AnswerDepth = 'quick'
   let webMode = false
   let mentions: MentionRef[] = []
+  const turnFiles: Array<{ file: File; unread: boolean }> = [] // FILES-1
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await req.formData()
@@ -127,6 +128,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
       const { parseAttachment } = await import('@/lib/aria/attachments')
       for (const file of files.slice(0, 5)) {
         const parsed = await parseAttachment(file)
+        turnFiles.push({ file, unread: 'error' in parsed })
         if (!('error' in parsed)) attachments.push(parsed)
         // GAPS-1 (E1) — an unreadable file used to vanish, and the answer never mentioned it.
         else attachments.push({ kind: 'plain_text', filename: file.name, bytes: file.size, extracted_text: '[Aria could not open this file: ' + parsed.error + ' Tell the owner that, and do not describe its contents.]' })
@@ -168,7 +170,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   // route.ts:368 — see the note above.
   if (!message && attachments.length > 0) message = 'Please analyse the attached file(s).'
 
-  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}), ...(pageRecord(extras?.page) ? { pageRecord: true } : {}) }
+  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(turnFiles.length ? { files: turnFiles } : {}), ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}), ...(pageRecord(extras?.page) ? { pageRecord: true } : {}) }
 }
 
 /**

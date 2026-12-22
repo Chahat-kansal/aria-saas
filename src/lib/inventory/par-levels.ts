@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 
@@ -205,8 +206,12 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
   if (!scores?.length) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
 
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods } = await supabase.from('pos_products').select('id, name').in('id', ids.slice(0, 10000))
+  const { data: prods, error: prodsErr } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  if (prodsErr) throw new Error('par levels: products could not be read: ' + prodsErr.message)
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
+
+  // TILL-FIX-1 P1 — items that are not counted get no par and no reorder line.
+  const notCounted = new Set((prods ?? []).filter(p => !isStockTracked(p)).map(p => p.id as string))
 
   // Canonical on-hand per outlet.
   const outletId = await resolveOutletId(supabase, businessId)
@@ -225,6 +230,7 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
 
   for (const s of scores) {
     const pid = s.product_id as string
+    if (notCounted.has(pid)) continue
     const days = Math.max(1, (Number(s.period_hours) || 24) / 24)
     const unitsPerDay = ((Number(s.units_sold_this_period) || 0) + (Number(s.units_sold_baseline_same_period) || 0)) / days
     const tier = (s.abc_tier as string) ?? 'dead'
@@ -297,7 +303,7 @@ export async function computeParReadonly(supabase: SupabaseClient, businessId: s
     }
   }
   const { data: prods } = await supabase.from('pos_products')
-    .select('id, name, reorder_point, target_stock, reorder_qty, reorder_notes').eq('business_id', businessId).limit(10000)
+    .select('id, name, reorder_point, target_stock, reorder_qty, reorder_notes').eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(10000)
   const outletId = await resolveOutletId(supabase, businessId)
   const onHandMap = new Map<string, number>()
   if (outletId) {

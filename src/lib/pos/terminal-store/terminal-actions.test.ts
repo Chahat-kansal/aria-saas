@@ -17,6 +17,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { terminalActions } from './actions';
+import { createUnsavedSales, UNSAVED_PREFIX } from '@/lib/pos/unsaved-sales';
 import baseline from './__fixtures__/terminal-fetch-baseline.json';
 
 const PAGE = readFileSync(path.resolve(__dirname, '../../../app/pos/(fullscreen)/terminal/page.tsx'), 'utf8');
@@ -33,6 +34,27 @@ let rawFetches = 0;
   ts.forEachChild(n, visit);
 })(sf);
 
+/**
+ * TILL-FIX-1 changed the till on purpose. The rail stays; what moved or changed is named here:
+ *  - sendSale moved out of processSale into the unsaved-sales sender (same call, same bytes);
+ *  - setAvailability is a request the old till did not have;
+ *  - setProductPrice used to be sent without the product's id in the URL and was always refused (400);
+ *  - redeemLoyalty also names the reward rule, so the server takes the rule's own price;
+ *  - emailReceipt goes to the customer of the sale, not to the (already cleared) current customer.
+ */
+const ADDED = ['setAvailability'];
+{
+  const at = (re: RegExp) => requestCalls.findIndex(c => re.test(c));
+  for (const name of ADDED) requestCalls.splice(at(new RegExp(`^terminalActions\\.${name}\\(`)), 1);
+  const [sale] = requestCalls.splice(at(/^terminalActions\.sendSale\(/), 1);
+  requestCalls.splice(baseline.calls.findIndex(c => c.includes("'/api/pos/sale'") && c.includes('body: saleBody')), 0, sale);
+}
+const INTENDED: Record<string, (old: { url: string; init: RequestInit }, vars: Vars) => { url: string; init: RequestInit }> = {
+  setProductPrice: (o, v) => ({ ...o, url: '/api/pos/products?id=' + (v.contextMenu as { product: { id: string } }).product.id }),
+  redeemLoyalty: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), rule_id: (v.capturedPendingRedemption as { rule_id: string | null }).rule_id }) } }),
+  emailReceipt: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), email: v.email }) } }),
+};
+
 const js = (src: string) => ts.transpile(src, { target: ts.ScriptTarget.ES2022 }).trim().replace(/;$/, '');
 /** Evaluate page code with `scope` standing in for the component's variables. */
 const evaluate = (src: string, scope: object) => new Function('$scope', `with ($scope) { return (${js(`(${src})`)}); }`)(scope);
@@ -47,9 +69,9 @@ const full: Vars = {
   registerSession: { id: 'ses1' }, cashierName: ' Ada ', label: 'Table 4', customer: { id: 'c1', email: 'a@b.test' }, subtotal: 17.005, total: 18.129,
   depositAmt: 3.626, laybyDueDate: '2027-02-01', dueDefault: '2027-01-22', laybyNotes: 'hold', openingFloat: '150.5', activeOutletId: 'o1', closingFloat: '310',
   giftCardCode: ' AB C/1 ', saleBody: '{"items":[1],"total_amount":5}', d: { sale: { id: 's9' } }, capturedOutletId: 'o1', capturedCustomerDetails: { name: 'Kit' },
-  customerSnapshot: { id: 'c1' }, capturedBusinessId: 'b1', capturedTotal: 18.13, capturedPendingRedemption: { points_delta: -50, stamps_delta: 0, reward_redeemed: 'Coffee' },
+  customerSnapshot: { id: 'c1' }, capturedBusinessId: 'b1', capturedTotal: 18.13, capturedPendingRedemption: { points_delta: -50, stamps_delta: 0, reward_redeemed: 'Coffee', rule_id: 'rw1' },
   capturedServedBy: 'Sam', activeRule: { id: 'r1', rate: 5 }, saleCents: 1813, commissionCents: 91, batchId: 'bt1',
-  expiryPrompt: { product_id: 'p1', pending_date: '2027-01-05' }, showReceipt: { id: 's9' }, c: { id: 'c2' }, activeCategoryId: 'cat1', newIds: ['p2', 'p1'],
+  expiryPrompt: { product_id: 'p1', pending_date: '2027-01-05' }, showReceipt: { id: 's9' }, email: 'of-the-sale@b.test', c: { id: 'c2' }, activeCategoryId: 'cat1', newIds: ['p2', 'p1'],
   o: { id: 'on1' }, displaySuggestion: { id: 'sg1' }, missedName: ' oat milk ', missedQty: '3', missedNote: 'soon', contextMenu: { product: { id: 'p1' } },
   newPrice: '7.25', reason: 'damaged', priceOverride: { line: { product: { id: 'p1', name: 'Flat White' }, unitPrice: 5, label: 'Large' } }, token: 'tk1', idConfirmed: true,
 };
@@ -57,7 +79,7 @@ const full: Vars = {
 const sparse: Vars = {
   ...full, clockMode: 'out', endpoint: '/api/staff/timesheets/clock-out', businessId: null, label: undefined, customer: { id: undefined, email: '' },
   refundSale: { id: 's1' }, registerSession: { id: undefined }, laybyDueDate: '', laybyNotes: '', openingFloat: '', activeOutletId: null, closingFloat: 'x',
-  capturedOutletId: null, capturedCustomerDetails: null, capturedPendingRedemption: { points_delta: 0, stamps_delta: -10, reward_redeemed: undefined },
+  capturedOutletId: null, capturedCustomerDetails: null, capturedPendingRedemption: { points_delta: 0, stamps_delta: -10, reward_redeemed: undefined, rule_id: null },
   missedQty: '', missedNote: '', priceOverride: { line: { product: { id: 'p1', name: 'Flat White' }, unitPrice: 5, original_unit_price: 4 } }, idConfirmed: false, cart: [],
 };
 
@@ -81,12 +103,16 @@ describe('M22 typed actions — same requests as the inline fetches', () => {
 
   baseline.calls.forEach((old, i) => {
     it(`#${i + 1} ${old.slice(6, 70)}`, () => {
-      for (const vars of [full, sparse]) expect(wire(requestCalls[i], vars)).toEqual(wire(old, vars));
+      const name = /^terminalActions\.(\w+)/.exec(requestCalls[i])?.[1] ?? '';
+      for (const vars of [full, sparse]) {
+        const was = wire(old, vars) as { url: string; init: RequestInit };
+        expect(wire(requestCalls[i], vars)).toEqual(INTENDED[name] ? INTENDED[name](was, vars) : was);
+      }
     });
   });
 
   it('every action is used by the page', () => {
-    for (const name of Object.keys(terminalActions)) expect(requestCalls.some(c => c.startsWith(`terminalActions.${name}(`)), name).toBe(true);
+    for (const name of Object.keys(terminalActions).filter(n => !ADDED.includes(n))) expect(requestCalls.some(c => c.startsWith(`terminalActions.${name}(`)), name).toBe(true);
   });
 
   it('an action returns the promise fetch returned, and never swallows a failure', async () => {
@@ -106,7 +132,12 @@ describe('M22 sale path — processSale never waits for the network', () => {
   function sell(over: Vars = {}) {
     const events: string[] = [];
     vi.stubGlobal('fetch', (url: string) => { events.push('send ' + url); return new Promise(() => {}); });
+    const kept = new Map<string, string>();
+    const device = { setItem: (k: string, v: string) => { if (k.startsWith(UNSAVED_PREFIX) && !kept.has(k)) events.push('kept on device'); kept.set(k, v); }, getItem: (k: string) => kept.get(k) ?? null, removeItem: (k: string) => { kept.delete(k); }, key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
+    vi.stubGlobal('window', { localStorage: device });
     const known: Vars = {
+      rewardPaysAll: false, rewardOff: 0, pendingRedemption: null, allDiscounts: [],
+      unsavedRef: { current: createUnsavedSales({ send: b => terminalActions.sendSale(b), afterSave: async () => {}, currentBusiness: () => 'b1' }) },
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
       businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
@@ -130,9 +161,9 @@ describe('M22 sale path — processSale never waits for the network', () => {
   it('in ONE synchronous run: lock, receipt, confirm screen, clear cart, unlock — then the request goes out', async () => {
     const { events, done } = sell();
     // No await yet: everything below already happened inside the tap.
-    expect(events).toEqual(['setProcessing(true)', 'setProducts(updater)', 'setShowReceipt(object)', 'setTerminalView(confirm)', 'clearSale', 'setProcessing(false)', 'ching', 'send /api/pos/sale']);
+    expect(events).toEqual(['setProcessing(true)', 'setProducts(updater)', 'setShowReceipt(object)', 'setTerminalView(confirm)', 'clearSale', 'setProcessing(false)', 'ching', 'kept on device', 'send /api/pos/sale']);
     await done; // resolves although the server never answers
-    expect(events.length).toBe(8);
+    expect(events.length).toBe(9);
   });
 
   it('a training sale and a $0 sale send nothing', () => {

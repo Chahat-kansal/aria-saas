@@ -70,7 +70,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   const [productsRes, rewardRes, postsRes] = await Promise.all([
     supabaseAdmin
       .from('pos_products')
-      .select('id, name, price, image_url, description')
+      .select('id, name, price, image_url, description, status')
       .eq('business_id', biz.id as string)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -83,7 +83,9 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
       .select('threshold_value')
       .eq('business_id', biz.id as string)
       .eq('is_active', true)
-      .not('threshold_value', 'is', null)
+      // Only a 'redemption' keeps points here; other rules keep dollars or a visit number (TILL-FIX-1 P2).
+      .eq('rule_type', 'redemption')
+      .gt('threshold_value', 0)
       .order('threshold_value', { ascending: true })
       .limit(1)
       .maybeSingle(),

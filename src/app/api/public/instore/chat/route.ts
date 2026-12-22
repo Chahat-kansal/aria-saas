@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { isSoldOut, isStockTracked, isUnavailable } from '@/lib/products/availability'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
@@ -25,7 +26,7 @@ const InstoreChatBody = z.object({
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 interface Message { role: 'user' | 'assistant'; content: string }
-interface ProductCard { id: string; name: string; price: number | null; stock: number; image_url: string | null }
+interface ProductCard { id: string; name: string; price: number | null; stock: number; image_url: string | null; sold_out?: boolean; can_order?: boolean; counted?: boolean }
 
 const PERSONALITY_TONE: Record<string, string> = {
   friendly: 'Warm, upbeat, casual Australian. Like the best staff member on their best day. Light humour where it fits, never forced. Celebrate the customer ("good pick", "great question"). Never sarcastic.',
@@ -104,7 +105,7 @@ export async function POST(req: Request) {
     const [bizRes, prodRes] = await Promise.all([
       supabaseAdmin.from('businesses').select('name, industry, city').eq('id', business_id).maybeSingle(),
       supabaseAdmin.from('pos_products')
-        .select('id, name, price, stock_quantity, track_stock, description, image_url, allergens, is_gluten_free, is_vegan, is_vegetarian, pos_categories(name)')
+        .select('id, name, price, stock_quantity, track_stock, track_inventory, status, description, image_url, allergens, is_gluten_free, is_vegan, is_vegetarian, pos_categories(name)')
         .eq('business_id', business_id)
         .eq('is_active', true)
         .is('deleted_at', null)
@@ -113,7 +114,7 @@ export async function POST(req: Request) {
     ])
 
     const biz = bizRes.data as { name?: string | null; industry?: string | null; city?: string | null } | null
-    type DBProduct = { id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; description: string | null; image_url: string | null; allergens?: string[] | null; is_gluten_free?: boolean | null; is_vegan?: boolean | null; is_vegetarian?: boolean | null; pos_categories?: { name?: string | null } | null }
+    type DBProduct = { id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null; description: string | null; image_url: string | null; allergens?: string[] | null; is_gluten_free?: boolean | null; is_vegan?: boolean | null; is_vegetarian?: boolean | null; pos_categories?: { name?: string | null } | null }
     if (prodRes.error) console.error('[instore/chat] product read failed — facts will say "ask staff":', prodRes.error.message)
     const products = (prodRes.data ?? []) as DBProduct[]
 
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
     // model keeps recommending only what can be bought — that chooses what to mention, it states no figure.
     const productList = products.filter(p => {
       const qty = Number(p.stock_quantity ?? 0)
-      return p.track_stock === false || qty > 0
+      return !isSoldOut(p) && (!isStockTracked(p) || qty > 0)
     }).map(p => {
       const catBit = p.pos_categories?.name ? ' [' + p.pos_categories.name + ']' : ''
       return p.name + catBit
@@ -133,7 +134,8 @@ export async function POST(req: Request) {
       name: p.name,
       kind: 'product',
       priceCents: p.price === null || p.price === undefined ? null : Math.round(Number(p.price) * 100),
-      stock: p.track_stock === false || p.stock_quantity === null || p.stock_quantity === undefined ? null : Number(p.stock_quantity),
+      soldOut: isSoldOut(p),
+      stock: !isStockTracked(p) || p.stock_quantity === null || p.stock_quantity === undefined ? null : Number(p.stock_quantity),
       allergens: p.allergens ?? null,
       isGlutenFree: p.is_gluten_free ?? null,
       isVegan: p.is_vegan ?? null,
@@ -332,6 +334,7 @@ export async function POST(req: Request) {
               name: p.name,
               price: p.price != null ? Number(p.price) : null,
               stock: Number(p.stock_quantity ?? 0),
+              sold_out: isSoldOut(p), can_order: !isUnavailable(p), counted: isStockTracked(p),
               image_url: p.image_url,
             }
           })
@@ -365,8 +368,8 @@ export async function POST(req: Request) {
                 const topProduct = topId ? products.find(p => p.id === topId) : null
                 if (topProduct && !mentioned.find(m => m.id === topProduct.id)) {
                   const qty = Number(topProduct.stock_quantity ?? 0)
-                  const tracked = topProduct.track_stock !== false
-                  if (!tracked || qty > 0) {
+                  const tracked = isStockTracked(topProduct)
+                  if (!isSoldOut(topProduct) && (!tracked || qty > 0)) {
                     upsell = {
                       id: topProduct.id,
                       name: topProduct.name,
@@ -393,13 +396,13 @@ export async function POST(req: Request) {
             const byCat = new Map<string, MenuItem[]>()
             for (const p of products) {
               const qty = Number(p.stock_quantity ?? 0)
-              const tracked = p.track_stock !== false
+              const tracked = isStockTracked(p)
               if (tracked && qty <= 0) continue
               const cat = p.pos_categories?.name ?? 'Menu'
               if (!byCat.has(cat)) byCat.set(cat, [])
               byCat.get(cat)!.push({
                 name: p.name,
-                price: p.price != null ? '$' + Number(p.price).toFixed(2) : '',
+                price: isSoldOut(p) ? 'Sold out' : p.price != null ? '$' + Number(p.price).toFixed(2) : '',
                 description: p.description ?? undefined,
               })
             }
@@ -425,8 +428,8 @@ export async function POST(req: Request) {
           // append an "Add to basket" action card (only if no menu query — avoid duplication).
           if (!isMenuQuery && asked) {
             const qty = Number(asked.stock_quantity ?? 0)
-            const tracked = asked.track_stock !== false
-            const stockOk = !tracked || qty > 0
+            const tracked = isStockTracked(asked)
+            const stockOk = !isSoldOut(asked) && (!tracked || qty > 0)
             if (stockOk) {
               const priceStr = asked.price != null ? ' — $' + Number(asked.price).toFixed(2) : ''
               blocks.push({
@@ -444,8 +447,8 @@ export async function POST(req: Request) {
 
           if (asked) {
             const qty = Number(asked.stock_quantity ?? 0)
-            const tracked = asked.track_stock !== false
-            in_stock = !tracked || qty > 0
+            const tracked = isStockTracked(asked)
+            in_stock = !isSoldOut(asked) && (!tracked || qty > 0)
             matched_product_id = asked.id
             product_asked = asked.name
             signal_type = 'answered'

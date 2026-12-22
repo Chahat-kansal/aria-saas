@@ -1,11 +1,13 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import { LayoutProps, ProductForTerminal } from './types'
+import { SoldOutBadge } from './SoldOutBadge'
 
 const HEIGHTS = [200, 160, 240, 180, 220, 170, 250, 190]
 const MAX_ITEMS = 200
 
 function getStockStatus(p: ProductForTerminal) {
+  if (p.sold_out) return 'sold_out'
   if (!p.track_inventory) return 'unlimited'
   const qty = p.stock_quantity ?? 0
   if (qty <= 0) return 'out'
@@ -53,7 +55,8 @@ export const MasonryLayout = React.memo(function MasonryLayout({ products, onPro
           return (
             <button
               key={p.id}
-              onClick={() => !isOut && onProductClick(p)}
+              data-product-id={p.id}
+      onClick={() => !isOut && onProductClick(p)}
               onTouchStart={e => { e.currentTarget.style.transform = 'scale(0.97)' }}
               onTouchEnd={e => { e.currentTarget.style.transform = 'scale(1)' }}
               onMouseEnter={supportsHover ? e => {
@@ -74,7 +77,7 @@ export const MasonryLayout = React.memo(function MasonryLayout({ products, onPro
                 borderRadius: 11, padding: 10,
                 cursor: isOut ? 'not-allowed' : 'pointer',
                 pointerEvents: isOut ? 'none' : 'auto',
-                opacity: isOut ? 0.5 : 1,
+                opacity: isOut || status === 'sold_out' ? 0.5 : 1,
                 breakInside: 'avoid', textAlign: 'left',
                 color: 'var(--text-primary)', position: 'relative',
                 boxShadow: shadowBase,
@@ -99,6 +102,7 @@ export const MasonryLayout = React.memo(function MasonryLayout({ products, onPro
                       background: 'rgba(201,112,112,0.16)', color: 'var(--destructive)', fontWeight: 600,
                     }}>OUT</span>
                   )}
+                  {status === 'sold_out' && <SoldOutBadge corner={false} />}
                   {status === 'low' && (
                     <span style={{
                       fontSize: 9, padding: '2px 6px', borderRadius: 99,

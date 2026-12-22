@@ -1,5 +1,6 @@
 'use client'
 
+import { isSoldOut } from '@/lib/products/availability'
 import { useState } from 'react'
 import { CxTabBar } from '../../CxTabBar'
 
@@ -21,6 +22,7 @@ type Product = {
   is_active: boolean | null
   tags: unknown
   allergens: unknown
+  status?: string | null
 }
 
 export type ModOption = {
@@ -181,7 +183,8 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
     window.location.href = '/' + slug + '/cart'
   }
 
-  const available = product.is_active !== false
+  const soldOut = isSoldOut(product)
+  const available = product.is_active !== false && !soldOut
 
   return (
     <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, maxWidth: '28rem', margin: '0 auto' }}>
@@ -255,7 +258,7 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
         {!available && (
           <div style={{ background: 'rgba(220,38,38,0.08)', borderRadius: 12, padding: '12px 16px', marginBottom: 20 }}>
             <p style={{ fontFamily: FB, fontSize: 14, color: '#dc2626', margin: 0, fontWeight: 600 }}>
-              Currently unavailable
+              {soldOut ? 'Sold out' : 'Currently unavailable'}
             </p>
           </div>
         )}
@@ -415,7 +418,7 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
           >
             {available
               ? ('Add to cart · $' + lineTotal.toFixed(2))
-              : 'Unavailable'}
+              : soldOut ? 'Sold out' : 'Unavailable'}
           </button>
         </div>
       </div>

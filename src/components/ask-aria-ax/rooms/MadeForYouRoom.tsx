@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { SaveToFilesButton } from '@/components/dashboard/SaveToFilesButton'
+import { ArtifactCard } from '@/components/aria/ArtifactCard'
 
 /**
  * MS17 PHASE 2 — the "Made for you" room: the deliverables Aria has produced.
@@ -25,6 +26,9 @@ interface Deliverable {
   output_kind: string | null
   status: string | null
   created_at: string | null
+  render_html?: string | null
+  /** Set when it has versions and files of its own: it opens as its card, with every download. */
+  current_version_id?: string | null
 }
 
 export interface MadeForYouRoomProps {
@@ -44,6 +48,8 @@ function when(iso: string | null): string {
 export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
   const [items, setItems] = useState<Deliverable[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // FILES-1 — this room only offered a PDF; a Word, Excel or any other file could not be opened from it.
+  const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   // S9 PHASE 3 — per-deliverable schedule state, keyed by id so two cards cannot share a draft.
@@ -132,13 +138,16 @@ export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
           <span>
             <span className="h">{d.title?.trim() || 'Untitled'}</span>
             <span className="s">
-              {(d.output_kind ?? 'report').replace(/_/g, ' ')}{d.created_at ? ' · ' + when(d.created_at) : ''}
+              {d.status === 'generating' ? 'being made' : (d.output_kind === 'other' ? 'file' : d.output_kind ?? 'report').replace(/_/g, ' ')}{d.created_at ? ' · ' + when(d.created_at) : ''}
             </span>
           </span>
           <span className="ax-room-acts">
-            <button className="gh" onClick={() => void pdf(d.id)} disabled={busy === d.id}>
-              {busy === d.id ? 'Working…' : 'PDF'}
+            <button className="gh" onClick={() => setOpen(v => v === d.id ? null : d.id)} aria-expanded={open === d.id}>
+              {open === d.id ? 'Close' : 'Open'}
             </button>
+            {!d.current_version_id && d.status !== 'generating' && <button className="gh" onClick={() => void pdf(d.id)} disabled={busy === d.id}>
+              {busy === d.id ? 'Working…' : 'PDF'}
+            </button>}
             {/* S9 PHASE 3 (#6) — the SAME shared component classic uses, with the same props it
                 passes there (classic/page.tsx:469). Not a reimplementation: `grounding="verified"`
                 because a deliverable's numbers come from live pos_* queries via deliverables.ts,
@@ -164,6 +173,13 @@ export default function MadeForYouRoom({ onPrompt }: MadeForYouRoomProps) {
               Ask about it
             </button>
           </span>
+          {open === d.id && (
+            <div style={{ flexBasis: '100%', minWidth: 0, gridColumn: '1 / -1' }}>
+              {d.current_version_id || d.status === 'generating' ? <ArtifactCard id={d.id} initialTitle={d.title ?? undefined} />
+                : d.render_html ? <iframe title={d.title ?? 'Report'} srcDoc={d.render_html} sandbox="" referrerPolicy="no-referrer" style={{ width: '100%', height: 480, border: 'none', borderRadius: 14, background: '#fff' }} />
+                  : <div className="ax-room-note">This one has no page to show.</div>}
+            </div>
+          )}
           {schedOpen === d.id && (
             <div className="ax-sched">
               <label className="ax-sched-l" htmlFor={'sched-email-' + d.id}>Send it to</label>

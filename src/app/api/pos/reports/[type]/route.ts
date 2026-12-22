@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { generateInsight } from '@/lib/aria-insights';
@@ -180,7 +181,7 @@ async function getInventory(
   const search       = params.get('search') ?? '';
 
   let q = supabase.from('pos_products')
-    .select('id,name,sku,stock_quantity,low_stock_threshold,price,track_stock,pos_categories(name)')
+    .select('id,name,sku,stock_quantity,low_stock_threshold,price,track_stock,track_inventory,pos_categories(name)')
     .eq('business_id', bid).eq('is_active', true);
   if (search) q = q.ilike('name', `%${search}%`);
   const { data: products } = await q.limit(500);
@@ -191,7 +192,7 @@ async function getInventory(
 
   const rows = (products ?? []) as unknown as Array<{
     id: string; name: string; sku: string; stock_quantity: number;
-    low_stock_threshold: number; cost_price: number; price: number; track_stock: boolean;
+    low_stock_threshold: number; cost_price: number; price: number; track_stock: boolean; track_inventory?: boolean | null;
     pos_categories: { name: string } | null;
   }>;
 
@@ -212,8 +213,9 @@ async function getInventory(
     const sold30d = velocityMap.get(p.id) ?? 0;
     const avgDaily = sold30d / 30;
     const daysOfStock = avgDaily > 0 ? (p.stock_quantity ?? 0) / avgDaily : null;
-    const isDead = sold30d === 0 && (p.stock_quantity ?? 0) > 0;
-    const status = isDead ? 'dead' : (daysOfStock == null ? 'unknown' : daysOfStock < 3 ? 'critical' : daysOfStock < 7 ? 'low' : 'ok');
+    const counted = isStockTracked(p); // TILL-FIX-1 P1
+    const isDead = counted && sold30d === 0 && (p.stock_quantity ?? 0) > 0;
+    const status = !counted ? 'unknown' : isDead ? 'dead' : (daysOfStock == null ? 'unknown' : daysOfStock < 3 ? 'critical' : daysOfStock < 7 ? 'low' : 'ok');
     return {
       ...p,
       category: (p.pos_categories as unknown as { name: string } | null)?.name ?? '—',

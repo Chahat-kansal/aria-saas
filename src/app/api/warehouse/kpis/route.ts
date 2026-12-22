@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -22,7 +23,7 @@ async function _GET(req: Request) {
   const today = new Date().toISOString().split('T')[0];
 
   const [products, pendingPOs, expiringLots, outletInv, costMap] = await Promise.all([
-    supabase.from('pos_products').select('id, low_stock_threshold').eq('business_id', business_id).eq('is_active', true),
+    supabase.from('pos_products').select('id, low_stock_threshold, track_stock, track_inventory').eq('business_id', business_id).eq('is_active', true),
     supabase.from('pos_purchase_orders').select('id', { count: 'exact', head: true }).eq('business_id', business_id).in('status', ['draft', 'sent']),
     supabase.from('warehouse_lots').select('quantity_remaining, unit_cost_cents').eq('business_id', business_id).eq('status', 'active').lte('expiry_date', thirtyDaysOut).gte('expiry_date', today).gt('quantity_remaining', 0),
     supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', business_id),
@@ -48,11 +49,12 @@ async function _GET(req: Request) {
     const costCents = resolved?.cost != null ? Math.round(resolved.cost * 100) : 0;
     return s + onHand * costCents;
   }, 0);
-  const lowStockCount = prods.filter(p => {
+  const counted = prods.filter(isStockTracked); // items that are not counted cannot be low or out (TILL-FIX-1 P1)
+  const lowStockCount = counted.filter(p => {
     const onHand = stockByProduct.get(p.id) ?? 0;
     return onHand <= (p.low_stock_threshold ?? 0) && onHand > 0;
   }).length;
-  const outOfStockCount = prods.filter(p => (stockByProduct.get(p.id) ?? 0) <= 0).length;
+  const outOfStockCount = counted.filter(p => (stockByProduct.get(p.id) ?? 0) <= 0).length;
 
   const expLots = expiringLots.data ?? [];
   const expiringLotsValueCents = expLots.reduce((s, l) => s + (l.quantity_remaining ?? 0) * (l.unit_cost_cents ?? 0), 0);

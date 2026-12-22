@@ -1,4 +1,5 @@
 'use client'
+import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
 import { CxTabBar } from './CxTabBar'
 
@@ -26,7 +27,7 @@ export interface HubBusiness {
   bookingSlug: string | null
   website: string | null
   reviewUrl: string | null
-  products: Array<{ id: string; name: string; price: number; image_url: string | null; description: string | null }>
+  products: Array<{ id: string; name: string; price: number; image_url: string | null; description: string | null; status?: string | null }>
   rewardThreshold: number | null
   heroImageUrl: string | null
   latestPost: { title: string; excerpt: string; imageUrl: string | null } | null
@@ -180,7 +181,7 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
           <a
             key={p.id}
             href={'/menu/' + slug}
-            style={{ flexShrink: 0, width: 160, borderRadius: 16, background: '#fff', overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', textDecoration: 'none', color: INK, display: 'block' }}
+            style={{ flexShrink: 0, width: 160, borderRadius: 16, background: '#fff', overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', textDecoration: 'none', color: INK, display: 'block', opacity: isSoldOut(p) ? 0.55 : 1 }}
           >
             <div style={{
               width: 160, height: 150,
@@ -194,7 +195,7 @@ function ProductScroll({ products, slug }: { products: HubBusiness['products']; 
                 {p.name}
               </p>
               <p style={{ fontFamily: FB, fontSize: 14, fontWeight: 700, color: INK, margin: 0 }}>
-                {'$' + (Number(p.price) || 0).toFixed(2)}
+                {'$' + (Number(p.price) || 0).toFixed(2)}{isSoldOut(p) ? ' · Sold out' : ''}
               </p>
             </div>
           </a>

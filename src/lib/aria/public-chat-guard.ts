@@ -35,6 +35,8 @@ export interface PublicCatalogueItem {
   priceCents: number | null
   /** Units on hand; null = stock not tracked / not known. */
   stock: number | null
+  /** The owner marked it sold out (TILL-FIX-1 P1). Said whatever the stock settings: it is not a count. */
+  soldOut?: boolean
   allergens?: string[] | null
   isGlutenFree?: boolean | null
   isVegan?: boolean | null
@@ -140,6 +142,7 @@ export function formatPrice(cents: number): string {
 }
 
 function stockPhrase(item: PublicCatalogueItem, policy: PublicChatPolicy): string | null {
+  if (item.soldOut) return 'sold out'
   if (item.kind === 'menu') return 'on the menu'
   if (policy.stockVisibility === 'hide') return null
   if (item.stock === null || item.stock === undefined || !Number.isFinite(Number(item.stock))) return null

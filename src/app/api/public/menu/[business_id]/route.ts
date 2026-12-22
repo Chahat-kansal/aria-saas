@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { loadModifierGroups, type MenuModifierGroup } from '@/lib/ordering/modifier-groups'
+import { isSoldOut } from '@/lib/products/availability'
 
 function adminClient() {
   return createClient(
@@ -31,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
       .eq('business_id', business_id)
       .order('name'),
     sb.from('pos_products')
-      .select('id, name, description, price, image_url, sort_order, category_id')
+      .select('id, name, description, price, image_url, sort_order, category_id, status')
       .eq('business_id', business_id)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -50,6 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
 
   return NextResponse.json({
     categories: catsRes.data ?? [],
-    products: productsRes.data ?? [],
+    // `status` is ours; a menu only needs to know what cannot be ordered (TILL-FIX-1 P1).
+    products: (productsRes.data ?? []).map(({ status, ...p }) => ({ ...p, sold_out: isSoldOut({ status }) })),
   })
 }

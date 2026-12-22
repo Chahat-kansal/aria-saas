@@ -102,7 +102,7 @@ function buildIntentContext(intent: string, message: string, items: Item[], hour
     }
     case 'RECOMMENDATION': {
       const topItems = items
-        .filter(i => i.currentStock > 0)
+        .filter(i => i.isTracked === false || i.currentStock > 0)
         .sort((a, b) => b.currentStock - a.currentStock)
         .slice(0, 5);
       return topItems.length > 0
@@ -226,13 +226,14 @@ async function _POST(req: Request) {
       })),
       ...assistantCtx.products.map((p): PublicCatalogueItem => ({
         name: p.name, kind: 'product', priceCents: p.price_cents ?? null,
+        soldOut: p.sold_out === true,
         stock: p.track_stock === false ? null : (p.current_stock ?? null),
         allergens: p.allergens ?? null, isGlutenFree: p.is_gluten_free ?? null, isVegan: p.is_vegan ?? null, isVegetarian: p.is_vegetarian ?? null,
       })),
     ];
     if (catalogue.length === 0) {
       // Legacy item source (e.g. a Square-sourced business with no pos_products rows).
-      for (const i of items) catalogue.push({ name: i.name, kind: 'product', priceCents: i.priceCents > 0 ? i.priceCents : null, stock: i.currentStock });
+      for (const i of items) catalogue.push({ name: i.name, kind: 'product', priceCents: i.priceCents > 0 ? i.priceCents : null, stock: i.isTracked === false ? null : i.currentStock });
     }
     const policy = policyFromConfig(config);
     const ownerText = [

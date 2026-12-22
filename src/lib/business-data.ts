@@ -3,6 +3,7 @@
  * Every AI feature calls these functions — never queries square_* or pos_* tables directly.
  * Returns normalized types regardless of whether the business uses Square or AriaPOS.
  */
+import { isStockTracked } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { resolveCostBatch, looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
 
@@ -29,6 +30,8 @@ export interface Item {
   unit: string;
   imageUrl: string | null;
   isActive: boolean;
+  /** false = made to order / not counted: never low, never out, never reordered (TILL-FIX-1 P1). */
+  isTracked?: boolean;
 }
 
 export interface Sale {
@@ -144,6 +147,7 @@ export async function getBusinessItems(
       unit: 'unit',
       imageUrl: r.image_url ?? null,
       isActive: r.is_active ?? true,
+      isTracked: isStockTracked(r),
     };
   });
 }

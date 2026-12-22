@@ -27,6 +27,11 @@ describe('verifyOrder', () => {
     expect(go([{ product_id: 'nope', quantity: 1 }])).toMatchObject({ ok: false })
     expect(go([{ product_id: 'p1', quantity: 1, modifiers: [{ id: 'gone', name: 'Extra', price_cents: 0 }] }])).toMatchObject({ ok: false, error: expect.stringContaining('no longer available') })
   })
+  it('names every sold-out item at once, and an uncounted item needs no stock', () => {
+    const so = products.map(p => p.id === 'p1' || p.id === 'p2' ? { ...p, status: 'sold_out' } : p)
+    expect(go([{ product_id: 'p1', quantity: 1 }, { product_id: 'p2', quantity: 1 }], { products: so })).toEqual({ ok: false, status: 409, soldOut: ['p1', 'p2'], error: 'Sold out: Acai Bowl, Brownie. Please take them out of your order and try again.' })
+    expect(go([{ product_id: 'p2', quantity: 3 }], { products: products.map(p => ({ ...p, track_inventory: false })) })).toMatchObject({ ok: true })
+  })
   it('refuses more than is in stock, across lines, before anything is written', () =>
     expect(go([{ product_id: 'p2', quantity: 2 }, { product_id: 'p2', quantity: 1 }])).toMatchObject({ ok: false, status: 409, error: 'Only 2 of Brownie left. Please change your order.' }))
   it('refuses when ordering is off or not accepting', () => {

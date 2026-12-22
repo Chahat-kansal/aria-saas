@@ -9,6 +9,8 @@
  *    with no address, no delivery fee and no minimum;
  *  · the menu could show one price and the card be charged another.
  */
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
+
 export type OrderLineInput = {
   product_id: string; quantity: number; unit_price?: number | null; note?: string | null
   modifiers?: Array<{ id?: string | null; name?: string | null; price_cents?: number | null }> | null
@@ -16,7 +18,7 @@ export type OrderLineInput = {
 }
 export type OrderProduct = {
   id: string; name: string; price: number | string | null; is_active?: boolean | null; deleted_at?: string | null
-  track_stock?: boolean | null; stock_quantity?: number | null
+  track_stock?: boolean | null; track_inventory?: boolean | null; status?: string | null; stock_quantity?: number | null
 }
 export type OrderModifier = { id: string; name: string | null; price_cents: number | null }
 export type OrderSettings = {
@@ -30,7 +32,7 @@ export type VerifiedLine = {
 }
 export type Verified =
   | { ok: true; items: VerifiedLine[]; subtotal: number; deliveryFee: number; total: number; fulfillment: 'pickup' | 'delivery'; address: string | null; readyMinutes: number }
-  | { ok: false; status: number; error: string }
+  | { ok: false; status: number; error: string; soldOut?: string[] }
 
 export const MAX_LINES = 60
 export const MAX_QTY = 99
@@ -57,6 +59,13 @@ export function verifyOrder(input: {
   if (input.lines.length > MAX_LINES) return no(400, 'That order has too many lines. Please split it into two orders.')
 
   const products = new Map(input.products.map(p => [p.id, p]))
+  // TILL-FIX-1 P1 — refused here too: the page may have been open since before it sold out. Nothing is written
+  // and nothing is charged; the customer is told which items to take out, all of them at once.
+  const asked = new Set(input.lines.map(l => l.product_id))
+  const soldOut = input.products.filter(p => asked.has(p.id) && isSoldOut(p))
+  if (soldOut.length > 0) {
+    return { ...no(409, `Sold out: ${soldOut.map(p => p.name).join(', ')}. Please take ${soldOut.length === 1 ? 'it' : 'them'} out of your order and try again.`), soldOut: soldOut.map(p => p.id) } as Verified
+  }
   const mods = new Map(input.modifiers.map(m => [m.id, m]))
   const wanted = new Map<string, number>()
   const items: VerifiedLine[] = []
@@ -84,7 +93,7 @@ export function verifyOrder(input: {
   // The same rule createSale refuses on. Refused here, before the order exists and before a card is charged.
   for (const [id, qty] of Array.from(wanted)) {
     const p = products.get(id)!
-    if (p.track_stock && p.stock_quantity != null && p.stock_quantity < qty) {
+    if (isStockTracked(p) && p.stock_quantity != null && p.stock_quantity < qty) {
       return no(409, p.stock_quantity > 0 ? `Only ${p.stock_quantity} of ${p.name} left. Please change your order.` : `Sold out: ${p.name}. Please take it out of your order and try again.`)
     }
   }

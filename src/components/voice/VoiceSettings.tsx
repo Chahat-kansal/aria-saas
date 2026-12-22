@@ -1,4 +1,5 @@
 'use client'
+import LineIcon from '@/components/ui/LineIcon'
 import AskSheet from '@/components/ask-aria-ax/AskSheet'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVoiceStatus, serverTtsFor, fetchServerSpeech } from '@/lib/voice/client'
@@ -77,7 +78,7 @@ export default function VoiceSettings() {
         aria-expanded={open}
         title="Voice, speed and dictation language"
         onClick={() => setOpen(o => !o)}
-      >🎙️</button>
+      ><LineIcon name="voice" /></button>
       {open && (
         // GAPS-1 (B8) — a sheet, not a popover inside the scrolling header, where a phone clipped it.
         <AskSheet title="Voice" onClose={() => setOpen(false)}>

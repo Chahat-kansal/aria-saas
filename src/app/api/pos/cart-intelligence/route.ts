@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -35,7 +36,7 @@ async function _POST(req: NextRequest) {
 
   const productsRes = await supabase
     .from('pos_products')
-    .select('id, name, price, cost_price, stock_quantity, low_stock_threshold, track_stock, category')
+    .select('id, name, price, cost_price, stock_quantity, low_stock_threshold, track_stock, track_inventory, category')
     .in('id', productIds)
     .eq('business_id', business_id);
 
@@ -132,7 +133,7 @@ async function _POST(req: NextRequest) {
   for (const i of cart_items) {
     const pid = i.product_id ?? i.product?.id;
     const p = productMap[pid];
-    if (!p?.track_stock || p.stock_quantity == null) continue;
+    if (!p || !isStockTracked(p) || p.stock_quantity == null) continue;
     const remaining = Number(p.stock_quantity) - Number(i.qty ?? 1);
     if (remaining < 0) {
       warnings.push({

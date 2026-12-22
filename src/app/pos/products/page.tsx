@@ -1,4 +1,5 @@
 'use client';
+import { AvailabilityToggle, hasAvailabilityButton } from '@/components/pos/Availability';
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -10,6 +11,7 @@ interface Product {
   id: string; name: string; sku: string | null; barcode: string | null;
   description: string | null; price: number; cost_price: number | null;
   cost: number | null; tax_rate: number | null; stock_quantity: number | null;
+  track_inventory?: boolean | null; status?: string | null;
   low_stock_threshold: number | null; track_stock: boolean; case_quantity: number | null;
   is_active: boolean; show_online: boolean; image_url: string | null;
   category_id: string | null; supplier_id: string | null; brand_id: string | null; family_id: string | null;
@@ -77,6 +79,18 @@ export default function ProductsPage() {
         fetch('/api/pos/variants?mode=counts').then(r => r.json()).then(d => { if (d.counts) setVariantCounts(d.counts); }).catch(() => {});
       }).catch(() => setLoading(false));
   }, []);
+
+  // TILL-FIX-1 P1 — one tap, Available <-> Sold out, on items that are not counted.
+  const [soldOutErr, setSoldOutErr] = useState('');
+  async function setSoldOut(p: { id: string; status?: string | null }, soldOut: boolean) {
+    const show = (status: string) => setProducts(ps => ps.map(x => x.id === p.id ? { ...x, status } : x));
+    const before = p.status ?? 'active';
+    setSoldOutErr(''); show(soldOut ? 'sold_out' : 'active');
+    const r = await fetch('/api/pos/products/availability', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: p.id, sold_out: soldOut }) }).catch(() => null);
+    if (r?.ok) return;
+    const d = await r?.json().catch(() => null);
+    show(before); setSoldOutErr(d?.error ?? 'Not changed. Check the connection and try again.');
+  }
 
   const filtered = products.filter(p => {
     if (filterStatus === 'active' && !p.is_active) return false;
@@ -318,6 +332,7 @@ export default function ProductsPage() {
           )}
         </div>
 
+        {soldOutErr && <p role="alert" style={{ color: C.red, fontSize: 13, fontWeight: 600, margin: '0 0 10px' }}>{soldOutErr}</p>}
         {/* Table */}
         {/* FIX-MOBILE-2 — `m-table-scroll`: on a phone the table scrolls inside its card (Price / Actions were cut off). */}
         {/* FIX-ROUND-3B — `m-table-cards`: on a phone each row becomes a labelled card (data-label on every cell), so
@@ -363,10 +378,11 @@ export default function ProductsPage() {
                     </td>
                     {/* Status dot */}
                     <td data-label="Status" style={{ padding: '10px 12px' }}>
+                      {p.is_active && hasAvailabilityButton(p) ? <AvailabilityToggle product={p} onToggle={setSoldOut} /> :
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <div style={{ width: 7, height: 7, borderRadius: '50%', background: p.is_active ? C.green : C.dim, flexShrink: 0 }} />
                         <span style={{ fontSize: 10, color: p.is_active ? C.green : C.dim }}>{p.is_active ? 'Active' : 'Inactive'}</span>
-                      </div>
+                      </div>}
                     </td>
                     {/* Product */}
                     <td data-label="Product" style={{ padding: '10px 12px' }}>

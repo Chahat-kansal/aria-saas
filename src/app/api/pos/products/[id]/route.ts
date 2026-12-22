@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { bothStockFlags, isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
@@ -26,11 +27,11 @@ async function _GET(_req: NextRequest, { params }: Params) {
 
   const { data: product } = await supabase
     .from('pos_products')
-    .select('id,name,sku,barcode,description,price,cost_price,tax_rate,stock_quantity,low_stock_threshold,track_stock,is_active,image_url,category_id,supplier_id,case_quantity,is_age_restricted,container_type,brand_id,family_id,loyalty_earn_rate,show_online,is_weight_based,price_per_kg,shelf_capacity,qty_backroom,reorder_point,reorder_qty')
+    .select('id,name,sku,barcode,description,price,cost_price,tax_rate,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,category_id,supplier_id,case_quantity,is_age_restricted,container_type,brand_id,family_id,loyalty_earn_rate,show_online,is_weight_based,price_per_kg,shelf_capacity,qty_backroom,reorder_point,reorder_qty')
     .eq('id', id).eq('business_id', bid).maybeSingle()
 
   if (!product) return NextResponse.json({ error: 'not_found' }, { status: 404 })
-  return NextResponse.json({ product })
+  return NextResponse.json({ product: { ...product, track_stock: isStockTracked(product) } })
 }
 
 async function _DELETE(_req: NextRequest, { params }: Params) {
@@ -115,6 +116,8 @@ async function _PATCH(req: NextRequest, { params }: Params) {
         .select('id').eq('business_id', bid).eq('code', code).eq('is_active', true).maybeSingle()
       if (taxCode?.id) payload.tax_code_id = taxCode.id
     }
+    // TILL-FIX-1 P1 — "Track stock" on this tab was sent and dropped: the switch saved nothing.
+    Object.assign(payload, bothStockFlags(body) ?? {})
     const { error } = await supabase.from('pos_products').update(payload).eq('id', id).eq('business_id', bid)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return NextResponse.json({ ok: true })
@@ -348,7 +351,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
       .select('id').eq('business_id', bid).eq('code', code).eq('is_active', true).maybeSingle()
     if (taxCode?.id) updatePayload.tax_code_id = taxCode.id
   }
-  if ('track_inventory' in body) updatePayload.track_stock = !!body.track_inventory
+  Object.assign(updatePayload, bothStockFlags(body) ?? {}) // both flags, always together (TILL-FIX-1 P1)
 
   const { data: product, error } = await supabase.from('pos_products').update(updatePayload).eq('id', id).eq('business_id', bid).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

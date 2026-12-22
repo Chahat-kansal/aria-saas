@@ -88,7 +88,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
 
   const { data: product } = await supabaseAdmin
     .from('pos_products')
-    .select('id, name, description, price, image_url, category, is_active, tags, allergens')
+    .select('id, name, description, price, image_url, category, is_active, tags, allergens, status')
     .eq('id', id)
     .eq('business_id', bid)
     .is('deleted_at', null)

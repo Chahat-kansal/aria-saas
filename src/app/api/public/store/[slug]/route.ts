@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { openingStatus } from '@/lib/public/opening-status'
 import type { HoursRow } from '@/lib/trading-hours'
+import { isSoldOut } from '@/lib/products/availability'
 
 // WIRE-6 — PUBLIC storefront data by store_slug (canonical pos_online_settings). No auth: public
 // read of the store's settings + its active menu (pos_products). Service role, but only returns
@@ -34,12 +35,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   }
   if (!settings || !settings.enabled) return NextResponse.json({ error: 'Store not found' }, { status: 404 })
 
-  const [{ data: biz }, { data: products }, { data: hours }] = await Promise.all([
+  const [{ data: biz }, { data: products, error: prodErr }, { data: hours }] = await Promise.all([
     sb.from('businesses').select('name, slug, timezone, is_active').eq('id', settings.business_id).maybeSingle(),
-    sb.from('pos_products').select('id, name, price, category, image_url').eq('business_id', settings.business_id).eq('is_active', true).order('category').order('name').limit(200),
+    sb.from('pos_products').select('id, name, price, category, image_url, status').eq('business_id', settings.business_id).eq('is_active', true).is('deleted_at', null).order('category').order('name').limit(200),
     sb.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', settings.business_id),
   ])
   if (!biz?.is_active) return NextResponse.json({ error: 'Store not found' }, { status: 404 })
+  if (prodErr) {
+    console.error('[public/store] products read failed:', prodErr.message)
+    return NextResponse.json({ error: 'The store could not be loaded. Please try again.' }, { status: 500 })
+  }
   const opening = openingStatus((hours ?? []) as HoursRow[], biz.timezone as string | null)
 
   return NextResponse.json({
@@ -58,6 +63,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       prep_time_minutes: settings.prep_time_minutes ?? null,
       theme: (settings.settings as { theme_color?: string } | null)?.theme_color ?? null,
     },
-    products: products ?? [],
+    products: (products ?? []).map(({ status, ...p }) => ({ ...p, sold_out: isSoldOut({ status }) })),
   })
 }

@@ -320,7 +320,7 @@ async function _POST(req: Request) {
   const highChurnCustomers = customers.filter(c => c.churnRisk === 'high' || c.churnRisk === 'churned');
 
   // Low stock items
-  const lowStockItems = items.filter(i => i.reorderPoint > 0 && i.currentStock <= i.reorderPoint);
+  const lowStockItems = items.filter(i => i.isTracked !== false && i.reorderPoint > 0 && i.currentStock <= i.reorderPoint);
 
   // Warehouse-specific context
   let warehouseCtx: Record<string, unknown> = {};

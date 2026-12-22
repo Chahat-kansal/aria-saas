@@ -46,8 +46,9 @@ export async function sendDailySummaryReport(
       .eq('business_id', businessId)
       .gte('created_at', yesterdayStart.toISOString())
       .lt('created_at', todayStart.toISOString()),
-    supabase.from('pos_outlet_inventory').select('items_on_hand,items_reorder_level,pos_products(name)')
+    supabase.from('pos_outlet_inventory').select('items_on_hand,items_reorder_level,pos_products!inner(name)')
       .eq('business_id', businessId)
+      .not('pos_products.track_stock', 'is', false).not('pos_products.track_inventory', 'is', false)
       .lt('items_on_hand', 5)
       .limit(10),
     supabase.from('businesses').select('name').eq('id', businessId).maybeSingle(),

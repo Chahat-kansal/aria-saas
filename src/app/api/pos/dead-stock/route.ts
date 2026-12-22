@@ -43,7 +43,7 @@ async function _GET(req: Request) {
   // (can't push a real-stock filter into this query since it now comes from a separate table), so
   // products are fetched unfiltered and the on-hand>0 check happens in JS below.
   const [{ data: allProducts }, { data: outletInv }, costMap] = await Promise.all([
-    supabase.from('pos_products').select('id,name,sku,price').eq('business_id', bid).eq('is_active', true).limit(2000),
+    supabase.from('pos_products').select('id,name,sku,price').eq('business_id', bid).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(2000),
     supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid),
     resolveCostBatch(supabase, bid, null),
   ]);

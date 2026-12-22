@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { isSoldOut } from '@/lib/products/availability'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
@@ -39,8 +40,9 @@ async function resolveProduct(bid: string, barcode?: string, productId?: string)
   }
   if (!pid) return null
   const { data: prod } = await supabaseAdmin.from('pos_products')
-    .select('id, name, price, price_cents, age_restricted, is_age_restricted').eq('id', pid).eq('business_id', bid).maybeSingle()
+    .select('id, name, price, price_cents, age_restricted, is_age_restricted, status').eq('id', pid).eq('business_id', bid).maybeSingle()
   if (!prod) return null
+  if (isSoldOut(prod)) return { sold_out: true as const, name: (prod.name as string) ?? 'Item' }
   const price_cents = (prod.price_cents as number | null) ?? Math.round(Number(prod.price ?? 0) * 100)
   return { product_id: prod.id as string, name: (prod.name as string) ?? 'Item', price_cents, age_restricted: !!(prod.age_restricted || prod.is_age_restricted) }
 }
@@ -72,6 +74,7 @@ async function _POST(req: Request) {
   if (action === 'add') {
     const prod = await resolveProduct(bid, body.barcode, body.product_id)
     if (!prod) return NextResponse.json({ ok: true, not_found: true, token: cart.token, items, subtotal_cents: subtotal(items) })
+    if ('sold_out' in prod) return NextResponse.json({ ok: true, sold_out: true, message: prod.name + ' is sold out.', token: cart.token, items, subtotal_cents: subtotal(items) })
     const existing = items.find(i => i.product_id === prod.product_id)
     if (existing) existing.qty += 1
     else items.push({ ...prod, qty: 1 })

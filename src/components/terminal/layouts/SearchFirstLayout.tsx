@@ -1,8 +1,10 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import { LayoutProps, ProductForTerminal } from './types'
+import { SoldOutBadge } from './SoldOutBadge'
 
 function getStockStatus(p: ProductForTerminal) {
+  if (p.sold_out) return 'sold_out'
   if (!p.track_inventory) return 'unlimited'
   const qty = p.stock_quantity ?? 0
   if (qty <= 0) return 'out'
@@ -23,6 +25,7 @@ function ProductTileCompact({
 
   return (
     <button
+      data-product-id={product.id}
       onClick={() => !isOut && onClick()}
       onTouchStart={e => { e.currentTarget.style.transform = 'scale(0.97)' }}
       onTouchEnd={e => { e.currentTarget.style.transform = 'scale(1)' }}
@@ -42,7 +45,7 @@ function ProductTileCompact({
         display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
         cursor: isOut ? 'not-allowed' : 'pointer',
         pointerEvents: isOut ? 'none' : 'auto',
-        opacity: isOut ? 0.5 : 1,
+        opacity: isOut || status === 'sold_out' ? 0.5 : 1,
         textAlign: 'left', color: 'var(--text-primary)',
         boxShadow: shadowBase,
         transition: 'all 180ms cubic-bezier(0.22,1,0.36,1)',
@@ -60,7 +63,8 @@ function ProductTileCompact({
             background: 'rgba(201,112,112,0.16)', color: 'var(--destructive)', fontWeight: 600,
           }}>OUT</span>
         )}
-        {status === 'low' && (
+        {status === 'sold_out' && <SoldOutBadge corner={false} />}
+                  {status === 'low' && (
           <span style={{
             fontSize: 8, padding: '1px 4px', borderRadius: 99,
             background: 'rgba(212,169,94,0.14)', color: 'var(--warning)', fontWeight: 500,

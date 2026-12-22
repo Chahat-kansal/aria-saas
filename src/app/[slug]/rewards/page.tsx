@@ -49,6 +49,8 @@ export default async function RewardsPage({ params }: { params: { slug: string }
       .select('id, rule_type, threshold_value, is_active, config')
       .eq('business_id', bid)
       .eq('is_active', true)
+      // This page sells rewards for points. Rules that GIVE points keep dollars or visits in the same column (TILL-FIX-1 P2).
+      .eq('rule_type', 'redemption')
       .order('threshold_value', { ascending: true })
       .limit(12),
     supabaseAdmin

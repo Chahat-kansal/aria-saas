@@ -89,7 +89,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const [prodRes, modRes, settingsRes, menusRes, outletRes] = await Promise.all([
     sb.from('pos_products')
-      .select('id, name, price, is_active, deleted_at, track_stock, stock_quantity')
+      .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status')
       .eq('business_id', business_id)
       .in('id', productIds),
     modifierIds.length > 0
@@ -128,7 +128,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     fulfillment: body.fulfillment_type,
     address: body.delivery_address,
   })
-  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: checked.status })
+  if (!checked.ok) return NextResponse.json({ error: checked.error, ...(checked.soldOut ? { sold_out: checked.soldOut } : {}) }, { status: checked.status })
   const { items: verifiedItems, subtotal, total } = checked
   const pickupAt = body.pickup_time ? new Date(body.pickup_time) : null
   const pickupIso = pickupAt && !Number.isNaN(pickupAt.getTime()) ? pickupAt.toISOString() : null

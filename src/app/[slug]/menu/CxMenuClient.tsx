@@ -1,4 +1,5 @@
 'use client'
+import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
 
@@ -26,6 +27,7 @@ export interface CxProduct {
   category_id: string | null
   featured: boolean | null
   sort_order: number | null
+  status?: string | null
 }
 
 // ── Header icons — lime outline ────────────────────────────────────────────
@@ -63,12 +65,13 @@ function ProductRow({ product, slug, onAddCart }: {
 }) {
   void onAddCart // navigated to item detail instead; prop kept for badge compat
   const itemUrl = '/' + slug + '/item/' + product.id
+  const soldOut = isSoldOut(product)
 
   return (
     <div style={{
       display: 'flex', gap: 14,
       padding: 14, borderRadius: 20,
-      background: CARD, marginBottom: 10,
+      background: CARD, marginBottom: 10, opacity: soldOut ? 0.5 : 1,
     }}>
       {/* Photo — taps to item detail */}
       <a
@@ -119,7 +122,9 @@ function ProductRow({ product, slug, onAddCart }: {
           <p style={{ fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, margin: 0 }}>
             {'$' + (Number(product.price) || 0).toFixed(2)}
           </p>
-          <button
+          {soldOut ? (
+            <span style={{ fontFamily: FB, fontSize: 13, fontWeight: 700, color: INK, lineHeight: '40px' }}>Sold out</span>
+          ) : <button
             onClick={() => {
               window.location.href = itemUrl
             }}
@@ -133,7 +138,7 @@ function ProductRow({ product, slug, onAddCart }: {
             }}
           >
             +
-          </button>
+          </button>}
         </div>
       </div>
     </div>
@@ -170,7 +175,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
     })
   }
 
-  const featured = products.find(p => p.featured)
+  const featured = products.find(p => p.featured && !isSoldOut(p))
   const filteredProducts = products.filter(p => {
     const matchesCat = !activeCat || p.category_id === activeCat
     const q = search.trim().toLowerCase()

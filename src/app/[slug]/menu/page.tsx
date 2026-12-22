@@ -33,7 +33,7 @@ export default async function CxMenuPage({ params }: { params: { slug: string } 
       .limit(100),
     supabaseAdmin
       .from('pos_products')
-      .select('id, name, description, price, image_url, category_id, featured, sort_order')
+      .select('id, name, description, price, image_url, category_id, featured, sort_order, status')
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)

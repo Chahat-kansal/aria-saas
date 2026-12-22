@@ -1,4 +1,5 @@
 'use client'
+import LineIcon from '@/components/ui/LineIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVoiceStatus, serverSttFor, serverTtsFor, transcribeOnServer, fetchServerSpeech, browserListenOnce, browserCanListen } from '@/lib/voice/client'
 import { readVoicePrefs } from '@/lib/voice/prefs'
@@ -237,7 +238,7 @@ export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprov
         title={note ?? label}
         onClick={toggle}
         style={phase !== 'off' ? { color: '#7FB897' } : undefined}
-      >{phase === 'off' ? '🙌' : phase === 'listening' || phase === 'confirming' ? '👂' : '🗣️'}</button>
+      ><LineIcon name={phase === 'off' ? 'talk' : phase === 'listening' || phase === 'confirming' ? 'ear' : 'speaking'} /></button>
       <span aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
         {phase === 'off' ? (note ?? '') : label}
       </span>

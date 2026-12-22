@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation'
 
 // WIRE-6 — public storefront. Reads canonical pos_online_settings (by slug) + pos_products menu,
 // themed; pickup/delivery per settings; min-order enforced; checkout → /api/public/place-order.
-interface Product { id: string; name: string; price: number; category: string | null; image_url: string | null }
+interface Product { id: string; name: string; price: number; category: string | null; image_url: string | null; sold_out?: boolean }
 interface Store { business_slug: string; description: string | null; opening: string | null; business_id: string; store_name: string; slug: string; accept_orders: boolean; delivery_enabled: boolean; pickup_enabled: boolean; min_order_amount: number; delivery_fee: number; prep_time_minutes: number | null; theme: string | null }
 
 const money = (n: number) => '$' + n.toFixed(2)
@@ -123,12 +123,14 @@ export default function StorefrontPage() {
             <h2 style={{ fontFamily: 'var(--font-display, Georgia), serif', fontStyle: 'italic', fontSize: 22, color: theme, margin: '0 0 10px', textTransform: 'capitalize' }}>{cat}</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {items.map(p => (
-                <div key={p.id} style={{ background: '#fff', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 1px 3px rgba(0,0,0,.05)' }}>
+                <div key={p.id} style={{ background: '#fff', borderRadius: 12, padding: 12, display: 'flex', alignItems: 'center', gap: 12, boxShadow: '0 1px 3px rgba(0,0,0,.05)', opacity: p.sold_out ? 0.55 : 1 }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 14.5 }}>{p.name}</div>
                     <div style={{ fontSize: 13, color: theme, fontWeight: 700 }}>{money(Number(p.price))}</div>
                   </div>
-                  {cart[p.id] ? (
+                  {p.sold_out && !cart[p.id] ? (
+                    <span style={{ fontWeight: 700, fontSize: 13 }}>Sold out</span>
+                  ) : cart[p.id] ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <Round onClick={() => setQty(p.id, -1)} theme={theme}>−</Round>
                       <span style={{ minWidth: 18, textAlign: 'center', fontWeight: 700 }}>{cart[p.id]}</span>
