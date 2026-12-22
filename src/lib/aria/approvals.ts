@@ -28,7 +28,9 @@ export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas:
   const newest = (x: Record<string, unknown>, y: Record<string, unknown>) => String(y.created_at).localeCompare(String(x.created_at))
   for (const r of [...decisions].sort(newest)) add({
     queue: 'decision', title: text(r.title) ?? 'A decision is waiting', detail: text(r.description),
-    amount_cents: r.amount_cents === null || r.amount_cents === undefined ? null : Number(r.amount_cents),
+    // APPROVE-FIX-2 — an idea's figure is Aria's guess at its effect, not money being approved. Six guesses added up to
+    // "$-125.50 waiting" on the founder's phone.
+    amount_cents: r.kind === 'hypothesis' || r.amount_cents === null || r.amount_cents === undefined ? null : Number(r.amount_cents),
     needs_stepup: r.requires_stepup === true, urgent: r.priority === 'urgent', created_at: String(r.created_at),
     on_yes: r.kind === 'supplier_payment_details_changed' ? 'Approve only after you’ve phoned them on a number you already had. Aria then treats these as their details.' : CARRIED.has(String(r.kind)) ? 'Aria does this when you approve.' : 'Approving records your yes. You still do it yourself.',
   }, String(r.id))

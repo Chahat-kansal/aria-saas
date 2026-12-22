@@ -17,12 +17,16 @@ export async function answerInsight(businessId: string, id: string, answer: 'app
   if (upErr) return { ok: false, error: upErr.message, status: 500 }
   if (!done?.length) return { ok: false, error: 'Your answer was not saved. Try again.', status: 500 }
 
-  const { data: others, error: othersErr } = await supabaseAdmin.from('aria_actions').select('id, title, source').eq('business_id', businessId).eq('status', 'pending').limit(500)
-  if (othersErr) { console.error('[answer-insight] copies read failed:', othersErr.message); return { ok: true, title: String(row.title ?? '') } }
-  const copies = (others ?? []).filter(o => o.id !== id && insightKey(o) === insightKey(row)).map(o => o.id as string)
-  if (copies.length) {
-    const { error: copyErr } = await supabaseAdmin.from('aria_actions').update({ status: 'expired', updated_at: now }).eq('business_id', businessId).eq('status', 'pending').in('id', copies)
-    if (copyErr) console.error('[answer-insight] copies not closed:', copyErr.message)
-  }
+  await closeCopies(businessId, row)
   return { ok: true, title: String(row.title ?? '') }
+}
+
+/** Close every other waiting row that says the same thing. Best effort: the answer itself is already saved. */
+export async function closeCopies(businessId: string, row: { id?: unknown; title?: string | null; source?: string | null }): Promise<void> {
+  const { data: others, error } = await supabaseAdmin.from('aria_actions').select('id, title, source').eq('business_id', businessId).eq('status', 'pending').limit(500)
+  if (error) { console.error('[answer-insight] copies read failed:', error.message); return }
+  const copies = (others ?? []).filter(o => o.id !== row.id && insightKey(o) === insightKey(row)).map(o => o.id as string)
+  if (!copies.length) return
+  const { error: upErr } = await supabaseAdmin.from('aria_actions').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('business_id', businessId).eq('status', 'pending').in('id', copies)
+  if (upErr) console.error('[answer-insight] copies not closed:', upErr.message)
 }
