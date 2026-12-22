@@ -21,7 +21,7 @@ const VARS = `${D} .ax-surface,${D} .ax-sheet{
 }
 /* cards with inline styles (documents, sharing, recipes) read these; some open outside the Ask surface */
 ${D}{--ax-c-panel:#171C27;--ax-c-soft:#1E2533;--ax-c-ink:#EDF1F7;--ax-c-muted:#A9B4C4;--ax-c-line:rgba(255,255,255,.14);
-  --ax-c-green:#8FCBA8;--ax-c-bad:#FFA3A0;--ax-c-warn:#F0C069}`
+  --ax-c-green:#8FCBA8;--ax-c-bad:#FFA3A0;--ax-c-warn:#F0C069;--ax-line:rgba(255,255,255,.14);--ax-bad:#FFA3A0;--ax-go:#2D5240}`
 // White type sits on these fills, so they keep the deep blues and amber the light sheet measured.
 const FILLS = `${D} .ax-surface{background:linear-gradient(163deg,#0C1018 0%,#101725 40%,#0E1420 70%,#0B0F17 100%)}
 ${D} .th .av,${D} .m .a.aria,${D} .ph .d{background:linear-gradient(140deg,#1D4FD0,#2563EB)}

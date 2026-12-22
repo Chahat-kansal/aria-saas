@@ -1,4 +1,5 @@
 'use client'
+import DailyMinute from '@/components/aria/DailyMinute'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useOwnerBusiness } from './OwnerBusinessContext'
@@ -46,6 +47,7 @@ export default function OwnerTodayPage() {
       <div style={{ fontSize: 14, color: SUBTEXT, marginTop: 8, lineHeight: 1.5 }}>
         {data.handled_today} handled today. {coveringLine}
       </div>
+      <div style={{ marginTop: 14, color: INK }}><DailyMinute light /></div>
 
       <div style={{ marginTop: 20, background: INK, borderRadius: 16, padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: FONT_MONO, fontSize: 10, color: '#d9f54e', letterSpacing: '0.06em', textTransform: 'uppercase' }}>

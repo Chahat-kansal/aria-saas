@@ -82,7 +82,7 @@ export default function VoiceSettings() {
         // GAPS-1 (B8) — a sheet, not a popover inside the scrolling header, where a phone clipped it.
         <AskSheet title="Voice" onClose={() => setOpen(false)}>
           <label style={{ ...label, marginTop: 0 }} htmlFor="aria-voice-lang">Dictation language</label>
-          <select id="aria-voice-lang" style={field} value={prefs.language}
+          <select id="aria-voice-lang" className="ax-field" style={field} value={prefs.language}
             onChange={e => update({ language: e.target.value as VoiceLanguage, voice: null })}>
             {VOICE_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
@@ -92,7 +92,7 @@ export default function VoiceSettings() {
 
           <label style={label} htmlFor="aria-voice-voice">Voice</label>
           {lang?.tts ? (
-            <select id="aria-voice-voice" style={field} value={prefs.voice ?? ''}
+            <select id="aria-voice-voice" className="ax-field" style={field} value={prefs.voice ?? ''}
               onChange={e => update({ voice: e.target.value || null })}>
               <option value="">Default</option>
               {(voices ?? []).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}

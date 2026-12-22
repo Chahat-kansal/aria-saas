@@ -8,7 +8,7 @@ html[data-ax-dark] .ax-surface,html[data-ax-dark] .ax-sheet{
 }
 /* cards with inline styles (documents, sharing, recipes) read these; some open outside the Ask surface */
 html[data-ax-dark]{--ax-c-panel:#171C27;--ax-c-soft:#1E2533;--ax-c-ink:#EDF1F7;--ax-c-muted:#A9B4C4;--ax-c-line:rgba(255,255,255,.14);
-  --ax-c-green:#8FCBA8;--ax-c-bad:#FFA3A0;--ax-c-warn:#F0C069}
+  --ax-c-green:#8FCBA8;--ax-c-bad:#FFA3A0;--ax-c-warn:#F0C069;--ax-line:rgba(255,255,255,.14);--ax-bad:#FFA3A0;--ax-go:#2D5240}
 html[data-ax-dark] .nav{background:rgba(23,28,39,0.86);box-shadow:0 6px 24px rgba(0,0,0,0.21)}
 html[data-ax-dark] .newbtn{background:rgba(23,28,39,0.86);box-shadow:0 6px 24px rgba(0,0,0,0.21)}
 html[data-ax-dark] .ax-surface.work .hero{background:rgba(23,28,39,0.86);border:1px solid rgba(255,255,255,.09);box-shadow:0 8px 30px rgba(0,0,0,0.3)}
@@ -103,6 +103,8 @@ html[data-ax-dark] .ax-skills{--bg-surface:var(--card);--bg-elevated:var(--card2
 html[data-ax-dark] .m .bub.is-waiting{background:transparent}
 html[data-ax-dark] .ax-look{background:rgba(23,28,39,0.86);box-shadow:0 6px 24px rgba(0,0,0,0.21)}
 html[data-ax-dark] .ax-surface{--ax-c-hair:rgba(255,255,255,0.14)}
+html[data-ax-dark] .ax-field{background:var(--card);color:var(--ink);border:1px solid rgba(255,255,255,0.18)}
+html[data-ax-dark] .ax-surface{--voice-note-bg:var(--ink);--voice-note-ink:var(--card)}
 html[data-ax-dark] .ax-surface{background:linear-gradient(163deg,#0C1018 0%,#101725 40%,#0E1420 70%,#0B0F17 100%)}
 html[data-ax-dark] .th .av,html[data-ax-dark] .m .a.aria,html[data-ax-dark] .ph .d{background:linear-gradient(140deg,#1D4FD0,#2563EB)}
 html[data-ax-dark] .m.me .bub{background:linear-gradient(138deg,#1D4FD0,#2563EB)}

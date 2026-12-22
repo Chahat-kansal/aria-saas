@@ -22,6 +22,8 @@ interface TurnPrivacy {
   goal?: TurnGoal | null
   /** FEEDBACK-LEARN-1 P1 — the owner's rating of the previous answer in this chat, if any. */
   feedback?: TurnFeedback | null
+  /** GAPS-1 — the page the question was asked from ('' outside the floating Ask). */
+  page?: string
 }
 
 /**
@@ -51,6 +53,8 @@ export interface TurnGoal {
   status: string
   /** OTHER-AI-45 P5 — progress MEASURED from the ledger (goals/progress.ts), or why it is unknown. Optional: older callers set none. */
   progress_line?: string | null
+  /** GAPS-1 (E7) — the goal's files, the passages that match this question (goals/goal-files.ts). */
+  files_block?: string
 }
 
 const store = new AsyncLocalStorage<TurnPrivacy>()
@@ -76,6 +80,15 @@ export function setTurnGoal(goal: TurnGoal | null): void {
 export function setTurnFeedback(feedback: TurnFeedback | null): void {
   const s = store.getStore()
   if (s) s.feedback = feedback
+}
+
+/** GAPS-1 — the page block for this turn. A no-op outside a scope. */
+export function setTurnPage(block: string): void {
+  const s = store.getStore()
+  if (s) s.page = block
+}
+export function turnPageFact(): string {
+  return store.getStore()?.page ?? ''
 }
 
 export function turnFeedback(): TurnFeedback | null {

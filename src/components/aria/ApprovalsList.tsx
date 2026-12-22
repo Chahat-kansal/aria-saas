@@ -1,0 +1,91 @@
+'use client'
+import { useCallback, useEffect, useState } from 'react'
+import { approvalRequest, type Approval, type Approvals } from '@/lib/aria/approvals-shared'
+import { StepUpSheet } from '@/components/owner-app/StepUpSheet'
+
+/** GAPS-1 (K11) — everything waiting, with Approve and Not now. Used by /dashboard/approvals and Ask's "Awaiting you". */
+const money = (c: number) => '$' + (c / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const PAGE = 20
+
+export default function ApprovalsList({ light = false, onAsk, onChanged }: { light?: boolean; onAsk?: (a: Approval) => void; onChanged?: () => void }) {
+  const [data, setData] = useState<(Approvals & { business_id: string }) | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [step, setStep] = useState<Approval | null>(null)
+  const [shown, setShown] = useState(PAGE)
+
+  const load = useCallback(() => {
+    setError(null)
+    fetch('/api/aria/approvals').then(async r => {
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error ?? 'What’s waiting on you could not be read just now.')
+      setData(j)
+    }).catch(e => setError((e as Error).message))
+  }, [])
+  useEffect(load, [load])
+
+  const act = async (a: Approval, yes: boolean, stepup?: string) => {
+    if (!data || busy) return
+    if (yes && a.needs_stepup && !stepup) { setStep(a); return }
+    setBusy(a.key); setNotes(n => ({ ...n, [a.key]: '' }))
+    const say = (t: string) => setNotes(n => ({ ...n, [a.key]: t }))
+    try {
+      // A yes answers the newest one only. "Not now" answers every repeat of it.
+      for (const id of yes ? a.ids.slice(0, 1) : a.ids) {
+        const q = approvalRequest(a, id, data.business_id, yes, stepup)
+        const r = await fetch(q.url, { method: q.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q.body) })
+        const j = await r.json().catch(() => ({})) as { error?: string; connector_result?: { status: string; message?: string } }
+        if (!r.ok && r.status !== 409) {
+          say(r.status === 428 ? 'This one needs you to confirm it’s you. Tap Approve again.' : r.status === 403 ? 'You don’t have permission to approve this one.' : 'That wasn’t saved. Try again.')
+          return
+        }
+        if (r.status === 409 && yes) { say('This one was already answered or has expired.'); load(); return }
+        if (j.connector_result && j.connector_result.status !== 'done') { say(j.connector_result.message ?? 'Approved, but it couldn’t be carried out.'); return }
+      }
+      setData(d => d && { ...d, items: d.items.filter(x => x.key !== a.key), total: d.total - 1, amount_cents: d.amount_cents - (a.amount_cents ?? 0), without_amount: d.without_amount - (a.amount_cents === null ? 1 : 0) })
+      onChanged?.()
+    } catch { say('No connection. Nothing was saved.') } finally { setBusy(null) }
+  }
+
+  // Inside Ask the colours come from its stylesheet (ask-aria-transition.css), so its dark version applies here too.
+  const ink = light ? 'var(--ink)' : 'var(--text-primary, #E8EDE7)', soft = light ? 'var(--ink2)' : 'var(--text-secondary, #A8B5A8)'
+  const line = light ? 'var(--ax-line)' : 'var(--divider, rgba(232,237,231,.16))'
+  const b: React.CSSProperties = { minHeight: 44, padding: '0 16px', borderRadius: 12, fontSize: 14, fontWeight: 600, border: '1px solid ' + line, background: 'transparent', color: ink, cursor: 'pointer' }
+
+  if (error) return <div role="alert" style={{ color: ink, fontSize: 14 }}>{error} <button style={{ ...b, marginLeft: 8 }} onClick={load}>Try again</button></div>
+  if (!data) return <p style={{ color: soft, fontSize: 14 }}>Reading what’s waiting…</p>
+  return (
+    <div style={{ color: ink }}>
+      <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.5, color: soft }}>
+        {data.total === 0 ? 'Nothing is waiting on you.' : <>
+          <b style={{ color: ink }}>{data.total} waiting</b>
+          {data.total > data.without_amount && <> · {money(data.amount_cents)} across {data.total - data.without_amount}{data.without_amount > 0 ? '; the other ' + data.without_amount + ' give no amount' : ''}</>}.
+        </>}
+        {data.older > 0 && <> {data.older} from more than two weeks ago are in <a href="/owner?to=decisions" style={{ color: 'inherit' }}>Decisions</a>.</>}
+      </p>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {data.items.slice(0, shown).map(a => (
+          <li key={a.key} style={{ padding: '14px 0', borderTop: '1px solid ' + line }}>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere', minWidth: 0 }}>{a.title}</span>
+              {a.amount_cents !== null && <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{money(a.amount_cents)}</span>}
+            </div>
+            {a.detail && <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: soft, overflowWrap: 'anywhere' }}>{a.detail}</p>}
+            <p style={{ margin: '4px 0 10px', fontSize: 13, lineHeight: 1.5, color: soft }}>
+              {a.on_yes}{a.ids.length > 1 ? ' Raised ' + a.ids.length + ' times.' : ''}{a.needs_stepup ? ' You’ll confirm it’s you first.' : ''}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <button style={{ ...b, background: light ? 'var(--ax-go)' : '#2D5240', borderColor: light ? 'var(--ax-go)' : '#2D5240', color: light ? 'var(--ax-go-ink)' : '#fff' }} disabled={busy !== null} onClick={() => void act(a, true)}>{busy === a.key ? 'Saving…' : 'Approve'}</button>
+              <button style={b} disabled={busy !== null} onClick={() => void act(a, false)}>Not now</button>
+              {onAsk && <button style={b} onClick={() => onAsk(a)}>Ask about it</button>}
+            </div>
+            {notes[a.key] && <p role="status" style={{ margin: '8px 0 0', fontSize: 13.5, color: light ? 'var(--ax-bad)' : '#F4A59B' }}>{notes[a.key]}</p>}
+          </li>
+        ))}
+      </ul>
+      {data.items.length > shown && <button style={{ ...b, marginTop: 12 }} onClick={() => setShown(n => n + PAGE)}>Show {Math.min(PAGE, data.items.length - shown)} more of {data.items.length}</button>}
+      {step && <StepUpSheet onCancel={() => setStep(null)} onVerified={t => { const a = step; setStep(null); void act(a, true, t) }} />}
+    </div>
+  )
+}

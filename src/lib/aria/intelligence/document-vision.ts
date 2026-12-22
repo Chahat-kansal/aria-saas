@@ -15,6 +15,10 @@ export interface DocumentReadResult {
   raw_text: string
   confidence: 'high' | 'medium' | 'low'
   suggested_action: string
+  /** GAPS-1 — for the bill checks only; the route takes payment_details out before it answers. */
+  invoice_number?: string | null
+  unit_prices_include_gst?: boolean | null
+  payment_details?: Record<string, unknown> | null
 }
 
 const VISION_SYSTEM = `You extract structured data from business documents (invoices, receipts, product lists). Return JSON ONLY matching this exact schema, no preamble:
@@ -26,7 +30,10 @@ const VISION_SYSTEM = `You extract structured data from business documents (invo
   "line_items": [{"name":"...","quantity":number|null,"unit_price":number|null,"total":number|null,"barcode":"..."|null}],
   "raw_text": "key text from document (max 300 chars)",
   "confidence": "high"|"medium"|"low",
-  "suggested_action": "what the business owner should do with this data"
+  "suggested_action": "what the business owner should do with this data",
+  "invoice_number": "string or null",
+  "unit_prices_include_gst": true, false or null if not stated,
+  "payment_details": {"bsb":"...","account_number":"...","account_name":"...","payid":"..."} or null (copy exactly as printed; never put them in raw_text)
 }
 Prices are in AUD. GST may be included.`
 

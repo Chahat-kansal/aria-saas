@@ -191,6 +191,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
       { href: '/dashboard/settings/connections', label: 'Connections', icon: PlugIcon, section: 'Settings', fresh: true },
       // PARITY-14+15 P2 — capability switches / keep-periods / download everything, and the security check.
       { href: '/dashboard/settings/capabilities', label: 'Aria capabilities', icon: PlugIcon, section: 'Settings', fresh: true },
+      // GAPS-1 (#20) — the scam check had no link anywhere.
+      { href: '/dashboard/scam-check', label: 'Is this a scam?', icon: ShieldIcon, section: 'Settings', fresh: true },
       { href: '/dashboard/settings/security-check', label: 'Security check', icon: ShieldIcon, section: 'Settings', fresh: true },
       // PARITY-14+15 P3 — supplier website cart-fill helper (stops before checkout).
       { href: '/dashboard/settings/supplier-websites', label: 'Supplier websites', icon: PlugIcon, section: 'Settings', fresh: true },
@@ -313,6 +315,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
+    // GAPS-1 (K11) — everything waiting on the owner, from both queues.
+    { href: '/dashboard/approvals', label: 'Waiting on you', icon: CheckSquareIcon, section: 'Overview' },
     // GAPS-1 (B4) — the owner app (decisions, jobs, rules, phone tools) had no menu link at all.
     { href: '/owner', label: 'Aria on your phone', icon: PhoneIcon, section: 'Overview' },
     { href: '/dashboard/integrations', label: 'Integrations', icon: PlugIcon, badge: business?.square_connected ? '●' : undefined, section: 'Overview' },

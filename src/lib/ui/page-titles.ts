@@ -9,6 +9,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/ad-network': 'Ad network',
   '/dashboard/agents': 'Agents',
   '/dashboard/audit-checks': 'Audit checks',
+  '/dashboard/approvals': 'Waiting on you',
   '/dashboard/autopilot': 'Autopilot',
   '/dashboard/bas': 'Tax & BAS',
   '/dashboard/billing': 'Billing & plan',

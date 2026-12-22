@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { turnGoal } from '@/lib/aria/privacy/turn-scope'
 import { semanticRecall } from '@/lib/aria/memory/semantic'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 
@@ -47,6 +48,8 @@ export async function recallMemories(
       .eq('is_active', true)
       .is('deleted_at', null)
       .gte('confidence', 0.6)
+      // GAPS-1 (G5) — another goal's memories are not this chat's. (The id is our own row's, never client text.)
+      .or(turnGoal() ? 'goal_id.is.null,goal_id.eq.' + turnGoal()!.id : 'goal_id.is.null')
     const { data } = await (privacy.sensitiveOptIn ? base : base.eq('sensitivity', 'normal'))
       .order('importance', { ascending: false })
       .limit(limit * 3)
@@ -119,13 +122,18 @@ export async function fetchRecentSummaries(
     const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
     const { data } = await supabaseAdmin
       .from('aria_conversation_summaries')
-      .select('conversation_date, summary, key_decisions, key_concerns, followup_promised')
+      .select('conversation_date, mode, summary, key_decisions, key_concerns, followup_promised')
       .eq('business_id', businessId)
       .gte('conversation_date', since)
       .order('conversation_date', { ascending: false })
-      .limit(5)
+      .order('created_at', { ascending: false })
+      .limit(40)
 
-    return (data ?? []) as ConversationSummary[]
+    // GAPS-1 (H5) — one row per chat per day now: the newest of each chat, five chats at most.
+    const seen = new Set<string>()
+    return ((data ?? []) as Array<ConversationSummary & { mode: string }>)
+      .filter(r => { const k = r.mode === 'ask_aria' ? r.conversation_date : r.mode; if (!r.summary || seen.has(k)) return false; seen.add(k); return true })
+      .slice(0, 5)
   } catch {
     return []
   }

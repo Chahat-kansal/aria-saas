@@ -1,4 +1,6 @@
 'use client'
+import HowWorked from './HowWorked'
+import type { Work } from '@/lib/aria/how-worked'
 import CatchInput from '@/components/catch/CatchInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAriaStream } from './useAriaStream'
@@ -161,6 +163,8 @@ interface Turn {
    * this answer was never stored, so it shows no thumbs.
    */
   messageTs?: string
+  /** GAPS-1 (B3) — what this answer read and how long it took. Live turns only. */
+  work?: Work | null
 }
 
 /** PARITY-2A P3 — a stored earlier version (history route `earlier_versions`) → a renderable alt. */
@@ -290,6 +294,8 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
+  // GAPS-1 — a finished goal job links here: `?made=1` opens the room its result is in.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('made') === '1') { setRoom('made'); setWorking(true) } }, [])
   // MICRO-10 04 — the rooms pill and the Quick/Think switch glide to the one you pick.
   const roomPill = useTabPill<HTMLElement>(room)
   const depthPill = useTabPill<HTMLSpanElement>(depth)
@@ -484,6 +490,7 @@ export default function AskAriaTransition() {
     // snaps back first; what is shown then matches what the server's thread actually holds.
     setTurns(prev => [...prev.map(t => (t.showAlt != null ? { ...t, showAlt: null } : t)), { role: 'user', text: shownAs ?? userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
 
+    const askedAt = Date.now() // GAPS-1 (B3)
     const result = await send({
       message: msg,
       conversation_id: threadId,
@@ -520,6 +527,7 @@ export default function AskAriaTransition() {
           downloads: normaliseDownloads(result?.downloads),
           deliverable: normaliseDeliverable(result?.deliverable),
           skill: (result?.tool_calls ?? [])[0]?.name ?? null,
+          work: result && !result.incomplete ? { secs: (Date.now() - askedAt) / 1000, tools: result.tool_calls ?? [], council: Boolean(result.used_council), figures: 0 } : null,
           blocks: (result?.blocks as AskBlock[] | null | undefined) ?? null,
           usedCouncil: Boolean(result?.used_council),
           // S1 phase 1 — a stopped turn keeps its partial text and says it is partial.
@@ -1331,7 +1339,11 @@ export default function AskAriaTransition() {
     // out" presented it as a finding about trade that has not happened yet.
     const setupEm = welcomeCopy(ctx?.stage, null).headlineEm
     if (setupEm) return { lead, em: setupEm }
-    if (noticed.length === 0) return { lead, em: 'Nothing needs you.' }
+    if (noticed.length === 0) {
+      // GAPS-1 (K11) — "Nothing needs you" sat beside a badge that said otherwise.
+      const w = ctx?.approvalsTotal ?? 0
+      return { lead, em: w === 0 ? 'Nothing needs you.' : w === 1 ? 'One decision is waiting.' : w + ' decisions are waiting.' }
+    }
     // S3 PHASE 5 — the TRUE total, not the length of the capped render list. `noticed` holds at
     // most 6 decisions because that is the panel's page size; counting it told the owner "8 things
     // stood out" while the tab beside it said 55. Falls back to the list length only if the route
@@ -1347,13 +1359,14 @@ export default function AskAriaTransition() {
     //
     // The clause only appears when they actually differ — an owner with 0 extra notices should
     // not be shown "52 things stood out — 52 need a decision."
-    const decisions = ctx?.awaitingTotal ?? 0
+    const decisions = ctx?.approvalsTotal ?? ctx?.awaitingTotal ?? 0
     const head = n === 1 ? 'One thing stood out.' : n + ' things stood out.'
-    const em = decisions > 0 && decisions !== n
+    // GAPS-1 (K11) — decisions now come from both queues, so they can outnumber what stood out: say them apart.
+    const em = decisions > n ? head + ' ' + decisions + ' decisions are waiting.' : decisions > 0 && decisions !== n
       ? head.replace(/\.$/, '') + ' — ' + decisions + ' need a decision.'
       : head
     return { lead, em }
-  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctx?.stage, ctxLoading, ctxUnreadable, noticed.length])
+  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctx?.approvalsTotal, ctx?.stage, ctxLoading, ctxUnreadable, noticed.length])
 
   const revenue = ctx?.today.find(f => f.label === 'Revenue today')
   /**
@@ -1361,6 +1374,8 @@ export default function AskAriaTransition() {
    * Using the list length showed "6" while 55 were pending.
    */
   const awaitingCount = ctx?.awaitingTotal ?? 0
+  // GAPS-1 (K11) — the badge counts both queues, the same total the room lists; the old count if that read failed.
+  const waitingBadge = ctx?.approvalsTotal ?? awaitingCount
 
   // ASK-LOOK-1 — dark mode, this device's choice. Applied after mount; removed when Ask closes.
   const [appearance, setAppearance] = useState<AskAppearance>('light')
@@ -1425,7 +1440,7 @@ export default function AskAriaTransition() {
             }}
           >
             {r.label}
-            {r.id === 'awaiting' && awaitingCount > 0 && <span className="badge">{awaitingCount}</span>}
+            {r.id === 'awaiting' && waitingBadge > 0 && <span className="badge">{waitingBadge}</span>}
           </a>
         ))}
       </nav>
@@ -1893,6 +1908,7 @@ export default function AskAriaTransition() {
                             {advisorShortfallNote(t.advisorsLost.length)}
                           </div>
                         )}
+                        {!t.streaming && t.text && <HowWorked work={t.work} />}
                         {/* Migrated from the old surface's MessageActions: copy, and re-ask. */}
                         {!t.streaming && t.text && (
                           <div className="ax-msgacts">

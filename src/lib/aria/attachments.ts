@@ -136,6 +136,20 @@ export async function parseAttachment(
     }
   }
 
+  // GAPS-1 (E1) — Word (.docx). The old .doc format is a different, binary file: say what to do instead.
+  if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || /\.docx$/i.test(file.name)) {
+    try {
+      const { docxText } = await import('@/lib/aria/files/docx-text')
+      const text = await docxText(buffer)
+      if (!text) return { error: 'That Word file has no text in it (it may only hold pictures).' }
+      return { kind: 'plain_text', filename: file.name, extracted_text: text.slice(0, MAX_TEXT_CHARS), bytes }
+    } catch (e) {
+      console.error('[attachments] docx unreadable:', (e as Error).message)
+      return { error: 'Could not read that Word file. Save it again as .docx or PDF and attach it.' }
+    }
+  }
+  if (/\.doc$/i.test(file.name)) return { error: 'That is the old Word format. Save it as .docx or PDF and attach it.' }
+
   // Plain text / markdown / json
   if (file.type.startsWith('text/') || file.type === 'application/json' || file.name.match(/\.(txt|md|json|log)$/i)) {
     const text = buffer.toString('utf-8').slice(0, MAX_TEXT_CHARS)

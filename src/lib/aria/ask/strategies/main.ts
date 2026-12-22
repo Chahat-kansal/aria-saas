@@ -45,6 +45,10 @@ import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, h
 import { capabilityAllowed } from '@/lib/aria/capabilities'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { turnGoal, turnPageFact } from '@/lib/aria/privacy/turn-scope'
+import { applyGoalScope, readGoalMemories } from '@/lib/aria/memory/goal-scope'
+import { pastChatsBlock } from '@/lib/aria/memory/past-chats'
+import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { replyLanguageFact } from '@/lib/aria/language/reply-language'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
@@ -121,6 +125,14 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   if (semantic.length > 0) {
     ctx.memories = mergeRecall(semantic.map(m => ({ id: m.id, kind: m.kind, content: m.content, topic: m.topic, importance: m.importance })), ctx.memories, 15)
   }
+  // GAPS-1 (G5) — another goal's memories never reach this chat; this goal's come first. A failed read
+  // drops every goal-tagged memory it cannot place rather than leak one. (H5) Past chats run beside it.
+  const pastP = pastChatsBlock(bid, message, conversationId)
+  if (ctx.memories.length > 0 || turnGoal()) {
+    const goalRows = await readGoalMemories(bid, (await readPrivacySettings(bid)).sensitiveOptIn)
+    ctx.memories = goalRows ? applyGoalScope(ctx.memories, goalRows, turnGoal()?.id ?? null) : []
+  }
+  const pastChats = await pastP
   // BRAIN-3 P2 — the business figures this lane's prompt is built from, as ONE ledger source. Business
   // aggregates only (no conversation history, memories or customer names).
   ledger?.record({
@@ -239,6 +251,7 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
 • query_bookings, query_online_orders: bookings & orders data
 
 EXPORT TOOLS (create downloadable files):
+• build_spreadsheet: an Excel MODEL with live formulas (cash flow, roster cost, recipe cost, pricing, break-even, budget). Read the real figures first
 • generate_report: create Excel (.xlsx) or CSV file. ALWAYS use this when user says "in excel", "export", "download", "as a file", "create a report"
 
 WEB SEARCH — MANDATORY FOR THESE QUESTION TYPES (do not skip):
@@ -804,6 +817,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   systemPrompt += talkStyleFact(input.talkStyle)
   // PARITY-FEAT-1 P4 — a chat inside a goal is told the goal (owner's words; '' outside a goal).
   systemPrompt += turnGoalFact()
+  // GAPS-1 (L4) — the page (and the record open on it) the owner asked from; '' outside the floating Ask.
+  systemPrompt += turnPageFact()
+  systemPrompt += pastChats // GAPS-1 (H5) — earlier chats on this topic, dated and linked; '' when none match
   // FEEDBACK-LEARN-1 P1 — the owner marked the previous answer 👎: the fact + correct-or-ask ('' otherwise).
   systemPrompt += turnFeedbackFact()
   // PARITY-10 P3 — records the owner @-mentioned, re-read by id + business id ('' when none). A failed read
@@ -1471,7 +1487,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
 
   // Extract download URLs from any tool that produced one (reports, images, PDFs)
   const downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = []
-  const downloadProducers = ['generate_report', 'generate_image', 'generate_pdf']
+  const downloadProducers = ['generate_report', 'build_spreadsheet', 'generate_image', 'generate_pdf']
   for (const tc of toolResult.tool_calls) {
     if (!downloadProducers.includes(tc.name)) continue
     const r = tc.result as Record<string, unknown> | null

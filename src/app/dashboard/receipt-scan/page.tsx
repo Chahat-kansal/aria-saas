@@ -24,6 +24,7 @@ interface ScanResult {
   invoice_date: string | null;
   invoice_total_aud: number | null;
   line_count: number;
+  bill_check?: { message: string; warn: boolean; dock: string; bank: string } | null;
   error?: string;
 }
 
@@ -269,6 +270,17 @@ export default function ReceiptScanPage() {
             </div>
             {preview && <img src={preview} alt="" className="w-12 h-12 object-cover rounded-lg opacity-60" />}
           </div>
+
+          {/* GAPS-1 — the bill against the delivery, and its bank details against the last one. */}
+          {scanResult.bill_check && (
+            <div role="status" className="rounded-xl p-4 mb-4 text-sm" style={{ lineHeight: 1.5, color: '#e5e7eb', background: scanResult.bill_check.bank === 'changed' ? 'rgba(239,68,68,0.10)' : '#13131a', border: '1px solid ' + (scanResult.bill_check.bank === 'changed' ? 'rgba(239,68,68,0.45)' : 'rgba(255,255,255,0.07)') }}>
+              {scanResult.bill_check.message}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                {(scanResult.bill_check.dock === 'raised' || scanResult.bill_check.bank === 'changed') && <a href="/dashboard/approvals" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', color: '#7FB897' }}>Open Waiting on you</a>}
+                {scanResult.bill_check.warn && <a href="/dashboard/scam-check" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', color: '#7FB897' }}>Check if it’s a scam</a>}
+              </div>
+            </div>
+          )}
 
           {/* Unmatched banner */}
           {unmatchedLines.length > 0 && (

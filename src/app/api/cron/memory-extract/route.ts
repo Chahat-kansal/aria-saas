@@ -5,6 +5,7 @@ export const maxDuration = 60
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { backfillEmbeddings } from '@/lib/aria/memory/semantic'
 import { extractMemoriesFromTranscript, persistMemories } from '@/lib/aria/memory/extract'
 
 export async function GET(req: Request) {
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
 
     const { data: convs } = await supabaseAdmin
       .from('aria_conversations')
-      .select('id,business_id,messages,last_message_at,message_count')
+      .select('id,business_id,messages,last_message_at,message_count,goal_id')
       .gte('last_message_at', since)
       .gte('message_count', 2)
       // PARITY-FEAT-1 P2 — a private chat is never mined for memories.
@@ -51,15 +52,17 @@ export async function GET(req: Request) {
     for (const c of toProcess) {
       const msgs = Array.isArray(c.messages) ? c.messages : []
       if (msgs.length < 2) continue
-      const bid = c.business_id as string
-      if (!byBusiness[bid]) byBusiness[bid] = []
-      byBusiness[bid].push({ id: c.id as string, messages: msgs })
+      // GAPS-1 (G5) — a goal's chats are read apart, so what is learned in them is filed under that goal.
+      const key = (c.business_id as string) + '|' + ((c as { goal_id?: string | null }).goal_id ?? '')
+      if (!byBusiness[key]) byBusiness[key] = []
+      byBusiness[key].push({ id: c.id as string, messages: msgs })
     }
 
     let businessesProcessed = 0, totalExtracted = 0
     const errors: Array<{ business_id: string; error: string }> = []
 
-    for (const [bid, conversations] of Object.entries(byBusiness)) {
+    for (const [key, conversations] of Object.entries(byBusiness)) {
+      const bid = key.split('|')[0]
       try {
         const { data: biz } = await supabaseAdmin.from('businesses').select('name,industry').eq('id', bid).maybeSingle()
         if (!biz) continue
@@ -83,6 +86,7 @@ export async function GET(req: Request) {
         const memories = await extractMemoriesFromTranscript(bid, transcript, (biz as Record<string, unknown>).name as string ?? 'Unknown', (biz as Record<string, unknown>).industry as string ?? 'retail')
         const sourceConvId = conversations[0]?.id ?? null
         const { inserted } = await persistMemories(bid, memories, sourceConvId)
+        await backfillEmbeddings(bid) // GAPS-1 (H6)
         totalExtracted += inserted
         businessesProcessed++
       } catch (e) {

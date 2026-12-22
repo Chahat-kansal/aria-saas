@@ -102,6 +102,24 @@ export const WEB_RESULT_NOTE =
 
 function microsToCents(m: number | null): number | null { return m === null ? null : Math.round(m / 10_000) }
 
+/**
+ * GAPS-1 (N6) — search from where the venue is: its suburb or city, state and time zone as the owner entered them in
+ * Settings. Never a street address. Nothing entered, or a failed read → Australia, as before.
+ */
+export async function venueLocation(businessId: string, deps: SearchDeps = {}): Promise<NonNullable<WebSearchToolDef['user_location']>> {
+  const au = { type: 'approximate' as const, country: 'AU' }
+  if (deps.fetchImpl) return au // injected transport (tests, evals): no database read
+  try {
+    const { supabaseAdmin } = await import('@/lib/supabase-admin')
+    const { data, error } = await supabaseAdmin.from('businesses').select('suburb, city, business_state, timezone, country').eq('id', businessId).maybeSingle()
+    if (error || !data) { if (error) console.error('[aria/search] venue location unread:', error.message); return au }
+    const t = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
+    const country = t(data.country) && /^[A-Z]{2}$/.test(String(data.country)) ? String(data.country) : 'AU'
+    const city = t(data.suburb) ?? t(data.city), region = t(data.business_state), timezone = t(data.timezone)
+    return { ...au, country, ...(city ? { city } : {}), ...(region ? { region } : {}), ...(timezone ? { timezone } : {}) }
+  } catch (e) { console.error('[aria/search] venue location unread:', (e as Error).message); return au }
+}
+
 export interface RunWebSearchArgs {
   businessId: string
   query: string
@@ -164,7 +182,7 @@ export async function runWebSearch(a: RunWebSearchArgs, deps: SearchDeps = {}): 
   const r = await anthropicWebSearch({
     query, model: cfg.model, apiKey: env.ANTHROPIC_API_KEY,
     allowedDomains: cfg.allowedDomains, blockedDomains: cfg.blockedDomains,
-    userLocation: a.userLocation ?? { type: 'approximate', country: 'AU' },
+    userLocation: a.userLocation ?? await venueLocation(a.businessId, deps),
     fetchImpl: deps.fetchImpl, signal: a.signal,
   })
   if (!r.ok) {

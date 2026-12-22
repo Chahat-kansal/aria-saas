@@ -1,3 +1,4 @@
+import { listApprovals } from '@/lib/aria/approvals'
 import { truncateAtWord } from '@/lib/aria/thread-title'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
@@ -275,6 +276,10 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // as counted. The two numbers still differ, and SHOULD: "Awaiting you" counts decisions waiting,
   // the headline counts everything Aria noticed, which includes notices that are not decisions
   // (a zero-till day, lines below reorder). Different questions, differently labelled, both true.
+  // GAPS-1 (K11) — the list's own total over both queues. Null when it could not be read: the surface then
+  // falls back to the count above rather than showing a smaller number as the whole.
+  const approvalsTotal = await listApprovals(businessId).then(a => a.total)
+    .catch(e => { console.error('[ax-context] approvals total failed:', (e as Error).message); return null })
   const noticedTotal = awaitingTotal + (noticed.length - awaiting.length)
   // M11B — businessId ADDED. The surface needs to name the business when it delegates a job, and
   // the alternative was a SEVENTH copy of the "which business is this user in" resolver (failure
@@ -282,7 +287,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // one costs nothing and duplicates nothing. Purely additive: the one consumer is
   // AskAriaTransition, in this repo, and no field was removed, renamed or retyped.
   return {
-    businessId, ownerName, businessName, awaitingTotal, noticedTotal, today, awaiting, didToday, tags, noticed,
+    businessId, ownerName, businessName, awaitingTotal, approvalsTotal, noticedTotal, today, awaiting, didToday, tags, noticed,
     quiet: noticed.length === 0,
     greeting: currentGreeting(tz),
     stage: lifecycle?.stage ?? null,

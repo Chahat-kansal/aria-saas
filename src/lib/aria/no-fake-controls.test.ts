@@ -325,7 +325,9 @@ describe('MS17 · the rooms are over stores that have a writer', () => {
     // pins the server-side count, and the old shape is asserted ABSENT so it cannot come back.
     expect(SURFACE).toMatch(/awaitingCount = ctx\?\.awaitingTotal/)
     expect(SURFACE).not.toMatch(/awaitingCount = ctx\?\.awaiting\.length/)
-    expect(SURFACE).toMatch(/awaitingCount > 0 && <span className="badge">\{awaitingCount\}/)
+    // GAPS-1 (K11) — the badge is now the total the room itself lists (both queues), falling back to that count.
+    expect(SURFACE).toMatch(/const waitingBadge = ctx\?\.approvalsTotal \?\? awaitingCount/)
+    expect(SURFACE).toMatch(/waitingBadge > 0 && <span className="badge">\{waitingBadge\}/)
   })
 
   it('MUTATION PROBE — a hard-coded badge is caught', () => {

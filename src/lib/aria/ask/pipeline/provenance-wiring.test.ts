@@ -86,10 +86,12 @@ describe('M18 phase 4 · WALL 10 — no lane stores a turn without its anchors',
     ).toEqual([])
   })
 
-  it('the one exemption is named and reasoned, not a bare skip', () => {
+  it('the two exemptions are named and reasoned, not a bare skip', () => {
     // An exemption list without reasons becomes "everything is allowed" one entry at a time.
-    expect(Object.keys(PROVENANCE_EXEMPT)).toEqual(['save-plan.ts'])
+    expect(Object.keys(PROVENANCE_EXEMPT)).toEqual(['save-plan.ts', 'memory-command.ts'])
     expect(PROVENANCE_EXEMPT['save-plan.ts']).toMatch(/never receives a grounding/)
+    expect(PROVENANCE_EXEMPT['memory-command.ts']).toMatch(/never receives a grounding/) // GAPS-1
+    expect(readFileSync('src/app/api/aria/ask/route.ts', 'utf8')).toMatch(/savePlanGate: async input => .*memoryCommandGate\(input\)/)
     // And the exemption is only sound while that lane really does run as a pre-classifier gate.
     const src = strategySources()
     expect(src['save-plan.ts']).toContain('savePlanGate')
