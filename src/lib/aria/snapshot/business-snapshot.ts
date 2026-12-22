@@ -38,6 +38,7 @@
  * Writes use the admin client (RLS: owner SELECT only). Every caller has already resolved `businessId`
  * through its route's ownership rail; nothing here takes a business id from a request body.
  */
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, businessNow, toAESTStart, todayAEST } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '../business-timezone'
@@ -290,9 +291,10 @@ export async function buildBusinessSnapshot(businessId: string, opts: BuildOptio
     }),
     readNewestSaleAt(businessId, db).catch(e => { console.error('[snapshot] watermark read failed:', (e as Error).message); return undefined }),
     fact(['catalogue.stock_lines_with_reorder_level', 'catalogue.low_stock_lines'], unknown, async () => {
-      const rows = (must(await db.from('pos_outlet_inventory').select('product_id, items_on_hand, items_reorder_level')
-        .eq('business_id', businessId).not('items_reorder_level', 'is', null).limit(cap), 'pos_outlet_inventory') ?? []) as Array<{ product_id: string; items_on_hand: number | null; items_reorder_level: number | null }>
-      if (rows.length >= cap) throw new Error(`stock lines hit the row cap (${cap})`)
+      const all = (must(await db.from('pos_outlet_inventory').select('product_id, items_on_hand, items_reorder_level, pos_products(track_stock, track_inventory)')
+        .eq('business_id', businessId).not('items_reorder_level', 'is', null).limit(cap), 'pos_outlet_inventory') ?? []) as Array<{ product_id: string; items_on_hand: number | null; items_reorder_level: number | null; pos_products?: StockFlags | null }>
+      const rows = all.filter(r => isStockTracked(r.pos_products ?? {})) // TILL-FIX-1 P1
+      if (all.length >= cap) throw new Error(`stock lines hit the row cap (${cap})`)
       const low = rows.filter(r => r.items_on_hand != null && r.items_reorder_level != null && Number(r.items_on_hand) <= Number(r.items_reorder_level))
       return {
         lines: rows.length,

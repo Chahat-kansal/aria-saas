@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -19,7 +20,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   try {
     let query = supabase
       .from('pos_products')
-      .select('id, name, sku, barcode, price, cost_price, stock_quantity, low_stock_threshold, track_stock, is_active, pos_categories(name, color)')
+      .select('id, name, sku, barcode, price, cost_price, stock_quantity, low_stock_threshold, track_stock, track_inventory, is_active, pos_categories(name, color)')
       .eq('business_id', bid)
       .eq('is_active', true)
       .order('name');
@@ -52,7 +53,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
       return {
         ...p,
         stock_value: onHand * cost,
-        status: !p.track_stock ? 'untracked'
+        status: !isStockTracked(p) ? 'untracked'
           : onHand <= 0 ? 'out'
           : onHand <= (p.low_stock_threshold ?? 5) ? 'low'
           : 'ok',

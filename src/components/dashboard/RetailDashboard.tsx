@@ -1,4 +1,5 @@
 'use client';
+import { isStockTracked } from '@/lib/products/availability'
 import { shareRequest } from '@/lib/api/share-request'
 import { revenueAxisTick } from '@/lib/aria/fix-round-4a-data'
 import { pulseFromSeries } from '@/lib/pos/daily-series';
@@ -18,7 +19,7 @@ import { stockVerdict } from '@/lib/aria/all-clear-verdict';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface DailySale { total_amount: number; }
-interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; }
+interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; track_stock?: boolean | null; track_inventory?: boolean | null; }
 interface Leak     { id: string; title: string; monthly_loss: number; }
 interface ActivityEvent { time: string; icon: string; narrative: string; link: string | null; }
 interface Recommendation { id: string; title: string; priority: string; category: string; description: string; action_label: string; action_payload?: Record<string, string>; metric?: string; metric_label?: string; }
@@ -188,7 +189,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
 
       setStockProductCount(Array.isArray(stockRes.products) ? stockRes.products.length : null);
       const prods = stockRes.products ?? [];
-      setLowStock(prods.filter((p: Product) => p.stock_quantity <= (p.low_stock_threshold ?? 5)));
+      setLowStock(prods.filter((p: Product) => isStockTracked(p) && p.stock_quantity <= (p.low_stock_threshold ?? 5)));
       setLeaks(leaksRes.leaks ?? []);
       setBadgeCounts(badgeRes ?? {});
 

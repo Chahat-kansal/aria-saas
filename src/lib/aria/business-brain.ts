@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { AriaBusinessData, AriaDataStatus } from '@/lib/aria/business-data';
 import { AriaTask, runAriaModel } from '@/lib/aria/model-router';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
@@ -175,7 +176,9 @@ function compactData(data: AriaBusinessData) {
     sales: compactRows(data.sales, ['id', 'total_amount', 'total_cents', 'subtotal', 'discount_amount', 'created_at', 'sold_at', 'status'], 120),
     // SUBSTRATE move 1 — a price × 0.4 back-calculated cost_price is not a cost; it is withheld from
     // the model (compactRows already omits null fields) so Aria cannot quote a fabricated 60% margin.
-    products: compactRows(data.products.map((p: any) => looksBackCalculatedCost(p?.price, p?.cost_price) ? { ...p, cost_price: null } : p), ['id', 'name', 'sku', 'price', 'price_cents', 'cost_price', 'cost_cents', 'stock_quantity', 'current_stock', 'low_stock_threshold', 'reorder_point', 'is_active'], 120),
+    products: compactRows(data.products.map((p: any) => looksBackCalculatedCost(p?.price, p?.cost_price) ? { ...p, cost_price: null } : p)
+      // An item that is not counted has no stock figure to reason about (TILL-FIX-1 P1).
+      .map((p: any) => isStockTracked(p ?? {}) ? p : { ...p, stock_quantity: null, current_stock: null, low_stock_threshold: null, reorder_point: null }), ['id', 'name', 'sku', 'price', 'price_cents', 'cost_price', 'cost_cents', 'stock_quantity', 'current_stock', 'low_stock_threshold', 'reorder_point', 'is_active'], 120),
     sale_items: compactRows(data.sale_items, ['product_id', 'product_name', 'quantity', 'unit_price', 'line_total', 'created_at'], 200),
     inventory: compactRows(data.inventory, ['item_id', 'product_id', 'item_name', 'quantity_added', 'quantity_remaining', 'movement_type', 'expiry_date', 'created_at'], 120),
     suppliers: compactRows(data.suppliers, ['id', 'name', 'email', 'phone', 'lead_time_days', 'created_at'], 80),

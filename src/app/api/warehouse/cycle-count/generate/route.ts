@@ -56,7 +56,7 @@ async function _POST(req: Request) {
     return { ...i, velocity: vel, daysSinceCounted, score: vel * 0.6 + daysSinceCounted * 0.4 };
   });
 
-  const selected = scored.sort((a, b) => b.score - a.score).slice(0, 20);
+  const selected = scored.filter(i => i.isTracked !== false).sort((a, b) => b.score - a.score).slice(0, 20);
 
   // Create a cycle count session
   const sessionDate = new Date().toISOString().split('T')[0];

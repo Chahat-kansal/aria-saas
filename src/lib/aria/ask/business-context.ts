@@ -1,3 +1,4 @@
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { todayAEST, toAESTStart, startOfWeekAEST, businessNow, resolveTimezone, addDaysYmd } from '@/lib/date-au'
@@ -202,7 +203,7 @@ export async function buildAskAriaContext(
     viaSnapshot('month_to_date', () => supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed')),
     // BRAIN-2B P4 — every row, filtered below: "low" is at/below the product's OWN reorder level, or
     // under 5 when it has none (was `.lt('items_on_hand', 5)` only — 7 chai with a reorder level of 12 was "fine").
-    supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name)').eq('business_id', businessId).limit(2000),
+    supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name,track_stock,track_inventory)').eq('business_id', businessId).limit(2000),
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
     // Fetch top pending items + count for self-state grounding (canonical recommendations table)
@@ -303,7 +304,7 @@ export async function buildAskAriaContext(
   const avgTicket = salesCount > 0 ? Math.round(monthCents / salesCount) : 0
   console.log('[aria/context] month_revenue_cents', monthCents, 'rows', salesCount, 'business', businessId)
 
-  const lowStock = (lowStockRes.data ?? []).map((r: Record<string, unknown>) => ({
+  const lowStock = (lowStockRes.data ?? []).filter((r: Record<string, unknown>) => isStockTracked((r.pos_products as StockFlags | null) ?? {})).map((r: Record<string, unknown>) => ({
     id: String(r.product_id ?? r.id),
     name: String((r.pos_products as Record<string,unknown> | null)?.name ?? 'Unknown'),
     qty: Number(r.items_on_hand) || 0,

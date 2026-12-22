@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { callAnthropic } from '../providers/anthropic'
@@ -60,7 +61,7 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
     supabaseAdmin.from('pos_sales').select('total_amount,payment_method,created_at,served_by').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day30ago).order('created_at'),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', day7ago),
     // MS10 PHASE 3 — cost via resolveCostBatch (see the low-margin filter below).
-    supabaseAdmin.from('pos_products').select('id,name,price,stock_quantity,low_stock_threshold,reorder_point,is_active,track_stock').eq('business_id', businessId).eq('is_active', true),
+    supabaseAdmin.from('pos_products').select('id,name,price,stock_quantity,low_stock_threshold,reorder_point,is_active,track_stock,track_inventory').eq('business_id', businessId).eq('is_active', true),
     supabaseAdmin.from('pos_customers').select('segment,rfm_score_total,days_since_visit,lifetime_value_cents').eq('business_id', businessId),
     !privacy.memoryEnabled
       ? Promise.resolve({ data: [] as Array<{ kind: string; content: string; importance: number }> })
@@ -110,7 +111,7 @@ export async function buildHypothesisPrompt(businessId: string): Promise<{
     .map(p => ({ name: p.name, price: Number(p.price), cost: Number(genCostMap.get((p as { id?: string }).id ?? '')?.cost ?? 0) }))
 
   const deadStock = products
-    .filter(p => p.track_stock && Number(p.stock_quantity || 0) > 0)
+    .filter(p => isStockTracked(p) && Number(p.stock_quantity || 0) > 0)
     .slice(0, 5)
     .map(p => ({ name: p.name, qty: p.stock_quantity }))
 

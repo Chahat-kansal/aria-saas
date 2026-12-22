@@ -151,7 +151,7 @@ async function buildBriefingContext(businessId: string) {
   const [snapshot, { data: wSales }, { data: stock }, { data: items }] = await Promise.all([
     getRevenueSnapshot(businessId, yday),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', weekAgo),
-    supabaseAdmin.from('pos_products').select('name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('is_active', true).limit(20),
+    supabaseAdmin.from('pos_products').select('name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(20),
     supabaseAdmin.from('pos_sale_items').select('product_name,quantity').eq('business_id', businessId).gte('created_at', yStart).lte('created_at', yEnd),
   ])
 

@@ -198,6 +198,7 @@ async function _POST(req: Request) {
       .select('id,name,stock_quantity,price,category_id')
       .eq('business_id', biz.id)
       .eq('is_active', true)
+      .not('track_stock', 'is', false).not('track_inventory', 'is', false)
       .lt('stock_quantity', 10),
     supabase.from('pos_products')
       .select('id,name,stock_quantity,price,category_id')

@@ -108,7 +108,7 @@ async function _GET(req: Request, { params }: Params) {
   if (sp.get('mode') === 'catalog') {
     const { data: prods } = await supabaseAdmin.from('pos_products')
       .select('id, name, sku, price, cost_price')
-      .eq('business_id', bid).eq('track_stock', true).eq('is_active', true)
+      .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true)
       .order('name').limit(500)
     const ids = (prods ?? []).map(m => m.id as string)
     const ohMap = new Map<string, number>()
@@ -136,7 +136,7 @@ async function _GET(req: Request, { params }: Params) {
   if (query) {
     const like = `%${query.replace(/[%_]/g, '')}%`
     const { data: matches } = await supabaseAdmin.from('pos_products')
-      .select('id, name, sku, price').eq('business_id', bid).eq('track_stock', true)
+      .select('id, name, sku, price').eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false)
       .or(`name.ilike.${like},sku.ilike.${like}`).order('name').limit(8)
     const ids = (matches ?? []).map(m => m.id as string)
     const ohMap = new Map<string, number>()

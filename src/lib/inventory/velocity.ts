@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
@@ -183,8 +184,9 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
     .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).limit(10000)
   if (!scores?.length) return empty
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods } = await supabase.from('pos_products').select('id, name').in('id', ids.slice(0, 10000))
+  const { data: prods } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
+  const notCounted = new Set((prods ?? []).filter(p => !isStockTracked(p)).map(p => p.id as string))
   const days = Math.max(1, Math.round((Number(scores[0].period_hours) || 24) / 24))
   const counts = { A: 0, B: 0, C: 0, dead: 0 }; let uncosted = 0
   const enriched = scores.map(s => {
@@ -192,12 +194,12 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
     const tier = (s.abc_tier as string) ?? 'dead'
     if (tier in counts) counts[tier as keyof typeof counts]++
     if (s.margin_pct == null) uncosted++
-    return { name: nameMap.get(s.product_id as string) ?? 'Unknown', units_per_day: Math.round(upd * 100) / 100, abc_tier: tier }
+    return { name: nameMap.get(s.product_id as string) ?? 'Unknown', units_per_day: Math.round(upd * 100) / 100, abc_tier: tier, counted: !notCounted.has(s.product_id as string) }
   })
   return {
     scored_at: latest.scored_at as string,
-    top_movers: [...enriched].sort((a, b) => b.units_per_day - a.units_per_day).slice(0, 5),
-    dead_stock: enriched.filter(e => e.abc_tier === 'dead').slice(0, 20).map(e => ({ name: e.name })),
+    top_movers: [...enriched].sort((a, b) => b.units_per_day - a.units_per_day).slice(0, 5).map(({ counted: _c, ...m }) => m),
+    dead_stock: enriched.filter(e => e.abc_tier === 'dead' && e.counted) /* an item that is not counted is not stock (TILL-FIX-1 P1) */.slice(0, 20).map(e => ({ name: e.name })),
     counts, uncosted,
   }
 }

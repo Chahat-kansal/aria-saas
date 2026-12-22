@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
@@ -105,8 +106,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     for (const item of (items ?? [])) {
       if (!item.product_id) continue;
       const { data: prod } = await supabase
-        .from('pos_products').select('track_stock').eq('id', item.product_id).maybeSingle();
-      if (!prod?.track_stock) continue;
+        .from('pos_products').select('track_stock, track_inventory').eq('id', item.product_id).maybeSingle();
+      if (!prod || !isStockTracked(prod)) continue;
       try {
         // SECURITY-P5 Tier 2 — supabaseAdmin (not the caller's session role) keeps this RPC callable
         // after EXECUTE is revoked from anon/authenticated at the DB level.

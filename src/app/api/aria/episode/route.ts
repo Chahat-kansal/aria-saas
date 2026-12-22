@@ -22,7 +22,7 @@ async function _GET(_req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   const takings = (d: string) => getRevenueSnapshot(bid, d, tz).then(s => ({ revenue: s.revenue, sales: s.transaction_count }))
   const [yesterday, lastWeek, waiting, stock, books, biz] = await Promise.all([
     tryRead('yesterday', takings(y)), tryRead('last week', takings(minus(y, 7))), tryRead('waiting', listApprovals(bid)),
-    supabaseAdmin.from('pos_products').select('name, stock_quantity, reorder_point, low_stock_threshold').eq('business_id', bid).eq('is_active', true).or('track_stock.is.null,track_stock.eq.true').limit(2000),
+    supabaseAdmin.from('pos_products').select('name, stock_quantity, reorder_point, low_stock_threshold').eq('business_id', bid).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(2000),
     supabaseAdmin.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('booking_date', today).neq('status', 'cancelled'),
     supabaseAdmin.from('businesses').select('owner_name').eq('id', bid).maybeSingle(),
   ])
