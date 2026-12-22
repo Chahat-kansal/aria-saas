@@ -921,6 +921,7 @@ export default function TerminalPage() {
           tax_cents: Math.round(tax * 100),
           total_cents: Math.round(tot * 100),
           customer_name: customer?.name ?? null,
+          customer_id: customer?.id ?? null, // STEAL-1 P4 — the display window looks up the rest itself
           loyalty_points: customer?.loyalty_points ?? 0,
           // ARIA-DISPLAY-2B — the display's backdrop choice rides the payload that already exists,
           // so the setting reaches the screen down the path that is already proven rather than a
