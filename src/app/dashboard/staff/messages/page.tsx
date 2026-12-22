@@ -88,7 +88,7 @@ export default function StaffMessagesPage() {
         </div>
         <button onClick={() => setShowCompose(true)}
           className="px-4 py-2 rounded-lg text-sm font-semibold"
-          style={{ background: '#2D5240', color: '#7FB897' }}>
+          style={{ background: '#2D5240', color: '#9AD0B2' }}>
           + New message
         </button>
       </header>
@@ -135,7 +135,7 @@ export default function StaffMessagesPage() {
           <div className="flex gap-2">
             <button onClick={send} disabled={sending}
               className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
-              style={{ background: '#2D5240', color: '#7FB897' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2' }}>
               {sending ? 'Sending…' : form.is_broadcast ? 'Broadcast' : 'Send'}
             </button>
             <button onClick={() => { setShowCompose(false); setError('') }}

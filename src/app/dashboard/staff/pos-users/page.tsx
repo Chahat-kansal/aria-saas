@@ -168,7 +168,7 @@ export default function PosUsersPage() {
                           onClick={() => save(u)}
                           disabled={saving === u.id}
                           className="text-xs px-4 py-1.5 rounded-lg font-medium disabled:opacity-50"
-                          style={{ background: '#2D5240', color: '#7FB897' }}
+                          style={{ background: '#2D5240', color: '#9AD0B2' }}
                         >
                           {saving === u.id ? 'Saving…' : 'Save permissions'}
                         </button>

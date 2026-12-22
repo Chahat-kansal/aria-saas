@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { shareRequest, forgetRunning } from '@/lib/api/share-request'
 import React, { useEffect, useState, useCallback } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
@@ -83,8 +84,8 @@ function LiveWidget({ bid }: { bid: string }) {
     <div style={{ background: 'rgba(29,158,117,0.05)', border: '1px solid rgba(29,158,117,0.15)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
       <span style={{ fontSize: 11, color: G, fontWeight: 700, letterSpacing: '0.06em' }}>ON SHIFT</span>
       {active.length === 0
-        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>No staff currently clocked in</span>
-        : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
+        ? <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No staff currently clocked in</span>
+        : active.map(t => { const m = Math.floor((Date.now() - new Date(t.clock_in).getTime()) / 60000); return (<div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Avatar name={t.staff_name} size={24} /><span style={{ fontSize: 12 }}>{t.staff_name}</span><span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{Math.floor(m / 60)}h {m % 60}m</span></div>) })}
     </div>
   )
 }
@@ -148,7 +149,7 @@ function ClockWidget({ bid }: { bid: string }) {
 
   return (
     <div style={{ background: active ? 'rgba(127,184,151,0.06)' : 'rgba(255,255,255,0.02)', border: '1px solid ' + (active ? 'rgba(127,184,151,0.25)' : 'rgba(255,255,255,0.06)'), borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-      <span style={{ fontSize: 11, color: active ? G : 'rgba(255,255,255,0.4)', fontWeight: 700, letterSpacing: '0.06em' }}>{active ? 'CLOCKED IN' : 'CLOCK IN/OUT'}</span>
+      <span style={{ fontSize: 11, color: active ? G : 'rgba(255,255,255,0.55)', fontWeight: 700, letterSpacing: '0.06em' }}>{active ? 'CLOCKED IN' : 'CLOCK IN/OUT'}</span>
       {options && options.length > 0 ? (
         <select value={options.some(o => o.value === name.trim()) ? name.trim() : ''} onChange={e => setName(e.target.value)}
           aria-label="Who is clocking in"
@@ -183,7 +184,7 @@ function LabourMetrics({ bid }: { bid: string }) {
   // FIX-ROUND-7 P3 (phone audit 5, U5) — "Labour cost (wk) $0 · Revenue (wk) $0" with no shifts and no
   // sales, while Shift reports showed "—" for the same thing. A figure with nothing behind it (no closed
   // shift / no sale this week, or the read failed) renders "—", never $0.
-  const [d, setD] = useState({ labour: 0, revenue: 0, hours: 0, shifts: 0, sales: 0, loaded: false })
+  const [d, setD] = useState({ labour: 0, revenue: 0, hours: 0, shifts: 0, unpriced: 0, sales: 0, loaded: false })
   const tz = useVenueTz()
   useEffect(() => {
     if (!bid) return
@@ -193,22 +194,24 @@ function LabourMetrics({ bid }: { bid: string }) {
       fetch(`/api/pos/sales?business_id=${bid}&since=${encodeURIComponent(w.from)}&limit=1000`).then(r => r.json()),
     ]).then(([ts, sl]) => {
       const done: TS[] = (ts.sessions ?? []).filter((s: TS) => s.clock_out)
-      const labour = done.reduce((s, t) => s + ((t.total_minutes ?? 0) / 60) * ((t.pay_rate_cents ?? 2500) / 100), 0)
+      const labour = done.reduce((s, t) => s + ((t.total_minutes ?? 0) / 60) * ((t.pay_rate_cents ?? 0) / 100), 0)
+      const unpriced = done.filter(t => !((t.pay_rate_cents ?? 0) > 0)).length // was priced at a guessed $25/h
       const hours = done.reduce((s, t) => s + (t.total_minutes ?? 0) / 60, 0)
       const revenue = (sl.sales ?? []).reduce((s: number, x: Record<string, unknown>) => s + Number(x.total_amount ?? 0), 0)
-      setD({ labour, revenue, hours, shifts: done.length, sales: (sl.sales ?? []).length, loaded: true })
+      setD({ labour, revenue, hours, shifts: done.length, unpriced, sales: (sl.sales ?? []).length, loaded: true })
     }).catch(() => {})
   }, [bid, tz])
-  const ratio = d.revenue > 0 ? (d.labour / d.revenue) * 100 : 0
+  const ratio = d.revenue > 0 && d.unpriced === 0 ? (d.labour / d.revenue) * 100 : 0
   const rc = ratio < 30 ? '#10b981' : ratio < 40 ? '#f59e0b' : '#ef4444'
-  const metrics: [string, string, string][] = [['Labour cost (wk)', d.loaded && d.shifts > 0 ? `$${d.labour.toFixed(0)}` : '—', G], ['Revenue (wk)', d.loaded && d.sales > 0 ? `$${d.revenue.toFixed(0)}` : '—', G], ['Hours worked', d.loaded && d.shifts > 0 ? `${d.hours.toFixed(1)}h` : '—', G], ['Labour ratio', d.revenue > 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 ? rc : 'rgba(255,255,255,0.4)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
+  const metrics: [string, string, string][] = [['Labour cost (wk)', d.loaded && d.shifts > d.unpriced ? `$${d.labour.toFixed(0)}` : '—', G], ['Revenue (wk)', d.loaded && d.sales > 0 ? `$${d.revenue.toFixed(0)}` : '—', G], ['Hours worked', d.loaded && d.shifts > 0 ? `${d.hours.toFixed(1)}h` : '—', G], ['Labour ratio', d.revenue > 0 && d.unpriced === 0 ? `${ratio.toFixed(1)}%` : '—', d.revenue > 0 && d.unpriced === 0 ? rc : 'rgba(255,255,255,0.55)']] // FIX-HONESTY-1 — no revenue → no ratio (was 0.0%, green)
   return (
-    <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+    <div className="m-stat-row" style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
       {metrics.map(([label, val, color]) => (
         <div key={label} style={{ flex: 1, minWidth: 110, ...card, padding: '12px 14px' }}>
-          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
+          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
           <p style={{ fontSize: 18, fontWeight: 700, color }}>{val}</p>
-          {label === 'Labour ratio' && <p style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)' }}>Benchmark 25–35%</p>}
+          {label === 'Labour cost (wk)' && d.unpriced > 0 && <p style={{ fontSize: 10, color: '#f59e0b' }}>{d.unpriced} shift{d.unpriced === 1 ? '' : 's'} with no pay rate not counted</p>}
+          {label === 'Labour ratio' && <p style={{ fontSize: 9, color: 'rgba(255,255,255,0.5)' }}>Benchmark 25–35%</p>}
         </div>
       ))}
     </div>
@@ -377,15 +380,15 @@ function ScheduleTab({ bid }: { bid: string }) {
       <div className="ws-strip">
         {weekDates.map((date, i) => (
           <div key={date} className="ws-day" style={{ ...card, padding: 8, minHeight: 90, minWidth: 0 }}>
-            <p className="ws-date" style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: '0 0 4px' }}>{DAY_SHORT[i]}<br /><strong style={{ color: '#e8ede7', fontSize: 13 }}>{date.slice(8)}</strong></p>
+            <p className="ws-date" style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: '0 0 4px' }}>{DAY_SHORT[i]}<br /><strong style={{ color: '#e8ede7', fontSize: 13 }}>{date.slice(8)}</strong></p>
             {(byDate[date] ?? []).map(s => (
               <ShiftChip key={s.id} name={s.staff_name ?? '?'} time={`${venueTime(s.start_time, tz)}–${venueTime(s.end_time, tz)}`} tone="manual">
-                <button className="ws-x" aria-label={`Delete ${s.staff_name ?? 'this'} shift`} onClick={() => fetch(`/api/pos/staff-shifts?id=${s.id}`, { method: 'DELETE' }).then(load)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.45)', cursor: 'pointer', fontSize: 11, padding: 0 }}>✕</button>
+                <button className="ws-x" aria-label={`Delete ${s.staff_name ?? 'this'} shift`} onClick={() => saveFetch(`/api/pos/staff-shifts?id=${s.id}`, { method: 'DELETE' }).then(load)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 11, padding: 0 }}>✕</button>
               </ShiftChip>
             ))}
             {!suggested && onDate(week?.shifts ?? [], date).map(s => <ShiftChip key={s.id} name={s.staff_name} time={`${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`} tone={week?.published ? 'published' : 'draft'} />)}
             {suggested && onDate(suggested.shifts, date).map(s => <ShiftChip key={s.id} name={s.staff_name} time={`${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`} tone="suggested" />)}
-            <button className="ws-btn" onClick={() => setAddForm({ date, staff_name: '', start_time: '09:00', end_time: '17:00', role: 'staff' })} style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>+ add</button>
+            <button className="ws-btn" onClick={() => setAddForm({ date, staff_name: '', start_time: '09:00', end_time: '17:00', role: 'staff' })} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>+ add</button>
           </div>
         ))}
       </div>
@@ -410,18 +413,18 @@ function ScheduleTab({ bid }: { bid: string }) {
       {known.length > 0 && (
         <div style={{ ...card }}>
           <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>Demand forecast for this week</p>
-          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 12 }}>Based on last 4 weeks of sales data</p>
+          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 12 }}>Based on last 4 weeks of sales data</p>
           <ResponsiveContainer width="100%" height={180}>
             <ComposedChart data={known}>
-              <XAxis dataKey="day" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }} tickFormatter={(d: string) => d.slice(0, 3)} axisLine={false} tickLine={false} />
-              <YAxis yAxisId="l" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `$${v}`} />
+              <XAxis dataKey="day" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 10 }} tickFormatter={(d: string) => d.slice(0, 3)} axisLine={false} tickLine={false} />
+              <YAxis yAxisId="l" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 9 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `$${v}`} />
               <YAxis yAxisId="r" orientation="right" tick={{ fill: G, fontSize: 9 }} axisLine={false} tickLine={false} domain={[0, 8]} />
               <Tooltip contentStyle={{ background: '#1a2620', border: '1px solid rgba(255,255,255,0.1)', fontSize: 11 }} />
               <Bar yAxisId="l" dataKey="predicted_revenue" fill="rgba(127,184,151,0.35)" radius={[3, 3, 0, 0]} name="Predicted Revenue ($)" />
               <Line yAxisId="r" dataKey="recommended_staff" stroke={G} strokeWidth={2} dot={{ r: 3, fill: G }} name="Most staff needed at once" />
             </ComposedChart>
           </ResponsiveContainer>
-          <div style={{ marginTop: 8 }}>{known.map(f => <p key={f.day} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', margin: '2px 0' }}>{f.day}: ${f.predicted_revenue} predicted → {f.recommended_staff} staff at the busiest time</p>)}</div>
+          <div style={{ marginTop: 8 }}>{known.map(f => <p key={f.day} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '2px 0' }}>{f.day}: ${f.predicted_revenue} predicted → {f.recommended_staff} staff at the busiest time</p>)}</div>
         </div>
       )}
     </div>
@@ -564,7 +567,7 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
   return (
     <div style={{ ...card, marginBottom: 16 }}>
       <p style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>✦ Roster generator</p>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>Only on days you&apos;re open, inside your hours</p>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Only on days you&apos;re open, inside your hours</p>
       <WhatWillBeUsed weekStart={weekStart} refresh={refresh} />
       <div style={{ marginBottom: 8 }}>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -598,7 +601,7 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
             return (
               <div key={d} style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '10px 0' }}>
                 <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 4px' }}>{DAY_SHORT[i]} {Number(d.slice(8))}</p>
-                {on.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', margin: 0 }}>No shifts</p>}
+                {on.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: 0 }}>No shifts</p>}
                 {on.map(s => (
                   <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '4px 0' }}>
                     <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{s.staff_name}{s.role ? <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}> · {s.role}</span> : null}</span>
@@ -615,11 +618,11 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, minWidth: 700 }}>
             <thead>
               <tr style={{ background: 'rgba(255,255,255,0.03)' }}>
-                <th style={{ textAlign: 'left', padding: '6px 10px', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em', position: 'sticky', left: 0, background: '#141a17' }}>Staff</th>
+                <th style={{ textAlign: 'left', padding: '6px 10px', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em', position: 'sticky', left: 0, background: '#141a17' }}>Staff</th>
                 {weekDates.map((d, i) => (
-                  <th key={d} style={{ padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', textAlign: 'center' }}>{DAY_SHORT[i]}<br /><span style={{ fontSize: 9 }}>{d.slice(8)}</span></th>
+                  <th key={d} style={{ padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', textAlign: 'center' }}>{DAY_SHORT[i]}<br /><span style={{ fontSize: 9 }}>{d.slice(8)}</span></th>
                 ))}
-                <th style={{ padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', textAlign: 'center' }}>Hrs</th>
+                <th style={{ padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', textAlign: 'center' }}>Hrs</th>
               </tr>
             </thead>
             <tbody>
@@ -627,7 +630,7 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
                 const totalHrs = Object.values(info.shifts).flat().reduce((a, s) => a + s.hours, 0)
                 return (
                   <tr key={staffId} style={{ borderTop: '1px solid rgba(255,255,255,0.04)' }}>
-                    <td style={{ padding: '6px 10px', fontWeight: 600, position: 'sticky', left: 0, background: '#141a17' }}>{info.name}{info.role ? <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.4)', marginLeft: 6 }}>{info.role}</span> : null}</td>
+                    <td style={{ padding: '6px 10px', fontWeight: 600, position: 'sticky', left: 0, background: '#141a17' }}>{info.name}{info.role ? <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.55)', marginLeft: 6 }}>{info.role}</span> : null}</td>
                     {weekDates.map(d => (
                       <td key={d} style={{ padding: 4, textAlign: 'center' }}>
                         {info.shifts[d]?.length ? info.shifts[d].map(s => {
@@ -658,7 +661,7 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
         </div>
       )}
       {!shifts.length && !generating && (
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 6 }}>No roster for this week yet.</p>
+        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginTop: 6 }}>No roster for this week yet.</p>
       )}
     </div>
   )
@@ -672,9 +675,10 @@ function TimesheetTab({ bid }: { bid: string }) {
   const [exportStart, setExportStart] = useState('')
   const [exportEnd, setExportEnd] = useState('')
   const [exporting, setExporting] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
 
   const load = useCallback(() => {
-    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`).then(d => setSessions(d.sessions ?? [])).catch(() => {})
+    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`).then(d => { setSessions(d.sessions ?? []); setLoadFailed(false) }).catch(() => setLoadFailed(true))
   }, [week, tz])
   useEffect(() => { if (bid) load() }, [bid, week, load])
 
@@ -734,35 +738,36 @@ function TimesheetTab({ bid }: { bid: string }) {
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', background: 'rgba(127,184,151,0.05)', borderRadius: 8, border: '1px solid rgba(127,184,151,0.12)' }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: G }}>Export payroll</span>
         <input type="date" value={exportStart} onChange={e => setExportStart(e.target.value)} style={{ ...inp, height: 28, padding: '4px 8px' }} />
-        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>to</span>
+        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>to</span>
         <input type="date" value={exportEnd} onChange={e => setExportEnd(e.target.value)} style={{ ...inp, height: 28, padding: '4px 8px' }} />
         <button onClick={() => exportPayroll('csv')} disabled={exporting} style={{ ...smBtn(G2), opacity: exporting ? 0.5 : 1 }}>CSV</button>
         <button onClick={() => exportPayroll('pdf')} disabled={exporting} style={{ ...smBtn(), opacity: exporting ? 0.5 : 1 }}>PDF</button>
         {exporting && <span style={{ fontSize: 11, color: G }}>Generating…</span>}
       </div>
       {approveNote && <p role="alert" style={{ fontSize: 12, color: '#f59e0b', margin: '0 0 10px' }}>{approveNote}</p>}
-      <div style={{ overflowX: 'auto' }}>
+      <div className="m-table-cards" style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
           <thead><tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            {['', 'Staff', 'Date', 'Clock In', 'Clock Out', 'Hours', 'Cost', 'Status', ''].map((h, i) => <th key={i} style={{ padding: '6px 10px', textAlign: 'left', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>)}
+            {['', 'Staff', 'Date', 'Clock In', 'Clock Out', 'Hours', 'Cost', 'Status', ''].map((h, i) => <th key={i} style={{ padding: '6px 10px', textAlign: 'left', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>)}
           </tr></thead>
           <tbody>{sessions.map(s => {
             const hrs = (s.total_minutes ?? 0) / 60; const rate = (s.pay_rate_cents ?? 0) / 100
             return (
               <tr key={s.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                <td style={{ padding: '6px 10px' }}><input type="checkbox" checked={selected.has(s.id)} onChange={e => { const ns = new Set(selected); e.target.checked ? ns.add(s.id) : ns.delete(s.id); setSelected(ns) }} /></td>
-                <td style={{ padding: '6px 10px', fontWeight: 600 }}>{s.staff_name}</td>
-                <td style={{ padding: '6px 10px', color: 'rgba(255,255,255,0.5)' }}>{formatAuDate(wall(s.clock_in).slice(0, 10))}</td>
-                <td style={{ padding: '6px 10px' }}>{wall(s.clock_in).slice(11, 16)}</td>
-                <td style={{ padding: '6px 10px' }}>{s.clock_out ? wall(s.clock_out).slice(11, 16) : <span style={{ color: G }}>Active</span>}</td>
-                <td style={{ padding: '6px 10px' }}>{fmtHrs(s.total_minutes)}</td>
-                <td style={{ padding: '6px 10px', color: G }}>${(hrs * rate).toFixed(2)}</td>
-                <td style={{ padding: '6px 10px' }}><span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: s.approved ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.06)', color: s.approved ? '#10b981' : 'rgba(255,255,255,0.4)' }}>{s.approved ? 'Approved' : 'Pending'}</span></td>
-                <td style={{ padding: '6px 10px' }}>{!s.approved && s.clock_out && <button onClick={() => approve(s.id)} disabled={approving.has(s.id)} style={smBtn(G2)}>{approving.has(s.id) ? 'Approving…' : 'Approve'}</button>}</td>
+                <td data-label={s.approved || !s.clock_out ? undefined : 'Select'} style={{ padding: '6px 10px' }}><input type="checkbox" aria-label={`Select ${s.staff_name}`} checked={selected.has(s.id)} onChange={e => { const ns = new Set(selected); e.target.checked ? ns.add(s.id) : ns.delete(s.id); setSelected(ns) }} /></td>
+                <td data-label="Staff" style={{ padding: '6px 10px', fontWeight: 600 }}>{s.staff_name}</td>
+                <td data-label="Date" style={{ padding: '6px 10px', color: 'rgba(255,255,255,0.5)' }}>{formatAuDate(wall(s.clock_in).slice(0, 10))}</td>
+                <td data-label="Clock in" style={{ padding: '6px 10px' }}>{wall(s.clock_in).slice(11, 16)}</td>
+                <td data-label="Clock out" style={{ padding: '6px 10px' }}>{s.clock_out ? wall(s.clock_out).slice(11, 16) : <span style={{ color: G }}>Active</span>}</td>
+                <td data-label="Hours" style={{ padding: '6px 10px' }}>{fmtHrs(s.total_minutes)}</td>
+                <td data-label="Cost" style={{ padding: '6px 10px', color: G }}>{s.total_minutes == null ? '—' : rate > 0 ? `$${(hrs * rate).toFixed(2)}` : 'No pay rate'}</td>
+                <td data-label="Status" style={{ padding: '6px 10px' }}><span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: s.approved ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.06)', color: s.approved ? '#10b981' : 'rgba(255,255,255,0.55)' }}>{s.approved ? 'Approved' : 'Pending'}</span></td>
+                <td style={{ padding: '6px 10px' }}>{!s.approved && s.clock_out && <button className="m-full" onClick={() => approve(s.id)} disabled={approving.has(s.id)} style={smBtn(G2)}>{approving.has(s.id) ? 'Approving…' : 'Approve'}</button>}</td>
               </tr>
             )
           })}</tbody>
         </table>
+        {sessions.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', padding: '16px 0', textAlign: 'center' }}>{loadFailed ? 'The timesheets could not be loaded. Reload the page.' : 'No timesheets for this week.'}</p>}
       </div>
       {Object.keys(totals).length > 0 && (
         <div style={{ ...card, marginTop: 14 }}>
@@ -812,8 +817,8 @@ function PerformanceTab({ bid }: { bid: string }) {
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
         {[7, 30, 90].map(p => <button key={p} onClick={() => setPeriod(p)} style={tabBtnStyle(period === p)}>{p}d</button>)}
       </div>
-      {loading ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>Loading…</p>
-        : rows.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>No data. Ensure sales have served_by set.</p>
+      {loading ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Loading…</p>
+        : rows.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No sales with a staff name, and no hours worked, in this period.</p>
         : rows.map((r, i) => {
           const rph = r.hours > 0 ? r.revenue / r.hours : 0
           const best = (() => { const b = rows[0]; return b.hours > 0 ? b.revenue / b.hours : 1 })()
@@ -829,7 +834,7 @@ function PerformanceTab({ bid }: { bid: string }) {
                 <div style={{ height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginBottom: 4 }}>
                   <div style={{ height: 4, width: `${Math.round((rph / (best || 1)) * 100)}%`, background: 'linear-gradient(90deg,#1D9E75,#7FB897)', borderRadius: 2 }} />
                 </div>
-                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: 0 }}>{r.count} sales · ${r.count > 0 ? Math.round(r.revenue / r.count) : 0} avg · {r.hours.toFixed(1)}h worked · <strong style={{ color: G }}>${rph.toFixed(0)}/hr</strong></p>
+                <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: 0 }}>{r.count} sales · ${r.count > 0 ? Math.round(r.revenue / r.count) : 0} avg · {r.hours.toFixed(1)}h worked · <strong style={{ color: G }}>${rph.toFixed(0)}/hr</strong></p>
               </div>
             </div>
           )
@@ -847,12 +852,14 @@ function LeaveTab({ bid }: { bid: string }) {
   const load = useCallback(() => { fetch('/api/pos/staff-leave').then(r => r.json()).then(d => setLeave(d.leave ?? [])).catch(() => {}) }, [])
   useEffect(() => { if (bid) load() }, [bid, load])
 
-  const update = (id: string, status: string) => fetch(`/api/pos/staff-leave?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }).then(load)
+  const update = (id: string, status: string) => saveFetch(`/api/pos/staff-leave?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }).then(load)
   const save = async () => {
     if (!form.start_date || !form.end_date) return
     setSaving(true)
-    await fetch('/api/pos/staff-leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form }) })
-    setSaving(false); setAdding(false); setForm({ staff_name: '', leave_type: 'annual', start_date: '', end_date: '', notes: '' }); load()
+    const r = await saveFetch('/api/pos/staff-leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form }) })
+    setSaving(false)
+    if (!r.ok) return
+    setAdding(false); setForm({ staff_name: '', leave_type: 'annual', start_date: '', end_date: '', notes: '' }); load()
   }
 
   const SC: Record<string, string> = { pending: '#f59e0b', approved: '#10b981', declined: '#ef4444' }
@@ -878,13 +885,13 @@ function LeaveTab({ bid }: { bid: string }) {
         </div>
       )}
       {leave.length === 0
-        ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>No leave requests.</p>
+        ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No leave requests.</p>
         : leave.map(l => (
           <div key={l.id} style={{ ...card, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             {l.staff_name && <Avatar name={l.staff_name} size={32} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>{l.staff_name ?? 'Staff'} · <span style={{ fontWeight: 400, color: 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{l.leave_type}</span></p>
-              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', margin: 0 }}>{l.start_date} → {l.end_date}{l.notes ? ` · ${l.notes}` : ''}</p>
+              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: 0 }}>{formatAuDate(l.start_date)} to {formatAuDate(l.end_date)}{l.notes ? ` · ${l.notes}` : ''}</p>
             </div>
             <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: `${SC[l.status] ?? '#fff'}20`, color: SC[l.status] ?? 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{l.status}</span>
             {l.status === 'pending' && (
@@ -915,7 +922,7 @@ function PortalBadge({ member }: { member: MR }) {
       {msg && <span style={{ fontSize: 10, color: msg.startsWith('Resent') ? G : '#ef4444' }}>{msg}</span>}
     </div>
   )
-  return <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>Not invited</span>
+  return <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>Not invited</span>
 }
 
 function TeamTab({ bid }: { bid: string }) {
@@ -949,32 +956,32 @@ function TeamTab({ bid }: { bid: string }) {
         <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} style={{ ...inp, background: '#1a2420' }}>
           {['active', 'inactive', 'terminated', 'all'].map(s => <option key={s} value={s} style={{ background: '#1a2420' }}>{s[0].toUpperCase() + s.slice(1)}</option>)}
         </select>
-        <Link href="/dashboard/staff/new" style={{ padding: '7px 14px', borderRadius: 8, background: '#2D5240', color: G, fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
+        <Link href="/dashboard/staff/new" style={{ padding: '7px 14px', borderRadius: 8, background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
       </div>
       {loading
-        ? <p style={{ textAlign: 'center', padding: '32px 0', fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>Loading…</p>
+        ? <p style={{ textAlign: 'center', padding: '32px 0', fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Loading…</p>
         : members.length === 0
-          ? <div style={{ textAlign: 'center', padding: '48px 0', color: 'rgba(255,255,255,0.3)' }}><p>No staff found.</p><Link href="/dashboard/staff/new" style={{ color: G, fontSize: 12 }}>Add first member →</Link></div>
-          : <div style={{ overflowX: 'auto' }}>
+          ? <div style={{ textAlign: 'center', padding: '48px 0', color: 'rgba(255,255,255,0.5)' }}><p>No staff found.</p><Link href="/dashboard/staff/new" style={{ color: G, fontSize: 12 }}>Add first member →</Link></div>
+          : <div className="m-table-cards" style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead><tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                {['Name', 'Position', 'Type', 'Pay', 'Skills', 'Visa', 'Portal', 'Status', ''].map((h, i) => <th key={i} style={{ padding: '6px 10px', textAlign: 'left', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>)}
+                {['Name', 'Position', 'Type', 'Pay', 'Skills', 'Visa', 'Portal', 'Status', ''].map((h, i) => <th key={i} style={{ padding: '6px 10px', textAlign: 'left', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>)}
               </tr></thead>
               <tbody>{members.map(m => (
                 <tr key={m.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                   <td style={{ padding: '8px 10px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <div style={{ width: 30, height: 30, borderRadius: '50%', background: m.color ?? '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff' }}>{m.first_name[0]}{m.last_name[0]}</div>
-                      <div><p style={{ fontWeight: 600, margin: 0 }}>{dn(m)}</p><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', margin: 0 }}>{m.work_email ?? m.personal_email ?? ''}</p></div>
+                      <div style={{ width: 30, height: 30, borderRadius: '50%', flexShrink: 0, background: m.color ?? '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff' }}>{m.first_name[0]}{m.last_name[0]}</div>
+                      <div style={{ textAlign: 'left', minWidth: 0 }}><p style={{ fontWeight: 600, margin: 0 }}>{dn(m)}</p><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: 0 }}>{m.work_email ?? m.personal_email ?? ''}</p></div>
                     </div>
                   </td>
-                  <td style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)' }}>{m.position}</td>
-                  <td style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{(m.employment_type ?? '').replace('_', ' ')}</td>
-                  <td style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)' }}>{pay(m)}</td>
-                  <td style={{ padding: '8px 10px' }}><div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>{(m.staff_member_skills ?? []).slice(0, 2).map((s, j) => s.staff_skills && <span key={j} style={{ fontSize: 9, padding: '1px 5px', borderRadius: 3, background: (s.staff_skills.color ?? '#6366f1') + '33', color: s.staff_skills.color ?? '#6366f1' }}>{s.staff_skills.name}</span>)}</div></td>
-                  <td style={{ padding: '8px 10px' }}>{(() => { const d = visaDaysLeft(m); if (d === null) return null; const c = d < 30 ? '#ef4444' : d < 60 ? '#f59e0b' : '#10b981'; return <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: c + '20', color: c }} title={'Visa expires ' + (m.visa_expiry_date ?? '')}>{d <= 0 ? 'Expired' : d + 'd'}</span> })()}</td>
-                  <td style={{ padding: '8px 10px' }}><PortalBadge member={m} /></td>
-                  <td style={{ padding: '8px 10px' }}><span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: SC[m.status]?.[0] ?? 'rgba(255,255,255,0.06)', color: SC[m.status]?.[1] ?? 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{m.status}</span></td>
+                  <td data-label="Position" style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)' }}>{m.position}</td>
+                  <td data-label="Type" style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{(m.employment_type ?? '').replace('_', ' ')}</td>
+                  <td data-label="Pay" style={{ padding: '8px 10px', color: 'rgba(255,255,255,0.5)' }}>{pay(m)}</td>
+                  <td data-label={m.staff_member_skills?.length ? 'Skills' : undefined} style={{ padding: '8px 10px' }}><div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>{(m.staff_member_skills ?? []).slice(0, 2).map((s, j) => s.staff_skills && <span key={j} style={{ fontSize: 9, padding: '1px 5px', borderRadius: 3, background: (s.staff_skills.color ?? '#6366f1') + '33', color: s.staff_skills.color ?? '#6366f1' }}>{s.staff_skills.name}</span>)}</div></td>
+                  <td data-label={m.visa_expiry_date ? 'Visa' : undefined} style={{ padding: '8px 10px' }}>{(() => { const d = visaDaysLeft(m); if (d === null) return null; const c = d < 30 ? '#ef4444' : d < 60 ? '#f59e0b' : '#10b981'; return <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: c + '20', color: c }} title={'Visa expires ' + (m.visa_expiry_date ?? '')}>{d <= 0 ? 'Expired' : d + 'd'}</span> })()}</td>
+                  <td data-label="Portal" style={{ padding: '8px 10px' }}><PortalBadge member={m} /></td>
+                  <td data-label="Status" style={{ padding: '8px 10px' }}><span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: SC[m.status]?.[0] ?? 'rgba(255,255,255,0.06)', color: SC[m.status]?.[1] ?? 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{m.status}</span></td>
                   <td style={{ padding: '8px 10px' }}><Link href={`/dashboard/staff/${m.id}`} style={{ fontSize: 11, color: G }}>View →</Link></td>
                 </tr>
               ))}</tbody>
@@ -982,8 +989,8 @@ function TeamTab({ bid }: { bid: string }) {
           </div>}
       <div style={{ marginTop: 16, padding: '12px 16px', background: 'rgba(59,130,246,0.05)', border: '1px solid rgba(59,130,246,0.15)', borderRadius: 10 }}>
         <p style={{ fontSize: 12, fontWeight: 600, color: '#3B82F6', marginBottom: 4 }}>Payroll & Xero integration</p>
-        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 8 }}>Aria tracks hours and wages. Transfer payroll via your accounting software.</p>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>Aria tracks hours and wages. Transfer payroll via your accounting software.</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <a href="https://www.xero.com/au/accounting-software/payroll/" target="_blank" rel="noopener noreferrer" style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid rgba(59,130,246,0.3)', color: '#3B82F6', fontSize: 11, fontWeight: 600, textDecoration: 'none' }}>Connect Xero</a>
           <a href="https://www.myob.com/au" target="_blank" rel="noopener noreferrer" style={{ padding: '5px 12px', borderRadius: 6, border: '1px solid rgba(59,130,246,0.3)', color: '#3B82F6', fontSize: 11, fontWeight: 600, textDecoration: 'none' }}>Connect MYOB</a>
         </div>
@@ -1015,9 +1022,9 @@ export default function StaffPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Staff</h1>
-          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>Deputy-level scheduling, timesheets &amp; analytics</p>
+          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>Rosters, timesheets, leave and performance</p>
         </div>
-        <Link href="/dashboard/staff/new" style={{ padding: '8px 16px', borderRadius: 8, background: '#2D5240', color: G, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
+        <Link href="/dashboard/staff/new" style={{ padding: '8px 16px', borderRadius: 8, background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
       </div>
       {bid && <LiveWidget bid={bid} />}
       {bid && <ClockWidget bid={bid} />}

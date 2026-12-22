@@ -19,7 +19,7 @@ describe('no invented zeros, currencies or promises', () => {
   })
   it('zero-data figures render as —', () => {
     expect(code('src/app/dashboard/reviews/page.tsx')).toMatch(/analytics\.total > 0 \? `\$\{analytics\.response_rate\}%` : '—'/)
-    expect(code('src/app/dashboard/staff/page.tsx')).toMatch(/d\.revenue > 0 \? `\$\{ratio\.toFixed\(1\)\}%` : '—'/)
+    expect(code('src/app/dashboard/staff/page.tsx')).toMatch(/d\.revenue > 0 && d\.unpriced === 0 \? `\$\{ratio\.toFixed\(1\)\}%` : '—'/)
     expect(code('src/app/dashboard/in-store/page.tsx')).toMatch(/conversations > 0 \?/)
     expect(code('src/app/dashboard/dynamic-pricing/page.tsx')).toMatch(/pending\.length > 0 \? 'A\$' \+ totalGain/)
   })
