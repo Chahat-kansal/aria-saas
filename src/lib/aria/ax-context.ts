@@ -107,6 +107,9 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
     .order('last_referenced_at', { ascending: false })
     .limit(60))
 
+  // SPEED-1 — sent with the reads above; used at the end.
+  const approvalsQ = listApprovals(businessId).then(a => a.total)
+    .catch(e => { console.error('[ax-context] approvals total failed:', (e as Error).message); return null })
   const tz = await tzQ
   let lifecycle: BusinessLifecycle | null = null
   try { lifecycle = await lifecycleQ } catch (e) {
@@ -278,8 +281,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // (a zero-till day, lines below reorder). Different questions, differently labelled, both true.
   // GAPS-1 (K11) — the list's own total over both queues. Null when it could not be read: the surface then
   // falls back to the count above rather than showing a smaller number as the whole.
-  const approvalsTotal = await listApprovals(businessId).then(a => a.total)
-    .catch(e => { console.error('[ax-context] approvals total failed:', (e as Error).message); return null })
+  const approvalsTotal = await approvalsQ
   const noticedTotal = awaitingTotal + (noticed.length - awaiting.length)
   // M11B — businessId ADDED. The surface needs to name the business when it delegates a job, and
   // the alternative was a SEVENTH copy of the "which business is this user in" resolver (failure
