@@ -9,6 +9,7 @@ import { waitUntil } from '@vercel/functions'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { generateArtifact, startArtifact } from '@/lib/artifacts/engine'
 import { listDedicated, tagHead } from '@/lib/artifacts/dedicated-routes'
+import { detectDecisionTool } from '@/lib/artifacts/mini-app/decision-route'
 import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 
 // PARITY-8 P5 (C13) — AI mini-apps ("make me a tip-split calculator / waste log / temperature check sheet").
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   try {
     const id = await startArtifact({ businessId: c.bid, userId: c.userId, conversationId: null, request, kind: 'mini_app', layout: 'tool_app', title: 'Tool' })
     await tagHead(c.bid, id, 'tool_app')
-    waitUntil(generateArtifact(id, { businessId: c.bid, userId: c.userId, conversationId: null, request, kind: 'mini_app', layout: 'tool_app' }).then(() => undefined))
+    waitUntil(generateArtifact(id, { businessId: c.bid, userId: c.userId, conversationId: null, request, kind: 'mini_app', layout: 'tool_app', decision: detectDecisionTool(request) === 'tool' }).then(() => undefined))
     return NextResponse.json({ id, status: 'generating' }, { status: 202, headers: NO_STORE })
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500, headers: NO_STORE }) }
 }
