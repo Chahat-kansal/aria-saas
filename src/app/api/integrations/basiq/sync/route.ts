@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -41,21 +42,21 @@ async function _GET(req: Request) {
     // Map basiq_account_id → our internal id
     const idMap: Record<string, string> = {};
     for (const a of accounts) {
-      const { data: row } = await supabaseAdmin.from('bank_accounts').upsert({
+      const { data: saved, error: accErr } = await upsertByKey(supabaseAdmin, 'bank_accounts', [{
         business_id, basiq_account_id: a.id, account_name: a.name,
         account_type: a.class?.type ?? null, institution_name: a.institution,
         balance: Number(a.balance ?? 0), available_balance: Number(a.availableFunds ?? 0),
         currency: a.currency ?? 'AUD', last_synced_at: new Date().toISOString(), is_active: true,
-      }, { onConflict: 'basiq_account_id' }).select('id, basiq_account_id').single();
-      if (row?.id) idMap[a.id] = row.id as string;
+      }], { key: ['business_id', 'basiq_account_id'] });
+      if (accErr) { console.error('[basiq/sync] account not saved:', accErr.message); continue; }
+      if (saved[0]?.id) idMap[a.id] = saved[0].id as string;
       accountsSynced++;
     }
 
     const txns = await listTransactions(userId, 90);
     for (const t of txns) {
       const internal = idMap[t.account];
-      try {
-        await supabaseAdmin.from('bank_transactions').upsert({
+      const { error: txErr } = await supabaseAdmin.from('bank_transactions').upsert({
           business_id, account_id: internal ?? null,
           basiq_transaction_id: t.id,
           description: t.description, amount: Number(t.amount ?? 0),
@@ -63,8 +64,8 @@ async function _GET(req: Request) {
           transaction_date: t.postDate ?? t.transactionDate ?? null,
           category: t.subClass?.title ?? t.class ?? null,
         }, { onConflict: 'basiq_transaction_id' });
-        txnsSynced++;
-      } catch { /* dedup conflict — skip */ }
+      if (txErr) console.error('[basiq/sync] transaction not saved:', txErr.message);
+      else txnsSynced++;
     }
   } catch (syncErr) {
     console.error('[basiq/sync] Basiq API unreachable — serving cached data:', syncErr);
