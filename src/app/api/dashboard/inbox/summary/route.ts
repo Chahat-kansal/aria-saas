@@ -67,9 +67,11 @@ Note: thumbs up/down feedback is not yet collected, so leave loved/disliked null
     } catch { /* keep heuristic summary */ }
   }
 
-  await supabaseAdmin.from('aria_signal_cache').upsert({
-    cache_key: cacheKey, payload: { summary }, expires_at: new Date(Date.now() + CACHE_TTL_MS).toISOString(),
+  const { error: cacheErr } = await supabaseAdmin.from('aria_signal_cache').upsert({
+    // signal_type is NOT NULL — without it nothing was ever cached and each open paid for a new summary.
+    cache_key: cacheKey, signal_type: 'inbox_summary', payload: { summary }, expires_at: new Date(Date.now() + CACHE_TTL_MS).toISOString(),
   }, { onConflict: 'cache_key' })
+  if (cacheErr) console.error('[inbox/summary] cache write failed:', cacheErr.message)
 
   return NextResponse.json({ summary, cached: false })
 }

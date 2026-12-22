@@ -117,7 +117,9 @@ export async function exportDeliverablePdf(outputId: string, businessId: string)
   if (readErr) throw new Error('Could not read deliverable: ' + readErr.message)
   if (!output) throw new Error('Deliverable not found or access denied')
   // OUTPUT-URGENT-1 ITEM 3 — a failed deliverable is never printed as if it were a finished document.
-  if (output.status !== 'ready') {
+  // BROKEN-WRITES-1 (B14) — 'partial' IS a finished document: it has its page (and usually its PDF) plus a
+  // note of what is missing. Only the statuses with no document behind them are refused.
+  if (output.status !== 'ready' && output.status !== 'partial') {
     throw new Error('This deliverable could not be produced, so there is no PDF to export')
   }
 

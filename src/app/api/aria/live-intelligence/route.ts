@@ -26,19 +26,20 @@ async function _POST(req: Request) {
 
   // Cache in Supabase for 1 hour — avoid calling Sonnet on every dashboard load
   const cacheKey = `live_intel_${bid}`
-  const { data: cached } = await supabaseAdmin
+  // BROKEN-WRITES-1 (B7) — keyed on cache_key (the table's only unique key) and expires_at. It used an
+  // updated_at column that does not exist, so nothing was ever cached and every dashboard load paid for a
+  // new answer. No business_id on the row, like the other two UI caches: rows that carry one are read into
+  // Ask Aria's context as business signals, and this is a finished sentence, not a signal.
+  const { data: cached, error: cacheErr } = await supabaseAdmin
     .from('aria_signal_cache')
-    .select('payload, updated_at')
-    .eq('business_id', bid)
-    .eq('signal_type', cacheKey)
+    .select('payload, expires_at')
+    .eq('cache_key', cacheKey)
     .maybeSingle()
+  if (cacheErr) console.error('[live-intelligence] cache read failed:', cacheErr.message)
 
-  if (cached?.payload && cached?.updated_at) {
-    const ageMs = Date.now() - new Date(cached.updated_at).getTime()
-    if (ageMs < 60 * 60 * 1000) { // 1 hour cache
-      const p = cached.payload as Record<string, unknown>
-      return NextResponse.json({ narrative: p.narrative, title: p.title, action: p.action, insight: p.narrative, cached: true })
-    }
+  if (cached?.payload && new Date(cached.expires_at as string).getTime() > Date.now()) {
+    const p = cached.payload as Record<string, unknown>
+    return NextResponse.json({ narrative: p.narrative, title: p.title, action: p.action, insight: p.narrative, cached: true })
   }
 
   const result = await ariaInvoke('ops_narrative', bid, { includeWeather: true })
@@ -46,13 +47,14 @@ async function _POST(req: Request) {
   const narrative = result.recommendation?.description ?? null
   const title = result.recommendation?.title ?? null
   const action = (result.recommendation?.payload as Record<string, unknown> | undefined)?.action ?? null
-  try {
-    await supabaseAdmin.from('aria_signal_cache').upsert({
-      business_id: bid, signal_type: cacheKey,
+  if (narrative) { // an empty answer is not worth holding for an hour
+    const { error: saveErr } = await supabaseAdmin.from('aria_signal_cache').upsert({
+      cache_key: cacheKey, signal_type: 'live_intelligence',
       payload: { narrative, title, action },
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'business_id,signal_type' })
-  } catch (e) { console.error('[non-fatal]', e) }
+      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(), // 1 hour cache
+    }, { onConflict: 'cache_key' })
+    if (saveErr) console.error('[live-intelligence] cache write failed:', saveErr.message)
+  }
 
   return NextResponse.json({
     narrative: result.recommendation?.description ?? null,

@@ -151,11 +151,14 @@ Give 3 specific insights and 1 recommended action. Format:
     }
 
     // Cache result
-    await supabase.from('external_data_cache').upsert({
+    const { error: cacheErr } = await supabase.from('external_data_cache').upsert({
       cache_key: `product_insights:${product_id}`,
       data: result,
+      source: 'aria_product_insights', // source and expires_at are NOT NULL; without them nothing was cached
+      expires_at: new Date(Date.now() + 3600000).toISOString(),
       cached_at: new Date().toISOString(),
     }, { onConflict: 'cache_key' })
+    if (cacheErr) console.error('[product-insights] cache write failed:', cacheErr.message)
 
     return NextResponse.json(result)
   } catch (err: unknown) {

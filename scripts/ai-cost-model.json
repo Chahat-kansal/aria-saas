@@ -55,6 +55,16 @@
   ],
   "estimatedComponents": [
     {
+      "key": "broken_writes_1_agents_that_now_save",
+      "label": "BROKEN-WRITES-1 — jobs whose saves were refused and now land: review sentiment (haiku) and supplier negotiation briefs (sonnet)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0011,
+      "usdPerBusinessPerDayHigh": 0.0071,
+      "basis": "No new call was written; two existing ones could not reach their input before. Review sentiment: ~200 in / 132 out at Haiku 4.5 $1/$5 = $0.00086 per NEW Google review, mid 0.5 a day, high 5 (the Places API returns 5); each review is analysed once now, where a refused save used to repeat it nightly. Supplier brief: ~1k in / 1.2k out at Sonnet 4.6 $3/$15 = $0.021 per urgent supplier per 30 days; mid 1 supplier, high 4 (supplier_invoices has 0 rows today, so $0 now). NOT netted, all downwards: the dashboard live-intelligence card (ops_narrative, ~$0.003 a call), customer insight, inbox summary and product insight now cache, so repeat loads make no call; weekly AEO checks are now kept instead of paid for and dropped. The daily AI limit for growth, pro and live-trial businesses is $5 instead of $2 (cost-guard.ts): a ceiling, not spend, and the same $5 every business already sat under."
+    },
+    {
       "key": "fix_round_4a_page_insight_facts",
       "label": "FIX-ROUND-4A P1 — /api/aria/page-insight system prompt now carries the account-age + lifecycle fact lines (sonnet)",
       "source": "estimate",
