@@ -27,14 +27,16 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { isValidNoticeId, isValidNoticeSource, type NoticeRef } from '@/lib/aria/notice-context'
 import { runTurn, type ParsedTurn } from '@/lib/aria/ask/pipeline/run-turn'
 import { parseMentions, type MentionRef } from '@/lib/aria/mentions'
-import { withPageRecord } from '@/lib/aria/ask/page-context'
+import { pageRecord, withPageRecord } from '@/lib/aria/ask/page-context'
 import { STRATEGIES } from '@/lib/aria/ask/strategies'
 import { admitBeforeParse, admitBadRequest, admitSpend } from '@/lib/aria/ask/pipeline/admission'
 import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
-import { runInTurnScope, markTurnPrivate, setTurnGoal, setTurnFeedback } from '@/lib/aria/privacy/turn-scope'
+import { goalFilesBlock } from '@/lib/aria/goals/goal-files'
+import { pageBlock } from '@/lib/aria/ask/page-block'
+import { runInTurnScope, markTurnPrivate, setTurnPage, setTurnGoal, setTurnFeedback } from '@/lib/aria/privacy/turn-scope'
 import { loadPreviousAnswerFeedback } from '@/lib/aria/ask/feedback-learn'
 import { loadTurnGoal, linkThreadToGoal } from '@/lib/aria/goals/goals'
 import { threadPrivacy } from '@/lib/aria/privacy/incognito'
@@ -88,7 +90,7 @@ const TurnBody = z.object({
  * otherwise 366 had already returned. Guarding it on `attachments.length > 0` here is exactly
  * equivalent and keeps the parse a single step.
  */
-async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId?: string | null }): Promise<ParsedTurn> {
+async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId?: string | null; page?: unknown }): Promise<ParsedTurn> {
   const contentType = req.headers.get('content-type') ?? ''
   let message = ''
   let conversationId: string | null = null
@@ -125,6 +127,8 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
       for (const file of files.slice(0, 5)) {
         const parsed = await parseAttachment(file)
         if (!('error' in parsed)) attachments.push(parsed)
+        // GAPS-1 (E1) — an unreadable file used to vanish, and the answer never mentioned it.
+        else attachments.push({ kind: 'plain_text', filename: file.name, bytes: file.size, extracted_text: '[Aria could not open this file: ' + parsed.error + ' Tell the owner that, and do not describe its contents.]' })
       }
     }
   } else {
@@ -149,6 +153,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     // OTHER-AI-45 P3 — Ask Aria Anywhere: on a record's own page, that record joins the turn (re-read by id + business).
     mentions = withPageRecord(mentions, body.page_context)
     if (extras && typeof body.goal_id === 'string') extras.goalId = body.goal_id
+    if (extras && body.page_context) extras.page = body.page_context
     clientMessages = Array.isArray(body.messages) ? (body.messages as typeof clientMessages).slice(-20) : []
     if (isValidNoticeId(body.notice_ref?.id) && isValidNoticeSource(body.notice_ref?.source)) {
       noticeRef = { id: body.notice_ref.id, source: body.notice_ref.source }
@@ -162,7 +167,7 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   // route.ts:368 — see the note above.
   if (!message && attachments.length > 0) message = 'Please analyse the attached file(s).'
 
-  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}) }
+  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}), ...(pageRecord(extras?.page) ? { pageRecord: true } : {}) }
 }
 
 /**
@@ -189,7 +194,7 @@ async function _POST(
   const rawFiles: File[] = []
   let savedFileIds: string[] = []
   // PARITY-FEAT-1 P4 — the chat's goal: the thread's own, else the one a new chat was started in.
-  const turnExtras: { goalId?: string | null } = {}
+  const turnExtras: { goalId?: string | null; page?: unknown } = {}
   let linkGoalId: string | null = null
   return runInTurnScope(() => runTurn(
     { req, bid: businessId, userId, supabase, onToken, signal, onStage },
@@ -210,7 +215,10 @@ async function _POST(
         if (prevFeedback) setTurnFeedback(prevFeedback)
         if (privacy.incognito) markTurnPrivate()
         const goal = await loadTurnGoal(businessId, privacy.goalId ?? turnExtras.goalId ?? null)
+        if (turnExtras.page) setTurnPage(await pageBlock(businessId, turnExtras.page))
         if (goal) {
+          // GAPS-1 (E7) — the goal's own files, the passages this question needs.
+          goal.files_block = await goalFilesBlock(businessId, goal.id, p.message)
           setTurnGoal(goal)
           // A thread not yet in a goal joins the one it was asked in (never a private chat).
           if (!privacy.goalId && !privacy.incognito) linkGoalId = goal.id

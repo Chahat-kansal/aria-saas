@@ -121,7 +121,7 @@ export function goalFact(goal: TurnGoal | null | undefined): string {
   if (goal.instructions) {
     lines.push('The owner\'s instructions for this goal (follow them unless a grounding or safety rule above says otherwise):\n' + goal.instructions)
   }
-  return lines.join('\n')
+  return lines.join('\n') + (goal.files_block ?? '')
 }
 
 /** The current turn's goal block ('' outside a goal). Used at every prompt site beside talkStyleFact. */

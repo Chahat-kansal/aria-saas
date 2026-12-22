@@ -45,6 +45,7 @@ import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, h
 import { capabilityAllowed } from '@/lib/aria/capabilities'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
+import { turnPageFact } from '@/lib/aria/privacy/turn-scope'
 import { replyLanguageFact } from '@/lib/aria/language/reply-language'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
@@ -239,6 +240,7 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
 • query_bookings, query_online_orders: bookings & orders data
 
 EXPORT TOOLS (create downloadable files):
+• build_spreadsheet: an Excel MODEL with live formulas (cash flow, roster cost, recipe cost, pricing, break-even, budget). Read the real figures first
 • generate_report: create Excel (.xlsx) or CSV file. ALWAYS use this when user says "in excel", "export", "download", "as a file", "create a report"
 
 WEB SEARCH — MANDATORY FOR THESE QUESTION TYPES (do not skip):
@@ -804,6 +806,8 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   systemPrompt += talkStyleFact(input.talkStyle)
   // PARITY-FEAT-1 P4 — a chat inside a goal is told the goal (owner's words; '' outside a goal).
   systemPrompt += turnGoalFact()
+  // GAPS-1 (L4) — the page (and the record open on it) the owner asked from; '' outside the floating Ask.
+  systemPrompt += turnPageFact()
   // FEEDBACK-LEARN-1 P1 — the owner marked the previous answer 👎: the fact + correct-or-ask ('' otherwise).
   systemPrompt += turnFeedbackFact()
   // PARITY-10 P3 — records the owner @-mentioned, re-read by id + business id ('' when none). A failed read
@@ -1471,7 +1475,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
 
   // Extract download URLs from any tool that produced one (reports, images, PDFs)
   const downloads: Array<{ filename: string; download_url: string; rows: number; format: string }> = []
-  const downloadProducers = ['generate_report', 'generate_image', 'generate_pdf']
+  const downloadProducers = ['generate_report', 'build_spreadsheet', 'generate_image', 'generate_pdf']
   for (const tc of toolResult.tool_calls) {
     if (!downloadProducers.includes(tc.name)) continue
     const r = tc.result as Record<string, unknown> | null

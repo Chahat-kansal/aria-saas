@@ -1,4 +1,5 @@
 'use client';
+import { usePageRecord } from '@/lib/ui/page-record'
 import { useState, useEffect } from 'react';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
@@ -22,6 +23,7 @@ export default function SuppliersPage() {
   const [form, setForm] = useState({ ...EMPTY });
   const [saving, setSaving] = useState(false);
   const [poModal, setPoModal] = useState<{ open: boolean; sup: Supplier | null }>({ open: false, sup: null });
+  usePageRecord('supplier', modal.open ? modal.sup?.id : poModal.open ? poModal.sup?.id : null); // GAPS-1 (L4)
   const [poProducts, setPoProducts] = useState<Product[]>([]);
   const [poQtys, setPoQtys] = useState<Record<string, string>>({});
   const [poSending, setPoSending] = useState(false);

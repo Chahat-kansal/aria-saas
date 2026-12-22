@@ -102,6 +102,8 @@ export interface TurnInput {
    * by id AND business id (src/lib/aria/mentions.ts). Absent/empty changes nothing.
    */
   readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
+  /** GAPS-1 — a record is open on the page the question came from (its facts are in the turn scope). */
+  readonly pageRecord?: boolean
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -334,9 +336,11 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // got "I don't have access to your business records") — a turn opened from one of Aria's own notices is
   // about THIS business by definition: it carries the notice's row. It never takes the context-free lane.
   const fromNotice = !!input.noticeRef
+  // GAPS-1 (L4) — "is this one worth it?" asked with an invoice, sale or CRM customer open is about that record.
+  const onRecord = !!input.pageRecord
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice && !onRecord
       && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
     out.push(candidate(
       'general',
@@ -369,7 +373,7 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
   // PARITY-RESEARCH P2 — "Search the web" on: the council has no web tools, so a web-mode turn skips
   // it and is answered by the main tool loop, which searches. Off (every existing client) → unchanged.
-  if (input.webMode === true || hasMentions) {
+  if (input.webMode === true || hasMentions || onRecord) {
     // no council candidate; fall through to the remaining lanes (PARITY-10 P3: nor for an @-mention)
   } else if (setupStep && !setupOverview) {
     out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))
@@ -602,6 +606,8 @@ export interface ParsedTurn {
   readonly webMode?: boolean
   /** PARITY-10 P3 — see TurnInput.mentions. */
   readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
+  /** GAPS-1 — a record is open on the page the question came from (its facts are in the turn scope). */
+  readonly pageRecord?: boolean
 }
 
 /** What the route knows before it has read the body. */
