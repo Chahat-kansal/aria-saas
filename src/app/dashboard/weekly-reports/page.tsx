@@ -223,7 +223,7 @@ export default function WeeklyReportsPage() {
               ].map(k => (
                 <div key={k.label} style={{ padding: 16, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
                   <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{k.label}</p>
-                  <p style={{ fontSize: 26, fontWeight: 600, color: k.color, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', margin: '4px 0' }}>{k.value}</p>
+                  <p style={{ fontSize: 'clamp(19px, 5.6vw, 26px)', fontWeight: 600, color: k.color, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', margin: '4px 0' }}>{k.value}</p>
                   {k.delta !== null && (
                     <p style={{ fontSize: 11, color: k.delta > 0 ? C.green : k.delta < 0 ? C.red : C.dim, fontWeight: 600 }}>{fmtPct(k.delta)} vs prior week</p>
                   )}

@@ -212,9 +212,9 @@ export default function MissedDemandPage() {
             {items.map(item => (
               <div key={item.id} className="rounded-xl p-4 border"
                 style={{ background: STATUS_COLORS[item.status] ?? 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                <div className="m-card-row flex items-start justify-between gap-4">
+                  <div className="m-card-words flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className="text-white font-medium text-sm">{item.product_name}</span>
                       {item.product_category && (
                         <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.5)' }}>
@@ -226,7 +226,7 @@ export default function MissedDemandPage() {
                         {item.status}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4 text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>
+                    <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>
                       <span>Asked {item.times_requested}× · {item.estimated_quantity_wanted} units wanted</span>
                       {item.approximate_price_point_cents && (
                         <span>~A${(item.approximate_price_point_cents / 100).toFixed(2)}</span>

@@ -129,7 +129,7 @@ export default function AutopilotPage() {
         </div>
         {/* GAPS-1 (K5/K6) — standing rules and approval limits live in the owner app; link them from here. */}
         <a href="/owner?to=autopilot" style={{ marginLeft: 'auto', minHeight: 44, display: 'inline-flex', alignItems: 'center', fontSize: 13, color: C.text, textDecoration: 'underline', textUnderlineOffset: 3 }}>Rules &amp; alerts</a>
-        <button onClick={runAnalysis} disabled={running} style={{ padding: '10px 22px', borderRadius: 10, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: running ? 0.6 : 1 }}>
+        <button onClick={runAnalysis} disabled={running} style={{ padding: '10px 22px', borderRadius: 10, border: 'none', background: C.violet, color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: running ? 0.6 : 1 }}>
           {running ? '✨ Analysing…' : '▶ Run Analysis'}
         </button>
       </div>
@@ -170,7 +170,7 @@ export default function AutopilotPage() {
                 <p style={{ fontSize: 32, marginBottom: 12 }}>⚡</p>
                 <p style={{ fontSize: 16, fontWeight: 700, color: C.text, marginBottom: 6 }}>No pending actions</p>
                 <p style={{ fontSize: 13, color: C.muted, marginBottom: 24 }}>Run analysis to generate AI-powered recommendations from your live sales data.</p>
-                <button onClick={runAnalysis} disabled={running} style={{ padding: '12px 28px', borderRadius: 12, border: 'none', background: C.violet, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: running ? 0.6 : 1 }}>
+                <button onClick={runAnalysis} disabled={running} style={{ padding: '12px 28px', borderRadius: 12, border: 'none', background: C.violet, color: '#0E1611', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: running ? 0.6 : 1 }}>
                   {running ? 'Analysing…' : '▶ Run Analysis Now'}
                 </button>
               </div>
@@ -191,10 +191,10 @@ export default function AutopilotPage() {
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {items.map(action => (
-                      <div key={action.id} style={{ background: pStyle.bg, border: '1px solid ' + pStyle.border, borderLeft: '4px solid ' + pStyle.accent, borderRadius: '0 12px 12px 0', padding: '16px 18px', display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                      <div key={action.id} className="m-card-row" style={{ background: pStyle.bg, border: '1px solid ' + pStyle.border, borderLeft: '4px solid ' + pStyle.accent, borderRadius: '0 12px 12px 0', padding: '16px 18px', display: 'flex', alignItems: 'flex-start', gap: 14 }}>
                         <span style={{ fontSize: 22, flexShrink: 0, marginTop: 2 }}>{CATEGORY_ICON[action.category] ?? CATEGORY_ICON.GENERAL}</span>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                        <div className="m-card-words" style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
                             <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: pStyle.accent + '20', color: pStyle.accent }}>{action.category}</span>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{action.title}</p>
                           </div>
@@ -202,7 +202,7 @@ export default function AutopilotPage() {
                           {action.estimated_impact && <p style={{ fontSize: 12, fontWeight: 600, color: pStyle.accent }}>💡 {action.estimated_impact}</p>}
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                          <button onClick={() => updateAction(action.id, 'approved')} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: C.green, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>✓ Approve</button>
+                          <button onClick={() => updateAction(action.id, 'approved')} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: C.green, color: '#0E1611', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>✓ Approve</button>
                           <button onClick={() => updateAction(action.id, 'dismissed')} title="Not now — dismiss this suggestion" style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid ' + C.border, background: 'transparent', color: C.muted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>✕ Not now</button>
                         </div>
                       </div>
@@ -293,7 +293,7 @@ export default function AutopilotPage() {
                           </div>
                           <div style={{ display: 'flex', gap: 6 }}>
                             <button onClick={() => saveOutcome(action.id)} disabled={savingOutcome}
-                              style={{ padding: '6px 14px', borderRadius: 7, border: 'none', background: C.green, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: savingOutcome ? 0.6 : 1 }}>
+                              style={{ padding: '6px 14px', borderRadius: 7, border: 'none', background: C.green, color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: savingOutcome ? 0.6 : 1 }}>
                               {savingOutcome ? 'Saving...' : 'Save outcome'}
                             </button>
                             <button onClick={() => setEditingOutcome(null)}

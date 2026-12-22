@@ -543,6 +543,17 @@ html.intro-pending body {
   #main-content button:not([role="switch"], .m-tap-ok, .relative.rounded-full) { min-width: 40px; }
   /* A link styled as a button (padding and a background) follows the same rule. */
   #main-content a[style*="padding"]:not(.m-tap-ok) { min-height: 40px; }
+  /* The row holding the page title and its buttons wraps. It never did, so the buttons kept their width and the title
+     was squeezed to a letter or two per line. The title keeps a readable width and the buttons take the next line. */
+  #main-content :is([style*="space-between"], .justify-between):is(:has(> h1), :has(> div > h1)) { flex-wrap: wrap !important; row-gap: 10px !important; }
+  #main-content :is([style*="space-between"], .justify-between) > div:has(> h1) { flex: 1 1 220px; min-width: 0; }
+  #main-content :is([style*="space-between"], .justify-between):is(:has(> h1), :has(> div > h1)) > div:not(:has(> h1)) { flex-wrap: wrap !important; flex-shrink: 1 !important; max-width: 100%; }
+  /* A card with an icon, words and buttons in one row: the buttons go under the words. */
+  .m-card-row { flex-wrap: wrap !important; row-gap: 10px !important; }
+  .m-card-row > .m-card-words { flex: 1 1 calc(100% - 56px) !important; min-width: 0 !important; }
+  .m-only-phone { display: block !important; }
+  /* A grid that names no columns gives its only column the width of its longest line. */
+  #main-content .grid:not([class*=" grid-cols-"], [class^="grid-cols-"]) { grid-template-columns: minmax(0, 1fr); }
   /* A long word breaks instead of pushing its card, and headings never go below a readable column. */
   #main-content :is(h1, h2, h3, p, li, td, dd) { overflow-wrap: break-word; }
 
@@ -582,6 +593,9 @@ html.intro-pending body {
     transform: translateX(calc(100% + var(--m-dock-offset, 24px))) !important; opacity: 0 !important; pointer-events: none !important;
   }
 }
+
+/* PHONE-PASS — shown only by the phone block above. */
+@media (min-width: 641px) { .m-only-phone { display: none !important; } }
 
 /* FIX-ROUND-3B — `m-example-ph`: an input whose placeholder is an EXAMPLE, drawn faint and italic so it
    never reads as saved data (same treatment Settings uses — phone audit rows 22 and 55). All sizes. */

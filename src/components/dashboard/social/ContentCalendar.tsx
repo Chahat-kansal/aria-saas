@@ -457,7 +457,7 @@ function PostCard({
             <textarea value={editCaption} onChange={e => onEditCaptionChange(e.target.value)} rows={3}
               style={{ width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.3)', borderRadius: 6, padding: '6px 8px', color: '#fff', fontSize: 12, resize: 'none', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit' }} />
             <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-              <button onClick={onSaveEdit}   style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#fff', fontSize: 11, fontFamily: 'inherit' }}>Save</button>
+              <button onClick={onSaveEdit}   style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#0E1611', fontSize: 11, fontFamily: 'inherit' }}>Save</button>
               <button onClick={onCancelEdit} style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(255,255,255,0.06)', border: 'none', color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: 'inherit' }}>Cancel</button>
             </div>
           </div>
@@ -500,7 +500,7 @@ function PostCard({
             )}
             {post.approval_status === 'approved' && (
               <button onClick={onPublishNow} disabled={publishing}
-                style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#fff', fontSize: 11, fontFamily: 'inherit', opacity: publishing ? 0.7 : 1 }}>
+                style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#0E1611', fontSize: 11, fontFamily: 'inherit', opacity: publishing ? 0.7 : 1 }}>
                 {publishing ? 'Publishing...' : '🚀 Publish now'}
               </button>
             )}
@@ -525,7 +525,7 @@ function PostCard({
             <input type="datetime-local" value={newTime} onChange={e => setNewTime(e.target.value)}
               style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, padding: '4px 8px', color: '#fff', fontSize: 11, outline: 'none' }} />
             <button onClick={() => { onReschedule(newTime); setShowReschedule(false) }}
-              style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#fff', fontSize: 11, fontFamily: 'inherit' }}>
+              style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#0E1611', fontSize: 11, fontFamily: 'inherit' }}>
               Save
             </button>
           </div>

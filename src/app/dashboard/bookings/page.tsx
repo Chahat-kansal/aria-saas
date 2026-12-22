@@ -419,14 +419,16 @@ export default function BookingsPage() {
                   const isToday = ds === today
                   return (
                     <div key={ds} onClick={() => setSelectedDate(ds)}
-                      style={{ background: selectedDate === ds ? 'rgba(45,82,64,0.2)' : C.card, borderRadius: 10, padding: 10, cursor: 'pointer', border: '1px solid ' + (isToday ? C.green : selectedDate === ds ? C.darkGreen : C.border), minHeight: 110 }}>
+                      style={{ background: selectedDate === ds ? 'rgba(45,82,64,0.2)' : C.card, borderRadius: 10, padding: 'clamp(5px, 1.2vw, 10px)', cursor: 'pointer', minWidth: 0, border: '1px solid ' + (isToday ? C.green : selectedDate === ds ? C.darkGreen : C.border), minHeight: 110 }}>
                       <p style={{ fontSize: 11, color: isToday ? C.green : C.muted, fontWeight: isToday ? 700 : 400, marginBottom: 6 }}>{day.toLocaleDateString('en-AU', { weekday: 'short' })} {day.getDate()}</p>
+                      {/* 40px of width cannot hold a time and a name, so a phone shows how many; tapping the day lists them below. */}
+                      {dayBookings.length > 0 && <p className="m-only-phone" style={{ fontSize: 15, fontWeight: 700, color: C.green, textAlign: 'center', margin: 0 }}>{dayBookings.length}</p>}
                       {dayBookings.slice(0, 3).map(b => (
-                        <div key={b.id} onClick={e => { e.stopPropagation(); setSelectedBooking(b) }} style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: STATUS_COLOR[b.status] + '20', color: STATUS_COLOR[b.status], marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                        <div key={b.id} className="m-hide-phone" onClick={e => { e.stopPropagation(); setSelectedBooking(b) }} style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: STATUS_COLOR[b.status] + '20', color: STATUS_COLOR[b.status], marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer' }}>
                           {fmtTime(b.booking_time)} {b.customer_name}
                         </div>
                       ))}
-                      {dayBookings.length > 3 && <p style={{ fontSize: 10, color: C.muted }}>+{dayBookings.length - 3} more</p>}
+                      {dayBookings.length > 3 && <p className="m-hide-phone" style={{ fontSize: 10, color: C.muted }}>+{dayBookings.length - 3} more</p>}
                     </div>
                   )
                 })}

@@ -190,7 +190,7 @@ export default function ScheduledReportsPage() {
           <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Scheduled PDF Reports</h1>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Send recurring PDF reports to your accountant, partners, or team automatically.</p>
         </div>
-        <button onClick={() => setShowForm(s => !s)} style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+        <button onClick={() => setShowForm(s => !s)} style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
           + Schedule report
         </button>
       </div>
@@ -271,7 +271,7 @@ export default function ScheduledReportsPage() {
           </div>
 
           <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={create} disabled={creating || !form.label || !form.recipients.some(r => r.email)} style={{ padding: '9px 22px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: creating || !form.label || !form.recipients.some(r => r.email) ? 0.5 : 1, fontFamily: 'inherit' }}>
+            <button onClick={create} disabled={creating || !form.label || !form.recipients.some(r => r.email)} style={{ padding: '9px 22px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: creating || !form.label || !form.recipients.some(r => r.email) ? 0.5 : 1, fontFamily: 'inherit' }}>
               {creating ? 'Scheduling…' : 'Schedule report'}
             </button>
             <button onClick={() => setShowForm(false)} style={{ padding: '9px 18px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.1)', background: 'transparent', color: 'rgba(255,255,255,0.6)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>

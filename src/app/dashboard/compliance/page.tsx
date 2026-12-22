@@ -224,7 +224,7 @@ export default function CompliancePage() {
   }
 
   return (
-    <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px 28px' }}>
+    <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px clamp(16px, 4vw, 28px)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Compliance</h1>
@@ -237,7 +237,7 @@ export default function CompliancePage() {
             { id: 'bas',       label: '📋 BAS' },
           ] as const).map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id)}
-              style={{ ...BTN, background: activeTab === t.id ? '#7FB897' : 'rgba(255,255,255,0.06)', color: activeTab === t.id ? '#fff' : C.muted, border: '1px solid ' + (activeTab === t.id ? 'transparent' : C.border) }}>
+              style={{ ...BTN, background: activeTab === t.id ? '#7FB897' : 'rgba(255,255,255,0.06)', color: activeTab === t.id ? '#0E1611' : C.muted, border: '1px solid ' + (activeTab === t.id ? 'transparent' : C.border) }}>
               {t.label}
             </button>
           ))}
@@ -344,9 +344,9 @@ export default function CompliancePage() {
                   const exDays = daysUntil(item.expiry_date)
                   return (
                     <div key={item.id} style={{ background: C.card, border: '1px solid ' + (item.status === 'overdue' ? 'rgba(239,68,68,0.25)' : C.border), borderRadius: 12, overflow: 'hidden' }}>
-                      <div onClick={() => setExpanded(isExp ? null : item.id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', cursor: 'pointer' }}>
+                      <div className="m-card-row" onClick={() => setExpanded(isExp ? null : item.id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', cursor: 'pointer' }}>
                         <div style={{ width: 8, height: 8, borderRadius: '50%', background: PRIORITY_DOT[item.priority] ?? C.muted, flexShrink: 0 }} />
-                        <div style={{ flex: 1 }}>
+                        <div className="m-card-words" style={{ flex: 1 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <p style={{ fontSize: 13, fontWeight: 600, color: C.text, margin: 0 }}>{item.title}</p>
                             {days !== null && days <= 30 && item.status !== 'done' && (
@@ -418,7 +418,7 @@ export default function CompliancePage() {
                             </div>
                           )}
                           <button onClick={() => saveEvidence(item.id)} disabled={saving === item.id}
-                            style={{ ...BTN, background: '#7FB897', color: '#fff', opacity: saving === item.id ? 0.6 : 1 }}>
+                            style={{ ...BTN, background: '#7FB897', color: '#0E1611', opacity: saving === item.id ? 0.6 : 1 }}>
                             {saving === item.id ? 'Saving...' : 'Save evidence'}
                           </button>
                         </div>
@@ -557,7 +557,7 @@ export default function CompliancePage() {
                   ].join('\n')
                   navigator.clipboard.writeText(text).then(() => { setBasCopied(true); setTimeout(() => setBasCopied(false), 2000) }).catch(() => null)
                 }}
-                style={{ ...BTN, background: '#7FB897', color: '#fff', alignSelf: 'flex-start', fontSize: 13, padding: '8px 20px' }}
+                style={{ ...BTN, background: '#7FB897', color: '#0E1611', alignSelf: 'flex-start', fontSize: 13, padding: '8px 20px' }}
               >
                 {basCopied ? '✓ Copied!' : '📋 Copy for ATO portal'}
               </button>

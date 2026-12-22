@@ -277,7 +277,7 @@ export default function SlowDayPage() {
                 </div>
               )}
               {sentMsg && (
-                <div style={{ position: 'fixed', bottom: 24, right: 24, background: C.green, color: '#fff', padding: '10px 18px', borderRadius: 10, fontSize: 13, fontWeight: 600, zIndex: 9999 }}>
+                <div style={{ position: 'fixed', bottom: 24, right: 24, background: C.green, color: '#0E1611', padding: '10px 18px', borderRadius: 10, fontSize: 13, fontWeight: 600, zIndex: 9999 }}>
                   {sentMsg}
                 </div>
               )}

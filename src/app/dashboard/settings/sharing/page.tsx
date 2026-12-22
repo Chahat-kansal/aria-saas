@@ -90,7 +90,7 @@ export default function SharingSettingsPage() {
           <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Share with external people</h1>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Generate read-only links for your accountant, business partner, or landlord. No login required.</p>
         </div>
-        <button onClick={() => setShowForm(s => !s)} style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
+        <button onClick={() => setShowForm(s => !s)} style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
           + Create share link
         </button>
       </div>
@@ -138,7 +138,7 @@ export default function SharingSettingsPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={create} disabled={creating || !newLink.label || !newLink.pagesAllowed.length} style={{ padding: '9px 22px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: creating || !newLink.label || !newLink.pagesAllowed.length ? 0.5 : 1, fontFamily: 'inherit' }}>
+            <button onClick={create} disabled={creating || !newLink.label || !newLink.pagesAllowed.length} style={{ padding: '9px 22px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: creating || !newLink.label || !newLink.pagesAllowed.length ? 0.5 : 1, fontFamily: 'inherit' }}>
               {creating ? 'Generating…' : 'Generate & copy link'}
             </button>
             <button onClick={() => setShowForm(false)} style={{ padding: '9px 18px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.1)', background: 'transparent', color: 'rgba(255,255,255,0.6)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>

@@ -409,7 +409,7 @@ export default function CashFlowPage() {
                 setNewExpenseLabel('')
                 setNewExpenseAmount('')
               }}
-              style={{ padding: '7px 14px', borderRadius: 7, border: 'none', background: C.green, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '7px 14px', borderRadius: 7, border: 'none', background: C.green, color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               + Add
             </button>
           </div>
@@ -420,7 +420,7 @@ export default function CashFlowPage() {
               {expensesSavedAt && <span style={{ color: C.green, marginLeft: 8 }}>✓ Saved {expensesSavedAt}</span>}
             </p>
             <button onClick={async () => { await saveExpenses(expenses); setShowExpensePanel(false) }} disabled={expensesSaving}
-              style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: C.green, color: '#fff', fontSize: 12, fontWeight: 600, cursor: expensesSaving ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: expensesSaving ? 0.6 : 1 }}>
+              style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: C.green, color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: expensesSaving ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: expensesSaving ? 0.6 : 1 }}>
               {expensesSaving ? 'Saving…' : 'Save & Apply'}
             </button>
           </div>

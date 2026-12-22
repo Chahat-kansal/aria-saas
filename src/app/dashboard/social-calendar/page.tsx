@@ -136,7 +136,7 @@ export default function SocialCalendarPage() {
             </button>
           ))}
           <button onClick={() => setShowScheduler(!showScheduler)}
-            style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: C.violet, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+            style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: C.violet, color: '#0E1611', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
             + Schedule Post
           </button>
         </div>

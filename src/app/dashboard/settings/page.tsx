@@ -207,7 +207,7 @@ export default function DashboardSettingsPage() {
       {stepUpSheet}
 
       {/* Tab bar */}
-      <div ref={tabPill} style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>
+      <div ref={tabPill} className="m-tab-scroll" style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>
         {TABS.map((t, i) => (
           <button key={t} onClick={() => setTab(i)} aria-pressed={tab === i}
             style={{ padding: '9px 16px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: tab === i ? 700 : 400, color: tab === i ? 'var(--text-primary)' : 'var(--text-secondary)', borderBottom: tab === i ? '2px solid var(--violet)' : '2px solid transparent', marginBottom: -1 }}>

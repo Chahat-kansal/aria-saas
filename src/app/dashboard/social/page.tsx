@@ -902,7 +902,7 @@ export default function SocialPage() {
               placeholder={vc.socialCsvPlaceholder}
               style={{ width: '100%', padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff', fontSize: 11, fontFamily: 'monospace', resize: 'vertical', marginBottom: 8 }} />
             <button onClick={runBulkSchedule} disabled={!bulkCsv.trim()}
-              style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: bulkCsv.trim() ? 1 : 0.5 }}>
+              style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: bulkCsv.trim() ? 1 : 0.5 }}>
               Schedule batch
             </button>
             {bulkResult && <p style={{ fontSize: 12, color: bulkResult.startsWith('✓') ? '#7FB897' : C.red, marginTop: 8 }}>{bulkResult}</p>}

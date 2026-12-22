@@ -49,6 +49,12 @@ function calcTotals(lines: BLine[]) {
 const EMPTY_SVC = { name: '', description: '', unit_price: 0, gst_applicable: true, recurring: false }
 const EMPTY_LINE: BLine = { description: '', quantity: 1, unit_price: 0, gst_applicable: true }
 
+/** '12 min ago', '5 h ago', '3 d ago': it only ever counted minutes, so an old invoice read "Viewed 18562m ago". */
+function ago(iso: string): string {
+  const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  return m < 60 ? m + ' min ago' : m < 2880 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'
+}
+
 export default function InvoicesPage() {
   // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
   const vc = useVerticalCopy()
@@ -342,7 +348,7 @@ export default function InvoicesPage() {
             </div>
             {viewMode === 'pipeline' ? (
               <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, overflowX: 'auto' }}>
-                {[{ key: 'draft', label: 'Draft', color: '#9ca3af' }, { key: 'sent', label: 'Sent', color: '#3b82f6' }, { key: 'viewed', label: 'Viewed', color: '#a855f7' }, { key: 'paid', label: 'Paid', color: C.green }, { key: 'overdue', label: 'Overdue', color: '#ef4444' }].map(({ key, label, color }) => {
+                {[{ key: 'draft', label: 'Draft', color: '#9ca3af' }, { key: 'sent', label: 'Sent', color: '#3b82f6' }, { key: 'viewed', label: 'Viewed', color: '#C084FC' }, { key: 'paid', label: 'Paid', color: C.green }, { key: 'overdue', label: 'Overdue', color: '#ef4444' }].map(({ key, label, color }) => {
                   const col = invoices.filter(i => key === 'viewed' ? !!i.viewed_at : i.status === key)
                   return (
                     <div key={key} style={{ background: C.card, borderRadius: 10, padding: 12, border: '1px solid ' + C.border, minHeight: 120 }}>
@@ -371,7 +377,7 @@ export default function InvoicesPage() {
                 </div>
                 <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: C.text }}>${(Number(inv.total) || 0).toFixed(2)}</span>
-                  {inv.viewed_at && <span style={{ fontSize: 9, padding: '1px 6px', borderRadius: 8, background: 'rgba(168,85,247,0.12)', color: '#a855f7' }}>Viewed {Math.floor((Date.now() - new Date(inv.viewed_at).getTime()) / 60000)}m ago</span>}
+                  {inv.viewed_at && <span style={{ fontSize: 9, padding: '1px 6px', borderRadius: 8, background: 'rgba(168,85,247,0.12)', color: '#C084FC' }}>Viewed {ago(inv.viewed_at)}</span>}
                   <SBadge s={inv.status} />
                 </div>
               </div>
@@ -426,7 +432,7 @@ export default function InvoicesPage() {
                 {selected.status === 'paid' && selected.paid_at && (
                   <p style={{ fontSize: 12, color: C.muted, textAlign: 'center', margin: 0 }}>Paid {new Date(selected.paid_at).toLocaleDateString('en-AU')}</p>
                 )}
-                {selected.viewed_at && <p style={{ fontSize: 11, color: '#a855f7', margin: 0 }}>Opened {Math.floor((Date.now() - new Date(selected.viewed_at).getTime()) / 60000)}m ago</p>}
+                {selected.viewed_at && <p style={{ fontSize: 11, color: '#C084FC', margin: 0 }}>Opened {ago(selected.viewed_at)}</p>}
                 {!isReadOnly && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button onClick={toggleAutoReminders} style={{ ...BTN(selected.auto_reminders ? 'p' : 'g'), fontSize: 11 }}>Auto reminders: {selected.auto_reminders ? 'ON' : 'OFF'}</button>

@@ -378,7 +378,7 @@ export default function OrdersPage() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button onClick={saveSettings} disabled={settingsSaving}
-              style={{ padding: '10px 28px', borderRadius: 10, border: 'none', background: '#7FB897', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: settingsSaving ? 0.6 : 1 }}>
+              style={{ padding: '10px 28px', borderRadius: 10, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: settingsSaving ? 0.6 : 1 }}>
               {settingsSaving ? 'Saving…' : 'Save settings'}
             </button>
             {settingsSaved && <span style={{ fontSize: 13, color: '#7FB897', fontWeight: 600 }}>✓ Saved — next order will use these rules</span>}

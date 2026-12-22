@@ -235,7 +235,7 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
             </p>
             <div style={{ display: 'flex', gap: 10 }}>
               <button onClick={() => matchPrice(confirmMatch.product, confirmMatch.newPrice)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                style={{ flex: 1, padding: '10px 0', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                 Confirm
               </button>
               <button onClick={() => setConfirmMatch(null)}
@@ -300,7 +300,7 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
           style={{ flex: 1, padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)', color: '#fff', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
         />
         <button onClick={searchPrices} disabled={searching || !product.trim()}
-          style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: searching ? 0.6 : 1 }}>
+          style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: searching ? 0.6 : 1 }}>
           {searching ? 'Searching...' : 'Compare'}
         </button>
       </div>
@@ -710,7 +710,7 @@ export default function CompetitorsPage() {
             style={{ flex: 1, padding: '9px 12px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)', color: '#fff', fontSize: 13, outline: 'none' }}
           />
           <button onClick={addWatch} disabled={addingWatch || !newCompetitor.trim()}
-            style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: addingWatch ? 0.6 : 1 }}>
+            style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: addingWatch ? 0.6 : 1 }}>
             {addingWatch ? 'Adding…' : '+ Add'}
           </button>
         </div>

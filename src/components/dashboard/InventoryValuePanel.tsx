@@ -160,7 +160,7 @@ export default function InventoryValuePanel() {
               <TruthBadge grounding={mode === 'cost' ? sv.at_cost_grounding : 'verified'} />
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 46, lineHeight: 1, fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 600, color: mode === 'cost' ? C.gold : C.green }}>{money(heroValue)}</span>
+              <span style={{ fontSize: 'clamp(26px, 9vw, 46px)', lineHeight: 1.1, overflowWrap: 'anywhere', fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 600, color: mode === 'cost' ? C.gold : C.green }}>{money(heroValue)}</span>
               {sv.margin_pct != null && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, padding: '4px 10px', borderRadius: 999, color: C.green, background: C.green + '1a', border: `1px solid ${C.green}40` }}>
                   {sv.margin_pct}% margin
@@ -248,14 +248,15 @@ export default function InventoryValuePanel() {
           </div>
         </div>
         <div>
+          <style>{'@media (max-width:640px){.inv-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}.inv-row>:first-child{grid-column:1/-1}.inv-row>:nth-child(2){text-align:left!important}}'}</style>
           {topRows.map((r, i) => {
             const shown = mode === 'cost' ? r.value_at_cost : r.value_at_retail
             const barPct = Math.round(((Number(shown) || 0) / maxVal) * 100)
             return (
-              <div key={r.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.7fr)', gap: 10, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
+              <div key={r.id} className="inv-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.7fr)', gap: 10, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="inv-name" style={{ fontSize: 13, fontWeight: 600, color: C.text, minWidth: 0, overflowWrap: 'anywhere' }}>{r.name}</span>
                     <Chip source={r.cost_source} />
                     {/* MS9 PHASE 3 — the 60% tell. cost_price = price × 0.4 to the cent is the
                         signature of a back-calculated figure, not a recorded one. Disclosure only;

@@ -367,7 +367,7 @@ export default function RecipesPage() {
           </button>
           <button onClick={() => { setForm({ ...BLANK_RECIPE }); setEditId(null); setShowForm(true); }}
             className="px-3 py-2 rounded-xl text-xs font-medium text-white"
-            style={{ background: '#1D9E75' }}>
+            style={{ background: '#178260' }}>
             + Add recipe
           </button>
         </div>

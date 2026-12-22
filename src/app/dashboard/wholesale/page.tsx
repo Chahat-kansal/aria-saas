@@ -126,8 +126,8 @@ export default function WholesalePage() {
   const fetchAria = useCallback(async () => {
     if (!bid) return
     setAriaLoading(true)
-    const res = await fetch('/api/wholesale/aria-intelligence?business_id=' + bid).then(r => r.json()).catch(() => null)
-    setAria(res)
+    const res = await fetch('/api/wholesale/aria-intelligence?business_id=' + bid).then(r => (r.ok ? r.json() : null)).catch(() => null)
+    setAria(res) // an error answer used to be shown as if it were the insight, and crashed the page
     setAriaLoading(false)
   }, [bid])
 

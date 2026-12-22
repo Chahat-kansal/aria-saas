@@ -86,6 +86,8 @@ async function main() {
       const page = await ctx.newPage(), errs = [], bad = []
       page.on('pageerror', e => errs.push(e.message.slice(0, 200))); page.on('response', x => { if (x.status() >= 400 && x.url().includes('/api/')) bad.push(x.status() + ' ' + x.request().method() + ' ' + x.url().replace(BASE, '').slice(0, 110)) })
       let m
+      // One stuck page must not stop the walk.
+      const guard = setTimeout(() => { void browser.close().catch(() => {}) }, 240000)
       try {
         for (let n = 0; ; n++) try { await page.goto(BASE + r, { waitUntil: 'domcontentloaded', timeout: 180000 }); break } catch (e) { if (n > 20 || !/REFUSED|RESET|EMPTY|SOCKET|chrome-error/.test(e.message)) throw e; await new Promise(z => setTimeout(z, 4000)) } // the dev server restarts when it is full
         await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
@@ -100,6 +102,7 @@ async function main() {
         if (h > (w < 500 ? 832 : 860) + 20) { await page.setViewportSize({ width: w, height: Math.min(Math.ceil(h) + 40, 5200) }); await page.waitForTimeout(350); await page.screenshot({ path: join(out, `${name}-${w}-tall.png`) }) }
         m.url = page.url().replace(BASE, '')
       } catch (e) { m = { crash: String(e.message).slice(0, 300) } }
+      clearTimeout(guard)
       if (m.url?.includes('chrome-error') || (m.crash && !argv.includes('--once') && !again.has(r + w))) { again.add(r + w); if (again.size < 40) list.push(r) }
       report[r + (click ? ' > ' + click : '') + ' @' + w] = { ...m, errs, bad: [...new Set(bad)] }
       writeFileSync(file, JSON.stringify(report, null, 1))
