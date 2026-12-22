@@ -517,7 +517,9 @@ html.intro-pending body {
      `m-bottom-bar` lifts both buttons (and the brain drawer) above it and gives the scrolling
      main area extra room to match. */
   .m-fab-clear { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
-  body:has(.m-bottom-bar) .aria-fab-talk, body:has(.staff-tabs) .aria-fab-talk { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
+  body:has(.team-sheet) .aria-fab-talk, body:has(.team-sheet) .aria-fab-brain { display: none !important; } /* TEAM-1: never over a sheet's buttons */
+  body:has(.staff-tabs) .aria-fab-talk { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; } /* TEAM-1 */
+  body:has(.m-bottom-bar) .aria-fab-talk { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
   body:has(.m-bottom-bar) .aria-fab-brain { bottom: calc(128px + env(safe-area-inset-bottom, 0px)) !important; }
   body:has(.m-bottom-bar) .aria-shell main#main-content.overflow-y-auto {
     padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px));

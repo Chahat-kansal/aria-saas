@@ -56,10 +56,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = was }
   }, [onClose])
   return (
-    <div onClick={e => { if (e.target === e.currentTarget) onClose() }} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(20,32,26,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+    <div className="team-sheet" onClick={e => { if (e.target === e.currentTarget) onClose() }} style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(20,32,26,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
       <div role="dialog" aria-modal="true" aria-label={title} style={{ background: T.card, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '22px 22px 0 0', padding: '18px 18px calc(22px + env(safe-area-inset-bottom))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-          <h2 style={{ fontFamily: T.display, fontSize: 23, fontWeight: 600, color: T.ink, margin: 0 }}>{title}</h2>
+          <h2 style={{ fontFamily: T.display, fontSize: 23, fontWeight: 600, color: T.ink, margin: 0, fontVariantNumeric: 'lining-nums' }}>{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" style={{ width: 44, height: 44, borderRadius: 22, border: 'none', background: T.tint, color: T.deep, fontSize: 18, cursor: 'pointer', flexShrink: 0 }}>✕</button>
         </div>
         {children}
@@ -70,6 +70,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 export const FIELD: CSSProperties = { width: '100%', minHeight: 48, borderRadius: 12, border: '1px solid #cfd9d3', padding: '10px 13px', fontSize: 16, color: T.ink, background: '#fff', fontFamily: 'inherit', boxSizing: 'border-box' }
 export function Label({ text, children }: { text: string; children: ReactNode }) {
   return <label style={{ display: 'block', fontSize: 14, color: T.ink, fontWeight: 500, marginTop: 14 }}><span style={{ display: 'block', marginBottom: 6 }}>{text}</span>{children}</label>
+}
+
+/** A set of buttons under one question. Not a <label>: that would rename every button inside it. */
+export function Group({ text, children }: { text: string; children: ReactNode }) {
+  return <div role="group" aria-label={text} style={{ fontSize: 14, color: T.ink, fontWeight: 500, marginTop: 14 }}><span style={{ display: 'block', marginBottom: 6 }}>{text}</span>{children}</div>
 }
 
 export function PageTop({ title, sub }: { title: string; sub?: string }) {

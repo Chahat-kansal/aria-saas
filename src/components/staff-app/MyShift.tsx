@@ -2,7 +2,7 @@
 /** TEAM-1 — one of my shifts: when, who with, what to do, and the three honest answers (yes, can't, could someone else). */
 import { useCallback, useEffect, useState } from 'react'
 import type { OwnShift } from '@/lib/staff/portal'
-import { Btn, Card, dayWords, FIELD, hm, Label, Note, send, Sheet, T, whenWords } from './ui'
+import { Btn, Card, dayWords, FIELD, Group, hm, Note, send, Sheet, T, whenWords } from './ui'
 
 interface Mate { id: string; name: string; busy: string | null; swaps: Array<{ id: string; start: string; end: string; role: string | null }> }
 const REASONS = ["I'm sick", 'Family needs me', 'I have something else on', 'I need the rest']
@@ -81,12 +81,12 @@ function CantSheet({ s, onClose, onDecline, onDone }: { s: OwnShift; onClose: ()
   if (ok) return <Sheet title="Asked" onClose={onDone}><p style={{ fontSize: 15.5, lineHeight: 1.5, color: T.ink }}>{ok} The shift is still yours until your manager approves it.</p><Btn style={{ width: '100%', marginTop: 14 }} onClick={onDone}>Done</Btn></Sheet>
   return (
     <Sheet title={`${dayWords(s.start_time)}, ${hm(s.start_time)}–${hm(s.end_time)}`} onClose={onClose}>
-      <Label text="What's come up?">
+      <Group text="What's come up?">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
           {REASONS.map(r => <button type="button" key={r} onClick={() => setWhy(r)} aria-pressed={why === r} style={{ minHeight: 44, padding: '0 14px', borderRadius: 22, fontSize: 14.5, fontFamily: 'inherit', cursor: 'pointer', background: why === r ? T.deep : '#fff', color: why === r ? '#fff' : T.ink, border: '1px solid ' + (why === r ? T.deep : '#cfd9d3') }}>{r}</button>)}
         </div>
-        <input value={why} onChange={e => setWhy(e.target.value)} maxLength={200} placeholder="Or in your own words" style={FIELD} />
-      </Label>
+        <input value={why} onChange={e => setWhy(e.target.value)} maxLength={200} aria-label="Reason in your own words" placeholder="Or in your own words" style={FIELD} />
+      </Group>
       <Btn style={{ width: '100%', marginTop: 12 }} disabled={!why.trim()} busy={busy === 'no'} onClick={async () => { setBusy('no'); const saved = await onDecline(why); setBusy(''); if (saved) onDone(); else setErr('That did not save. Please try again.') }}>Tell my manager I can&apos;t</Btn>
       <h3 style={{ fontSize: 15, fontWeight: 600, color: T.ink, margin: '24px 0 4px' }}>Or find someone yourself</h3>
       {mates === null && <p style={{ fontSize: 14.5, color: T.muted }}>Checking who is free…</p>}

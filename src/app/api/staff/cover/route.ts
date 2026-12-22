@@ -52,7 +52,8 @@ async function _POST(req: Request) {
   const tz = await resolveBusinessTimezone(bid)
   const off = await editWeek(supabaseAdmin, bid, g.week_start, tz, id, shifts => shifts.filter(s => s.id !== id), s => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } })
   if (!off.ok) {
-    await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled' }).in('id', made.ids).eq('business_id', bid)
+    const { error: undo } = await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled' }).in('id', made.ids).eq('business_id', bid)
+    if (undo) console.error('[staff/cover] the unused open shift could not be removed:', undo.message)
     return NextResponse.json({ error: off.error }, { status: off.status })
   }
   return NextResponse.json({ ok: true, open_id: made.ids[0] })

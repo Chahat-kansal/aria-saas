@@ -1,6 +1,6 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { TimesheetReview } from '@/components/staff/TimesheetReview'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueMonday } from '@/lib/staff/schedule-week'
@@ -43,14 +43,16 @@ export default function TimesheetsPage() {
   // TEAM-1 — "Check" on the Staff page opens the week that needs it.
   useEffect(() => { const w = new URLSearchParams(window.location.search).get('week'); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(w) }, [])
 
+  const want = useRef(weekStart); want.current = weekStart
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const r = await fetch(`/api/staff/timesheets?week_start=${weekStart}`)
       if (!r.ok) throw new Error()
       const j = await r.json()
+      if (want.current !== weekStart) return // a slow answer for a week already left
       setTimesheets(j.timesheets ?? []); setFailed(false)
-    } catch { setTimesheets([]); setFailed(true) }
+    } catch { if (want.current !== weekStart) return; setTimesheets([]); setFailed(true) }
     setLoading(false); setStamp(s => s + 1)
   }, [weekStart])
 

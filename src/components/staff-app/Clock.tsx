@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { venueDay, venueHm, venueYmd } from '@/lib/ui/venue-time'
 import type { HomeData } from '@/lib/staff/portal-home'
-import { Btn, Card, FIELD, hm, hoursWords, Label, Note, send, Sheet, T } from './ui'
+import { Btn, Card, FIELD, Group, hm, hoursWords, Label, Note, send, Sheet, T } from './ui'
 
 const BREAKS = [0, 15, 30, 45, 60]
 function BreakPicker({ value, onPick }: { value: number | null; onPick: (n: number) => void }) {
@@ -32,7 +32,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
         <h2 style={{ fontFamily: T.display, fontSize: 24, fontWeight: 600, margin: 0, color: T.ink }}>You didn&apos;t clock out on {venueDay(clock.since, tz, { weekday: 'long' })}</h2>
         <p style={{ fontSize: 15, color: T.muted, margin: '4px 0 0' }}>You started at {venueHm(clock.since, tz)}. When did you finish?</p>
         <Label text="Finish time"><input type="time" value={fin} onChange={e => setFin(e.target.value)} style={FIELD} /></Label>
-        <Label text="Break taken"><BreakPicker value={brk} onPick={setBrk} /></Label>
+        <Group text="Break taken"><BreakPicker value={brk} onPick={setBrk} /></Group>
         {/* Earlier than the start means it ran past midnight. */}
         <Btn style={{ width: '100%', marginTop: 16 }} disabled={!fin || brk === null} busy={busy === 'missed_out'} onClick={() => { const past = fin <= venueHm(clock.since, tz); const on = past ? new Date(Date.parse(day + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10) : day; void act('missed_out', { finished_at: `${on}T${fin}`, break_minutes: brk }) }}>Save my finish time</Btn>
         {err && <Note>{err}</Note>}

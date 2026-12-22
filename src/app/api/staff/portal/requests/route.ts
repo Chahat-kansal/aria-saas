@@ -29,7 +29,7 @@ async function _GET(req: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const now = pic.today, week = mondayOf(mine.start_time.slice(0, 10))
   const people = ((data ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null }>).map(p => {
-    const swaps = pic.days.shifts.filter(s => s.staff_member_id === p.id && s.published && s.source === 'roster' && s.start_time.slice(0, 10) > now && mondayOf(s.start_time.slice(0, 10)) === week
+    const swaps = pic.days.shifts.filter(s => s.staff_member_id === p.id && s.published && s.source === 'roster' && s.start_time !== mine.start_time && s.start_time.slice(0, 10) > now && mondayOf(s.start_time.slice(0, 10)) === week
       && !whyNotFree(me.staff_member_id, s.start_time, s.end_time, pic, [mine.id]) && !whyNotFree(p.id, mine.start_time, mine.end_time, pic, [s.id]))
     return { id: p.id, name: (p.preferred_name || p.first_name) + ' ' + p.last_name.slice(0, 1), busy: whyNotFree(p.id, mine.start_time, mine.end_time, pic), swaps: swaps.map(s => ({ id: s.id, start: s.start_time, end: s.end_time, role: s.role })) }
   })

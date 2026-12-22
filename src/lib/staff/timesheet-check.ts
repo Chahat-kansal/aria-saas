@@ -17,7 +17,7 @@ export const OPEN_TOO_LONG_H = 16
 
 export type IssueKind = 'no_clock_out' | 'late' | 'left_early' | 'longer' | 'missed_break' | 'not_rostered' | 'no_rate' | 'finish_entered_later' | 'not_linked' | 'overlap'
 export interface Issue { kind: IssueKind; text: string }
-export interface SheetIn { id: string; staff_member_id: string | null; staff_name: string; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked?: number | null; pay_rate_cents: number | null; approved: boolean | null; finish_entered_later?: boolean; from_phone?: boolean }
+export interface SheetIn { break_type?: string | null; id: string; staff_member_id: string | null; staff_name: string; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked?: number | null; pay_rate_cents: number | null; approved: boolean | null; finish_entered_later?: boolean; from_phone?: boolean }
 export interface Planned { start_time: string; end_time: string; break_minutes: number; role: string | null }
 export interface Checked {
   id: string; staff_member_id: string | null; name: string; date: string; from: string; to: string | null
@@ -29,10 +29,10 @@ export interface PayContext { awards: VerifiedAwardKind[]; state: AuState; timez
 const min = (wall: string) => Date.parse(wall.slice(0, 16) + ':00Z') / 60_000
 export const span = (m: number) => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r} min` }
 
-export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null): { cents: number | null; hours: number | null; flags: PayFlag[] } {
+export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes' | 'break_type'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null): { cents: number | null; hours: number | null; flags: PayFlag[] } {
   if (!s.clock_out) return { cents: null, hours: null, flags: [] }
   const rate = Number(s.pay_rate_cents) || Number(rateOnFile) || null
-  const worked = Math.max(0, (Date.parse(s.clock_out) - Date.parse(s.clock_in)) / 3600_000 - (Number(s.break_minutes) || 0) / 60)
+  const worked = Math.max(0, (Date.parse(s.clock_out) - Date.parse(s.clock_in)) / 3600_000 - (s.break_type === 'paid' ? 0 : Number(s.break_minutes) || 0) / 60)
   const hours = s.hours_worked != null && Number(s.hours_worked) > 0 ? Number(s.hours_worked) : +worked.toFixed(2)
   if (!rate) return { cents: null, hours, flags: ['rate_unknown'] }
   const p = priceShiftPay({ start: s.clock_in, end: s.clock_out, paidHours: hours, rateCents: rate, employmentType, awards: c.awards, state: c.state, timezone: c.timezone })

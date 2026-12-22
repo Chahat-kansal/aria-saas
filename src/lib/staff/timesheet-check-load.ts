@@ -14,7 +14,7 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
   const ctx = await loadAwardContext(businessId), tz = ctx.timezone as string
   const pay: PayContext = { awards: ctx.awards, state: ctx.state, timezone: tz }
   const w = venueDayWindow(from, to, tz)
-  let q = supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,staff_name,clock_in,clock_out,break_minutes,hours_worked,pay_rate_cents,approved,allowances')
+  let q = supabaseAdmin.from('pos_timesheets').select('id,staff_member_id,staff_name,clock_in,clock_out,break_minutes,break_type,hours_worked,pay_rate_cents,approved,allowances')
     .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
   if (opts.staffId) q = q.eq('staff_member_id', opts.staffId)
   const [sheetQ, staffQ, team] = await Promise.all([

@@ -186,7 +186,10 @@ export async function fillOpenShift(businessId: string, openId: string, staffId:
     return s.ok ? { ok: true, published: false, name: to.name } : no('error' in s ? s.error : 'The roster could not be saved.', 500)
   }
   const res = await put().catch((e: unknown) => no(e instanceof Error ? e.message : 'The roster could not be saved.', 500))
-  if (!res.ok) await supabaseAdmin.from('staff_shifts').update({ status: 'open' }).eq('id', openId).eq('business_id', businessId)
+  if (!res.ok) {
+    const { error: undo } = await supabaseAdmin.from('staff_shifts').update({ status: 'open' }).eq('id', openId).eq('business_id', businessId)
+    if (undo) console.error('[shift-requests] the open shift could not be put back:', undo.message)
+  }
   return res
 }
 
