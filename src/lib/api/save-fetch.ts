@@ -16,6 +16,7 @@ export function refusalText(status: number, serverError: unknown): string {
   const technical = /violates|constraint|column|relation|schema cache|syntax|undefined|null value|JSON|_/.test(said)
   if (said && !technical && said.length <= 220 && status !== 500) return 'That was not saved: ' + said
   if (status === 403) return 'That was not saved: your login is not allowed to change it.'
+  if (status === 404 && !said) return 'That was not saved: this button is not connected to anything yet.'
   if (status === 429) return 'That was not saved: too many tries at once. Wait a minute and try again.'
   return 'That was not saved. Please try again. If it keeps happening, contact support.'
 }

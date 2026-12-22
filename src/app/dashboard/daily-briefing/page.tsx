@@ -210,15 +210,14 @@ export default function DailyBriefingPage() {
     try {
       const actionType = (rec as { action_type?: string }).action_type
       if (actionType === 'reorder' || rec.action_label?.toLowerCase().includes('reorder')) {
-        await saveFetch('/api/pos/purchase-orders', {
+        if (!(await saveFetch('/api/pos/purchase-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, notes: 'Auto from briefing: ' + rec.title }),
-        }).catch(() => null)
+        })).ok) { setActionFiring(prev => ({ ...prev, [key]: false })); return }
       } else if (actionType === 'winback' || rec.action_label?.toLowerCase().includes('winback')) {
-        await saveFetch('/api/aria/winback', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ business_id: business.id, customer_ids: [] }),
-        }).catch(() => null)
+        // Win-back needs a message the owner has read, and this sent none, so the route refused it every time.
+        router.push('/dashboard/winback')
+        setActionFiring(prev => ({ ...prev, [key]: false })); return
       } else if ((rec as unknown as { action_href?: string }).action_href?.includes('/promotions')) {
         router.push('/dashboard/promotions?prefill=flash_deal')
         setActionFiring(prev => ({ ...prev, [key]: false })); return
@@ -229,7 +228,7 @@ export default function DailyBriefingPage() {
         router.push((rec as unknown as { action_href: string }).action_href)
         setActionFiring(prev => ({ ...prev, [key]: false })); return
       }
-      saveFetch('/api/aria/autopilot-actions', {
+      fetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'briefing_rec_actioned', payload: { title: rec.title } }),
       }).catch(() => null)

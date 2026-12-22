@@ -168,6 +168,12 @@ type Priority = 'growth' | 'margin' | 'retention' | 'balanced'
 
 // ── Agent config ──────────────────────────────────────────────────────────────
 
+/** The agents an owner can start by hand, and the address that really runs each one. */
+const MANUAL_RUN: Record<string, string> = {
+  reorder: '/api/pos/agents/reorder', pricing: '/api/pos/agents/pricing', schedule: '/api/pos/agents/schedule',
+  customer_acquisition: '/api/agents/acquisition/run', inventory_financing: '/api/agents/financing/run',
+}
+
 const AGENT_CARDS: AgentCard[] = [
   { type: 'reorder', label: 'Smart Reorder', color: '#3B82F6', description: 'Monitors stock levels and triggers purchase orders before you run out.', icon: '📦' },
   { type: 'pricing', label: 'Pricing', color: '#F59E0B', description: 'Adjusts prices based on margin targets and competitor data.', icon: '💰' },
@@ -697,13 +703,12 @@ export default function AgentsPage() {
   const runAgent = async (agentType: string) => {
     setRunningAgents(prev => ({ ...prev, [agentType]: true }))
     setAgentRunResults(prev => ({ ...prev, [agentType]: 'Running...' }))
-    await saveFetch('/api/agents/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent_type: agentType, business_id: bid }),
-    }).catch(() => {})
+    // PHONE-PASS — this called /api/agents/run, which does not exist, and said "Done" whatever happened.
+    const r = await saveFetch(MANUAL_RUN[agentType], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run_now' }) })
+    const d = await r.json().catch(() => ({})) as { decisions?: unknown[] | number }
+    const found = Array.isArray(d.decisions) ? d.decisions.length : Number(d.decisions) || 0
     setRunningAgents(prev => ({ ...prev, [agentType]: false }))
-    setAgentRunResults(prev => ({ ...prev, [agentType]: 'Done' }))
+    setAgentRunResults(prev => ({ ...prev, [agentType]: !r.ok ? 'Did not run' : found ? `${found} new suggestion${found === 1 ? '' : 's'}` : 'Done, nothing new' }))
     setTimeout(() => setAgentRunResults(prev => { const n = { ...prev }; delete n[agentType]; return n }), 5000)
   }
 
@@ -975,13 +980,13 @@ export default function AgentsPage() {
                 </p>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <button onClick={() => runAgent(agent.type)} disabled={isRunning || !settings.enabled} style={{
+                  {MANUAL_RUN[agent.type] ? <button onClick={() => runAgent(agent.type)} disabled={isRunning || !settings.enabled} style={{
                     padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)',
                     background: 'transparent', color: '#7FB897', fontSize: 12, cursor: isRunning ? 'default' : 'pointer',
                     fontWeight: 600, opacity: isRunning || !settings.enabled ? 0.5 : 1,
                   }}>
                     {isRunning ? 'Running...' : runResult ?? 'Run now'}
-                  </button>
+                  </button> : <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>No manual run</span>}
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
                     {mode === 'auto' ? '⚡ Auto' : '✋ Suggest'}
                   </span>

@@ -144,10 +144,10 @@ export default function ProfitLeaksPage() {
       if (catKey === 'pricing_gap') {
         const suggestedPrice = (leak as unknown as { data?: { suggested_price?: number } }).data?.suggested_price;
         if (suggestedPrice) {
-          await saveFetch('/api/pos/products/' + leak.id, {
+          if (!(await saveFetch('/api/pos/products/' + leak.id, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ price: suggestedPrice }),
-          }).catch(() => null);
+          })).ok) { setFixingId(null); return }
         } else {
           router.push('/dashboard/products');
           setFixingId(null);
@@ -162,10 +162,10 @@ export default function ProfitLeaksPage() {
         setFixingId(null);
         return;
       } else if (catKey === 'lost_sales') {
-        await saveFetch('/api/pos/purchase-orders', {
+        if (!(await saveFetch('/api/pos/purchase-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, notes: 'Auto-created from profit leak: ' + leak.title }),
-        }).catch(() => null);
+        })).ok) { setFixingId(null); return }
       } else {
         router.push('/dashboard/ask-aria?q=' + encodeURIComponent('Fix profit leak: ' + leak.title));
         setFixingId(null);
@@ -174,7 +174,7 @@ export default function ProfitLeaksPage() {
       await markFixed(leak.id);
       setFixToast('Fix applied!');
       setTimeout(() => setFixToast(''), 2500);
-      saveFetch('/api/aria/autopilot-actions', {
+      fetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'profit_leak_fixed', payload: { category: catKey, title: leak.title } }),
       }).catch(() => null);

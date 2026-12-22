@@ -47,7 +47,7 @@ export default function LoyaltyPage() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/pos/loyalty/config').then(r => r.json()).catch(() => ({})),
+      fetch('/api/loyalty/config').then(r => r.json()).catch(() => ({})),
       fetch('/api/pos/customers?sort=total_spent&limit=10').then(r => r.json()).catch(() => ({ customers: [] })),
     ]).then(([cfgRes, custRes]) => {
       if (cfgRes.config) setConfig(c => ({ ...c, ...cfgRes.config }))
@@ -58,11 +58,16 @@ export default function LoyaltyPage() {
 
   async function save() {
     setSaving(true)
-    await saveFetch('/api/pos/loyalty/config', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(config),
-    }).catch(() => {})
-    setSaving(false); setSaved(true)
+    // PHONE-PASS — this sent PATCH to /api/pos/loyalty/config, which only reads: nothing here was ever saved, and the
+    // birthday and win-back texts never loaded. /api/loyalty/config is the same table with a save.
+    const { program_type, points_per_dollar, point_value_cents, stamps_to_reward, stamp_reward_text, birthday_reward_text, winback_after_days, winback_reward_text } = config
+    const r = await saveFetch('/api/loyalty/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ program_type, points_per_dollar, point_value_cents, stamps_to_reward, stamp_reward_text, birthday_reward_text, winback_after_days, winback_reward_text }),
+    })
+    setSaving(false)
+    if (!r.ok) return
+    setSaved(true)
     setTimeout(() => setSaved(false), 2500)
   }
 

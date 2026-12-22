@@ -1,4 +1,5 @@
 'use client'
+import { fromTypedTime, venueYmd } from '@/lib/ui/venue-time'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -77,20 +78,20 @@ export default function SocialCalendarPage() {
 
   function postsForDay(day: number): ScheduledPost[] {
     const dateStr = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0')
-    return posts.filter(p => p.scheduled_at?.startsWith(dateStr))
+    return posts.filter(p => venueYmd(p.scheduled_at, business?.timezone) === dateStr)
   }
 
   async function generateContent() {
     if (!business?.id) return
     setGenerating(true)
     try {
-      const res = await saveFetch('/api/social/generate', {
+      const res = await saveFetch('/api/social/growth-post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: business.id, platform: newPostPlatform, type: 'promotional' }),
+        body: JSON.stringify({ business_id: business.id, platform: newPostPlatform, save: false }),
       })
       const d = await res.json()
-      if (d.content) setNewPostContent(d.content)
+      if (d.caption) setNewPostContent(d.caption)
     } catch (e) { console.warn('[non-fatal]', e) }
     setGenerating(false)
   }
@@ -102,9 +103,9 @@ export default function SocialCalendarPage() {
         business_id: business.id,
         platform: newPostPlatform,
         content: newPostContent,
-        scheduled_at: new Date(newPostDate).toISOString(),
+        scheduled_at: fromTypedTime(newPostDate, business?.timezone) ?? '',
       })
-      if (!r.ok) { console.warn('[schedulePost]', r.error); load(); return }
+      if (!r.ok) { alert('The post was not scheduled. ' + (typeof r.error === 'string' ? r.error : 'Please try again.')); load(); return }
       setNewPostContent('')
       setNewPostDate('')
       setShowScheduler(false)

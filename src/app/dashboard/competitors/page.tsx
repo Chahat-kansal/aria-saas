@@ -263,21 +263,26 @@ function timeAgo(dateStr: string) {
 
 // Note: PriceComparisonTable does NOT call itself recursively
 function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }) {
+  const { business } = useBusinessContext()
+  const [note, setNote] = useState('')
   const [prices, setPrices] = useState<Record<string, string>>({})
   const [product, setProduct] = useState('')
   const [searching, setSearching] = useState(false)
 
   async function searchPrices() {
-    if (!product.trim()) return
-    setSearching(true)
+    if (!product.trim() || !business?.id) return
+    setSearching(true); setNote(''); setPrices({})
     try {
-      const res = await saveFetch('/api/aria/competitors', {
+      const res = await saveFetch('/api/aria/competitor-prices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'price_check', product, competitors: competitorNames }),
+        body: JSON.stringify({ business_id: business.id, product_name: product.trim(), competitors: competitorNames }),
       })
-      const d = await res.json()
-      if (d.prices) setPrices(d.prices)
+      // PHONE-PASS — it posted to a route that only answers GET, so Compare never showed anything.
+      const d = await res.json() as { competitors?: Array<{ competitor_name?: string; price_cents?: number }>; message?: string }
+      const found = (d.competitors ?? []).filter(c => c.competitor_name && Number(c.price_cents) > 0)
+      setPrices(Object.fromEntries(found.map(c => [c.competitor_name as string, 'A$' + (Number(c.price_cents) / 100).toFixed(2)])))
+      if (res.ok && !found.length) setNote(d.message ?? 'No current prices were found for that product.')
     } catch (e) { console.warn('[non-fatal]', e) }
     setSearching(false)
   }
@@ -299,6 +304,7 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
           {searching ? 'Searching...' : 'Compare'}
         </button>
       </div>
+      {note && <p role="status" style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', margin: 0 }}>{note}</p>}
       {Object.keys(prices).length > 0 && (
         <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>

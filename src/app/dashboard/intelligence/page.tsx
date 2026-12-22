@@ -170,12 +170,12 @@ export default function IntelligencePage() {
     if (!business?.id) return
     setVerdictFiring(prev => ({ ...prev, [h.id]: true }))
     try {
-      await saveFetch('/api/aria/hypotheses/' + h.id + '/outcome', {
+      if (!(await saveFetch('/api/aria/hypotheses/' + h.id + '/outcome', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ verdict }),
-      }).catch(() => null)
+      })).ok) return
       setHypotheses(hs => hs.map(item => item.id === h.id ? { ...item, outcome_verdict: verdict, status: 'closed' } : item))
-      saveFetch('/api/aria/autopilot-actions', {
+      fetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'intelligence_action_taken', payload: { event_type: 'hypothesis_verdict', verdict } }),
       }).catch(() => null)
@@ -191,33 +191,32 @@ export default function IntelligencePage() {
     setActionFiring(prev => ({ ...prev, [e.id]: true }))
     try {
       if (/low_stock|reorder/i.test(e.event_type)) {
-        await saveFetch('/api/pos/purchase-orders', {
+        if (!(await saveFetch('/api/pos/purchase-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, product_id: (e.data as { product_id?: string } | null)?.product_id }),
-        }).catch(() => null)
+        })).ok) { return }
       } else if (/pricing_gap|price_below_cost/i.test(e.event_type)) {
         const productId = (e.data as { product_id?: string } | null)?.product_id
         const suggestedPrice = (e.data as { suggested_price?: number } | null)?.suggested_price
         if (productId && suggestedPrice) {
-          await saveFetch('/api/pos/products/' + productId, {
+          if (!(await saveFetch('/api/pos/products/' + productId, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ price: suggestedPrice }),
-          }).catch(() => null)
+          })).ok) { return }
         }
       } else if (/dead_stock/i.test(e.event_type)) {
-        await saveFetch('/api/pos/promotions', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ business_id: business.id, discount_pct: 20, product_id: (e.data as { product_id?: string } | null)?.product_id }),
-        }).catch(() => null)
+        // PHONE-PASS — this posted a 20% discount in a shape the promotions route refuses, so it never did anything. A price cut is
+        // the owner's to set: open the promotions page.
+        router.push('/dashboard/promotions')
+        return
       } else if (/slow_day|quiet_period/i.test(e.event_type)) {
         router.push('/dashboard/promotions')
         setActionFiring(prev => ({ ...prev, [e.id]: false }))
         return
       } else if (/churn_risk|lapsed_customer/i.test(e.event_type)) {
-        await saveFetch('/api/aria/winback', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ business_id: business.id, customer_ids: (e.data as { customer_ids?: string[] } | null)?.customer_ids ?? [] }),
-        }).catch(() => null)
+        // Win-back needs a message the owner has read, and this sent none, so the route refused it every time.
+        router.push('/dashboard/winback')
+        return
       } else if (/review_unreplied/i.test(e.event_type)) {
         router.push('/dashboard/reviews')
         setActionFiring(prev => ({ ...prev, [e.id]: false }))
@@ -239,7 +238,7 @@ export default function IntelligencePage() {
       await acknowledge(e.id, true)
       setToast('Done')
       setTimeout(() => setToast(''), 2500)
-      saveFetch('/api/aria/autopilot-actions', {
+      fetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'intelligence_action_taken', payload: { event_type: e.event_type } }),
       }).catch(() => null)
