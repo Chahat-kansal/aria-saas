@@ -56,3 +56,11 @@ SUMMARY_PLACEHOLDER
 - Repeats of one title fold into one line. Decisions older than 14 days are counted and linked, not listed (Sip has over 1,200 pending).
 - Ask's badge and headline use the same total ("Nothing needs you" used to sit beside a badge).
 - Mutation: amount dropped from the fold key → 1 red.
+
+### 10 — background jobs
+- Each job is routed in code: built-in job skills (two asks → two real steps), the document maker, a sales view, or a write-up with read-only tools. The four jobs that failed in production are test cases, word for word.
+- A sales view that says "not my kind of report" is written up instead of failing. Every figure in a write-up is checked against what was read; an unread figure loses its line and the owner is told.
+- Real steps ("Reading your suppliers", "Checking every figure"), stop honoured between them, and plain failure messages instead of raw provider or database text.
+- Goals: up to four jobs at once per goal, with the goal's instructions and files (G3).
+- Mutation: skill routing off → red; read-only block off → red; figure check off → red.
+- Not run against the live model.

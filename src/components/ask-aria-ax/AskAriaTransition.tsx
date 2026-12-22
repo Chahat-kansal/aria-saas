@@ -288,6 +288,8 @@ export default function AskAriaTransition() {
   const chooseTalkStyle = useCallback((s: TalkStyle) => { setTalkStyle(s); writeTalkStyle(s) }, [])
   // PARITY-2A P5 — Quick / Think it through, per device. Quick is exactly the old behaviour.
   const [depth, setDepth] = useState<AnswerDepth>('quick')
+  // GAPS-1 — a finished goal job links here: `?made=1` opens the room its result is in.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('made') === '1') { setRoom('made'); setWorking(true) } }, [])
   // MICRO-10 04 — the rooms pill and the Quick/Think switch glide to the one you pick.
   const roomPill = useTabPill<HTMLElement>(room)
   const depthPill = useTabPill<HTMLSpanElement>(depth)
