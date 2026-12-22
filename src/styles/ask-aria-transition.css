@@ -691,3 +691,19 @@ a.mode.ax-goal{text-decoration:none}
   .flow{padding:14px 14px 18px}
   .m{max-width:100%}
 }
+
+/* ═══ ASK-FIT-1 (23 Dec, founder's phone screenshot: "the questions don't fit in the box") ═════════
+   .noticed is a flex column capped at 400px, so its cards SHRANK to fit; the opener card carries an
+   inline min-height:44px, which let it collapse to 44px with four lines of text spilling out. Cards now
+   keep the height their text needs and the list grows with them (the stage scrolls). On a phone the
+   action label sits under the text instead of taking half the row, and nothing scrolls sideways. */
+.nt{flex-shrink:0;width:100%;box-sizing:border-box}
+.nt .h,.nt .s{overflow-wrap:anywhere}
+.ax-surface:not(.work) .noticed{max-height:none;overflow:visible}
+@media (max-width:640px){
+  .ax-surface:not(.work) .stage{overflow-x:hidden}
+  .ax-surface .hero{min-width:0;max-width:100%}
+  .nt.ax-opener{flex-wrap:wrap}
+  .nt.ax-opener>span:nth-child(2){flex:1 1 calc(100% - 40px)}
+  .nt.ax-opener .arrow{margin-left:23px;font-size:14px;font-weight:600;color:var(--blue-d)}
+}

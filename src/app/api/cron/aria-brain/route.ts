@@ -40,6 +40,8 @@ export async function GET(req: Request) {
       .eq('business_id', bid)
       .eq('is_active', true)
       .not('stock_quantity', 'is', null)
+      // OBSERVE-ONCE-1 — a product the owner does not stock-track (a coffee made to order) has no stock to run out of.
+      .not('track_inventory', 'is', false)
       .or('stock_quantity.eq.0,reorder_point.not.is.null')
       .limit(50)
     const lowStockProducts = (stockCandidates ?? []).filter(p =>

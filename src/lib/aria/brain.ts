@@ -50,10 +50,43 @@ export async function logActivity(
   } catch (e) { console.error('[aria/brain] logActivity failed:', e) }
 }
 
+/**
+ * OBSERVE-ONCE-1 (23 Dec 2026) — one waiting decision per product, not one per check.
+ *
+ * Measured in production: ~1,150 pending inventory decisions for one cafe, the same five drinks repeated
+ * nightly since June ("Turmeric Latte Stock Depleted" x63), each one a paid model call and a push. The
+ * model words the title differently every time, so titles cannot dedupe them; the product id can.
+ *
+ * True when this product already has an observation in this category that is still waiting, or one the
+ * owner dealt with in the last 7 days. Observations without a product id are never held back. If the
+ * check itself cannot be read, the observation is skipped: a repeat alert is worse than a late one, and
+ * the next check tries again.
+ */
+export async function alreadyObserved(obs: Pick<AriaObservation, 'business_id' | 'category' | 'data'>): Promise<boolean> {
+  // A product, or a compliance item: aria-brain re-reports an overdue one nightly in the same way.
+  const key = obs.data?.product_id ? 'product_id' : 'item_id'
+  const subjectId = obs.data?.[key]
+  if (typeof subjectId !== 'string' || !subjectId) return false
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const { data, error } = await getSupabase()
+    .from('aria_autopilot_actions')
+    .select('id')
+    .eq('business_id', obs.business_id)
+    .eq('category', obs.category)
+    .eq('action_data->>' + key, subjectId)
+    .or(`status.eq.pending,created_at.gte.${since}`)
+    .limit(1)
+  if (error) { console.error('[aria/brain] alreadyObserved read failed:', error.message); return true }
+  return (data ?? []).length > 0
+}
+
 export async function ariaObserve(obs: AriaObservation): Promise<void> {
   try {
     const tracking = await isTracking(obs.business_id, obs.category)
     if (!tracking) return
+
+    // Checked BEFORE the model call: a repeat costs neither an AI call nor a push.
+    if (await alreadyObserved(obs)) return
 
     const { ariaInsight } = await import('@/lib/ai-router')
     const text = await ariaInsight({
