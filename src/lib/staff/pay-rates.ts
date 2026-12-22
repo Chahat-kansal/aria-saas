@@ -1,5 +1,6 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { localWallClock } from './award-pay'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export async function resolveHourlyRateCents(
   businessId: string,
@@ -10,8 +11,10 @@ export async function resolveHourlyRateCents(
    *  read on the venue's wall clock (a 7 am Sunday Melbourne shift picks the Sunday rate). Omitted =
    *  the old behaviour (UTC date, server-local weekday). Pass `atTime` on the same clock. */
   timezone?: string | null,
+  /** ROSTER-ONE — read with this client instead of the caller's session (a cron has none). */
+  db?: SupabaseClient,
 ): Promise<number> {
-  const supabase = createServerSupabaseClient()
+  const supabase = db ?? createServerSupabaseClient()
   const wall = timezone ? localWallClock(onDate.toISOString(), timezone) : null
   const dateStr = wall ? wall.slice(0, 10) : onDate.toISOString().slice(0, 10)
   const dayIndex = wall ? new Date(dateStr + 'T12:00:00Z').getUTCDay() : onDate.getDay()

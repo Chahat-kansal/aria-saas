@@ -10,6 +10,7 @@ import { resolveHourlyRateCents } from './pay-rates'
 import type { DraftShift, ForecastHistoryRow, ForecastHourRow, ShiftRateMap } from './roster-price'
 import { type AwardKind, type RateOnFile } from './roster-underpay'
 import { awardContextFor, loadEmploymentTypes, shiftWallClock, type AwardContext } from './roster'
+import { shiftInstant } from './roster-shape'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { CoverStaff, LeaveRow, Unavailability } from './roster-cover'
 
@@ -78,7 +79,7 @@ export async function loadRosterPriceInputs(businessId: string, shifts: DraftShi
   const rates: ShiftRateMap = {}
   for (const s of shifts) {
     if (!s.staff_member_id) { rates[s.id] = null; continue }
-    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, new Date(s.start_time), shiftWallClock(s.start_time, ctx).slice(11, 16), timezone)
+    const cents = await resolveHourlyRateCents(businessId, s.staff_member_id, shiftInstant(s.start_time, timezone), shiftWallClock(s.start_time, ctx).slice(11, 16), timezone)
     rates[s.id] = cents > 0 ? cents : null
   }
 
@@ -168,7 +169,7 @@ export async function loadCoverInputs(businessId: string, shifts: DraftShift[]):
   for (const s of affected) {
     for (const c of staff) {
       if (c.id === s.staff_member_id) continue
-      const cents = await resolveHourlyRateCents(businessId, c.id, new Date(s.start_time), shiftWallClock(s.start_time, tzCtx).slice(11, 16), timezone)
+      const cents = await resolveHourlyRateCents(businessId, c.id, shiftInstant(s.start_time, timezone), shiftWallClock(s.start_time, tzCtx).slice(11, 16), timezone)
       candidateRates[c.id + '|' + s.id] = cents > 0 ? cents : null
     }
   }

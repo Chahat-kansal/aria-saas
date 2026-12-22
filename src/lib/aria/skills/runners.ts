@@ -16,6 +16,8 @@ import { toAESTStart, toAESTEnd, todayAEST, addDaysYmd } from '@/lib/date-au'
 import { summariseBasSales, readCompletedSalesForBas } from '@/lib/bas/sales-totals'
 import { aud } from '@/lib/aria/ask/context-facts'
 import { localWallClock } from '@/lib/staff/award-pay'
+import { mondayOf } from '@/lib/staff/schedule-week'
+import { shiftInstant, usableShifts } from '@/lib/staff/roster-shape'
 import type { SkillFigure, SkillRunContext, SkillRunOutput } from './types'
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10)
@@ -153,9 +155,38 @@ export function nextWeekStart(today: string): string {
 /** The same wall-clock time, `days` later, in the venue's zone (DST-safe: rebuilt from the local date). */
 export function shiftWallForward(iso: string, days: number, tz: string): string {
   const wall = localWallClock(iso, tz) // YYYY-MM-DDTHH:MM
-  const date = addDaysYmd(wall.slice(0, 10), days)
-  const [h, m] = wall.slice(11, 16).split(':').map(Number)
-  return new Date(Date.parse(toAESTStart(date, tz)) + (h * 60 + m) * 60_000).toISOString()
+  // ROSTER-ONE — was venue midnight + 9 h, which is 10:00 (or 8:00) on the day the clocks change.
+  return shiftInstant(addDaysYmd(wall.slice(0, 10), days) + wall.slice(10), tz).toISOString()
+}
+
+/** No earlier roster to roll forward: draft one with the same scheduler as the Roster page. Saves nothing. */
+async function draftNextWeek(ctx: SkillRunContext, weekStart: string, priorRows: number): Promise<SkillRunOutput> {
+  const { draftRosterWeek, RosterDraftError } = await import('@/lib/staff/scheduler-load')
+  const proposal = { label: 'Open Roster', href: '/dashboard/staff/roster' }
+  try {
+    const d = await draftRosterWeek(ctx.businessId, weekStart)
+    const lines = [`**Roster proposal — week of ${longDate(weekStart)}** (a fresh draft: there is no earlier roster with shifts to roll forward)`, '', d.reasoning, '']
+    if (d.shifts.length) {
+      lines.push('| Day | Who | Time | Hours | Cost |', '|---|---|---|---|---|')
+      for (const s of d.shifts) lines.push(`| ${dayName(s.start_time.slice(0, 10))} | ${s.staff_name} | ${s.start_time.slice(11, 16)}–${s.end_time.slice(11, 16)} | ${s.hours} | ${s.cost_cents > 0 ? aud(s.cost_cents / 100) : 'no pay rate'} |`)
+      lines.push('', `**${d.total_hours} hours · ${aud(d.total_cost_cents / 100)}** · priced against the award for your state, penalty rates included.`)
+    }
+    for (const w of d.warnings) lines.push('⚠️ ' + w)
+    lines.push('', '**Nothing has been saved or published.** Open Roster to make this week real.')
+    return {
+      text: lines.join('\n'),
+      figures: [
+        fig('roster_total_hours', 'Rostered hours', d.total_hours, 'hours'),
+        fig('roster_total_cost', 'Roster wage cost', d.shifts.length && d.unknown_cost_shifts < d.shifts.length ? d.total_cost_cents / 100 : null),
+        fig('roster_shift_count', 'Shifts', d.shifts.length, 'count'),
+      ],
+      rowsRead: { pos_rosters: priorRows }, proposal,
+      unknown: d.unknown_cost_shifts ? [d.unknown_cost_shifts + ' shift(s) have no pay rate'] : [],
+    }
+  } catch (e) {
+    if (!(e instanceof RosterDraftError)) throw e
+    return { text: `**Roster for the week of ${longDate(weekStart)}** — there is no earlier roster with shifts to roll forward, and I can't draft one yet: ${e.message}`, figures: [], rowsRead: { pos_rosters: priorRows }, proposal, unknown: ['no roster could be drafted'] }
+  }
 }
 
 export async function runNextWeekRoster(ctx: SkillRunContext): Promise<SkillRunOutput> {
@@ -167,18 +198,15 @@ export async function runNextWeekRoster(ctx: SkillRunContext): Promise<SkillRunO
     .eq('business_id', ctx.businessId)
     .lt('week_start', weekStart)
     .order('week_start', { ascending: false })
-    .limit(4)
+    .limit(40) // ROSTER-ONE — was 4: the old hourly rows (two a day) hid a real roster behind them
   if (error) throw new Error('pos_rosters read failed: ' + error.message)
+  // ROSTER-ONE — a row counts as "last roster" only when it holds real shifts. The schedule agent's old hourly
+  // rows used to be picked here and rolled forward into an empty, $0 week.
   const base = ((prior ?? []) as Array<{ id: string; week_start: string; shifts: unknown }>)
-    .find(r => Array.isArray(r.shifts) && (r.shifts as unknown[]).length > 0)
-  if (!base) {
-    return {
-      text: `**Roster for the week of ${longDate(weekStart)}** — there is no earlier roster with shifts to start from. Build one week on the Roster page and I'll roll it forward, priced against the award, every week after.`,
-      figures: [], rowsRead: { pos_rosters: (prior ?? []).length },
-      proposal: { label: 'Open Roster', href: '/dashboard/staff/roster' }, unknown: ['no previous roster'],
-    }
-  }
-  const offsetDays = Math.round((Date.parse(weekStart + 'T00:00:00Z') - Date.parse(String(base.week_start).slice(0, 10) + 'T00:00:00Z')) / 86_400_000)
+    .map(r => ({ ...r, shifts: usableShifts(r.shifts, ctx.tz).shifts }))
+    .find(r => r.shifts.length > 0)
+  if (!base) return draftNextWeek(ctx, weekStart, (prior ?? []).length)
+  const offsetDays = Math.round((Date.parse(weekStart + 'T00:00:00Z') - Date.parse(mondayOf(String(base.week_start).slice(0, 10)) + 'T00:00:00Z')) / 86_400_000)
 
   const [{ data: staffRows, error: sErr }, { data: leave, error: lErr }] = await Promise.all([
     supabaseAdmin.from('staff_members').select('id, first_name, last_name, status').eq('business_id', ctx.businessId),
@@ -192,7 +220,7 @@ export async function runNextWeekRoster(ctx: SkillRunContext): Promise<SkillRunO
     .some(l => String(l.staff_id) === staffId && l.start_date <= day && l.end_date >= day)
 
   const dropped: string[] = []
-  const moved = ((base.shifts as StoredShift[]) ?? []).flatMap((s, i) => {
+  const moved = (base.shifts as StoredShift[]).flatMap((s, i) => {
     if (!s.staff_member_id || !s.start_time || !s.end_time) return []
     const start = shiftWallForward(s.start_time, offsetDays, ctx.tz)
     const end = shiftWallForward(s.end_time, offsetDays, ctx.tz)
