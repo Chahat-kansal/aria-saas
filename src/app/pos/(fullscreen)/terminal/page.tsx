@@ -62,6 +62,7 @@ import CartLineMenu from '@/components/pos/CartLineMenu';
 import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
+import { docketLabel, servesFood } from '@/lib/pos/kitchen-text';
 import GiftCardRest from '@/components/pos/GiftCardRest';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -112,6 +113,8 @@ interface CartItem {
   product: Product; qty: number; discount_percent?: number;
   label?: string; variantLabel?: string; modifierDetails?: Modifier[]; unitPrice: number;
   variant_id?: string | null; variant_name?: string | null;
+  /** Special instructions, word for word. They go on the sale line and the kitchen ticket. */
+  item_notes?: string;
 }
 interface Customer { id: string; name: string; email: string | null; phone: string | null; loyalty_points: number; total_spent: number; points_balance?: number; stamps_count?: number; preload_balance?: number; tags?: string[]; visit_count?: number; last_visit_at?: string | null; }
 interface ParkedSale { id: string; label: string | null; items: CartItem[]; total: number; customer_id: string | null; created_at: string; }
@@ -491,6 +494,8 @@ export default function TerminalPage() {
   const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
   const [recentProductIds, setRecentProductIds] = posStore.slice<string[]>('recentProductIds', []);
   const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'liquor');
+  // Tables, order type, kitchen and online orders were shown to cafés only; restaurants need them as much.
+  const foodVenue = servesFood(businessType);
   const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
   const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
@@ -583,6 +588,13 @@ export default function TerminalPage() {
     const stored = localStorage.getItem('pos_theme') || 'dark'
     document.documentElement.setAttribute('data-theme', stored)
   }, [])
+
+  /* ── POS-1 — the Tables page opens the till with ?table_id=…&table_label=…: nothing read it ── */
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), id = q.get('table_id');
+    if (!id) return;
+    setSelectedTable({ id, name: q.get('table_label') || 'Table' }); setOrderType('dine_in');
+  }, [setSelectedTable, setOrderType]);
 
   /* ── sessionStorage cart persistence ─────────────────────────── */
   useEffect(() => {
@@ -697,7 +709,7 @@ export default function TerminalPage() {
       }).catch(() => {});
 
       // Cafe-only side effects (NON-blocking — must not prevent setLoading)
-      if (prod.business_type === 'cafe') {
+      if (servesFood(prod.business_type)) {
         // KDS BroadcastChannel listener
         try {
           kdsChannel = new BroadcastChannel('aria-kds');
@@ -1304,7 +1316,7 @@ export default function TerminalPage() {
   const loyaltyCustomer = customer && (customer.points_balance ?? customer.loyalty_points ?? 0) > 0;
 
   /* ─── Cart calculations ──────────────────────────────────────── */
-  const cartKey    = (i: CartItem) => `${i.product.id}::${i.label ?? i.product.name}`;
+  const cartKey    = (i: CartItem) => `${i.product.id}::${i.label ?? i.product.name}` + (i.item_notes ? '::' + i.item_notes : '');
   const subtotal   = cart.reduce((s, i) => s + i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100), 0);
   // BUGFIX-POS-4 FIX 1 — the sale-level promo discount (the "% Disc" quick discount + applied promotions) was
   // displayed but NEVER subtracted from the charged total (customers overcharged). Fold it in HERE, before the
@@ -1357,8 +1369,16 @@ export default function TerminalPage() {
     else { SFX.tap(); setCart(c => c.map(i => cartKey(i) === key ? { ...i, qty } : i)); }
   }
   function confirmClear() { if (!cart.length) return; if (confirm('Clear the current sale?')) clearSale(); }
-  /** POS-1 — these belonged to the last customer: their gift card, their deposit reference. */
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  /** "Done" used to close the box and throw the note away. Tapping outside still cancels. */
+  function saveNote() {
+    const at = editNotesState?.index ?? -1, note = noteRef.current?.value.trim() ?? '';
+    setCart(c => c.map((l, i) => i === at ? { ...l, item_notes: note || undefined } : l));
+    setEditNotesState(null);
+  }
+  /** POS-1 — these belonged to the last customer: their table, their gift card, their deposit reference. */
   function forgetPayment() {
+    setOrderType('takeaway'); setSelectedTable(null); setCustomerDetails(null);
     giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
     setDirectDepositRef(''); setDirectDepositName('');
   }
@@ -1390,8 +1410,8 @@ export default function TerminalPage() {
     const fullLabel = label ?? (variantLabel ? `${p.name} · ${variantLabel}` : p.name);
     setCart(c => {
       const key = `${p.id}::${fullLabel}`;
-      const hit = c.find(i => `${i.product.id}::${i.label ?? i.product.name}` === key);
-      if (hit) return c.map(i => `${i.product.id}::${i.label ?? i.product.name}` === key ? { ...i, qty: i.qty + qty } : i);
+      const hit = c.find(i => cartKey(i) === key); // a line with a note has its own key, so it is left alone
+      if (hit) return c.map(i => cartKey(i) === key ? { ...i, qty: i.qty + qty } : i);
       return [...c, { product: p, qty, label: fullLabel !== p.name ? fullLabel : undefined, variantLabel, modifierDetails: mods, unitPrice, discount_percent: 0, variant_id: variantId ?? null, variant_name: variantName ?? null }];
     });
     SFX.add();
@@ -1545,7 +1565,7 @@ export default function TerminalPage() {
       return;
     }
     // Cafe routing — Sprint C: sandwich builder, Sprint A: modifier modal
-    if (businessType === 'cafe') {
+    if (foodVenue) {
       // Fall through to modifier modal if groups attached
       try {
         const modRes = await terminalActions.loadProductModifiers(p.id)
@@ -1889,7 +1909,6 @@ export default function TerminalPage() {
     const capturedDirectDepositRef = directDepositRef;
     const capturedBusinessId = businessId;
     const capturedBusinessName = businessName;
-    const capturedCustomerDetails = customerDetails;
     const capturedSessionId = registerSession?.id ?? null;
     // A reward whose item is not on this bill took nothing off, so it takes no points.
     const capturedPendingRedemption = pendingRedemption?.product_id && !(rewardOff > 0) ? null : pendingRedemption;
@@ -1909,6 +1928,13 @@ export default function TerminalPage() {
     // and it is a real field; inventing a register_id that does not exist would not compile.
     const capturedRegisterKey = capturedSessionId ?? 'noreg';
     const capturedIdempotencyKey = 'sale-' + capturedBusinessId + '-' + capturedRegisterKey + '-' + saleRef.current;
+    // POS-1 — how it is served, where, and for whom. Chosen on screen and never sent, so every order was
+    // "Takeaway" in the kitchen. An ordinary takeaway or shop sale sends nothing new.
+    const orderContext: Record<string, string | null> = selectedTable || orderType !== 'takeaway' || customerDetails?.name || customerDetails?.notes ? {
+      order_type: selectedTable ? 'dine_in' : orderType, table_id: selectedTable?.id ?? null,
+      table_label: docketLabel({ orderType, table: selectedTable?.name, name: customerDetails?.name }),
+      ...(customerDetails ? { customer_name: customerDetails.name || null, customer_phone: customerDetails.phone || null, pickup_time: customerDetails.pickup_time || null, notes: customerDetails.notes || null } : {}),
+    } : {};
     const saleBody = JSON.stringify({
       idempotency_key: capturedIdempotencyKey,
       items: cartSnapshot.map(i => ({
@@ -1923,6 +1949,7 @@ export default function TerminalPage() {
         variant_id: i.variant_id ?? null,
         variant_name: i.variant_name ?? null,
         modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
+        ...(i.item_notes ? { item_notes: i.item_notes } : {}),
       })),
       customer_id: customerSnapshot?.id ?? null, payment_method: capturedPayMethod,
       served_by: capturedServedBy,
@@ -1939,6 +1966,7 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
+      ...orderContext,
     });
 
     const receiptId = 'TEMP-' + Date.now();
@@ -2000,7 +2028,7 @@ export default function TerminalPage() {
       business_id: capturedBusinessId, receipt_id: receiptId, total: capturedTotal,
       item_count: cartSnapshot.reduce((s, i) => s + i.qty, 0), payment_method: capturedPayMethod,
       customer: customerSnapshot?.id ? { id: customerSnapshot.id, name: customerSnapshot.name ?? null } : null,
-      served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: capturedCustomerDetails?.name ?? null,
+      served_by: capturedServedBy, outlet_id: capturedOutletId, table_label: orderContext.table_label ?? null,
       redemption: capturedPendingRedemption && customerSnapshot?.id
         ? { rule_id: capturedPendingRedemption.rule_id, points_delta: capturedPendingRedemption.points_delta, stamps_delta: capturedPendingRedemption.stamps_delta, reward_redeemed: capturedPendingRedemption.reward_redeemed }
         : null,
@@ -2180,7 +2208,7 @@ export default function TerminalPage() {
         />
       )}
       {/* Cafe modifier modal — Sprint A, cafe-only, additive */}
-      {modifierModalProduct && businessType === 'cafe' && (
+      {modifierModalProduct && foodVenue && (
         <ModifierModal
           product={modifierModalProduct}
           onClose={() => setModifierModalProduct(null)}
@@ -2191,7 +2219,7 @@ export default function TerminalPage() {
         />
       )}
       {/* Customer capture modal — Sprint D, cafe-only */}
-      {showCustomerCapture && businessType === 'cafe' && (
+      {showCustomerCapture && foodVenue && (
         <CustomerCaptureModal
           orderType={orderType}
           onConfirm={details => { setCustomerDetails(details); setShowCustomerCapture(false) }}
@@ -2200,7 +2228,7 @@ export default function TerminalPage() {
         />
       )}
       {/* Floor plan — Sprint D, cafe dine-in */}
-      {showFloorPlan && businessType === 'cafe' && (
+      {showFloorPlan && foodVenue && (
         <div onClick={() => setShowFloorPlan(false)}
           style={{ position: 'fixed', inset: 0, zIndex: 299, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', flexDirection: 'column' }}>
           <div onClick={e => e.stopPropagation()}
@@ -2219,7 +2247,9 @@ export default function TerminalPage() {
               businessId={businessId ?? ''}
               editMode={floorPlanEditMode}
               onTableSelect={table => {
-                if (table.status === 'available') {
+                // A table that is already seated can order again (coffee after lunch); that tap did nothing.
+                if (table.status !== 'cleaning') {
+                  setOrderType('dine_in')
                   setSelectedTable({ id: table.id, name: table.name })
                   setShowFloorPlan(false)
                 }
@@ -2229,7 +2259,7 @@ export default function TerminalPage() {
         </div>
       )}
       {/* Sandwich/food builder — Sprint C, cafe-only, additive */}
-      {sandwichBuilderProduct && businessType === 'cafe' && (
+      {sandwichBuilderProduct && foodVenue && (
         <SandwichBuilder
           product={sandwichBuilderProduct}
           onClose={() => setSandwichBuilderProduct(null)}
@@ -2800,7 +2830,7 @@ export default function TerminalPage() {
             </button>
           )}
           {/* Online orders bell — Sprint J, cafe-only */}
-          {businessType === 'cafe' && pendingOnlineOrders.length > 0 && (
+          {foodVenue && pendingOnlineOrders.length > 0 && (
             <button onClick={() => setShowOnlineBell(v => !v)}
               className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0"
               style={{ color: '#F59E0B', border: '1px solid rgba(245,158,11,0.4)', background: 'rgba(245,158,11,0.08)', position: 'relative' }}>
@@ -2828,7 +2858,7 @@ export default function TerminalPage() {
                 : 'Switch cashier'}
             </button>
           )}
-          {businessType === 'cafe' && (
+          {foodVenue && (
             <button onClick={() => setShowKdsTracker(v => !v)}
               className="px-3 py-1 rounded-md text-xs whitespace-nowrap flex-shrink-0"
               style={{ color: kdsReadyOrders.length > 0 ? 'var(--violet)' : 'var(--text-secondary)', border: kdsReadyOrders.length > 0 ? '1px solid rgba(127,184,151,0.4)' : '1px solid var(--border-default)', background: kdsReadyOrders.length > 0 ? 'var(--violet-dim)' : 'var(--bg-surface)' }}>
@@ -3362,7 +3392,7 @@ export default function TerminalPage() {
             /* ── CART VIEW ────────────────────────────────────── */
             <>
               {/* Order type selector — Sprint D, cafe-only, additive */}
-              {businessType === 'cafe' && (
+              {foodVenue && (
                 <OrderTypeSelector value={orderType} onChange={type => {
                   setOrderType(type)
                   if (type === 'dine_in') setShowFloorPlan(true)
@@ -3371,7 +3401,7 @@ export default function TerminalPage() {
                 }} />
               )}
               {/* Table + customer context bar — cafe, additive */}
-              {businessType === 'cafe' && (selectedTable || customerDetails?.name) && (
+              {foodVenue && (selectedTable || customerDetails?.name) && (
                 <div style={{ display: 'flex', gap: 8, padding: '5px 12px', background: 'var(--violet-dim)', borderBottom: '1px solid rgba(0,106,255,0.10)', fontSize: 11, alignItems: 'center' }}>
                   {selectedTable && <span style={{ color: 'var(--violet)' }}>🪑 {selectedTable.name}</span>}
                   {customerDetails?.name && <span style={{ color: 'rgba(255,255,255,0.6)' }}>👤 {customerDetails.name}</span>}
@@ -3466,6 +3496,7 @@ export default function TerminalPage() {
                       </div>
                       <div className="cart-line-info">
                         <div className="cart-line-name">{item.label ?? item.product.name}</div>
+                        {item.item_notes && <div data-added="pos-1" style={{ fontSize: 11, fontWeight: 600, color: 'var(--violet)', overflowWrap: 'anywhere' }}>📝 {item.item_notes}</div>}
                         <div className="cart-line-meta">
                           {item.modifierDetails && item.modifierDetails.length > 0
                             ? item.modifierDetails.map(m => m.name).join(', ')
@@ -3541,7 +3572,7 @@ export default function TerminalPage() {
 
 
                 {/* Discount Bar — Sprint I, cafe-only, additive */}
-                {businessType === 'cafe' && cart.length > 0 && (
+                {foodVenue && cart.length > 0 && (
                   <DiscountBar
                     businessType={businessType}
                     cart={cartForDiscount}
@@ -3673,7 +3704,7 @@ export default function TerminalPage() {
       </div>
 
       {/* Online orders bell drawer — Sprint J, cafe-only */}
-      {showOnlineBell && businessType === 'cafe' && pendingOnlineOrders.length > 0 && (
+      {showOnlineBell && foodVenue && pendingOnlineOrders.length > 0 && (
         <div style={{ position: 'fixed', top: 48, right: 0, width: 320, zIndex: 410, background: 'var(--pos-elevated,#162030)', borderLeft: '1px solid rgba(245,158,11,0.3)', borderBottom: '1px solid rgba(245,158,11,0.3)', borderBottomLeftRadius: 14, boxShadow: '0 8px 32px rgba(0,0,0,0.5)', fontFamily: "'Manrope',sans-serif", maxHeight: '60vh', overflowY: 'auto' }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: '#F59E0B' }}>🔔 Incoming online orders</span>
@@ -3701,7 +3732,7 @@ export default function TerminalPage() {
       )}
 
       {/* KDS Tracker drawer - cafe-only, additive */}
-      {showKdsTracker && businessType === 'cafe' && (
+      {showKdsTracker && foodVenue && (
         <div style={{ position: 'fixed', right: 0, top: 0, bottom: 0, width: 320, background: 'var(--pos-elevated,#162030)', borderLeft: '1px solid rgba(0,106,255,0.12)', zIndex: 400, overflowY: 'auto', padding: 16, fontFamily: "'Manrope',sans-serif" }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <p style={{ fontWeight: 700, color: 'var(--violet)', margin: 0, fontSize: 14 }}>Kitchen Status</p>
@@ -4705,13 +4736,17 @@ export default function TerminalPage() {
           initialGroups={modifierPicker.prefetchedGroups}
           onCancel={() => setModifierPicker(null)}
           onConfirm={(selections, unitPrice, notes) => {
-            setCart(c => [...c, {
+            const line: CartItem = {
               product: modifierPicker.product,
               qty: 1,
               unitPrice,
               modifierDetails: selections.map(s => ({ id: s.modifier_id, name: s.name, price_adjustment: s.price_adjustment, modifier_group: null })),
               label: selections.length > 0 ? `${modifierPicker.product.name} · ${selections.map(s => s.name).join(', ')}` : undefined,
-            } as CartItem & { item_notes?: string; h_modifiers?: typeof selections }]);
+              ...(notes.trim() ? { item_notes: notes.trim() } : {}),
+            };
+            // The same drink twice is one line of two: two lines with one key could not be changed apart.
+            setCart(c => c.some(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice)
+              ? c.map(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
             setModifierPicker(null);
           }}
         />
@@ -4751,21 +4786,15 @@ export default function TerminalPage() {
             <textarea
               autoFocus
               rows={3}
-              defaultValue={String((editNotesState.line as unknown as Record<string, unknown>).item_notes ?? '')}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && e.metaKey) {
-                  const val = (e.target as HTMLTextAreaElement).value;
-                  const idx = editNotesState.index;
-                  setCart(c => c.map((l, i) => i === idx ? { ...l } : l));
-                  setEditNotesState(null);
-                  void val;
-                }
-              }}
+              defaultValue={editNotesState.line.item_notes ?? ''}
+              ref={noteRef}
+              maxLength={300}
+              onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveNote(); }}
               placeholder="No onions, well done, allergy note…"
               className="w-full bg-[var(--bg-surface)] border border-[rgba(0,106,255,0.12)] rounded-xl px-3 py-2 text-sm text-[#E8EDE8] placeholder:text-[rgba(232,237,232,0.3)]"
             />
             <div className="flex gap-2 justify-end mt-3">
-              <button onClick={() => setEditNotesState(null)} className="px-4 py-2 rounded-xl text-sm border border-[rgba(0,106,255,0.12)] text-[rgba(232,237,232,0.7)]">Done</button>
+              <button onClick={saveNote} className="px-4 py-2 rounded-xl text-sm border border-[rgba(0,106,255,0.12)] text-[rgba(232,237,232,0.7)]" style={{ minHeight: 44 }}>Done</button>
             </div>
           </div>
         </div>

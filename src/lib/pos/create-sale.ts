@@ -11,6 +11,7 @@ import { cannotPay, chargeGiftCard, cleanCode, findGiftCard, type GiftCardRow } 
 import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/credit-note'
 import { spendPreload } from '@/lib/loyalty/preload'
 import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
+import { nameWithoutOptions, optionTexts, servesFood } from '@/lib/pos/kitchen-text'
 import { netLines } from '@/lib/pos/sale-lines'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
@@ -645,13 +646,17 @@ export async function createSale(
   waitUntil((async () => {
     try {
       const { data: biz } = await supabase.from('businesses').select('industry').eq('id', businessId).maybeSingle()
-      if (biz?.industry !== 'cafe') return
+      if (!servesFood(biz?.industry)) return
       if (!params.skipKds) {
-        await supabase.from('pos_kds_orders').insert({
+        const { error: kdsErr } = await supabase.from('pos_kds_orders').insert({
           business_id: businessId, sale_id: sale.id, table_number: tableLabel,
-          items: items.map(i => ({ name: i.product_name, qty: i.quantity, modifiers: i.modifiers ?? [] })),
+          items: items.map(i => {
+            const options = optionTexts(i.modifiers)
+            return { name: nameWithoutOptions(i.product_name, options), qty: i.quantity, modifiers: options, ...(i.item_notes ? { special_instructions: i.item_notes } : {}) }
+          }),
           status: 'new', priority: 1, notes: params.notes ?? null, created_at: new Date().toISOString(),
         })
+        if (kdsErr) logger.error('createSale kitchen order not written', { businessId, saleId: sale.id, error: kdsErr.message })
       }
       for (const item of items) {
         if (!catalogueId(item.product_id)) continue
@@ -675,7 +680,7 @@ export async function createSale(
   waitUntil((async () => {
     try {
       if (params.skipKds) return
-      const result = await fireKdsTickets(supabase, { business_id: businessId, outlet_id: params.outletId ?? null, sale_id: sale.id, table_label: tableLabel })
+      const result = await fireKdsTickets(supabase, { business_id: businessId, outlet_id: params.outletId ?? null, sale_id: sale.id, table_label: tableLabel, order_note: params.notes ?? null })
       if (result.errors.length > 0) {
         logger.error('createSale fireKdsTickets failed', { businessId, saleId: sale.id, errors: result.errors })
         void supabaseAdmin.from('activity_log').insert({
@@ -686,6 +691,16 @@ export async function createSale(
       }
     } catch (e) { console.error('[non-fatal]', e) }
   })())
+
+  // POS-1 — the table shows as seated, with this bill on it, until staff clear it on the Tables page.
+  if (params.tableId && earnsNow) {
+    const now = new Date().toISOString()
+    waitUntil((async () => {
+      const { error } = await supabase.from('pos_tables').update({ status: 'occupied', current_sale_id: sale.id, occupied_since: now, seated_at: now, updated_at: now })
+        .eq('id', params.tableId).eq('business_id', businessId)
+      if (error) logger.error('createSale table not marked seated', { businessId, tableId: params.tableId, error: error.message })
+    })())
+  }
 
   // BRAIN-1 P1 — refresh the business snapshot AFTER the sale is written. waitUntil: the sale's
   // response never waits for it (the sale path is sacred). Debounced inside (30 s) and never throws;

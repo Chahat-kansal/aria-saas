@@ -30,3 +30,17 @@ Mutation checks, each red then restored: balance guard, earlier history row, ten
 cash refunds not counted, limit not asked, void keeps the card's money, tax on shelf price.
 
 Not exercised: a real card refund (done on the card machine), a real till in a browser.
+
+## 3. What the customer asked for reaches the kitchen
+| | before | now |
+|---|---|---|
+| Special instructions | "Done" closed the box and threw the note away; the option picker's note too | on the cart line, the sale, the station ticket and the kitchen page, word for word; a line with a note stays its own line |
+| Options in the kitchen | `[object Object]`; the station filter would crash | words, one line each; old orders read correctly too |
+| Order type and table | never sent: every docket said "Takeaway" | sent; the docket says "Table 4" or "Pickup · Jo"; they do not follow the next customer |
+| Tables | the Tables page opens the till with a table, which the till ignored; none ever showed as seated | read; the table shows as seated with its bill until staff free it; a seated table can order again |
+| Restaurants | order type, floor plan, kitchen and online bell were for cafés only | restaurants and bakeries too |
+| "+ Note" lines | not sent to the kitchen | a ticket of their own |
+
+Nothing reads, checks or summarises a note. No code or model infers allergy safety from it.
+Proof: `kitchen-order.test.ts` 6, two new replay scenarios, 49 of 49 as expected. Mutations red: options as objects, note dropped,
+café only, table not seated. Still open: seats and courses (menu actions exist, not connected) and open tabs: POS-GAP build 7.

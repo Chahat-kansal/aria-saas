@@ -7,7 +7,8 @@ interface PosTable {
   name: string
   section: string | null
   seats: number
-  status: 'available' | 'seated' | 'ordering' | 'eating' | 'check' | 'dirty'
+  /** The database's words are available, occupied, reserved and cleaning; the rest are from older rows. */
+  status: 'available' | 'occupied' | 'reserved' | 'cleaning' | 'seated' | 'ordering' | 'eating' | 'check' | 'dirty'
   pos_x: number
   pos_y: number
   shape: 'square' | 'round' | 'rectangle'
@@ -18,7 +19,8 @@ interface PosTable {
   display_name?: string | null
 }
 
-const STATUS_COLORS: Record<string, string> = {
+const uncleaned = (s: string) => s === 'dirty' || s === 'cleaning'
+const STATUS_COLORS: Record<string, string> = { occupied: '#F59E0B', reserved: '#8B5CF6', cleaning: '#EF4444',
   available: '#7FB897',
   seated:    '#F59E0B',
   ordering:  '#60A5FA',
@@ -157,7 +159,7 @@ function GroupedFloorPlan({ businessId, onTableSelect, editMode = false, configM
                     onDragStart={e => handleDragStart(e, table.id)}
                     onClick={() => {
                       if (configMode) { setConfigTable(table); return }
-                      if (table.status !== 'dirty') onTableSelect(table)
+                      if (!uncleaned(table.status)) onTableSelect(table)
                     }}
                     style={{
                       width: table.shape === 'rectangle' ? 110 : 72,
@@ -167,7 +169,7 @@ function GroupedFloorPlan({ businessId, onTableSelect, editMode = false, configM
                       background: `${color}18`,
                       display: 'flex', flexDirection: 'column',
                       alignItems: 'center', justifyContent: 'center',
-                      cursor: editMode ? 'grab' : table.status === 'dirty' ? 'default' : 'pointer',
+                      cursor: editMode ? 'grab' : uncleaned(table.status) ? 'default' : 'pointer',
                       transition: 'all 0.15s', position: 'relative',
                       userSelect: 'none',
                     }}>
@@ -185,7 +187,7 @@ function GroupedFloorPlan({ businessId, onTableSelect, editMode = false, configM
                         {table.is_guest_selectable ? '● guest-selectable' : '○ owner-only'}
                       </span>
                     )}
-                    {table.status === 'dirty' && (
+                    {uncleaned(table.status) && (
                       <button onClick={e => markClean(table.id, e)}
                         style={{ position: 'absolute', bottom: -8, fontSize: 9, padding: '1px 6px', borderRadius: 10, border: 'none', background: '#7FB897', color: '#fff', cursor: 'pointer', fontFamily: 'inherit' }}>
                         ✓ Clean

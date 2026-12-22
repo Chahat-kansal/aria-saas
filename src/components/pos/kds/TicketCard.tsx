@@ -91,7 +91,7 @@ export default function TicketCard({ ticket, show_modifiers, show_allergens, onB
 
       {ticket.notes && (
         <div style={{ fontSize: 13, fontStyle: 'italic', fontWeight: 600, color: '#fbbf24', display: 'flex', alignItems: 'flex-start', gap: 4 }}>
-          <span>📝</span><span>{ticket.notes}</span>
+          <span>📝</span><span style={{ whiteSpace: 'pre-line' }}>{ticket.notes}</span>
         </div>
       )}
 

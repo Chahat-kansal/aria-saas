@@ -1,3 +1,4 @@
+import { optionTexts } from '@/lib/pos/kitchen-text'
 import type { createServerSupabaseClient } from '@/lib/supabase-server'
 
 interface FireOptions {
@@ -5,6 +6,8 @@ interface FireOptions {
   outlet_id: string | null
   sale_id: string
   table_label: string | null
+  /** The note on the whole order, word for word. It goes on every ticket: a station sees only its own. */
+  order_note?: string | null
 }
 
 // KDS-FIX-1 — root cause of pos_kds_tickets silently receiving zero new rows since 2026-07-02:
@@ -34,19 +37,18 @@ export async function fireKdsTickets(
 
   const { data: saleItems } = await supabase
     .from('pos_sale_items')
-    .select('id, product_id, quantity, item_notes, seat_number, course')
+    .select('id, product_id, product_name, quantity, modifiers, item_notes, seat_number, course')
     .eq('sale_id', opts.sale_id)
     .eq('business_id', opts.business_id)
   if (!saleItems?.length) return { fired_count, errors }
 
   const productIds = [...new Set(saleItems.map(i => i.product_id).filter((x): x is string => !!x))]
-  if (productIds.length === 0) return { fired_count, errors }
-
-  const { data: products } = await supabase
+  const { data: products, error: productsErr } = productIds.length === 0 ? { data: [], error: null } : await supabase
     .from('pos_products')
     .select('id, kds_station, prep_time_seconds')
     .in('id', productIds)
     .eq('business_id', opts.business_id)
+  if (productsErr) { errors.push(productsErr.message); return { fired_count, errors } }
 
   const productMap = new Map(
     (products ?? []).map(p => [String(p.id), p as Record<string, unknown>])
@@ -54,8 +56,9 @@ export async function fireKdsTickets(
 
   const ticketsToInsert: Array<Record<string, unknown>> = []
   for (const item of saleItems) {
-    if (!item.product_id) continue
-    const product = productMap.get(item.product_id)
+    // "+ Note" on the till is a line without a product. It was written for the kitchen, so it goes there.
+    const isNote = !item.product_id && String(item.product_name ?? '').startsWith('📝')
+    const product = item.product_id ? productMap.get(item.product_id) : isNote ? {} as Record<string, unknown> : null
     if (!product) continue
 
     const station = String(product.kds_station ?? '').trim() || 'kitchen'
@@ -73,7 +76,8 @@ export async function fireKdsTickets(
       status: 'fired',
       prep_time_seconds: prep_time,
       quantity: Number(item.quantity) || 1,
-      notes: item.item_notes ?? null,
+      modifiers_summary: optionTexts(item.modifiers).join('\n') || null,
+      notes: [item.item_notes, opts.order_note ? 'Order: ' + opts.order_note : null].filter(Boolean).join('\n') || null,
     })
   }
 

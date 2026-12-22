@@ -34,6 +34,7 @@ async function _POST(req: Request) {
     age_verified,
     table_id, order_type, table_label, applied_discounts,
     split_payments, gift_card_code, direct_deposit_ref, session_id,
+    customer_name, customer_phone, pickup_time,
     idempotency_key, queued_at,
   } = body;
 
@@ -219,6 +220,9 @@ async function _POST(req: Request) {
     directDepositRef: direct_deposit_ref ?? null,
     tableLabel: typeof table_label === 'string' && table_label.trim() ? table_label.trim().slice(0, 60) : null,
     sessionHint: session_id ?? null,
+    customerName: typeof customer_name === 'string' ? customer_name.trim().slice(0, 120) || null : null,
+    customerPhone: typeof customer_phone === 'string' ? customer_phone.trim().slice(0, 40) || null : null,
+    pickupTime: typeof pickup_time === 'string' && !Number.isNaN(Date.parse(pickup_time)) ? new Date(pickup_time).toISOString() : null,
   })
 
   if (result.error) {
