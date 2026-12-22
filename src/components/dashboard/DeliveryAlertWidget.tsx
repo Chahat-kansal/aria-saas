@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 
@@ -21,7 +22,7 @@ const TREND_ICON: Record<string, string> = { rising: '↑', falling: '↓', stab
 const TREND_COLOR: Record<string, string> = {
   rising: 'text-emerald-400',
   falling: 'text-red-400',
-  stable: 'text-[rgba(255,255,255,0.4)]',
+  stable: 'text-[rgba(255,255,255,0.55)]',
 }
 
 export default function DeliveryAlertWidget({ businessId }: { businessId: string }) {
@@ -37,7 +38,7 @@ export default function DeliveryAlertWidget({ businessId }: { businessId: string
 
   async function act(id: string, accepted: boolean) {
     setItems(prev => prev.filter(i => i.id !== id))
-    await fetch('/api/aria/supplier-ai-suggestions', {
+    await saveFetch('/api/aria/supplier-ai-suggestions', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, accepted }),
@@ -51,7 +52,7 @@ export default function DeliveryAlertWidget({ businessId }: { businessId: string
   )
 
   if (items.length === 0) return (
-    <div className="text-center py-5 text-[rgba(255,255,255,0.3)] text-xs">
+    <div className="text-center py-5 text-[rgba(255,255,255,0.5)] text-xs">
       No pending suggestions — run the forecast to generate new ones
     </div>
   )
@@ -84,7 +85,7 @@ export default function DeliveryAlertWidget({ businessId }: { businessId: string
                 )}
               </div>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                <span className="text-[10px] text-[rgba(255,255,255,0.35)]">
+                <span className="text-[10px] text-[rgba(255,255,255,0.55)]">
                   {item.current_qty} on hand · order {item.suggested_qty}
                 </span>
                 {item.stock_days_remaining != null && (
@@ -93,10 +94,10 @@ export default function DeliveryAlertWidget({ businessId }: { businessId: string
                   </span>
                 )}
                 {item.velocity_per_week != null && (
-                  <span className="text-[10px] text-[rgba(255,255,255,0.25)]">{item.velocity_per_week.toFixed(1)}/wk</span>
+                  <span className="text-[10px] text-[rgba(255,255,255,0.5)]">{item.velocity_per_week.toFixed(1)}/wk</span>
                 )}
               </div>
-              <p className="text-[10px] text-[rgba(255,255,255,0.28)] mt-0.5 leading-snug truncate">{item.reason}</p>
+              <p className="text-[10px] text-[rgba(255,255,255,0.5)] mt-0.5 leading-snug truncate">{item.reason}</p>
             </div>
             <div className="flex gap-1.5 flex-shrink-0">
               <button onClick={() => act(item.id, true)}
@@ -104,7 +105,7 @@ export default function DeliveryAlertWidget({ businessId }: { businessId: string
                 Order ↗
               </button>
               <button onClick={() => act(item.id, false)}
-                className="text-[10px] font-medium px-2 py-1 rounded-lg border border-[rgba(255,255,255,0.1)] text-[rgba(255,255,255,0.35)] hover:text-[rgba(255,255,255,0.6)] transition-colors">
+                className="text-[10px] font-medium px-2 py-1 rounded-lg border border-[rgba(255,255,255,0.1)] text-[rgba(255,255,255,0.55)] hover:text-[rgba(255,255,255,0.6)] transition-colors">
                 Skip
               </button>
             </div>

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -23,8 +24,8 @@ const STATUS_STYLES: Record<string, { bg: string; color: string }> = {
   sent:     { bg: 'rgba(59,130,246,0.15)',    color: '#60a5fa' },
   viewed:   { bg: 'rgba(139,92,246,0.15)',    color: '#a78bfa' },
   accepted: { bg: 'rgba(29,158,117,0.15)',    color: '#1D9E75' },
-  rejected: { bg: 'rgba(239,68,68,0.15)',     color: '#ef4444' },
-  declined: { bg: 'rgba(239,68,68,0.15)',     color: '#ef4444' },
+  rejected: { bg: 'rgba(239,68,68,0.15)',     color: '#F87171' },
+  declined: { bg: 'rgba(239,68,68,0.15)',     color: '#F87171' },
   expired:  { bg: 'rgba(245,158,11,0.15)',    color: '#f59e0b' },
 }
 
@@ -91,10 +92,10 @@ export default function QuoteBuilderPage() {
   }
 
   async function updateStatus(id: string, status: string) {
-    await fetch('/api/aria/generate-quote?id=' + id, {
+    if (!(await saveFetch('/api/aria/generate-quote?id=' + id, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
-    })
+    })).ok) return
     setHistory(h => h.map(q => q.id === id ? { ...q, status } : q))
     if (selectedQuote?.id === id) setSelectedQuote(sq => sq ? { ...sq, status } : null)
   }
@@ -126,7 +127,7 @@ export default function QuoteBuilderPage() {
 
   async function loadFollowUp(quoteId: string) {
     setFollowUps(f => ({ ...f, [quoteId]: { loading: true, expanded: true, draft: '', subject: '', sent: false } as typeof f[string] }))
-    const d = await fetch('/api/aria/quote-followup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quote_id: quoteId }) }).then(r => r.json()).catch(() => ({}))
+    const d = await saveFetch('/api/aria/quote-followup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quote_id: quoteId }) }).then(r => r.json()).catch(() => ({}))
     setFollowUps(f => ({ ...f, [quoteId]: { loading: false, draft: d.draft ?? '', subject: d.subject ?? '', sent: false } }))
     if (d.win_score != null) setHistory(h => h.map(q => q.id === quoteId ? { ...q, win_score: d.win_score } : q))
   }
@@ -134,7 +135,7 @@ export default function QuoteBuilderPage() {
   async function sendFollowUp(quoteId: string) {
     const fu = followUps[quoteId]; if (!fu?.draft) return
     setFollowUps(f => ({ ...f, [quoteId]: { ...f[quoteId], loading: true } }))
-    await fetch('/api/aria/quote-followup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quote_id: quoteId, send: true, draft: fu.draft, subject: fu.subject }) }).catch(() => {})
+    await saveFetch('/api/aria/quote-followup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ quote_id: quoteId, send: true, draft: fu.draft, subject: fu.subject }) }).catch(() => {})
     setFollowUps(f => ({ ...f, [quoteId]: { ...f[quoteId], loading: false, sent: true } }))
   }
 
@@ -260,7 +261,7 @@ export default function QuoteBuilderPage() {
         </div>
       </div>
 
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Sent this month', value: `A$${sentValue.toFixed(0)}`, sub: `${sentThisMonth.length} quotes`, col: C.text },
           { label: 'Accepted', value: `A$${acceptedValue.toFixed(0)}`, sub: sentThisMonth.length ? Math.round(accepted.length / sentThisMonth.length * 100) + '% win rate' : '—', col: C.green },
@@ -302,7 +303,7 @@ export default function QuoteBuilderPage() {
       ) : (
         <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 24, alignItems: 'start' }}>
           <div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10, marginBottom: 10 }}>
               <input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Customer name (optional)"
                 style={{ padding: '10px 12px', background: C.card, border: '1px solid ' + C.border, borderRadius: 8, color: C.text, fontSize: 13, fontFamily: 'inherit', outline: 'none' }} />
               <input value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} placeholder="Customer email (for sending)"
@@ -337,7 +338,7 @@ export default function QuoteBuilderPage() {
                 </div>
                 <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginBottom: 16 }}>
                   <thead><tr style={{ background: '#f5f5f5' }}>{['Description','Qty','Rate','Total'].map(h => (
-                    <th key={h} style={{ padding: '8px 12px', textAlign: 'left', border: '1px solid #e5e7eb', fontWeight: 600, color: '#374151' }}>{h}</th>
+                    <th key={h} style={{ padding: '8px 12px', textAlign: 'left', border: '1px solid #e5e7eb', fontWeight: 600, color: '#9CA3AF' }}>{h}</th>
                   ))}</tr></thead>
                   <tbody>{displayQuote.lineItems.map((item, i) => (
                     <tr key={i}><td style={{ padding: '8px 12px', border: '1px solid #e5e7eb' }}>{item.description}</td><td style={{ padding: '8px 12px', border: '1px solid #e5e7eb' }}>{item.qty}</td><td style={{ padding: '8px 12px', border: '1px solid #e5e7eb' }}>A${item.rate.toFixed(2)}</td><td style={{ padding: '8px 12px', border: '1px solid #e5e7eb' }}>A${item.total.toFixed(2)}</td></tr>

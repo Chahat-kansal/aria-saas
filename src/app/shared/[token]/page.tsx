@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReadOnlyProvider } from '@/contexts/ReadOnlyContext'
-import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { DEFAULT_TZ, todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
 
 async function getSharedData(token: string) {
   const { data: link } = await supabaseAdmin
@@ -65,7 +65,7 @@ export default async function SharedPage({ params }: { params: { token: string }
   }
 
   const bizName = (data.biz?.trading_name ?? data.biz?.name) as string | null ?? 'Business'
-  const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const today = new Date().toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   const card = (label: string, value: string, sub: string) => (
     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 18px' }}>

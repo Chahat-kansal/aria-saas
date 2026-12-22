@@ -171,7 +171,9 @@ export default function CashFlowPage() {
           .then(r => r.json())
           .then(d => {
             const orders = d.orders ?? d.purchase_orders ?? []
-            if (Array.isArray(orders)) setPendingPOs(orders.slice(0, 10))
+            // PHONE-PASS — every row said "Supplier … Pay now" with no amount: the route sends pos_suppliers.name and total, and all
+            // orders whatever their status. Only orders still to be paid belong here.
+            if (Array.isArray(orders)) setPendingPOs(orders.filter((o: { status?: string }) => o.status === 'draft' || o.status === 'sent').slice(0, 10).map((o: { id: string; status: string; total?: number | string | null; expected_date?: string | null; pos_suppliers?: { name?: string | null } | null }) => ({ id: o.id, status: o.status, supplier_name: o.pos_suppliers?.name ?? undefined, total_amount: Number(o.total) || undefined, due_date: o.expected_date ?? undefined })))
           }).catch(() => null)
       }
 
@@ -234,8 +236,8 @@ export default function CashFlowPage() {
           responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 9 }, maxRotation: 45, autoSkip: true, maxTicksLimit: 14 }, grid: { color: 'rgba(255,255,255,0.04)' } },
-            y: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 9 }, callback: (v: number) => '$' + Math.round(v / 1000) + 'k' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            x: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 9 }, maxRotation: 45, autoSkip: true, maxTicksLimit: 14 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 9 }, callback: (v: number) => '$' + Math.round(v / 1000) + 'k' }, grid: { color: 'rgba(255,255,255,0.04)' } },
             y2: { position: 'right', ticks: { color: '#F59E0B', font: { size: 9 }, callback: (v: number) => '$' + Math.round(v / 1000) + 'k' }, grid: { drawOnChartArea: false } },
           },
         },
@@ -407,7 +409,7 @@ export default function CashFlowPage() {
                 setNewExpenseLabel('')
                 setNewExpenseAmount('')
               }}
-              style={{ padding: '7px 14px', borderRadius: 7, border: 'none', background: C.green, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '7px 14px', borderRadius: 7, border: 'none', background: C.green, color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
               + Add
             </button>
           </div>
@@ -418,7 +420,7 @@ export default function CashFlowPage() {
               {expensesSavedAt && <span style={{ color: C.green, marginLeft: 8 }}>✓ Saved {expensesSavedAt}</span>}
             </p>
             <button onClick={async () => { await saveExpenses(expenses); setShowExpensePanel(false) }} disabled={expensesSaving}
-              style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: C.green, color: '#fff', fontSize: 12, fontWeight: 600, cursor: expensesSaving ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: expensesSaving ? 0.6 : 1 }}>
+              style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: C.green, color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: expensesSaving ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: expensesSaving ? 0.6 : 1 }}>
               {expensesSaving ? 'Saving…' : 'Save & Apply'}
             </button>
           </div>
@@ -437,19 +439,19 @@ export default function CashFlowPage() {
             })()}
           </p>
           {cashCommentary && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', lineHeight: 1.55, margin: 0 }}>{cashCommentary}</p>}
-          {salesCount !== 0 && <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
-            <span>Daily net: <strong style={{ color: dailyBurn < 0 ? '#ef4444' : '#7FB897' }}>${dailyBurn.toFixed(2)}/day</strong></span>
-            {lowestPoint !== null && <span>Lowest point: <strong style={{ color: lowestPoint < 0 ? '#ef4444' : 'rgba(255,255,255,0.7)' }}>${lowestPoint.toFixed(0)}</strong></span>}
+          {salesCount !== 0 && <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
+            <span>Daily net: <strong style={{ color: dailyBurn < 0 ? '#ef4444' : '#7FB897' }}>{dailyBurn < 0 ? '-' : ''}A${Math.abs(dailyBurn).toFixed(2)}/day</strong></span>
+            {lowestPoint !== null && <span>Lowest point: <strong style={{ color: lowestPoint < 0 ? '#ef4444' : 'rgba(255,255,255,0.7)' }}>{lowestPoint < 0 ? '-' : ''}{fmt(lowestPoint)}</strong></span>}
           </div>}
         </div>
       )}
 
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Last 7 days actual', value: fmt(totalActualRevenue), color: C.green },
           // FIX-HONESTY-1 — with no sales there is no forecast: "—", not a projected A$0.
           { label: 'Next ' + horizon + 'd forecast', value: salesCount === 0 ? '—' : fmt(totalForecastRevenue), color: C.violet },
-          { label: 'Projected net position', value: salesCount === 0 ? '—' : (netPosition >= 0 ? '+' : '') + fmt(netPosition), color: salesCount === 0 ? C.muted : netPosition >= 0 ? C.green : C.red },
+          { label: 'Projected net position', value: salesCount === 0 ? '—' : (netPosition >= 0 ? '+' : '-') + fmt(netPosition), color: salesCount === 0 ? C.muted : netPosition >= 0 ? C.green : C.red },
         ].map(s => (
           <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>
             <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{s.label}</div>
@@ -502,8 +504,8 @@ export default function CashFlowPage() {
                     <td style={{ padding: '8px 12px', color: d.revenue_actual != null ? C.green : C.dim }}>{d.revenue_actual != null ? fmt(d.revenue_actual) : '—'}</td>
                     <td style={{ padding: '8px 12px', color: C.muted }}>{fmt(d.revenue_forecast)}</td>
                     <td style={{ padding: '8px 12px', color: C.red }}>−{fmt(d.expenses_forecast)}</td>
-                    <td style={{ padding: '8px 12px', color: d.net >= 0 ? C.green : C.red, fontWeight: 600 }}>{d.net >= 0 ? '+' : ''}{fmt(d.net)}</td>
-                    <td style={{ padding: '8px 12px', color: d.cumulative >= 0 ? C.green : C.red, fontWeight: 700 }}>{d.cumulative >= 0 ? '+' : ''}{fmt(d.cumulative)}</td>
+                    <td style={{ padding: '8px 12px', color: d.net >= 0 ? C.green : C.red, fontWeight: 600 }}>{d.net >= 0 ? '+' : '-'}{fmt(d.net)}</td>
+                    <td style={{ padding: '8px 12px', color: d.cumulative >= 0 ? C.green : C.red, fontWeight: 700 }}>{d.cumulative >= 0 ? '+' : '-'}{fmt(d.cumulative)}</td>
                   </tr>
                 )
               })}
@@ -519,7 +521,7 @@ export default function CashFlowPage() {
       <div style={{ marginTop: 20 }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: 'rgba(255,255,255,0.8)', marginBottom: 12 }}>Supplier payment timing</div>
         {pendingPOs.length === 0 ? (
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', padding: '20px 0' }}>No pending supplier invoices to optimise.</p>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', padding: '20px 0' }}>No pending supplier invoices to optimise.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {pendingPOs.slice(0, 5).map(po => {
@@ -536,10 +538,10 @@ export default function CashFlowPage() {
                   {optimalDay && daysDeferred > 0 ? (
                     <div style={{ fontSize: 12, color: '#7FB897', textAlign: 'right' }}>
                       <div style={{ fontWeight: 600 }}>Pay {new Date(optimalDay.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</div>
-                      <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11 }}>Save {daysDeferred}d cash float</div>
+                      <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>Save {daysDeferred}d cash float</div>
                     </div>
                   ) : (
-                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>Pay now</span>
+                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>Pay now</span>
                   )}
                 </div>
               )

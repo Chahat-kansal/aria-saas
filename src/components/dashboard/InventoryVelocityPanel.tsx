@@ -13,7 +13,7 @@ interface Data { window: { start: string; end: string; days: number }; scored_at
 const C = {
   green: '#7FB897', gold: '#C9A37A', amber: '#BA7517', red: '#E24B4A', blue: '#6E8FB8',
   surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.08)',
-  text: '#E8EDE7', dim: 'rgba(255,255,255,0.45)',
+  text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)',
 }
 const DISPLAY = "'Cormorant', Georgia, serif"
 const ABC_META: Record<Abc, { color: string; label: string; desc: string }> = {
@@ -107,7 +107,7 @@ export default function InventoryVelocityPanel() {
       </div>
 
       {/* ABC SUMMARY */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10 }}>
         {(['A', 'B', 'C', 'dead'] as Abc[]).map(t => (
           <div key={t} style={{ padding: '14px 16px', borderRadius: 12, background: C.surface, border: `1px solid ${ABC_META[t].color}30` }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
@@ -144,7 +144,7 @@ export default function InventoryVelocityPanel() {
         </div>
         <div>
           {rows.map((r, i) => (
-            <div key={r.product_id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.8fr) 0.8fr 0.7fr 0.6fr 0.5fr', gap: 10, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
+            <div key={r.product_id} className="m-lrow" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.8fr) minmax(0,0.8fr) minmax(0,0.7fr) minmax(0,0.6fr) minmax(0,0.5fr)', gap: 10, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
@@ -154,19 +154,19 @@ export default function InventoryVelocityPanel() {
                   <div style={{ height: '100%', width: `${Math.round((r.units_per_day / maxUPD) * 100)}%`, background: r.abc_tier === 'dead' ? C.red : C.green }} />
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
+              <div data-label="Sold" style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{r.units_per_day.toFixed(2)}<span style={{ fontSize: 10, color: C.dim }}>/day</span></div>
                 <div style={{ fontSize: 10, color: C.dim }}>{r.units_window} in window</div>
               </div>
-              <div style={{ textAlign: 'right' }}><Trend v={r.velocity_vs_avg} /></div>
-              <div style={{ fontSize: 12, fontWeight: 700, textAlign: 'right', color: r.margin_pct == null ? C.amber : C.green }}>{r.margin_pct == null ? 'no cost' : `${r.margin_pct}%`}</div>
-              <div style={{ fontSize: 12, fontWeight: 700, textAlign: 'right', color: C.gold }}>{r.composite_score.toFixed(0)}</div>
+              <div data-label="Trend" style={{ textAlign: 'right' }}><Trend v={r.velocity_vs_avg} /></div>
+              <div data-label="Margin" style={{ fontSize: 12, fontWeight: 700, textAlign: 'right', color: r.margin_pct == null ? C.amber : C.green }}>{r.margin_pct == null ? 'no cost' : `${r.margin_pct}%`}</div>
+              <div data-label="Score" style={{ fontSize: 12, fontWeight: 700, textAlign: 'right', color: C.gold }}>{r.composite_score.toFixed(0)}</div>
             </div>
           ))}
         </div>
         <div style={{ display: 'flex', gap: 16, padding: '8px 16px', background: C.surface, borderTop: '1px solid ' + C.border, fontSize: 10, color: C.dim }}>
           <span>↑/↓ = vs the prior half of the window (trend)</span>
-          <span style={{ marginLeft: 'auto' }}>last column = composite score (velocity + margin)</span>
+          <span style={{ marginLeft: 'auto' }}>score = composite score (velocity + margin)</span>
         </div>
       </div>
     </div>

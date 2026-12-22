@@ -11,3 +11,9 @@ export const SEGMENT_COLORS: Record<string, { bg: string; text: string; label: s
 }
 
 export const SEGMENT_ORDER = ['champions', 'loyal', 'regular', 'new', 'at_risk', 'needs_attention', 'hibernating', 'never_returned']
+
+/** PHONE-PASS — the same segments on the dark dashboard, where the text colours above measured 1.8:1 (invisible). */
+export const SEGMENT_TEXT_ON_DARK: Record<string, string> = {
+  champions: '#5DCAA5', loyal: '#B5AFF5', regular: '#B8B7B0', new: '#8CC1F2', at_risk: '#F2B45C',
+  hibernating: '#F0997B', never_returned: '#EE9DB6', needs_attention: '#E9B45A', unscored: '#B8B7B0',
+}

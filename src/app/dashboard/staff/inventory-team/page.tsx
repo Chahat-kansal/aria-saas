@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useState } from 'react'
 import { loadJson } from '@/lib/ui/load-json'
 
@@ -9,7 +10,7 @@ const ROLE_BADGE: Record<string, { bg: string; col: string }> = {
   owner:   { bg: 'rgba(139,92,246,0.18)', col: '#a78bfa' },
   manager: { bg: 'rgba(45,82,64,0.45)',   col: '#7FB897'  },
   cashier: { bg: 'rgba(16,185,129,0.15)', col: '#34d399'  },
-  staff:   { bg: 'rgba(255,255,255,0.08)',col: 'rgba(255,255,255,0.45)' },
+  staff:   { bg: 'rgba(255,255,255,0.08)',col: 'rgba(255,255,255,0.55)' },
 }
 
 const AVATAR_COLORS = ['#2D5240','#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899']
@@ -145,7 +146,7 @@ export default function InventoryTeamPage() {
   }
 
   async function removePin(id: string) {
-    const r = await fetch('/api/pos/staff?id=' + id, {
+    const r = await saveFetch('/api/pos/staff?id=' + id, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pin: null }),
@@ -176,7 +177,7 @@ export default function InventoryTeamPage() {
 
   async function toggleActive(s: InvStaff) {
     const next = !s.is_active
-    const r = await fetch('/api/pos/staff?id=' + s.id, {
+    const r = await saveFetch('/api/pos/staff?id=' + s.id, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ is_active: next }),
@@ -367,7 +368,7 @@ export default function InventoryTeamPage() {
                         </button>
                         <button
                           onClick={() => toggleActive(s)}
-                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontWeight: 600 }}
+                          style={{ fontSize: 11, padding: '5px 11px', borderRadius: 7, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#F87171', cursor: 'pointer', fontWeight: 600 }}
                         >
                           Deactivate
                         </button>
@@ -402,7 +403,7 @@ export default function InventoryTeamPage() {
                         {pin && (
                           <button
                             onClick={() => removePin(s.id)}
-                            style={{ padding: '9px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.08)', color: '#ef4444', fontSize: 13, fontWeight: 600, border: '1px solid rgba(239,68,68,0.25)', cursor: 'pointer' }}
+                            style={{ padding: '9px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.08)', color: '#F87171', fontSize: 13, fontWeight: 600, border: '1px solid rgba(239,68,68,0.25)', cursor: 'pointer' }}
                           >
                             Remove PIN
                           </button>

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { isContentFreeBlock, advisorRoleLabel } from '@/lib/aria/block-content'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, AreaChart, Area, PieChart, Pie, Legend } from 'recharts'
@@ -247,7 +248,7 @@ function LiveRenderBlock({ block, onAction }: { block: Extract<AskBlock, { type:
     }
     try {
       setShareStatus('Generating link...')
-      const res = await fetch('/api/aria/task-outputs/' + block.outputId + '/share', { method: 'POST' })
+      const res = await saveFetch('/api/aria/task-outputs/' + block.outputId + '/share', { method: 'POST' })
       const { share_url } = await res.json() as { share_url: string }
       await navigator.clipboard.writeText(share_url)
       setShareStatus('Link copied!')
@@ -261,7 +262,7 @@ function LiveRenderBlock({ block, onAction }: { block: Extract<AskBlock, { type:
   return (
     <div style={{ margin: '12px 0' }}>
       {block.title && (
-        <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
           {block.title}
         </div>
       )}
@@ -432,7 +433,7 @@ function SlidesBlock({ block }: { block: Extract<AskBlock, { type: 'slides' }> }
         </div>
       )}
       <div style={{ margin: '8px 0' }}>
-        {block.title && <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>{block.title} · {block.slides.length} slides</div>}
+        {block.title && <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>{block.title} · {block.slides.length} slides</div>}
         <SlideContent fscreen={false} />
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button onClick={() => setCurrent(c => Math.max(c - 1, 0))} disabled={current === 0} style={navBtn}>← Prev</button>

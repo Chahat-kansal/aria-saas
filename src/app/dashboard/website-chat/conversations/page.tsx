@@ -59,11 +59,11 @@ export default function WidgetConversationsPage() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-xl font-semibold text-white mb-1">Widget Conversations</h1>
-            <p className="text-sm text-[rgba(255,255,255,0.4)]">
+            <p className="text-sm text-[rgba(255,255,255,0.55)]">
               Chat sessions from your embedded website widget.
             </p>
           </div>
-          <a href="/dashboard/website-chat" className="text-[12px] text-[rgba(255,255,255,0.35)] hover:text-white transition-colors">
+          <a href="/dashboard/website-chat" className="text-[12px] text-[rgba(255,255,255,0.55)] hover:text-white transition-colors">
             ← Widget settings
           </a>
         </div>
@@ -77,7 +77,7 @@ export default function WidgetConversationsPage() {
           ].map(s => (
             <div key={s.label} className="bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.07)] rounded-xl p-4 text-center">
               <div className="text-2xl font-bold text-white">{s.value}</div>
-              <div className="text-[11px] text-[rgba(255,255,255,0.4)] mt-1">{s.label}</div>
+              <div className="text-[11px] text-[rgba(255,255,255,0.55)] mt-1">{s.label}</div>
             </div>
           ))}
         </div>
@@ -88,7 +88,7 @@ export default function WidgetConversationsPage() {
             <div className="w-6 h-6 rounded-full border-2 border-[#1D9E75] border-t-transparent animate-spin" />
           </div>
         ) : conversations.length === 0 ? (
-          <div className="text-center py-16 text-[rgba(255,255,255,0.3)] text-sm">
+          <div className="text-center py-16 text-[rgba(255,255,255,0.5)] text-sm">
             No conversations yet. Embed the widget on your website to get started.
           </div>
         ) : (
@@ -107,17 +107,17 @@ export default function WidgetConversationsPage() {
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-left hover:bg-[rgba(255,255,255,0.02)] transition-colors"
                   >
                     <div className="w-8 h-8 rounded-full bg-[rgba(29,158,117,0.15)] flex items-center justify-center text-[11px] font-bold text-[#1D9E75] flex-shrink-0">
-                      {conv.visitor_id.slice(0, 2).toUpperCase()}
+                      {String(conv.visitor_id ?? '?').slice(0, 2).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[12px] font-medium text-white truncate">{preview}</div>
-                      <div className="text-[10px] text-[rgba(255,255,255,0.3)] mt-0.5">
+                      <div className="text-[10px] text-[rgba(255,255,255,0.5)] mt-0.5">
                         {msgs.length} messages · {timeAgo(conv.updated_at)}
                       </div>
                     </div>
                     <svg
                       viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}
-                      className={`w-4 h-4 text-[rgba(255,255,255,0.3)] transition-transform flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`}
+                      className={`w-4 h-4 text-[rgba(255,255,255,0.5)] transition-transform flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`}
                     >
                       <polyline points="6 9 12 15 18 9"/>
                     </svg>

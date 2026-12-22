@@ -34,13 +34,15 @@ interface Props {
   onShiftDelete: (id: string) => void
   /** The venue's IANA zone, for which column is today. */
   timezone?: string | null
+  /** The team is still being read: an empty list is not yet "no staff". */
+  loading?: boolean
 }
 
 function isInLeave(day: string, l: LeaveRecord) {
   return day >= l.start_date && day <= l.end_date
 }
 
-export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone }: Props) {
+export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone, loading }: Props) {
   const shiftMap = new Map<string, ShiftEntry[]>()
   // ROSTER-ONE — an entry with no start time or person is left out here (the page says how many), never a crash.
   for (const s of usableShifts(shifts).shifts) {
@@ -57,7 +59,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
         <thead>
           <tr>
             <th className="text-left px-3 py-2 text-xs font-medium w-36 sticky left-0 z-10"
-              style={{ background: '#13131a', color: 'rgba(255,255,255,0.4)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              style={{ background: '#13131a', color: 'rgba(255,255,255,0.55)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               Staff
             </th>
             {weekDays.map(day => {
@@ -67,7 +69,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                 <th key={day} className="text-center px-2 py-2 text-xs font-medium"
                   style={{
                     background: isToday ? 'rgba(127,184,151,0.1)' : '#13131a',
-                    color: isToday ? '#7FB897' : 'rgba(255,255,255,0.4)',
+                    color: isToday ? '#7FB897' : 'rgba(255,255,255,0.55)',
                     borderBottom: '1px solid rgba(255,255,255,0.08)',
                     borderLeft: '1px solid rgba(255,255,255,0.06)',
                   }}>
@@ -80,10 +82,12 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
         <tbody>
           {staff.length === 0 ? (
             <tr>
-              <td colSpan={weekDays.length + 1} className="px-3 py-8 text-center text-sm" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              <td colSpan={weekDays.length + 1} className="px-3 py-8 text-center text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                {loading ? 'Loading your team…' : <>
                 {/* FIX-MONEY-1 P6 — the empty state told the owner what to do but gave no way to do it. */}
                 No active staff found.{' '}
                 <Link href="/dashboard/staff" style={{ color: '#7FB897', textDecoration: 'underline' }}>Add staff members first.</Link>
+                </>}
               </td>
             </tr>
           ) : staff.map((sm, rowIdx) => {
@@ -105,7 +109,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                         {hasLeaveThisWeek && <span title="On leave this week" style={{ fontSize: 10, lineHeight: 1 }}>🏖</span>}
                         {!hasLeaveThisWeek && hasUnavailableDay && <span title="Has unavailable day this week" style={{ fontSize: 10, lineHeight: 1 }}>🕐</span>}
                       </div>
-                      <div className="text-[10px] truncate max-w-[90px]" style={{ color: 'rgba(255,255,255,0.35)' }}>{sm.position}</div>
+                      <div className="text-[10px] truncate max-w-[90px]" style={{ color: 'rgba(255,255,255,0.55)' }}>{sm.position}</div>
                     </div>
                   </div>
                 </td>
@@ -150,7 +154,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                       ))}
                       {!hasShifts && !activeLeave && !unavailRow && (
                         <div className="h-10 rounded flex items-center justify-center text-[10px] opacity-0 hover:opacity-100 transition-opacity"
-                          style={{ background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.3)' }}>
+                          style={{ background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.5)' }}>
                           + Add
                         </div>
                       )}

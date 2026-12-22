@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 
@@ -21,7 +22,7 @@ interface ProductLookup { id: string; name: string }
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
-  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
+  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.5)',
   green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897',
 }
 
@@ -70,11 +71,11 @@ export default function BundlesPage() {
   }
 
   async function action(id: string, act: 'approve' | 'reject' | 'archive') {
-    await fetch('/api/aria/bundle-builder', {
+    if (!(await saveFetch('/api/aria/bundle-builder', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, action: act }),
-    })
+    })).ok) return
     load()
   }
 
@@ -148,7 +149,7 @@ export default function BundlesPage() {
                     ))}
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, padding: '10px 12px', background: 'rgba(0,0,0,0.25)', borderRadius: 8, marginBottom: 12 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, padding: '10px 12px', background: 'rgba(0,0,0,0.25)', borderRadius: 8, marginBottom: 12 }}>
                     <div>
                       <p style={{ fontSize: 10, color: C.dim, margin: 0, textTransform: 'uppercase' }}>Individually</p>
                       <p style={{ fontSize: 13, color: C.muted, margin: '2px 0 0', textDecoration: 'line-through' }}>A${Number(b.individual_total).toFixed(2)}</p>
@@ -181,7 +182,7 @@ export default function BundlesPage() {
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 14px' }}>Active bundles ({active.length})</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {active.map(b => (
-              <div key={b.id} className="m-stack" style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 14, alignItems: 'center' }}>
+              <div key={b.id} className="m-stack" style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.04)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto', gap: 14, alignItems: 'center' }}>
                 <div>
                   <p style={{ fontSize: 14, fontWeight: 700, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{b.bundle_name}</p>
                   <p style={{ fontSize: 11, color: C.dim, margin: '2px 0 0' }}>{bundleProductNames(b).join(' · ')}</p>

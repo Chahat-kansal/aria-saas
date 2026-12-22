@@ -1,8 +1,9 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useBusinessContext } from "@/components/providers/BusinessProvider";
 
-const C = { bg:"#0F0F1A", card:"rgba(26,23,40,0.9)", border:"transparent", text:"#EDE8FF", muted:"#8B85A8", dim:"#4A4565", violet:"#8B5CF6", green:"#22C55E", red:"#EF4444", amber:"#F59E0B" };
+const C = { bg:"#0F0F1A", card:"rgba(26,23,40,0.9)", border:"transparent", text:"#EDE8FF", muted:"#8B85A8", dim:"#8B85A8", violet:"#8B5CF6", green:"#22C55E", red:"#EF4444", amber:"#F59E0B" };
 
 const PLATFORM_COLOR: Record<string,string> = { instagram:"#E1306C", facebook:"#1877F2", google_business:"#4285F4", tiktok:"#000000", twitter:"#1DA1F2" };
 
@@ -22,13 +23,23 @@ export default function SocialCalendarPage(){
   const [selectedDay,setSelectedDay]=useState<number|null>(null);
   const [loading,setLoading]=useState(true);
 
+  // PHONE-PASS — this never sent the business, so the route answered 400 and the calendar was always empty. It now asks for
+  // the month on screen (a week either side), and says so when it cannot load.
+  const { business } = useBusinessContext();
+  const bid = business?.id;
+  const [failed,setFailed]=useState(false);
   useEffect(()=>{
-    fetch("/api/social/posts?limit=100")
-      .then(r=>r.json())
-      .then(d=>setPosts(d.posts??d.data??[]))
-      .catch(()=>{})
-      .finally(()=>setLoading(false));
-  },[]);
+    if(!bid)return;
+    let gone=false;
+    const from=new Date(year,month,-6).toISOString(),to=new Date(year,month+1,8).toISOString();
+    setLoading(true);
+    fetch(`/api/social/posts?business_id=${bid}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
+      .then(r=>r.ok?r.json():Promise.reject(new Error(String(r.status))))
+      .then(d=>{if(!gone){setPosts(d.posts??[]);setFailed(false);}})
+      .catch(()=>{if(!gone)setFailed(true);})
+      .finally(()=>{if(!gone)setLoading(false);});
+    return()=>{gone=true;};
+  },[bid,year,month]);
 
   function shiftMonth(dir:number){
     let m=month+dir,y=year;
@@ -66,15 +77,16 @@ export default function SocialCalendarPage(){
         </div>
       </div>
 
+      {failed&&<p role="alert" style={{fontSize:13,color:"#F87171",margin:"0 0 12px"}}>Your posts could not be loaded. Reload the page.</p>}
       <div className="m-stack" style={{display:"grid",gridTemplateColumns:"1fr 320px",gap:20,alignItems:"start"}}>
         {/* Calendar grid */}
         <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,overflow:"hidden"}}>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",background:"rgba(139,92,246,0.08)"}}>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",background:"rgba(139,92,246,0.08)"}}>
             {DOW.map(d=>(
               <div key={d} style={{padding:"10px 0",textAlign:"center",fontSize:11,fontWeight:700,textTransform:"uppercase",color:C.dim}}>{d}</div>
             ))}
           </div>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)"}}>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))"}}>
             {Array.from({length:firstDay},(_,i)=>(
               <div key={`empty-${i}`} style={{padding:"10px 8px",minHeight:80,borderTop:`1px solid ${C.border}`}}/>
             ))}

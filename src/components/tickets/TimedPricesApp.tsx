@@ -1,4 +1,5 @@
 'use client'
+import { fromTypedTime } from '@/lib/ui/venue-time'
 import { useState, useCallback } from 'react'
 
 interface Product { id: string; name: string; price: number | null }
@@ -12,8 +13,8 @@ const BG = '#0d0d14'
 const PANEL = '#13131a'
 const BORDER = 'rgba(255,255,255,0.07)'
 const inp: React.CSSProperties = { background: 'rgba(255,255,255,0.06)', border: `1px solid ${BORDER}`, borderRadius: 6, color: '#e5e7eb', fontSize: 11, padding: '4px 8px', width: '100%', boxSizing: 'border-box' }
-const lbl: React.CSSProperties = { fontSize: 10, color: '#6b7280', display: 'block', marginBottom: 3 }
-const sec: React.CSSProperties = { fontSize: 9, fontWeight: 700, color: '#4b5563', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 8, marginTop: 14 }
+const lbl: React.CSSProperties = { fontSize: 10, color: '#9CA3AF', display: 'block', marginBottom: 3 }
+const sec: React.CSSProperties = { fontSize: 9, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 8, marginTop: 14 }
 
 export default function TimedPricesApp({ business, products, activeSchedules: initSched }: Props) {
   const [schedules, setSchedules] = useState(initSched)
@@ -54,7 +55,7 @@ export default function TimedPricesApp({ business, products, activeSchedules: in
       const r = await fetch('/api/tickets/price-schedules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ product_id: selProd, new_price: Number(promoPrice), effective_date: startsAt, ends_at: endsAt || null, label: schedLabel || null, print_ticket: printToo }),
+        body: JSON.stringify({ product_id: selProd, new_price: Number(promoPrice), effective_date: startsAt, ends_at: fromTypedTime(endsAt, (business as { timezone?: string | null } | null)?.timezone), label: schedLabel || null, print_ticket: printToo }),
       }).then(r => r.json())
       if (r.error) { setSchedErr(r.error); return }
       setSchedules(p => [r.schedule, ...p])
@@ -77,7 +78,7 @@ export default function TimedPricesApp({ business, products, activeSchedules: in
       {/* Header */}
       <div style={{ background: PANEL, borderBottom: `1px solid ${BORDER}`, padding: '10px 20px', flexShrink: 0 }}>
         <h1 style={{ fontFamily: 'Georgia,serif', fontStyle: 'italic', color: '#fff', fontSize: 17, margin: 0 }}>Timed Prices</h1>
-        <p style={{ fontSize: 10, color: '#6b7280', margin: 0 }}>Schedule a promo price — auto-reverts when it ends</p>
+        <p style={{ fontSize: 10, color: '#9CA3AF', margin: 0 }}>Schedule a promo price — auto-reverts when it ends</p>
       </div>
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
@@ -94,7 +95,7 @@ export default function TimedPricesApp({ business, products, activeSchedules: in
           </div>
 
           {suggestions.length === 0 && (
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 14 }}>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 14 }}>
               Tap "Get ideas" and Aria will suggest 3 promo prices based on your products and sales data.
             </p>
           )}
@@ -156,8 +157,8 @@ export default function TimedPricesApp({ business, products, activeSchedules: in
 
           {schedules.length === 0 ? (
             <div style={{ padding: '32px 24px', borderRadius: 12, background: 'rgba(255,255,255,0.02)', border: `1px solid ${BORDER}`, textAlign: 'center' }}>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)' }}>No active schedules</p>
-              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.2)', marginTop: 4 }}>Schedule your first promo price on the left.</p>
+              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>No active schedules</p>
+              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 4 }}>Schedule your first promo price on the left.</p>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

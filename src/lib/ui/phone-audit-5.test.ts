@@ -127,7 +127,7 @@ describe('V11 / U5 — zero is not an alarm', () => {
   })
   it('Staff labour/revenue show — with nothing behind them', () => {
     const s = src('app/dashboard/staff/page.tsx')
-    expect(s).toMatch(/d\.loaded && d\.shifts > 0 \? `\$\$\{d\.labour/)
+    expect(s).toMatch(/d\.loaded && d\.shifts > d\.unpriced \? `\$\$\{d\.labour/)
     expect(s).toMatch(/d\.loaded && d\.sales > 0 \? `\$\$\{d\.revenue/)
   })
 })

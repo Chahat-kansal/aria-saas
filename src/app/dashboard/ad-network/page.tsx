@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { loadJson } from '@/lib/ui/load-json'
@@ -21,7 +22,7 @@ interface Campaign {
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
-  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
+  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.5)',
   green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444',
 }
 
@@ -90,17 +91,17 @@ export default function AdNetworkPage() {
   }
 
   async function updateStatus(id: string, status: Campaign['status']) {
-    await fetch('/api/pos/ad-campaigns', {
+    if (!(await saveFetch('/api/pos/ad-campaigns', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
-    })
+    })).ok) return
     load()
   }
 
   async function remove(id: string) {
     if (!confirm('Delete this campaign?')) return
-    await fetch('/api/pos/ad-campaigns?id=' + id, { method: 'DELETE' })
+    if (!(await saveFetch('/api/pos/ad-campaigns?id=' + id, { method: 'DELETE' })).ok) return
     load()
   }
 
@@ -157,7 +158,7 @@ export default function AdNetworkPage() {
       {showForm && (
         <section style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 20, marginBottom: 24 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 14px' }}>{editId ? 'Edit campaign' : 'New ad campaign'}</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
             <label>
               <span style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Advertiser name *</span>
               <input value={form.advertiser_name} onChange={e => setForm({ ...form, advertiser_name: e.target.value })} style={inp} />

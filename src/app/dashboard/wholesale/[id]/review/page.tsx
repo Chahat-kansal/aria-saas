@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { ChevronLeft, Mail, FileText } from 'lucide-react'
@@ -58,7 +59,7 @@ const C = {
   border: 'rgba(255,255,255,0.08)',
   text: '#fff',
   muted: 'rgba(255,255,255,0.6)',
-  tertiary: 'rgba(255,255,255,0.35)',
+  tertiary: 'rgba(255,255,255,0.55)',
   danger: '#f87171',
 }
 
@@ -182,7 +183,7 @@ export default function WholesaleReviewPage() {
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 28, borderBottom: '3px solid #2D5240', paddingBottom: 20 }}>
           <div>
-            <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#2D5240', color: '#7FB897', fontSize: 22, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+            <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#2D5240', color: '#9AD0B2', fontSize: 22, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
               W
             </div>
             <h2 style={{ fontSize: 20, fontWeight: 700, color: '#2D5240', margin: '0 0 2px' }}>TAX INVOICE</h2>
@@ -196,7 +197,7 @@ export default function WholesaleReviewPage() {
         </div>
 
         {/* 3-column grid */}
-        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 16, marginBottom: 24 }}>
           <div style={{ background: '#f5faf7', borderRadius: 6, padding: 14 }}>
             <p style={{ fontSize: 10, fontWeight: 700, color: '#2D5240', textTransform: 'uppercase', letterSpacing: '0.5px', margin: '0 0 8px' }}>Bill To</p>
             {order.customer?.business_name && <p style={{ fontSize: 13, fontWeight: 600, margin: '0 0 2px', color: '#1a1a1a' }}>{order.customer.business_name}</p>}
@@ -261,7 +262,7 @@ export default function WholesaleReviewPage() {
         {/* Payment block */}
         <div style={{ background: '#f5faf7', borderRadius: 8, padding: 20 }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: '#2D5240', marginBottom: 10 }}>Payment Information</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 16 }}>
             <div>
               <p style={{ fontSize: 12, fontWeight: 600, marginBottom: 4, color: '#1a1a1a' }}>Bank Transfer</p>
               <p style={{ fontSize: 12, color: '#555' }}>Reference your invoice number when paying.</p>
@@ -294,7 +295,7 @@ export default function WholesaleReviewPage() {
 
         <button
           onClick={() => {
-            fetch('/api/wholesale/orders/' + orderId + '/generate-invoice', { method: 'POST' })
+            saveFetch('/api/wholesale/orders/' + orderId + '/generate-invoice', { method: 'POST' })
               .then(() => router.push('/dashboard/wholesale'))
           }}
           style={{

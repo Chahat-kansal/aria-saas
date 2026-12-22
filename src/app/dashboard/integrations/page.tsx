@@ -1,4 +1,6 @@
 'use client'
+import { formatAuDate } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
@@ -80,7 +82,7 @@ function SyncMeta({ conn, onSync, syncing }: { conn: ConnStatus; onSync: () => v
       {conn.sync_error && <p className="text-xs text-red-400 truncate">{conn.sync_error}</p>}
       <button onClick={onSync} disabled={syncing}
         className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50"
-        style={{ background: '#2D5240', color: '#7FB897' }}>
+        style={{ background: '#2D5240', color: '#9AD0B2' }}>
         {syncing ? 'Syncing…' : 'Sync now'}
       </button>
     </div>
@@ -158,21 +160,26 @@ export default function IntegrationsPage() {
   const disconnectSlack = async () => {
     if (!business?.id || !confirm('Disconnect Slack?')) return
     setSlackBusy('disconnect')
-    await fetch('/api/integrations/slack/disconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) })
-    setSlackBusy(null); showToast('Slack disconnected.'); loadSlack()
+    const saved = (await saveFetch('/api/integrations/slack/disconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) })).ok
+    setSlackBusy(null)
+    if (!saved) return
+    showToast('Slack disconnected.');
+    loadSlack()
   }
 
   const saveSlackChannel = async (channelId: string, channelName: string) => {
     if (!business?.id) return
-    await fetch('/api/integrations/slack/channel', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, channel_id: channelId, channel_name: channelName }) })
+    if (!(await saveFetch('/api/integrations/slack/channel', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, channel_id: channelId, channel_name: channelName }) })).ok) return
     showToast('Channel saved.'); loadSlack()
   }
 
   const toggleSlackBriefing = async () => {
     if (!business?.id) return
     setSlackBusy('briefing')
-    await fetch('/api/integrations/slack/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, slack_briefing_enabled: !slack?.briefing_enabled }) })
-    setSlackBusy(null); loadSlack()
+    const saved = (await saveFetch('/api/integrations/slack/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, slack_briefing_enabled: !slack?.briefing_enabled }) })).ok
+    setSlackBusy(null)
+    if (!saved) return
+    loadSlack()
   }
 
   const sendSlackTest = async () => {
@@ -202,7 +209,7 @@ export default function IntegrationsPage() {
   const disconnectBank = async () => {
     if (!business?.id || !confirm('Disconnect your bank? Aria will lose access to balance data.')) return
     setBankBusy('disconnect')
-    await fetch('/api/integrations/basiq/disconnect', {
+    await saveFetch('/api/integrations/basiq/disconnect', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }),
     }).catch(() => {})
     setBankBusy(null); setToast('Bank disconnected.'); loadBank()
@@ -226,7 +233,7 @@ export default function IntegrationsPage() {
     setImporting(true)
     const fd = new FormData()
     fd.append('file', csvFile)
-    const r = await fetch('/api/integrations/csv', { method: 'POST', body: fd })
+    const r = await saveFetch('/api/integrations/csv', { method: 'POST', body: fd })
     const j = await r.json() as { imported?: number; skipped?: number }
     setImporting(false); setCsvFile(null)
     if (fileRef.current) fileRef.current.value = ''
@@ -237,8 +244,8 @@ export default function IntegrationsPage() {
   const disconnectXero = async () => {
     if (!business?.id) return
     setXeroDisconnecting(true)
-    await fetch('/api/integrations/xero/status?business_id=' + business.id, { method: 'DELETE' })
-    setXeroDisconnecting(false); showToast('Xero disconnected.'); loadXero()
+    const saved = (await saveFetch('/api/integrations/xero/status?business_id=' + business.id, { method: 'DELETE' })).ok
+    setXeroDisconnecting(false); if (!saved) return; showToast('Xero disconnected.'); loadXero()
   }
 
   const prepareToday = async () => {
@@ -302,7 +309,7 @@ export default function IntegrationsPage() {
             ? <SyncMeta conn={sq} onSync={() => sync('square')} syncing={syncing === 'square'} />
             : <div className="space-y-2">
                 <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Authorise Square once — products, customers, and 12 months of sales sync automatically.</p>
-                <a href="/api/integrations/square/connect" className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>Connect Square →</a>
+                <a href="/api/integrations/square/connect" className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#9AD0B2' }}>Connect Square →</a>
               </div>}
         </div>
 
@@ -340,7 +347,7 @@ export default function IntegrationsPage() {
         <div className="rounded-xl p-5 space-y-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" style={{ background: 'rgba(239,68,68,0.15)', color: '#ef4444' }}>LS</div>
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-bold" style={{ background: 'rgba(239,68,68,0.15)', color: '#F87171' }}>LS</div>
               <div><p className="font-medium">Lightspeed X-Series</p><p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{lsX?.connected ? (lsX.domain_prefix ?? 'Connected') : 'Products · Customers · Sales'}</p></div>
             </div>
             {lsX?.connected
@@ -385,7 +392,7 @@ export default function IntegrationsPage() {
                   {kounta?.kounta_available ? 'Connect your Kounta account to sync products and customers.' : 'Lightspeed Kounta (for hospitality venues) can\'t be connected yet — Aria is waiting on Lightspeed\'s API approval. Until then, bring your products in with the CSV import below.'}
                 </p>
                 {kounta?.kounta_available && (
-                  <a href="/api/integrations/kounta/connect" className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>Connect Kounta →</a>
+                  <a href="/api/integrations/kounta/connect" className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#9AD0B2' }}>Connect Kounta →</a>
                 )}
               </div>}
         </div>
@@ -401,7 +408,7 @@ export default function IntegrationsPage() {
             <CatchInput label="Products CSV" accept=".csv,text/csv" ref={fileRef} onChange={e => setCsvFile(e.target.files?.[0] ?? null)}
               className="w-full text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }} />
             {csvFile && (
-              <button onClick={importCsv} disabled={importing} className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897' }}>
+              <button onClick={importCsv} disabled={importing} className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2' }}>
                 {importing ? 'Importing…' : `Import "${csvFile.name}"`}
               </button>
             )}
@@ -444,7 +451,7 @@ export default function IntegrationsPage() {
               {!xero.token_expired && (
                 <button onClick={prepareToday} disabled={xeroPreparingToday}
                   className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50"
-                  style={{ background: '#2D5240', color: '#7FB897' }}>
+                  style={{ background: '#2D5240', color: '#9AD0B2' }}>
                   {xeroPreparingToday ? 'Preparing…' : 'Sync today\'s sales'}
                 </button>
               )}
@@ -453,10 +460,10 @@ export default function IntegrationsPage() {
                   <input type="checkbox" checked={xero.auto_sync}
                     onChange={async e => {
                       if (!business?.id) return
-                      await fetch('/api/integrations/xero/auto-sync', {
+                      if (!(await saveFetch('/api/integrations/xero/auto-sync', {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ business_id: business.id, enabled: e.target.checked }),
-                      })
+                      })).ok) return
                       loadXero()
                     }}
                     className="w-4 h-4 accent-emerald-500" />
@@ -476,7 +483,7 @@ export default function IntegrationsPage() {
                       style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>
                       Reconnect →
                     </a>
-                  : <button onClick={disconnectXero} disabled={xeroDisconnecting} className="flex-1 py-2 rounded-lg text-sm disabled:opacity-50" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>
+                  : <button onClick={disconnectXero} disabled={xeroDisconnecting} className="flex-1 py-2 rounded-lg text-sm disabled:opacity-50" style={{ background: 'rgba(239,68,68,0.1)', color: '#F87171' }}>
                       {xeroDisconnecting ? '…' : 'Disconnect'}
                     </button>}
               </div>
@@ -484,7 +491,7 @@ export default function IntegrationsPage() {
           ) : (
             <div className="space-y-2">
               <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Connect Xero to review and approve daily sales syncs before anything is sent to your accounting.</p>
-              <a href={business?.id ? '/api/integrations/xero/connect?business_id=' + business.id : undefined} className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>
+              <a href={business?.id ? '/api/integrations/xero/connect?business_id=' + business.id : undefined} className="block text-center py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#9AD0B2' }}>
                 Connect Xero →
               </a>
             </div>
@@ -512,7 +519,7 @@ export default function IntegrationsPage() {
               <tbody>
                 {xero.previews.map(p => (
                   <tr key={p.id} style={{ borderTop: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
-                    <td className="py-2">{p.date}</td>
+                    <td className="py-2">{formatAuDate(p.date) || p.date}</td>
                     <td className="py-2 text-right tabular-nums">${Number(p.payload?.total_revenue ?? 0).toFixed(2)}</td>
                     <td className="py-2 text-right tabular-nums" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>${Number(p.payload?.total_tax ?? 0).toFixed(2)}</td>
                     <td className="py-2 pl-4">
@@ -549,7 +556,7 @@ export default function IntegrationsPage() {
             style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.1))' }}>
             <div className="flex items-center justify-between">
               <div>
-                <p className="font-semibold">Review Xero sync — {xeroModal.date}</p>
+                <p className="font-semibold">Review Xero sync — {formatAuDate(xeroModal.date) || xeroModal.date}</p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
                   {xeroModal.payload.sales_count} sales · ${Number(xeroModal.payload.total_revenue).toFixed(2)} total
                 </p>
@@ -619,10 +626,10 @@ export default function IntegrationsPage() {
             {bank?.connected ? (
               <>
                 <button onClick={syncBank} disabled={bankBusy !== null} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.1)', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{bankBusy === 'sync' ? '…' : '↻ Sync'}</button>
-                <button onClick={disconnectBank} disabled={bankBusy !== null} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#ef4444', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Disconnect</button>
+                <button onClick={disconnectBank} disabled={bankBusy !== null} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#F87171', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Disconnect</button>
               </>
             ) : (
-              <button onClick={connectBank} disabled={bankBusy !== null} style={{ padding: '10px 18px', borderRadius: 9, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{bankBusy === 'connect' ? 'Opening…' : 'Connect your bank'}</button>
+              <button onClick={connectBank} disabled={bankBusy !== null} style={{ padding: '10px 18px', borderRadius: 9, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{bankBusy === 'connect' ? 'Opening…' : 'Connect your bank'}</button>
             )}
           </div>
         </div>
@@ -631,10 +638,10 @@ export default function IntegrationsPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 12 }}>
               {bank.accounts.map(a => (
                 <div key={a.id} style={{ padding: 14, borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>{a.institution_name ?? 'Bank'}</p>
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>{a.institution_name ?? 'Bank'}</p>
                   <p style={{ fontSize: 13, color: '#E8EDE7', margin: '4px 0 6px' }}>{a.account_name ?? 'Account'}</p>
                   <p style={{ fontSize: 20, fontWeight: 700, color: '#7FB897', margin: 0 }}>A${Number(a.balance ?? 0).toLocaleString('en-AU', { minimumFractionDigits: 2 })}</p>
-                  {a.last_synced_at && <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', margin: '4px 0 0' }}>synced {new Date(a.last_synced_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>}
+                  {a.last_synced_at && <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', margin: '4px 0 0' }}>synced {new Date(a.last_synced_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>}
                 </div>
               ))}
             </div>
@@ -662,7 +669,7 @@ export default function IntegrationsPage() {
           <div style={{ display: 'flex', gap: 6 }}>
             {slack?.connected ? (
               <button onClick={disconnectSlack} disabled={slackBusy !== null}
-                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#ef4444', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#F87171', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                 {slackBusy === 'disconnect' ? '…' : 'Disconnect'}
               </button>
             ) : (
@@ -692,10 +699,10 @@ export default function IntegrationsPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>Send daily briefing to Slack</div>
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>Aria will post your morning briefing each day</div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Aria will post your morning briefing each day</div>
               </div>
               <button onClick={toggleSlackBriefing} disabled={slackBusy === 'briefing'}
-                style={{ padding: '6px 14px', borderRadius: 20, border: 'none', background: slack.briefing_enabled ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.08)', color: slack.briefing_enabled ? '#22c55e' : 'rgba(255,255,255,0.4)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                style={{ padding: '6px 14px', borderRadius: 20, border: 'none', background: slack.briefing_enabled ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.08)', color: slack.briefing_enabled ? '#22c55e' : 'rgba(255,255,255,0.55)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                 {slack.briefing_enabled ? 'On' : 'Off'}
               </button>
             </div>

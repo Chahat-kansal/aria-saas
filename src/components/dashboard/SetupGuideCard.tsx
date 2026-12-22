@@ -73,7 +73,7 @@ export function SetupGuideCard({ businessId }: { businessId: string }) {
             </div>
           </div>
           <button onClick={dismiss} disabled={dismissing}
-            style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.3)', fontSize: 18, cursor: 'pointer', padding: '4px 8px', lineHeight: 1 }}>
+            style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.5)', fontSize: 18, cursor: 'pointer', padding: '4px 8px', lineHeight: 1 }}>
             ×
           </button>
         </div>
@@ -91,8 +91,8 @@ export function SetupGuideCard({ businessId }: { businessId: string }) {
                   {isDone && <span style={{ fontSize: 11, color: '#fff' }}>✓</span>}
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: isDone ? 400 : 600, color: isDone ? 'rgba(255,255,255,0.4)' : '#fff', textDecoration: isDone ? 'line-through' : 'none' }}>{task.label}</div>
-                  {!isDone && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 1 }}>{task.description}</div>}
+                  <div style={{ fontSize: 13, fontWeight: isDone ? 400 : 600, color: isDone ? 'rgba(255,255,255,0.55)' : '#fff', textDecoration: isDone ? 'line-through' : 'none' }}>{task.label}</div>
+                  {!isDone && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 1 }}>{task.description}</div>}
                 </div>
               </div>
               {!isDone && (

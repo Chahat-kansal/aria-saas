@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { Mail, FileText, ChevronLeft, Clock, DollarSign, AlertCircle, Package, Eye } from 'lucide-react'
@@ -71,7 +72,7 @@ const C = {
   borderActive: 'rgba(127,184,151,0.18)',
   text: '#fff',
   muted: 'rgba(255,255,255,0.6)',
-  tertiary: 'rgba(255,255,255,0.35)',
+  tertiary: 'rgba(255,255,255,0.55)',
   danger: '#f87171',
   warning: '#fbbf24',
   info: '#85b7eb',
@@ -128,7 +129,7 @@ export default function WholesaleOrderDetailPage() {
         // Load aria intelligence for this business
         if (data.order?.business_id) {
           fetch('/api/wholesale/aria-intelligence?business_id=' + data.order.business_id)
-            .then(r => r.json())
+            .then(r => (r.ok ? r.json() : null))
             .then(setAria)
             .catch(() => null)
         }
@@ -141,34 +142,36 @@ export default function WholesaleOrderDetailPage() {
   async function handleSendInvoice() {
     if (!order) return
     setActionLoading('send')
-    await fetch('/api/wholesale/orders/' + orderId + '/send', { method: 'POST' })
+    const saved = (await saveFetch('/api/wholesale/orders/' + orderId + '/send', { method: 'POST' })).ok
     setActionLoading(null)
+    if (!saved) return
     loadOrder()
   }
 
   async function handleMarkPaid() {
     if (!order) return
     setActionLoading('paid')
-    await fetch('/api/wholesale/orders/' + orderId, {
+    const saved = (await saveFetch('/api/wholesale/orders/' + orderId, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'paid' }),
-    })
+    })).ok
+    setActionLoading(null)
+    if (!saved) return
     if (order.invoice_id) {
-      await fetch('/api/invoices/' + order.invoice_id, {
+      await saveFetch('/api/invoices/' + order.invoice_id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'paid', paid_at: new Date().toISOString() }),
       })
     }
-    setActionLoading(null)
     loadOrder()
   }
 
   async function handleDuplicate() {
     if (!order) return
     setActionLoading('dup')
-    const res = await fetch('/api/wholesale/orders/from-last', {
+    const res = await saveFetch('/api/wholesale/orders/from-last', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: order.business_id, customer_id: order.customer?.id }),
@@ -180,12 +183,13 @@ export default function WholesaleOrderDetailPage() {
   async function handleCancel() {
     if (!order) return
     setCancelling(true)
-    await fetch('/api/wholesale/orders/' + orderId, {
+    const saved = (await saveFetch('/api/wholesale/orders/' + orderId, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cancelled_reason: cancelReason }),
-    })
+    })).ok
     setCancelling(false)
+    if (!saved) return
     setShowCancelModal(false)
     loadOrder()
   }
@@ -330,7 +334,7 @@ export default function WholesaleOrderDetailPage() {
             {/* Header: logo + biz + invoice number + badge */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <div style={{ width: 44, height: 44, borderRadius: 10, background: '#2D5240', color: '#7FB897', fontSize: 20, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: 44, height: 44, borderRadius: 10, background: '#2D5240', color: '#9AD0B2', fontSize: 20, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   {(order.business_name || 'A').charAt(0).toUpperCase()}
                 </div>
                 <div>
@@ -350,7 +354,7 @@ export default function WholesaleOrderDetailPage() {
             <div style={{ height: 1, background: '#e5e7eb', marginBottom: 20 }} />
 
             {/* Bill to / Ship to / Details */}
-            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 20 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 16, marginBottom: 20 }}>
               <div>
                 <p style={{ margin: '0 0 7px', fontSize: 10, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Bill to</p>
                 {order.customer?.business_name && <p style={{ margin: '0 0 2px', fontSize: 13, fontWeight: 500, color: '#111' }}>{order.customer.business_name}</p>}
@@ -433,7 +437,7 @@ export default function WholesaleOrderDetailPage() {
             </div>
 
             {/* Payment block */}
-            <div style={{ marginTop: 24, padding: '16px 20px', background: '#f8faf8', borderRadius: 8, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 20 }}>
+            <div className="m-stat-row" style={{ marginTop: 24, padding: '16px 20px', background: '#f8faf8', borderRadius: 8, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 20 }}>
               <div>
                 <p style={{ margin: '0 0 6px', fontSize: 10, fontWeight: 600, color: '#888', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Bank transfer</p>
                 <p style={{ margin: 0, fontSize: 11, color: '#444', lineHeight: 1.7, fontFamily: 'monospace' }}>Reference: {order.invoice_number || order.order_number}<br />Due by: {dueDate}</p>

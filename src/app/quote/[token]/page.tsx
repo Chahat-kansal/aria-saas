@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { DEFAULT_TZ } from '@/lib/date-au'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { headers } from 'next/headers'
 import AcceptSection from './AcceptSection'
@@ -78,7 +79,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
             <div style={{ textAlign: 'right' }}>
               <p style={{ fontSize: 22, fontWeight: 700, color: '#1a2e22', margin: '0 0 4px' }}>QUOTE</p>
               <p style={{ fontSize: 14, color: '#6b7c72', margin: '0 0 2px' }}>#{quoteNum}</p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>Issued {new Date(quote.created_at as string).toLocaleDateString('en-AU')}</p>
+              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>Issued {new Date(quote.created_at as string).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}</p>
             </div>
           </div>
         </div>
@@ -100,7 +101,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
               <p style={{ fontSize: 13, fontWeight: 600, color: daysUntilExpiry <= 5 ? '#ef4444' : '#2D5240', margin: '0 0 2px' }}>
                 Expires in {daysUntilExpiry} day{daysUntilExpiry === 1 ? '' : 's'}
               </p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>{new Date(quote.expires_at as string).toLocaleDateString('en-AU')}</p>
+              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>{new Date(quote.expires_at as string).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}</p>
             </div>
           )}
         </div>

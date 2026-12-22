@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { activeAutomationCount } from '@/lib/marketing/automation-count'
 import { zeroTone } from '@/lib/ui/zero-tone'
 import { useState, useEffect, useCallback } from 'react'
@@ -81,7 +82,7 @@ export default function WinbackPage() {
     if (!business?.id || !composePrompt.trim()) return
     setComposing(true); setSendResult(null)
     try {
-      const res = await fetch('/api/aria/winback-compose', {
+      const res = await saveFetch('/api/aria/winback-compose', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, prompt: composePrompt }),
       }).then(r => r.json())
@@ -96,7 +97,7 @@ export default function WinbackPage() {
     if (!ids.length) return
     setSending(true)
     try {
-      const res = await fetch('/api/aria/winback-send', {
+      const res = await saveFetch('/api/aria/winback-send', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, customer_ids: ids, sms_message: composed.sms_message, email_subject: composed.email_subject, email_body: composed.email_body, channel, enable_ab_test: enableAB }),
       }).then(r => r.json())
@@ -108,7 +109,7 @@ export default function WinbackPage() {
   async function toggleAuto(auto: Automation) {
     if (!business?.id) return
     setSavingAuto(auto.trigger_type)
-    await fetch('/api/aria/winback-automations', {
+    await saveFetch('/api/aria/winback-automations', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, trigger_type: auto.trigger_type, is_active: !auto.is_active, sms_message: auto.sms_message, email_subject: auto.email_subject, email_body: auto.email_body }),
     }).catch(() => null)
@@ -123,7 +124,7 @@ export default function WinbackPage() {
     if (!ids.length || !validSteps.length) return
     setSeqLaunching(true)
     try {
-      const res = await fetch('/api/aria/winback-sequence', {
+      const res = await saveFetch('/api/aria/winback-sequence', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, customer_ids: ids, steps: validSteps }),
       }).then(r => r.json())
@@ -187,7 +188,7 @@ export default function WinbackPage() {
 
             {composed && (
               <>
-                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 14 }}>
                   <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid ' + C.border, borderRadius: 10, padding: 14 }}>
                     <div style={{ fontSize: 11, color: C.violet, fontWeight: 700, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.06em' }}>SMS Preview</div>
                     <div style={{ fontSize: 12, color: C.text, lineHeight: 1.6 }}>{composed.sms_message}</div>
@@ -228,7 +229,7 @@ export default function WinbackPage() {
           </div>
 
           {/* Metrics strip */}
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
             {[
               { label: 'Total Campaigns', value: campaigns.length, color: C.violet },
               { label: 'Customers Won Back', value: wonBack, color: C.green },
@@ -242,7 +243,7 @@ export default function WinbackPage() {
             ))}
           </div>
 
-          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 20 }}>
             {/* Customer list */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -306,7 +307,7 @@ export default function WinbackPage() {
                         </div>
                         <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: c.status === 'sent' ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.06)', color: c.status === 'sent' ? C.green : C.muted }}>{c.status ?? 'scheduled'}</span>
                       </div>
-                      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 4 }}>
+                      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 4 }}>
                         {([['Sent to', c.recipients_count ?? 0], ['Returned', c.returned_customers ?? 0], ['Revenue', 'A$' + (c.attributed_revenue ?? 0).toFixed(0)], ['ROI', (c.roi_percent ?? 0) > 0 ? (c.roi_percent ?? 0) + '%' : '—']] as [string, string | number][]).map(([label, val]) => (
                           <div key={label}>
                             <div style={{ fontSize: 10, color: C.dim, marginBottom: 2 }}>{label}</div>
@@ -376,7 +377,7 @@ export default function WinbackPage() {
                     <p style={{ fontSize: 13, fontWeight: 600 }}>{s.name ?? 'Winback Sequence'}</p>
                     <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 99, background: s.status === 'active' ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.06)', color: s.status === 'active' ? C.green : C.muted }}>{s.status ?? 'active'}</span>
                   </div>
-                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 4 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 4 }}>
                     {([['Customers', s.recipients_count ?? 0], ['Steps', (s.sequence_steps ?? []).length], ['Returned', s.returned_customers ?? 0], ['ROI', (s.roi_percent ?? 0) > 0 ? (s.roi_percent ?? 0) + '%' : '—']] as [string, string | number][]).map(([label, val]) => (
                       <div key={label}>
                         <div style={{ fontSize: 10, color: C.dim, marginBottom: 2 }}>{label}</div>
@@ -407,7 +408,7 @@ export default function WinbackPage() {
                   {savingAuto === auto.trigger_type ? '...' : auto.is_active ? '● Active' : 'Off'}
                 </button>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
                 <div>
                   <div style={{ fontSize: 11, color: C.dim, marginBottom: 4 }}>SMS Message</div>
                   <textarea value={auto.sms_message ?? ''} rows={3}

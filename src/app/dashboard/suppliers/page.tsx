@@ -88,7 +88,7 @@ export default function SuppliersPage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
           <div>
             <h1 style={{ fontSize: 20, fontWeight: 700, color: '#fff', margin: 0 }}>Supplier Price Comparison</h1>
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', margin: '4px 0 0' }}>
+            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: '4px 0 0' }}>
               Upload price lists from any supplier — Aria compares them against each other automatically
             </p>
           </div>
@@ -111,7 +111,7 @@ export default function SuppliersPage() {
             ].map(s => (
               <div key={s.label}>
                 <div style={{ fontSize: 18, fontWeight: 700, color: '#7FB897' }}>{s.value}</div>
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{s.label}</div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{s.label}</div>
               </div>
             ))}
           </div>
@@ -122,7 +122,7 @@ export default function SuppliersPage() {
       {showUpload && (
         <div style={{ margin: '16px 28px', padding: 20, borderRadius: 12, background: '#13131a', border: '1px solid rgba(127,184,151,0.2)' }}>
           <h3 style={{ fontSize: 14, fontWeight: 600, color: '#fff', margin: '0 0 12px' }}>Upload Supplier Price List</h3>
-          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', margin: '0 0 12px' }}>
+          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: '0 0 12px' }}>
             Paste CSV data, copy/paste from a PDF, or type products manually. Aria will parse any format.
           </p>
           <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
@@ -177,12 +177,12 @@ export default function SuppliersPage() {
 
       {/* Table */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: 60, color: 'rgba(255,255,255,0.3)' }}>Loading…</div>
+        <div style={{ textAlign: 'center', padding: 60, color: 'rgba(255,255,255,0.5)' }}>Loading…</div>
       ) : lists.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 60 }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}>📦</div>
           <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 15 }}>No supplier price lists uploaded yet</p>
-          <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13, marginTop: 8 }}>
+          <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, marginTop: 8 }}>
             Upload a price list from ALM, ILG, or any supplier and Aria will compare prices instantly
           </p>
           <button
@@ -193,18 +193,18 @@ export default function SuppliersPage() {
           </button>
         </div>
       ) : filtered.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 60, color: 'rgba(255,255,255,0.3)' }}>No products match &ldquo;{search}&rdquo;</div>
+        <div style={{ textAlign: 'center', padding: 60, color: 'rgba(255,255,255,0.5)' }}>No products match &ldquo;{search}&rdquo;</div>
       ) : (
         <div style={{ overflowX: 'auto', padding: '0 28px 40px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                <th style={{ textAlign: 'left', padding: '10px 12px', color: 'rgba(255,255,255,0.4)', fontWeight: 500 }}>Product</th>
+                <th style={{ textAlign: 'left', padding: '10px 12px', color: 'rgba(255,255,255,0.55)', fontWeight: 500 }}>Product</th>
                 {allSuppliers.map(s => (
-                  <th key={s} style={{ textAlign: 'right', padding: '10px 12px', color: 'rgba(255,255,255,0.4)', fontWeight: 500, whiteSpace: 'nowrap' }}>{s}</th>
+                  <th key={s} style={{ textAlign: 'right', padding: '10px 12px', color: 'rgba(255,255,255,0.55)', fontWeight: 500, whiteSpace: 'nowrap' }}>{s}</th>
                 ))}
-                <th style={{ textAlign: 'right', padding: '10px 12px', color: 'rgba(255,255,255,0.4)', fontWeight: 500 }}>Best Deal</th>
-                <th style={{ textAlign: 'right', padding: '10px 12px', color: 'rgba(255,255,255,0.4)', fontWeight: 500 }}>Your Cost</th>
+                <th style={{ textAlign: 'right', padding: '10px 12px', color: 'rgba(255,255,255,0.55)', fontWeight: 500 }}>Best Deal</th>
+                <th style={{ textAlign: 'right', padding: '10px 12px', color: 'rgba(255,255,255,0.55)', fontWeight: 500 }}>Your Cost</th>
                 <th style={{ textAlign: 'right', padding: '10px 12px', color: '#7FB897', fontWeight: 600 }}>Save/Unit</th>
               </tr>
             </thead>
@@ -215,7 +215,7 @@ export default function SuppliersPage() {
                   <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.015)' }}>
                     <td style={{ padding: '10px 12px' }}>
                       <div style={{ fontWeight: 500, color: '#fff' }}>{row.product_name}</div>
-                      {row.category && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>{row.category}</div>}
+                      {row.category && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{row.category}</div>}
                     </td>
                     {allSuppliers.map(s => {
                       const sup = row.suppliers.find(sp => sp.name === s)
@@ -223,9 +223,9 @@ export default function SuppliersPage() {
                       const isBest = best.name === s
                       return (
                         <td key={s} style={{ textAlign: 'right', padding: '10px 12px', color: isBest ? '#7FB897' : '#e5e7eb', fontWeight: isBest ? 700 : 400 }}>
-                          {price != null ? `$${price.toFixed(2)}` : <span style={{ color: 'rgba(255,255,255,0.2)' }}>—</span>}
+                          {price != null ? `$${price.toFixed(2)}` : <span style={{ color: 'rgba(255,255,255,0.5)' }}>—</span>}
                           {sup?.case_price && sup?.case_qty && (
-                            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>case ${sup.case_price.toFixed(2)}/{sup.case_qty}</div>
+                            <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>case ${sup.case_price.toFixed(2)}/{sup.case_qty}</div>
                           )}
                         </td>
                       )
@@ -242,7 +242,7 @@ export default function SuppliersPage() {
                       ) : (row.savings_potential ?? 0) < -0.01 ? (
                         <span style={{ color: '#f87171', fontSize: 12 }}>paying extra</span>
                       ) : (
-                        <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: 12 }}>—</span>
+                        <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>—</span>
                       )}
                     </td>
                   </tr>
@@ -251,7 +251,7 @@ export default function SuppliersPage() {
             </tbody>
           </table>
           {filtered.length > 100 && (
-            <p style={{ textAlign: 'center', padding: 16, color: 'rgba(255,255,255,0.3)', fontSize: 12 }}>
+            <p style={{ textAlign: 'center', padding: 16, color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>
               Showing 100 of {filtered.length} — narrow search to see more
             </p>
           )}

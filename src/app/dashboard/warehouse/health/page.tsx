@@ -179,7 +179,7 @@ export default function WarehouseHealthPage() {
                 style={{ borderColor: gradeColor, background: `${gradeColor}15` }}>
                 <div className="text-center">
                   <p className="text-2xl font-bold leading-none" style={{ color: gradeColor }}>{result.score}</p>
-                  <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>/ 100</p>
+                  <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>/ 100</p>
                 </div>
               </div>
               <div className="flex-1">
@@ -216,7 +216,7 @@ export default function WarehouseHealthPage() {
                     <div className="w-full bg-[rgba(255,255,255,0.06)] rounded-full h-1.5 mb-2">
                       <div className="h-1.5 rounded-full" style={{ width: `${pct}%`, background: color }} />
                     </div>
-                    <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{metric.detail}</p>
+                    <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{metric.detail}</p>
                   </div>
                 );
               })}

@@ -91,12 +91,12 @@ export function SetupGuide() {
             style={{ fontFamily: "var(--font-fraunces, Fraunces), Georgia, serif", fontStyle: 'italic', color: '#E8EDE7' }}>
             Get started
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>
+          <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>
             {completedCount} of {tasks.length} done
           </p>
         </div>
         <button onClick={dismiss} className="text-xs hover:underline"
-          style={{ color: 'rgba(255,255,255,0.25)' }}>
+          style={{ color: 'rgba(255,255,255,0.5)' }}>
           Dismiss
         </button>
       </div>
@@ -125,12 +125,12 @@ export function SetupGuide() {
                 </span>
                 <span className="text-xs truncate"
                   style={{
-                    color: isDone ? 'rgba(255,255,255,0.3)' : '#E8EDE7',
+                    color: isDone ? 'rgba(255,255,255,0.5)' : '#E8EDE7',
                     textDecoration: isDone ? 'line-through' : 'none',
                   }}>
                   {task.label}
                   {task.optional && (
-                    <span className="ml-1 text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>(optional)</span>
+                    <span className="ml-1 text-[10px]" style={{ color: 'rgba(255,255,255,0.5)' }}>(optional)</span>
                   )}
                 </span>
               </div>

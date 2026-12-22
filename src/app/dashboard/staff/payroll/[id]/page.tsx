@@ -1,4 +1,5 @@
 'use client'
+import { formatAuDate } from '@/lib/date-au'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 
@@ -78,7 +79,7 @@ export default function PayrollRunPage() {
             ← Back to payroll
           </button>
           <h1 className="text-2xl font-medium">
-            Payroll {run.period_start} – {run.period_end}
+            Payroll {formatAuDate(run.period_start) || run.period_start} – {formatAuDate(run.period_end) || run.period_end}
           </h1>
         </div>
         <div className="flex gap-2">

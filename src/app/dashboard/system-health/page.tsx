@@ -106,7 +106,7 @@ export default function SystemHealthPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>System Health</h1>
-          {lastRefresh && <p style={{ fontSize: 11, color: '#9ca3af', margin: '4px 0 0' }}>Last refreshed {fmtAge(lastRefresh.toISOString())}</p>}
+          {lastRefresh && <p style={{ fontSize: 11, color: '#6b7280', margin: '4px 0 0' }}>Last refreshed {fmtAge(lastRefresh.toISOString())}</p>}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {health && (
@@ -143,7 +143,7 @@ export default function SystemHealthPage() {
       {/* Dependencies */}
       <Card title="Dependencies">
         {checks ? (
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12 }}>
             {([
               ['Supabase', checks.supabase],
               ['Anthropic API Key', checks.anthropic],
@@ -166,14 +166,14 @@ export default function SystemHealthPage() {
             ))}
           </div>
         ) : (
-          <p style={{ fontSize: 13, color: '#9ca3af' }}>Loading…</p>
+          <p style={{ fontSize: 13, color: '#6b7280' }}>Loading…</p>
         )}
       </Card>
 
       {/* Integration status */}
       <Card title="Integration Connections">
         {Object.keys(integrations).length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
             {Object.entries(integrations).map(([name, int]) => {
               const i = int as Integration
               if (!i) return null
@@ -199,7 +199,7 @@ export default function SystemHealthPage() {
             })}
           </div>
         ) : (
-          <p style={{ fontSize: 13, color: '#9ca3af' }}>No integration data available</p>
+          <p style={{ fontSize: 13, color: '#6b7280' }}>No integration data available</p>
         )}
       </Card>
 
@@ -233,7 +233,7 @@ export default function SystemHealthPage() {
             </tbody>
           </table></div>
         ) : (
-          <p style={{ fontSize: 13, color: '#9ca3af' }}>
+          <p style={{ fontSize: 13, color: '#6b7280' }}>
             No cron run history yet. Cron tracking covers: daily-briefing-submit, xero-sync,
             marketing-automations, nightly-sync, run-scheduled-reorders.
           </p>
@@ -242,7 +242,7 @@ export default function SystemHealthPage() {
 
       {/* Rate limiting */}
       <Card title="Rate Limiting">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
           {[
             { tier: 'AI routes', limit: '20/hour per IP' },
             { tier: 'Messaging routes', limit: '10/hour per IP' },
@@ -255,7 +255,7 @@ export default function SystemHealthPage() {
             </div>
           ))}
         </div>
-        <p style={{ fontSize: 11, color: '#9ca3af', margin: '12px 0 0' }}>
+        <p style={{ fontSize: 11, color: '#6b7280', margin: '12px 0 0' }}>
           Rate limiting is gracefully disabled when UPSTASH_REDIS_REST_URL/TOKEN are not set.
         </p>
       </Card>

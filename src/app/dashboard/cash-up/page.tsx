@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { todayAEST, toAESTStart } from '@/lib/date-au'
@@ -56,15 +57,15 @@ function WeeklyTrendChart({ sessions }: { sessions: Array<{ closed_at: string | 
     <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, padding: '16px 20px', marginTop: 20 }}>
       <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>Weekly variance pattern</p>
       <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 14 }}>Average till variance by day — helps spot patterns like "Friday is always short"</p>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', height: 120 }}>
+      <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end' }}>
         {dowData.map(d => {
           const v = d.avg ?? 0
           const barH = Math.round((Math.abs(v) / maxAbs) * midH)
           const isNeg = v < 0
           return (
-            <div key={d.label} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <div style={{ fontSize: 9, color: isNeg ? '#EF4444' : v > 0 ? '#22C55E' : '#6b7280', fontWeight: 700 }}>
-                {v === 0 ? '—' : (v > 0 ? '+' : '') + 'A$' + (Math.abs(v) / 100).toFixed(0)}
+            <div key={d.label} style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+              <div style={{ fontSize: 10, color: isNeg ? '#EF4444' : v > 0 ? '#22C55E' : '#9CA3AF', fontWeight: 700 }}>
+                {v === 0 ? '—' : (v > 0 ? '+' : '-') + '$' + Math.round(Math.abs(v) / 100)}
               </div>
               <div style={{ width: '100%', display: 'flex', flexDirection: 'column', height: midH * 2, justifyContent: 'center', alignItems: 'center', position: 'relative' }}>
                 <div style={{ position: 'absolute', width: '1px', height: '100%', background: 'rgba(255,255,255,0.05)', left: '50%' }} />
@@ -92,7 +93,7 @@ function AriaInsightPanel({ businessId }: { businessId: string }) {
   async function runAnalysis() {
     setLoading(true); setError(''); setInsight(null)
     try {
-      const res = await fetch('/api/aria/cashup-intelligence', { method: 'POST' })
+      const res = await saveFetch('/api/aria/cashup-intelligence', { method: 'POST' })
       const d = await res.json()
       if (d.reason === 'insufficient_data') {
         setError('Need at least 3 cash-ups to detect patterns.')
@@ -198,7 +199,7 @@ export default function CashUpPage() {
 
       if (openSession?.id) {
         // Close the open session via PATCH /api/pos/sessions?id=
-        await fetch('/api/pos/sessions?id=' + openSession.id, {
+        await saveFetch('/api/pos/sessions?id=' + openSession.id, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -212,7 +213,7 @@ export default function CashUpPage() {
         })
       } else {
         // No open session — open then immediately close via sessions POST then PATCH
-        const openRes = await fetch('/api/pos/sessions', {
+        const openRes = await saveFetch('/api/pos/sessions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ opening_float: parseFloat(openingFloat || '0') }),
@@ -220,7 +221,7 @@ export default function CashUpPage() {
         const openData = await openRes.json()
         const newSessionId = openData.cashSession?.id
         if (newSessionId) {
-          await fetch('/api/pos/sessions?id=' + newSessionId, {
+          await saveFetch('/api/pos/sessions?id=' + newSessionId, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -265,7 +266,7 @@ export default function CashUpPage() {
       </div>
 
       {/* Today KPIs */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 28 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 28 }}>
         {[
           { label: 'Cash sales today', value: todaySales ? fmt(todaySales.cash) : '—', color: C.green },
           { label: 'Card sales today', value: todaySales ? fmt(todaySales.card) : '—', color: '#3B82F6' },
@@ -288,7 +289,7 @@ export default function CashUpPage() {
                 {Math.abs(result.variance) < 100 ? '✅' : result.variance > 0 ? '📈' : '⚠️'}
               </div>
               <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 16 }}>Cash-up complete</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 20 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
                 {[
                   { label: 'Expected', value: fmtCents(result.expected), color: C.muted },
                   { label: 'Actual', value: fmtCents(result.actual), color: C.text },
@@ -313,7 +314,7 @@ export default function CashUpPage() {
           ) : (
             <>
               <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 20 }}>End of day reconciliation</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 12 }}>
                 <div>
                   <label style={{ fontSize: 11, color: C.dim, fontWeight: 600, display: 'block', marginBottom: 5 }}>Opening float (A$)</label>
                   <input type="number" step="0.01" value={openingFloat} onChange={e => setOpeningFloat(e.target.value)}

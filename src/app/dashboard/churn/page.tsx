@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { zeroTone } from '@/lib/ui/zero-tone'
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
@@ -11,7 +12,7 @@ interface CohortPoint { month: string; total: number; pct30: number; pct60: numb
 interface PastPromo { id: string; created_at: string; promotion_name: string; offer_text: string; sms_message: string; target_day: string | null; was_successful: boolean | null }
 
 const DOW = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-const C = { bg: 'var(--bg-base)', card: '#13131a', text: 'var(--text-primary)', muted: 'rgba(255,255,255,0.55)', dim: 'rgba(255,255,255,0.38)', border: 'rgba(255,255,255,0.07)', green: '#22C55E', red: '#ef4444', amber: '#f59e0b' };
+const C = { bg: 'var(--bg-base)', card: '#13131a', text: 'var(--text-primary)', muted: 'rgba(255,255,255,0.55)', dim: 'rgba(255,255,255,0.55)', border: 'rgba(255,255,255,0.07)', green: '#22C55E', red: '#ef4444', amber: '#f59e0b' };
 
 function daysAgo(date: string | null) { if (!date) return null; return Math.floor((Date.now() - new Date(date).getTime()) / 86400000); }
 function churnScore(c: ChurnCustomer): number { const d = c.days_since_visit ?? daysAgo(c.last_visit) ?? 90; return Math.min(100, Math.round((d / 90) * 100)); }
@@ -73,7 +74,7 @@ export default function ChurnPage() {
   async function generatePromotion() {
     if (!business?.id) return;
     setGeneratingPromo(true);
-    const res = await fetch('/api/aria/generate-promotion', {
+    const res = await saveFetch('/api/aria/generate-promotion', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, context: { slowest_day: slowestDay, insufficient_data: insufficientData } }),
     }).then(r => r.json()).catch(() => null);
@@ -82,7 +83,7 @@ export default function ChurnPage() {
   }
 
   async function togglePromoSuccess(id: string, was_successful: boolean) {
-    await fetch('/api/aria/promotions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, was_successful }) }).catch(() => null);
+    await saveFetch('/api/aria/promotions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, was_successful }) }).catch(() => null);
     setPastPromos(prev => prev.map(p => p.id === id ? { ...p, was_successful } : p));
   }
 
@@ -280,10 +281,10 @@ export default function ChurnPage() {
           </div>
           <div style={{ background: '#0d0d14' }}>
             {pastPromos.map(p => (
-              <div key={p.id} className="px-5 py-3 flex items-center gap-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-white truncate">{p.promotion_name}</p>
-                  <p className="text-xs truncate" style={{ color: C.muted }}>{p.offer_text}</p>
+              <div key={p.id} className="m-card-row px-5 py-3 flex items-center gap-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                <div className="m-card-words flex-1 min-w-0">
+                  <p className="text-xs font-medium text-white">{p.promotion_name}</p>
+                  <p className="text-xs" style={{ color: C.muted }}>{p.offer_text}</p>
                   <p className="text-xs" style={{ color: C.dim }}>{new Date(p.created_at).toLocaleDateString('en-AU')}{p.target_day ? ` · ${p.target_day}` : ''}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

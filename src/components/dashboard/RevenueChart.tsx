@@ -47,8 +47,8 @@ export default function RevenueChart({ businessId }: Props) {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-              x: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 } }, grid: { display: false } },
-              y: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 10 }, callback: (v: number) => '$' + Math.round(v) }, grid: { color: 'rgba(255,255,255,0.05)' } },
+              x: { ticks: { color: 'rgba(255,255,255,0.55)', font: { size: 10 } }, grid: { display: false } },
+              y: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 10 }, callback: (v: number) => '$' + Math.round(v) }, grid: { color: 'rgba(255,255,255,0.05)' } },
             }
           }
         })
@@ -65,7 +65,7 @@ export default function RevenueChart({ businessId }: Props) {
 
   return (
     <div style={{ background: 'rgba(29,158,117,0.05)', borderRadius: 16, border: '1px solid rgba(29,158,117,0.2)', padding: '20px', marginTop: 16 }}>
-      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>Last 7 days revenue</p>
+      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>Last 7 days revenue</p>
       <div style={{ position: 'relative', height: 180 }}>
         <canvas ref={chartRef} role="img" aria-label="Bar chart of daily revenue for the last 7 days" />
       </div>

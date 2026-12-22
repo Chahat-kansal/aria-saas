@@ -1,11 +1,12 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 
 interface Product { id: string; name: string; price: number | null }
 interface Schedule { id: string; product_id: string; product_name: string; original_price: number | null; timed_price: number | null; days_of_week: number[] | null; start_time: string | null; end_time: string | null; label: string | null; is_active: boolean }
 
 const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
 function isActiveNow(s: Schedule) {
   if (!s.is_active || !s.days_of_week || !s.start_time || !s.end_time) return false
@@ -56,12 +57,12 @@ export default function TimedPricesPage() {
   }
 
   async function toggle(id: string, next: boolean) {
-    await fetch(`/api/pos/timed-prices?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: next }) })
+    if (!(await saveFetch(`/api/pos/timed-prices?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: next }) })).ok) return
     setSchedules(ss => ss.map(s => s.id === id ? { ...s, is_active: next } : s))
   }
   async function remove(id: string) {
     if (!confirm('Delete this schedule?')) return
-    await fetch(`/api/pos/timed-prices?id=${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/pos/timed-prices?id=${id}`, { method: 'DELETE' })).ok) return
     setSchedules(ss => ss.filter(s => s.id !== id))
   }
 
@@ -77,7 +78,7 @@ export default function TimedPricesPage() {
       {/* Add form */}
       <div style={{ marginBottom: 24, padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
         <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 10, color: C.green }}>+ New schedule</p>
-        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8, marginBottom: 10 }}>
           <select value={form.product_id} onChange={e => setForm(f => ({ ...f, product_id: e.target.value }))} style={inp}>
             <option value="" style={{ background: '#1A2620' }}>Select product…</option>
             {products.map(p => <option key={p.id} value={p.id} style={{ background: '#1A2620' }}>{p.name} (A${Number(p.price ?? 0).toFixed(2)})</option>)}
@@ -114,8 +115,8 @@ export default function TimedPricesPage() {
               return (
                 <div key={s.id} style={{ padding: 14, borderRadius: 12, background: C.surface, border: '1px solid ' + (live ? 'rgba(127,184,151,0.4)' : C.border), display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, opacity: s.is_active ? 1 : 0.5 }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <p style={{ fontSize: 14, fontWeight: 700 }}>{s.product_name}</p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                      <p style={{ fontSize: 14, fontWeight: 700, minWidth: 0 }}>{s.product_name}</p>
                       {s.label && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: C.violet, fontWeight: 700 }}>{s.label}</span>}
                       {live && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.2)', color: C.green, fontWeight: 700 }}>● Active now</span>}
                     </div>

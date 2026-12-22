@@ -157,7 +157,7 @@ export default function NewStaffMemberPage() {
       <div className="flex gap-3">
         <button data-tour="invite_staff" onClick={save} disabled={saving}
           className="px-6 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
-          style={{ background: '#2D5240', color: '#7FB897' }}>
+          style={{ background: '#2D5240', color: '#9AD0B2' }}>
           {saving ? 'Saving…' : 'Add staff member'}
         </button>
         <Link href="/dashboard/staff"

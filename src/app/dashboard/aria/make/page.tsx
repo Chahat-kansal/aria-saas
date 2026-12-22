@@ -42,7 +42,7 @@ function Section({ s }: { s: typeof SECTIONS[number] }) {
       <form className="flex gap-2 flex-wrap" onSubmit={e => { e.preventDefault(); if (text.trim().length >= 2) void make({ request: text.trim() }) }}>
         <input value={text} onChange={e => setText(e.target.value)} placeholder={s.placeholder} aria-label={s.title + ' request'} style={{ flex: '1 1 220px', minHeight: 44, borderRadius: 10, border: '1px solid ' + C.border, padding: '0 12px', fontSize: 15 }} />
         <button type="submit" disabled={busy || text.trim().length < 2} style={{ minHeight: 44, borderRadius: 10, padding: '0 16px', background: C.forest, color: '#fff', fontWeight: 600 }}>{busy ? 'Making…' : 'Make it'}</button>
-        {s.blank && <button type="button" disabled={busy} onClick={() => make({ title: text.trim() || 'Plan board' })} style={{ minHeight: 44, borderRadius: 10, padding: '0 14px', border: '1px solid ' + C.border, background: '#fff' }}>Blank board</button>}
+        {s.blank && <button type="button" disabled={busy} onClick={() => make({ title: text.trim() || 'Plan board' })} style={{ minHeight: 44, borderRadius: 10, padding: '0 14px', border: '1px solid ' + C.border, background: '#fff', color: C.ink }}>Blank board</button>}
       </form>
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 8 }}>
         {s.examples.map(x => <button key={x} type="button" onClick={() => setText(x)} style={{ minHeight: 44, borderRadius: 22, padding: '0 14px', background: C.surface, fontSize: 13, color: C.ink }}>{x}</button>)}
@@ -63,10 +63,11 @@ function Section({ s }: { s: typeof SECTIONS[number] }) {
 
 export default function MakePage() {
   return (
-    <main style={{ maxWidth: 760, margin: '0 auto', padding: '20px 14px 60px' }}>
+    // The dashboard behind this page is dark and these words are dark too: it needs its own paper.
+    <div style={{ background: '#FAF9F5', minHeight: '100%' }}><main style={{ maxWidth: 760, margin: '0 auto', padding: '20px 14px 60px' }}>
       <h1 style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 30, color: C.forest }}>Make</h1>
       <p style={{ fontSize: 14, color: C.muted, marginBottom: 16 }}>Boards, live numbers and tools for your business. Signs, menus, posters and reels are made in Ask Aria — say &ldquo;make me an A-frame sign&rdquo; or &ldquo;make a reel of this week in numbers&rdquo;.</p>
       {SECTIONS.map(s => <Section key={s.key} s={s} />)}
-    </main>
+    </main></div>
   )
 }

@@ -8,7 +8,7 @@ interface Sale { id: string; total_amount: number | null; payment_method: string
 interface StaffOnline { id: string; name: string; last_seen_at: string }
 interface DashData { today: Today; open_session: Session | null; recent_sales: Sale[]; staff_online: StaffOnline[] }
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
 const QUICK_LINKS = [
   { label: 'Open till', href: '/pos/terminal', icon: '🧾' },
@@ -66,7 +66,7 @@ export default function PosDashboardPage() {
       </div>
 
       {/* Today's stats */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 18 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: 18 }}>
         {[
           { label: 'Revenue today', value: 'A$' + (data?.today.revenue ?? 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), color: C.green },
           { label: 'Transactions', value: data?.today.transactions ?? 0, color: C.violet },
@@ -137,7 +137,7 @@ export default function PosDashboardPage() {
       </div>
 
       {/* POS Health + Hardware */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
         <div style={{ padding: 16, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
           <p style={{ fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>POS health</p>
           {POS_ROUTES.map(r => {

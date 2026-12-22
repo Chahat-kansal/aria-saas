@@ -1,11 +1,13 @@
 'use client'
 import type { TimesheetEntry } from '@/lib/staff/timesheets'
+import { venueDay, venueHm } from '@/lib/ui/venue-time'
 
 interface Props {
   timesheets: TimesheetEntry[]
   onApprove: (id: string) => void
   onEdit: (id: string) => void
   approving: string | null
+  timezone?: string | null
 }
 
 function statusBadge(t: TimesheetEntry) {
@@ -20,7 +22,7 @@ function statusLabel(t: TimesheetEntry) {
   return 'Pending'
 }
 
-export default function TimesheetTable({ timesheets, onApprove, onEdit, approving }: Props) {
+export default function TimesheetTable({ timesheets, onApprove, onEdit, approving, timezone }: Props) {
   if (!timesheets.length) {
     return (
       <div className="text-center py-12 text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
@@ -30,7 +32,7 @@ export default function TimesheetTable({ timesheets, onApprove, onEdit, approvin
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg" style={{ border: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
+    <div className="m-table-cards overflow-x-auto rounded-lg" style={{ border: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
       <table className="w-full text-sm">
         <thead>
           <tr style={{ background: 'var(--bg-elevated, #1A2620)', borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
@@ -45,20 +47,20 @@ export default function TimesheetTable({ timesheets, onApprove, onEdit, approvin
         <tbody>
           {timesheets.map(t => (
             <tr key={t.id} style={{ borderBottom: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
-              <td className="px-3 py-2.5 font-medium">{t.staff_name}</td>
-              <td className="px-3 py-2.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
-                {new Date(t.clock_in).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}
+              <td data-label="Staff" className="px-3 py-2.5 font-medium">{t.staff_name}</td>
+              <td data-label="Date" className="px-3 py-2.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
+                {venueDay(t.clock_in, timezone, { day: 'numeric', month: 'short' })}
               </td>
-              <td className="px-3 py-2.5">{t.clock_in.slice(11, 16)}</td>
-              <td className="px-3 py-2.5">
-                {t.clock_out ? t.clock_out.slice(11, 16) : <span className="text-yellow-400">Active</span>}
+              <td data-label="Clock in" className="px-3 py-2.5">{venueHm(t.clock_in, timezone)}</td>
+              <td data-label="Clock out" className="px-3 py-2.5">
+                {t.clock_out ? venueHm(t.clock_out, timezone) : <span className="text-yellow-400">Active</span>}
               </td>
-              <td className="px-3 py-2.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{t.break_minutes}m</td>
-              <td className="px-3 py-2.5 font-medium">{t.hours_worked > 0 ? `${t.hours_worked.toFixed(1)}h` : '—'}</td>
-              <td className="px-3 py-2.5">
+              <td data-label="Break" className="px-3 py-2.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{t.break_minutes}m</td>
+              <td data-label="Hours" className="px-3 py-2.5 font-medium">{t.hours_worked > 0 ? `${t.hours_worked.toFixed(1)}h` : '—'}</td>
+              <td data-label="Est. pay" className="px-3 py-2.5">
                 {t.total_pay_cents ? `$${(t.total_pay_cents / 100).toFixed(2)}` : '—'}
               </td>
-              <td className="px-3 py-2.5">
+              <td data-label="Status" className="px-3 py-2.5">
                 <span className={`text-xs px-2 py-0.5 rounded ${statusBadge(t)}`}>{statusLabel(t)}</span>
               </td>
               <td className="px-3 py-2.5">

@@ -19,7 +19,7 @@ function badge(bg: string, fg: string, label: string, sub?: string, onDismiss?: 
         {sub && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', margin: '2px 0 0' }}>{sub}</p>}
       </div>
       {onDismiss && (
-        <button onClick={onDismiss} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1 }}>×</button>
+        <button onClick={onDismiss} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1 }}>×</button>
       )}
     </div>
   )

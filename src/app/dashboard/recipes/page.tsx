@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { apiFetch } from '@/lib/api/client';
@@ -69,7 +70,7 @@ function StatCard({ label, value, color }: { label: string; value: string | numb
   return (
     <div style={{ padding: '14px 18px', background: 'rgba(255,255,255,0.04)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.07)', minWidth: 110 }}>
       <div style={{ fontSize: 22, fontWeight: 800, color: color ?? '#fff', lineHeight: 1 }}>{value}</div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
     </div>
   );
 }
@@ -155,7 +156,7 @@ export default function RecipesPage() {
   async function getSuggestions() {
     if (!business?.id) return;
     setSuggesting(true);
-    const res = await fetch('/api/aria/recipe-suggestions', {
+    const res = await saveFetch('/api/aria/recipe-suggestions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id }),
@@ -254,9 +255,9 @@ export default function RecipesPage() {
       })),
     };
     if (editId) {
-      await fetch('/api/pos/recipes/' + editId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      await saveFetch('/api/pos/recipes/' + editId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     } else {
-      await fetch('/api/pos/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      await saveFetch('/api/pos/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     }
     setSaving(false);
     setShowForm(false);
@@ -267,7 +268,7 @@ export default function RecipesPage() {
 
   async function deleteRecipe(id: string) {
     if (!confirm('Delete this recipe?')) return;
-    await fetch('/api/pos/recipes/' + id, { method: 'DELETE' });
+    if (!(await saveFetch('/api/pos/recipes/' + id, { method: 'DELETE' })).ok) return
     load();
   }
 
@@ -285,7 +286,7 @@ export default function RecipesPage() {
   async function detectAllergens(id: string) {
     setDetectingAllergens(id);
     try {
-      const res = await fetch('/api/pos/recipes/' + id + '/allergens', { method: 'POST' }).then(r => r.json());
+      const res = await saveFetch('/api/pos/recipes/' + id + '/allergens', { method: 'POST' }).then(r => r.json());
       if (Array.isArray(res.allergens)) {
         setRecipes(prev => prev.map(r => r.id === id ? { ...r, allergens: res.allergens } : r));
         if (detailModal?.id === id) setDetailModal(prev => prev ? { ...prev, allergens: res.allergens } : null);
@@ -297,7 +298,7 @@ export default function RecipesPage() {
   async function scaleRecipe(id: string, servings: number) {
     setScaling(true);
     try {
-      const res = await fetch('/api/pos/recipes/' + id + '/scale', {
+      const res = await saveFetch('/api/pos/recipes/' + id + '/scale', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ servings }),
@@ -311,7 +312,7 @@ export default function RecipesPage() {
     if (!business?.id) return;
     setCostOptimising(recipeId);
     setCostSuggestions(null);
-    const res = await fetch('/api/aria/recipe-cost-optimiser', {
+    const res = await saveFetch('/api/aria/recipe-cost-optimiser', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ recipe_id: recipeId, business_id: business.id }),
@@ -341,7 +342,7 @@ export default function RecipesPage() {
         <div className="rounded-2xl p-10 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
           <div className="text-4xl mb-4">☕</div>
           <h2 className="text-white font-semibold text-xl mb-2">Recipes is a café feature</h2>
-          <p className="text-sm max-w-sm mx-auto" style={{ color: '#6b7280' }}>
+          <p className="text-sm max-w-sm mx-auto" style={{ color: '#9CA3AF' }}>
             This module is built for cafés — tracking drink and food recipes, ingredient costs, and staff training.
             If your business is a café, update your industry in Settings.
           </p>
@@ -356,7 +357,7 @@ export default function RecipesPage() {
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-white mb-1">Recipes</h1>
-          <p style={{ color: '#6b7280' }}>Build your menu, track ingredient costs, and train your staff.</p>
+          <p style={{ color: '#9CA3AF' }}>Build your menu, track ingredient costs, and train your staff.</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={getSuggestions} disabled={suggesting}
@@ -366,7 +367,7 @@ export default function RecipesPage() {
           </button>
           <button onClick={() => { setForm({ ...BLANK_RECIPE }); setEditId(null); setShowForm(true); }}
             className="px-3 py-2 rounded-xl text-xs font-medium text-white"
-            style={{ background: '#1D9E75' }}>
+            style={{ background: '#178260' }}>
             + Add recipe
           </button>
         </div>
@@ -396,7 +397,7 @@ export default function RecipesPage() {
       <div className="flex gap-2 mb-5 flex-wrap">
         {(['recipes', 'production', 'insights', 'import', 'training'] as const).map(tab => (
           <button key={tab} onClick={() => setActiveTab(tab)}
-            className={'px-4 py-2 rounded-xl text-xs font-medium capitalize ' + (activeTab === tab ? 'bg-[#1D9E75] text-white' : 'text-gray-400')}
+            className={'px-4 py-2 rounded-xl text-xs font-medium capitalize ' + (activeTab === tab ? 'bg-[#178260] text-white' : 'text-gray-400')}
             style={activeTab !== tab ? { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' } : {}}>
             {tab === 'training' ? 'Staff training' : tab === 'import' ? 'Import' : tab}
           </button>
@@ -417,11 +418,11 @@ export default function RecipesPage() {
                   <span className="text-xs text-[#1D9E75] shrink-0">A${s.suggested_sell_price_dollars != null ? Number(s.suggested_sell_price_dollars).toFixed(2) : '—'}</span>
                 </div>
                 <p className="text-xs mt-1" style={{ color: '#9ca3af' }}>{s.description as string}</p>
-                <p className="text-xs mt-1.5 italic" style={{ color: '#6b7280' }}>{s.reason as string}</p>
+                <p className="text-xs mt-1.5 italic" style={{ color: '#9CA3AF' }}>{s.reason as string}</p>
               </button>
             ))}
           </div>
-          <button onClick={() => setSuggestions([])} className="mt-2 text-xs" style={{ color: '#6b7280' }}>Dismiss suggestions</button>
+          <button onClick={() => setSuggestions([])} className="mt-2 text-xs" style={{ color: '#9CA3AF' }}>Dismiss suggestions</button>
         </div>
       )}
 
@@ -430,7 +431,7 @@ export default function RecipesPage() {
           {/* Filter bar */}
           {recipes.length > 0 && (
             <div className="flex gap-2 mb-4 flex-wrap items-center">
-              <span className="text-xs font-medium" style={{ color: 'rgba(255,255,255,0.4)' }}>Filter:</span>
+              <span className="text-xs font-medium" style={{ color: 'rgba(255,255,255,0.55)' }}>Filter:</span>
               <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)}
                 className="text-xs rounded-lg px-2 py-1 outline-none"
                 style={{ background: filterCategory ? 'rgba(29,158,117,0.12)' : 'rgba(255,255,255,0.06)', color: filterCategory ? '#1D9E75' : '#9ca3af', border: '1px solid ' + (filterCategory ? 'rgba(29,158,117,0.3)' : 'rgba(255,255,255,0.08)') }}>
@@ -455,7 +456,7 @@ export default function RecipesPage() {
                 <button onClick={() => { setFilterCategory(''); setFilterMarginTier(''); setFilterAllergen(''); }}
                   className="text-xs px-2 py-1 rounded-lg" style={{ color: '#9ca3af' }}>✕ Clear</button>
               )}
-              <span className="text-xs ml-auto" style={{ color: 'rgba(255,255,255,0.3)' }}>{visibleRecipes.length} of {recipes.length}</span>
+              <span className="text-xs ml-auto" style={{ color: 'rgba(255,255,255,0.5)' }}>{visibleRecipes.length} of {recipes.length}</span>
             </div>
           )}
 
@@ -465,14 +466,14 @@ export default function RecipesPage() {
               {recipes.length === 0 ? (
                 <>
                   <p className="font-semibold text-white mb-1">No recipes yet</p>
-                  <p className="text-sm mb-4" style={{ color: '#6b7280' }}>Import your first recipe — CSV, PDF, or photo — or add manually.</p>
+                  <p className="text-sm mb-4" style={{ color: '#9CA3AF' }}>Import your first recipe — CSV, PDF, or photo — or add manually.</p>
                   <div className="flex items-center justify-center gap-2 flex-wrap">
                     <button onClick={() => setActiveTab('import')} className="px-4 py-2 rounded-xl text-sm font-medium text-white" style={{ background: '#1D9E75' }}>Import recipe</button>
                     <button onClick={() => { setForm({ ...BLANK_RECIPE }); setShowForm(true); }} className="px-4 py-2 rounded-xl text-sm font-medium" style={{ background: 'rgba(255,255,255,0.06)', color: '#9ca3af' }}>Add manually</button>
                     <button onClick={getSuggestions} disabled={suggesting} className="px-4 py-2 rounded-xl text-sm font-medium" style={{ background: 'rgba(29,158,117,0.1)', color: '#1D9E75', border: '1px solid rgba(29,158,117,0.2)' }}>✦ Ask Aria</button>
                   </div>
                 </>
-              ) : <p className="text-sm" style={{ color: '#6b7280' }}>No recipes match the current filters.</p>}
+              ) : <p className="text-sm" style={{ color: '#9CA3AF' }}>No recipes match the current filters.</p>}
             </div>
           ) : (
             <div className="grid gap-3">
@@ -488,15 +489,15 @@ export default function RecipesPage() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-white font-medium text-sm">{r.name}</h3>
                           {r.category && <span className="text-xs px-2 py-0.5 rounded-full capitalize" style={{ background: 'rgba(255,255,255,0.07)', color: '#9ca3af' }}>{r.category}</span>}
-                          {r.yield_qty && <span className="text-xs" style={{ color: '#6b7280' }}>Yield: {r.yield_qty}{r.yield_unit ? ' ' + r.yield_unit : ''}</span>}
+                          {r.yield_qty && <span className="text-xs" style={{ color: '#9CA3AF' }}>Yield: {r.yield_qty}{r.yield_unit ? ' ' + r.yield_unit : ''}</span>}
                         </div>
-                        {r.description && <p className="text-xs mt-0.5 truncate" style={{ color: '#6b7280' }}>{r.description}</p>}
+                        {r.description && <p className="text-xs mt-0.5 truncate" style={{ color: '#9CA3AF' }}>{r.description}</p>}
                       </div>
                       {/* Margin badge */}
                       {marginVal != null && (
                         <div className="shrink-0 text-center" style={{ minWidth: 64 }}>
                           <div className="text-lg font-bold" style={{ color: marginColor }}>{Math.round(marginVal)}%</div>
-                          <div className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>margin</div>
+                          <div className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>margin</div>
                         </div>
                       )}
                     </div>
@@ -507,7 +508,7 @@ export default function RecipesPage() {
                       {r.total_cost != null && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(255,255,255,0.05)', color: '#9ca3af' }}>Total cost: {fmt(r.total_cost)}</span>}
                       {r.menu_price != null && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(29,158,117,0.1)', color: '#1D9E75' }}>Sell: {fmt(r.menu_price)}</span>}
                       {r.suggested_price != null && !r.menu_price && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>Suggested: {fmt(r.suggested_price)}</span>}
-                      {r.last_costed_at && <span className="text-xs" style={{ color: '#4b5563' }}>Costed: {new Date(r.last_costed_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</span>}
+                      {r.last_costed_at && <span className="text-xs" style={{ color: '#9CA3AF' }}>Costed: {new Date(r.last_costed_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</span>}
                     </div>
 
                     {/* Allergen badges */}
@@ -529,7 +530,7 @@ export default function RecipesPage() {
                             {ing.ingredient_name} {ing.quantity}{ing.unit}
                           </span>
                         ))}
-                        {r.recipe_ingredients.length > 6 && <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ color: '#6b7280' }}>+{r.recipe_ingredients.length - 6} more</span>}
+                        {r.recipe_ingredients.length > 6 && <span className="text-xs px-1.5 py-0.5 rounded-full" style={{ color: '#9CA3AF' }}>+{r.recipe_ingredients.length - 6} more</span>}
                       </div>
                     )}
 
@@ -539,11 +540,11 @@ export default function RecipesPage() {
                       <button onClick={() => recalcCost(r.id)} disabled={recalculating === r.id} className="text-xs px-2 py-1 rounded-lg disabled:opacity-40" style={{ background: 'rgba(29,158,117,0.1)', color: '#1D9E75' }}>{recalculating === r.id ? '…' : '↻ Costs'}</button>
                       <button onClick={() => detectAllergens(r.id)} disabled={detectingAllergens === r.id} className="text-xs px-2 py-1 rounded-lg disabled:opacity-40" style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>{detectingAllergens === r.id ? '…' : '⚠ Allergens'}</button>
                       <button onClick={() => setScaleModal(r)} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>Scale</button>
-                      <button onClick={() => setWasteModal(r)} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>Waste</button>
+                      <button onClick={() => setWasteModal(r)} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(239,68,68,0.08)', color: '#F87171' }}>Waste</button>
                       <button onClick={() => openEdit(r)} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(255,255,255,0.06)', color: '#9ca3af' }}>Edit</button>
                       {/* TP-6 push: draft a training course from this recipe in the Training Academy */}
                       <a href={`/dashboard/staff/training?draft_recipe=${r.id}`} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(201,163,122,0.12)', color: '#C9A37A', textDecoration: 'none' }} title="Let Aria draft a training course from this recipe">✦ Training</a>
-                      <button onClick={() => deleteRecipe(r.id)} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(239,68,68,0.06)', color: '#ef4444' }}>Delete</button>
+                      <button onClick={() => deleteRecipe(r.id)} className="text-xs px-2 py-1 rounded-lg" style={{ background: 'rgba(239,68,68,0.06)', color: '#F87171' }}>Delete</button>
                     </div>
                   </div>
                 );
@@ -571,15 +572,15 @@ export default function RecipesPage() {
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h3 className="text-white font-semibold text-base">{detailModal.name}</h3>
-                {detailModal.category && <span className="text-xs capitalize" style={{ color: '#6b7280' }}>{detailModal.category}</span>}
-                {detailModal.yield_qty && <p className="text-xs mt-0.5" style={{ color: '#6b7280' }}>Yield: {detailModal.yield_qty} {detailModal.yield_unit ?? ''}</p>}
+                {detailModal.category && <span className="text-xs capitalize" style={{ color: '#9CA3AF' }}>{detailModal.category}</span>}
+                {detailModal.yield_qty && <p className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>Yield: {detailModal.yield_qty} {detailModal.yield_unit ?? ''}</p>}
               </div>
               <button onClick={() => { setDetailModal(null); setScaleResult(null); setScaleInput(''); }} className="text-gray-400 hover:text-white text-xl leading-none ml-3">×</button>
             </div>
 
             {/* Cost breakdown */}
             <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
-              <div className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>Cost breakdown</div>
+              <div className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Cost breakdown</div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                 <span style={{ color: '#9ca3af' }}>Ingredient cost</span>
                 <span className="text-right text-white font-medium">{fmt(detailModal.total_cost)}</span>
@@ -608,12 +609,12 @@ export default function RecipesPage() {
             {/* Ingredient table */}
             {detailModal.recipe_ingredients.length > 0 && (
               <div className="rounded-xl overflow-hidden mb-4" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
-                <div className="text-xs font-medium uppercase tracking-wider px-3 py-2" style={{ color: 'rgba(255,255,255,0.4)', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>Ingredients</div>
+                <div className="text-xs font-medium uppercase tracking-wider px-3 py-2" style={{ color: 'rgba(255,255,255,0.55)', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>Ingredients</div>
                 <div className="m-table-scroll"><table className="w-full text-xs">
                   <thead>
                     <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                       {['Ingredient', 'Qty', 'Unit cost', 'Wastage', 'Eff. cost', 'Line'].map(h => (
-                        <th key={h} className="px-2 py-1.5 text-right first:text-left font-medium" style={{ color: '#6b7280' }}>{h}</th>
+                        <th key={h} className="px-2 py-1.5 text-right first:text-left font-medium" style={{ color: '#9CA3AF' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -628,7 +629,7 @@ export default function RecipesPage() {
                           <td className="px-2 py-1.5 text-white font-medium">{ing.ingredient_name}</td>
                           <td className="px-2 py-1.5 text-right" style={{ color: '#9ca3af' }}>{ing.quantity} {ing.unit}</td>
                           <td className="px-2 py-1.5 text-right" style={{ color: '#9ca3af' }}>{cpu != null ? 'A$' + cpu.toFixed(3) : '—'}</td>
-                          <td className="px-2 py-1.5 text-right" style={{ color: wastage > 0 ? '#f59e0b' : '#4b5563' }}>{wastage > 0 ? wastage + '%' : '—'}</td>
+                          <td className="px-2 py-1.5 text-right" style={{ color: wastage > 0 ? '#f59e0b' : '#9CA3AF' }}>{wastage > 0 ? wastage + '%' : '—'}</td>
                           <td className="px-2 py-1.5 text-right" style={{ color: '#9ca3af' }}>{effectiveCpu != null ? 'A$' + effectiveCpu.toFixed(3) : '—'}</td>
                           <td className="px-2 py-1.5 text-right font-medium" style={{ color: '#fff' }}>{line != null ? 'A$' + line.toFixed(2) : '—'}</td>
                         </tr>
@@ -642,7 +643,7 @@ export default function RecipesPage() {
             {/* Allergens */}
             <div className="mb-4">
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-medium uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.4)' }}>Allergens</span>
+                <span className="text-xs font-medium uppercase tracking-wider" style={{ color: 'rgba(255,255,255,0.55)' }}>Allergens</span>
                 <button onClick={() => detectAllergens(detailModal.id)} disabled={detectingAllergens === detailModal.id}
                   className="text-xs px-2 py-0.5 rounded-lg disabled:opacity-40"
                   style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>
@@ -657,12 +658,12 @@ export default function RecipesPage() {
                     </span>
                   ))}
                 </div>
-              ) : <p className="text-xs" style={{ color: '#4b5563' }}>No allergens detected. Click Auto-detect to scan ingredients.</p>}
+              ) : <p className="text-xs" style={{ color: '#9CA3AF' }}>No allergens detected. Click Auto-detect to scan ingredients.</p>}
             </div>
 
             {/* Scale to servings */}
             <div className="mb-4 rounded-xl p-3" style={{ background: 'rgba(59,130,246,0.06)', border: '1px solid rgba(59,130,246,0.2)' }}>
-              <div className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>Scale to servings</div>
+              <div className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Scale to servings</div>
               <div className="flex gap-2">
                 <input type="number" min={1} value={scaleInput} onChange={e => setScaleInput(e.target.value)} placeholder={String(detailModal.yield_qty ?? 1)}
                   className="flex-1 px-2 py-1.5 rounded-lg text-sm text-white outline-none"
@@ -700,12 +701,12 @@ export default function RecipesPage() {
 
             {/* Link to product */}
             <div className="mb-4">
-              <label className="text-xs font-medium uppercase tracking-wider block mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>Link to product</label>
+              <label className="text-xs font-medium uppercase tracking-wider block mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Link to product</label>
               <select
                 value={detailModal.linked_product_id ?? ''}
                 onChange={async e => {
                   const lid = e.target.value || null;
-                  const res = await fetch('/api/pos/recipes/' + detailModal.id, {
+                  const res = await saveFetch('/api/pos/recipes/' + detailModal.id, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ linked_product_id: lid }),
@@ -751,14 +752,14 @@ export default function RecipesPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs" style={{ color: '#6b7280' }}>{s.reason}</p>
+                      <p className="text-xs" style={{ color: '#9CA3AF' }}>{s.reason}</p>
                     </div>
                   ))}
                 </div>
               )}
 
               {costSuggestions?.recipeId === detailModal.id && costSuggestions.suggestions.length === 0 && (
-                <p className="text-xs mt-2" style={{ color: '#6b7280' }}>No substitution suggestions available for this recipe.</p>
+                <p className="text-xs mt-2" style={{ color: '#9CA3AF' }}>No substitution suggestions available for this recipe.</p>
               )}
             </div>
 
@@ -815,7 +816,7 @@ export default function RecipesPage() {
               <div>
                 <label className="text-xs text-gray-400 mb-1 block">Sell price (A$ cents)</label>
                 <input type="number" min={0} value={form.sell_price_cents} onChange={e => setForm(f => ({ ...f, sell_price_cents: e.target.value }))} className={inputCls} placeholder="650" />
-                <p className="text-xs mt-0.5" style={{ color: '#4b5563' }}>Enter in cents, e.g. 650 = A$6.50</p>
+                <p className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>Enter in cents, e.g. 650 = A$6.50</p>
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -841,7 +842,7 @@ export default function RecipesPage() {
                           {suppliers.map(s => <option key={s.id} value={s.id} style={{ background: '#1a1a2e' }}>{s.name}</option>)}
                         </select>
                       </div>
-                      <p className="text-xs" style={{ color: '#4b5563' }}>
+                      <p className="text-xs" style={{ color: '#9CA3AF' }}>
                         Line cost: A${(Number(ing.quantity ?? 0) * Number(ing.cost_per_unit ?? 0) * (1 + (ing.wastage_pct ?? 0) / 100)).toFixed(2)}
                         {(ing.wastage_pct ?? 0) > 0 && <span style={{ color: '#f59e0b' }}> (incl {ing.wastage_pct}% wastage)</span>}
                       </p>
@@ -906,7 +907,7 @@ export default function RecipesPage() {
               </div>
             </div>
             <div className="flex gap-2 mt-5">
-              <button onClick={() => { setShowForm(false); setEditId(null); }} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)' }}>Cancel</button>
+              <button onClick={() => { setShowForm(false); setEditId(null); }} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)' }}>Cancel</button>
               <button onClick={saveRecipe} disabled={saving || !form.name.trim()} className="flex-1 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ background: '#1D9E75' }}>
                 {saving ? 'Saving…' : editId ? 'Save changes' : 'Add recipe'}
               </button>
@@ -967,7 +968,7 @@ function TrainingTab({ businessId, recipes }: { businessId: string; recipes: Rec
     return (
       <div className="rounded-xl p-8 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
         <p className="text-white font-medium mb-1">No data to show</p>
-        <p className="text-sm" style={{ color: '#6b7280' }}>{!staff.length ? 'Add staff members to track training.' : 'Add recipes to track training.'}</p>
+        <p className="text-sm" style={{ color: '#9CA3AF' }}>{!staff.length ? 'Add staff members to track training.' : 'Add recipes to track training.'}</p>
       </div>
     );
   }
@@ -977,9 +978,9 @@ function TrainingTab({ businessId, recipes }: { businessId: string; recipes: Rec
       <table className="w-full text-sm" style={{ background: '#0d0d14' }}>
         <thead>
           <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-            <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: '#6b7280' }}>Staff member</th>
+            <th className="px-4 py-3 text-left text-xs font-medium" style={{ color: '#9CA3AF' }}>Staff member</th>
             {recipes.slice(0, 8).map(r => (
-              <th key={r.id} className="px-3 py-3 text-left text-xs font-medium max-w-[100px] truncate" style={{ color: '#6b7280' }} title={r.name}>{r.name}</th>
+              <th key={r.id} className="px-3 py-3 text-left text-xs font-medium max-w-[100px] truncate" style={{ color: '#9CA3AF' }} title={r.name}>{r.name}</th>
             ))}
           </tr>
         </thead>

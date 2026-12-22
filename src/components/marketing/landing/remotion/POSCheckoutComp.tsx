@@ -33,7 +33,7 @@ export function POSCheckoutComp() {
         @keyframes flashGreen { 0%{background:#7FB897} 100%{background:#5a9e73} }
       `}</style>
       <div key={cycle} style={{ flex: 1 }}>
-        <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 9, color: 'rgba(255,255,255,0.25)', letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: 10 }}>
+        <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 9, color: 'rgba(255,255,255,0.5)', letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: 10 }}>
           Order #2841 · Table 4
         </div>
         {ITEMS.map((item, i) => (
@@ -45,7 +45,7 @@ export function POSCheckoutComp() {
             <div style={{ fontSize: 13, fontWeight: 600, color: '#7FB897' }}>{item.price}</div>
           </div>
         ))}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)', marginTop: 4, paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>
+        <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)', marginTop: 4, paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>
           <span>GST incl.</span><span>$2.91</span>
         </div>
         <div style={{ marginTop: 6, fontSize: 9, color: '#7FB897', background: 'rgba(127,184,151,0.08)', padding: '4px 8px', borderRadius: 6, fontFamily: "'JetBrains Mono',monospace", display: 'inline-block' }}>
@@ -54,7 +54,7 @@ export function POSCheckoutComp() {
       </div>
       <div style={{ width: 120, background: 'rgba(0,0,0,0.3)', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div>
-          <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 9, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase' }}>Total</div>
+          <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 9, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase' }}>Total</div>
           <div style={{ fontSize: 26, fontWeight: 700, color: '#fff', letterSpacing: '-0.02em' }}>$32.00</div>
         </div>
         <div style={{ fontSize: 9, color: '#7FB897', background: 'rgba(127,184,151,0.1)', padding: '3px 7px', borderRadius: 5, fontFamily: "'JetBrains Mono',monospace" }}>+32 pts</div>

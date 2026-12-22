@@ -159,7 +159,7 @@ html[data-theme="dark"] .pos-sidebar-wrapper,
 html:not([data-theme]) .pos-sidebar-wrapper {
   --text-primary:   #E8EDE7;
   --text-secondary: #A8B5A8;
-  --text-tertiary:  #6E7C6E;
+  --text-tertiary:  #8A988A;
   --violet:         #7FB897;
   --violet-dim:     rgba(127,184,151,0.10);
   --violet-soft:    rgba(127,184,151,0.04);

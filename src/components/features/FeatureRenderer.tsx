@@ -141,7 +141,7 @@ function MetricCard({ feature, businessId }: { feature: BusinessFeature; busines
         </>
       )}
       {feature.description && (
-        <p className="text-xs mt-2" style={{ color: 'rgba(255,255,255,0.35)' }}>{feature.description}</p>
+        <p className="text-xs mt-2" style={{ color: 'rgba(255,255,255,0.55)' }}>{feature.description}</p>
       )}
     </div>
   );
@@ -169,7 +169,7 @@ function Leaderboard({ feature, businessId }: { feature: BusinessFeature; busine
       {loading ? (
         <div className="w-5 h-5 rounded-full border-2 border-t-transparent border-[#1D9E75] animate-spin" />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-gray-500">{feature.config.empty_message ?? 'No data yet'}</p>
+        <p className="text-sm text-gray-400">{feature.config.empty_message ?? 'No data yet'}</p>
       ) : (
         <div className="space-y-2">
           {rows.map((row, i) => (
@@ -209,12 +209,12 @@ function Tracker({ feature, businessId }: { feature: BusinessFeature; businessId
     <div className="rounded-2xl p-5" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
       <p className="text-sm font-medium mb-1" style={{ color: 'rgba(255,255,255,0.6)' }}>{feature.name}</p>
       {feature.config.goal_label && (
-        <p className="text-xs mb-4 text-gray-500">Goal: {goal} {feature.config.goal_label}</p>
+        <p className="text-xs mb-4 text-gray-400">Goal: {goal} {feature.config.goal_label}</p>
       )}
       {loading ? (
         <div className="w-5 h-5 rounded-full border-2 border-t-transparent border-[#1D9E75] animate-spin" />
       ) : items.length === 0 ? (
-        <p className="text-sm text-gray-500">{feature.config.empty_message ?? 'No data yet'}</p>
+        <p className="text-sm text-gray-400">{feature.config.empty_message ?? 'No data yet'}</p>
       ) : (
         <div className="space-y-3">
           {items.map((item, i) => {
@@ -309,14 +309,14 @@ function DataTable({ feature, businessId }: { feature: BusinessFeature; business
       {loading ? (
         <div className="w-5 h-5 rounded-full border-2 border-t-transparent border-[#1D9E75] animate-spin" />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-gray-500">{feature.config.empty_message ?? 'No data yet'}</p>
+        <p className="text-sm text-gray-400">{feature.config.empty_message ?? 'No data yet'}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr>
                 {cols.map(c => (
-                  <th key={c.field} className="text-left pb-2 text-xs text-gray-500 font-medium pr-4">{c.label}</th>
+                  <th key={c.field} className="text-left pb-2 text-xs text-gray-400 font-medium pr-4">{c.label}</th>
                 ))}
               </tr>
             </thead>
@@ -355,7 +355,7 @@ export function CustomFeaturesSection({ businessId, location = 'dashboard' }: { 
     <div>
       <h2 className="text-sm font-medium text-white mb-3">
         ✦ Custom Features
-        <span className="ml-2 text-[10px] text-gray-500 font-normal">built by Aria</span>
+        <span className="ml-2 text-[10px] text-gray-400 font-normal">built by Aria</span>
       </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {features.map(f => <FeatureRenderer key={f.id} feature={f} businessId={businessId} />)}
@@ -378,7 +378,7 @@ export default function FeatureRenderer({ feature, businessId }: { feature: Busi
       return (
         <div className="rounded-2xl p-5" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
           <p className="text-sm text-gray-400">{feature.name}</p>
-          <p className="text-xs text-gray-600 mt-1">Unsupported type: {feature.feature_type}</p>
+          <p className="text-xs text-gray-400 mt-1">Unsupported type: {feature.feature_type}</p>
         </div>
       );
   }

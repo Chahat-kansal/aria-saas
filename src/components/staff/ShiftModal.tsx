@@ -59,7 +59,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
           <h2 className="text-base font-semibold text-white">
             {initialShift?.id ? 'Edit shift' : 'Add shift'} — {new Date(day + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'short' })}
           </h2>
-          <button onClick={onClose} className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>✕</button>
+          <button onClick={onClose} className="text-sm" style={{ color: 'rgba(255,255,255,0.55)' }}>✕</button>
         </div>
 
         <div className="space-y-3">
@@ -86,7 +86,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
             </div>
           </div>
 
-          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>{diffHours.toFixed(1)}h paid · cost calculated on save</p>
+          <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{diffHours.toFixed(1)}h paid · cost calculated on save</p>
 
           {areas.length > 0 && (
             <div>

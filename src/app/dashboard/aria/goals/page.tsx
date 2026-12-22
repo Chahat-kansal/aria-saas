@@ -24,7 +24,7 @@ interface Detail { goal: Goal; chats: Array<{ id: string; title: string | null; 
 const UNIT_LABEL: Record<string, string> = { aud: 'dollars', pct: 'percent', count: 'a count' }
 const input: React.CSSProperties = { border: '1px solid var(--divider, rgba(232,237,231,0.12))', color: 'var(--text-primary, #E8EDE7)', background: 'transparent', borderRadius: 8, padding: '8px 10px', fontSize: 13, width: '100%', minWidth: 0 }
 const btn: React.CSSProperties = { fontSize: 12, padding: '7px 12px', borderRadius: 8, border: '1px solid var(--divider, rgba(232,237,231,0.12))', color: 'var(--text-secondary, #A8B5A8)', background: 'transparent', cursor: 'pointer', whiteSpace: 'nowrap' }
-const primary: React.CSSProperties = { ...btn, background: '#2D5240', color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)' }
+const primary: React.CSSProperties = { ...btn, background: '#2D5240', color: '#9AD0B2', border: '1px solid rgba(127,184,151,0.3)' }
 
 function fmtTarget(g: Goal): string | null {
   if (!g.target_metric || g.target_value == null) return null
@@ -46,7 +46,7 @@ function GoalForm({ initial, onSave, onCancel, saving }: { initial?: Partial<Goa
       <input style={input} value={title} maxLength={120} onChange={e => setTitle(e.target.value)} placeholder="Goal name, e.g. Christmas trading" aria-label="Goal name" autoFocus />
       <textarea style={{ ...input, resize: 'vertical' }} rows={3} maxLength={8000} value={instructions} onChange={e => setInstructions(e.target.value)}
         placeholder="Instructions Aria follows in this goal's chats, e.g. Focus on hampers and gift cards; I close 25–26 Dec." aria-label="Instructions" />
-      <div className="grid gap-2 m-stack" style={{ gridTemplateColumns: '1.4fr 1fr 1fr' }}>
+      <div className="grid gap-2 m-stack" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)' }}>
         <select style={input} value={metric} onChange={e => setMetric(e.target.value)} aria-label="What to track">
           <option value="">No target number</option>
           {GOAL_METRICS.map(m => <option key={m} value={m}>{METRIC_LABEL[m]}</option>)}
@@ -57,7 +57,7 @@ function GoalForm({ initial, onSave, onCancel, saving }: { initial?: Partial<Goa
           {GOAL_UNITS.map(u => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
         </select>
       </div>
-      <div className="grid gap-2 m-stack" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+      <div className="grid gap-2 m-stack" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)' }}>
         <input style={input} inputMode="decimal" value={baseline} disabled={!metric} onChange={e => setBaseline(e.target.value)} placeholder="Starting point (optional)" aria-label="Starting point" />
         <input style={input} type="date" value={start} onChange={e => setStart(e.target.value)} aria-label="Start date" />
         <input style={input} type="date" value={end} onChange={e => setEnd(e.target.value)} aria-label="End date" />

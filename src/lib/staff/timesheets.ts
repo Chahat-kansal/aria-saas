@@ -1,6 +1,9 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveHourlyRateCents } from './pay-rates'
+import { venueDayWindow } from './schedule-week'
+import { addDaysYmd } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
 
 export interface TimesheetEntry {
@@ -186,14 +189,16 @@ export async function clockOut(
 
 export async function getWeekTimesheets(businessId: string, weekStart: string): Promise<TimesheetEntry[]> {
   const supabase = createServerSupabaseClient()
-  const weekEnd = new Date(weekStart + 'T00:00:00')
-  weekEnd.setDate(weekEnd.getDate() + 7)
+  // PHONE-PASS — the week runs venue midnight to venue midnight. It was cut at UTC midnight, so every Monday shift that
+  // started before about 11 am was listed under the week before.
+  const w = venueDayWindow(weekStart, addDaysYmd(weekStart, 6), await resolveBusinessTimezone(businessId))
 
-  const { data } = await supabase.from('pos_timesheets')
+  const { data, error } = await supabase.from('pos_timesheets')
     .select('*').eq('business_id', businessId)
-    .gte('clock_in', weekStart + 'T00:00:00')
-    .lt('clock_in', weekEnd.toISOString())
+    .gte('clock_in', w.from)
+    .lte('clock_in', w.to)
     .order('clock_in', { ascending: false })
+  if (error) throw new Error('timesheets: ' + error.message) // was shown as an empty week
 
   return (data ?? []).map((t: Record<string, unknown>) => ({
     ...t,

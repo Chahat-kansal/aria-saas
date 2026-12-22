@@ -11,6 +11,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 const GrowthPostBody = z.object({
   business_id: z.string().nullish(),
   platform: z.string().nullish(),
+  /** false = write the words only, for the calendar's own post box. Default saves a draft, as before. */
+  save: z.boolean().optional(),
 }).passthrough()
 
 export const dynamic = 'force-dynamic'
@@ -153,6 +155,8 @@ Respond with JSON only, no markdown:
   } else {
     scheduled.setHours(10)
   }
+
+  if (bodyParsed.data.save === false) return NextResponse.json({ ok: true, caption, hashtags })
 
   // Insert as draft — owner approves with one tap
   const { data: inserted, error: insertErr } = await supabaseAdmin

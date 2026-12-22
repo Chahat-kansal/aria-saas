@@ -1,8 +1,11 @@
 'use client'
+import { formatAuDate } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
+import { fromTypedTime, venueDay } from '@/lib/ui/venue-time'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
-const C = { bg: 'transparent', card: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.06)', text: '#e8ede7', muted: 'rgba(255,255,255,0.45)', green: '#7FB897', dark: '#2D5240', amber: '#f59e0b', red: '#ef4444' }
+const C = { bg: 'transparent', card: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.06)', text: '#e8ede7', muted: 'rgba(255,255,255,0.55)', green: '#7FB897', dark: '#2D5240', amber: '#f59e0b', red: '#ef4444' }
 const tabBtn = (a: boolean): React.CSSProperties => ({ padding: '6px 16px', borderRadius: 7, border: '1px solid ' + (a ? 'rgba(127,184,151,0.4)' : C.border), background: a ? 'rgba(127,184,151,0.1)' : 'transparent', color: a ? C.green : C.muted, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 const smBtn = (c = C.green): React.CSSProperties => ({ padding: '5px 12px', borderRadius: 6, border: '1px solid ' + c + '44', background: c + '18', color: c, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 const inp: React.CSSProperties = { padding: '6px 10px', background: 'rgba(255,255,255,0.05)', border: '1px solid ' + C.border, borderRadius: 6, color: C.text, fontSize: 12, fontFamily: 'inherit', outline: 'none' }
@@ -22,7 +25,7 @@ function StatusBadge({ active }: { active: boolean }) {
   return <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 10, background: active ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.06)', color: active ? C.green : C.muted, fontWeight: 700 }}>{active ? 'ACTIVE' : 'PAUSED'}</span>
 }
 
-function PromotionsTab({ bid }: { bid: string }) {
+function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
   const [promos, setPromos] = useState<Promo[]>([])
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', promotion_type: 'percent_off' as PromoType, applies_to: 'all', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false })
@@ -36,11 +39,13 @@ function PromotionsTab({ bid }: { bid: string }) {
   const save = async () => {
     if (!form.name.trim()) return
     setSaving(true)
-    await fetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, discount_percent: form.discount_percent ? Number(form.discount_percent) : null, discount_amount: form.discount_amount ? Number(form.discount_amount) : null, max_total_uses: form.max_total_uses ? Number(form.max_total_uses) : null, requires_code: form.requires_code.trim() || null, starts_at: form.starts_at || null, ends_at: form.ends_at || null, active: true }) })
-    setSaving(false); setShowForm(false); setForm({ name: '', promotion_type: 'percent_off', applies_to: 'all', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false }); load()
+    const r = await saveFetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, starts_at: fromTypedTime(form.starts_at, tz), ends_at: fromTypedTime(form.ends_at, tz), discount_percent: form.discount_percent ? Number(form.discount_percent) : null, discount_amount: form.discount_amount ? Number(form.discount_amount) : null, max_total_uses: form.max_total_uses ? Number(form.max_total_uses) : null, requires_code: form.requires_code.trim() || null, active: true }) })
+    setSaving(false)
+    if (!r.ok) return
+    setShowForm(false); setForm({ name: '', promotion_type: 'percent_off', applies_to: 'all', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false }); load()
   }
-  const toggle = async (p: Promo) => { await fetch('/api/pos/promotions?id=' + p.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !p.active }) }); load() }
-  const del = async (id: string) => { if (!confirm('Delete this promotion?')) return; await fetch('/api/pos/promotions?id=' + id, { method: 'DELETE' }); load() }
+  const toggle = async (p: Promo) => { if (!(await saveFetch('/api/pos/promotions?id=' + p.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !p.active }) })).ok) return load() }
+  const del = async (id: string) => { if (!confirm('Delete this promotion?')) return; if (!(await saveFetch('/api/pos/promotions?id=' + id, { method: 'DELETE' })).ok) return load() }
 
   return (
     <div>
@@ -52,7 +57,7 @@ function PromotionsTab({ bid }: { bid: string }) {
       {showForm && (
         <div style={{ ...card, marginBottom: 16 }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: C.green, marginBottom: 12 }}>New promotion</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10, marginBottom: 10 }}>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Name</label><input style={{ ...inp, width: '100%' }} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. Happy Hour 20% off" /></div>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 3 }}>Type</label>
               <select style={{ ...inp, width: '100%', background: '#1a2420' }} value={form.promotion_type} onChange={e => setForm({ ...form, promotion_type: e.target.value as PromoType })}>
@@ -99,7 +104,7 @@ function PromotionsTab({ bid }: { bid: string }) {
                   <td style={{ padding: '8px 10px', color: C.green }}>{p.discount_percent ? p.discount_percent + '%' : p.discount_amount ? '$' + p.discount_amount : '—'}</td>
                   <td style={{ padding: '8px 10px', color: C.muted, textTransform: 'capitalize' }}>{p.applies_to ?? 'all'}</td>
                   <td style={{ padding: '8px 10px', color: C.muted }}>{p.current_uses}{p.max_total_uses ? ' / ' + p.max_total_uses : ''}</td>
-                  <td style={{ padding: '8px 10px', color: C.muted }}>{p.ends_at ? p.ends_at.slice(0, 10) : '—'}</td>
+                  <td style={{ padding: '8px 10px', color: C.muted }}>{venueDay(p.ends_at, tz, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
                   <td style={{ padding: '8px 10px' }}><StatusBadge active={p.active} /></td>
                   <td style={{ padding: '8px 10px' }}>
                     <div style={{ display: 'flex', gap: 6 }}>
@@ -137,19 +142,19 @@ function PriceListsTab({ bid }: { bid: string }) {
   }
   const createList = async () => {
     if (!newName.trim()) return
-    await fetch('/api/pos/price-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newName.trim() }) })
+    if (!(await saveFetch('/api/pos/price-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newName.trim() }) })).ok) return
     setNewName(''); load()
   }
   const savePrice = async (item: PLItem) => {
     const p = editPrices[item.product_id]
     if (p == null) return
-    await fetch('/api/pos/price-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: { price_list_id: selected!.id, product_id: item.product_id, override_price: Number(p) } }) })
+    if (!(await saveFetch('/api/pos/price-lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: { price_list_id: selected!.id, product_id: item.product_id, override_price: Number(p) } }) })).ok) return
     if (selected) loadItems(selected)
   }
   const exportCsv = () => { if (selected) window.open('/api/pos/price-lists?list_id=' + selected.id + '&export=csv', '_blank') }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: selected ? '200px 1fr' : '1fr', gap: 16 }}>
+    <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: selected ? '200px 1fr' : '1fr', gap: 16 }}>
       <div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
           <input style={{ ...inp, flex: 1 }} value={newName} onChange={e => setNewName(e.target.value)} placeholder="New list name" onKeyDown={e => e.key === 'Enter' && createList()} />
@@ -207,10 +212,13 @@ function ScheduledTab({ bid }: { bid: string }) {
   const save = async () => {
     if (!form.product_id || !form.new_price || !form.effective_date) return
     setSaving(true)
-    await fetch('/api/pos/scheduled-price-changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: form.product_id, new_price: Number(form.new_price), effective_date: form.effective_date, reason: form.reason || null }) })
-    setSaving(false); setForm({ product_id: '', new_price: '', effective_date: '', reason: '' }); load()
+    const saved = (await saveFetch('/api/pos/scheduled-price-changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: form.product_id, new_price: Number(form.new_price), effective_date: form.effective_date, reason: form.reason || null }) })).ok
+    setSaving(false)
+    if (!saved) return
+    setForm({ product_id: '', new_price: '', effective_date: '', reason: '' });
+    load()
   }
-  const cancel = async (id: string) => { await fetch('/api/pos/scheduled-price-changes', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status: 'cancelled' }) }); load() }
+  const cancel = async (id: string) => { if (!(await saveFetch('/api/pos/scheduled-price-changes', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status: 'cancelled' }) })).ok) return load() }
 
   return (
     <div>
@@ -233,7 +241,7 @@ function ScheduledTab({ bid }: { bid: string }) {
               <p style={{ fontSize: 11, color: C.muted, margin: 0 }}>
                 {c.pos_products?.price ? '$' + c.pos_products.price + ' → ' : ''}
                 <strong style={{ color: C.green }}>${c.new_price}</strong>
-                {' · '}{c.effective_date}
+                {' · '}{formatAuDate(c.effective_date) || c.effective_date}
                 {c.reason ? ' · ' + c.reason : ''}
               </p>
             </div>
@@ -257,11 +265,14 @@ function TimedPricingTab({ bid }: { bid: string }) {
   const save = async () => {
     if (!form.product_id || !form.discount_pct) return
     setSaving(true)
-    await fetch('/api/pos/timed-prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: form.product_id, discount_pct: Number(form.discount_pct), start_time: form.start_time, end_time: form.end_time, days_of_week: form.days, label: form.label || null }) })
-    setSaving(false); setForm({ product_id: '', discount_pct: '', start_time: '16:00', end_time: '18:00', days: [1, 2, 3, 4, 5], label: '' }); load()
+    const saved = (await saveFetch('/api/pos/timed-prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: form.product_id, discount_pct: Number(form.discount_pct), start_time: form.start_time, end_time: form.end_time, days_of_week: form.days, label: form.label || null }) })).ok
+    setSaving(false)
+    if (!saved) return
+    setForm({ product_id: '', discount_pct: '', start_time: '16:00', end_time: '18:00', days: [1, 2, 3, 4, 5], label: '' });
+    load()
   }
-  const del = async (id: string) => { await fetch('/api/pos/timed-prices?id=' + id, { method: 'DELETE' }); load() }
-  const toggle = async (r: TimedPrice) => { await fetch('/api/pos/timed-prices?id=' + r.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !r.is_active }) }); load() }
+  const del = async (id: string) => { if (!(await saveFetch('/api/pos/timed-prices?id=' + id, { method: 'DELETE' })).ok) return load() }
+  const toggle = async (r: TimedPrice) => { if (!(await saveFetch('/api/pos/timed-prices?id=' + r.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !r.is_active }) })).ok) return load() }
 
   const activeNow = rules.filter(r => r.is_active_now)
 
@@ -317,15 +328,15 @@ export default function PromotionsPage() {
   const [tab, setTab] = useState<'promotions' | 'price-lists' | 'scheduled' | 'timed'>('promotions')
   const TABS = [{ id: 'promotions' as const, label: 'Promotions' }, { id: 'price-lists' as const, label: 'Price Lists' }, { id: 'scheduled' as const, label: 'Scheduled Changes' }, { id: 'timed' as const, label: 'Timed Pricing' }]
   return (
-    <div style={{ padding: 24, maxWidth: 1280, color: C.text }}>
+    <div className="m-pad" style={{ padding: 24, maxWidth: 1280, color: C.text }}>
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Promotions &amp; Pricing</h1>
         <p style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>Promotions, price lists, scheduled changes, and timed pricing</p>
       </div>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid ' + C.border, paddingBottom: 12 }}>
+      <div className="m-tab-scroll" style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid ' + C.border, paddingBottom: 12 }}>
         {TABS.map(t => <button key={t.id} onClick={() => setTab(t.id)} style={tabBtn(tab === t.id)}>{t.label}</button>)}
       </div>
-      {tab === 'promotions' && bid && <PromotionsTab bid={bid} />}
+      {tab === 'promotions' && bid && <PromotionsTab bid={bid} tz={business?.timezone ?? null} />}
       {tab === 'price-lists' && bid && <PriceListsTab bid={bid} />}
       {tab === 'scheduled' && bid && <ScheduledTab bid={bid} />}
       {tab === 'timed' && bid && <TimedPricingTab bid={bid} />}

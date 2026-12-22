@@ -1,4 +1,7 @@
 'use client'
+import { businessToday } from '@/lib/date-au'
+import { venueYmd } from '@/lib/ui/venue-time'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { usePageRecord } from '@/lib/ui/page-record'
 import { useCallback, useEffect, useState } from 'react'
 import { zeroTone } from '@/lib/ui/zero-tone'
@@ -23,9 +26,9 @@ const BTN = (v: 'p' | 'g' | 'd'): React.CSSProperties => ({ fontSize: 12, paddin
 const STATUS_COLORS: Record<string, { bg: string; color: string }> = {
   draft: { bg: 'rgba(156,163,175,0.15)', color: '#9ca3af' },
   sent: { bg: 'rgba(59,130,246,0.12)', color: '#3b82f6' },
-  overdue: { bg: 'rgba(239,68,68,0.12)', color: '#ef4444' },
+  overdue: { bg: 'rgba(239,68,68,0.12)', color: '#F87171' },
   paid: { bg: 'rgba(127,184,151,0.2)', color: '#2D5240' },
-  void: { bg: 'rgba(0,0,0,0.08)', color: '#6b7280' },
+  void: { bg: 'rgba(0,0,0,0.08)', color: '#9CA3AF' },
   pending_payment_confirm: { bg: 'rgba(234,179,8,0.12)', color: '#ca8a04' },
 }
 function SBadge({ s }: { s: string }) {
@@ -45,6 +48,12 @@ function calcTotals(lines: BLine[]) {
 
 const EMPTY_SVC = { name: '', description: '', unit_price: 0, gst_applicable: true, recurring: false }
 const EMPTY_LINE: BLine = { description: '', quantity: 1, unit_price: 0, gst_applicable: true }
+
+/** '12 min ago', '5 h ago', '3 d ago': it only ever counted minutes, so an old invoice read "Viewed 18562m ago". */
+function ago(iso: string): string {
+  const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  return m < 60 ? m + ' min ago' : m < 2880 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'
+}
 
 export default function InvoicesPage() {
   // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
@@ -116,7 +125,7 @@ export default function InvoicesPage() {
 
   async function markPaid() {
     if (!selected) return
-    const r = await fetch('/api/invoices/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'paid', paid_at: new Date().toISOString() }) }).then(x => x.json())
+    const r = await saveFetch('/api/invoices/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'paid', paid_at: new Date().toISOString() }) }).then(x => x.json())
     if (r.invoice) { setSelected(r.invoice); fetchInvoices(); invalidateAriaInsight(bid, 'invoices'); fetch('/api/aria/briefing?businessId=' + bid + '&fresh=true').catch(() => {}) }
   }
 
@@ -133,13 +142,13 @@ export default function InvoicesPage() {
     if (!selected) return
     setReminderModal(true)
     setReminderDraft('')
-    const r = await fetch('/api/invoices/reminder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: selected.id }) }).then(x => x.json())
+    const r = await saveFetch('/api/invoices/reminder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: selected.id }) }).then(x => x.json())
     setReminderDraft(r.draft ?? '')
   }
 
   // Chase the largest overdue invoice — drafts a reminder for owner review/send.
   async function chaseOverdue() {
-    const todayStr = new Date().toISOString().slice(0, 10)
+    const todayStr = businessToday(business?.timezone)
     const candidates = invoices.filter(i => i.status !== 'paid' && i.status !== 'draft' && (i.status === 'overdue' || (!!i.due_date && i.due_date < todayStr)))
     if (!candidates.length) { alert('No overdue invoices to chase right now.'); return }
     const target = [...candidates].sort((a, b) => Number(b.total) - Number(a.total))[0]
@@ -147,21 +156,23 @@ export default function InvoicesPage() {
     setReminderMethod(target.bill_to_email ? 'email' : 'sms')
     setReminderModal(true)
     setReminderDraft('')
-    const r = await fetch('/api/invoices/reminder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: target.id }) }).then(x => x.json())
+    const r = await saveFetch('/api/invoices/reminder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: target.id }) }).then(x => x.json())
     setReminderDraft(r.draft ?? '')
   }
 
   async function toggleAutoReminders() {
     if (!selected) return
-    const r = await fetch('/api/invoices/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto_reminders: !selected.auto_reminders }) }).then(x => x.json())
+    const r = await saveFetch('/api/invoices/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ auto_reminders: !selected.auto_reminders }) }).then(x => x.json())
     if (r.invoice) { setSelected(r.invoice); fetchInvoices() }
   }
 
   async function saveRecurring() {
     if (!selected) return
     setRecurringSaving(true)
-    await fetch('/api/invoices/recurring', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: selected.id, frequency: recurringFreq }) })
-    setRecurringSaving(false); setRecurringModal(false)
+    const saved = (await saveFetch('/api/invoices/recurring', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceId: selected.id, frequency: recurringFreq }) })).ok
+    setRecurringSaving(false)
+    if (!saved) return
+    setRecurringModal(false)
   }
 
   async function sendReminder() {
@@ -176,7 +187,7 @@ export default function InvoicesPage() {
   async function draftWithAria() {
     if (!ariaText.trim() || !bid) return
     setAriaLoading(true)
-    const r = await fetch('/api/invoices/draft-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ businessId: bid, text: ariaText, services: services.filter(s => s.active), customerName: bForm.bill_to_name }) }).then(x => x.json())
+    const r = await saveFetch('/api/invoices/draft-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ businessId: bid, text: ariaText, services: services.filter(s => s.active), customerName: bForm.bill_to_name }) }).then(x => x.json())
     setAriaLoading(false)
     if (r.lines?.length) setBLines(r.lines)
   }
@@ -202,32 +213,37 @@ export default function InvoicesPage() {
   }
 
   async function toggleSvc(svc: Service) {
-    await fetch('/api/services/' + svc.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !svc.active }) })
+    if (!(await saveFetch('/api/services/' + svc.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !svc.active }) })).ok) return
     fetchServices()
   }
 
   async function voidInvoice() {
     if (!selected) return; setActionLoading('void')
-    const r = await fetch('/api/invoices/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'void' }) }).then(x => x.json())
+    const r = await saveFetch('/api/invoices/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'void' }) }).then(x => x.json())
     setActionLoading(null); if (r.invoice) { setSelected(r.invoice); fetchInvoices(); fetch('/api/aria/briefing?businessId=' + bid + '&fresh=true').catch(() => {}) }
   }
   async function duplicateInvoice() {
     if (!selected || !bid) return; setActionLoading('dup')
-    await fetch('/api/invoices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, bill_to_name: selected.bill_to_name, bill_to_email: selected.bill_to_email ?? '', due_date: '', notes: selected.notes ?? '', lines: selLines.map(l => ({ description: l.description, quantity: l.quantity, unit_price: l.unit_price, gst_applicable: l.gst_applicable })) }) })
-    setActionLoading(null); fetchInvoices(); invalidateAriaInsight(bid, 'invoices')
+    const saved = (await saveFetch('/api/invoices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, bill_to_name: selected.bill_to_name, bill_to_email: selected.bill_to_email ?? '', due_date: '', notes: selected.notes ?? '', lines: selLines.map(l => ({ description: l.description, quantity: l.quantity, unit_price: l.unit_price, gst_applicable: l.gst_applicable })) }) })).ok
+    setActionLoading(null)
+    if (!saved) return
+    fetchInvoices();
+    invalidateAriaInsight(bid, 'invoices')
   }
   async function xeroSync(invId: string) {
     if (!bid) return; setActionLoading('xero-' + invId)
-    await fetch('/api/invoices/' + invId + '/xero', { method: 'POST' })
-    setActionLoading(null); fetchInvoices()
+    const saved = (await saveFetch('/api/invoices/' + invId + '/xero', { method: 'POST' })).ok
+    setActionLoading(null)
+    if (!saved) return
+    fetchInvoices()
   }
 
   const tots = calcTotals(bLines)
   const filtered = filter === 'all' ? invoices : invoices.filter(i => i.status === filter)
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = businessToday(business?.timezone).slice(0, 7)
   const revOutstanding = invoices.filter(i => i.status === 'sent').reduce((s, i) => s + Number(i.total), 0)
   const revOverdue = invoices.filter(i => i.status === 'overdue').reduce((s, i) => s + Number(i.total), 0)
-  const revPaidMonth = invoices.filter(i => i.status === 'paid' && i.paid_at?.slice(0, 7) === thisMonth).reduce((s, i) => s + Number(i.total), 0)
+  const revPaidMonth = invoices.filter(i => i.status === 'paid' && venueYmd(i.paid_at, business?.timezone).slice(0, 7) === thisMonth).reduce((s, i) => s + Number(i.total), 0)
 
   if (building) return (
     <div style={{ padding: 24, maxWidth: 760, margin: '0 auto' }}>
@@ -235,7 +251,7 @@ export default function InvoicesPage() {
         <button style={BTN('g')} onClick={() => setBuilding(false)}>← Back</button>
         <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: C.text }}>New Invoice</h1>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 16 }}>
         {(['bill_to_name', 'bill_to_email', 'due_date', 'notes'] as const).map(k => (
           <div key={k} style={{ gridColumn: k === 'notes' ? '1/-1' : undefined }}>
             <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>{k === 'bill_to_name' ? 'Customer name *' : k === 'bill_to_email' ? 'Email' : k === 'due_date' ? 'Due date' : 'Notes'}</label>
@@ -266,7 +282,7 @@ export default function InvoicesPage() {
           </div>
         </div>
         {bLines.map((l, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 60px 90px auto 32px', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+          <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) 60px 90px auto 32px', gap: 8, marginBottom: 8, alignItems: 'center' }}>
             <input style={INP} placeholder="Description" value={l.description} onChange={e => setBLines(prev => prev.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} />
             <input style={{ ...INP, textAlign: 'center' }} type="number" min="1" step="1" value={l.quantity} onChange={e => setBLines(prev => prev.map((x, j) => j === i ? { ...x, quantity: Number(e.target.value) } : x))} />
             <input style={{ ...INP, textAlign: 'right' }} type="number" min="0" step="0.01" value={l.unit_price} onChange={e => setBLines(prev => prev.map((x, j) => j === i ? { ...x, unit_price: Number(e.target.value) } : x))} />
@@ -300,7 +316,7 @@ export default function InvoicesPage() {
           {(['invoices', 'services'] as const).map(t => (
             <button key={t} style={{ ...BTN(tab === t ? 'p' : 'g'), textTransform: 'capitalize' }} onClick={() => setTab(t)}>{t === 'services' ? vc.billablesTab : t}</button>
           ))}
-          {tab === 'invoices' && invoices.some(i => i.status !== 'paid' && i.status !== 'draft' && (i.status === 'overdue' || (!!i.due_date && i.due_date < new Date().toISOString().slice(0, 10)))) && (
+          {tab === 'invoices' && invoices.some(i => i.status !== 'paid' && i.status !== 'draft' && (i.status === 'overdue' || (!!i.due_date && i.due_date < businessToday(business?.timezone)))) && (
             <button style={BTN('g')} onClick={chaseOverdue}>Chase overdue</button>
           )}
           {tab === 'invoices' && <button style={BTN('p')} onClick={() => setBuilding(true)}>+ New Invoice</button>}
@@ -311,7 +327,7 @@ export default function InvoicesPage() {
       {tab === 'invoices' && <AriaSays businessId={bid} page="invoices" />}
 
       {tab === 'invoices' && (
-        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 20 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 20 }}>
           {[{ label: 'Outstanding', val: revOutstanding, color: '#f59e0b' }, { label: 'Overdue', val: revOverdue, color: '#ef4444' }, { label: 'Paid this month', val: revPaidMonth, color: C.green }].map(({ label, val, color }) => (
             <div key={label} style={{ background: C.card, borderRadius: 10, padding: '12px 16px', border: '1px solid ' + C.border }}>
               <div style={{ fontSize: 11, color: C.muted, marginBottom: 4 }}>{label}</div>
@@ -331,8 +347,8 @@ export default function InvoicesPage() {
               <button style={{ ...BTN(viewMode === 'pipeline' ? 'p' : 'g'), marginLeft: 'auto' }} onClick={() => setViewMode(v => v === 'list' ? 'pipeline' : 'list')}>{viewMode === 'pipeline' ? '≡ List' : '⋮⋮ Pipeline'}</button>
             </div>
             {viewMode === 'pipeline' ? (
-              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, overflowX: 'auto' }}>
-                {[{ key: 'draft', label: 'Draft', color: '#9ca3af' }, { key: 'sent', label: 'Sent', color: '#3b82f6' }, { key: 'viewed', label: 'Viewed', color: '#a855f7' }, { key: 'paid', label: 'Paid', color: C.green }, { key: 'overdue', label: 'Overdue', color: '#ef4444' }].map(({ key, label, color }) => {
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, overflowX: 'auto' }}>
+                {[{ key: 'draft', label: 'Draft', color: '#9ca3af' }, { key: 'sent', label: 'Sent', color: '#3b82f6' }, { key: 'viewed', label: 'Viewed', color: '#C084FC' }, { key: 'paid', label: 'Paid', color: C.green }, { key: 'overdue', label: 'Overdue', color: '#ef4444' }].map(({ key, label, color }) => {
                   const col = invoices.filter(i => key === 'viewed' ? !!i.viewed_at : i.status === key)
                   return (
                     <div key={key} style={{ background: C.card, borderRadius: 10, padding: 12, border: '1px solid ' + C.border, minHeight: 120 }}>
@@ -361,7 +377,7 @@ export default function InvoicesPage() {
                 </div>
                 <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: C.text }}>${(Number(inv.total) || 0).toFixed(2)}</span>
-                  {inv.viewed_at && <span style={{ fontSize: 9, padding: '1px 6px', borderRadius: 8, background: 'rgba(168,85,247,0.12)', color: '#a855f7' }}>Viewed {Math.floor((Date.now() - new Date(inv.viewed_at).getTime()) / 60000)}m ago</span>}
+                  {inv.viewed_at && <span style={{ fontSize: 9, padding: '1px 6px', borderRadius: 8, background: 'rgba(168,85,247,0.12)', color: '#C084FC' }}>Viewed {ago(inv.viewed_at)}</span>}
                   <SBadge s={inv.status} />
                 </div>
               </div>
@@ -416,7 +432,7 @@ export default function InvoicesPage() {
                 {selected.status === 'paid' && selected.paid_at && (
                   <p style={{ fontSize: 12, color: C.muted, textAlign: 'center', margin: 0 }}>Paid {new Date(selected.paid_at).toLocaleDateString('en-AU')}</p>
                 )}
-                {selected.viewed_at && <p style={{ fontSize: 11, color: '#a855f7', margin: 0 }}>Opened {Math.floor((Date.now() - new Date(selected.viewed_at).getTime()) / 60000)}m ago</p>}
+                {selected.viewed_at && <p style={{ fontSize: 11, color: '#C084FC', margin: 0 }}>Opened {ago(selected.viewed_at)}</p>}
                 {!isReadOnly && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button onClick={toggleAutoReminders} style={{ ...BTN(selected.auto_reminders ? 'p' : 'g'), fontSize: 11 }}>Auto reminders: {selected.auto_reminders ? 'ON' : 'OFF'}</button>

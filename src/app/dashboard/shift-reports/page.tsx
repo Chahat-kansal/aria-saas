@@ -1,4 +1,7 @@
 'use client'
+import { addDaysYmd, businessToday } from '@/lib/date-au'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { labourCardHasData } from '@/lib/aria/fix-round-4a-data'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -36,7 +39,7 @@ const fmt = (n: number) => 'A$' + n.toLocaleString('en-AU', { minimumFractionDig
 const dur = (start: string, end: string) => { const mins = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000); return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm' }
 const dt = (iso: string) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-const S = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', blue: '#60a5fa', violet: '#7FB897', text: '#e8ede7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const S = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', blue: '#60a5fa', violet: '#7FB897', text: '#e8ede7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
 function LabourGauge({ pct }: { pct: number }) {
   const color = pct === 0 ? S.dim : pct < 30 ? S.green : pct <= 40 ? S.amber : S.red
@@ -77,8 +80,9 @@ export default function ShiftReportsPage() {
   const [compareIds, setCompareIds] = useState<Set<string>>(new Set())
   const [labourWeek, setLabourWeek] = useState<LabourWeek | null>(null)
   const [labourWeekLoading, setLabourWeekLoading] = useState(true)
-  const today = new Date().toISOString().slice(0, 10)
-  const monthAgo = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10)
+  const { business } = useBusinessContext()
+  const today = businessToday(business?.timezone)
+  const monthAgo = addDaysYmd(today, -30)
   const [payFrom, setPayFrom] = useState(monthAgo)
   const [payTo, setPayTo] = useState(today)
 
@@ -124,7 +128,7 @@ export default function ShiftReportsPage() {
 
   async function runAnalysis(reportId: string) {
     setAnalysisLoading(reportId)
-    const r = await fetch('/api/aria/shift-analysis', {
+    const r = await saveFetch('/api/aria/shift-analysis', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ report_id: reportId }),
     }).then(r => r.json()).catch(() => null)
@@ -184,11 +188,11 @@ export default function ShiftReportsPage() {
           ) : labourWeekError ? (
             <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, color: S.dim, flex: 1, minWidth: 200 }}>{labourWeekError} Nothing here is a zero — it could not be read.</span>
-              <button onClick={() => setLabourAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid ' + S.border, background: '#2D5240', color: S.green, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+              <button onClick={() => setLabourAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid ' + S.border, background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
             </div>
           ) : labourWeek ? (
             <>
-              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: labourWeek.by_staff.length > 0 ? 14 : 0 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: labourWeek.by_staff.length > 0 ? 14 : 0 }}>
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
                   <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px' }}>Labour cost</p>
                   <p style={{ fontSize: 18, fontWeight: 700, color: S.amber, margin: 0 }}>{labourCardHasData(labourWeek) ? fmt(labourWeek.total_labour_dollars) : '—'}</p>
@@ -276,7 +280,7 @@ export default function ShiftReportsPage() {
             </div>
           </div>
           {bestShift && worstShift && bestShift.id !== worstShift.id && (
-            <div style={{ display: 'flex', gap: 10, marginTop: 12, fontSize: 11 }}>
+            <div style={{ display: 'flex', gap: 10, marginTop: 12, fontSize: 11, flexWrap: 'wrap' }}>
               <span style={{ color: S.green }}>● Best labour: {bestShift.labour_ratio_pct?.toFixed(1)}% ({dt(bestShift.shift_start)})</span>
               <span style={{ color: S.red }}>● Worst labour: {worstShift.labour_ratio_pct?.toFixed(1)}% ({dt(worstShift.shift_start)})</span>
             </div>
@@ -288,7 +292,7 @@ export default function ShiftReportsPage() {
         : loadError ? (
           <div role="alert" style={{ padding: 20, background: S.surface, borderRadius: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: S.dim, flex: 1, minWidth: 200 }}>{loadError} Your shift reports are not shown because they could not be read — not because there are none.</span>
-            <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + S.border, background: '#2D5240', color: S.green, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+            <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + S.border, background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
           </div>
         ) : reports.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 48, color: S.dim, background: S.surface, borderRadius: 12 }}>
@@ -301,9 +305,9 @@ export default function ShiftReportsPage() {
               const isExp = expanded === r.id
               return (
                 <div key={r.id} style={{ background: S.surface, border: '1px solid ' + (isExp ? 'rgba(127,184,151,0.25)' : S.border), borderRadius: 12, padding: '14px 18px' }}>
-                  <div onClick={() => setExpanded(isExp ? null : r.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
-                    <div style={{ flex: 1 }}>
-                      <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{dt(r.shift_start)} → {new Date(r.shift_end).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</p>
+                  <div onClick={() => setExpanded(isExp ? null : r.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, cursor: 'pointer', flexWrap: 'wrap' }}>
+                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{dt(r.shift_start)} → {new Date(r.shift_end).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', timeZone: business?.timezone ?? 'Australia/Melbourne' })}</p>
                       <p style={{ fontSize: 12, color: S.dim, margin: '2px 0 0' }}>{dur(r.shift_start, r.shift_end)} · {r.cashier_name || 'Unknown'} · {r.staff_on_shift?.length ?? 0} staff</p>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -314,7 +318,7 @@ export default function ShiftReportsPage() {
                       <LabourGauge pct={r.labour_ratio_pct ?? 0} />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11 }}>
+                  <div style={{ display: 'flex', gap: '10px 16px', marginTop: 10, fontSize: 11, flexWrap: 'wrap', alignItems: 'center' }}>
                     {[['Avg basket', fmt(r.avg_basket)], ['Labour', fmt(r.labour_cost_dollars ?? 0)], ['Rev/hr', fmt(r.revenue_per_hour ?? 0)], ['Voids', String(r.total_voids)], ['Refunds', String(r.total_refunds)], ['Variance', (r.variance_cents >= 0 ? '+' : '') + fmt(r.variance_cents / 100)]].map(([label, val]) => (
                       <div key={label}>
                         <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>{label}</p>
@@ -331,7 +335,7 @@ export default function ShiftReportsPage() {
                   {r.aria_summary && <p style={{ fontSize: 12, color: S.dim, margin: '10px 0 0', fontStyle: 'italic', lineHeight: 1.5 }}>{markdownToPlainLines(String(r.aria_summary ?? ''))}</p>}
 
                   {isExp && (
-                    <div className="m-stack" style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid ' + S.border, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="m-stack" style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid ' + S.border, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 16 }}>
                       {r.top_products?.length > 0 && (
                         <div>
                           <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Top products</p>
@@ -395,7 +399,7 @@ export default function ShiftReportsPage() {
                 <span style={{ fontSize: 12, color: S.dim }}>→</span>
                 <input type="date" value={payTo} onChange={e => setPayTo(e.target.value)} style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid ' + S.border, background: 'transparent', color: S.text, fontSize: 12, fontFamily: 'inherit' }} />
                 <a href={`/api/pos/shift-reports/payroll-export?from=${payFrom}&to=${payTo}`} download
-                  style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#2D5240', color: S.green, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none' }}>
+                  style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'none' }}>
                   ⬇ Payroll CSV
                 </a>
               </div>
@@ -404,7 +408,7 @@ export default function ShiftReportsPage() {
               : staffError ? (
                 <div role="alert" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 13, color: S.dim, flex: 1, minWidth: 200 }}>{staffError}</span>
-                  <button onClick={() => setStaffAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid ' + S.border, background: '#2D5240', color: S.green, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+                  <button onClick={() => setStaffAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid ' + S.border, background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
                 </div>
               )
               : !staff || staff.staff.length === 0 ? <p style={{ color: S.dim, textAlign: 'center', padding: 24 }}>No timesheets in this window.</p> : (
@@ -443,7 +447,7 @@ export default function ShiftReportsPage() {
             {compareList.length === 0 ? (
               <p style={{ color: S.dim, textAlign: 'center', padding: 24 }}>Pick 2 shifts from the Shifts tab to compare.</p>
             ) : (
-              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: compareList.length === 2 ? '1fr 1fr' : '1fr', gap: 14 }}>
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: compareList.length === 2 ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)', gap: 14 }}>
                 {compareList.map(r => (
                   <div key={r.id} style={{ background: S.surface, border: '1px solid ' + S.border, borderRadius: 12, padding: 16 }}>
                     <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>{dt(r.shift_start)}</p>

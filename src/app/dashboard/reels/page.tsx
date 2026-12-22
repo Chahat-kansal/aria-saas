@@ -42,8 +42,8 @@ const T = {
   bg: '#09090b', surface: '#111113', surfaceHover: '#18181b',
   border: 'rgba(255,255,255,0.07)', borderAccent: 'rgba(127,184,151,0.35)',
   accent: '#7FB897', accentDim: 'rgba(127,184,151,0.15)', accentBg: 'rgba(127,184,151,0.08)',
-  text: '#fafafa', textMid: 'rgba(255,255,255,0.6)', textDim: 'rgba(255,255,255,0.35)',
-  textFaint: 'rgba(255,255,255,0.18)', danger: '#ef4444', warn: '#f59e0b',
+  text: '#fafafa', textMid: 'rgba(255,255,255,0.6)', textDim: 'rgba(255,255,255,0.55)',
+  textFaint: 'rgba(255,255,255,0.5)', danger: '#ef4444', warn: '#f59e0b',
   gold: '#f59e0b', purple: '#7c3aed',
   r: { sm: 8, md: 12, lg: 16, xl: 20, full: 9999 },
   sp: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
@@ -153,7 +153,7 @@ function Chip({ active, onClick, children, small }: { active: boolean; onClick: 
 }
 function PrimaryBtn({ onClick, disabled, loading, children, style }: { onClick: () => void; disabled?: boolean; loading?: boolean; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <button onClick={onClick} disabled={disabled || loading} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: T.sp.sm, width: '100%', padding: '14px 0', borderRadius: T.r.md, border: 'none', cursor: (disabled || loading) ? 'not-allowed' : 'pointer', fontFamily: T.font, fontSize: 14, fontWeight: 700, background: (disabled || loading) ? 'rgba(127,184,151,0.2)' : 'linear-gradient(135deg,#7FB897,#2D5240)', color: (disabled || loading) ? 'rgba(255,255,255,0.35)' : '#fff', letterSpacing: -0.2, minHeight: 48, transition: 'opacity 150ms', ...style }}>
+    <button onClick={onClick} disabled={disabled || loading} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: T.sp.sm, width: '100%', padding: '14px 0', borderRadius: T.r.md, border: 'none', cursor: (disabled || loading) ? 'not-allowed' : 'pointer', fontFamily: T.font, fontSize: 14, fontWeight: 700, background: (disabled || loading) ? 'rgba(127,184,151,0.2)' : 'linear-gradient(135deg,#7FB897,#2D5240)', color: (disabled || loading) ? 'rgba(255,255,255,0.55)' : '#fff', letterSpacing: -0.2, minHeight: 48, transition: 'opacity 150ms', ...style }}>
       {loading && <Loader2 size={16} style={{ animation: 'spin 0.8s linear infinite' }} />}
       {children}
     </button>
@@ -635,7 +635,7 @@ export default function ReelStudioPage() {
             {/* Style */}
             <Card>
               <SectionLabel><span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><Layers size={10} />Vibe</span></SectionLabel>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 6 }}>
                 {STYLES.map((s) => (
                   <button key={s.id} onClick={() => setStyle(s.id)} style={{ padding: '9px 10px', borderRadius: T.r.sm, border: 'none', cursor: 'pointer', fontFamily: T.font, textAlign: 'left', background: style === s.id ? T.accentDim : 'rgba(255,255,255,0.03)', boxShadow: style === s.id ? 'inset 0 0 0 1.5px ' + T.borderAccent : 'inset 0 0 0 1px ' + T.border, transition: 'all 120ms', minHeight: 56 }}>
                     <p style={{ fontSize: 11, fontWeight: 700, color: style === s.id ? T.accent : T.text, margin: 0 }}>{s.label}</p>
@@ -780,7 +780,7 @@ export default function ReelStudioPage() {
 
             <Card>
               <SectionLabel>Visual filter</SectionLabel>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 6 }}>
                 {FILTERS.map((f) => (
                   <button key={f.id} onClick={() => setFilter(f.id)} aria-pressed={filter === f.id} style={{ padding: '9px 10px', borderRadius: T.r.sm, border: 'none', cursor: 'pointer', fontFamily: T.font, fontSize: 11, fontWeight: 600, textAlign: 'left', background: filter === f.id ? T.accentDim : 'rgba(255,255,255,0.03)', boxShadow: filter === f.id ? 'inset 0 0 0 1.5px ' + T.borderAccent : 'inset 0 0 0 1px ' + T.border, color: filter === f.id ? T.accent : T.textMid, transition: 'all 120ms', minHeight: 40 }}>{f.label}</button>
                 ))}

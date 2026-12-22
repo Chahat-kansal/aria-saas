@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -204,10 +205,10 @@ export default function RosterPage() {
 
   const saveTemplate = async () => {
     if (!templateName.trim() || shifts.length === 0) return
-    await fetch('/api/staff/roster/templates', {
+    if (!(await saveFetch('/api/staff/roster/templates', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: templateName, shifts, week_start: weekStart, total_hours: summary.total_hours, total_cost_cents: summary.total_cost_cents }),
-    })
+    })).ok) return
     setTemplateName('')
     fetch('/api/staff/roster/templates').then(r => r.json()).then(d => setTemplates(d.templates ?? []))
     showToast(`Template "${templateName}" saved`)
@@ -315,7 +316,7 @@ export default function RosterPage() {
         <div className="flex items-baseline justify-between mb-4">
           <div>
             <h1 className="font-semibold text-white text-lg">Roster Builder</h1>
-            <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Click any cell to add a shift</p>
+            <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Click any cell to add a shift</p>
           </div>
         </div>
         <RosterToolbar
@@ -388,10 +389,10 @@ export default function RosterPage() {
               ))}
             </div>
           )}
-          {templates.length === 0 && <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>No templates yet. Build a roster then save it.</p>}
+          {templates.length === 0 && <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>No templates yet. Build a roster then save it.</p>}
           <div className="flex gap-2">
             <input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Template name…" className="text-xs px-2 py-1.5 rounded-lg flex-1" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', outline: 'none' }} />
-            <button onClick={saveTemplate} disabled={!templateName.trim() || shifts.length === 0} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: '#2D5240', color: '#7FB897', border: 'none', cursor: 'pointer' }}>Save roster as template</button>
+            <button onClick={saveTemplate} disabled={!templateName.trim() || shifts.length === 0} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: '#2D5240', color: '#9AD0B2', border: 'none', cursor: 'pointer' }}>Save roster as template</button>
           </div>
         </div>
       )}
@@ -401,13 +402,13 @@ export default function RosterPage() {
         <div className="px-6 py-3 flex-shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(127,184,151,0.03)', overflowX: 'auto' }}>
           <p className="text-xs font-semibold mb-2" style={{ color: '#7FB897' }}>Staff availability</p>
           {availability.length === 0 ? (
-            <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>No availability set. Staff can update their availability in the Staff Portal.</p>
+            <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>No availability set. Staff can update their availability in the Staff Portal.</p>
           ) : (
             <table style={{ fontSize: 11, borderCollapse: 'collapse', minWidth: 400 }}>
               <thead>
                 <tr>
-                  <th style={{ textAlign: 'left', padding: '3px 8px', color: 'rgba(255,255,255,0.4)' }}>Staff</th>
-                  {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <th key={d} style={{ padding: '3px 8px', color: 'rgba(255,255,255,0.4)' }}>{d}</th>)}
+                  <th style={{ textAlign: 'left', padding: '3px 8px', color: 'rgba(255,255,255,0.55)' }}>Staff</th>
+                  {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <th key={d} style={{ padding: '3px 8px', color: 'rgba(255,255,255,0.55)' }}>{d}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -443,6 +444,7 @@ export default function RosterPage() {
           </div>
         ) : (
           <RosterGrid
+            loading={loading}
             weekDays={weekDays}
             staff={staff.map(m => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, position: m.position, color: m.color }))}
             shifts={shifts}
@@ -471,7 +473,7 @@ export default function RosterPage() {
       {/* Toast */}
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl text-sm font-medium z-50"
-          style={{ background: '#2D5240', color: '#7FB897', boxShadow: '0 4px 20px rgba(0,0,0,0.4)' }}>
+          style={{ background: '#2D5240', color: '#9AD0B2', boxShadow: '0 4px 20px rgba(0,0,0,0.4)' }}>
           {toast}
         </div>
       )}

@@ -201,7 +201,7 @@ function CanSvg({ colors, labelA, labelB, size, pid }: { colors: Colors; labelA:
             fill={colors.accent} textAnchor="middle">{labelA.slice(0,10)}</text>
       <text x="30" y="61" fontFamily="sans-serif" fontSize="2.6" fontWeight="600" letterSpacing="0.5"
             fill={colors.labelText === 'transparent' ? 'white' : colors.labelText} textAnchor="middle">{labelB.slice(0,14).toUpperCase()}</text>
-      <rect x="19" y="14" width="2.5" height="74" fill="rgba(255,255,255,0.18)"/>
+      <rect x="19" y="14" width="2.5" height="74" fill="rgba(255,255,255,0.5)"/>
       <rect x="38" y="14" width="2"   height="74" fill="rgba(0,0,0,0.15)"/>
     </svg>
   )

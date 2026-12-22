@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import {
@@ -113,7 +114,7 @@ export default function MarketerPage() {
 
   async function setStatus(id: string, status: DraftStatus) {
     setDrafts(prev => prev.map(d => d.id === id ? { ...d, status } : d))
-    await fetch('/api/community/owner/marketer/drafts', {
+    await saveFetch('/api/community/owner/marketer/drafts', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
     })
@@ -122,7 +123,7 @@ export default function MarketerPage() {
   async function bulkApproveAll() {
     const proposed = drafts.filter(d => d.status === 'proposed').map(d => d.id)
     setDrafts(prev => prev.map(d => proposed.includes(d.id) ? { ...d, status: 'approved' as const } : d))
-    await Promise.all(proposed.map(id => fetch('/api/community/owner/marketer/drafts', {
+    await Promise.all(proposed.map(id => saveFetch('/api/community/owner/marketer/drafts', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status: 'approved' }),
     })))
@@ -135,7 +136,7 @@ export default function MarketerPage() {
     const next = has ? draft.channels.filter(c => c !== channel) : [...draft.channels, channel]
     if (next.length === 0) return // never leave a draft with zero channels
     setDrafts(prev => prev.map(d => d.id === id ? { ...d, channels: next } : d))
-    await fetch('/api/community/owner/marketer/drafts', {
+    await saveFetch('/api/community/owner/marketer/drafts', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, channels: next }),
     })
@@ -144,7 +145,7 @@ export default function MarketerPage() {
   async function remove(id: string) {
     if (!confirm('Delete this draft?')) return
     setDrafts(prev => prev.filter(d => d.id !== id))
-    await fetch('/api/community/owner/marketer/drafts?id=' + id, { method: 'DELETE' })
+    await saveFetch('/api/community/owner/marketer/drafts?id=' + id, { method: 'DELETE' })
   }
 
   function startEdit(d: Draft) {
@@ -154,10 +155,10 @@ export default function MarketerPage() {
 
   async function saveEdit() {
     if (!editId) return
-    await fetch('/api/community/owner/marketer/drafts', {
+    if (!(await saveFetch('/api/community/owner/marketer/drafts', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: editId, ...editForm }),
-    })
+    })).ok) return
     setDrafts(prev => prev.map(d => d.id === editId ? { ...d, draft_title: editForm.draft_title || null, draft_body: editForm.draft_body, channels: editForm.channels } : d))
     setEditId(null)
   }
@@ -184,7 +185,7 @@ export default function MarketerPage() {
     if (!rules) return
     const next = { ...rules, ...patch }
     setRules(next)
-    await fetch('/api/community/owner/marketer/rules', {
+    await saveFetch('/api/community/owner/marketer/rules', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(next),
     })

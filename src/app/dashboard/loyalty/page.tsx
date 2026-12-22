@@ -145,7 +145,7 @@ export default function LoyaltyPage() {
           <h2 className="text-base font-medium">Program Setup</h2>
           <div className="flex items-center gap-3">
             {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? '#7FB897' : '#ef4444' }}>{saveMsg}</span>}
-            <button onClick={save} disabled={saving} className="px-4 py-1.5 text-sm rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897' }}>
+            <button onClick={save} disabled={saving} className="px-4 py-1.5 text-sm rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2' }}>
               {saving ? 'Saving…' : 'Save program'}
             </button>
           </div>

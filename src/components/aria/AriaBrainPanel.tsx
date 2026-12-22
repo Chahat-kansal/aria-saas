@@ -102,7 +102,7 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
           <span style={{
             position: 'absolute', top: 0, right: 0,
             width: 18, height: 18, borderRadius: '50%',
-            background: '#EF4444', color: '#fff',
+            background: '#DC2626', color: '#fff',
             fontSize: 10, fontWeight: 800,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>

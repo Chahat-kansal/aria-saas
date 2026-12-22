@@ -5,6 +5,8 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { shiftInstant } from '@/lib/staff/roster-shape'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric, zFlag } from '@/lib/api/validate'
@@ -35,8 +37,15 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const body = parsed.data
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
 
-  if (body.clock_in) update.clock_in = body.clock_in
-  if (body.clock_out) update.clock_out = body.clock_out
+  if (body.clock_in || body.clock_out) {
+    const tz = await resolveBusinessTimezone(bid) // a time typed with no zone is the venue's
+    for (const k of ['clock_in', 'clock_out'] as const) {
+      if (!body[k]) continue
+      const at = shiftInstant(String(body[k]), tz)
+      if (Number.isNaN(at.getTime())) return NextResponse.json({ error: 'That time could not be read.' }, { status: 400 })
+      update[k] = at.toISOString()
+    }
+  }
   if (body.break_minutes !== undefined) update.break_minutes = Number(body.break_minutes) || 0
   if (body.notes !== undefined) update.notes = body.notes ?? null
 

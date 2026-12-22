@@ -108,9 +108,9 @@ function RevenueChart({ businessId }: { businessId: string }) {
           responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 } }, grid: { display: false } },
+            x: { ticks: { color: 'rgba(255,255,255,0.55)', font: { size: 10 } }, grid: { display: false } },
             // FIX-ROUND-4A P7 (audit T4) — was 'A$' + Math.round(v/1000) + 'k' → "A$0k" ×4 on a $0 week.
-            y: { ticks: { display: dataMax > 0, color: 'rgba(255,255,255,0.4)', font: { size: 10 }, callback: (v: number) => revenueAxisTick(Number(v), dataMax) ?? '' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { display: dataMax > 0, color: 'rgba(255,255,255,0.55)', font: { size: 10 }, callback: (v: number) => revenueAxisTick(Number(v), dataMax) ?? '' }, grid: { color: 'rgba(255,255,255,0.05)' } },
           }
         }
       })
@@ -128,7 +128,7 @@ function RevenueChart({ businessId }: { businessId: string }) {
     <div className="rounded-xl p-4" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-semibold" style={{ color: '#E8EDE7' }}>Revenue — last 7 days</p>
-        <p className="text-xs" style={{ color: '#6b7280' }}>A${data.reduce((s, d) => s + d.revenue, 0).toLocaleString('en-AU')} total</p>
+        <p className="text-xs" style={{ color: '#9CA3AF' }}>A${data.reduce((s, d) => s + d.revenue, 0).toLocaleString('en-AU')} total</p>
       </div>
       <div style={{ position: 'relative', height: 160 }}>
         <canvas ref={chartRef} role="img" aria-label="Bar chart of revenue for the last 7 days" />
@@ -295,7 +295,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         {/* Recommendation cards */}
         <div className="px-4 py-4">
           {briefingRecs.length === 0 ? (
-            <div className="flex items-center gap-3 py-3 px-2 text-[rgba(255,255,255,0.4)] text-sm">
+            <div className="flex items-center gap-3 py-3 px-2 text-[rgba(255,255,255,0.55)] text-sm">
               {/* FIX-HONESTY-1 — was "🎉 Your business looks healthy today": no recommendations is not a
                   health verdict (it showed on a business with no data at all). */}
               <span>No recommendations from Aria today. Check back tomorrow morning.</span>
@@ -307,18 +307,18 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
                   style={{ background: '#0d0d14', border: '1px solid rgba(255,255,255,0.08)' }}>
                   <div className="flex items-center gap-2 mb-2">
                     <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${rec.priority === 'high' || rec.priority === 'urgent' ? 'bg-red-400' : rec.priority === 'medium' ? 'bg-amber-400' : 'bg-[#1D9E75]'}`} />
-                    <span className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.45)]">
+                    <span className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">
                       {CATEGORY_ICON[rec.category] ?? '💡'} {rec.category}
                     </span>
                   </div>
                   {rec.metric && (
                     <div className="mb-1">
                       <span className="text-3xl font-bold text-white">{rec.metric}</span>
-                      {rec.metric_label && <span className="text-xs text-[rgba(255,255,255,0.4)] ml-2">{rec.metric_label}</span>}
+                      {rec.metric_label && <span className="text-xs text-[rgba(255,255,255,0.55)] ml-2">{rec.metric_label}</span>}
                     </div>
                   )}
                   <p className="text-xs font-semibold text-white mb-1 leading-snug">{rec.title}</p>
-                  <p className="text-[11px] text-[rgba(255,255,255,0.45)] leading-snug mb-3">{rec.description}</p>
+                  <p className="text-[11px] text-[rgba(255,255,255,0.55)] leading-snug mb-3">{rec.description}</p>
                   {rec.action_payload?.href && (
                     <Link href={rec.action_payload.href}
                       className="text-[11px] font-semibold text-[#1D9E75] hover:text-[#8ff1c9] transition-colors">
@@ -346,16 +346,16 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
             {/* TODAY */}
             <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.4)]">Revenue today</p>
+                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Revenue today</p>
                 <TruthBadge grounding="verified" />
               </div>
               <div className="flex items-end gap-3 mb-1">
-                <span className="text-3xl font-bold text-white">A${todayRevenue.toFixed(0)}</span>
+                <span className="text-3xl font-bold text-white">A${Math.round(todayRevenue).toLocaleString('en-AU')}</span>
                 <TrendBadge pct={vsYesterday} />
               </div>
-              <p className="text-xs text-[rgba(255,255,255,0.4)]">
+              <p className="text-xs text-[rgba(255,255,255,0.55)]">
                 {todayCount} transaction{todayCount !== 1 ? 's' : ''}
-                {todayCount > 0 ? ` · avg A$${(todayRevenue / todayCount).toFixed(0)}` : ''}
+                {todayCount > 0 ? ` · avg A$${Math.round(todayRevenue / todayCount).toLocaleString('en-AU')}` : ''}
               </p>
               {todayRevenue === 0 && business.pos_enabled !== false && (
                 <Link href="/pos" className="text-xs text-[#1D9E75] hover:text-[#8ff1c9] mt-2 inline-block transition-colors">
@@ -367,18 +367,18 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
             {/* THIS WEEK */}
             <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.4)]">Revenue this week</p>
+                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Revenue this week</p>
                 <TruthBadge grounding="verified" />
               </div>
               <div className="flex items-end gap-3 mb-2">
-                <span className="text-3xl font-bold text-white">A${weekRevenue.toFixed(0)}</span>
+                <span className="text-3xl font-bold text-white">A${Math.round(weekRevenue).toLocaleString('en-AU')}</span>
                 <TrendBadge pct={vsLastWeek} />
               </div>
               <div className="w-full h-1.5 rounded-full bg-[rgba(255,255,255,0.06)] overflow-hidden mb-1">
                 <div className="h-full rounded-full bg-[#1D9E75] transition-all duration-700"
                   style={{ width: `${weekPct}%` }} />
               </div>
-              <p className="text-xs text-[rgba(255,255,255,0.4)]">
+              <p className="text-xs text-[rgba(255,255,255,0.55)]">
                 {vsLastWeek !== null ? `${Math.abs(vsLastWeek).toFixed(0)}% ${vsLastWeek >= 0 ? 'ahead of' : 'behind'} last week` : 'vs last week'}
               </p>
             </div>
@@ -388,13 +388,13 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
               background: topPriority ? 'rgba(29,158,117,0.06)' : '#13131a',
               border: `1px solid ${topPriority ? 'rgba(29,158,117,0.25)' : 'rgba(255,255,255,0.07)'}`,
             }}>
-              <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.4)] mb-2">Top priority</p>
+              <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)] mb-2">Top priority</p>
               {topPriority ? (
                 <>
                   <p className={`text-sm font-semibold mb-1 ${PRIORITY_COLOR[topPriority.priority] ?? 'text-white'}`}>
                     {CATEGORY_ICON[topPriority.category] ?? '💡'} {topPriority.title}
                   </p>
-                  <p className="text-[11px] text-[rgba(255,255,255,0.45)] mb-3 line-clamp-2">{topPriority.description}</p>
+                  <p className="text-[11px] text-[rgba(255,255,255,0.55)] mb-3 line-clamp-2">{topPriority.description}</p>
                   {topPriority.action_payload?.href && (
                     <Link href={topPriority.action_payload.href}
                       className="text-xs font-semibold text-[#1D9E75] hover:text-[#8ff1c9] transition-colors">
@@ -405,7 +405,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
               ) : (
                 <div>
                   <p className="text-[#1D9E75] font-semibold text-sm mb-1">Nothing urgent</p>
-                  <p className="text-xs text-[rgba(255,255,255,0.4)]">No urgent items from Aria right now.</p>
+                  <p className="text-xs text-[rgba(255,255,255,0.55)]">No urgent items from Aria right now.</p>
                 </div>
               )}
             </div>
@@ -434,7 +434,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
           <div className="flex items-center justify-between mb-3">
             <p className="text-sm font-semibold text-white">Inventory health</p>
-            <Link href="/pos/products" className="text-xs text-[rgba(255,255,255,0.4)] hover:text-white transition-colors">Review →</Link>
+            <Link href="/pos/products" className="text-xs text-[rgba(255,255,255,0.55)] hover:text-white transition-colors">Review →</Link>
           </div>
           {pulseLoading ? (
             <div className="space-y-2 animate-pulse">
@@ -468,7 +468,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
           <div className="flex items-center justify-between mb-3">
             <p className="text-sm font-semibold text-white">Profit leaks</p>
-            <Link href="/dashboard/profit-leaks" className="text-xs text-[rgba(255,255,255,0.4)] hover:text-white transition-colors">Analyse →</Link>
+            <Link href="/dashboard/profit-leaks" className="text-xs text-[rgba(255,255,255,0.55)] hover:text-white transition-colors">Analyse →</Link>
           </div>
           {pulseLoading ? (
             <div className="space-y-2 animate-pulse">
@@ -490,7 +490,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
               </ul>
             </>
           ) : (
-            <p className="text-xs text-[rgba(255,255,255,0.4)]">Run analysis to detect profit leaks</p>
+            <p className="text-xs text-[rgba(255,255,255,0.55)]">Run analysis to detect profit leaks</p>
           )}
         </div>
         <StaffOnShift businessId={business.id} />
@@ -502,7 +502,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         <div className="flex items-center justify-between mb-4">
           {/* FIX-ROUND-3A P6 (N15) — the feed is the latest events, not today's; each carries its day. */}
           <p className="text-sm font-semibold text-white">Recent activity</p>
-          <span className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.45)]">Aria narrates</span>
+          <span className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Aria narrates</span>
         </div>
         {activityLoading ? (
           <div className="space-y-3 animate-pulse">
@@ -520,7 +520,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
           <div className="py-6 text-center">
             <p className="text-3xl mb-2">🌅</p>
             <p className="text-sm text-[rgba(255,255,255,0.5)]">No recent activity yet.</p>
-            <p className="text-xs text-[rgba(255,255,255,0.45)] mt-1">Start by opening the register or recording a sale.</p>
+            <p className="text-xs text-[rgba(255,255,255,0.55)] mt-1">Start by opening the register or recording a sale.</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -533,7 +533,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{markdownToPlainLines(String(event.narrative ?? ''))}</p>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[10px] text-[rgba(255,255,255,0.45)]">{event.time}</span>
+                    <span className="text-[10px] text-[rgba(255,255,255,0.55)]">{event.time}</span>
                     {event.link && (
                       <Link href={event.link} className="text-[10px] text-[#1D9E75] hover:text-[#8ff1c9] transition-colors">View →</Link>
                     )}
@@ -547,7 +547,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
 
       {/* ─── Section 6: Quick Actions Bar ────────────────────── */}
       <div className="rounded-xl p-4" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
-        <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.45)] mb-3">Quick actions</p>
+        <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)] mb-3">Quick actions</p>
         <div className="flex gap-2 overflow-x-auto pb-1">
           {QUICK_ACTIONS.filter(action => business.pos_enabled !== false || !action.href.startsWith('/pos')).map(action => {
             const count = action.badgeKey ? (badgeCounts[action.badgeKey] ?? 0) : 0;

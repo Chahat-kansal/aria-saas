@@ -71,7 +71,7 @@ export default function FinancingSurface() {
           ))}
         </div>
 
-        <p style={{ marginTop: 28, fontSize: 11.5, color: 'rgba(255,255,255,0.4)', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 14 }}>
+        <p style={{ marginTop: 28, fontSize: 11.5, color: 'rgba(255,255,255,0.55)', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 14 }}>
           This is general information surfaced from your business data, <b>not financial advice</b>. Consider your circumstances and seek a licensed adviser before acting.
         </p>
       </div>
