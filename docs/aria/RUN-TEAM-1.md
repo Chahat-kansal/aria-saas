@@ -54,8 +54,7 @@ Branch `team-1`, worktree `/home/claude/wt/team1`. Not pushed. No DDL, no produc
 - Real buttons in Chromium at 375px with the phone set to Perth and the venue in Melbourne (`scripts/phone-pass/team-flow.mjs`): all 8 staff steps, and the
   owner's see, find cover, put on and open shift. The last three were run on a light page holding the same component, because the box ran out of memory
   on the full dashboard. Approving a claim saved on the full dashboard, but its message took longer than the script waited.
-- NOT seen on screen: the "My shifts" list with data (only its loading state; its cards are the ones on Home, which were seen), jobs to tick, the owner's
-  leave page around the balances panel, the roster page's new jobs box. Not run against the live database. No `next build` (Vercel does it).
+- NOT seen on screen: the owner's leave page around the balances panel, the roster page's new jobs box, and adding a certificate. Not run against the live database. No `next build` (Vercel does it).
 
 ## Parked, for you
 
@@ -71,3 +70,8 @@ Branch `team-1`, worktree `/home/claude/wt/team1`. Not pushed. No DDL, no produc
 
 Automatic leave accrual, push notifications, offline clock, geofence and face check, e-signed onboarding, Aria-built report builder, one-to-one staff chat
 (staff can reply and leave handovers, not start a chat), shift bidding, on-demand pay, performance reviews, SMS or email when a swap is waiting.
+
+## Gates (final tree, main and phone-pass merged in)
+
+Full `tsc --noEmit` through the queue: exit 0. vitest, the folders this touched: 867 passed, exit 0 (the full suite is the coordinator's). eslint on changed files:
+exit 0. Canon rail against main: exit 0.
