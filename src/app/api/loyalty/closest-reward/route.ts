@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { progressLine, rewardProgress, type RedemptionRule } from '@/lib/loyalty/closest-reward'
@@ -15,8 +16,8 @@ const Query = z.object({ customer_id: z.string().uuid(), sale_id: z.string().uui
 const SETTLE_MS = 1_500
 
 async function _GET(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
-  const q = Query.safeParse(Object.fromEntries(new URL(req.url).searchParams))
-  if (!q.success) return NextResponse.json({ error: 'customer_id required' }, { status: 400 })
+  const q = validateQuery(req, Query)
+  if ('error' in q) return NextResponse.json({ error: 'customer_id required' }, { status: 400 })
   if (q.data.sale_id) {
     const { data, error } = await supabaseAdmin.from('pos_loyalty_transactions').select('created_at')
       .eq('business_id', businessId).eq('customer_id', q.data.customer_id).eq('sale_id', q.data.sale_id).eq('type', 'earn').limit(1).maybeSingle()

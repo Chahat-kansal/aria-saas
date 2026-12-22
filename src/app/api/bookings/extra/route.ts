@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { findBookingExtra } from '@/lib/booking/booking-extra-store'
@@ -12,8 +13,8 @@ import { findBookingExtra } from '@/lib/booking/booking-extra-store'
 const Query = z.object({ business_id: z.string().uuid(), time: z.string().regex(/^\d{2}:\d{2}/), party_size: z.coerce.number().int().min(1).max(50) })
 
 export async function GET(req: Request) {
-  const q = Query.safeParse(Object.fromEntries(new URL(req.url).searchParams))
-  if (!q.success) return NextResponse.json({ extra: null }, { status: 400 })
+  const q = validateQuery(req, Query)
+  if ('error' in q) return NextResponse.json({ extra: null }, { status: 400 })
   const rl = await rateLimit('booking-extra:' + clientIp(req) + ':' + q.data.business_id, 30, 60)
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {

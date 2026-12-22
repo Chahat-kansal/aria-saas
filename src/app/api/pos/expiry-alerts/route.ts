@@ -102,7 +102,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   // BROKEN-WRITES-1 (B22) — pos_waste_log needs business_id, product_name and quantity. The insert named two
   // columns that do not exist, so stock went down and no waste was ever recorded.
   const logWaste = async (quantity: number, reason: string): Promise<string | null> => {
-    const { cost } = await resolveCostFor(supabase, bid, product_id, null)
+    const { cost } = await resolveCostFor(supabase, bid, String(product_id), null)
     const { error } = await supabaseAdmin.from('pos_waste_log').insert({
       business_id: bid, product_id, product_name: prod.name ?? 'Item', quantity, reason,
       cost_cents: cost != null && cost > 0 ? Math.round(cost * quantity * 100) : null, // no cost on file = unknown, not free

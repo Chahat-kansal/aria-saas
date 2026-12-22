@@ -226,7 +226,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
           {/* PARITY-9 P1 (O2) — share only when the owner taps Share; the link pins the version shown now. */}
           <div className="flex flex-wrap gap-2 items-center"><SharePanel kind="artifact" id={id} /></div>
           {busy && <div className="text-xs" style={{ color: C.muted }}>Working on it — this can take up to a minute.</div>}
-          {msg && <div className="text-xs" style={{ color: msg.startsWith('Saved') ? C.forest : C.warn }}>{msg}</div>}
+          {msg && <div className="text-xs" style={{ color: msg.startsWith('Saved') ? 'var(--ax-c-green,#2D5240)' : C.warn }}>{msg}</div>}
         </div>
       )}
     </div>

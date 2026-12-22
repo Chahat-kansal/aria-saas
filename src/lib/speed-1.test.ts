@@ -109,7 +109,7 @@ describe('SPEED-1 — the spend gate', () => {
 })
 
 describe('SPEED-1 — the Ask context panel', () => {
-  it('waits at most 3 rounds for its ten reads, and still says what it said', async () => {
+  it('waits at most 3 rounds for its reads, and still says what it said', async () => {
     const { buildAxContext } = await import('@/lib/aria/ax-context')
     rows.businesses = [{ id: 'ax1', name: 'Sip', owner_name: 'Sam', timezone: 'Australia/Melbourne' }]
     rows.aria_actions = [{ id: 'a1', business_id: 'ax1', status: 'pending', title: 'Order milk', recommendation: 'Two crates', priority: 'high' }]
@@ -117,7 +117,7 @@ describe('SPEED-1 — the Ask context panel', () => {
     rows.pos_products = [{ id: 'p1', name: 'Milk' }]
     rows.aria_business_memory = [{ business_id: 'ax1', is_active: true, topic: 'coffee' }]
     const c = await buildAxContext('ax1')
-    expect(asked).toHaveLength(9)
+    expect(asked).toHaveLength(12) // 9, plus the three reads of the one approvals list (GAPS-1 K11), sent together
     expect(rounds, `rounds for ${asked.join(', ')}`).toBeLessThanOrEqual(3)
     expect(c).toMatchObject({ ownerName: 'Sam', businessName: 'Sip', awaitingTotal: 1, tags: ['coffee'] })
     expect(c.today.map(t => [t.label, t.value])).toEqual([['Revenue today', 0], ['Sales today', 0]])
