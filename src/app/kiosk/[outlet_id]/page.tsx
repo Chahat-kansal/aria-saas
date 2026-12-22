@@ -125,7 +125,7 @@ export default function KioskPage() {
   )
 
   return (
-    <div style={{ minHeight: '100dvh', background: '#f8f9fa', fontFamily: "'Manrope',system-ui,sans-serif" }}>
+    <div style={{ minHeight: '100dvh', background: '#f8f9fa', color: '#0f1a26', fontFamily: "'Manrope',system-ui,sans-serif" }}>
       {/* Category bar */}
       <div style={{ background: '#0f1a26', padding: '12px 16px', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none' }}>
         {cats.map(c => (

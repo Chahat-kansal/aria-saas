@@ -62,7 +62,7 @@ export default async function LoyaltyRedeemPage({ params, searchParams }: {
   const backHref = '/' + slug + '/rewards'
 
   return (
-    <div style={{ minHeight: '100dvh', background: BG }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: BG }}>
       <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
       <div style={{ maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK, padding: '32px 16px' }}>
         <Link href={backHref} style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, textDecoration: 'none' }}>&larr; Back to rewards</Link>

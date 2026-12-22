@@ -41,7 +41,7 @@ export default function CancelPage() {
     setCancelling(false)
   }
 
-  const center: React.CSSProperties = { minHeight: '100dvh', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FB, padding: 16 }
+  const center: React.CSSProperties = { minHeight: '100dvh', color: INK, background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FB, padding: 16 }
 
   if (loading) return <div style={center}><p style={{ color: INK_MUTED }}>Loading…</p></div>
 
@@ -59,7 +59,7 @@ export default function CancelPage() {
   const fmtD = (s: string) => fmtDateInTz(s, tz)
 
   return (
-    <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, padding: '40px 16px' }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: BG, fontFamily: FB, padding: '40px 16px' }}>
       <div style={{ maxWidth: 440, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
           <div style={{ width: 48, height: 48, borderRadius: 14, background: ACCENT, color: ACCENT_TEXT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, marginBottom: 10 }}>📅</div>

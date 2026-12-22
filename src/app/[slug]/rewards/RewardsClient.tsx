@@ -252,7 +252,7 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
   // Graceful state: loyalty disabled by owner
   if (!programEnabled) {
     return (
-      <div style={{ minHeight: '100dvh', background: BG }}>
+      <div style={{ minHeight: '100dvh', color: INK, background: BG }}>
         <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
         <div style={{ maxWidth: '28rem', margin: '0 auto', minHeight: '100dvh', background: BG, fontFamily: FB, color: INK }}>
           <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 40, fontWeight: 400, color: INK, margin: 0, textAlign: 'center', lineHeight: 1.1, paddingTop: 32 }}>
@@ -275,7 +275,7 @@ export function RewardsClient({ slug, bizName, rewardRules, isSignedIn, pts, tie
 
   return (
     // ── OUTER: full-viewport background, content centered ──────────────────
-    <div style={{ minHeight: '100dvh', background: BG }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: BG }}>
       <style>{'*, *::before, *::after { box-sizing: border-box }'}</style>
 
       {/* ── INNER: max-w-md centered column ─────────────────────────────── */}

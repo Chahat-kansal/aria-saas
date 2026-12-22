@@ -471,7 +471,7 @@ export default function MenuClient({
 
   // ── Order done screen ──
   if (orderDone) return (
-    <div style={{ minHeight: '100dvh', background: CANVAS, fontFamily: SANS, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: CANVAS, fontFamily: SANS, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
       <div style={{ width: 64, height: 64, borderRadius: '50%', background: LIME + '33', border: '2px solid ' + LIME, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, margin: '0 auto 20px' }}>✓</div>
       <h1 style={{ fontSize: 28, fontWeight: 400, fontStyle: 'italic', fontFamily: SERIF, color: INK, margin: '0 0 6px' }}>Order placed!</h1>
       <p style={{ color: MUTED, fontSize: 14, margin: '0 0 24px' }}>{businessName} has your order. Follow it on the tracking page below.</p>
@@ -515,7 +515,7 @@ export default function MenuClient({
 
   // ── Main layout ──
   return (
-    <div style={{ minHeight: '100dvh', background: CANVAS, fontFamily: SANS, paddingBottom: 80 }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: CANVAS, fontFamily: SANS, paddingBottom: 80 }}>
 
       {/* HEADER */}
       <div style={{ padding: '32px 20px 16px' }}>

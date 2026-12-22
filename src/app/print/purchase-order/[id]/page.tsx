@@ -100,13 +100,13 @@ export default function PrintPurchaseOrderPage() {
   }, [poId])
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif', background: '#f5f5f5' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: '#1a1a1a', fontFamily: 'Inter, sans-serif', background: '#f5f5f5' }}>
       <p style={{ color: '#666', fontSize: 14 }}>Loading purchase order…</p>
     </div>
   )
 
   if (error || !po) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: '#1a1a1a', fontFamily: 'Inter, sans-serif' }}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Could not load purchase order</p>
         <p style={{ fontSize: 13, color: '#888', marginBottom: 16 }}>{error ?? 'Order not found'}</p>

@@ -212,7 +212,7 @@ function ManageContent({ slug }: { slug: string }) {
 export default function ManagePage() {
   const slug = (useParams()?.slug as string) ?? ''
   return (
-    <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, padding: '40px 16px' }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: BG, fontFamily: FB, padding: '40px 16px' }}>
       <div style={{ maxWidth: 480, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
           <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 24, fontWeight: 400, color: INK, margin: '0 0 4px' }}>Manage your booking</h1>

@@ -23,7 +23,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
 
   if (!quote) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f8faf9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter,sans-serif' }}>
+      <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#f8faf9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter,sans-serif' }}>
         <div style={{ textAlign: 'center' }}>
           <p style={{ fontSize: 18, fontWeight: 600, color: '#1a2e22' }}>Quote not found</p>
           <p style={{ fontSize: 14, color: '#6b7c72', marginTop: 8 }}>This link may be invalid or the quote has been removed.</p>
@@ -61,7 +61,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
   })
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8faf9', fontFamily: 'Inter,sans-serif', padding: '40px 16px' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#f8faf9', fontFamily: 'Inter,sans-serif', padding: '40px 16px' }}>
       <div style={{ maxWidth: 720, margin: '0 auto' }}>
 
         {/* Header */}

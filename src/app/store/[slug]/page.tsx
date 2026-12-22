@@ -89,7 +89,7 @@ export default function StorefrontPage() {
   if (notFound || !store) return <Centered>This store isn’t open. The link may have changed, please ask the business for a new one.</Centered>
 
   if (placed) return (
-    <div style={{ minHeight: '100vh', background: '#f6f5f1', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#f6f5f1', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ background: '#fff', borderRadius: 18, padding: 36, maxWidth: 420, textAlign: 'center', boxShadow: '0 10px 40px rgba(0,0,0,.12)' }}>
         <div style={{ fontSize: 44 }}>✅</div>
         <h1 style={{ fontFamily: 'var(--font-display, Georgia), serif', fontStyle: 'italic', fontSize: 28, color: theme, margin: '8px 0' }}>Order placed!</h1>

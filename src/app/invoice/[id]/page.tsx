@@ -119,13 +119,13 @@ export default function PublicInvoicePage() {
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5faf7', fontFamily: 'Arial, sans-serif' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5faf7', fontFamily: 'Arial, sans-serif' }}>
       <p style={{ color: '#555', fontSize: '15px' }}>Loading invoice…</p>
     </div>
   )
 
   if (error || !invoice || !business) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5faf7', fontFamily: 'Arial, sans-serif' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5faf7', fontFamily: 'Arial, sans-serif' }}>
       <p style={{ color: '#1a1a1a', fontSize: '16px', lineHeight: 1.5, maxWidth: 340, textAlign: 'center', padding: 24 }}>{error && error !== 'Not found' ? error : 'We could not find this invoice. The link may be incomplete: please open the full link from your email, or ask the business to send it again.'}</p>
     </div>
   )
@@ -141,7 +141,7 @@ export default function PublicInvoicePage() {
   const statusLabel = isPaid ? 'PAID' : waiting ? 'WAITING FOR CONFIRMATION' : invoice.status === 'overdue' ? 'OVERDUE' : invoice.status.toUpperCase()
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f5faf7', padding: '32px 16px', fontFamily: 'Arial, sans-serif' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#f5faf7', padding: '32px 16px', fontFamily: 'Arial, sans-serif' }}>
       <div style={{ maxWidth: '720px', margin: '0 auto', background: '#fff', borderRadius: '10px', boxShadow: '0 4px 24px rgba(0,0,0,0.08)', padding: 'clamp(16px, 5vw, 40px)' }}>
 
         {/* Header */}

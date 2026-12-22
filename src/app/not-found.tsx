@@ -21,6 +21,8 @@ export default function NotFound() {
       <h1 className="text-xl font-semibold text-white">Page not found</h1>
       <p className="text-sm max-w-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
         This page doesn&apos;t exist or you don&apos;t have access to it.
+        {/* EXTERNAL-1 — customers land here too, from an old or cut-off link; a dashboard is no use to them. */}
+        <br />If a business sent you this link, please ask them for a new one.
       </p>
       <Link
         href="/dashboard"

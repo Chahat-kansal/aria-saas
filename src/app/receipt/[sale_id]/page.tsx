@@ -36,13 +36,13 @@ export default function ReceiptPortalPage() {
   }, [saleId, receiptToken])
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <p style={{ color: '#6B6B6B', fontSize: 14 }}>Loading receipt...</p>
     </div>
   )
 
   if (error || !data) return (
-    <div style={{ minHeight: '100vh', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>🧾</div>
         <p style={{ color: '#3f3f3f', fontSize: 15, lineHeight: 1.5, maxWidth: 320, padding: '0 20px' }}>{error && error !== 'Receipt not found' ? error : 'We could not find this receipt. The link may be cut off: please open the full link, or ask the shop to send it again.'}</p>
@@ -56,7 +56,7 @@ export default function ReceiptPortalPage() {
   const unpaid = ['pending', 'draft', 'open', 'partial_paid'].includes(sale.status ?? '')
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div style={{ width: '100%', maxWidth: 420, background: '#FFFFFF', borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{ background: '#1A1A1A', padding: '24px 24px 20px', textAlign: 'center' }}>
