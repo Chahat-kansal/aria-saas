@@ -77,12 +77,28 @@ customers (the amount was pushed off the card), wholesale order. Timesheets and 
 
 ## NOT DONE
 
-- The final fixes to payroll, wholesale order, roster and the Staff / Inventory / Loyalty / Settings inner tabs were not
-  photographed again: the box ran out of memory each time. They are covered by tests or are layout classes already seen
-  working elsewhere. **Look at Payroll and Inventory > Reorder first.**
-- 1280px and the all-reads-fail walk were not completed. Desktop rules are unchanged except text colours, shrinkable grid
-  columns and the edits listed above.
+- Inner tabs Staff > Team, Inventory > Reorder and Pulse, Loyalty > Members and most Settings tabs were changed but not
+  photographed after the change: the shared box ran out of memory each time. **Look at Inventory > Reorder first.**
+- At 1280px only Staff, Autopilot, Inventory and Bookings were opened after the change, and looked right. The
+  nothing-yet and every-read-fails walks were not run.
 - Ask rooms render only under the slower bundler here; ASK-LOOK-2 covered them. Warehouse is parked.
 - Left as measured: red words on a red tint at 4.0 to 4.4 to 1, small text links under 40px, chart areas (Chart.js comes
   from a CDN that is blocked here), and server-made report and receipt times in `src/lib` (inventory reports, POS print).
 - `npm run build`, `test:smoke`, `check:live`: not run (standing instruction / no session).
+
+## Pictures
+
+`/home/claude/reports/phone-pass/`: `payroll-before.png` and `payroll-after.png`, and an after picture for 21 other screens.
+Before pictures of the others were overwritten by the reruns.
+
+## Gates (after merging main)
+
+- vitest for the touched folders, one worker: exit 0. A whole-suite run earlier in the sprint, before the merge: 6,243 passed.
+- Full `tsc` through the shared queue: **exit 137, killed for memory four times. It proves nothing.** Every changed file
+  was type-checked in five parts instead: three errors found, fixed, then exit 0. **Run the full one before merging.**
+- eslint on changed files, the canon rail and eval:ask: exit 0.
+
+## Cost
+
+No new kind of model call: +$0.0000/business/day on its own. Run agent, compare prices and write a post now really run
+when pressed; those jobs were already priced.
