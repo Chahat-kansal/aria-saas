@@ -83,3 +83,10 @@ instead of the table, 44px schedule buttons. The separate roster page grid still
 ## Cost
 
 Removes the model calls behind Generate, Auto-schedule, Draft with Aria and the schedule agent. No call added: $0.0000/business/day.
+
+## Gates (final tree)
+
+vitest, eslint on changed files, canon rail, eval:ask (472/492, floor 472): exit 0. Type-check of the 40 changed files and
+every file that imports them (117 files): exit 0. The FULL `tsc --noEmit` never finished on this box: killed for memory
+(137) many times, then 134 through the shared queue at a 5 GB heap. It reported no type error before dying, which
+proves nothing. **Run it before merging.** Not run: `npm run build`, `test:smoke`, `check:live`.

@@ -214,9 +214,7 @@ describe('opening hours are a hard rule', () => {
     expect(ask.body.holidays).toEqual([{ date: '2026-12-25', name: 'Christmas Day', rostered: false }])
     const r = await generate({ week_starting: '2026-12-21', open_holidays: ['2026-12-25'], replace: true })
     const day = (rosters()[0].shifts as Row[]).filter(s => String(s.start_time).startsWith('2026-12-25'))
-    const cents = day.reduce((a, s) => a + (s.cost_cents as number), 0)
-    expect(day).toHaveLength(2)
-    expect(cents).toBe(105000) // casual: 250/125 of $35 × 15 h
+    expect(day.map(s => s.cost_cents)).toEqual([52500, 52500]) // casual: 250/125 of $35 × 7.5 h each
     expect(r.body.warnings).toContain('Opening on Christmas Day costs $1050.00 in wages for 15 hours, at public holiday rates.')
   })
   it('the card before the button says the same thing Generate then does', async () => {
