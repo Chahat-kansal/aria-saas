@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import CatchInput from '@/components/catch/CatchInput'
 import { Btn, Card, dayWords, FIELD, Label, Note, PageTop, send, Sheet, T } from '@/components/staff-app/ui'
 
 interface Doc { id: string; name: string; type_label: string; expiry: string | null; state: 'expired' | 'soon' | 'ok' | 'none'; words: string; has_file: boolean; checked: boolean; source: 'brought' | 'aria' }
@@ -53,7 +54,7 @@ function AddSheet({ types, onClose, onDone }: { types: Record<string, string>; o
       <Label text="What is it?"><select value={type} onChange={e => setType(e.target.value)} style={FIELD}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Label>
       {type === 'other' && <Label text="Name"><input value={name} onChange={e => setName(e.target.value)} maxLength={120} style={FIELD} /></Label>}
       <Label text="Expiry date (leave empty if it has none)"><input type="date" value={expiry} onChange={e => setExpiry(e.target.value)} style={FIELD} /></Label>
-      <Label text="Photo or PDF (optional, up to 4 MB)"><input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} style={{ ...FIELD, paddingTop: 12 }} /></Label>
+      <Label text="Photo or PDF (optional, up to 4 MB)"><CatchInput label="Certificate" padText="Add a photo or PDF" accept="image/jpeg,image/png,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></Label>
       <p style={{ fontSize: 13.5, color: T.muted, lineHeight: 1.45 }}>Only you and your manager can open the file.</p>
       <Btn style={{ width: '100%', marginTop: 6 }} disabled={type === 'other' && !name.trim()} busy={busy} onClick={() => void save()}>Save</Btn>
       {err && <Note>{err}</Note>}

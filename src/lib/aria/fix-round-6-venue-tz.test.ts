@@ -148,7 +148,8 @@ describe('call sites (source) — no hard-coded Sydney / UTC-day reads left on t
   it.each(menus)('%s computes open-now in the venue zone', (p) => {
     const t = src(p)
     expect(t).not.toMatch(/Australia\/Sydney/)
-    expect(t).toMatch(/toAESTWallClock\(new Date\(\)\.toISOString\(\), (biz\.timezone|tz)/)
+    // EXTERNAL-1 — the public menus now ask openingStatus(), which reads the same venue clock (its own test proves it).
+    expect(t).toMatch(/toAESTWallClock\(new Date\(\)\.toISOString\(\), (biz\.timezone|tz)|openingStatus\([^\n]*biz\.timezone/)
     expect(t).toMatch(/select\('[^']*timezone'\)/)
   })
   it('payroll / leave / bookings no longer read local-midnight Dates through toISOString', () => {

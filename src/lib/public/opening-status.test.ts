@@ -32,6 +32,6 @@ it('hands out the www address only', () => {
 it('names a customer page after the venue and never previews as an Aria advert', () => {
   const m = customerPageMetadata({ title: 'Sip Café menu', description: 'd', path: '/menu/sip', image: 'https://x/logo.png' })
   expect(JSON.stringify(m)).not.toMatch(/Aria POS|Square sells/)
-  expect(customerPageMetadata({ title: 't', description: 'd', image: '/cx/logo.png' }).openGraph).toMatchObject({ images: [{ url: 'https://www.ariaos.site/cx/logo.png' }] })
+  expect(customerPageMetadata({ title: 't', description: 'd', image: '/cx/sip-logo.png' }).openGraph).toMatchObject({ images: [{ url: 'https://www.ariaos.site/cx/sip-logo.png' }] })
   expect(m.openGraph).toMatchObject({ title: 'Sip Café menu', url: 'https://www.ariaos.site/menu/sip', images: [{ url: 'https://x/logo.png' }] })
 })
