@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { randomBytes } from 'crypto'
 import { z } from 'zod'
+import { publicOrigin } from '@/lib/public/site-url'
 import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
@@ -72,7 +73,7 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: insertErr?.message ?? 'Failed to create link' }, { status: 500 })
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://ariaos.site'
+  const appUrl = publicOrigin()
   return NextResponse.json({ ok: true, token, url: `${appUrl}/shared/${token}`, id: link.id })
 }
 
@@ -98,7 +99,7 @@ async function _GET(req: Request) {
     .eq('business_id', business_id)
     .order('created_at', { ascending: false })
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://ariaos.site'
+  const appUrl = publicOrigin()
   return NextResponse.json({
     links: (links ?? []).map(l => ({ ...l, url: `${appUrl}/shared/${l.token}` })),
     shareable_pages: SHAREABLE_PAGES,

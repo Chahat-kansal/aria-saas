@@ -37,13 +37,14 @@ export default function PublicTrackPage() {
   const [data, setData] = useState<ParcelData | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!tn) return
     fetch(`/api/track/${encodeURIComponent(tn)}`)
-      .then(r => { if (r.status === 404) { setNotFound(true); return null } return r.json() })
+      .then(r => { if (r.status === 404) { setNotFound(true); return null } if (!r.ok) throw new Error(); return r.json() })
       .then(d => { if (d) setData(d); setLoading(false) })
-      .catch(() => { setLoading(false); setNotFound(true) })
+      .catch(() => { setLoading(false); setFailed(true) })
   }, [tn])
 
   if (loading) return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0E1812', color: '#E8EDE7', fontFamily: 'Manrope,sans-serif' }}><p>Loading…</p></main>
@@ -51,8 +52,8 @@ export default function PublicTrackPage() {
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0E1812', color: '#E8EDE7', fontFamily: 'Manrope,sans-serif', padding: 24 }}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ fontSize: 32, marginBottom: 12 }}>📦</p>
-        <p style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>Tracking number not found</p>
-        <p style={{ fontSize: 13, color: '#A8B5A8' }}>Check the number and try again.</p>
+        <p style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>{failed ? 'We could not load this parcel' : 'Tracking number not found'}</p>
+        <p style={{ fontSize: 13, color: '#A8B5A8' }}>{failed ? 'Check your connection and reload the page.' : 'Check the number and try again.'}</p>
       </div>
     </main>
   )

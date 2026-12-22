@@ -26,7 +26,8 @@ async function handle(token: string | null): Promise<{ status: number; ok: boole
   }
   if (!email) return { status: 400, ok: false, error: 'unresolvable recipient' }
 
-  await suppressEmail(p.b ?? null, email, 'unsubscribe') // idempotent (unique constraint)
+  const saved = await suppressEmail(p.b ?? null, email, 'unsubscribe') // idempotent (unique constraint)
+  if (!saved) return { status: 500, ok: false, error: 'not saved' }
   return { status: 200, ok: true }
 }
 
@@ -55,5 +56,7 @@ export async function GET(req: Request) {
     const page = await render(createElement(UnsubscribedPage))
     return new NextResponse(page, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
   }
-  return NextResponse.json({ error: r.error }, { status: r.status })
+  // EXTERNAL-1 — a person clicked this from an email: say what happened in words, not raw JSON.
+  const text = r.status === 500 ? 'We could not save that just now. Please open the link again in a minute.' : 'This unsubscribe link is not valid. Please use the link in the newest email you received.'
+  return new NextResponse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Unsubscribe</title></head><body style="font-family:system-ui,sans-serif;background:#f6f7f5;color:#1a2e1a;margin:0;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box"><p style="max-width:420px;font-size:16px;line-height:1.55;text-align:center">${text}</p></body></html>`, { status: r.status, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
 }

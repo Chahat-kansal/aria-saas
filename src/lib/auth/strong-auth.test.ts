@@ -94,6 +94,8 @@ describe('safeRedirectPath', () => {
     expect(safeRedirectPath('https://evil.example')).toBe('/dashboard')
     expect(safeRedirectPath('//evil.example')).toBe('/dashboard')
     expect(safeRedirectPath('/\\evil.example')).toBe('/dashboard')
+    // EXTERNAL-1 — a browser drops the tab, leaving //evil.example
+    expect(safeRedirectPath('/\t/evil.example')).toBe('/dashboard')
     expect(safeRedirectPath(null)).toBe('/dashboard')
   })
 })
