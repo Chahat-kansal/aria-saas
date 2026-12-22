@@ -27,24 +27,27 @@ export async function checkSpendAllowed(
   kind: CostKind,
   estimatedCostCents: number,
 ): Promise<SpendCheck> {
-  // Get business plan
-  const { data: biz } = await supabaseAdmin
-    .from('businesses')
-    .select('id, subscription_tier')
-    .eq('id', businessId)
-    .maybeSingle()
+  // SPEED-1 — the plan and today's spend are independent reads, so they go together: this gate is
+  // one round trip instead of two, before every Ask turn. The verdict below is unchanged.
+  const today = new Date().toISOString().slice(0, 10)
+  const [{ data: biz }, { data: spend }] = await Promise.all([
+    // Get business plan
+    supabaseAdmin
+      .from('businesses')
+      .select('id, subscription_tier')
+      .eq('id', businessId)
+      .maybeSingle(),
+    // Get today's spend
+    supabaseAdmin
+      .from('aria_daily_spend')
+      .select('total_cost_cents, image_count, web_search_count, chat_count')
+      .eq('business_id', businessId)
+      .eq('day', today)
+      .maybeSingle(),
+  ])
 
   const tier = (biz?.subscription_tier as string)?.toLowerCase() ?? 'starter'
   const limits = DAILY_LIMITS[tier] ?? DAILY_LIMITS.starter
-
-  // Get today's spend
-  const today = new Date().toISOString().slice(0, 10)
-  const { data: spend } = await supabaseAdmin
-    .from('aria_daily_spend')
-    .select('total_cost_cents, image_count, web_search_count, chat_count')
-    .eq('business_id', businessId)
-    .eq('day', today)
-    .maybeSingle()
 
   const currentTotal = spend?.total_cost_cents ?? 0
   const currentImages = spend?.image_count ?? 0

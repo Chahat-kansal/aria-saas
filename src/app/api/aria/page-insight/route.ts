@@ -131,16 +131,19 @@ async function _POST(req: Request): Promise<Response> {
     .maybeSingle();
   if (!biz) return NextResponse.json({ insight: null });
 
-  const _bizCtx = await getBusinessContext(business_id)
+  // SPEED-1 — ownership is proven above; the context and the lifecycle are independent of each other,
+  // so they are read together. A failed lifecycle is still logged and omitted.
+  const _tz = (biz as { timezone?: string | null }).timezone ?? null
+  const [_bizCtx, _stageFact] = await Promise.all([
+    getBusinessContext(business_id),
+    getBusinessLifecycle(business_id, _tz).then(l => l.stage_fact, e => { console.error('[page-insight] lifecycle read failed', e); return '' }),
+  ])
   let _industry = 'retail'
   try { _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail' } catch { /* keep default */ }
   // FIX-ROUND-4A P1 (audit T1) — the account's real age and lifecycle stage go into every insight
   // prompt (RULE 19: give the model the fact, don't forbid the symptom). A failed lifecycle read is
   // logged and the line omitted — never replaced by a guessed stage.
-  const _tz = (biz as { timezone?: string | null }).timezone ?? null
   const ageDays = accountAgeDays((biz as { created_at?: string | null }).created_at ?? null, _tz)
-  let _stageFact = ''
-  try { _stageFact = (await getBusinessLifecycle(business_id, _tz)).stage_fact } catch (e) { console.error('[page-insight] lifecycle read failed', e) }
   const systemPrompt = [getSystemPrompt(_industry as string, _bizCtx), accountAgeFact(ageDays), _stageFact ? `LIFECYCLE (fact): ${_stageFact}` : '']
     .filter(Boolean).join('\n\n')
   /** The honest label for an N-day window: min(account age, N). */

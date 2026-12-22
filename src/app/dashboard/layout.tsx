@@ -32,15 +32,28 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
+  // SPEED-1 — the two reads below are independent, so they are sent together; each result is still
+  // judged in its own block, exactly as before.
+  const statusQ = Promise.resolve(supabase
+    .from('businesses')
+    .select('access_status')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle());
+  const announcementQ = Promise.resolve(supabase
+    .from('announcements')
+    .select('*')
+    .eq('is_active', true)
+    .or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle());
+  announcementQ.catch(() => { /* awaited in its own try below */ });
+
   // Access guard: pending_review and rejected businesses cannot enter the dashboard
   try {
-    const { data: bizStatus } = await supabase
-      .from('businesses')
-      .select('access_status')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle();
+    const { data: bizStatus } = await statusQ;
     if (bizStatus?.access_status === 'pending_review' || bizStatus?.access_status === 'rejected') {
       redirect('/onboarding/holding');
     }
@@ -49,14 +62,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Fetch active announcement (plan check is done client-side via BusinessProvider)
   let announcement: any = null;
   try {
-    const { data } = await supabase
-      .from('announcements')
-      .select('*')
-      .eq('is_active', true)
-      .or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const { data } = await announcementQ;
     announcement = data;
   } catch { /* table may not exist yet */ }
 

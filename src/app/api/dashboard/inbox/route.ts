@@ -34,11 +34,12 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
   let q = supabaseAdmin.from('customer_interactions_v').select('*').eq('business_id', bid).order('created_at', { ascending: false }).limit(150)
   if (filter === 'unread') q = q.eq('has_unread', true)
   else if (FILTER_SOURCES[filter]) q = q.in('source', FILTER_SOURCES[filter])
-  const { data: items } = await q
-
-  // Unread count across the whole inbox (independent of current filter).
-  const { count: unreadCount } = await supabaseAdmin.from('customer_interactions_v')
-    .select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('has_unread', true)
+  // Unread count across the whole inbox (independent of current filter) — SPEED-1: so read beside it.
+  const [{ data: items }, { count: unreadCount }] = await Promise.all([
+    q,
+    supabaseAdmin.from('customer_interactions_v')
+      .select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('has_unread', true),
+  ])
 
   return NextResponse.json({ items: items ?? [], unread_count: unreadCount ?? 0 })
 }
