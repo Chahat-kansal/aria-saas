@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { routeForInsight } from '@/lib/aria/insight-route'
+import { stepPrompt } from '@/lib/aria/step-prompt'
 import FabDodge from '@/components/ui/FabDodge'
 
 interface Insight {
@@ -49,18 +50,27 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
     if (!onAsk) load()
   }, [load, onAsk])
 
-  async function approve(id: string) {
-    setActing(id)
-    await fetch(`/api/aria/insights/${id}/approve`, { method: 'POST' }).catch(() => {})
-    setInsights(i => i.filter(x => x.id !== id))
+  // APPROVE-FIX-1 (23 Dec, founder: "approve does nothing") — the answer is read, never assumed, and an approved
+  // idea stays on screen with what happens next instead of silently vanishing.
+  const [approved, setApproved] = useState<Record<string, true>>({})
+  const [problem, setProblem] = useState<string | null>(null)
+  async function answer(id: string, kind: 'approve' | 'dismiss') {
+    setActing(id); setProblem(null)
+    try {
+      const r = await fetch(`/api/aria/insights/${id}/${kind}`, { method: 'POST' })
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'Your answer was not saved. Try again.')
+      if (kind === 'approve') setApproved(a => ({ ...a, [id]: true }))
+      setInsights(i => kind === 'approve' ? i.map(x => (x.id === id ? { ...x, status: 'approved' } : x)) : i.filter(x => x.id !== id))
+    } catch (e) {
+      setProblem(e instanceof TypeError ? 'Your connection dropped, so nothing was saved. Try again.' : (e as Error).message)
+    }
     setActing(null)
   }
-
-  async function dismiss(id: string) {
-    setActing(id)
-    await fetch(`/api/aria/insights/${id}/dismiss`, { method: 'POST' }).catch(() => {})
-    setInsights(i => i.filter(x => x.id !== id))
-    setActing(null)
+  const approve = (id: string) => answer(id, 'approve')
+  const dismiss = (id: string) => answer(id, 'dismiss')
+  const startInAsk = (x: Insight) => {
+    setOpen(false)
+    router.push('/dashboard/ask-aria?q=' + encodeURIComponent(stepPrompt(null, x.title, x.description).slice(0, 900)))
   }
 
   const pendingCount = insights.filter(i => i.status === 'pending').length
@@ -128,6 +138,7 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
             >×</button>
           </div>
 
+          {problem && <p role="alert" style={{ margin: 0, padding: '8px 20px', fontSize: 12, color: '#F59E0B' }}>{problem}</p>}
           {/* Insights list */}
           <div style={{ overflowY: 'auto', flex: 1, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
             {loading ? (
@@ -161,6 +172,14 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
                     Impact: {insight.estimated_impact}
                   </p>
                 )}
+                {approved[insight.id] ? (
+                  <div role="status">
+                    <p style={{ fontSize: 12, color: '#7FB897', fontWeight: 700, margin: '0 0 8px' }}>Approved ✓ <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>Nothing has changed in your business yet.</span></p>
+                    <button onClick={() => startInAsk(insight)} style={{ width: '100%', minHeight: 40, padding: '8px 10px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                      Do it with Aria now
+                    </button>
+                  </div>
+                ) : (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
                     onClick={() => { setOpen(false); router.push(routeForInsight(insight)) }}
@@ -199,6 +218,7 @@ export default function AriaBrainPanel({ businessId }: { businessId?: string }) 
                     Dismiss
                   </button>
                 </div>
+                )}
               </div>
             ))}
           </div>

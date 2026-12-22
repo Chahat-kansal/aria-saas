@@ -1,4 +1,5 @@
 'use client'
+import { localWallClock } from '@/lib/staff/award-pay'
 import { shareRequest, forgetRunning } from '@/lib/api/share-request'
 import React, { useEffect, useState, useCallback } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
@@ -483,11 +484,32 @@ function TimesheetTab({ bid }: { bid: string }) {
   }, [week, tz])
   useEffect(() => { if (bid) load() }, [bid, week, load])
 
-  const approve = async (id: string) => { await fetch('/api/pos/timesheets', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: id, approve: true }) }); load() }
-  const approveAll = async () => { await Promise.all([...selected].map(id => approve(id))); setSelected(new Set()) }
+  // APPROVE-FIX-1 (23 Dec, founder: "approve does nothing, pending forever") — the approvals were saved; the list
+  // never read them back. The row now turns Approved as soon as the server says so, and a refusal is shown.
+  const [approving, setApproving] = useState<Set<string>>(new Set())
+  const [approveNote, setApproveNote] = useState<string | null>(null)
+  const approveMany = async (ids: string[]) => {
+    setApproving(new Set(ids)); setApproveNote(null)
+    const failed: string[] = [], ok = new Set<string>()
+    await Promise.all(ids.map(async id => {
+      try {
+        const r = await fetch('/api/pos/timesheets', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: id, approve: true }) })
+        if (r.ok) ok.add(id)
+        else failed.push(((await r.json().catch(() => ({}))) as { error?: string }).error ?? 'It could not be approved.')
+      } catch { failed.push('Your connection dropped, so nothing was approved. Try again.') }
+    }))
+    setSessions(prev => prev.map(s => ok.has(s.id) ? { ...s, approved: true, status: 'approved' } : s))
+    setSelected(prev => new Set([...prev].filter(id => !ok.has(id))))
+    setApproving(new Set())
+    if (failed.length) setApproveNote(`${failed.length} not approved: ${failed[0]}`)
+  }
+  const approve = (id: string) => approveMany([id])
+  const waiting = sessions.filter(s => selected.has(s.id) && !s.approved && s.clock_out).map(s => s.id)
+  const approveAll = () => approveMany(waiting)
+  const wall = (iso: string) => localWallClock(iso, tz ?? 'Australia/Melbourne')
   const csvExport = () => {
     const rows = [['Staff', 'Clock In', 'Clock Out', 'Hours', 'Rate ($/hr)', 'Cost', 'Status'],
-      ...sessions.map(s => { const h = (s.total_minutes ?? 0) / 60; const r = (s.pay_rate_cents ?? 0) / 100; return [s.staff_name, s.clock_in, s.clock_out ?? '', h.toFixed(2), r.toFixed(2), (h * r).toFixed(2), s.approved ? 'Approved' : 'Pending'] })]
+      ...sessions.map(s => { const h = (s.total_minutes ?? 0) / 60; const r = (s.pay_rate_cents ?? 0) / 100; return [s.staff_name, wall(s.clock_in).replace('T', ' '), s.clock_out ? wall(s.clock_out).replace('T', ' ') : '', h.toFixed(2), r.toFixed(2), (h * r).toFixed(2), s.approved ? 'Approved' : 'Pending'] })]
     const a = document.createElement('a'); a.href = 'data:text/csv,' + encodeURIComponent(rows.map(r => r.join(',')).join('\n')); a.download = `timesheets-${week}.csv`; a.click()
     reportBrowserExport({ businessId: bid, kind: 'staff', rowCount: sessions.length, source: `Staff timesheets CSV (week of ${week})` }) // SCAM-FIX-1 P5
   }
@@ -512,7 +534,7 @@ function TimesheetTab({ bid }: { bid: string }) {
         <button onClick={() => setWeek(w => shiftWeek(w, -1))} style={smBtn()}>‹ Prev</button>
         <span style={{ fontSize: 13, fontWeight: 600 }}>Week of {formatAuDate(week)}</span>
         <button onClick={() => setWeek(w => shiftWeek(w, 1))} style={smBtn()}>Next ›</button>
-        {selected.size > 0 && <button onClick={approveAll} style={smBtn(G2)}>Approve {selected.size}</button>}
+        {waiting.length > 0 && <button onClick={approveAll} disabled={approving.size > 0} style={smBtn(G2)}>{approving.size > 0 ? 'Approving…' : `Approve ${waiting.length}`}</button>}
         <button onClick={csvExport} style={smBtn()}>Export CSV</button>
       </div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', background: 'rgba(127,184,151,0.05)', borderRadius: 8, border: '1px solid rgba(127,184,151,0.12)' }}>
@@ -524,6 +546,7 @@ function TimesheetTab({ bid }: { bid: string }) {
         <button onClick={() => exportPayroll('pdf')} disabled={exporting} style={{ ...smBtn(), opacity: exporting ? 0.5 : 1 }}>PDF</button>
         {exporting && <span style={{ fontSize: 11, color: G }}>Generating…</span>}
       </div>
+      {approveNote && <p role="alert" style={{ fontSize: 12, color: '#f59e0b', margin: '0 0 10px' }}>{approveNote}</p>}
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
           <thead><tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
@@ -535,13 +558,13 @@ function TimesheetTab({ bid }: { bid: string }) {
               <tr key={s.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                 <td style={{ padding: '6px 10px' }}><input type="checkbox" checked={selected.has(s.id)} onChange={e => { const ns = new Set(selected); e.target.checked ? ns.add(s.id) : ns.delete(s.id); setSelected(ns) }} /></td>
                 <td style={{ padding: '6px 10px', fontWeight: 600 }}>{s.staff_name}</td>
-                <td style={{ padding: '6px 10px', color: 'rgba(255,255,255,0.5)' }}>{formatAuDate(s.clock_in.slice(0, 10))}</td>
-                <td style={{ padding: '6px 10px' }}>{s.clock_in.slice(11, 16)}</td>
-                <td style={{ padding: '6px 10px' }}>{s.clock_out ? s.clock_out.slice(11, 16) : <span style={{ color: G }}>Active</span>}</td>
+                <td style={{ padding: '6px 10px', color: 'rgba(255,255,255,0.5)' }}>{formatAuDate(wall(s.clock_in).slice(0, 10))}</td>
+                <td style={{ padding: '6px 10px' }}>{wall(s.clock_in).slice(11, 16)}</td>
+                <td style={{ padding: '6px 10px' }}>{s.clock_out ? wall(s.clock_out).slice(11, 16) : <span style={{ color: G }}>Active</span>}</td>
                 <td style={{ padding: '6px 10px' }}>{fmtHrs(s.total_minutes)}</td>
                 <td style={{ padding: '6px 10px', color: G }}>${(hrs * rate).toFixed(2)}</td>
                 <td style={{ padding: '6px 10px' }}><span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: s.approved ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.06)', color: s.approved ? '#10b981' : 'rgba(255,255,255,0.4)' }}>{s.approved ? 'Approved' : 'Pending'}</span></td>
-                <td style={{ padding: '6px 10px' }}>{!s.approved && s.clock_out && <button onClick={() => approve(s.id)} style={smBtn(G2)}>Approve</button>}</td>
+                <td style={{ padding: '6px 10px' }}>{!s.approved && s.clock_out && <button onClick={() => approve(s.id)} disabled={approving.has(s.id)} style={smBtn(G2)}>{approving.has(s.id) ? 'Approving…' : 'Approve'}</button>}</td>
               </tr>
             )
           })}</tbody>

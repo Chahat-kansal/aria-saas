@@ -51,7 +51,7 @@ async function _GET(req: Request) {
 
   const { data, error } = await supabase
     .from('pos_timesheets')
-    .select('id, business_id, staff_id, staff_name, clock_in, clock_out, break_minutes, pay_rate_cents, notes, created_at')
+    .select('id, business_id, staff_id, staff_name, clock_in, clock_out, break_minutes, pay_rate_cents, notes, created_at, approved, approved_at, status')
     .eq('business_id', bid)
     .gte('clock_in', from.toISOString())
     .lte('clock_in', to.toISOString())
@@ -157,10 +157,12 @@ async function _PATCH(req: Request) {
 
   // Approval: manager approves a completed timesheet
   if (body.approve) {
-    const { error } = await supabase.from('pos_timesheets')
+    // APPROVE-FIX-1 — zero rows is not a success: an unfinished or unknown shift must not answer ok:true.
+    const { data: approvedRows, error } = await supabase.from('pos_timesheets')
       .update({ approved: true, approved_at: new Date().toISOString(), status: 'approved' })
-      .eq('id', session_id).eq('business_id', bid);
+      .eq('id', session_id).eq('business_id', bid).not('clock_out', 'is', null).select('id');
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!approvedRows?.length) return NextResponse.json({ error: 'That shift was not found, or is still open.' }, { status: 404 });
     return NextResponse.json({ ok: true });
   }
 

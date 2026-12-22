@@ -19,13 +19,31 @@ export async function runSignalsForBusiness(businessId: string): Promise<{ signa
       .eq('source', 'signal_engine')
       .gte('created_at', sixHoursAgo)
 
+    // APPROVE-FIX-1 — an idea the owner is still looking at, or answered in the last two weeks, is not raised
+    // again the next night (Sip's dead-stock card came back daily, each time a paid model call). A critical signal
+    // is only held back while its card is still waiting.
+    const { data: answered, error: answeredErr } = await supabaseAdmin
+      .from('aria_actions')
+      .select('payload, status')
+      .eq('business_id', businessId)
+      .eq('source', 'signal_engine')
+      .in('status', ['pending', 'approved', 'ignored', 'dismissed'])
+      .gte('created_at', new Date(Date.now() - 14 * 86_400_000).toISOString())
+    if (answeredErr) console.error('[signal-runner] earlier ideas unread:', answeredErr.message)
+    const waitingTypes = new Set<string>(), answeredTypes = new Set<string>()
+    for (const a of answered ?? []) {
+      const t = (a.payload as Record<string, unknown> | null)?.triggering_signals
+      if (Array.isArray(t)) t.forEach(x => (a.status === 'pending' ? waitingTypes : answeredTypes).add(String(x)))
+    }
+
     const firedTypes = new Set<string>()
     for (const a of recentActions ?? []) {
       const triggering = (a.payload as Record<string, unknown>)?.triggering_signals
       if (Array.isArray(triggering)) triggering.forEach(t => firedTypes.add(String(t)))
     }
 
-    const newAlerts = alerts.filter(a => !firedTypes.has(a.signal_type))
+    const newAlerts = alerts.filter(a => !firedTypes.has(a.signal_type) && !waitingTypes.has(a.signal_type)
+      && (a.severity === 'critical' || !answeredTypes.has(a.signal_type)))
     if (newAlerts.length) await synthesizeFromSignals(businessId, newAlerts)
   }
 
