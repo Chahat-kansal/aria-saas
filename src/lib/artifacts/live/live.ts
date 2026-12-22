@@ -21,11 +21,13 @@ export interface LiveTile {
 }
 
 /** Plain-English names for the helpers a figure can come from. */
-const SOURCE_NAMES: Record<string, string> = {
+export const SOURCE_NAMES: Record<string, string> = {
   getBusinessSnapshot: 'Business snapshot (your sales, staff and stock records)',
   fetchDashboardData: 'Sales ledger (completed sales, by AEST day)',
   derived: 'Worked out from the two sales-ledger figures',
   'pos_products.price': 'Your product list',
+  decisionRates: 'Worked out from your sales, staff and stock records',
+  computeVelocity: 'Your products, completed sales and stock',
 }
 
 export const DEFAULT_TILES = ['takings_today', 'sales_count_today', 'takings_week_to_date', 'takings_last_7d', 'revenue_change_7d_pct', 'takings_month_to_date', 'labour_cost_7d', 'low_stock_lines']

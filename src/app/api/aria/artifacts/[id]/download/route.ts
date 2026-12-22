@@ -8,12 +8,12 @@ import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
-const RouteQuery = z.object({ format: z.string().optional(), v: z.string().optional() }).passthrough()
+const RouteQuery = z.object({ format: z.string().optional(), v: z.string().optional(), dl: z.string().optional() }).passthrough()
 
 // BRAIN-8 — the ONLY way to open an artifact file. The signed-in owner's business is resolved
 // server-side; the version is re-read under it; only then is the browser redirected to a 60-second
 // signed URL on the PRIVATE `aria-artifacts` bucket. Anything not found answers 404 (no probing).
-//   GET /api/aria/artifacts/<id>/download?format=pdf|png|html|docx|pptx|xlsx|csv&v=<version_no>
+//   GET /api/aria/artifacts/<id>/download?format=pdf|png|html|docx|pptx|xlsx|csv&v=<version_no>[&dl=1 → save the file rather than open it]
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const c = await artifactCaller()
@@ -33,7 +33,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       if (!cur) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
       v = cur
     }
-    const signed = await signArtifactFile(c.bid, head.id, v, format, head.title)
+    const signed = await signArtifactFile(c.bid, head.id, v, format, head.title, undefined, searchParams.get('dl') === '1')
     if (!signed) return NextResponse.json({ error: 'That file is not available for this version' }, { status: 404, headers: NO_STORE })
     const res = NextResponse.redirect(signed, 302)
     res.headers.set('Cache-Control', 'private, no-store')

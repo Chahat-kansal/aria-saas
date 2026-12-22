@@ -25,6 +25,11 @@ import { liveTiles, pickTiles, toolNamesFromTurn, cleanTileKeys, type LiveTile }
 import { normaliseToolApp, isUsableApp, type ToolAppSpec } from './mini-app/spec'
 import { toolAppHtml } from './mini-app/runtime'
 import { kvFromSnapshot } from './mini-app/kv'
+import { buildDecision, decisionCatalogue } from './mini-app/decision-writer'
+import { addDecisionFacts, readDecisionSource } from './mini-app/decision-facts'
+import { startingAnswer } from './mini-app/decision'
+import { buildDecisionXlsx } from './mini-app/decision-xlsx'
+import { SOURCE_NAMES } from './live/live'
 import {
   createHead, readHead, readVersion, nextVersionNo, uploadVersionFiles, insertVersion, updateHead,
   type VersionFile,
@@ -137,6 +142,13 @@ function appMarkdown(a: ToolAppSpec): string {
     ...(a.log.enabled ? ['', '## Saves', 'Each "' + a.log.entry_label + '" saves: ' + a.log.columns.join(', ')] : [])].join('\n')
 }
 
+function decisionMarkdown(a: ToolAppSpec): string {
+  const d = a.decision!
+  return ['# ' + a.title, '', a.purpose, '', 'Question: ' + d.question, '', '## Inputs', ...a.fields.map(f => '- ' + f.label + ' (' + (f.source ? 'from ' + f.source.name : f.start === undefined ? 'you fill this in' : 'what-if') + ')'),
+    '', '## Works out', ...a.outputs.map(o => '- ' + o.label + ' = `' + o.formula + '`'),
+    '', '## Answers', ...d.verdict.map(r => '- ' + (r.when === '1' ? 'otherwise' : 'when `' + r.when + '`') + ': ' + r.answer)].join('\n')
+}
+
 /* ── the pipeline ─────────────────────────────────────────────────────────────────────────────── */
 
 export interface DedicatedRun {
@@ -145,6 +157,8 @@ export interface DedicatedRun {
   conversationId: string | null
   request: string
   layout: DedicatedKind
+  /** SIM-1 — a tool_app that answers a decision question (a stored one says so itself). */
+  decision?: boolean
   /** The data of the version being changed (board / app spec / {tiles}). */
   prior?: Record<string, unknown> | null
   instruction?: string | null
@@ -175,6 +189,7 @@ export async function runDedicated(artifactId: string, input: DedicatedRun, deps
   let data: Record<string, unknown> | null = null
   let markdown = ''
   let printable = false
+  let sheet: Buffer | null = null
   const extra: Record<string, unknown> = {}
 
   if (input.layout === 'live_numbers') {
@@ -188,6 +203,34 @@ export async function runDedicated(artifactId: string, input: DedicatedRun, deps
     markdown = '# ' + title + '\n\n' + tiles.map(t => '- ' + t.label + ': ' + t.display + ' — ' + t.source.name).join('\n')
     extra.tiles = keys
     printable = true
+  } else if (input.layout === 'tool_app' && (input.decision || (input.prior as ToolAppSpec | null | undefined)?.decision)) {
+    // SIM-1 — a decision tool: more ledger (the products being asked about), then draft → self-check → page.
+    const prior = (input.prior ?? null) as ToolAppSpec | null
+    const ask = [input.request, prior?.decision ? prior.title : '', input.keep ? '' : input.instruction ?? ''].join(' ')
+    let src: Awaited<ReturnType<typeof readDecisionSource>> | null = null
+    try { src = await (deps.ledgerSources ? deps.ledgerSources.decision?.() ?? null : readDecisionSource(input.businessId)) }
+    catch (e) { console.error('[artifacts/dedicated] decision facts:', (e as Error).message); ledger.unknown.push('product costs, sales and stock could not be read') ; gaps.push('your product costs, sales and stock could not be read just now, so those boxes start blank') }
+    const first = addDecisionFacts(ledger, built.turn, ask, src, (prior?.fields ?? []).map(f => f.from).filter((k): k is string => !!k))
+    const names = toolNamesFromTurn(built.turn)
+    const b = await buildDecision({
+      businessId: input.businessId, request: input.request, catalogue: decisionCatalogue(ledger, formatFigure, first), ledger,
+      sourceName: id => { const tool = names[id] ?? id.replace(/:\d+$/, ''); return SOURCE_NAMES[tool] ?? tool },
+      prior: prior?.decision ? prior : null, instruction: input.instruction ?? null, keep: input.keep,
+    }, deps.draftDecision)
+    spend.cost_cents += b.cost_cents; spend.calls += b.calls
+    error = b.error; issues.push(...b.issues)
+    if (b.app) {
+      const app = b.app
+      title = app.title
+      data = app as unknown as Record<string, unknown>
+      html = toolAppHtml(app, { businessName: bizName, palette, products: [], productsAsOf: null })
+      markdown = decisionMarkdown(app)
+      gaps = [...gaps, ...app.gaps]
+      extra.app = app
+      extra.decision = { question: app.decision!.question, checked_at_points: b.check?.probes ?? 0, rounds: b.rounds.length, start: startingAnswer(app) }
+      try { sheet = await buildDecisionXlsx(app, { businessName: bizName, dateText, primaryHex: palette.primary, onPrimaryHex: palette.onPrimary }) }
+      catch (e) { console.error('[artifacts/dedicated] spreadsheet:', (e as Error).message); gaps.push('the spreadsheet could not be made') }
+    }
   } else {
     let raw: Record<string, unknown> | null = null
     if (input.keep && input.prior) raw = input.prior
@@ -230,6 +273,7 @@ export async function runDedicated(artifactId: string, input: DedicatedRun, deps
 
   const files: VersionFile[] = []
   if (html && usable) files.push({ name: 'artifact.html', bytes: Buffer.from(html, 'utf8'), mime: FORMAT_MIME.html })
+  if (sheet) files.push({ name: 'artifact.xlsx', bytes: sheet, mime: FORMAT_MIME.xlsx })
   if (html && usable && printable) {
     try {
       const r = await (deps.renderInProcess ?? (async (h: string) => {
@@ -248,7 +292,7 @@ export async function runDedicated(artifactId: string, input: DedicatedRun, deps
   let stored: Awaited<ReturnType<typeof uploadVersionFiles>> = []
   try { stored = await S.uploadVersionFiles(input.businessId, artifactId, versionNo, files) }
   catch (e) { if (status === 'ready' || status === 'partial') { status = 'partial'; note = ((note ? note + ' ' : '') + 'The files could not be saved: ' + (e as Error).message.slice(0, 160)).slice(0, 1500) } }
-  const formats = stored.map(f => f.name.replace(/^artifact\./, '')).filter(f => ['pdf', 'png', 'html'].includes(f)) as ArtifactOutcome['formats']
+  const formats = stored.map(f => f.name.replace(/^artifact\./, '')).filter(f => ['pdf', 'png', 'html', 'xlsx'].includes(f)) as ArtifactOutcome['formats']
   const sourceText = data ? dedicatedSource(input.layout, title, data, markdown) : null
   if (!sourceText && (status === 'ready' || status === 'partial')) { status = 'failed'; note = 'Nothing could be saved.' }
   const main = stored.find(f => f.name === 'artifact.pdf') ?? stored.find(f => f.name === 'artifact.html') ?? null

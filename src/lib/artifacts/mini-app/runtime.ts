@@ -13,6 +13,9 @@
 
 import { EXPR_SRC } from './expr'
 import type { ToolAppSpec } from './spec'
+import { DECISION_CORE_SRC, FORMAT_SRC } from './decision-core'
+import { DECISION_UI_SRC, decisionCss } from './decision-runtime'
+import { NO_NETWORK_CSP } from '../preview'
 import { esc } from '../design/format'
 import type { Palette } from '../design/tokens'
 
@@ -41,17 +44,6 @@ const RUNTIME_SRC = `
   var values = {}, groups = {}, compiled = {}, entries = [], pending = {}, seq = 0, hosted = true;
   function el(tag, attrs, kids) { var e = document.createElement(tag); if (attrs) for (var k in attrs) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'cls') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
   function comp(src) { if (!compiled[src]) compiled[src] = ariaExpr(src); return compiled[src]; }
-  function money(n) { var s = Math.abs(n).toFixed(2).replace(/\\B(?=(\\d{3})+(?!\\d))/g, ','); return (n < 0 ? '-' : '') + 'A$' + s; }
-  function fmt(v, unit, dp) {
-    if (v === null || v === undefined || v === '' || (typeof v === 'number' && !isFinite(v))) return 'unknown';
-    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
-    if (typeof v !== 'number') return String(v);
-    var d = dp == null ? (unit === 'AUD' ? 2 : unit === 'percent' || unit === 'temperature' || unit === 'hours' ? 1 : 2) : dp;
-    if (unit === 'AUD') return money(v);
-    var t = (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toString();
-    if (unit === 'percent') return t + '%'; if (unit === 'temperature') return t + ' °C'; if (unit === 'hours') return t + ' h';
-    return t;
-  }
   function env(extra) { var v = {}; for (var k in values) v[k] = values[k]; if (extra) for (var j in extra) v[j] = extra[j]; return { values: v, groups: groups, prices: PRICES }; }
   function readInput(f, input) {
     if (f.type === 'checkbox') return input.checked;
@@ -134,6 +126,7 @@ const RUNTIME_SRC = `
       .catch(function () { hosted = false; status.textContent = APP.log.enabled ? 'Saving is not available in this preview — open the app from Aria to save entries.' : ''; renderLog(); });
   }
   // ── build ──
+  /*DECISION*/
   root.appendChild(el('h1', { text: APP.title }));
   if (APP.purpose) root.appendChild(el('p', { cls: 'purpose', text: APP.purpose }));
   var form = el('div', { cls: 'form' });
@@ -180,6 +173,7 @@ const RUNTIME_SRC = `
 
 export function toolAppHtml(app: ToolAppSpec, ctx: ToolAppPageContext): string {
   const p = ctx.palette
+  const decision = !!app.decision
   const css = `*{box-sizing:border-box;margin:0;padding:0}body{background:${p.paper};color:${p.ink};font:15px/1.5 ${p.bodyFont};-webkit-font-smoothing:antialiased}
 #app{max-width:720px;margin:0 auto;padding:18px 16px 40px}.mast{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:${p.muted};margin-bottom:10px}
 h1{font-family:${p.displayFont};font-style:italic;font-weight:600;font-size:28px;color:${p.primary};line-height:1.1;margin-bottom:6px}h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:${p.muted};margin:18px 0 8px}
@@ -193,13 +187,20 @@ input,select{min-height:44px;padding:8px 12px;border:1px solid ${p.rule};border-
 .unknown{color:${p.warn};font-size:16px}.rule{padding:10px 14px;border-radius:10px;margin:6px 0;font-weight:600;border-left:4px solid}.rule.warn{background:#FFF4E5;border-color:${p.warn};color:#5C3100}.rule.bad{background:#FDECEC;border-color:#B42318;color:#7A1A12}.rule.good{background:#E9F5EE;border-color:${p.good};color:#1E4D35}
 .btn{min-height:44px;padding:10px 18px;border:none;border-radius:12px;background:${p.primary};color:${p.onPrimary};font:inherit;font-weight:600;cursor:pointer;margin:10px 0}.btn.ghost{background:transparent;color:${p.primary};border:1px dashed ${p.rule}}.btn:disabled{opacity:.5}
 .status{min-height:20px;font-size:13px;color:${p.muted}}.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:${p.muted};border-bottom:1.5px solid ${p.primary};padding:6px}td{padding:6px;border-bottom:1px solid ${p.rule};white-space:nowrap}
-.foot{margin-top:24px;font-size:11px;color:${p.muted}}`
+.foot{margin-top:24px;font-size:11px;color:${p.muted}}` + (decision ? decisionCss(p) : '')
+  // SIM-1 — a decision tool splices its page code into this same runtime and stops before the form below it.
+  // String.replace with a function: the source contains "$&"-like sequences that a string would expand.
+  const runtime = decision
+    ? 'var CHART = ' + jsonForScript({ ink: p.ink, muted: p.muted, rule: p.rule, paper: p.paper, series: [p.primary, '#4A6FA5', '#A3552E'] }) + ';' + FORMAT_SRC + DECISION_CORE_SRC + RUNTIME_SRC.replace('/*DECISION*/', () => DECISION_UI_SRC + '\n  decisionUi(); return;')
+    : FORMAT_SRC + RUNTIME_SRC
   const usesProducts = app.fields.some(f => f.type === 'product') || app.groups.some(g => g.fields.some(f => f.type === 'product'))
   const prices = usesProducts && ctx.productsAsOf ? 'Prices are from your product list as of ' + ctx.productsAsOf.slice(0, 10).split('-').reverse().join('/') + '.' : ''
-  return '<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(app.title) + '</title><style>' + css + '</style></head><body>'
-    + '<div id="app"><div class="mast">' + (ctx.businessName ? esc(ctx.businessName) + ' · ' : '') + 'Tool</div></div>'
+  return '<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8">'
+    // The downloaded file carries the no-network rule itself, so it is as sealed on the owner's desktop as in Aria.
+    + (decision ? '<meta http-equiv="Content-Security-Policy" content="' + NO_NETWORK_CSP + '">' : '') + '<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(app.title) + '</title><style>' + css + '</style></head><body>'
+    + '<div id="app"><div class="mast">' + (ctx.businessName ? esc(ctx.businessName) + ' · ' : '') + (decision ? 'Decision tool' : 'Tool') + '</div></div>'
     + '<div class="foot" style="max-width:720px;margin:0 auto;padding:0 16px 24px">' + esc(prices) + (app.gaps.length ? ' Not included: ' + esc(app.gaps.join('; ')) + '.' : '') + ' Made with Aria.</div>'
     + '<script type="application/json" id="aria-app">' + jsonForScript(app) + '</script>'
     + '<script type="application/json" id="aria-products">' + jsonForScript(usesProducts ? ctx.products : []) + '</script>'
-    + '<script>' + EXPR_SRC + RUNTIME_SRC + '</script></body></html>'
+    + '<script>' + EXPR_SRC + runtime + '</script></body></html>'
 }

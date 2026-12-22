@@ -24,6 +24,8 @@ export interface LedgerSources {
     daily: { date: string; revenue: number; tx: number }[]; topProducts: [string, number][]
   } | null>
   products?: () => Promise<{ id: string; name: string; price: number | null; category: string | null; allergens: string[] | null }[] | null>
+  /** SIM-1 — products, costs, weekly units and stock for a decision tool. Read only when one is being made. */
+  decision?: () => Promise<import('./mini-app/decision-facts').DecisionSource | null>
   conversationEvidence?: () => Promise<{ source_id: string; tool_name: string; result: unknown; computed_at: string }[] | null>
 }
 

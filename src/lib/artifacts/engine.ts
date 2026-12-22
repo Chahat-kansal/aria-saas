@@ -53,6 +53,8 @@ export interface EngineDeps {
    * cheap-tier writer in dedicated.ts. Evals replay a recorded reply through it.
    */
   draftDedicated?: (p: { businessId: string; layout: 'board' | 'tool_app'; request: string; catalogue: string; prior?: Record<string, unknown> | null; instruction?: string | null }) => Promise<{ data: Record<string, unknown> | null; error: string | null; cost_cents?: number }>
+  /** SIM-1 — the model call for a decision tool (default: decision-writer.ts). Evals replay replies through it. */
+  draftDecision?: import('./mini-app/decision-writer').DraftDecision
   /** PARITY-7 P1 — the brand kit reader (default: businesses + the default Menu Builder config). */
   loadBrandKit?: (businessId: string) => Promise<BrandKit>
   sandboxEnabled?: () => boolean
@@ -344,16 +346,16 @@ export async function startArtifact(p: { businessId: string; userId: string | nu
 }
 
 /** Run the first version for a head created by startArtifact. Never throws for an artifact problem. */
-export async function generateArtifact(artifactId: string, p: { businessId: string; userId: string | null; conversationId: string | null; request: string; kind: ArtifactKind; layout?: ArtifactLayout }, deps: EngineDeps = {}): Promise<ArtifactOutcome> {
+export async function generateArtifact(artifactId: string, p: { businessId: string; userId: string | null; conversationId: string | null; request: string; kind: ArtifactKind; layout?: ArtifactLayout; /** SIM-1 — a tool_app that answers a decision. */ decision?: boolean }, deps: EngineDeps = {}): Promise<ArtifactOutcome> {
   // PARITY-7/8 — plan board, live numbers and mini-apps run their own pipeline (dedicated.ts).
   if (isDedicatedLayout(p.layout)) {
     const layout = p.layout
-    return safeRun(artifactId, p.businessId, () => runDedicated(artifactId, { businessId: p.businessId, userId: p.userId, conversationId: p.conversationId, request: p.request, layout, createdBy: 'aria' }, deps), deps)
+    return safeRun(artifactId, p.businessId, () => runDedicated(artifactId, { businessId: p.businessId, userId: p.userId, conversationId: p.conversationId, request: p.request, layout, decision: p.decision, createdBy: 'aria' }, deps), deps)
   }
   return safeRun(artifactId, p.businessId, () => runPipeline(artifactId, { ...p, layout: p.layout ?? LAYOUT_FOR_KIND[p.kind], createdBy: 'aria' }, deps), deps)
 }
 
-export async function createArtifact(p: { businessId: string; userId: string | null; conversationId: string | null; request: string; kind: ArtifactKind; layout?: ArtifactLayout; title: string }, deps: EngineDeps = {}): Promise<ArtifactOutcome> {
+export async function createArtifact(p: { businessId: string; userId: string | null; conversationId: string | null; request: string; kind: ArtifactKind; layout?: ArtifactLayout; decision?: boolean; title: string }, deps: EngineDeps = {}): Promise<ArtifactOutcome> {
   const id = await startArtifact(p, deps)
   return generateArtifact(id, p, deps)
 }

@@ -55,6 +55,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   const [instruction, setInstruction] = useState('')
   const [msg, setMsg] = useState('')
   const [videoBusy, setVideoBusy] = useState(false)
+  const seen = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
@@ -63,6 +64,9 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
       if (!res.ok) { setErr(res.status === 404 ? 'This document is not available.' : 'Could not load this document.'); return null }
       const j = await res.json() as { artifact: Artifact; versions: Version[] }
       setA(j.artifact); setVersions(j.versions); setErr('')
+      // SIM-1 — a tool changed from the chat has a card further up the thread: tell it there is a newer version.
+      const v = j.versions[0]?.version_no ?? 0
+      if (v > seen.current) { seen.current = v; window.dispatchEvent(new CustomEvent('aria:artifact-version', { detail: { id, v } })) }
       return j.artifact
     } catch { setErr('Could not load this document.'); return null }
   }, [id])
@@ -79,6 +83,12 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
     void tick()
     return () => { alive = false; if (timer.current) clearTimeout(timer.current) }
   }, [load])
+
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<{ id: string; v: number }>).detail; if (d?.id === id && d.v > seen.current) void load() }
+    window.addEventListener('aria:artifact-version', on)
+    return () => window.removeEventListener('aria:artifact-version', on)
+  }, [id, load])
 
   const current = versions.find(v => v.current) ?? versions[0] ?? null
   const shown = selected !== null ? versions.find(v => v.version_no === selected) ?? current : current
@@ -135,7 +145,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
         </div>
       )}
       {/* PARITY-8 P5 — a mini-app runs here with its saved data (ToolAppFrame is its only way to save). */}
-      {a?.html && !isOld && a.layout === 'tool_app' && a.status !== 'generating' && <ToolAppFrame appId={id} html={a.html} title={a.title} height={560} />}
+      {a?.html && !isOld && a.layout === 'tool_app' && a.status !== 'generating' && <ToolAppFrame appId={id} html={a.html} title={a.title} height={640} />}
       {a && !isOld && a.layout === 'live_numbers' && a.status !== 'generating' && <LiveNumbersView id={id} compact />}
       {/* PARITY-7 P3 / PARITY-8 P4 — a board is edited, and live numbers are re-read, on their own page. */}
       {a && !isOld && (a.layout === 'board' || a.layout === 'live_numbers' || a.layout === 'tool_app') && a.status !== 'generating' && (
@@ -164,7 +174,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs" style={{ color: C.muted }}>Download</span>
               {formats.map(f => (
-                <a key={f} className={btn} style={btnStyle} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?format=' + f + (shown ? '&v=' + shown.version_no : '')} target="_blank" rel="noopener noreferrer">{FORMAT_LABEL[f] ?? f.toUpperCase()}</a>
+                <a key={f} className={btn} style={btnStyle} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?format=' + f + (shown ? '&v=' + shown.version_no : '') + (f === 'html' && a.layout === 'tool_app' ? '&dl=1' : '')} target="_blank" rel="noopener noreferrer">{FORMAT_LABEL[f] ?? f.toUpperCase()}</a>
               ))}
             </div>
           )}
