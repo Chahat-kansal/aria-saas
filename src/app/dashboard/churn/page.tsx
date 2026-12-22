@@ -281,10 +281,10 @@ export default function ChurnPage() {
           </div>
           <div style={{ background: '#0d0d14' }}>
             {pastPromos.map(p => (
-              <div key={p.id} className="px-5 py-3 flex items-center gap-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-medium text-white truncate">{p.promotion_name}</p>
-                  <p className="text-xs truncate" style={{ color: C.muted }}>{p.offer_text}</p>
+              <div key={p.id} className="m-card-row px-5 py-3 flex items-center gap-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                <div className="m-card-words flex-1 min-w-0">
+                  <p className="text-xs font-medium text-white">{p.promotion_name}</p>
+                  <p className="text-xs" style={{ color: C.muted }}>{p.offer_text}</p>
                   <p className="text-xs" style={{ color: C.dim }}>{new Date(p.created_at).toLocaleDateString('en-AU')}{p.target_day ? ` · ${p.target_day}` : ''}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

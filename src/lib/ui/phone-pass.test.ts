@@ -53,10 +53,23 @@ describe('a stored time on a screen', () => {
   })
 })
 
+describe('a page drawn on the server', () => {
+  it('names a zone for every date and time it writes: the server’s own clock is UTC', () => {
+    const off = [...walk(join(SRC, 'app', 'dashboard')), ...walk(join(SRC, 'app', 'owner')), ...walk(join(SRC, 'app', 'quote')), ...walk(join(SRC, 'app', 'share'))].flatMap(p => {
+      const text = readFileSync(p, 'utf8')
+      if (/^\s*(?:\/\/[^\n]*\n\s*)*['"]use client['"]/.test(text)) return []
+      return text.split('\n').flatMap((l, i) => /toLocale(Date|Time)String\(/.test(l) && !/timeZone/.test(l) ? [`${relative(SRC, p)}:${i + 1}`] : [])
+    })
+    expect(off).toEqual([])
+  })
+})
+
 describe('phone rules in globals.css', () => {
   const css = readFileSync(join(SRC, 'app', 'globals.css'), 'utf8'), phone = css.slice(css.indexOf('PHONE-PASS'))
   it('controls are finger-sized and switches keep their shape', () => {
-    expect(phone).toMatch(/#main-content button:not\(\[role="switch"\], \.m-tap-ok, \.relative\.rounded-full\) \{ min-width: 40px; \}/)
+    expect(phone).toMatch(/#main-content button:is\(:has\(> svg:only-child\), \[aria-label\]\)[^{]*\{ min-width: 40px; \}/)
+    // On every button it let a scrolling tab row shrink its tabs to 40px and print them over each other.
+    expect(phone).not.toMatch(/#main-content button:not\([^{]*\{ min-width/)
   })
   it('the card rule reads the labels PhoneTables writes, and the shell mounts it', () => {
     expect(phone).toContain('content: attr(data-label)')

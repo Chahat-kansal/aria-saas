@@ -540,7 +540,8 @@ html.intro-pending body {
      (e.g. a 7-across calendar grid, where a wider cell would push the page sideways). */
   #main-content :is(button, select, [role="tab"]):not([role="switch"], .m-tap-ok, [style*="position: relative"][style*="width: 3"], [style*="position: relative"][style*="width: 4"], .relative.rounded-full),
   #main-content input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .m-tap-ok) { min-height: 40px; }
-  #main-content button:not([role="switch"], .m-tap-ok, .relative.rounded-full) { min-width: 40px; }
+  /* Icon buttons only: a min-width on a worded button lets a flex row squeeze it below its own words. */
+  #main-content button:is(:has(> svg:only-child), [aria-label]):not([role="switch"], .m-tap-ok, .relative.rounded-full) { min-width: 40px; }
   /* A link styled as a button (padding and a background) follows the same rule. */
   #main-content a[style*="padding"]:not(.m-tap-ok) { min-height: 40px; }
   /* The row holding the page title and its buttons wraps. It never did, so the buttons kept their width and the title

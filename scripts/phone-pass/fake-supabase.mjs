@@ -59,7 +59,7 @@ function value(t, c, i, now) {
     if (/year/.test(c)) return 2026
     return ty === 'numeric' ? Number((12.5 + i * 1234.56).toFixed(2)) : 3 + i * 11
   }
-  if (ty === 'jsonb') return /items|lines|tags|steps|list|history|options|bullets|messages|shifts|products|recipients|hours$/.test(c) ? [] : {}
+  if (ty === 'jsonb') return /items|lines|tags|steps|list|history|options|bullets|messages|shifts|products|recipients|channels|sections|checks|checklist|answers|photos|hours$/.test(c) ? [] : {}
   if (ty.startsWith('_')) return ty === '_text' ? ['regular', 'weekend brunch'] : []
   if (ty !== 'text' && ty !== 'varchar') return null
   if (/first_name/.test(c)) return pick(FIRST, i)

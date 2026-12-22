@@ -355,7 +355,7 @@ export default function ReorderPage() {
                 <input
                   value={addName} onChange={e => setAddName(e.target.value)}
                   placeholder="Add product to order..."
-                  className="flex-1 rounded-lg px-3 py-2 text-sm text-white"
+                  className="flex-1 min-w-0 rounded-lg px-3 py-2 text-sm text-white"
                   style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}
                 />
                 <input type="number" min={1} value={addQty} onChange={e => setAddQty(Math.max(1, parseInt(e.target.value) || 1))}

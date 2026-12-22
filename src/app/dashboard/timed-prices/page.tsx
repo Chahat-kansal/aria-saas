@@ -115,8 +115,8 @@ export default function TimedPricesPage() {
               return (
                 <div key={s.id} style={{ padding: 14, borderRadius: 12, background: C.surface, border: '1px solid ' + (live ? 'rgba(127,184,151,0.4)' : C.border), display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, opacity: s.is_active ? 1 : 0.5 }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <p style={{ fontSize: 14, fontWeight: 700 }}>{s.product_name}</p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
+                      <p style={{ fontSize: 14, fontWeight: 700, minWidth: 0 }}>{s.product_name}</p>
                       {s.label && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.15)', color: C.violet, fontWeight: 700 }}>{s.label}</span>}
                       {live && <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.2)', color: C.green, fontWeight: 700 }}>● Active now</span>}
                     </div>

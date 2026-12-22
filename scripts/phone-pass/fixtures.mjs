@@ -19,6 +19,7 @@ export const OVERRIDES = {
   } },
   user_active_business: { count: 1, row: { user_id: USER, business_id: BIZ } },
   announcements: { count: 0 },
+  aria_marketing_drafts: { row: i => ({ channels: ['community'], status: i % 2 ? 'proposed' : 'posted', post_type: 'update' }) },
   profiles: { count: 1, row: { id: USER } },
   pos_outlets: { count: 2, row: i => ({ id: i ? id('pos_outlets', 1) : OUTLET, name: i ? 'Queen Victoria Market Weekend Stall' : 'Main', is_default: !i, is_active: true, active: true, timezone: 'Australia/Melbourne' }) },
   feature_flags: { count: 0 },

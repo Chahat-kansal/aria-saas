@@ -376,8 +376,8 @@ export default function CommunityProfileDashboard() {
                       }}>
                         {!h.cover_url && (h.title?.[0]?.toUpperCase() ?? '★')}
                       </div>
-                      <button onClick={() => deleteHighlight(h.id)} aria-label="Delete highlight"
-                        style={{ position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                      <button onClick={() => deleteHighlight(h.id)} aria-label="Delete highlight" className="m-tap-ok"
+                        style={{ position: 'absolute', top: -8, right: -8, width: 28, height: 28, borderRadius: '50%', border: 'none', background: C.red, color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
                         <Trash2 size={10} />
                       </button>
                     </div>

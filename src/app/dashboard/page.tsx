@@ -1,4 +1,4 @@
-import { addDaysYmd, businessToday, toAESTStart } from '@/lib/date-au';
+import { DEFAULT_TZ, addDaysYmd, businessToday, toAESTStart } from '@/lib/date-au';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { redirect } from 'next/navigation';
 import { currentGreeting, venueHeading } from '@/lib/greeting';
@@ -231,7 +231,7 @@ async function VisaDashboard({ business }: { business: any }) {
                   <li key={a.id} className="border-b border-[rgba(255,255,255,0.04)] pb-3 last:border-0 last:pb-0">
                     <p className="text-xs text-[rgba(255,255,255,0.8)] font-medium leading-snug">{a.title}</p>
                     <p className="text-[11px] text-[rgba(255,255,255,0.55)] mt-0.5 leading-snug line-clamp-2">{a.description}</p>
-                    <p className="text-[10px] text-[rgba(255,255,255,0.5)] mt-1">{new Date(a.detected_at).toLocaleDateString('en-AU')}</p>
+                    <p className="text-[10px] text-[rgba(255,255,255,0.5)] mt-1">{new Date(a.detected_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}</p>
                   </li>
                 ))}
               </ul>
@@ -273,7 +273,7 @@ async function VisaDashboard({ business }: { business: any }) {
                   <li key={n.id} className="border-b border-[rgba(255,255,255,0.04)] pb-3 last:border-0 last:pb-0">
                     <p className="text-xs text-[rgba(255,255,255,0.8)] font-medium leading-snug">{n.title}</p>
                     <p className="text-[11px] text-[rgba(255,255,255,0.55)] mt-0.5">
-                      {n.published_at ? new Date(n.published_at).toLocaleDateString('en-AU') : ''}
+                      {n.published_at ? new Date(n.published_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : ''}
                     </p>
                   </li>
                 ))}
@@ -294,7 +294,7 @@ async function VisaDashboard({ business }: { business: any }) {
                       <p className="text-[10px] text-[rgba(255,255,255,0.55)]">{v.visa_type ?? 'Visa'}</p>
                     </div>
                     <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full flex-shrink-0">
-                      {v.visa_expiry ? new Date(v.visa_expiry).toLocaleDateString('en-AU') : 'Unknown'}
+                      {v.visa_expiry ? new Date(v.visa_expiry).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : 'Unknown'}
                     </span>
                   </li>
                 ))}
@@ -394,7 +394,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
                   <li key={q.id} className="flex items-center justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.8)] truncate">{q.customer_name ?? q.title ?? 'Quote'}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">Sent {q.created_at ? new Date(q.created_at).toLocaleDateString('en-AU') : ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">Sent {q.created_at ? new Date(q.created_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : ''}</p>
                     </div>
                     <span className="text-xs text-[rgba(255,255,255,0.6)] flex-shrink-0">${q.quote_amount ?? '—'}</span>
                   </li>
@@ -509,7 +509,7 @@ async function SalonGymDashboard({ business }: { business: any }) {
                   return (
                     <div key={i} className="flex items-center gap-3">
                       <span className="text-[10px] text-[rgba(255,255,255,0.55)] w-24 flex-shrink-0">
-                        {d.booking_date ? new Date(d.booking_date).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : `Day ${i + 1}`}
+                        {d.booking_date ? new Date(d.booking_date).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ, weekday: 'short', day: 'numeric', month: 'short' }) : `Day ${i + 1}`}
                       </span>
                       <div className="flex-1 h-2 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden">
                         <div className={`h-full rounded-full ${pct < 30 ? 'bg-red-400' : pct < 60 ? 'bg-amber-400' : 'bg-[#1D9E75]'}`} style={{ width: (pct + '%') }} />
@@ -537,7 +537,7 @@ async function SalonGymDashboard({ business }: { business: any }) {
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.7)] truncate">{c.name}</p>
                       <p className="text-[10px] text-[rgba(255,255,255,0.5)]">
-                        {c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU')}` : 'No visits recorded'}
+                        {c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}` : 'No visits recorded'}
                       </p>
                     </div>
                   </li>
@@ -632,7 +632,7 @@ async function RealEstateDashboard({ business }: { business: any }) {
                     <div className="w-7 h-7 rounded-full bg-[rgba(255,255,255,0.06)] flex items-center justify-center text-[10px] text-[rgba(255,255,255,0.5)] flex-shrink-0">{c.name?.[0] ?? '?'}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.7)] truncate">{c.name}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.created_at ? new Date(c.created_at).toLocaleDateString('en-AU') : ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.created_at ? new Date(c.created_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : ''}</p>
                     </div>
                   </li>
                 ))}
@@ -752,7 +752,7 @@ function ActivityFeed({ activity }: { activity: any[] | null }) {
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{item.description}</p>
                 <p className="text-[10px] text-[rgba(255,255,255,0.5)] mt-0.5">
-                  {new Date(item.created_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(item.created_at).toLocaleTimeString('en-AU', { timeZone: DEFAULT_TZ, hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
             </li>
@@ -821,7 +821,7 @@ function ChurnRisk({ customers }: { customers: any[] | null }) {
               <div className="w-7 h-7 rounded-full bg-[rgba(255,255,255,0.06)] flex items-center justify-center text-[10px] text-[rgba(255,255,255,0.5)] flex-shrink-0">{c.name?.[0] ?? '?'}</div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-[rgba(255,255,255,0.7)] truncate">{c.name}</p>
-                <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU')}` : 'No visits recorded'}</p>
+                <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}` : 'No visits recorded'}</p>
               </div>
               <span className={`text-[9px] px-1.5 py-0.5 rounded-full capitalize flex-shrink-0 ${map[c.churn_risk] || map.low}`}>{c.churn_risk}</span>
             </li>

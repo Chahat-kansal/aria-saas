@@ -280,7 +280,7 @@ export default function ShiftReportsPage() {
             </div>
           </div>
           {bestShift && worstShift && bestShift.id !== worstShift.id && (
-            <div style={{ display: 'flex', gap: 10, marginTop: 12, fontSize: 11 }}>
+            <div style={{ display: 'flex', gap: 10, marginTop: 12, fontSize: 11, flexWrap: 'wrap' }}>
               <span style={{ color: S.green }}>● Best labour: {bestShift.labour_ratio_pct?.toFixed(1)}% ({dt(bestShift.shift_start)})</span>
               <span style={{ color: S.red }}>● Worst labour: {worstShift.labour_ratio_pct?.toFixed(1)}% ({dt(worstShift.shift_start)})</span>
             </div>
@@ -305,9 +305,9 @@ export default function ShiftReportsPage() {
               const isExp = expanded === r.id
               return (
                 <div key={r.id} style={{ background: S.surface, border: '1px solid ' + (isExp ? 'rgba(127,184,151,0.25)' : S.border), borderRadius: 12, padding: '14px 18px' }}>
-                  <div onClick={() => setExpanded(isExp ? null : r.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
-                    <div style={{ flex: 1 }}>
-                      <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{dt(r.shift_start)} → {new Date(r.shift_end).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</p>
+                  <div onClick={() => setExpanded(isExp ? null : r.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, cursor: 'pointer', flexWrap: 'wrap' }}>
+                    <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{dt(r.shift_start)} → {new Date(r.shift_end).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', timeZone: business?.timezone ?? 'Australia/Melbourne' })}</p>
                       <p style={{ fontSize: 12, color: S.dim, margin: '2px 0 0' }}>{dur(r.shift_start, r.shift_end)} · {r.cashier_name || 'Unknown'} · {r.staff_on_shift?.length ?? 0} staff</p>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -318,7 +318,7 @@ export default function ShiftReportsPage() {
                       <LabourGauge pct={r.labour_ratio_pct ?? 0} />
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11 }}>
+                  <div style={{ display: 'flex', gap: '10px 16px', marginTop: 10, fontSize: 11, flexWrap: 'wrap', alignItems: 'center' }}>
                     {[['Avg basket', fmt(r.avg_basket)], ['Labour', fmt(r.labour_cost_dollars ?? 0)], ['Rev/hr', fmt(r.revenue_per_hour ?? 0)], ['Voids', String(r.total_voids)], ['Refunds', String(r.total_refunds)], ['Variance', (r.variance_cents >= 0 ? '+' : '') + fmt(r.variance_cents / 100)]].map(([label, val]) => (
                       <div key={label}>
                         <p style={{ fontSize: 10, color: S.muted, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>{label}</p>

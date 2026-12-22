@@ -1,3 +1,4 @@
+import { DEFAULT_TZ } from '@/lib/date-au'
 import type { Metadata } from 'next'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -51,7 +52,7 @@ export default async function ShareOutputPage({ params }: Props) {
   const html = (output as { render_html?: string }).render_html ?? ''
   const createdAt = (output as { created_at?: string }).created_at ?? ''
   const dateStr = createdAt
-    ? new Date(createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' })
+    ? new Date(createdAt).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ, day: 'numeric', month: 'long', year: 'numeric' })
     : ''
 
   return (
