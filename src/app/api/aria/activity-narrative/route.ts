@@ -282,7 +282,10 @@ async function _GET(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (apiKey && rawEvents.length >= 3) {
     try {
-      const anthropic = new Anthropic({ apiKey });
+      // NARRATIVE-TIMEOUT-1 (23 Dec 2026) — the SDK's default is a 10-minute timeout with 2 retries, far past
+      // this route's 20 s limit: two production loads were killed (504) and the owner saw no activity at all,
+      // although the plain list below was already built. Give up at 9 s, once, and show that list instead.
+      const anthropic = new Anthropic({ apiKey, timeout: 9_000, maxRetries: 0 });
       const eventsJson = JSON.stringify(
         rawEvents.slice(0, 20).map((e: RawEvent) => ({
           time: e.time,
@@ -330,8 +333,9 @@ await trackAICall({ route: 'aria/activity-narrative', model: 'claude-sonnet-4-6'
           return NextResponse.json(aiPayload);
         }
       }
-    } catch {
+    } catch (e) {
       // Fall through to raw events below
+      console.warn('[activity-narrative] wording skipped, showing the plain list:', e instanceof Error ? e.message : String(e));
     }
   }
 
