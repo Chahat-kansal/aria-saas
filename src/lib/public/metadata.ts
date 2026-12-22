@@ -10,7 +10,8 @@ export function customerPageMetadata(o: {
   title: string; description: string; path?: string; image?: string | null; siteName?: string | null; noindex?: boolean
 }): Metadata {
   const url = o.path ? publicOrigin() + o.path : undefined
-  const image = o.image && /^https?:\/\//.test(o.image) ? o.image : publicOrigin() + '/og-default.png'
+  // A logo is stored either as a full address or as a path on this site (Sip's is '/cx/sip-logo.png').
+  const image = o.image && /^https?:\/\//.test(o.image) ? o.image : publicOrigin() + (o.image?.startsWith('/') && !o.image.startsWith('//') ? o.image : '/og-default.png')
   return {
     title: { absolute: o.title },
     description: o.description,
