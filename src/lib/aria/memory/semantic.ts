@@ -83,3 +83,26 @@ export function mergeRecall<T extends { id?: string; content: string }>(semantic
   }
   return out
 }
+
+/**
+ * GAPS-1 (H6) — memories written before embeddings existed (423 of 428 when counted) could not be recalled by
+ * meaning. The nightly memory job gives a few more their vector each night, most important first. No key → 0.
+ * ~30 tokens each at $0.02 / M: 100 a night is $0.00006.
+ */
+export async function backfillEmbeddings(businessId: string, max = 50): Promise<number> {
+  if (!isEmbeddingConfigured()) return 0
+  const { data, error } = await supabaseAdmin.from('aria_business_memory').select('id, content')
+    .eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).is('embedding', null)
+    .order('importance', { ascending: false }).limit(max)
+  if (error) { console.error('[memory/semantic] backfill read failed:', error.message); return 0 }
+  let done = 0
+  for (const m of (data ?? []) as Array<{ id: string; content: string }>) {
+    const cols = await embeddingColumns(m.content, businessId)
+    if (!cols.embedding) break // the provider is not answering: stop, try again tomorrow
+    // Matched on the words too: a memory the owner edited meanwhile must not get the old meaning.
+    const { error: upErr } = await supabaseAdmin.from('aria_business_memory').update(cols).eq('id', m.id).eq('business_id', businessId).eq('content', m.content).is('embedding', null)
+    if (upErr) { console.error('[memory/semantic] backfill write failed:', upErr.message); break }
+    done++
+  }
+  return done
+}

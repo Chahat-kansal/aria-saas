@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState, useRef } from 'react'
+import MemoryTools from '@/components/aria/MemoryTools'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
 import RuleSuggestions from '@/components/aria/RuleSuggestions'
 import Link from 'next/link'
@@ -170,6 +171,8 @@ export default function AriaMemoryPage() {
           + Add memory
         </button>
       )}
+
+      <MemoryTools memories={memories} onChanged={load} />
 
       {/* Kind filter pills */}
       <div className="flex gap-2 flex-wrap">

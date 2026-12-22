@@ -41,3 +41,11 @@ SUMMARY_PLACEHOLDER
 - `src/lib/artifacts` was not touched.
 - Mutation: circular check removed → 1 red; tracked-change filter removed → 1 red.
 - Files were opened with exceljs, not in Excel itself.
+
+### 8 — memory
+- One summary per chat per day (the chat id goes in the existing free-text `mode` column; no schema change). Matching earlier chats reach the answer with their date and a link. Old summaries are not rebuilt.
+- "Remember that…", "forget that…", "what do you remember about my business" run in code, free, before any model call. Forget acts on one clear match only.
+- Memories learned in a goal carry its id and are used only there. `business-context.ts` belongs to another agent, so the filter sits in `strategies/main.ts` and `memory/recall.ts`.
+- Memory page: Import (list first, save only what is ticked; lines with card, account or ID numbers are dropped), Export, and Forget everything (type FORGET; house rules stay).
+- Nightly job gives up to 50 older memories a night their meaning vector, for businesses that chatted that day. Inert without the embedding key.
+- Mutation: chat id out of the summary key → 1 red; goal filter off → 1 red; multi-match guard off → 1 red.

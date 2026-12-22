@@ -45,7 +45,10 @@ import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, h
 import { capabilityAllowed } from '@/lib/aria/capabilities'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
-import { turnPageFact } from '@/lib/aria/privacy/turn-scope'
+import { turnGoal, turnPageFact } from '@/lib/aria/privacy/turn-scope'
+import { applyGoalScope, readGoalMemories } from '@/lib/aria/memory/goal-scope'
+import { pastChatsBlock } from '@/lib/aria/memory/past-chats'
+import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { replyLanguageFact } from '@/lib/aria/language/reply-language'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
@@ -122,6 +125,14 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   if (semantic.length > 0) {
     ctx.memories = mergeRecall(semantic.map(m => ({ id: m.id, kind: m.kind, content: m.content, topic: m.topic, importance: m.importance })), ctx.memories, 15)
   }
+  // GAPS-1 (G5) — another goal's memories never reach this chat; this goal's come first. A failed read
+  // drops every goal-tagged memory it cannot place rather than leak one. (H5) Past chats run beside it.
+  const pastP = pastChatsBlock(bid, message, conversationId)
+  if (ctx.memories.length > 0 || turnGoal()) {
+    const goalRows = await readGoalMemories(bid, (await readPrivacySettings(bid)).sensitiveOptIn)
+    ctx.memories = goalRows ? applyGoalScope(ctx.memories, goalRows, turnGoal()?.id ?? null) : []
+  }
+  const pastChats = await pastP
   // BRAIN-3 P2 — the business figures this lane's prompt is built from, as ONE ledger source. Business
   // aggregates only (no conversation history, memories or customer names).
   ledger?.record({
@@ -808,6 +819,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   systemPrompt += turnGoalFact()
   // GAPS-1 (L4) — the page (and the record open on it) the owner asked from; '' outside the floating Ask.
   systemPrompt += turnPageFact()
+  systemPrompt += pastChats // GAPS-1 (H5) — earlier chats on this topic, dated and linked; '' when none match
   // FEEDBACK-LEARN-1 P1 — the owner marked the previous answer 👎: the fact + correct-or-ask ('' otherwise).
   systemPrompt += turnFeedbackFact()
   // PARITY-10 P3 — records the owner @-mentioned, re-read by id + business id ('' when none). A failed read

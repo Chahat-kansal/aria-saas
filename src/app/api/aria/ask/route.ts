@@ -35,6 +35,7 @@ import { recordTurn } from '@/lib/aria/ask/pipeline/turn-record'
 import { attachTurnExtras } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { readAnswerStamp } from '@/lib/aria/ask/answer-stamp'
 import { goalFilesBlock } from '@/lib/aria/goals/goal-files'
+import { memoryCommandGate } from '@/lib/aria/ask/strategies/memory-command'
 import { pageBlock } from '@/lib/aria/ask/page-block'
 import { runInTurnScope, markTurnPrivate, setTurnPage, setTurnGoal, setTurnFeedback } from '@/lib/aria/privacy/turn-scope'
 import { loadPreviousAnswerFeedback } from '@/lib/aria/ask/feedback-learn'
@@ -233,7 +234,8 @@ async function _POST(
         return p
       },
       afterParse: p => admitBadRequest(p.message, p.attachments.length), // route.ts:366
-      savePlanGate,                                                      // route.ts:372
+      // GAPS-1 (H4) — "remember that…" / "forget that…" run beside it: both are free and need no classifier.
+      savePlanGate: async input => (await savePlanGate(input)) ?? (await memoryCommandGate(input)), // route.ts:372
       spendGates: admitSpend,                                            // route.ts:403–440
       onRecord: recordTurn,
       // PARITY-2A P1 — blocks + follow-ups stored with the answer, so a reopened thread keeps them.
