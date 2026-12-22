@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+import { isSoldOut } from '@/lib/products/availability'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { createClient } from '@supabase/supabase-js'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -34,9 +35,9 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-  const { data: products } = await db.from('pos_products').select('name, price, category').eq('business_id', business_id as string).eq('is_active', true).limit(30)
+  const { data: products } = await db.from('pos_products').select('name, price, category, status').eq('business_id', business_id as string).eq('is_active', true).limit(30)
   const itemList = Array.isArray(items) ? (items as Array<{ name: string; qty: number }>).map(i => `${i.qty}x ${i.name}`).join(', ') : 'unknown items'
-  const productList = (products ?? []).map((p: Record<string,unknown>) => `${p.name} ($${p.price})`).join(', ')
+  const productList = (products ?? []).filter(p => !isSoldOut(p)).map((p: Record<string,unknown>) => `${p.name} ($${p.price})`).join(', ')
   const resp = await anthropic.messages.create({
     model: 'claude-haiku-4-5-20251001',
     max_tokens: 150,

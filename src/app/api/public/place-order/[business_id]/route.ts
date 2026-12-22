@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { isSoldOut } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
@@ -84,7 +85,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const [prodRes, modRes] = await Promise.all([
     sb.from('pos_products')
-      .select('id, price')
+      .select('id, name, price, status')
       .eq('business_id', business_id)
       .in('id', productIds),
     modifierIds.length > 0
@@ -105,6 +106,17 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   const missingProducts = body.items.filter(i => !prodPrices.has(i.product_id))
   if (missingProducts.length > 0) {
     return NextResponse.json({ error: 'One or more items are no longer available' }, { status: 400 })
+  }
+
+  // TILL-FIX-1 P1 — refused here too: the page may have been open since before it sold out. Nothing is
+  // written and nothing is charged; the customer is told which item to take out.
+  const soldOut = ((prodRes.data ?? []) as Array<{ id: string; name?: string | null; status?: string | null }>).filter(isSoldOut)
+  if (soldOut.length > 0) {
+    const names = soldOut.map(p => p.name ?? 'An item').join(', ')
+    return NextResponse.json({
+      error: `Sold out: ${names}. Please take ${soldOut.length === 1 ? 'it' : 'them'} out of your order and try again.`,
+      sold_out: soldOut.map(p => p.id),
+    }, { status: 409 })
   }
 
   const modPrices = new Map<string, number>()

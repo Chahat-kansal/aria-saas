@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
 
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveOwnerBusinessId as getBid } from '@/lib/community/resolveOwnerBusinessId'
@@ -48,7 +49,7 @@ async function _POST(req: Request) {
   const [bizRes, prodRes, salesRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name, industry, city, suburb').eq('id', bid).maybeSingle(),
     supabaseAdmin.from('pos_products')
-      .select('name, price, stock_quantity, track_stock')
+      .select('name, price, stock_quantity, track_stock, track_inventory, status')
       .eq('business_id', bid).eq('is_active', true)
       .order('updated_at', { ascending: false }).limit(30),
     supabaseAdmin.from('pos_sale_items')
@@ -58,9 +59,9 @@ async function _POST(req: Request) {
   ])
 
   const biz = bizRes.data as { name?: string | null; industry?: string | null; city?: string | null; suburb?: string | null } | null
-  type Prod = { name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null }
+  type Prod = { name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null }
   const products = (prodRes.data ?? []) as Prod[]
-  const inStock = products.filter(p => p.track_stock === false || Number(p.stock_quantity ?? 0) > 0)
+  const inStock = products.filter(p => !isSoldOut(p) && (!isStockTracked(p) || Number(p.stock_quantity ?? 0) > 0))
   const sampleProducts = inStock.slice(0, 12).map(p => p.name).join(', ') || 'none yet'
 
   // Top sellers last 30d

@@ -2,9 +2,11 @@
  * STEAL-1 P3 — one optional extra during an online booking, picked by rule from what the venue
  * actually sells at that time of day. PURE. No model call. If nothing fits, nothing is offered.
  */
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
+
 export interface ExtraProduct {
   id: string; name: string; price: number | string | null; category: string | null
-  is_active: boolean | null; track_stock: boolean | null; stock_quantity: number | null
+  is_active: boolean | null; status?: string | null; track_stock: boolean | null; track_inventory?: boolean | null; stock_quantity: number | null
   age_restricted: boolean | null; is_age_restricted: boolean | null; alcohol_percentage: number | string | null
   is_schedule_drug: boolean | null; requires_script: boolean | null; quality_hold: boolean | null; agent_hidden: boolean | null
 }
@@ -30,7 +32,7 @@ export function extraAllowed(p: ExtraProduct): boolean {
   return p.is_active === true && Number(p.price) > 0 && !!p.name?.trim()
     && !p.age_restricted && !p.is_age_restricted && !(Number(p.alcohol_percentage) > 0)
     && !p.is_schedule_drug && !p.requires_script && !p.quality_hold && !p.agent_hidden
-    && !(p.track_stock && Number(p.stock_quantity ?? 0) <= 0)
+    && !isSoldOut(p) && !(isStockTracked(p) && Number(p.stock_quantity ?? 0) <= 0)
     && !DIETARY.test(p.name + ' ' + (p.category ?? ''))
 }
 

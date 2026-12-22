@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { isSoldOut } from '@/lib/products/availability'
 
 // WIRE-6 — PUBLIC storefront data by store_slug (canonical pos_online_settings). No auth: public
 // read of the store's settings + its active menu (pos_products). Service role, but only returns
@@ -21,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
 
   const [{ data: biz }, { data: products }] = await Promise.all([
     sb.from('businesses').select('name').eq('id', settings.business_id).maybeSingle(),
-    sb.from('pos_products').select('id, name, price, category, image_url').eq('business_id', settings.business_id).eq('is_active', true).order('category').order('name').limit(200),
+    sb.from('pos_products').select('id, name, price, category, image_url, status').eq('business_id', settings.business_id).eq('is_active', true).order('category').order('name').limit(200),
   ])
 
   return NextResponse.json({
@@ -37,6 +38,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       prep_time_minutes: settings.prep_time_minutes ?? null,
       theme: (settings.settings as { theme_color?: string } | null)?.theme_color ?? null,
     },
-    products: products ?? [],
+    products: (products ?? []).map(({ status, ...p }) => ({ ...p, sold_out: isSoldOut({ status }) })),
   })
 }

@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 60;
 
+import { bothStockFlags, isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 export const maxDuration = 30;
@@ -117,7 +118,7 @@ async function _GET(req: Request) {
   if (singleId) {
     const { data: product, error } = await supabase
       .from('pos_products')
-      .select('id,name,sku,barcode,description,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,is_active,show_online,image_url,category_id,supplier_id,brand_id,family_id,loyalty_earn_rate,case_quantity,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,pos_categories(name,color)')
+      .select('id,name,sku,barcode,description,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,show_online,image_url,category_id,supplier_id,brand_id,family_id,loyalty_earn_rate,case_quantity,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,pos_categories(name,color)')
       .eq('id', singleId)
       .eq('business_id', bid)
       .maybeSingle();
@@ -125,7 +126,7 @@ async function _GET(req: Request) {
     const { data: categories } = await supabase.from('pos_categories').select('*').eq('business_id', bid).order('name');
     return NextResponse.json({
       business_id: bid,
-      products: product ? [product] : [],
+      products: product ? [{ ...product, track_stock: isStockTracked(product) }] : [],
       categories: categories || [],
       sale_keys: [],
     });
@@ -135,7 +136,7 @@ async function _GET(req: Request) {
   const [{ data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
 supabase
       .from('pos_products')
-      .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
+      .select('id,name,sku,barcode,price,cost_price,tax_rate,tax_code_id,additional_tax_code_ids,stock_quantity,low_stock_threshold,track_stock,track_inventory,status,is_active,image_url,builder_type,category_id,alcohol_percentage,is_age_restricted,is_weight_based,price_per_kg,serial_tracked,is_schedule_drug,schedule_level,requires_script,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,performance_tier,pos_categories(name,color)')
       .eq('business_id', bid)
       .neq('agent_hidden', true)
       .order('grid_position', { ascending: true, nullsFirst: false })
@@ -173,7 +174,8 @@ supabase
     business_name:     biz?.name ?? 'AriaPOS',
     business_type:     (biz as any)?.industry ?? null,
     terminal_layout:   (biz as any)?.terminal_layout ?? null,
-    products:          productList,
+    // One answer for every screen that reads this list: counted, or not.
+    products:          productList.map(p => ({ ...p, track_stock: isStockTracked(p as StockFlags) })),
     categories:        categories || [],
     sale_keys:         saleKeys   || [],
   });
@@ -248,8 +250,8 @@ async function _POST(req: Request) {
     additional_tax_code_ids: Array.isArray(body.additional_tax_code_ids) ? body.additional_tax_code_ids : [],
     stock_quantity: parseInt(String(body.stock_quantity ?? 0)) || 0,
     low_stock_threshold: body.low_stock_threshold != null ? parseInt(String(body.low_stock_threshold)) || null : (body.reorder_point != null ? parseInt(String(body.reorder_point)) || null : null),
-    track_stock: body.track_stock !== undefined ? !!body.track_stock : (body.track_inventory !== undefined ? !!body.track_inventory : true),
-    track_inventory: body.track_inventory !== undefined ? !!body.track_inventory : (body.track_stock !== undefined ? !!body.track_stock : true),
+    // TILL-FIX-1 P1 — two flags for one thing: always written together.
+    ...(bothStockFlags(body) ?? { track_stock: true, track_inventory: true }),
     is_active: body.is_active !== undefined ? !!body.is_active : (body.active !== undefined ? !!body.active : true),
     status: body.status || 'draft',
     show_online: !!body.show_online,
@@ -393,6 +395,7 @@ async function _PATCH(req: Request) {
   for (const key of patchable) {
     if (key in body) updates[key] = body[key];
   }
+  Object.assign(updates, bothStockFlags(body) ?? {}) // both flags, always together (TILL-FIX-1 P1)
   // Alias handling
   if ('active' in body) updates.is_active = !!body.active;
 
