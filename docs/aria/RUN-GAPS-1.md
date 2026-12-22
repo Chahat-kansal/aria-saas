@@ -24,3 +24,20 @@ SUMMARY_PLACEHOLDER
 - Existing gate used: `pending_action` + `executeAction` (kill switch, "never" rules, audit log) + the existing Resend and ClickSend senders. A drafted message becomes a card with the exact recipient and words. Only its Send tap sends; the tap carries a fingerprint of those words. A typed or spoken "yes" is refused. The draft is claimed before sending, so a double tap sends one.
 - Mutation: fingerprint check removed → first survived (the executor's own check caught it), test strengthened, then 1 red; executor check removed → 1 red; claim removed → 4 red.
 - Not exercised against Resend or ClickSend (no real messages).
+
+### 5 — a goal's files read in its chats
+- Names of all files plus the passages that match the question, picked in code, at most 8,000 characters. Pictures are named as not read. A failed or slow read (7 s) is stated in the prompt.
+- Mutation: the join into the goal prompt removed → **survived first**, so a wiring test was added, then 1 red; ranking removed → 1 red.
+
+### 6 — ask about this, on any page
+- Record pages mapped: staff, products, till customers, CRM customers, sales, wholesale orders. Records opened in a panel: invoices, CRM customers, suppliers. Every other page: its name and purpose from the product map.
+- The record is re-read by id and business. A CRM customer never attaches as a till customer.
+- Mutation: business filter removed → 1 red.
+
+### 7 — Word in, formulas out
+- `.docx` read with the zip reader inside `xlsx` (no new package). `.doc` says what to do. An unreadable attachment used to vanish silently; now the answer says so.
+- New tool `build_spreadsheet` (cash flow, roster cost, recipe cost, budget): every formula is parsed against a short list of functions, worked out in code, and saved with its result so a phone preview shows numbers. Blue = typed in, black = formula, Notes sheet = where each number came from.
+- "In Excel" export: typed columns, frozen headers, filter, live SUM and stock-value formulas. Unknown stays blank.
+- `src/lib/artifacts` was not touched.
+- Mutation: circular check removed → 1 red; tracked-change filter removed → 1 red.
+- Files were opened with exceljs, not in Excel itself.

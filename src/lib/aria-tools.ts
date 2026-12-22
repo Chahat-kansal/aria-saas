@@ -224,6 +224,24 @@ NEVER refuse on schema errors — system has self-healing fallback.`,
     },
   },
   {
+    name: 'build_spreadsheet',
+    description: `Build an Excel workbook with LIVE formulas: a cash-flow forecast, roster cost, recipe costing, pricing or break-even model. Use when the owner wants a model, template, budget, forecast or calculator in a spreadsheet. For a plain list of records use generate_report.
+Read the real figures with your tools FIRST. Row 1 is the headers, so the first data row is row 2. A cell is a number, text, null (unknown: never invent it) or a formula such as "=B2*C2", "=SUM(D2:D8)", "=Inputs!B2". Allowed: + - * / comparisons, SUM AVERAGE MIN MAX COUNT ROUND ABS IF SUMPRODUCT. Put anything the owner may change in its own cell and refer to it. notes must say where every typed-in number came from.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        sheets: { type: 'array', items: { type: 'object', properties: {
+          name: { type: 'string' },
+          columns: { type: 'array', items: { type: 'object', properties: { header: { type: 'string' }, format: { type: 'string', enum: ['money', 'number', 'percent', 'text'] } }, required: ['header'] } },
+          rows: { type: 'array', items: { type: 'array', items: {} } },
+        }, required: ['name', 'columns', 'rows'] } },
+        notes: { type: 'array', items: { type: 'string' }, description: 'One line per source or assumption' },
+      },
+      required: ['title', 'sheets', 'notes'],
+    },
+  },
+  {
     name: 'fetch_url',
     description: 'Fetch the FULL content of any web page. Use after web_search to read a specific result in depth, or when the user gives a URL. Returns full text, not just a snippet.',
     input_schema: {
@@ -940,10 +958,9 @@ async function generateReport(input: Record<string, unknown>, businessId: string
     buf = Buffer.from(XLSX.utils.sheet_to_csv(ws), 'utf-8');
     mime = 'text/csv';
   } else {
-    const ws = XLSX.utils.json_to_sheet(filtered);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, title.slice(0, 31));
-    buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    // GAPS-1 (D4) — typed columns, frozen headers and live SUM / value formulas (was values only).
+    const { exportWorkbook } = await import('@/lib/aria/spreadsheet/workbook');
+    buf = await exportWorkbook(title, filtered as Array<Record<string, unknown>>);
     mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   }
 
@@ -956,6 +973,24 @@ async function generateReport(input: Record<string, unknown>, businessId: string
 
   const { data: signed } = await supabaseAdmin.storage.from('reports').createSignedUrl(path, 3600);
   return { ok: true, filename, rows: filtered.length, download_url: signed?.signedUrl, format, preview: filtered.slice(0, 5) };
+}
+
+/** GAPS-1 (C5) — a workbook of the cells and formulas Aria proposes, every formula checked and worked out in code. */
+async function buildSpreadsheet(input: Record<string, unknown>, businessId: string): Promise<unknown> {
+  const { readModel, modelWorkbook } = await import('@/lib/aria/spreadsheet/workbook');
+  const model = readModel(input);
+  if ('error' in model) return { error: model.error };
+  let built: Awaited<ReturnType<typeof modelWorkbook>>;
+  try { built = await modelWorkbook(model); } catch (e) { return { error: 'Not built. ' + (e as Error).message + '. Fix it and call this again.' }; }
+  const filename = (model.title.replace(/[^a-zA-Z0-9-]+/g, '_').slice(0, 50) || 'Spreadsheet') + '.xlsx';
+  const path = `aria-reports/${businessId}/${randomUUID()}_${filename}`;
+  const { error } = await supabaseAdmin.storage.from('reports').upload(path, built.buffer, { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', upsert: false });
+  if (error) return { error: 'The file could not be saved: ' + error.message };
+  const { data: signed, error: signErr } = await supabaseAdmin.storage.from('reports').createSignedUrl(path, 3600);
+  if (signErr || !signed) return { error: 'The file was made but no download link could be created. Ask again.' };
+  const rows = model.sheets.reduce((n, x) => n + x.rows.length, 0);
+  // The worked-out values go back so the answer quotes the workbook's own results, not a guess at them.
+  return { ok: true, filename, rows, format: 'xlsx', download_url: signed.signedUrl, formulas: built.formulas, results: model.sheets.map((x, i) => ({ sheet: x.name, last_rows: built.values[i].slice(-4) })) };
 }
 
 async function saveExtractedReceipt(input: Record<string, unknown>, businessId: string): Promise<unknown> {
@@ -1537,6 +1572,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return suggestPromotion(inp as Parameters<typeof suggestPromotion>[0]);
     case 'query_business_data':
       return queryBusinessData(inp, businessId);
+    case 'build_spreadsheet':
+      return buildSpreadsheet(inp, businessId);
     case 'generate_report':
       return generateReport(inp, businessId);
     case 'fetch_url': {

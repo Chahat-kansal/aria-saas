@@ -382,6 +382,17 @@
       "usdPerBusinessPerDayHigh": 0.066,
       "basis": "Per draft: ~700 system (incl. up to 4 KB snippets) + ~500 transcript tokens in, <=300 out at Haiku 4.5 $1/$5 per M ~= $0.0027 worst, typical ~$0.0022. Mid: 5 drafts/business/day (owner taps Draft with Aria, or auto-reply ON for one channel). High: ~30 drafts on a busy day with auto-reply ON everywhere (account rate default 30/h is the hard ceiling). Allergen questions are answered by code before any call ($0). Auto-reply is OFF by default, so most businesses sit at Low.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "gaps1_goal_files_spreadsheets",
+      "label": "GAPS-1 — goal files read in goal chats, the page block, and the build_spreadsheet tool",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.001,
+      "usdPerBusinessPerDayMid": 0.0143,
+      "usdPerBusinessPerDayHigh": 0.134,
+      "basis": "No new model call: extra tokens on existing Ask turns. Goal files: at most 8,000 characters (~2,600 tokens with labels) on a question asked inside a goal that has files, ~$0.0078 at Sonnet $3/M; mid 1/day, high 10. Page block: ~70 tokens on a floating-Ask question. Tool description: ~330 tokens per main-lane turn, mostly cache reads, ~$0.002/day at 20 turns. A built workbook: ~1,500 output tokens, ~$0.023 at $15/M; mid 1 every 5 days, high 2/day. Passages are picked and formulas worked out in code ($0).",
+      "rateCaveat": "Sonnet 4.6 $3/$15 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [

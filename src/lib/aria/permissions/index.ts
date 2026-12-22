@@ -60,6 +60,7 @@ export const TOOL_CATALOGUE: readonly ToolSpec[] = [
   T('fetch_url', 'Open a web page', 'external', null),
   T('generate_chart', 'Draw a chart', 'make', null),
   T('generate_report', 'Make a report', 'make', 'can_view_reports'),
+  T('build_spreadsheet', 'Build a spreadsheet with formulas', 'make', 'can_view_reports'),
   T('generate_pdf', 'Make a PDF', 'make', null),
   T('generate_image', 'Make an image', 'make', null),
   T('run_calculation', 'Do a calculation', 'make', null),
