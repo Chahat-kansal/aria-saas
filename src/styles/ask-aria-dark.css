@@ -111,6 +111,8 @@ html[data-ax-dark] .brow .send2{background:rgba(255,255,255,0.08)}
 html[data-ax-dark] .ax-surface{background:linear-gradient(163deg,#0C1018 0%,#101725 40%,#0E1420 70%,#0B0F17 100%)}
 html[data-ax-dark] .th .av,html[data-ax-dark] .m .a.aria,html[data-ax-dark] .ph .d{background:linear-gradient(140deg,#1D4FD0,#2563EB)}
 html[data-ax-dark] .m.me .bub{background:linear-gradient(138deg,#1D4FD0,#2563EB)}
+html[data-ax-dark] .brow .send2.ready{background:linear-gradient(150deg,#3B7BF0,#1D4FD0);color:#fff}
+html[data-ax-dark] .brow .send2.stop{background:#F2F4F7;color:#101828}
 html[data-ax-dark] .ax-room-h span,html[data-ax-dark] .nav a .badge{background:#8A5D07}
 html[data-ax-dark] .hill{background:#121826;box-shadow:none}
 html[data-ax-dark] .streaks{display:none}
