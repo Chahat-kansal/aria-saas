@@ -149,7 +149,7 @@ export default function ProfitLeaksPage() {
             body: JSON.stringify({ price: suggestedPrice }),
           })).ok) { setFixingId(null); return }
         } else {
-          router.push('/dashboard/products');
+          router.push('/pos/products');
           setFixingId(null);
           return;
         }

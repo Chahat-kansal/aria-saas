@@ -187,7 +187,7 @@ export default function SlowDayPage() {
             ].map(s => (
               <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>
                 <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{s.label}</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: s.color }}>{s.value}</div>
+                <div style={{ fontSize: 'clamp(18px, 5vw, 26px)', fontWeight: 700, color: s.color }}>{s.value}</div>
                 <div style={{ fontSize: 11, color: C.dim, marginTop: 4 }}>{s.sub}</div>
               </div>
             ))}

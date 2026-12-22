@@ -104,7 +104,7 @@ export default function OnlineOrderingPage() {
 
       {/* Left: order list */}
       <div style={{ flex: 1, padding: 24, maxWidth: 520, overflowY: 'auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Online Orders</h1>
           <div style={{ display: 'flex', gap: 8 }}>
             {(['queue','settings'] as const).map(t => (

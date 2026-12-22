@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true })
 /** Owner menu order first (Sidebar.tsx), then every other page under src/app/dashboard, then the owner app. */
 export function routes() {
   const side = readFileSync(join(root, 'src/components/dashboard/Sidebar.tsx'), 'utf8')
-  const menu = ['/dashboard', '/dashboard/ask-aria', ...[...side.matchAll(/href: '(\/dashboard[^'#]*)'/g)].map(m => m[1])]
+  const menu = ['/dashboard', '/dashboard/ask-aria', '/dashboard/staff', '/dashboard/customers', '/dashboard/loyalty', '/dashboard/bookings', '/dashboard/weekly-reports', '/dashboard/settings', '/dashboard/autopilot', '/dashboard/inventory', ...[...side.matchAll(/href: '(\/dashboard[^'#]*)'/g)].map(m => m[1])]
   const found = []
   const go = (d, r) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) go(p, r + '/' + f); else if (f === 'page.tsx') found.push(r) } }
   go(join(root, 'src/app/dashboard'), '/dashboard'); go(join(root, 'src/app/owner'), '/owner')

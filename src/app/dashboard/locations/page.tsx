@@ -372,8 +372,8 @@ export default function LocationsPage() {
 
           {/* ── Upgrade prompt for solo stores ──────────────── */}
           {isSolo && (
-            <div style={{ marginTop: 20, background: 'linear-gradient(135deg,rgba(127,184,151,0.08),rgba(29,158,117,0.06))', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 14, padding: '28px 32px' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
+            <div style={{ marginTop: 20, background: 'linear-gradient(135deg,rgba(127,184,151,0.08),rgba(29,158,117,0.06))', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 14, padding: 'clamp(18px, 5vw, 32px)' }}>
+              <div className="m-stack" style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
                 <div style={{ fontSize: 40, flexShrink: 0 }}>🏪</div>
                 <div>
                   <h3 style={{ fontSize: 17, fontWeight: 700, color: C.text, marginBottom: 8 }}>Opening a second store?</h3>
@@ -387,12 +387,12 @@ export default function LocationsPage() {
                       </div>
                     ))}
                   </div>
-                  <div style={{ display: 'flex', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button onClick={() => setView('add')}
                       style={{ padding: '10px 22px', borderRadius: 9, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                       + Add your second store
                     </button>
-                    <a href="/dashboard/settings/plan"
+                    <a href="/dashboard/billing"
                       style={{ padding: '10px 22px', borderRadius: 9, border: '1px solid ' + C.violet, color: C.violet, fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                       Enterprise — A$997/mo
                     </a>

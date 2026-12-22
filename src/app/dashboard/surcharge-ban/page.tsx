@@ -380,7 +380,7 @@ export default function SurchargeBanPage() {
                           You will be asked to confirm it&apos;s you. {proposal.stepup_reason}
                         </p>
                       )}
-                      <a href="/dashboard/decisions" style={{ display: 'inline-block', marginTop: 10, color: '#7FB897', fontSize: 13, fontWeight: 600 }}>
+                      <a href="/dashboard/approvals" style={{ display: 'inline-block', marginTop: 10, color: '#7FB897', fontSize: 13, fontWeight: 600 }}>
                         Go to Decisions to approve →
                       </a>
                     </>

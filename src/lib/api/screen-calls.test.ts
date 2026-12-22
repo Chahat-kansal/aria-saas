@@ -35,7 +35,7 @@ export function callsIn(text: string): Array<{ method: string; url: string }> {
     for (const p of m[1].matchAll(/'([^'\n]*)'|`([^`\n]*)`|\+\s*([\w.?!()[\]]+)/g)) url += p[1] ?? (p[2] !== undefined ? p[2].replace(/\$\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, 'X') : 'X')
     if (!url.startsWith('/api/')) continue
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 170).split(/fetch\(/i)[0]
-    out.push({ method: /^\s*,?[\s\S]{0,140}?method: ?['"](\w+)/.exec(after)?.[1] ?? 'GET', url: url.split('?')[0].replace(/\/$/, '').replace(/X+/g, 'X') })
+    out.push({ method: /^\s*,?[\s\S]{0,140}?method: *['"](\w+)/.exec(after)?.[1] ?? 'GET', url: url.split('?')[0].replace(/\/$/, '').replace(/X+/g, 'X') })
   }
   return out
 }
