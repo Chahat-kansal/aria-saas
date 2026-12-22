@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react';
 
 interface Recipe { id: string; name: string; cost_per_serve?: number | null; }
@@ -23,12 +24,13 @@ export default function RecipeWasteModal({ recipe, businessId, onClose }: { reci
   async function add() {
     setSaving(true);
     const waste_cost = recipe.cost_per_serve != null ? qty * Number(recipe.cost_per_serve) : null;
-    await fetch('/api/recipes/waste', {
+    const saved = (await saveFetch('/api/recipes/waste', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: businessId, recipe_id: recipe.id, wasted_quantity: qty, unit, reason, waste_cost }),
-    });
-    setSaving(false);
+    })).ok
+    setSaving(false)
+    if (!saved) return
     setQty(1);
     load();
   }
@@ -42,7 +44,7 @@ export default function RecipeWasteModal({ recipe, businessId, onClose }: { reci
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-white font-semibold">Log waste</h3>
-            <p className="text-xs" style={{ color: '#6b7280' }}>{recipe.name}</p>
+            <p className="text-xs" style={{ color: '#9CA3AF' }}>{recipe.name}</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-lg">×</button>
         </div>

@@ -1,4 +1,6 @@
 'use client'
+import { formatAuDate } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
@@ -23,7 +25,7 @@ const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sic
 
 function statusColor(s: string) {
   if (s === 'approved') return { bg: 'rgba(34,197,94,0.15)', color: '#22c55e' }
-  if (s === 'declined') return { bg: 'rgba(239,68,68,0.15)', color: '#ef4444' }
+  if (s === 'declined') return { bg: 'rgba(239,68,68,0.15)', color: '#F87171' }
   return { bg: 'rgba(245,158,11,0.15)', color: '#f59e0b' }
 }
 
@@ -72,7 +74,7 @@ export default function LeavePage() {
 
   const action = async (id: string, status: 'approved' | 'declined') => {
     setActioning(id)
-    await fetch(`/api/staff/leave/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    await saveFetch(`/api/staff/leave/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
     setActioning(null)
     load()
   }
@@ -80,7 +82,7 @@ export default function LeavePage() {
   const submit = async () => {
     if (!form.staff_id || !form.start_date || !form.end_date) return
     const days = daysBetween(form.start_date, form.end_date)
-    await fetch('/api/staff/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, days_taken: days }) })
+    if (!(await saveFetch('/api/staff/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, days_taken: days }) })).ok) return
     setForm({ staff_id: '', leave_type: 'annual', start_date: '', end_date: '', notes: '' })
     setShowForm(false)
     load()
@@ -107,13 +109,13 @@ export default function LeavePage() {
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Leave management</h1>
           <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{pending.length} pending · {approvedThisMonth} approved this month</p>
         </div>
-        <button onClick={() => setShowForm(v => !v)} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 8, padding: '8px 16px', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
+        <button onClick={() => setShowForm(v => !v)} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 8, padding: '8px 16px', fontWeight: 600, cursor: 'pointer', fontSize: 13 }}>
           + New request
         </button>
       </div>
 
       {/* Stats */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
         {[
           { label: 'Pending', value: pending.length, color: C.amber },
           { label: 'Approved this month', value: approvedThisMonth, color: C.green },
@@ -130,7 +132,7 @@ export default function LeavePage() {
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 16 }}>
         {(['requests','balances','calendar'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? C.green : C.muted }}>
+          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
             {t.charAt(0).toUpperCase()+t.slice(1)}
           </button>
         ))}
@@ -140,7 +142,7 @@ export default function LeavePage() {
       {showForm && (
         <div style={{ background: 'rgba(45,82,64,0.1)', border: '1px solid rgba(45,82,64,0.3)', borderRadius: 12, padding: 16, marginBottom: 16 }}>
           <p style={{ fontSize: 14, fontWeight: 600, color: C.green, marginBottom: 12 }}>New leave request</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <div>
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Staff member</label>
               <select value={form.staff_id} onChange={e => setForm(p=>({...p,staff_id:e.target.value}))} style={INP}>
@@ -170,7 +172,7 @@ export default function LeavePage() {
             <input value={form.notes} onChange={e => setForm(p=>({...p,notes:e.target.value}))} placeholder="Reason for leave…" style={INP} />
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button onClick={submit} disabled={!form.staff_id||!form.start_date||!form.end_date} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 8, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontSize: 13, opacity: !form.staff_id ? 0.5 : 1 }}>Submit</button>
+            <button onClick={submit} disabled={!form.staff_id||!form.start_date||!form.end_date} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 8, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontSize: 13, opacity: !form.staff_id ? 0.5 : 1 }}>Submit</button>
             <button onClick={() => setShowForm(false)} style={{ background: 'transparent', color: C.muted, border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 16px', cursor: 'pointer', fontSize: 13 }}>Cancel</button>
           </div>
         </div>
@@ -200,13 +202,13 @@ export default function LeavePage() {
                           <span style={{ fontWeight: 700, fontSize: 15 }}>{name}</span>
                           <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: sc.bg, color: sc.color, fontWeight: 600 }}>{req.status}</span>
                         </div>
-                        <p style={{ fontSize: 13, color: C.muted }}>{LEAVE_TYPES[req.leave_type] ?? req.leave_type} · {req.start_date} → {req.end_date} · <strong style={{ color: C.text }}>{req.days_taken} day{req.days_taken!==1?'s':''}</strong></p>
+                        <p style={{ fontSize: 13, color: C.muted }}>{LEAVE_TYPES[req.leave_type] ?? req.leave_type} · {formatAuDate(req.start_date) || req.start_date} → {formatAuDate(req.end_date) || req.end_date} · <strong style={{ color: C.text }}>{req.days_taken} day{req.days_taken!==1?'s':''}</strong></p>
                         {req.notes && <p style={{ fontSize: 12, color: C.muted, marginTop: 4, fontStyle: 'italic' }}>"{req.notes}"</p>}
                         {req.approved_at && <p style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>Approved {new Date(req.approved_at).toLocaleDateString('en-AU')}</p>}
                       </div>
                       {req.status === 'pending' && (
                         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                          <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer', fontWeight: 600 }}>Approve</button>
+                          <button onClick={() => action(req.id,'approved')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600 }}>Approve</button>
                           <button onClick={() => action(req.id,'declined')} disabled={actioning===req.id} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.1)', color: C.red, border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}>Decline</button>
                         </div>
                       )}
@@ -267,12 +269,12 @@ export default function LeavePage() {
           <p style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
             Approved leave — {now.toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })}
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4, marginBottom: 8 }}>
             {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => (
               <div key={d} style={{ textAlign: 'center', fontSize: 11, color: C.muted, padding: '4px 0' }}>{d}</div>
             ))}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4 }}>
             {Array.from({ length: daysInMonth }, (_, i) => {
               const dayStr = `${monthPrefix}-${String(i + 1).padStart(2, '0')}`
               const onLeave = approvedLeave.filter(l => l.start_date <= dayStr && l.end_date >= dayStr)

@@ -12,7 +12,7 @@ interface Announcement {
 }
 
 function priorityStyle(p: string) {
-  if (p === 'urgent') return { bg: 'rgba(239,68,68,0.15)', color: '#ef4444', label: 'Urgent' }
+  if (p === 'urgent') return { bg: 'rgba(239,68,68,0.15)', color: '#F87171', label: 'Urgent' }
   if (p === 'high') return { bg: 'rgba(245,158,11,0.15)', color: '#f59e0b', label: 'High' }
   return { bg: 'rgba(34,197,94,0.12)', color: '#86efac', label: 'Normal' }
 }
@@ -78,7 +78,7 @@ export default function AnnouncementsPage() {
         </div>
         <button onClick={() => setShowForm(true)}
           className="px-4 py-2 rounded-lg text-sm font-semibold"
-          style={{ background: '#2D5240', color: '#7FB897' }}>
+          style={{ background: '#2D5240', color: '#9AD0B2' }}>
           + Post announcement
         </button>
       </header>
@@ -122,7 +122,7 @@ export default function AnnouncementsPage() {
           <div className="flex gap-2">
             <button onClick={post} disabled={saving}
               className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
-              style={{ background: '#2D5240', color: '#7FB897' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2' }}>
               {saving ? 'Posting…' : 'Post'}
             </button>
             <button onClick={() => { setShowForm(false); setError('') }}

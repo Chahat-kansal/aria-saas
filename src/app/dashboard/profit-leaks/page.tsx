@@ -1,4 +1,6 @@
 'use client';
+import { formatAuDate } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { dailyLeakSeries } from '@/lib/aria/fix-round-4a-data';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -81,7 +83,7 @@ export default function ProfitLeaksPage() {
         setLoading(false);
         const stale = !d.last_run_at || Date.now() - new Date(d.last_run_at).getTime() > 24 * 3600000;
         if (stale) {
-          const pr = await fetch('/api/aria/profit-analysis', {
+          const pr = await saveFetch('/api/aria/profit-analysis', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ business_id: business!.id }),
           });
@@ -108,7 +110,7 @@ export default function ProfitLeaksPage() {
     if (!business?.id) return;
     setRefreshing(true);
     try {
-      const res = await fetch('/api/aria/profit-analysis', {
+      const res = await saveFetch('/api/aria/profit-analysis', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id }),
       });
@@ -122,7 +124,7 @@ export default function ProfitLeaksPage() {
   }
 
   async function markFixed(id: string) {
-    await fetch('/api/aria/profit-analysis', {
+    await saveFetch('/api/aria/profit-analysis', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, business_id: business?.id }),
     }).catch(() => null);
@@ -142,12 +144,12 @@ export default function ProfitLeaksPage() {
       if (catKey === 'pricing_gap') {
         const suggestedPrice = (leak as unknown as { data?: { suggested_price?: number } }).data?.suggested_price;
         if (suggestedPrice) {
-          await fetch('/api/pos/products/' + leak.id, {
+          if (!(await saveFetch('/api/pos/products/' + leak.id, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ price: suggestedPrice }),
-          }).catch(() => null);
+          })).ok) { setFixingId(null); return }
         } else {
-          router.push('/dashboard/products');
+          router.push('/pos/products');
           setFixingId(null);
           return;
         }
@@ -160,10 +162,10 @@ export default function ProfitLeaksPage() {
         setFixingId(null);
         return;
       } else if (catKey === 'lost_sales') {
-        await fetch('/api/pos/purchase-orders', {
+        if (!(await saveFetch('/api/pos/purchase-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, notes: 'Auto-created from profit leak: ' + leak.title }),
-        }).catch(() => null);
+        })).ok) { setFixingId(null); return }
       } else {
         router.push('/dashboard/ask-aria?q=' + encodeURIComponent('Fix profit leak: ' + leak.title));
         setFixingId(null);
@@ -215,7 +217,7 @@ export default function ProfitLeaksPage() {
     return (
       <div style={{ padding: '24px 28px', maxWidth: 800 }}>
         <div style={{ height: 28, background: 'rgba(255,255,255,0.06)', borderRadius: 10, width: 260, marginBottom: 16 }} />
-        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
           {[1,2,3].map(i => <div key={i} style={{ height: 72, background: 'rgba(255,255,255,0.04)', borderRadius: 12 }} />)}
         </div>
         {[1,2,3,4].map(i => <div key={i} style={{ height: 100, background: 'rgba(255,255,255,0.04)', borderRadius: 12, marginBottom: 10 }} />)}
@@ -365,7 +367,7 @@ export default function ProfitLeaksPage() {
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       onClick={() => router.push('/dashboard/ask-aria?q=' + encodeURIComponent('How do I fix: ' + leak.title))}
-                      style={{ padding: '6px 14px', borderRadius: 8, background: '#1D9E75', color: '#fff', fontSize: 11, fontWeight: 700, border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
+                      style={{ padding: '6px 14px', borderRadius: 8, background: '#178260', color: '#fff', fontSize: 11, fontWeight: 700, border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
                       Fix with Aria →
                     </button>
                     <button onClick={() => handleLeakFix(leak, key)} disabled={fixingId === leak.id}
@@ -411,7 +413,7 @@ export default function ProfitLeaksPage() {
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                   {['Date', 'Staff', 'Hours', 'Labour cost', 'Revenue', 'Efficiency', 'Status'].map(h => (
-                    <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{h}</th>
+                    <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -420,7 +422,7 @@ export default function ProfitLeaksPage() {
                   const col = s.status === 'profitable' ? '#22C55E' : s.status === 'breakeven' ? '#f59e0b' : '#EF4444'
                   return (
                     <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                      <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.7)' }}>{s.date}</td>
+                      <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.7)' }}>{formatAuDate(s.date) || s.date}</td>
                       <td style={{ padding: '10px 14px', color: '#fff', fontWeight: 500 }}>{s.staff}</td>
                       <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.6)' }}>{s.hours}h</td>
                       <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.6)' }}>${s.labour_cost.toFixed(2)}</td>

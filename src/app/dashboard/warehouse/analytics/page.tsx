@@ -139,9 +139,9 @@ export default function WarehouseAnalyticsPage() {
               ].map(kpi => (
                 <div key={kpi.label} className="rounded-xl p-4 border"
                   style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
-                  <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.4)' }}>{kpi.label}</p>
+                  <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.55)' }}>{kpi.label}</p>
                   <p className="text-2xl font-bold" style={{ color: kpi.color }}>{kpi.value}</p>
-                  <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>{kpi.sub}</p>
+                  <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.5)' }}>{kpi.sub}</p>
                 </div>
               ))}
             </div>
@@ -151,7 +151,7 @@ export default function WarehouseAnalyticsPage() {
               <div className="rounded-xl p-4 border" style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
                 <div className="flex items-center justify-between mb-3">
                   <p className="text-sm font-medium text-white">14-day stock flow</p>
-                  <div className="flex items-center gap-4 text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                  <div className="flex items-center gap-4 text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>
                     <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-[#1D9E75]" />Inbound</span>
                     <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-[#ef4444]" />Outbound</span>
                   </div>
@@ -166,7 +166,7 @@ export default function WarehouseAnalyticsPage() {
                     </div>
                   ))}
                 </div>
-                <div className="flex justify-between mt-1 text-[9px]" style={{ color: 'rgba(255,255,255,0.2)' }}>
+                <div className="flex justify-between mt-1 text-[9px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
                   <span>{trend[0]?.date?.slice(5)}</span>
                   <span>{trend[trend.length - 1]?.date?.slice(5)}</span>
                 </div>
@@ -187,7 +187,7 @@ export default function WarehouseAnalyticsPage() {
                   className="p-4 rounded-xl border transition-colors"
                   style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
                   <p className="text-sm font-medium text-white mb-0.5">{link.label}</p>
-                  <p className="text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>{link.desc}</p>
+                  <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>{link.desc}</p>
                 </Link>
               ))}
             </div>

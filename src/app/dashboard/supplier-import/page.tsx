@@ -160,7 +160,7 @@ export default function SupplierImportPage() {
             <p style={{ fontSize: 32, marginBottom: 12 }}>📥</p>
             <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Drop your supplier CSV here</p>
             <p style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>or click to browse</p>
-            <label style={{ padding: '10px 24px', borderRadius: 10, background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'inline-block' }}>
+            <label style={{ padding: '10px 24px', borderRadius: 10, background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'inline-block' }}>
               Browse CSV
               <CatchInput label="Supplier price CSV" accept=".csv,text/csv" onChange={onFileInput} style={{ display: 'none' }} />
             </label>
@@ -187,7 +187,7 @@ export default function SupplierImportPage() {
 
       {step === 'review' && (
         <>
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
             {[
               { label: 'Total rows', value: rows.length, color: C.text },
               { label: 'Matched', value: matched, color: C.green },
@@ -328,7 +328,7 @@ export default function SupplierImportPage() {
         <div style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>✅</div>
           <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>Import complete</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10, marginBottom: 20 }}>
             <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '14px' }}>
               <p style={{ fontSize: 11, color: C.muted }}>Updated</p>
               <p style={{ fontSize: 24, fontWeight: 700, color: C.green }}>{result.updated}</p>
@@ -345,7 +345,7 @@ export default function SupplierImportPage() {
             </div>
           )}
           <button onClick={() => { setStep('upload'); setRows([]); setResult(null) }}
-            style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#178260', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
             Import another file
           </button>
         </div>

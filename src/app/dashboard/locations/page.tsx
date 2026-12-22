@@ -1,4 +1,5 @@
 'use client'
+import { businessToday } from '@/lib/date-au'
 import { isStockTracked } from '@/lib/products/availability'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -65,7 +66,7 @@ export default function LocationsPage() {
 
       const since30 = new Date(Date.now() - 30 * 86400000).toISOString()
       const since7 = new Date(Date.now() - 7 * 86400000).toISOString()
-      const today = new Date().toISOString().split('T')[0]
+      const today = businessToday(business?.timezone)
 
       const enriched: Loc[] = await Promise.all(bizList.map(async loc => {
         try {
@@ -190,7 +191,7 @@ export default function LocationsPage() {
             </button>
           ))}
           <button onClick={() => setView(view === 'add' ? 'overview' : 'add')}
-            style={{ padding: '6px 16px', borderRadius: 8, border: 'none', background: view === 'add' ? 'rgba(255,255,255,0.06)' : '#1D9E75', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            style={{ padding: '6px 16px', borderRadius: 8, border: 'none', background: view === 'add' ? 'rgba(255,255,255,0.06)' : '#178260', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
             {view === 'add' ? '← Cancel' : '+ Add location'}
           </button>
         </div>
@@ -201,7 +202,7 @@ export default function LocationsPage() {
         <div style={{ background: C.card, border: '1px solid rgba(29,158,117,0.3)', borderRadius: 14, padding: '24px', marginBottom: 24 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Add new location</h2>
           <p style={{ fontSize: 12, color: C.dim, marginBottom: 16 }}>Creates a new Aria OS account linked to your network. You can switch between stores from the sidebar.</p>
-          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 14 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 14 }}>
             {([['Store name *', addName, setAddName, 'e.g. Fitzroy Store'], ['City', addCity, setAddCity, 'e.g. Melbourne'], ['Address', addAddr, setAddAddr, 'e.g. 123 Smith St']] as const).map(([label, val, set, ph]) => (
               <div key={label}>
                 <label style={{ fontSize: 11, color: C.dim, fontWeight: 600, display: 'block', marginBottom: 5 }}>{label}</label>
@@ -221,7 +222,7 @@ export default function LocationsPage() {
       {!loading && loadError && (
         <div role="alert" style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '14px 18px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{loadError} Nothing below is a zero — it could not be read.</span>
-          <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + C.border, background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+          <button onClick={() => load()} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid ' + C.border, background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       )}
       {!loading && !loadError && anySalesUnknown && (
@@ -235,7 +236,7 @@ export default function LocationsPage() {
         <>
           {/* ── Network KPI bar (multi only) ─────────────────── */}
           {!isSolo && (
-            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
               {[
                 { label: 'Network revenue 30d', value: anySalesUnknown ? '—' : fmt(totalRev), color: C.green },
                 { label: 'Total transactions', value: anySalesUnknown ? '—' : String(totalTx), color: C.text },
@@ -324,7 +325,7 @@ export default function LocationsPage() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 9, marginBottom: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 9, marginBottom: 14 }}>
                   {[
                     { label: 'Revenue 30d', value: loc.salesUnknown ? '—' : fmt(loc.rev30), color: C.green },
                     { label: 'Transactions', value: loc.salesUnknown ? '—' : String(loc.tx30), color: C.text },
@@ -372,27 +373,27 @@ export default function LocationsPage() {
 
           {/* ── Upgrade prompt for solo stores ──────────────── */}
           {isSolo && (
-            <div style={{ marginTop: 20, background: 'linear-gradient(135deg,rgba(127,184,151,0.08),rgba(29,158,117,0.06))', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 14, padding: '28px 32px' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
+            <div style={{ marginTop: 20, background: 'linear-gradient(135deg,rgba(127,184,151,0.08),rgba(29,158,117,0.06))', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 14, padding: 'clamp(18px, 5vw, 32px)' }}>
+              <div className="m-stack" style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
                 <div style={{ fontSize: 40, flexShrink: 0 }}>🏪</div>
                 <div>
                   <h3 style={{ fontSize: 17, fontWeight: 700, color: C.text, marginBottom: 8 }}>Opening a second store?</h3>
                   <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6, marginBottom: 16 }}>
                     Aria gives you one view across all locations — revenue comparison, stock alerts, till variance, and staff performance. No other tool at this price does this.
                   </p>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 7, marginBottom: 20, maxWidth: 520 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 7, marginBottom: 20, maxWidth: 520 }}>
                     {['Revenue bar chart with week-on-week delta', 'Per-store low stock alerts', 'Till variance tracking per location', 'Aria intelligence across your network', 'Top product by store', 'One-click stocktake & cash-up per store'].map(f => (
                       <div key={f} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: C.muted }}>
                         <span style={{ color: C.green, fontWeight: 700 }}>✓</span> {f}
                       </div>
                     ))}
                   </div>
-                  <div style={{ display: 'flex', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button onClick={() => setView('add')}
-                      style={{ padding: '10px 22px', borderRadius: 9, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                      style={{ padding: '10px 22px', borderRadius: 9, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                       + Add your second store
                     </button>
-                    <a href="/dashboard/settings/plan"
+                    <a href="/dashboard/billing"
                       style={{ padding: '10px 22px', borderRadius: 9, border: '1px solid ' + C.violet, color: C.violet, fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>
                       Enterprise — A$997/mo
                     </a>

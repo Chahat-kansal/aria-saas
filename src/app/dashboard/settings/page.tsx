@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 import { TradingHoursEditor } from '@/components/settings/TradingHoursEditor'
@@ -64,7 +65,7 @@ export default function DashboardSettingsPage() {
   async function saveNewOutlet() {
     if (!outletForm.name.trim()) return
     setSavingOutlet(true)
-    const res = await fetch('/api/pos/outlets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: outletForm.name.trim(), address: outletForm.address || null, phone: outletForm.phone || null, is_active: true }) })
+    const res = await saveFetch('/api/pos/outlets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: outletForm.name.trim(), address: outletForm.address || null, phone: outletForm.phone || null, is_active: true }) })
     const d = await res.json()
     if (d.outlet) { setOutlets(os => [...os, d.outlet]); setShowAddOutlet(false); setOutletForm({ name: '', address: '', phone: '', is_active: true }) }
     setSavingOutlet(false)
@@ -72,15 +73,16 @@ export default function DashboardSettingsPage() {
 
   async function updateOutletPatch(id: string, form: typeof outletForm) {
     setSavingOutlet(true)
-    await fetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name.trim(), address: form.address || null, phone: form.phone || null, is_active: form.is_active }) })
+    const saved = (await saveFetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: form.name.trim(), address: form.address || null, phone: form.phone || null, is_active: form.is_active }) })).ok
+    setSavingOutlet(false)
+    if (!saved) return
     setOutlets(os => os.map(o => o.id === id ? { ...o, name: form.name.trim(), address: form.address || null, phone: form.phone || null, is_active: form.is_active } : o))
     setEditingOutlet(null)
-    setSavingOutlet(false)
   }
 
   async function toggleOutletActive(id: string, next: boolean) {
     setOutlets(os => os.map(o => o.id === id ? { ...o, is_active: next } : o))
-    await fetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: next }) }).catch(() => {})
+    await saveFetch(`/api/pos/outlets?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: next }) }).catch(() => {})
   }
 
   function loadFeatures() {
@@ -91,7 +93,7 @@ export default function DashboardSettingsPage() {
   async function toggleFeature(key: string, next: boolean) {
     setTogglingKey(key)
     setFeatures(fs => fs.map(f => f.key === key ? { ...f, enabled: next } : f))
-    await fetch('/api/settings/features', {
+    await saveFetch('/api/settings/features', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ choices: { [key]: next } }),
     }).catch(() => {
@@ -133,7 +135,7 @@ export default function DashboardSettingsPage() {
 
   async function save() {
     setSaving(true)
-    await fetch('/api/settings/business', {
+    await saveFetch('/api/settings/business', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, abn, city, address, phone, google_place_id: googlePlaceId || null, owner_phone: ownerPhone || null, alert_sms_enabled: notifSMS }),
     }).catch(() => {})
@@ -205,7 +207,7 @@ export default function DashboardSettingsPage() {
       {stepUpSheet}
 
       {/* Tab bar */}
-      <div ref={tabPill} style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>
+      <div ref={tabPill} className="m-tab-scroll" style={{ display: 'flex', gap: 2, marginBottom: 28, borderBottom: '1px solid var(--divider)' }}>
         {TABS.map((t, i) => (
           <button key={t} onClick={() => setTab(i)} aria-pressed={tab === i}
             style={{ padding: '9px 16px', border: 'none', background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: tab === i ? 700 : 400, color: tab === i ? 'var(--text-primary)' : 'var(--text-secondary)', borderBottom: tab === i ? '2px solid var(--violet)' : '2px solid transparent', marginBottom: -1 }}>
@@ -220,7 +222,7 @@ export default function DashboardSettingsPage() {
             <label style={lbl}>Business name</label>
             <input style={inp} value={name} onChange={e => setName(e.target.value)} placeholder="Your business name" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14 }}>
             <div>
               <label style={lbl}>ABN</label>
               <input style={inp} value={abn} onChange={e => setAbn(e.target.value)} placeholder="e.g. 12 345 678 901" />

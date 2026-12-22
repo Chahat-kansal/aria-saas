@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import FeatureRenderer, { type BusinessFeature } from '@/components/features/FeatureRenderer';
@@ -95,7 +96,7 @@ export default function CustomFeaturesPage() {
   const removeFeature = useCallback(async (id: string) => {
     setRemovingId(id);
     try {
-      await fetch(`/api/business-features/${id}`, { method: 'DELETE' });
+      if (!(await saveFetch(`/api/business-features/${id}`, { method: 'DELETE' })).ok) return
       setFeatures(prev => prev.filter(f => f.id !== id));
     } catch { /* silent */ }
     setRemovingId(null);
@@ -132,7 +133,7 @@ export default function CustomFeaturesPage() {
               <span className="text-[#1D9E75] font-bold text-base">✦</span>
               <p className="text-white font-medium text-sm">Tell Aria what you want to track</p>
             </div>
-            <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.55)' }}>
               Describe a metric, leaderboard, tracker, calculator or data table in plain English.
               Aria builds it live — only your business sees it.
             </p>
@@ -152,7 +153,7 @@ export default function CustomFeaturesPage() {
                 onClick={generate}
                 disabled={!request.trim()}
                 className="px-5 py-3 rounded-xl text-sm font-medium self-end transition-opacity disabled:opacity-40 flex-shrink-0"
-                style={{ background: '#1D9E75', color: '#fff' }}
+                style={{ background: '#178260', color: '#fff' }}
               >
                 Build it
               </button>
@@ -195,7 +196,7 @@ export default function CustomFeaturesPage() {
               <div className="mb-5">
                 <FeatureRenderer feature={demoFeature} businessId={business?.id ?? ''} />
               </div>
-              <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.4)' }}>
+              <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.55)' }}>
                 This will be added to your dashboard and live-updated with your real data.
               </p>
               <div className="flex gap-3">
@@ -244,7 +245,7 @@ export default function CustomFeaturesPage() {
                       onClick={() => removeFeature(f.id)}
                       disabled={removingId === f.id}
                       className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] transition-colors disabled:opacity-50"
-                      style={{ background: 'rgba(239,68,68,0.2)', color: '#ef4444' }}
+                      style={{ background: 'rgba(239,68,68,0.2)', color: '#F87171' }}
                       title="Remove feature"
                     >
                       {removingId === f.id ? '…' : '✕'}

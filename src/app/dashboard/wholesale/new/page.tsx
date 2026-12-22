@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -50,7 +51,7 @@ const C = {
   borderActive: 'rgba(127,184,151,0.18)',
   text: '#fff',
   muted: 'rgba(255,255,255,0.6)',
-  tertiary: 'rgba(255,255,255,0.35)',
+  tertiary: 'rgba(255,255,255,0.55)',
   danger: '#f87171',
   warning: '#fbbf24',
 }
@@ -226,7 +227,7 @@ export default function WholesaleNewPage() {
     setSaving(true)
     try {
       // Create draft order
-      const orderRes = await fetch('/api/wholesale/orders', {
+      const orderRes = await saveFetch('/api/wholesale/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: bid, customer_id: selectedCustomer?.id ?? null }),
@@ -237,7 +238,7 @@ export default function WholesaleNewPage() {
 
       // Add items
       for (const item of cart) {
-        await fetch('/api/wholesale/orders/' + orderId + '/items', {
+        await saveFetch('/api/wholesale/orders/' + orderId + '/items', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -251,19 +252,17 @@ export default function WholesaleNewPage() {
       }
 
       // Recalculate totals
-      await fetch('/api/wholesale/orders/' + orderId + '/totals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
-
-      // Update notes if any
-      if (notes.trim()) {
-        await fetch('/api/wholesale/orders/' + orderId, {
+      const saved = (await saveFetch('/api/wholesale/orders/' + orderId + '/totals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })).ok
+    setSaving(false)
+    if (!saved) return
+    if (notes.trim()) {
+        await saveFetch('/api/wholesale/orders/' + orderId, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ notes }),
         })
       }
-
-      setSaving(false)
-      if (andRedirect) {
+    if (andRedirect) {
         router.push('/dashboard/wholesale/' + orderId + '/review')
       } else {
         router.push('/dashboard/wholesale')
@@ -493,7 +492,7 @@ export default function WholesaleNewPage() {
       )}
 
       {/* Two-column layout */}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+      <div className="m-stack" style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
         {/* Product picker — 60% */}
         <div style={{ flex: '0 0 60%', minWidth: 0 }}>
           <div style={{ background: C.card, borderRadius: 12, border: '1px solid ' + C.border, padding: 16 }}>

@@ -23,7 +23,7 @@ async function _GET(_req: Request) {
   if (!bid) return NextResponse.json({ runs: [] })
 
   const { data } = await supabase.from('payroll_runs')
-    .select('id, period_start, period_end, status, total_gross_cents, total_super_cents, staff_count, created_at')
+    .select('id, period_start, period_end, status, total_gross_cents, total_super_cents, total_tax_cents, staff_count, created_at')
     .eq('business_id', bid)
     .order('period_start', { ascending: false })
     .limit(24)

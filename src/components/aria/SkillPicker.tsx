@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { Plus, X, Trash2 } from 'lucide-react'
 import { velocityTilt } from '@/components/motion/enhancers'
@@ -73,7 +74,7 @@ export function SkillPicker({ onRun }: { onRun?: (slash: string) => void } = {})
   async function toggle(id: string, enabled: boolean) {
     setSkills(s => s.map(x => x.id === id ? { ...x, enabled } : x))
     try {
-      await fetch('/api/aria/skills', {
+      await saveFetch('/api/aria/skills', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, enabled }),
@@ -126,7 +127,7 @@ export function SkillPicker({ onRun }: { onRun?: (slash: string) => void } = {})
 
   async function remove(id: string) {
     if (!confirm('Delete this custom skill?')) return
-    await fetch('/api/aria/skills?id=' + id, { method: 'DELETE' })
+    if (!(await saveFetch('/api/aria/skills?id=' + id, { method: 'DELETE' })).ok) return
     load()
   }
 

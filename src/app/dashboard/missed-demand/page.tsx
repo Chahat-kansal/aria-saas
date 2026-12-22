@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { AriaSays } from '@/components/dashboard/AriaSays';
@@ -72,11 +73,11 @@ export default function MissedDemandPage() {
     if (!business?.id) return;
     setAnalyzing(item.id);
     try {
-      await fetch('/api/aria/missed-demand-analysis', {
+      if (!(await saveFetch('/api/aria/missed-demand-analysis', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, missed_demand_id: item.id }),
-      });
+      })).ok) return
       fetchItems();
     } finally {
       setAnalyzing(null);
@@ -85,11 +86,11 @@ export default function MissedDemandPage() {
 
   async function updateStatus(id: string, status: string) {
     if (!business?.id) return;
-    await fetch('/api/pos/missed-demand', {
+    if (!(await saveFetch('/api/pos/missed-demand', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, business_id: business.id, status }),
-    });
+    })).ok) return
     fetchItems();
   }
 
@@ -97,7 +98,7 @@ export default function MissedDemandPage() {
     if (!business?.id || !addForm.product_name.trim()) return;
     setAdding(true);
     try {
-      await fetch('/api/pos/missed-demand', {
+      if (!(await saveFetch('/api/pos/missed-demand', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -108,7 +109,7 @@ export default function MissedDemandPage() {
           estimated_quantity_wanted: parseInt(addForm.estimated_quantity_wanted) || 1,
           logged_by: 'manual',
         }),
-      });
+      })).ok) return
       setShowAddModal(false);
       setAddForm({ product_name: '', product_category: '', customer_note: '', estimated_quantity_wanted: '1' });
       fetchItems();
@@ -141,7 +142,7 @@ export default function MissedDemandPage() {
         <button
           onClick={() => setShowAddModal(true)}
           className="px-4 py-2 rounded-lg text-sm font-medium"
-          style={{ background: '#1D9E75', color: '#fff' }}>
+          style={{ background: '#178260', color: '#fff' }}>
           + Log Missed Sale
         </button>
       </div>
@@ -158,7 +159,7 @@ export default function MissedDemandPage() {
                 <p className="text-white text-sm font-medium">
                   Aria estimates <span className="text-[#1D9E75]">A${(totalOpportunity / 100).toFixed(0)}/month</span> in recoverable revenue from {analysed} analysed items.
                 </p>
-                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>
                   Stock the highest-confidence items to capture this demand.
                 </p>
               </div>
@@ -175,7 +176,7 @@ export default function MissedDemandPage() {
           ].map(stat => (
             <div key={stat.label} className="rounded-xl p-4 border"
               style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
-              <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.4)' }}>{stat.label}</p>
+              <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.55)' }}>{stat.label}</p>
               <p className="text-2xl font-bold" style={{ color: stat.color }}>{stat.value}</p>
             </div>
           ))}
@@ -202,7 +203,7 @@ export default function MissedDemandPage() {
             <div className="w-6 h-6 rounded-full border-2 border-[#1D9E75] border-t-transparent animate-spin" />
           </div>
         ) : items.length === 0 ? (
-          <div className="text-center py-16" style={{ color: 'rgba(255,255,255,0.3)' }}>
+          <div className="text-center py-16" style={{ color: 'rgba(255,255,255,0.5)' }}>
             <p className="text-lg mb-2">No missed demand logged yet</p>
             <p className="text-sm">Log items customers ask for that you don't stock — Aria will analyse the opportunity.</p>
           </div>
@@ -211,9 +212,9 @@ export default function MissedDemandPage() {
             {items.map(item => (
               <div key={item.id} className="rounded-xl p-4 border"
                 style={{ background: STATUS_COLORS[item.status] ?? 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                <div className="m-card-row flex items-start justify-between gap-4">
+                  <div className="m-card-words flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className="text-white font-medium text-sm">{item.product_name}</span>
                       {item.product_category && (
                         <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.5)' }}>
@@ -225,7 +226,7 @@ export default function MissedDemandPage() {
                         {item.status}
                       </span>
                     </div>
-                    <div className="flex items-center gap-4 text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                    <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>
                       <span>Asked {item.times_requested}× · {item.estimated_quantity_wanted} units wanted</span>
                       {item.approximate_price_point_cents && (
                         <span>~A${(item.approximate_price_point_cents / 100).toFixed(2)}</span>
@@ -268,7 +269,7 @@ export default function MissedDemandPage() {
                         </button>
                         <button onClick={() => updateStatus(item.id, 'rejected')}
                           className="px-3 py-1.5 rounded-lg text-xs font-medium"
-                          style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.15)' }}>
+                          style={{ background: 'rgba(239,68,68,0.1)', color: '#F87171', border: '1px solid rgba(239,68,68,0.15)' }}>
                           Reject
                         </button>
                       </>
@@ -339,7 +340,7 @@ export default function MissedDemandPage() {
               </button>
               <button onClick={addMissedItem} disabled={adding || !addForm.product_name.trim()}
                 className="flex-1 py-2.5 rounded-lg text-sm font-medium disabled:opacity-40"
-                style={{ background: '#1D9E75', color: '#fff' }}>
+                style={{ background: '#178260', color: '#fff' }}>
                 {adding ? 'Saving…' : 'Save'}
               </button>
             </div>

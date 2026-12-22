@@ -109,7 +109,7 @@ export default function BankTab({ businessId, connected }: BankTabProps) {
       {!loading && data && (
         <>
           {/* KPI row */}
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
             {[
               { label: 'Money in', value: fmt(data.total_in), color: C.green },
               { label: 'Money out', value: fmt(data.total_out), color: C.red },
@@ -151,15 +151,15 @@ export default function BankTab({ businessId, connected }: BankTabProps) {
           </div>
 
           {/* Charts row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 16, marginBottom: 20 }}>
             {/* Weekly bar chart */}
             <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px' }}>
               <p style={{ fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 12 }}>In vs Out by Week</p>
               {data.weekly.length > 0 ? (
                 <ResponsiveContainer width="100%" height={180}>
                   <BarChart data={data.weekly} barGap={2}>
-                    <XAxis dataKey="week" tick={{ fill: 'rgba(255,255,255,0.3)', fontSize: 9 }} tickFormatter={v => v.slice(5)} />
-                    <YAxis tick={{ fill: 'rgba(255,255,255,0.3)', fontSize: 9 }} tickFormatter={v => '$' + Math.round(Number(v) / 1000) + 'k'} width={36} />
+                    <XAxis dataKey="week" tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 9 }} tickFormatter={v => v.slice(5)} />
+                    <YAxis tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 9 }} tickFormatter={v => '$' + Math.round(Number(v) / 1000) + 'k'} width={36} />
                     <Tooltip formatter={(v: unknown) => fmt(Number(v))} contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 11 }} />
                     <Bar dataKey="in" name="In" fill={C.green} radius={[3, 3, 0, 0]} />
                     <Bar dataKey="out" name="Out" fill={C.red} radius={[3, 3, 0, 0]} />

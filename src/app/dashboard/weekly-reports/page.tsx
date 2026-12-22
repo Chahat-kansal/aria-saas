@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -19,7 +20,7 @@ const fmtCompact = (n: number | null | undefined) => n == null ? '—' : 'A$' + 
 const weekRange = (start: string) => { const s = new Date(start); const e = new Date(s.getTime() + 6 * 86400_000); return `${s.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – ${e.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` }
 const fmtPct = (n: number | null) => n == null ? null : (n > 0 ? '↑' : n < 0 ? '↓' : '→') + ' ' + Math.abs(n).toFixed(0) + '%'
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', sage: '#2D5240', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', sage: '#2D5240', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 const STEPS = ['Gathering sales data…', 'Running Aria Council analysis…', 'Generating promo recommendations…', 'Rendering PDF…', 'Uploading & sending email…']
 
 function AreaChart({ data, target }: { data: DayData[]; target?: number }) {
@@ -95,8 +96,10 @@ export default function WeeklyReportsPage() {
   async function saveTarget() {
     if (!business?.id) return
     setTargetSaving(true)
-    await fetch('/api/reports/weekly-goal', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, target }) })
-    setTargetSaving(false); setTargetSaved(true)
+    const saved = (await saveFetch('/api/reports/weekly-goal', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, target }) })).ok
+    setTargetSaving(false)
+    if (!saved) return
+    setTargetSaved(true)
     setTimeout(() => setTargetSaved(false), 1800)
   }
 
@@ -211,7 +214,7 @@ export default function WeeklyReportsPage() {
             </div>
 
             {/* KPI scorecards */}
-            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 22 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 22 }}>
               {[
                 { label: 'Revenue', value: fmtAud(selected.revenue), delta: revDelta, color: C.green },
                 { label: 'Transactions', value: String(selected.transaction_count ?? 0), delta: txnDelta, color: C.violet },
@@ -220,7 +223,7 @@ export default function WeeklyReportsPage() {
               ].map(k => (
                 <div key={k.label} style={{ padding: 16, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
                   <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{k.label}</p>
-                  <p style={{ fontSize: 26, fontWeight: 600, color: k.color, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', margin: '4px 0' }}>{k.value}</p>
+                  <p style={{ fontSize: 'clamp(19px, 5.6vw, 26px)', fontWeight: 600, color: k.color, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', margin: '4px 0' }}>{k.value}</p>
                   {k.delta !== null && (
                     <p style={{ fontSize: 11, color: k.delta > 0 ? C.green : k.delta < 0 ? C.red : C.dim, fontWeight: 600 }}>{fmtPct(k.delta)} vs prior week</p>
                   )}
@@ -258,7 +261,7 @@ export default function WeeklyReportsPage() {
             )}
 
             {/* Two-column: Top products + Customer highlights */}
-            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14, marginBottom: 22 }}>
               {selected.report_data?.topProductsByRevenue && selected.report_data.topProductsByRevenue.length > 0 && (
                 <div style={{ padding: 16, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
                   <p style={{ fontSize: 11, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>Top products by revenue</p>

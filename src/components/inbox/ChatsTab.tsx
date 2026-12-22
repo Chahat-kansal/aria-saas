@@ -154,8 +154,8 @@ export default function ChatsTab({ extras }: { extras?: ChatsExtras }) {
 @media(min-width:900px){.inbox-grid{grid-template-columns:340px 1fr}.inbox-list{display:block!important}.inbox-back{display:none!important}}`}</style>
 
       {/* ── list ── */}
-      <div className="inbox-list" style={{ display: sel ? 'none' : 'block' }}>
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8 }}>
+      <div className="inbox-list" style={{ display: sel ? 'none' : 'block', minWidth: 0 }}>
+        <div className="m-tab-scroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8 }}>
           {FILTERS.map(([k, l]) => <Chip key={k} active={filter === k} onClick={() => { setFilter(k); setSel(null) }}>{l}{list && list.counts[k] ? ' · ' + list.counts[k] : ''}</Chip>)}
         </div>
         {notReady.length > 0 && (

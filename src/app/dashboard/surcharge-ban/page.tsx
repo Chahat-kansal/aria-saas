@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { buildSurchargeBanCard } from '@/lib/aria/compute/surcharge-card'
@@ -91,7 +92,7 @@ const TIER_COLOR: Record<Tier, string> = {
   derived: 'rgba(127,184,151,0.75)',
   estimated: '#F59E0B',
   stated: 'rgba(255,255,255,0.55)',
-  not_connected: 'rgba(255,255,255,0.35)',
+  not_connected: 'rgba(255,255,255,0.55)',
 }
 
 function TierChip({ tier }: { tier: Tier }) {
@@ -147,7 +148,7 @@ export default function SurchargeBanPage() {
     setProposing(true)
     setProposal(null)
     try {
-      const res = await fetch('/api/pricing/surcharge-proposal', {
+      const res = await saveFetch('/api/pricing/surcharge-proposal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ policy, rounding, window_days: 90 }),
@@ -192,7 +193,7 @@ export default function SurchargeBanPage() {
         )
       })()}
 
-      {loading && <p style={{ color: 'rgba(255,255,255,0.4)', marginTop: 24 }}>Reading your settings and payments…</p>}
+      {loading && <p style={{ color: 'rgba(255,255,255,0.55)', marginTop: 24 }}>Reading your settings and payments…</p>}
       {error && (
         <div style={{ marginTop: 20, padding: 14, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, color: '#FCA5A5', fontSize: 13 }}>
           {error}
@@ -203,7 +204,7 @@ export default function SurchargeBanPage() {
         <>
           {/* ── what it means for THIS venue ─────────────────────────────────────────────────── */}
           <div style={{ marginTop: 22, padding: 18, background: surface, border, borderRadius: 12 }}>
-            <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)' }}>
+            <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.55)' }}>
               What it means for you
             </div>
             <p style={{ margin: '10px 0 0', color: '#fff', fontSize: 16, lineHeight: 1.55 }}>
@@ -232,7 +233,7 @@ export default function SurchargeBanPage() {
           {/* ── the interchange picture ──────────────────────────────────────────────────────── */}
           <div style={{ marginTop: 16, padding: 18, background: surface, border, borderRadius: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)' }}>
+              <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.55)' }}>
                 Interchange — the wholesale part of a card payment
               </div>
               <TierChip tier={a.interchange_tier} />
@@ -241,13 +242,13 @@ export default function SurchargeBanPage() {
             {a.interchange_before && a.interchange_after ? (
               <div style={{ display: 'flex', gap: 26, marginTop: 14, flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>Until 30 September</div>
+                  <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>Until 30 September</div>
                   <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                     {a.interchange_before.pct.toFixed(2)}%
                   </div>
                 </div>
                 <div>
-                  <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>From 1 October</div>
+                  <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>From 1 October</div>
                   <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
                     {a.interchange_after.pct.toFixed(2)}%
                   </div>
@@ -262,13 +263,13 @@ export default function SurchargeBanPage() {
                 </p>
                 <div style={{ display: 'flex', gap: 26, marginTop: 12, flexWrap: 'wrap' }}>
                   <div>
-                    <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>{a.interchange_after_range.low.basis}</div>
+                    <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>{a.interchange_after_range.low.basis}</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>
                       {a.interchange_after_range.low.pct.toFixed(2)}%
                     </div>
                   </div>
                   <div>
-                    <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>{a.interchange_after_range.high.basis}</div>
+                    <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>{a.interchange_after_range.high.basis}</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                       {a.interchange_after_range.high.pct.toFixed(2)}%
                     </div>
@@ -312,7 +313,7 @@ export default function SurchargeBanPage() {
           {impact?.ok && (
             <div style={{ marginTop: 16, padding: 18, background: surface, border, borderRadius: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)' }}>
+                <div style={{ fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.55)' }}>
                   What Aria proposes
                 </div>
                 <TierChip tier={impact.summary.recovery_tier} />
@@ -337,7 +338,7 @@ export default function SurchargeBanPage() {
                     ))}
                   </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Round to</span>
+                    <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Round to</span>
                     {(['exact', 'nearest_5c', 'nearest_10c', 'nearest_50c'] as const).map(r => (
                       <button key={r} onClick={() => setRounding(r)} style={{
                         padding: '5px 10px', borderRadius: 8, fontSize: 12, cursor: 'pointer',
@@ -353,7 +354,7 @@ export default function SurchargeBanPage() {
                     cursor: proposing ? 'wait' : 'pointer', background: '#2D5240',
                     border: '1px solid rgba(127,184,151,0.45)', color: '#fff',
                   }}>{proposing ? 'Working it out…' : 'Prepare the price change for approval'}</button>
-                  <p style={{ margin: '8px 0 0', color: 'rgba(255,255,255,0.35)', fontSize: 11.5 }}>
+                  <p style={{ margin: '8px 0 0', color: 'rgba(255,255,255,0.55)', fontSize: 11.5 }}>
                     This does not change any price. It prepares a change for you to approve.
                   </p>
                 </>
@@ -379,7 +380,7 @@ export default function SurchargeBanPage() {
                           You will be asked to confirm it&apos;s you. {proposal.stepup_reason}
                         </p>
                       )}
-                      <a href="/dashboard/decisions" style={{ display: 'inline-block', marginTop: 10, color: '#7FB897', fontSize: 13, fontWeight: 600 }}>
+                      <a href="/dashboard/approvals" style={{ display: 'inline-block', marginTop: 10, color: '#7FB897', fontSize: 13, fontWeight: 600 }}>
                         Go to Decisions to approve →
                       </a>
                     </>
@@ -393,7 +394,7 @@ export default function SurchargeBanPage() {
               <div style={{ marginTop: 18, overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
-                    <tr style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'left' }}>
+                    <tr style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'left' }}>
                       <th style={{ padding: '6px 8px', fontWeight: 500 }}>Item</th>
                       <th style={{ padding: '6px 8px', fontWeight: 500, textAlign: 'right' }}>Now</th>
                       <th style={{ padding: '6px 8px', fontWeight: 500, textAlign: 'right' }}>Proposed</th>
@@ -406,7 +407,7 @@ export default function SurchargeBanPage() {
                       <tr key={it.id} style={{ borderTop: border }}>
                         <td style={{ padding: '7px 8px', color: '#fff' }}>{it.name}</td>
                         <td style={{ padding: '7px 8px', textAlign: 'right', color: 'rgba(255,255,255,0.7)', fontVariantNumeric: 'tabular-nums' }}>${it.price.toFixed(2)}</td>
-                        <td style={{ padding: '7px 8px', textAlign: 'right', color: it.recovering_price && it.recovering_price !== it.price ? '#7FB897' : 'rgba(255,255,255,0.35)', fontVariantNumeric: 'tabular-nums' }}>
+                        <td style={{ padding: '7px 8px', textAlign: 'right', color: it.recovering_price && it.recovering_price !== it.price ? '#7FB897' : 'rgba(255,255,255,0.55)', fontVariantNumeric: 'tabular-nums' }}>
                           {it.recovering_price == null ? '—' : '$' + it.recovering_price.toFixed(2)}
                         </td>
                         <td style={{ padding: '7px 8px', textAlign: 'right', color: 'rgba(255,255,255,0.5)', fontVariantNumeric: 'tabular-nums' }}>
@@ -414,7 +415,7 @@ export default function SurchargeBanPage() {
                         </td>
                         <td style={{ padding: '7px 8px' }}>
                           {it.margin_dollars == null
-                            ? <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12 }}>{it.cost_note}</span>
+                            ? <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>{it.cost_note}</span>
                             : <span style={{ color: 'rgba(255,255,255,0.7)' }}>${it.margin_dollars.toFixed(2)}</span>}
                         </td>
                       </tr>
@@ -428,7 +429,7 @@ export default function SurchargeBanPage() {
             </div>
           )}
 
-          <p style={{ marginTop: 18, color: 'rgba(255,255,255,0.3)', fontSize: 11.5 }}>
+          <p style={{ marginTop: 18, color: 'rgba(255,255,255,0.5)', fontSize: 11.5 }}>
             Caps from the Reserve Bank&apos;s Review of Merchant Card Payment Costs and Surcharging,
             Conclusions Paper. <a href={f.source} target="_blank" rel="noreferrer" style={{ color: 'rgba(127,184,151,0.8)' }}>Read the source</a>.
           </p>

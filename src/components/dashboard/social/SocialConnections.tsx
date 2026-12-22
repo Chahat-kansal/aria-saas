@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 
 interface Connection {
@@ -74,7 +75,7 @@ export default function SocialConnections({ businessId, onChange }: { businessId
     if (!confirm(`Disconnect ${platformName}? This will stop Aria from posting to this account.`)) return
     setDisconnecting(id)
     try {
-      await fetch(`/api/social/connections/${id}`, { method: 'DELETE' })
+      if (!(await saveFetch(`/api/social/connections/${id}`, { method: 'DELETE' })).ok) return
       setConnections(prev => prev.filter(c => c.id !== id))
       onChange?.()
     } finally {
@@ -95,14 +96,14 @@ export default function SocialConnections({ businessId, onChange }: { businessId
           <h3 style={{ color: 'white', fontSize: 18, fontWeight: 600, margin: '0 0 4px' }}>
             Connected Accounts
           </h3>
-          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, margin: 0 }}>
+          <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, margin: 0 }}>
             Connect your social media accounts so Aria can post and monitor on your behalf
           </p>
         </div>
         <span style={{
           fontSize: 12, padding: '4px 10px', borderRadius: 99,
           background: connections.length > 0 ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.06)',
-          color: connections.length > 0 ? '#7FB897' : 'rgba(255,255,255,0.4)',
+          color: connections.length > 0 ? '#7FB897' : 'rgba(255,255,255,0.55)',
           fontWeight: 600,
         }}>
           {connections.length}/4 connected
@@ -110,7 +111,7 @@ export default function SocialConnections({ businessId, onChange }: { businessId
       </div>
 
       {loading ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12 }}>
           {[0, 1, 2].map(i => (
             <div key={i} style={{ height: 120, borderRadius: 12, background: 'rgba(255,255,255,0.03)', animation: 'pulse 2s infinite' }} />
           ))}
@@ -141,7 +142,7 @@ export default function SocialConnections({ businessId, onChange }: { businessId
                     <p style={{ color: 'white', fontWeight: 600, margin: 0, fontSize: 14 }}>
                       {meta.name}
                     </p>
-                    <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, margin: 0 }}>
+                    <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, margin: 0 }}>
                       {meta.description}
                     </p>
                   </div>
@@ -168,7 +169,7 @@ export default function SocialConnections({ businessId, onChange }: { businessId
                           {conn.account_handle ?? conn.platform_account_name ?? 'Connected'}
                         </p>
                         {(conn.follower_count ?? 0) > 0 && (
-                          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, margin: 0 }}>
+                          <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, margin: 0 }}>
                             {fmt(conn.follower_count!)} followers
                           </p>
                         )}

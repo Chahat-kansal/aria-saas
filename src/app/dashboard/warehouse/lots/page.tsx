@@ -92,7 +92,7 @@ export default function LotsPage() {
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search product or lot…" className="px-3 py-2 rounded-xl text-sm outline-none flex-1 min-w-40" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', color: '#fff' }} />
         <div className="flex gap-1">
           {STATUS_OPTS.map(s => (
-            <button key={s} onClick={() => { setFilter(s); load(s); }} className={`px-3 py-2 rounded-xl text-xs capitalize transition-colors ${filter === s ? 'text-white' : ''}`} style={filter === s ? { background: '#1D9E75' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.4)' }}>
+            <button key={s} onClick={() => { setFilter(s); load(s); }} className={`px-3 py-2 rounded-xl text-xs capitalize transition-colors ${filter === s ? 'text-white' : ''}`} style={filter === s ? { background: '#1D9E75' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.55)' }}>
               {s}
             </button>
           ))}
@@ -164,7 +164,7 @@ export default function LotsPage() {
               <input value={adjustModal.reason} onChange={e => setAdjustModal(m => m ? { ...m, reason: e.target.value } : null)} placeholder="e.g. Damaged, found variance" className="w-full px-3 py-2 rounded-xl text-sm outline-none text-white" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }} />
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setAdjustModal(null)} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)' }}>Cancel</button>
+              <button onClick={() => setAdjustModal(null)} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)' }}>Cancel</button>
               <button onClick={applyAdjust} disabled={saving} className="flex-1 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ background: '#1D9E75' }}>{saving ? '…' : 'Save'}</button>
             </div>
           </div>

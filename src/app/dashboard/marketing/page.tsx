@@ -1,6 +1,8 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
+import { fromTypedTime } from '@/lib/ui/venue-time'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { activeAutomationCount } from '@/lib/marketing/automation-count'
 
@@ -130,7 +132,7 @@ export default function MarketingPage() {
           target_type: formSeg === 'all' ? 'all' : 'segment',
           target_segment: formSeg === 'all' ? null : formSeg,
           message: formMsg,
-          scheduled_at: formSchedule || null,
+          scheduled_at: fromTypedTime(formSchedule, business?.timezone),
           aria_generated: !!ariaSuggestion,
           aria_rationale: ariaSuggestion?.rationale ?? null,
         }),
@@ -159,8 +161,12 @@ export default function MarketingPage() {
   async function handleSaveTpl() {
     if (!tplName || !tplBody) return
     setTplSaving(true)
-    await fetch('/api/marketing/templates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: tplName, type: tplType, channel: 'sms', sms_body: tplBody }) })
-    setTplName(''); setTplType('promotion'); setTplBody(''); setTplSaving(false)
+    const saved = (await saveFetch('/api/marketing/templates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: tplName, type: tplType, channel: 'sms', sms_body: tplBody }) })).ok
+    setTplSaving(false)
+    if (!saved) return
+    setTplName('');
+    setTplType('promotion');
+    setTplBody('');
     await load()
   }
 
@@ -178,7 +184,7 @@ export default function MarketingPage() {
           <h1 style={{ fontSize: 22, fontWeight: 600, marginBottom: 2 }}>Marketing</h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary,#A8B5A8)' }}>SMS campaigns, automations, and Aria-generated outreach</p>
         </div>
-        <button onClick={() => { setTab('create'); setStep(1) }} style={{ background: '#1D9E75', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+        <button onClick={() => { setTab('create'); setStep(1) }} style={{ background: '#178260', color: '#fff', border: 'none', borderRadius: 8, padding: '9px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
           + Create Campaign
         </button>
       </div>
@@ -204,7 +210,7 @@ export default function MarketingPage() {
       {/* OVERVIEW */}
       {tab === 'overview' && (
         <div>
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Campaigns this month', value: String(thisMonth.length) },
               { label: 'Total SMS sent', value: totalSent.toLocaleString() },
@@ -233,7 +239,7 @@ export default function MarketingPage() {
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{c.sent_count ?? 0} sent</p>
                 </div>
                 {c.status === 'draft' && (
-                  <button onClick={() => void sendDraft(c)} disabled={sending} style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.6 : 1 }}>Send</button>
+                  <button onClick={() => void sendDraft(c)} disabled={sending} style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.6 : 1 }}>Send</button>
                 )}
               </div>
             ))}
@@ -271,7 +277,7 @@ export default function MarketingPage() {
                   {ariaLoading ? '✦ Generating…' : '✦ Let Aria choose'}
                 </button>
                 <button onClick={() => setStep(2)}
-                  style={{ padding: '10px 20px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: '#1D9E75', color: '#fff', border: 'none', cursor: 'pointer' }}>
+                  style={{ padding: '10px 20px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: '#178260', color: '#fff', border: 'none', cursor: 'pointer' }}>
                   Continue →
                 </button>
               </div>
@@ -329,7 +335,7 @@ export default function MarketingPage() {
               </div>
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => setStep(1)} style={{ padding: '9px 18px', borderRadius: 8, fontSize: 13, background: 'rgba(255,255,255,0.04)', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.08)', cursor: 'pointer' }}>← Back</button>
-                <button onClick={() => setStep(3)} disabled={!formMsg.trim() || !formName.trim()} style={{ padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: '#1D9E75', color: '#fff', border: 'none', cursor: 'pointer', opacity: (!formMsg.trim() || !formName.trim()) ? 0.5 : 1 }}>Review →</button>
+                <button onClick={() => setStep(3)} disabled={!formMsg.trim() || !formName.trim()} style={{ padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: '#178260', color: '#fff', border: 'none', cursor: 'pointer', opacity: (!formMsg.trim() || !formName.trim()) ? 0.5 : 1 }}>Review →</button>
               </div>
             </div>
           )}
@@ -367,7 +373,7 @@ export default function MarketingPage() {
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => setStep(2)} style={{ padding: '9px 18px', borderRadius: 8, fontSize: 13, background: 'rgba(255,255,255,0.04)', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.08)', cursor: 'pointer' }}>← Edit</button>
                 <button onClick={handleSend} disabled={sending}
-                  style={{ padding: '9px 24px', borderRadius: 8, fontSize: 14, fontWeight: 700, background: '#1D9E75', color: '#fff', border: 'none', cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.6 : 1 }}>
+                  style={{ padding: '9px 24px', borderRadius: 8, fontSize: 14, fontWeight: 700, background: '#178260', color: '#fff', border: 'none', cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.6 : 1 }}>
                   {sending ? 'Sending…' : formSchedule ? 'Schedule campaign' : `Send to ${getSegCount(formSeg)} customers`}
                 </button>
               </div>
@@ -389,7 +395,7 @@ export default function MarketingPage() {
                 {pill(t.type, '#378ADD')}
                 <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.5 }}>{(t.sms_body ?? '').slice(0, 100)}{(t.sms_body ?? '').length > 100 ? '…' : ''}</p>
                 <button onClick={() => { setFormMsg(t.sms_body ?? ''); setSelectedTemplate(t.id); setTab('create'); setStep(2) }}
-                  style={{ marginTop: 10, width: '100%', padding: '7px 0', borderRadius: 7, fontSize: 12, fontWeight: 600, background: '#2D5240', color: '#7FB897', border: '1px solid rgba(127,184,151,0.2)', cursor: 'pointer' }}>
+                  style={{ marginTop: 10, width: '100%', padding: '7px 0', borderRadius: 7, fontSize: 12, fontWeight: 600, background: '#2D5240', color: '#9AD0B2', border: '1px solid rgba(127,184,151,0.2)', cursor: 'pointer' }}>
                   Use this
                 </button>
               </div>
@@ -408,7 +414,7 @@ export default function MarketingPage() {
             <textarea value={tplBody} onChange={e => setTplBody(e.target.value)} rows={3} placeholder="SMS body — use {first_name}, {business_name}, {offer}"
               style={{ width: '100%', padding: '8px 12px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)', fontSize: 13, resize: 'vertical', boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit' }} />
             <button onClick={handleSaveTpl} disabled={tplSaving || !tplName || !tplBody}
-              style={{ marginTop: 10, padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: '#1D9E75', color: '#fff', border: 'none', cursor: 'pointer', opacity: (!tplName || !tplBody) ? 0.5 : 1 }}>
+              style={{ marginTop: 10, padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, background: '#178260', color: '#fff', border: 'none', cursor: 'pointer', opacity: (!tplName || !tplBody) ? 0.5 : 1 }}>
               {tplSaving ? 'Saving…' : 'Save template'}
             </button>
           </div>
@@ -419,7 +425,7 @@ export default function MarketingPage() {
       {tab === 'analytics' && (
         <div>
           {/* Summary stats */}
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
             {[
               { label: 'Total sent', value: campaigns.reduce((s,c) => s+(c.sent_count??0), 0).toLocaleString() },
               { label: 'Total recipients', value: campaigns.reduce((s,c) => s+(c.recipients_count??0), 0).toLocaleString() },
@@ -451,7 +457,7 @@ export default function MarketingPage() {
                     </div>
                     <div>{pill(c.status, STATUS_COLOR[c.status] ?? '#888')}</div>
                   </div>
-                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 8 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 8 }}>
                     {[
                       { label: 'Sent', value: c.sent_count ?? 0, color: 'var(--text-primary)' },
                       { label: 'Delivery', value: `${deliveryRate}%`, color: deliveryRate >= 90 ? '#7FB897' : deliveryRate >= 70 ? '#f59e0b' : '#ef4444' },

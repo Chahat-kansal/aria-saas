@@ -63,7 +63,7 @@ export default function AriaMcpKeys({ setNotice, setError }: { setNotice: (s: st
         </div>
         {keys.filter(k => !k.revoked).map(k => (
           <div key={k.id} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 14, padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-            <span>{k.name} <span style={{ color: 'rgba(255,255,255,0.45)' }}>{k.hint} · {k.last_used_at ? `last used ${new Date(k.last_used_at).toLocaleDateString('en-AU')}` : 'never used'}</span></span>
+            <span>{k.name} <span style={{ color: 'rgba(255,255,255,0.55)' }}>{k.hint} · {k.last_used_at ? `last used ${new Date(k.last_used_at).toLocaleDateString('en-AU')}` : 'never used'}</span></span>
             <button style={GHOST} onClick={() => void revokeKey(k.id)}>Revoke</button>
           </div>
         ))}

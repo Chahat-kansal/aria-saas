@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -244,17 +245,17 @@ export default function CommunityOwnerPage() {
   }
 
   async function changeStatus(id: string, status: Status) {
-    await fetch('/api/community/owner/posts', {
+    if (!(await saveFetch('/api/community/owner/posts', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
-    })
+    })).ok) return
     load()
   }
 
   async function remove(id: string) {
     if (!confirm('Delete this post permanently?')) return
-    await fetch('/api/community/owner/posts?id=' + id, { method: 'DELETE' })
+    if (!(await saveFetch('/api/community/owner/posts?id=' + id, { method: 'DELETE' })).ok) return
     load()
   }
 
@@ -305,7 +306,7 @@ export default function CommunityOwnerPage() {
       {analytics ? (
         <CommunityAnalytics data={analytics} c={C} font={FONT} />
       ) : loading ? (
-        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
           {[0, 1, 2].map(i => (
             <div key={i} style={{ padding: '14px 16px', borderRadius: 12, background: C.card, border: `1px solid ${C.border}`, height: 84 }} />
           ))}
@@ -313,7 +314,7 @@ export default function CommunityOwnerPage() {
       ) : null}
 
       {/* Stats strip */}
-      <div className="community-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
+      <div className="m-stat-row community-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 20 }}>
         {[
           { label: 'Live now',   value: counts.published, color: C.green },
           { label: 'Scheduled',  value: counts.scheduled, color: C.violet },

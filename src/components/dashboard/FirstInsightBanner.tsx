@@ -49,7 +49,7 @@ export function FirstInsightBanner() {
     }}>
       <button onClick={dismiss} style={{
         position: 'absolute', top: 10, right: 12,
-        background: 'none', border: 'none', color: 'rgba(255,255,255,0.35)',
+        background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)',
         fontSize: 18, cursor: 'pointer', lineHeight: 1,
       }}>×</button>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import type { ModifierGroup } from '@/types/pos-modifiers'
 import { ModifierGroupList } from '@/components/pos/modifiers/ModifierGroupList'
@@ -45,7 +46,7 @@ export default function ModifierManagerPage() {
     setGroups(reordered)
     // Persist new display_order for all affected groups
     await Promise.all(reordered.map((g, i) =>
-      fetch(`/api/pos/modifier-groups/${g.id}`, {
+      saveFetch(`/api/pos/modifier-groups/${g.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ display_order: i }),
@@ -55,17 +56,17 @@ export default function ModifierManagerPage() {
 
   const handleDeleteGroup = async (id: string) => {
     if (!confirm('Delete this modifier group? This removes it from all products.')) return
-    await fetch(`/api/pos/modifier-groups/${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/pos/modifier-groups/${id}`, { method: 'DELETE' })).ok) return
     if (selectedGroup?.id === id) setSelected(null)
     if (bid) loadGroups(bid)
   }
 
   const handleCreateGroup = async (data: Partial<ModifierGroup>) => {
-    await fetch('/api/pos/modifier-groups', {
+    if (!(await saveFetch('/api/pos/modifier-groups', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...data, business_id: bid }),
-    })
+    })).ok) return
     setShowForm(false)
     if (bid) loadGroups(bid)
   }
@@ -74,7 +75,7 @@ export default function ModifierManagerPage() {
     if (!bid) return
     setSeeding(true)
     setSeedMsg('')
-    const res = await fetch('/api/pos/cafe/seed-modifiers', {
+    const res = await saveFetch('/api/pos/cafe/seed-modifiers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: bid }),

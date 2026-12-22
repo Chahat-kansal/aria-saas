@@ -1,5 +1,7 @@
 'use client'
 
+import { formatAuDate } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import type { AgentCouncilSession, AgentCouncilProposal } from '@/lib/agents/types'
@@ -165,6 +167,12 @@ interface IntelQuality {
 type Priority = 'growth' | 'margin' | 'retention' | 'balanced'
 
 // ── Agent config ──────────────────────────────────────────────────────────────
+
+/** The agents an owner can start by hand, and the address that really runs each one. */
+const MANUAL_RUN: Record<string, string> = {
+  reorder: '/api/pos/agents/reorder', pricing: '/api/pos/agents/pricing', schedule: '/api/pos/agents/schedule',
+  customer_acquisition: '/api/agents/acquisition/run', inventory_financing: '/api/agents/financing/run',
+}
 
 const AGENT_CARDS: AgentCard[] = [
   { type: 'reorder', label: 'Smart Reorder', color: '#3B82F6', description: 'Monitors stock levels and triggers purchase orders before you run out.', icon: '📦' },
@@ -479,7 +487,7 @@ export default function AgentsPage() {
   const forgetMemory = async (id: string) => {
     setForgettingId(id)
     try {
-      await fetch('/api/aria/memory?id=' + id + '&reason=owner_forgotten', { method: 'DELETE' })
+      if (!(await saveFetch('/api/aria/memory?id=' + id + '&reason=owner_forgotten', { method: 'DELETE' })).ok) return
       setIntelMemories(ms => ms.filter(m => m.id !== id))
     } catch (e) { console.error('[non-fatal]', e) }
     setForgettingId(null)
@@ -639,7 +647,7 @@ export default function AgentsPage() {
   const savePriority = async (p: Priority) => {
     setPriority(p)
     setSavingPriority(true)
-    await fetch('/api/agents/council/settings', {
+    await saveFetch('/api/agents/council/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ owner_priority: p }),
@@ -650,7 +658,7 @@ export default function AgentsPage() {
   const switchMode = async (newMode: 'suggest' | 'auto') => {
     setMode(newMode)
     setShowAutoModal(false)
-    await fetch('/api/agents/council/settings', {
+    await saveFetch('/api/agents/council/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: newMode }),
@@ -675,7 +683,7 @@ export default function AgentsPage() {
   }
 
   const skipProposal = async (proposalId: string) => {
-    await fetch('/api/agents/council/proposals/' + proposalId, {
+    await saveFetch('/api/agents/council/proposals/' + proposalId, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ decision: 'rejected', note: 'Skipped by owner' }),
@@ -685,7 +693,7 @@ export default function AgentsPage() {
 
   const toggleAgent = async (agentType: string, enabled: boolean) => {
     setAgentSettings(prev => ({ ...prev, [agentType]: { ...prev[agentType], enabled } }))
-    await fetch('/api/agents/council/settings', {
+    await saveFetch('/api/agents/council/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agent_type: agentType, config: { enabled } }),
@@ -695,20 +703,19 @@ export default function AgentsPage() {
   const runAgent = async (agentType: string) => {
     setRunningAgents(prev => ({ ...prev, [agentType]: true }))
     setAgentRunResults(prev => ({ ...prev, [agentType]: 'Running...' }))
-    await fetch('/api/agents/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent_type: agentType, business_id: bid }),
-    }).catch(() => {})
+    // PHONE-PASS — this called /api/agents/run, which does not exist, and said "Done" whatever happened.
+    const r = await saveFetch(MANUAL_RUN[agentType], { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run_now' }) })
+    const d = await r.json().catch(() => ({})) as { decisions?: unknown[] | number }
+    const found = Array.isArray(d.decisions) ? d.decisions.length : Number(d.decisions) || 0
     setRunningAgents(prev => ({ ...prev, [agentType]: false }))
-    setAgentRunResults(prev => ({ ...prev, [agentType]: 'Done' }))
+    setAgentRunResults(prev => ({ ...prev, [agentType]: !r.ok ? 'Did not run' : found ? `${found} new suggestion${found === 1 ? '' : 's'}` : 'Done, nothing new' }))
     setTimeout(() => setAgentRunResults(prev => { const n = { ...prev }; delete n[agentType]; return n }), 5000)
   }
 
   const resetMenuAgent = async () => {
     if (!bid) return
     setResetting(true)
-    await fetch('/api/agents/menu-engineering/reset', {
+    await saveFetch('/api/agents/menu-engineering/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: bid }),
@@ -734,7 +741,7 @@ export default function AgentsPage() {
 
   const cancelFlashIntervention = async (id: string) => {
     setCancellingFlash(id)
-    await fetch('/api/agents/flash-revenue/cancel', {
+    await saveFetch('/api/agents/flash-revenue/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
@@ -756,7 +763,7 @@ export default function AgentsPage() {
         <h1 style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff', margin: 0, fontWeight: 400 }}>
           Revenue Council
         </h1>
-        <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 14, margin: '4px 0 0' }}>
+        <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 14, margin: '4px 0 0' }}>
           {/* FIX-ROUND-5 P6 (audit 4 U10) — "every morning" only when the daily plan is actually scheduled. */}
           {council?.scheduled === false ? 'All your AI agents, coordinated.' : 'All your AI agents, coordinated. One plan, every morning.'}
         </p>
@@ -768,7 +775,7 @@ export default function AgentsPage() {
           <button key={t} onClick={() => setTab(t)} style={{
             padding: '8px 18px', borderRadius: 8, fontSize: 13, fontWeight: 500, cursor: 'pointer', border: 'none',
             background: tab === t ? '#2D5240' : 'transparent',
-            color: tab === t ? '#fff' : 'rgba(255,255,255,0.45)',
+            color: tab === t ? '#fff' : 'rgba(255,255,255,0.55)',
             transition: 'all 0.15s',
           }}>
             {t === 'today' ? "Today's Plan" : t === 'agents' ? 'All Agents' : t === 'history' ? 'History' : t === 'performance' ? 'Performance' : 'Intelligence'}
@@ -780,7 +787,7 @@ export default function AgentsPage() {
       {tab === 'today' && (
         <div>
           {loading ? (
-            <div style={{ color: 'rgba(255,255,255,0.4)', padding: 40, textAlign: 'center' }}>Loading today's plan...</div>
+            <div style={{ color: 'rgba(255,255,255,0.55)', padding: 40, textAlign: 'center' }}>Loading today's plan...</div>
           ) : !council?.session ? (
             <div style={{ background: surface, border, borderRadius: 16, padding: 40, textAlign: 'center' }}>
               <div style={{ fontSize: 40, marginBottom: 12 }}>☀️</div>
@@ -803,35 +810,35 @@ export default function AgentsPage() {
                 <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#fff', margin: 0, lineHeight: 1.5 }}>
                   {council.session.plan_narrative ?? 'Aria is reviewing today\'s opportunities.'}
                 </p>
-                <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 12, margin: '12px 0 0' }}>
+                <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '12px 0 0' }}>
                   Aria ran today · {council.session.proposals_count} proposals · {council.session.conflicts_detected} conflicts resolved
                 </p>
               </div>
 
               {/* Impact cards */}
-              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                 {[
                   { label: 'Expected revenue lift', value: '$' + Math.round(council.session.projected_revenue_impact), sub: 'today' },
                   { label: 'Expected cost saving', value: '$' + Math.round(council.session.projected_cost_saving), sub: 'this week' },
                   { label: 'Actions taken', value: String(council.session.executed_actions), sub: 'auto-executed' },
                 ].map(card => (
                   <div key={card.label} style={{ background: surface, border, borderRadius: 12, padding: 20 }}>
-                    <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, margin: '0 0 8px' }}>{card.label}</p>
+                    <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '0 0 8px' }}>{card.label}</p>
                     <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#7FB897', margin: 0 }}>{card.value}</p>
-                    <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, margin: '4px 0 0' }}>{card.sub}</p>
+                    <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, margin: '4px 0 0' }}>{card.sub}</p>
                   </div>
                 ))}
               </div>
 
               {/* Priority selector */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-                <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 13 }}>Optimise for:</span>
+                <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Optimise for:</span>
                 <div style={{ display: 'flex', gap: 4, background: surface, borderRadius: 8, padding: 3 }}>
                   {(['growth', 'margin', 'retention', 'balanced'] as Priority[]).map(p => (
                     <button key={p} onClick={() => savePriority(p)} style={{
                       padding: '6px 14px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600,
                       background: priority === p ? '#2D5240' : 'transparent',
-                      color: priority === p ? '#fff' : 'rgba(255,255,255,0.4)',
+                      color: priority === p ? '#fff' : 'rgba(255,255,255,0.55)',
                       textTransform: 'capitalize',
                     }}>
                       {p}
@@ -899,7 +906,7 @@ export default function AgentsPage() {
                       )}
 
                       {isRejected ? (
-                        <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12, marginTop: 12 }}>
+                        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 12 }}>
                           Council skipped — {p.council_reasoning ?? 'lower priority than other actions'}
                         </p>
                       ) : isExecuted ? (
@@ -939,7 +946,7 @@ export default function AgentsPage() {
       {/* ── ALL AGENTS TAB ───────────────────────────────────────────────────── */}
       {tab === 'agents' && (
         <div>
-        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 16 }}>
           {AGENT_CARDS.map(agent => {
             const settings = agentSettings[agent.type] ?? { enabled: true, mode: 'suggest', config: {} }
             const isRunning = runningAgents[agent.type]
@@ -968,19 +975,19 @@ export default function AgentsPage() {
                   </button>
                 </div>
 
-                <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, margin: '0 0 14px', lineHeight: 1.5 }}>
+                <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '0 0 14px', lineHeight: 1.5 }}>
                   {agent.description}
                 </p>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <button onClick={() => runAgent(agent.type)} disabled={isRunning || !settings.enabled} style={{
+                  {MANUAL_RUN[agent.type] ? <button onClick={() => runAgent(agent.type)} disabled={isRunning || !settings.enabled} style={{
                     padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)',
                     background: 'transparent', color: '#7FB897', fontSize: 12, cursor: isRunning ? 'default' : 'pointer',
                     fontWeight: 600, opacity: isRunning || !settings.enabled ? 0.5 : 1,
                   }}>
                     {isRunning ? 'Running...' : runResult ?? 'Run now'}
-                  </button>
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>
+                  </button> : <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>No manual run</span>}
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
                     {mode === 'auto' ? '⚡ Auto' : '✋ Suggest'}
                   </span>
                 </div>
@@ -994,7 +1001,7 @@ export default function AgentsPage() {
           <div style={{ padding: '18px 24px', borderBottom: border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: 0 }}>🍽️ Menu Engineering Intelligence</h3>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>BCG matrix · current mode · today's changes</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>BCG matrix · current mode · today's changes</p>
             </div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               {/* Current mode badge */}
@@ -1006,7 +1013,7 @@ export default function AgentsPage() {
                 {currentMenuMode === 'peak' ? '🔥 Peak mode' : currentMenuMode === 'quiet' ? '🌙 Quiet mode' : '📊 Normal mode'}
               </span>
               {resetDone && <span style={{ fontSize: 12, color: '#7FB897' }}>✓ Reset complete</span>}
-              <button onClick={() => setShowResetModal(true)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#EF4444', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+              <button onClick={() => setShowResetModal(true)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#F87171', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                 Reset
               </button>
             </div>
@@ -1014,32 +1021,32 @@ export default function AgentsPage() {
 
           <div style={{ padding: 24 }}>
             {menuLoading ? (
-              <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 32 }}>Loading menu intelligence...</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 32 }}>Loading menu intelligence...</div>
             ) : menuScores.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 40 }}>
-                <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 14, marginBottom: 16 }}>No scores yet — run the agent to analyse your menu</p>
-                <button onClick={() => bid && fetch('/api/agents/menu-engineering/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadMenuData())} style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 14, marginBottom: 16 }}>No scores yet — run the agent to analyse your menu</p>
+                <button onClick={() => bid && saveFetch('/api/agents/menu-engineering/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadMenuData())} style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
                   Run Menu Analysis
                 </button>
               </div>
             ) : (
-              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 24 }}>
 
                 {/* BCG 2×2 Matrix */}
                 <div>
                   <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 12px' }}>BCG Matrix</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 4, height: 240 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gridTemplateRows: '1fr 1fr', gap: 4, height: 240 }}>
                     {[
                       { q: 'star', label: '⭐ Stars', desc: 'High velocity · High margin', color: '#F59E0B', bg: 'rgba(245,158,11,0.08)' },
                       { q: 'puzzle', label: '🔵 Puzzles', desc: 'Low velocity · High margin', color: '#3B82F6', bg: 'rgba(59,130,246,0.08)' },
                       { q: 'plowhouse', label: '🟢 Plowhouses', desc: 'High velocity · Low margin', color: '#7FB897', bg: 'rgba(127,184,151,0.08)' },
-                      { q: 'dog', label: '⚫ Dogs', desc: 'Low velocity · Low margin', color: '#6B7280', bg: 'rgba(107,114,128,0.08)' },
+                      { q: 'dog', label: '⚫ Dogs', desc: 'Low velocity · Low margin', color: '#9CA3AF', bg: 'rgba(107,114,128,0.08)' },
                     ].map(cell => {
                       const items = menuScores.filter(s => s.performance_tier === cell.q)
                       return (
                         <div key={cell.q} style={{ background: cell.bg, border: '1px solid ' + cell.color + '22', borderRadius: 10, padding: 10, overflow: 'hidden' }}>
                           <div style={{ fontSize: 11, fontWeight: 700, color: cell.color, marginBottom: 4 }}>{cell.label}</div>
-                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', marginBottom: 8 }}>{cell.desc}</div>
+                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>{cell.desc}</div>
                           <div style={{ fontSize: 11, fontWeight: 600, color: cell.color }}>{items.length} items</div>
                           <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
                             {items.slice(0, 3).map(s => (
@@ -1047,7 +1054,7 @@ export default function AgentsPage() {
                                 {s.pos_products?.name ?? s.product_id.slice(0, 8)}
                               </div>
                             ))}
-                            {items.length > 3 && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>+{items.length - 3} more</div>}
+                            {items.length > 3 && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>+{items.length - 3} more</div>}
                           </div>
                         </div>
                       )
@@ -1055,8 +1062,8 @@ export default function AgentsPage() {
                   </div>
                   {/* Axis labels */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
-                    <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>← Low margin</span>
-                    <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>High margin →</span>
+                    <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>← Low margin</span>
+                    <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>High margin →</span>
                   </div>
                 </div>
 
@@ -1067,12 +1074,12 @@ export default function AgentsPage() {
                   <div>
                     <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Today's Changes</h4>
                     {menuActions.length === 0 ? (
-                      <p style={{ color: 'rgba(255,255,255,0.25)', fontSize: 12 }}>No actions yet today</p>
+                      <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>No actions yet today</p>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 140, overflowY: 'auto' }}>
                         {menuActions.slice(0, 8).map(a => (
                           <div key={a.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', whiteSpace: 'nowrap', marginTop: 1 }}>
+                            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap', marginTop: 1 }}>
                               {new Date(a.executed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                             <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>
@@ -1101,14 +1108,14 @@ export default function AgentsPage() {
                       })()}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>0</span>
-                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>Score →</span>
-                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)' }}>1.0</span>
+                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>0</span>
+                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>Score →</span>
+                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>1.0</span>
                     </div>
                   </div>
 
                   {/* Summary stats */}
-                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 8 }}>
                     {[
                       { label: 'Scored', value: String(menuScores.length) },
                       { label: 'Stars', value: String(menuScores.filter(s => s.performance_tier === 'star').length) },
@@ -1117,7 +1124,7 @@ export default function AgentsPage() {
                     ].map(m => (
                       <div key={m.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '8px 10px', textAlign: 'center' }}>
                         <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic' }}>{m.value}</div>
-                        <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)' }}>{m.label}</div>
+                        <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{m.label}</div>
                       </div>
                     ))}
                   </div>
@@ -1132,7 +1139,7 @@ export default function AgentsPage() {
           <div style={{ padding: '18px 24px', borderBottom: border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: 0 }}>⚡ Flash Revenue Intelligence</h3>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>Live triggers · intervention log · learning panel</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>Live triggers · intervention log · learning panel</p>
             </div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               {flashData && (
@@ -1140,7 +1147,7 @@ export default function AgentsPage() {
                   {flashData.mode === 'auto' ? '⚡ Auto mode' : '✋ Suggest mode'}
                 </span>
               )}
-              <button onClick={() => bid && fetch('/api/agents/flash-revenue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadFlashData())} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(249,115,22,0.3)', background: 'transparent', color: '#F97316', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+              <button onClick={() => bid && saveFetch('/api/agents/flash-revenue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadFlashData())} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(249,115,22,0.3)', background: 'transparent', color: '#F97316', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                 Run now
               </button>
             </div>
@@ -1148,11 +1155,11 @@ export default function AgentsPage() {
 
           <div style={{ padding: 24 }}>
             {flashLoading ? (
-              <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 32 }}>Loading flash intelligence...</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 32 }}>Loading flash intelligence...</div>
             ) : !flashData || flashData.stats_7d.total_interventions === 0 ? (
               <div style={{ textAlign: 'center', padding: 40 }}>
                 <div style={{ fontSize: 36, marginBottom: 12 }}>⚡</div>
-                <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 14 }}>No interventions yet — the agent fires automatically every 15 min during trading hours</p>
+                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>No interventions yet — the agent fires automatically every 15 min during trading hours</p>
               </div>
             ) : (
               <div>
@@ -1164,26 +1171,26 @@ export default function AgentsPage() {
                         <span style={{ fontSize: 11, fontWeight: 700, color: '#F97316', background: 'rgba(249,115,22,0.15)', padding: '2px 8px', borderRadius: 99, textTransform: 'capitalize' }}>
                           LIVE · {flashData.active_intervention.intervention_type.replace(/_/g, ' ')}
                         </span>
-                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
                           triggered by {flashData.active_intervention.triggered_by.replace(/_/g, ' ')}
                         </span>
                       </div>
                       <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, margin: 0 }}>
                         {flashData.active_intervention.message_text ?? '—'} · {flashData.active_intervention.target_count} targets
                       </p>
-                      <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, margin: '4px 0 0' }}>
+                      <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, margin: '4px 0 0' }}>
                         Started {new Date(flashData.active_intervention.executed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         {flashData.active_intervention.expires_at && ' · expires ' + new Date(flashData.active_intervention.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    <button onClick={() => void cancelFlashIntervention(flashData.active_intervention!.id)} disabled={cancellingFlash === flashData.active_intervention.id} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#EF4444', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                    <button onClick={() => void cancelFlashIntervention(flashData.active_intervention!.id)} disabled={cancellingFlash === flashData.active_intervention.id} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: '#F87171', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                       {cancellingFlash === flashData.active_intervention.id ? 'Cancelling...' : 'Cancel'}
                     </button>
                   </div>
                 )}
 
                 {/* 7-day stats */}
-                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                   {[
                     { label: 'Interventions (7d)', value: String(flashData.stats_7d.total_interventions) },
                     { label: 'Measured', value: String(flashData.stats_7d.measured_count) },
@@ -1192,12 +1199,12 @@ export default function AgentsPage() {
                   ].map(m => (
                     <div key={m.label} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 10, padding: '12px 14px', textAlign: 'center' }}>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#F97316', margin: '0 0 4px' }}>{m.value}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', textTransform: 'capitalize' }}>{m.label}</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'capitalize' }}>{m.label}</div>
                     </div>
                   ))}
                 </div>
 
-                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 24 }}>
                   {/* Intervention log */}
                   <div>
                     <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Recent Interventions</h4>
@@ -1214,7 +1221,7 @@ export default function AgentsPage() {
                               </span>
                             )}
                           </div>
-                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
                             {inv.triggered_by.replace(/_/g, ' ')} · {inv.target_count} targets · {new Date(inv.executed_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} {new Date(inv.executed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </div>
                         </div>
@@ -1226,7 +1233,7 @@ export default function AgentsPage() {
                   <div>
                     <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Learning — Success Rates</h4>
                     {Object.keys(flashData.success_rates).length === 0 ? (
-                      <p style={{ color: 'rgba(255,255,255,0.25)', fontSize: 12 }}>Not enough data yet — rates update as outcomes are measured</p>
+                      <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>Not enough data yet — rates update as outcomes are measured</p>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {Object.entries(flashData.success_rates).sort((a, b) => b[1] - a[1]).map(([type, rate]) => (
@@ -1256,7 +1263,7 @@ export default function AgentsPage() {
           <div style={{ padding: '18px 24px', borderBottom: border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: 0 }}>🤝 Supplier Intelligence</h3>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>Leverage scores · price creep detection · AI negotiation briefs</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>Leverage scores · price creep detection · AI negotiation briefs</p>
             </div>
             <button onClick={() => void loadNegotiationData()} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(255,165,0,0.3)', background: 'transparent', color: '#FFA500', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               Refresh
@@ -1264,30 +1271,30 @@ export default function AgentsPage() {
           </div>
           <div style={{ padding: 24 }}>
             {negLoading ? (
-              <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 32 }}>Loading supplier intelligence...</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 32 }}>Loading supplier intelligence...</div>
             ) : negProfiles.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '32px 0', color: 'rgba(255,255,255,0.25)', fontSize: 13 }}>
+              <div style={{ textAlign: 'center', padding: '32px 0', color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
                 No supplier data yet — agent runs on the 1st of each month using invoice history
               </div>
             ) : (
               <div>
                 {/* Portfolio summary */}
                 {negSummary && (
-                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: 'rgba(255,165,0,0.08)', border: '1px solid rgba(255,165,0,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#FFA500', fontWeight: 700, marginBottom: 4 }}>TOTAL OPPORTUNITY</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#FFA500' }}>${(negSummary.total_opportunity_annual ?? 0).toFixed(0)}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>annual savings potential</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>annual savings potential</div>
                     </div>
                     <div style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>WON THIS YEAR</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: '#7FB897' }}>${negWonSavings.toFixed(0)}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>in negotiated savings</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>in negotiated savings</div>
                     </div>
                     <div style={{ background: negSummary.urgent_count > 0 ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.04)', border: '1px solid ' + (negSummary.urgent_count > 0 ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.08)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: negSummary.urgent_count > 0 ? '#EF4444' : 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>ACTION NEEDED</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 24, color: negSummary.urgent_count > 0 ? '#EF4444' : '#fff' }}>{negSummary.urgent_count + negSummary.high_count}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{negSummary.urgent_count} urgent · {negSummary.high_count} high</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>{negSummary.urgent_count} urgent · {negSummary.high_count} high</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>SUPPLIERS TRACKED</div>
@@ -1315,7 +1322,7 @@ export default function AgentsPage() {
                                 <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 20, background: priorityColor + '22', color: priorityColor, fontWeight: 700, textTransform: 'uppercase' }}>{p.negotiation_priority}</span>
                                 {brief && <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 20, background: 'rgba(255,165,0,0.15)', color: '#FFA500', fontWeight: 700 }}>Brief ready</span>}
                               </div>
-                              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+                              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
                                 ${Number(p.total_spend_12m).toFixed(0)}/yr · Leverage {p.leverage_score}/100
                                 {Number(p.price_creep_pct) > 0 ? ' · ' + Number(p.price_creep_pct).toFixed(1) + '% price creep' : ''}
                                 {p.overcharge_count_12m > 0 ? ' · ' + p.overcharge_count_12m + ' overcharges' : ''}
@@ -1349,7 +1356,7 @@ export default function AgentsPage() {
                                       <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, background: arg.strength === 'strong' ? 'rgba(127,184,151,0.2)' : arg.strength === 'medium' ? 'rgba(245,158,11,0.2)' : 'rgba(255,255,255,0.1)', color: arg.strength === 'strong' ? '#7FB897' : arg.strength === 'medium' ? '#F59E0B' : 'rgba(255,255,255,0.5)', fontWeight: 700, textTransform: 'uppercase', flexShrink: 0 }}>{arg.strength}</span>
                                       <div>
                                         <div style={{ fontSize: 12, color: '#fff' }}>{arg.argument}</div>
-                                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{arg.data_point}</div>
+                                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{arg.data_point}</div>
                                       </div>
                                     </div>
                                   ))}
@@ -1365,13 +1372,13 @@ export default function AgentsPage() {
                                 </div>
                               )}
                               <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                                <button disabled={updatingBriefId === brief.id} onClick={async () => { setUpdatingBriefId(brief.id); await fetch('/api/agents/negotiation/briefs/' + brief.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'in_progress' }) }); setUpdatingBriefId(null); void loadNegotiationData() }} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#F59E0B', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                                <button disabled={updatingBriefId === brief.id} onClick={async () => { setUpdatingBriefId(brief.id); await saveFetch('/api/agents/negotiation/briefs/' + brief.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'in_progress' }) }); setUpdatingBriefId(null); void loadNegotiationData() }} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#F59E0B', color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                                   {updatingBriefId === brief.id ? '...' : "I've started negotiating"}
                                 </button>
-                                <button disabled={updatingBriefId === brief.id} onClick={async () => { setUpdatingBriefId(brief.id); await fetch('/api/agents/negotiation/briefs/' + brief.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'won', outcome_notes: 'Won' }) }); setUpdatingBriefId(null); void loadNegotiationData() }} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                                <button disabled={updatingBriefId === brief.id} onClick={async () => { setUpdatingBriefId(brief.id); await saveFetch('/api/agents/negotiation/briefs/' + brief.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'won', outcome_notes: 'Won' }) }); setUpdatingBriefId(null); void loadNegotiationData() }} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                                   Won ✓
                                 </button>
-                                <button disabled={updatingBriefId === brief.id} onClick={async () => { setUpdatingBriefId(brief.id); await fetch('/api/agents/negotiation/briefs/' + brief.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'lost' }) }); setUpdatingBriefId(null); void loadNegotiationData() }} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#EF4444', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                                <button disabled={updatingBriefId === brief.id} onClick={async () => { setUpdatingBriefId(brief.id); await saveFetch('/api/agents/negotiation/briefs/' + brief.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'lost' }) }); setUpdatingBriefId(null); void loadNegotiationData() }} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#F87171', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                                   Lost
                                 </button>
                               </div>
@@ -1392,7 +1399,7 @@ export default function AgentsPage() {
           <div style={{ padding: '18px 24px', borderBottom: border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: 0 }}>♻️ Waste Elimination</h3>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>Prep guide · prediction accuracy · waste saved via flash promos</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>Prep guide · prediction accuracy · waste saved via flash promos</p>
             </div>
             <button onClick={() => void loadWasteData()} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               Refresh
@@ -1400,31 +1407,31 @@ export default function AgentsPage() {
           </div>
           <div style={{ padding: 24 }}>
             {wasteLoading ? (
-              <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 32 }}>Loading waste data...</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 32 }}>Loading waste data...</div>
             ) : !wasteData || (wasteData.today_predictions.length === 0 && wasteData.tomorrow_predictions.length === 0) ? (
-              <div style={{ textAlign: 'center', padding: '32px 0', color: 'rgba(255,255,255,0.25)', fontSize: 13 }}>
+              <div style={{ textAlign: 'center', padding: '32px 0', color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
                 No prep predictions yet — set shelf_life_hours or prep_time_minutes on products to enable waste tracking
               </div>
             ) : (
               <div>
                 {/* Summary stats */}
-                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>WASTE SAVED (30 DAYS)</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897' }}>${(wasteData.waste_saved_this_month ?? 0).toFixed(0)}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>via flash promotions</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>via flash promotions</div>
                   </div>
                   <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>PREDICTION ACCURACY</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>
                       {wasteData.accuracy_this_month !== null ? wasteData.accuracy_this_month + '%' : '—'}
                     </div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>last 30 days</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>last 30 days</div>
                   </div>
                   <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>ITEMS TRACKED</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#fff' }}>{wasteData.tomorrow_predictions.length}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>products tomorrow</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>products tomorrow</div>
                   </div>
                 </div>
 
@@ -1442,11 +1449,11 @@ export default function AgentsPage() {
                         <div key={p.product_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(255,255,255,0.03)', borderRadius: 8, border: '1px solid rgba(255,255,255,0.06)' }}>
                           <div>
                             <span style={{ fontSize: 13, color: '#fff', fontWeight: 500 }}>{p.pos_products?.name ?? p.product_id}</span>
-                            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginLeft: 8 }}>{p.recommended_prep_time}</span>
+                            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginLeft: 8 }}>{p.recommended_prep_time}</span>
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <span style={{ fontSize: 13, fontWeight: 700, color: '#7FB897' }}>{p.recommended_prep_qty} units</span>
-                            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginLeft: 8 }}>{Math.round(p.prediction_confidence * 100)}% conf</span>
+                            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginLeft: 8 }}>{Math.round(p.prediction_confidence * 100)}% conf</span>
                           </div>
                         </div>
                       ))}
@@ -1463,7 +1470,7 @@ export default function AgentsPage() {
           <div style={{ padding: '18px 24px', borderBottom: border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ color: '#fff', fontSize: 16, fontWeight: 600, margin: 0 }}>👷 Labour Optimisation</h3>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>Live labour % · roster gap forecast · shift offer queue</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>Live labour % · roster gap forecast · shift offer queue</p>
             </div>
             <button onClick={() => void loadLabourData()} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(245,158,11,0.3)', background: 'transparent', color: '#F59E0B', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               Refresh
@@ -1471,37 +1478,37 @@ export default function AgentsPage() {
           </div>
           <div style={{ padding: 24 }}>
             {labourLoading ? (
-              <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 32 }}>Loading labour data...</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 32 }}>Loading labour data...</div>
             ) : (
               <div>
                 {/* Live Labour % */}
                 {labourRealtime && (
-                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                     <div style={{ background: labourRealtime.over_threshold ? 'rgba(239,68,68,0.1)' : 'rgba(127,184,151,0.1)', border: '1px solid ' + (labourRealtime.over_threshold ? 'rgba(239,68,68,0.3)' : 'rgba(127,184,151,0.3)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897', fontWeight: 700, marginBottom: 4 }}>LIVE LABOUR %{labourRealtime.over_threshold ? ' ⚠' : ''}</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: labourRealtime.over_threshold ? '#EF4444' : '#7FB897' }}>{labourRealtime.labour_pct}%</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>Target {labourRealtime.target_pct}% · Alert {labourRealtime.threshold_pct}%</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Target {labourRealtime.target_pct}% · Alert {labourRealtime.threshold_pct}%</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>ACTIVE STAFF</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>{labourRealtime.active_staff_count}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>clocked in now</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>clocked in now</div>
                     </div>
                     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: 700, marginBottom: 4 }}>LABOUR COST TODAY</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#fff' }}>${labourRealtime.cost_so_far.toFixed(0)}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>Revenue: ${labourRealtime.revenue_today.toFixed(0)}</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Revenue: ${labourRealtime.revenue_today.toFixed(0)}</div>
                     </div>
                     <div style={{ background: labourPotentialSaving && labourPotentialSaving > 0 ? 'rgba(127,184,151,0.08)' : 'rgba(255,255,255,0.04)', border: '1px solid ' + (labourPotentialSaving && labourPotentialSaving > 0 ? 'rgba(127,184,151,0.2)' : 'rgba(255,255,255,0.08)'), borderRadius: 12, padding: '14px 16px' }}>
                       <div style={{ fontSize: 11, color: '#7FB897', fontWeight: 700, marginBottom: 4 }}>PENDING SAVINGS</div>
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 28, color: '#7FB897' }}>${(labourPotentialSaving ?? 0).toFixed(0)}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>awaiting staff response</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>awaiting staff response</div>
                     </div>
                   </div>
                 )}
                 {/* Action Queue */}
                 {labourActions.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '32px 0', color: 'rgba(255,255,255,0.25)', fontSize: 13 }}>
+                  <div style={{ textAlign: 'center', padding: '32px 0', color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
                     No labour actions yet — agent runs nightly to generate roster recommendations
                   </div>
                 ) : (
@@ -1520,18 +1527,18 @@ export default function AgentsPage() {
                                 <span style={{ fontSize: 12, fontWeight: 600, color: '#fff' }}>{a.action_type.replace(/_/g, ' ')}</span>
                                 <span style={{ fontSize: 10, padding: '2px 7px', borderRadius: 20, background: statusColor + '22', color: statusColor, fontWeight: 700 }}>{statusLabel}</span>
                               </div>
-                              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+                              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
                                 {staffName}{hours ? ' · ' + hours : ''}{a.target_date ? ' · ' + a.target_date : ''}
                               </div>
                               {a.message_sent && (
-                                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 3, fontStyle: 'italic' }}>"{a.message_sent.slice(0, 80)}{a.message_sent.length > 80 ? '…' : ''}"</div>
+                                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 3, fontStyle: 'italic' }}>"{a.message_sent.slice(0, 80)}{a.message_sent.length > 80 ? '…' : ''}"</div>
                               )}
                             </div>
                             <div style={{ textAlign: 'right', marginLeft: 12 }}>
                               {a.labour_cost_saving ? (
                                 <div style={{ fontSize: 13, fontWeight: 700, color: '#7FB897' }}>${Number(a.labour_cost_saving).toFixed(0)} saved</div>
                               ) : null}
-                              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)', marginTop: 2 }}>{new Date(a.executed_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</div>
+                              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>{new Date(a.executed_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</div>
                             </div>
                           </div>
                         )
@@ -1556,47 +1563,47 @@ export default function AgentsPage() {
                     than repeating "estimate" on every single number in the widget. */}
                 <TruthBadge grounding="estimated" />
               </div>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>CLV tiers · minimum effective offers · intervention queue — predicted figures, not confirmed</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>CLV tiers · minimum effective offers · intervention queue — predicted figures, not confirmed</p>
             </div>
-            <button onClick={() => bid && fetch('/api/agents/clv/trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadClvData())} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.3)', background: 'transparent', color: '#8B5CF6', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+            <button onClick={() => bid && saveFetch('/api/agents/clv/trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadClvData())} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.3)', background: 'transparent', color: '#8B5CF6', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               Run CLV analysis
             </button>
           </div>
 
           <div style={{ padding: 24 }}>
             {clvLoading ? (
-              <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 32 }}>Analysing customer lifetime values...</div>
+              <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 32 }}>Analysing customer lifetime values...</div>
             ) : !clvPortfolio ? (
               <div style={{ textAlign: 'center', padding: 40 }}>
                 <div style={{ fontSize: 36, marginBottom: 12 }}>💎</div>
-                <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 14, marginBottom: 16 }}>No CLV data yet — run the analysis to score your customers</p>
-                <button onClick={() => bid && fetch('/api/agents/clv/trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadClvData())} style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 14, marginBottom: 16 }}>No CLV data yet — run the analysis to score your customers</p>
+                <button onClick={() => bid && saveFetch('/api/agents/clv/trigger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) }).then(() => void loadClvData())} style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: '#8B5CF6', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
                   Analyse now
                 </button>
               </div>
             ) : (
               <div>
                 {/* Portfolio summary cards */}
-                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                   <div style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'champion' ? '' : 'champion'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#F59E0B', fontWeight: 700, marginBottom: 4 }}>CHAMPIONS ⭐</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#F59E0B' }}>{clvPortfolio.champion_count}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>${Math.round(clvPortfolio.avg_clv_champion ?? 0)}/yr avg</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>${Math.round(clvPortfolio.avg_clv_champion ?? 0)}/yr avg</div>
                   </div>
                   <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'at_risk' ? '' : 'at_risk'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#EF4444', fontWeight: 700, marginBottom: 4 }}>⚠ AT RISK</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#EF4444' }}>{clvPortfolio.at_risk_count}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>${Math.round(clvPortfolio.at_risk_annual_revenue)} at risk</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>${Math.round(clvPortfolio.at_risk_annual_revenue)} at risk</div>
                   </div>
                   <div style={{ background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'potential' ? '' : 'potential'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#8B5CF6', fontWeight: 700, marginBottom: 4 }}>↑ POTENTIAL</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#8B5CF6' }}>{clvPortfolio.potential_count}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>+${Math.round(clvPortfolio.if_rising_stars_add_1_visit)}/mo if +1 visit</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>+${Math.round(clvPortfolio.if_rising_stars_add_1_visit)}/mo if +1 visit</div>
                   </div>
                   <div style={{ background: 'rgba(107,114,128,0.08)', border: '1px solid rgba(107,114,128,0.2)', borderRadius: 12, padding: '14px 16px', cursor: 'pointer' }} onClick={() => { setClvTierFilter(clvTierFilter === 'dormant' ? '' : 'dormant'); void loadClvData() }}>
                     <div style={{ fontSize: 11, color: '#9CA3AF', fontWeight: 700, marginBottom: 4 }}>DORMANT 💤</div>
                     <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 20, color: '#9CA3AF' }}>{clvPortfolio.dormant_count}</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>last active 60–180 days</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>last active 60–180 days</div>
                   </div>
                 </div>
 
@@ -1608,7 +1615,7 @@ export default function AgentsPage() {
                       <p style={{ color: '#fff', fontSize: 14, fontWeight: 600, margin: 0 }}>
                         If your {clvPortfolio.potential_count} potential customers visited once more per month: <span style={{ color: '#8B5CF6' }}>+${Math.round(clvPortfolio.if_rising_stars_add_1_visit)}/month</span>
                       </p>
-                      <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '4px 0 0' }}>
+                      <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '4px 0 0' }}>
                         Top 20% of customers generate {clvPortfolio.top_20_pct_revenue_share}% of predicted revenue · {clvPortfolio.total_customer_count} customers scored
                       </p>
                     </div>
@@ -1623,8 +1630,8 @@ export default function AgentsPage() {
                       { tier: 'loyal', count: clvPortfolio.loyal_count, color: '#7FB897' },
                       { tier: 'potential', count: clvPortfolio.potential_count, color: '#8B5CF6' },
                       { tier: 'at_risk', count: clvPortfolio.at_risk_count, color: '#EF4444' },
-                      { tier: 'dormant', count: clvPortfolio.dormant_count, color: '#6B7280' },
-                      { tier: 'lost', count: clvPortfolio.lost_count, color: '#374151' },
+                      { tier: 'dormant', count: clvPortfolio.dormant_count, color: '#9CA3AF' },
+                      { tier: 'lost', count: clvPortfolio.lost_count, color: '#9CA3AF' },
                     ].filter(s => s.count > 0).map(seg => (
                       <div
                         key={seg.tier}
@@ -1640,11 +1647,11 @@ export default function AgentsPage() {
                       { tier: 'loyal', label: 'Loyal', color: '#7FB897', count: clvPortfolio.loyal_count },
                       { tier: 'potential', label: 'Potential', color: '#8B5CF6', count: clvPortfolio.potential_count },
                       { tier: 'at_risk', label: 'At risk', color: '#EF4444', count: clvPortfolio.at_risk_count },
-                      { tier: 'dormant', label: 'Dormant', color: '#6B7280', count: clvPortfolio.dormant_count },
+                      { tier: 'dormant', label: 'Dormant', color: '#9CA3AF', count: clvPortfolio.dormant_count },
                     ].map(seg => (
                       <button key={seg.tier} onClick={() => { setClvTierFilter(clvTierFilter === seg.tier ? '' : seg.tier); void loadClvData() }} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: seg.color, display: 'inline-block' }} />
-                        <span style={{ fontSize: 11, color: clvTierFilter === seg.tier ? '#fff' : 'rgba(255,255,255,0.4)' }}>{seg.label} ({seg.count})</span>
+                        <span style={{ fontSize: 11, color: clvTierFilter === seg.tier ? '#fff' : 'rgba(255,255,255,0.55)' }}>{seg.label} ({seg.count})</span>
                       </button>
                     ))}
                     {clvTierFilter && <button onClick={() => { setClvTierFilter(''); void loadClvData() }} style={{ fontSize: 11, color: '#8B5CF6', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>Clear filter</button>}
@@ -1657,7 +1664,7 @@ export default function AgentsPage() {
                     Intervention Queue {clvTierFilter ? '— ' + clvTierFilter.replace('_', ' ') : '— urgent & high priority'}
                   </h4>
                   {clvOpportunities.filter(op => !skippedClvIds.has(op.id)).length === 0 ? (
-                    <p style={{ color: 'rgba(255,255,255,0.25)', fontSize: 13 }}>No pending interventions{clvTierFilter ? ' in this tier' : ''}</p>
+                    <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>No pending interventions{clvTierFilter ? ' in this tier' : ''}</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {clvOpportunities.filter(op => !skippedClvIds.has(op.id)).slice(0, 8).map(op => {
@@ -1682,7 +1689,7 @@ export default function AgentsPage() {
                                 <p style={{ color: '#fff', fontSize: 13, fontWeight: 600, margin: '0 0 3px' }}>
                                   {op.pos_customers?.name ?? 'Customer'}
                                 </p>
-                                <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, margin: 0 }}>
+                                <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, margin: 0 }}>
                                   Last visited {op.days_since_last_visit} days ago · avg basket ${op.avg_basket_size?.toFixed(2) ?? '—'} · ${Math.round(op.predicted_annual_revenue)}/yr predicted
                                 </p>
                                 {op.recommended_message && (
@@ -1697,7 +1704,7 @@ export default function AgentsPage() {
                                     )}
                                   </div>
                                 )}
-                                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: '6px 0 0', textTransform: 'capitalize' }}>
+                                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', margin: '6px 0 0', textTransform: 'capitalize' }}>
                                   Offer: {op.recommended_offer_type.replace(/_/g, ' ')}{op.recommended_offer_value ? ' · ' + (op.recommended_offer_type === 'points_bonus' ? op.recommended_offer_value + 'x points' : op.recommended_offer_value + '% off') : ''}
                                 </p>
                               </div>
@@ -1712,7 +1719,7 @@ export default function AgentsPage() {
                                   </button>
                                   <button
                                     onClick={() => setSkippedClvIds(prev => new Set([...prev, op.id]))}
-                                    style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: 12, cursor: 'pointer' }}
+                                    style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.12)', background: 'transparent', color: 'rgba(255,255,255,0.55)', fontSize: 12, cursor: 'pointer' }}
                                   >
                                     Skip
                                   </button>
@@ -1752,7 +1759,7 @@ export default function AgentsPage() {
                 disabled={runningAcq}
                 onClick={async () => {
                   setRunningAcq(true)
-                  await fetch('/api/agents/acquisition/run', { method: 'POST' })
+                  await saveFetch('/api/agents/acquisition/run', { method: 'POST' })
                   setRunningAcq(false)
                   void loadAcquisitionData()
                 }}
@@ -1763,7 +1770,7 @@ export default function AgentsPage() {
           </div>
 
           {acqLoading ? (
-            <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>Loading AEO data...</p>
+            <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Loading AEO data...</p>
           ) : acqProfile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* AEO Score gauge */}
@@ -1801,7 +1808,7 @@ export default function AgentsPage() {
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8 }}>
                         <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 4, fontWeight: 600, flexShrink: 0, background: rec.impact === 'high' ? 'rgba(239,68,68,0.15)' : rec.impact === 'medium' ? 'rgba(245,158,11,0.15)' : 'rgba(127,184,151,0.15)', color: rec.impact === 'high' ? '#EF4444' : rec.impact === 'medium' ? '#F59E0B' : '#7FB897' }}>{rec.impact}</span>
                         <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, flex: 1 }}>{rec.action}</span>
-                        <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, flexShrink: 0 }}>{rec.effort}</span>
+                        <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, flexShrink: 0 }}>{rec.effort}</span>
                       </div>
                     ))}
                   </div>
@@ -1812,7 +1819,7 @@ export default function AgentsPage() {
               {acqAeoSnaps.length > 0 && (
                 <div>
                   <h4 style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 8px' }}>AI Search Visibility</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 6 }}>
                     {acqAeoSnaps.slice(0, 6).map((snap, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', background: 'rgba(255,255,255,0.04)', borderRadius: 6 }}>
                         <span style={{ fontSize: 12 }}>{snap.appeared ? '✅' : '❌'}</span>
@@ -1835,7 +1842,7 @@ export default function AgentsPage() {
                           <button
                             onClick={() => {
                               navigator.clipboard.writeText(piece.content).catch(() => {})
-                              fetch('/api/agents/acquisition/content?id=' + piece.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ published_to: ['copied'], published_at: new Date().toISOString() }) }).then(() => void loadAcquisitionData()).catch(() => {})
+                              saveFetch('/api/agents/acquisition/content?id=' + piece.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ published_to: ['copied'], published_at: new Date().toISOString() }) }).then(() => void loadAcquisitionData()).catch(() => {})
                             }}
                             style={{ padding: '3px 8px', borderRadius: 5, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: '#7FB897', fontSize: 10, cursor: 'pointer' }}
                           >Copy</button>
@@ -1849,10 +1856,10 @@ export default function AgentsPage() {
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '20px 0' }}>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, margin: '0 0 12px' }}>No AEO profile yet. Run analysis to start.</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, margin: '0 0 12px' }}>No AEO profile yet. Run analysis to start.</p>
               <button
                 disabled={runningAcq}
-                onClick={async () => { setRunningAcq(true); await fetch('/api/agents/acquisition/run', { method: 'POST' }); setRunningAcq(false); void loadAcquisitionData() }}
+                onClick={async () => { setRunningAcq(true); await saveFetch('/api/agents/acquisition/run', { method: 'POST' }); setRunningAcq(false); void loadAcquisitionData() }}
                 style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
               >{runningAcq ? 'Analysing...' : 'Run First AEO Analysis'}</button>
             </div>
@@ -1868,7 +1875,7 @@ export default function AgentsPage() {
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               {reconUnresolved > 0 && (
-                <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600, background: 'rgba(239,68,68,0.15)', color: '#EF4444', border: '1px solid rgba(239,68,68,0.3)' }}>
+                <span style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600, background: 'rgba(239,68,68,0.15)', color: '#F87171', border: '1px solid rgba(239,68,68,0.3)' }}>
                   {reconUnresolved} unresolved
                 </span>
               )}
@@ -1877,11 +1884,11 @@ export default function AgentsPage() {
           </div>
 
           {reconLoading ? (
-            <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>Loading reconciliation data...</p>
+            <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Loading reconciliation data...</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Summary stats */}
-              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10 }}>
                 {[
                   { label: '7-Day Variance', value: '$' + reconTotalVariance7d.toFixed(0), color: reconTotalVariance7d > 100 ? '#EF4444' : '#7FB897' },
                   { label: 'Open Anomalies', value: String(reconAnomalies.length), color: reconAnomalies.length > 0 ? '#F59E0B' : '#7FB897' },
@@ -1907,7 +1914,7 @@ export default function AgentsPage() {
                         >
                           {/* SCAM-FIX-1 P3 — 'reconciled'/'flagged' are the CHECK-valid spellings of balanced/variance */}
                           <span style={{ fontSize: 10, color: (day.status === 'balanced' || day.status === 'reconciled') ? '#7FB897' : (day.status === 'variance' || day.status === 'flagged') ? '#EF4444' : '#F59E0B' }}>●</span>
-                          <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, flex: 1 }}>{day.recon_date}</span>
+                          <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, flex: 1 }}>{formatAuDate(day.recon_date) || day.recon_date}</span>
                           <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>POS ${Number(day.pos_sales_total).toFixed(0)}</span>
                           {Math.abs(Number(day.variance_amount)) > 0.01 && (
                             <span style={{ color: '#EF4444', fontSize: 11, fontWeight: 600 }}>Δ${Math.abs(Number(day.variance_amount)).toFixed(0)}</span>
@@ -1946,7 +1953,7 @@ export default function AgentsPage() {
                               disabled={resolvingAnomalyId === anomaly.id}
                               onClick={async () => {
                                 setResolvingAnomalyId(anomaly.id)
-                                await fetch('/api/agents/reconciliation/anomalies?id=' + anomaly.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'accepted' }) })
+                                await saveFetch('/api/agents/reconciliation/anomalies?id=' + anomaly.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'accepted' }) })
                                 setResolvingAnomalyId(null)
                                 void loadReconciliationData()
                               }}
@@ -1956,11 +1963,11 @@ export default function AgentsPage() {
                               disabled={resolvingAnomalyId === anomaly.id}
                               onClick={async () => {
                                 setResolvingAnomalyId(anomaly.id)
-                                await fetch('/api/agents/reconciliation/anomalies?id=' + anomaly.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'error' }) })
+                                await saveFetch('/api/agents/reconciliation/anomalies?id=' + anomaly.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'error' }) })
                                 setResolvingAnomalyId(null)
                                 void loadReconciliationData()
                               }}
-                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#EF4444', fontSize: 11, cursor: 'pointer' }}
+                              style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#F87171', fontSize: 11, cursor: 'pointer' }}
                             >Flag</button>
                           </div>
                         </div>
@@ -1996,7 +2003,7 @@ export default function AgentsPage() {
               )}
 
               {reconDays.length === 0 && !reconLoading && (
-                <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>Reconciliation starts automatically daily. First data appears tomorrow morning.</p>
+                <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>Reconciliation starts automatically daily. First data appears tomorrow morning.</p>
               )}
             </div>
           )}
@@ -2022,12 +2029,12 @@ export default function AgentsPage() {
           </div>
 
           {repLoading ? (
-            <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>Loading reputation data...</p>
+            <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Loading reputation data...</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {/* Stats row */}
               {repStats && (
-                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+                <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10 }}>
                   {[
                     { label: 'Avg Rating', value: repStats.avg_rating ? repStats.avg_rating.toFixed(1) + ' ★' : '—', color: '#F59E0B' },
                     { label: 'Total Reviews', value: String(repStats.total_reviews), color: '#7FB897' },
@@ -2064,7 +2071,7 @@ export default function AgentsPage() {
                                 disabled={repRespondingId === review.id}
                                 onClick={async () => {
                                   setRepRespondingId(review.id)
-                                  await fetch('/api/agents/reputation/respond/' + review.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }) })
+                                  await saveFetch('/api/agents/reputation/respond/' + review.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }) })
                                   setRepRespondingId(null)
                                   void loadReputationData()
                                 }}
@@ -2074,7 +2081,7 @@ export default function AgentsPage() {
                                 disabled={repRespondingId === review.id}
                                 onClick={async () => {
                                   setRepRespondingId(review.id)
-                                  await fetch('/api/agents/reputation/respond/' + review.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'skip' }) })
+                                  await saveFetch('/api/agents/reputation/respond/' + review.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'skip' }) })
                                   setRepRespondingId(null)
                                   void loadReputationData()
                                 }}
@@ -2131,7 +2138,7 @@ export default function AgentsPage() {
               )}
 
               {repReviews.length === 0 && !repLoading && (
-                <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>No reviews synced yet. Make sure your Google Place ID is set in Settings.</p>
+                <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, textAlign: 'center', padding: '20px 0' }}>No reviews synced yet. Make sure your Google Place ID is set in Settings.</p>
               )}
             </div>
           )}
@@ -2154,7 +2161,7 @@ export default function AgentsPage() {
                 disabled={finRunning}
                 onClick={async () => {
                   setFinRunning(true)
-                  await fetch('/api/agents/financing/run', { method: 'POST' }).catch(() => {})
+                  await saveFetch('/api/agents/financing/run', { method: 'POST' }).catch(() => {})
                   setFinRunning(false)
                   void loadFinancingData()
                 }}
@@ -2166,10 +2173,10 @@ export default function AgentsPage() {
           </div>
 
           {finLoading ? (
-            <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>Building cash flow forecast...</p>
+            <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Building cash flow forecast...</p>
           ) : finWeeks.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '30px 0' }}>
-              <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, marginBottom: 12 }}>No forecast yet. Click Rebuild to generate your 14-week cash flow forecast.</p>
+              <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, marginBottom: 12 }}>No forecast yet. Click Rebuild to generate your 14-week cash flow forecast.</p>
               {!finBankConnected && (
                 <p style={{ color: 'rgba(245,158,11,0.7)', fontSize: 12 }}>Connect your bank account for accurate balance data (Settings → Bank Connection).</p>
               )}
@@ -2200,7 +2207,7 @@ export default function AgentsPage() {
                     return (
                       <div key={w.week_number} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, cursor: 'pointer' }} onClick={() => setFinExpandedWeek(isExpanded ? null : w.week_number)}>
                         <div style={{ width: '100%', height: heightPct + '%', background: barColor, borderRadius: '3px 3px 0 0', border: isExpanded ? '1px solid rgba(255,255,255,0.4)' : 'none', minHeight: 4, transition: 'all 0.2s' }} />
-                        <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.35)' }}>W{w.week_number}</span>
+                        <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.55)' }}>W{w.week_number}</span>
                       </div>
                     )
                   })}
@@ -2209,7 +2216,7 @@ export default function AgentsPage() {
                   {[['#7FB897', 'Safe'], ['#F59E0B', 'Watch'], ['#F97316', 'High risk'], ['#EF4444', 'Critical']].map(([c, l]) => (
                     <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <div style={{ width: 8, height: 8, borderRadius: 2, background: c }} />
-                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>{l}</span>
+                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{l}</span>
                     </div>
                   ))}
                 </div>
@@ -2228,7 +2235,7 @@ export default function AgentsPage() {
                       </span>
                     </div>
                     {w.risk_reason && <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12, margin: '0 0 10px', lineHeight: 1.5 }}>{w.risk_reason}</p>}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 6 }}>
                       {[
                         { label: 'Revenue (predicted)', value: '$' + Math.round(w.predicted_pos_revenue).toLocaleString(), color: '#7FB897' },
                         { label: 'Supplier payments', value: '$' + Math.round(w.predicted_supplier_payments).toLocaleString(), color: '#EF4444' },
@@ -2320,7 +2327,7 @@ export default function AgentsPage() {
                                 setFinActioning(null)
                                 void loadFinancingData()
                               }}
-                              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: 11, cursor: 'pointer' }}
+                              style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: 'rgba(255,255,255,0.55)', fontSize: 11, cursor: 'pointer' }}
                             >Dismiss</button>
                           </div>
                         </div>
@@ -2350,7 +2357,7 @@ export default function AgentsPage() {
           </div>
 
           {history.length === 0 ? (
-            <p style={{ color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: 40 }}>No history yet — council runs {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</p>
+            <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>No history yet — council runs {(describeUtcCron(COUNCIL_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'once a day').replace(/^Every day/, 'every day')}.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {history.map(session => {
@@ -2362,21 +2369,21 @@ export default function AgentsPage() {
                       background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left',
                     }}>
                       <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                        <span style={{ background: '#2D5240', color: '#7FB897', fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
-                          {session.session_date}
+                        <span style={{ background: '#2D5240', color: '#9AD0B2', fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99 }}>
+                          {formatAuDate(session.session_date) || session.session_date}
                         </span>
                         <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13 }}>
                           {(session.plan_narrative ?? 'No narrative').slice(0, 80)}{(session.plan_narrative ?? '').length > 80 ? '...' : ''}
                         </span>
                       </div>
                       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexShrink: 0 }}>
-                        <span style={{ color: 'rgba(255,255,255,0.35)', fontSize: 12 }}>
+                        <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>
                           {session.proposals_count} proposals · {session.executed_actions} executed
                         </span>
                         {session.projected_revenue_impact > 0 && (
                           <ImpactChip dollars={session.projected_revenue_impact} />
                         )}
-                        <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12 }}>{isExpanded ? '▲' : '▼'}</span>
+                        <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>{isExpanded ? '▲' : '▼'}</span>
                       </div>
                     </button>
 
@@ -2393,7 +2400,7 @@ export default function AgentsPage() {
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                               {p.projected_impact_dollars > 0 && <ImpactChip dollars={p.projected_impact_dollars} />}
                               {p.council_decision && (
-                                <span style={{ fontSize: 11, color: p.council_decision === 'approved' ? '#7FB897' : p.council_decision === 'rejected' ? '#EF4444' : 'rgba(255,255,255,0.35)', fontWeight: 600 }}>
+                                <span style={{ fontSize: 11, color: p.council_decision === 'approved' ? '#7FB897' : p.council_decision === 'rejected' ? '#EF4444' : 'rgba(255,255,255,0.55)', fontWeight: 600 }}>
                                   {p.council_decision}
                                 </span>
                               )}
@@ -2414,7 +2421,7 @@ export default function AgentsPage() {
       {tab === 'performance' && (
         <div>
           {/* Metric cards */}
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Total actions', value: String(history.reduce((s, h) => s + h.executed_actions, 0)) },
               { label: 'Revenue attributed', value: '$' + Math.round(historyTotals.revenue) },
@@ -2422,7 +2429,7 @@ export default function AgentsPage() {
               { label: 'Sessions run', value: String(history.length) },
             ].map(m => (
               <div key={m.label} style={{ background: surface, border, borderRadius: 12, padding: 20 }}>
-                <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '0 0 8px' }}>{m.label}</p>
+                <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '0 0 8px' }}>{m.label}</p>
                 <p style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 26, color: '#7FB897', margin: 0 }}>{m.value}</p>
               </div>
             ))}
@@ -2437,7 +2444,7 @@ export default function AgentsPage() {
               <thead>
                 <tr style={{ borderBottom: border }}>
                   {['Agent', 'Actions 30d', 'Revenue impact', 'Proposals', 'Status'].map(col => (
-                    <th key={col} style={{ padding: '10px 20px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col}</th>
+                    <th key={col} style={{ padding: '10px 20px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col}</th>
                   ))}
                 </tr>
               </thead>
@@ -2456,7 +2463,7 @@ export default function AgentsPage() {
                       </td>
                       <td style={{ padding: '12px 20px', color: 'rgba(255,255,255,0.6)', fontSize: 13 }}>{actions}</td>
                       <td style={{ padding: '12px 20px' }}>
-                        {impact > 0 ? <ImpactChip dollars={impact} /> : <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: 13 }}>—</span>}
+                        {impact > 0 ? <ImpactChip dollars={impact} /> : <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>—</span>}
                       </td>
                       <td style={{ padding: '12px 20px', color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>{agentSessions.length}</td>
                       <td style={{ padding: '12px 20px' }}>
@@ -2477,7 +2484,7 @@ export default function AgentsPage() {
       {tab === 'intelligence' && (
         <div>
           {intelLoading ? (
-            <div style={{ color: 'rgba(255,255,255,0.4)', padding: 40, textAlign: 'center', fontSize: 13 }}>Loading intelligence data...</div>
+            <div style={{ color: 'rgba(255,255,255,0.55)', padding: 40, textAlign: 'center', fontSize: 13 }}>Loading intelligence data...</div>
           ) : (
             <>
               {/* Data Quality Card */}
@@ -2496,7 +2503,7 @@ export default function AgentsPage() {
                 </div>
                 {intelQuality ? (
                   <>
-                    <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 16 }}>
+                    <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, marginBottom: 16 }}>
                       {[
                         { label: 'POS Sales', score: intelQuality.pos_score },
                         { label: 'Customers', score: intelQuality.customer_score },
@@ -2506,7 +2513,7 @@ export default function AgentsPage() {
                       ].map(({ label, score }) => (
                         <div key={label} style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 10, padding: '12px 0', textAlign: 'center' }}>
                           <div style={{ fontSize: 20, fontWeight: 700, color: score >= 75 ? '#7FB897' : score >= 50 ? '#F59E0B' : '#F87171', lineHeight: 1 }}>{score}</div>
-                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', marginTop: 5, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+                          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginTop: 5, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
                           <div style={{ margin: '8px 8px 0', height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.08)' }}>
                             <div style={{ height: '100%', borderRadius: 2, width: score + '%', background: score >= 75 ? '#7FB897' : score >= 50 ? '#F59E0B' : '#F87171', transition: 'width 0.8s' }} />
                           </div>
@@ -2519,11 +2526,11 @@ export default function AgentsPage() {
                       </div>
                     )}
                     {intelQuality.reliability_statement && (
-                      <div style={{ marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.35)', lineHeight: 1.5 }}>{intelQuality.reliability_statement}</div>
+                      <div style={{ marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.55)', lineHeight: 1.5 }}>{intelQuality.reliability_statement}</div>
                     )}
                   </>
                 ) : (
-                  <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>No quality data yet.</div>
+                  <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>No quality data yet.</div>
                 )}
               </div>
 
@@ -2536,7 +2543,7 @@ export default function AgentsPage() {
                       <button key={k} onClick={() => setMemKindFilter(k)} style={{
                         padding: '3px 10px', borderRadius: 99, fontSize: 10, fontWeight: 600, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
                         background: memKindFilter === k ? '#2D5240' : 'rgba(255,255,255,0.06)',
-                        color: memKindFilter === k ? '#fff' : 'rgba(255,255,255,0.4)',
+                        color: memKindFilter === k ? '#fff' : 'rgba(255,255,255,0.55)',
                       }}>
                         {k === 'all' ? 'All' : k}
                       </button>
@@ -2545,7 +2552,7 @@ export default function AgentsPage() {
                 </div>
                 <div style={{ maxHeight: 380, overflowY: 'auto' }}>
                   {intelMemories.filter(m => memKindFilter === 'all' || m.kind === memKindFilter).length === 0 ? (
-                    <div style={{ padding: 24, color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center' }}>
+                    <div style={{ padding: 24, color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center' }}>
                       {intelMemories.length === 0 ? 'No memories yet — they build up as you use Ask Aria.' : 'No memories of this type.'}
                     </div>
                   ) : (
@@ -2553,7 +2560,7 @@ export default function AgentsPage() {
                       <thead>
                         <tr style={{ borderBottom: border }}>
                           {['Kind', 'Memory', 'Topic', 'Importance', ''].map(col => (
-                            <th key={col} style={{ padding: '8px 16px', textAlign: 'left', color: 'rgba(255,255,255,0.35)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col}</th>
+                            <th key={col} style={{ padding: '8px 16px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col}</th>
                           ))}
                         </tr>
                       </thead>
@@ -2568,13 +2575,13 @@ export default function AgentsPage() {
                               }}>{mem.kind}</span>
                             </td>
                             <td style={{ padding: '10px 16px', color: 'rgba(255,255,255,0.8)', fontSize: 12, lineHeight: 1.5, maxWidth: 380 }}>{mem.content}</td>
-                            <td style={{ padding: '10px 16px', color: 'rgba(255,255,255,0.35)', fontSize: 11 }}>{mem.topic ?? '—'}</td>
+                            <td style={{ padding: '10px 16px', color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>{mem.topic ?? '—'}</td>
                             <td style={{ padding: '10px 16px' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <div style={{ width: 32, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)' }}>
                                   <div style={{ height: '100%', borderRadius: 2, width: (mem.importance * 10) + '%', background: mem.importance >= 8 ? '#7FB897' : mem.importance >= 5 ? '#F59E0B' : '#6B7280' }} />
                                 </div>
-                                <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)' }}>{mem.importance}</span>
+                                <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{mem.importance}</span>
                               </div>
                             </td>
                             <td style={{ padding: '10px 16px' }}>
@@ -2597,13 +2604,13 @@ export default function AgentsPage() {
                   <h3 style={{ color: '#fff', fontSize: 14, fontWeight: 600, margin: 0 }}>Recent Council Runs</h3>
                 </div>
                 {intelRuns.length === 0 ? (
-                  <div style={{ padding: 24, color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center' }}>No council runs yet.</div>
+                  <div style={{ padding: 24, color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center' }}>No council runs yet.</div>
                 ) : (
                   <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ borderBottom: border }}>
                         {['Date', 'Mode', 'Model', 'Brains', 'Quality', 'Duration', 'Escalation'].map(col => (
-                          <th key={col} style={{ padding: '8px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.35)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col}</th>
+                          <th key={col} style={{ padding: '8px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{col}</th>
                         ))}
                       </tr>
                     </thead>
@@ -2612,22 +2619,22 @@ export default function AgentsPage() {
                         <tr key={run.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                           <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>{new Date(run.created_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                           <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.6)', fontSize: 11, textTransform: 'capitalize' }}>{run.mode.replace(/_/g, ' ')}</td>
-                          <td style={{ padding: '10px 14px', color: run.synthesis_model?.includes('sonnet') ? '#A78BFA' : 'rgba(255,255,255,0.4)', fontSize: 10 }}>
+                          <td style={{ padding: '10px 14px', color: run.synthesis_model?.includes('sonnet') ? '#A78BFA' : 'rgba(255,255,255,0.55)', fontSize: 10 }}>
                             {run.synthesis_model?.includes('opus') ? 'Expert' : run.synthesis_model?.includes('sonnet') ? 'Deep analysis' : 'Quick'}
                           </td>
                           <td style={{ padding: '10px 14px', color: run.brains_succeeded === 4 ? '#7FB897' : '#F59E0B', fontSize: 12 }}>{run.brains_succeeded}/4</td>
                           <td style={{ padding: '10px 14px' }}>
                             {run.data_quality_score != null ? (
                               <span style={{ fontSize: 11, color: run.data_quality_score >= 75 ? '#7FB897' : run.data_quality_score >= 50 ? '#F59E0B' : '#F87171', fontWeight: 600 }}>{run.data_quality_score}</span>
-                            ) : <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: 11 }}>—</span>}
+                            ) : <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>—</span>}
                           </td>
-                          <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.4)', fontSize: 11 }}>{run.duration_ms ? Math.round(run.duration_ms / 1000) + 's' : '—'}</td>
+                          <td style={{ padding: '10px 14px', color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>{run.duration_ms ? Math.round(run.duration_ms / 1000) + 's' : '—'}</td>
                           <td style={{ padding: '10px 14px' }}>
                             {run.escalation_reason ? (
                               <span style={{ fontSize: 10, color: '#A78BFA', background: 'rgba(167,139,250,0.1)', padding: '2px 6px', borderRadius: 4 }}>
                                 {run.escalation_reason.replace(/_/g, ' ').replace('question', '').trim()}
                               </span>
-                            ) : <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: 11 }}>—</span>}
+                            ) : <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>—</span>}
                           </td>
                         </tr>
                       ))}
@@ -2640,14 +2647,14 @@ export default function AgentsPage() {
               <div style={{ background: surface, border, borderRadius: 14, padding: 20 }}>
                 <h3 style={{ color: '#fff', fontSize: 14, fontWeight: 600, margin: '0 0 16px' }}>Recent Conversation Summaries</h3>
                 {intelSummaries.length === 0 ? (
-                  <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>No summaries yet — they are generated after Ask Aria conversations.</div>
+                  <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center', padding: '16px 0' }}>No summaries yet — they are generated after Ask Aria conversations.</div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {intelSummaries.map(s => (
                       <div key={s.id} style={{ padding: 14, borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                           <span style={{ fontSize: 11, fontWeight: 600, color: '#7FB897' }}>{new Date(s.conversation_date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.25)', textTransform: 'capitalize' }}>{s.mode.replace(/_/g, ' ')}</span>
+                          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{s.mode.replace(/_/g, ' ')}</span>
                         </div>
                         <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', lineHeight: 1.6, marginBottom: 8 }}>{markdownToPlainLines(String(s.summary ?? ''))}</div>
                         {s.key_decisions?.length > 0 && (

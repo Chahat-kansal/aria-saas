@@ -6,6 +6,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { shiftInstant } from '@/lib/staff/roster-shape'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
@@ -49,6 +51,13 @@ async function _POST(req: Request) {
   const body = parsed.data
   if (!body.clock_in) return NextResponse.json({ error: 'clock_in required' }, { status: 400 })
 
+  // PHONE-PASS — the form sends the time the owner typed with no zone, and it was stored as UTC: a typed 9 am came back
+  // as 8 pm. It is the venue's 9 am. A value that already carries a zone is left as it is.
+  const tz = await resolveBusinessTimezone(bid)
+  const clockIn = shiftInstant(body.clock_in, tz), clockOut = body.clock_out ? shiftInstant(body.clock_out, tz) : null
+  if (Number.isNaN(clockIn.getTime()) || (clockOut && Number.isNaN(clockOut.getTime()))) return NextResponse.json({ error: 'Those times could not be read. Check the date and the clock in and out times.' }, { status: 400 })
+  if (clockOut && clockOut <= clockIn) return NextResponse.json({ error: 'Clock out has to be after clock in.' }, { status: 400 })
+
   let staffName = 'Manual entry'
   let payRateCents = 0
 
@@ -64,7 +73,7 @@ async function _POST(req: Request) {
   const breakMins = Number(body.break_minutes) || 0
   const breakType = (body as any).break_type === 'paid' ? 'paid' : 'unpaid'
   const paidBreakMins = breakType === 'paid' ? 0 : breakMins
-  const hours = body.clock_out ? computeHours(body.clock_in, body.clock_out, paidBreakMins) : 0
+  const hours = clockOut ? computeHours(clockIn.toISOString(), clockOut.toISOString(), paidBreakMins) : 0
   const overtimeHours = Math.max(0, hours - 8)
   // INTEL-COMPUTE-2 — total_pay_cents used to be regularPay + (overtimeHours*rate*1.5), a flat
   // hours-based OT bump baked directly into the stored per-shift pay. buildPayrollRun() then feeds
@@ -83,8 +92,8 @@ async function _POST(req: Request) {
     business_id: bid,
     staff_member_id: body.staff_member_id ?? null,
     staff_name: staffName,
-    clock_in: body.clock_in,
-    clock_out: body.clock_out ?? null,
+    clock_in: clockIn.toISOString(),
+    clock_out: clockOut?.toISOString() ?? null,
     break_minutes: breakMins,
     break_type: breakType,
     hours_worked: +hours.toFixed(2),

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   Package, Truck, PackageCheck, AlertTriangle, PauseCircle, XCircle, MapPin,
@@ -192,7 +193,7 @@ export default function ParcelTrackingPage() {
 
   async function remove(id: string) {
     if (!confirm('Remove this parcel from tracking?')) return
-    await fetch('/api/pos/parcel-tracking', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
+    if (!(await saveFetch('/api/pos/parcel-tracking', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })).ok) return
     setParcels(ps => ps.filter(p => p.id !== id))
     if (selected?.id === id) setSelected(null)
     invalidateAriaInsight(null, 'delivery')
@@ -213,7 +214,7 @@ export default function ParcelTrackingPage() {
 
   async function predictDelivery(id: string) {
     setPredLoading(true); setPrediction(null)
-    const res = await fetch('/api/aria/delivery-prediction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcel_id: id }) }).then(r => r.json()).catch(() => null)
+    const res = await saveFetch('/api/aria/delivery-prediction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcel_id: id }) }).then(r => r.json()).catch(() => null)
     setPrediction(res); setPredLoading(false)
   }
 
@@ -292,7 +293,7 @@ export default function ParcelTrackingPage() {
         </div>
 
         {/* Hero stats */}
-        <div className="parcel-hero" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 18 }}>
+        <div className="parcel-hero" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 18 }}>
           {[
             { label: 'In transit',        value: String(inTransitCt),      Icon: Truck,          color: zeroTone(inTransitCt, C.green, C.dim) }, // FIX-ROUND-8 P6 (audit 6 N20/V11): was blue at 0
             { label: 'Active total',      value: String(activeCt),         Icon: Package,        color: C.text  },
@@ -348,7 +349,7 @@ export default function ParcelTrackingPage() {
               <div style={{ fontSize: 12, fontWeight: 700, color: C.green, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>New parcel</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <input value={form.tracking_number} onChange={e => setForm(f => ({ ...f, tracking_number: e.target.value }))} placeholder="Tracking number *" style={{ ...inp, fontFamily: 'monospace' }} />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
                   <select value={form.carrier} onChange={e => setForm(f => ({ ...f, carrier: e.target.value }))} style={inp}>
                     {CARRIERS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                   </select>
@@ -360,12 +361,12 @@ export default function ParcelTrackingPage() {
                 <input value={form.order_reference} onChange={e => setForm(f => ({ ...f, order_reference: e.target.value }))} placeholder="Order reference (e.g. Order #1052)" style={inp} />
                 <input value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="Label (e.g. Stock from ALM)" style={inp} />
                 <div style={{ fontSize: 11, fontWeight: 600, color: C.dim, marginTop: 4 }}>Recipient (optional)</div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
                   <input value={form.recipient_name} onChange={e => setForm(f => ({ ...f, recipient_name: e.target.value }))} placeholder="Name" style={inp} />
                   <input value={form.recipient_phone} onChange={e => setForm(f => ({ ...f, recipient_phone: e.target.value }))} placeholder="Phone" style={inp} />
                 </div>
                 <input value={form.recipient_address} onChange={e => setForm(f => ({ ...f, recipient_address: e.target.value }))} placeholder="Address" style={inp} />
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
                   <input value={form.recipient_city} onChange={e => setForm(f => ({ ...f, recipient_city: e.target.value }))} placeholder="City" style={inp} />
                   <input value={form.recipient_state} onChange={e => setForm(f => ({ ...f, recipient_state: e.target.value }))} placeholder="State" style={inp} />
                   <input value={form.recipient_postcode} onChange={e => setForm(f => ({ ...f, recipient_postcode: e.target.value }))} placeholder="Postcode" style={inp} />
@@ -416,10 +417,10 @@ export default function ParcelTrackingPage() {
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                           <DirIcon size={12} style={{ color: C.dim, flexShrink: 0 }} />
-                          <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.tracking_number}</span>
+                          <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 600, overflowWrap: 'anywhere', minWidth: 0 }}>{p.tracking_number}</span>
                         </div>
                         {(p.order_reference || p.recipient_name) && (
-                          <div style={{ fontSize: 12, color: C.muted, marginBottom: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <div style={{ fontSize: 12, color: C.muted, marginBottom: 4, overflowWrap: 'anywhere' }}>
                             {p.order_reference ?? ''}{p.order_reference && p.recipient_name ? ' · ' : ''}{p.recipient_name ?? ''}
                           </div>
                         )}
@@ -428,7 +429,7 @@ export default function ParcelTrackingPage() {
                         )}
                         <Badge status={p.status} />
                       </div>
-                      <div style={{ flexShrink: 0, textAlign: 'right' }}>
+                      <div style={{ flexShrink: 0, textAlign: 'right', maxWidth: '45%', overflowWrap: 'anywhere' }}>
                         {p.estimated_delivery && !['delivered', 'cancelled', 'failed'].includes(p.status) && (
                           <div style={{ fontSize: 11, color: C.amber, fontWeight: 600 }}>ETA {fmt(p.estimated_delivery)}</div>
                         )}
@@ -460,7 +461,7 @@ export default function ParcelTrackingPage() {
                 <div style={{ padding: 32, textAlign: 'center', color: C.dim, fontSize: 13 }}>Loading…</div>
               ) : (
                 <>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
                     <div style={{ padding: 14, borderRadius: 12, background: C.card, border: `1px solid ${C.border}` }}>
                       <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', margin: 0 }}>Total (90 days)</p>
                       <p style={{ fontSize: 22, fontWeight: 700, margin: '6px 0 0' }}>{analytics.summary.total}</p>
@@ -585,7 +586,7 @@ export default function ParcelTrackingPage() {
               </div>
 
               {/* Split: timeline + recipient/manual */}
-              <div className="parcel-detail-split" style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 14 }}>
+              <div className="parcel-detail-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)', gap: 14 }}>
                 {/* Timeline */}
                 <div style={{ background: C.card, borderRadius: 12, border: `1px solid ${C.border}`, padding: 18 }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>Tracking events</div>

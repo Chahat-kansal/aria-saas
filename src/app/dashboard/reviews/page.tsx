@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -110,7 +111,7 @@ export default function ReviewsPage() {
   async function sendNps() {
     if (!business?.id) return
     setSendingNps(true)
-    const res = await fetch('/api/aria/nps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => null)
+    const res = await saveFetch('/api/aria/nps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => null)
     if (res) setSyncMsg(`✅ NPS sent: ${res.sent} customers`)
     setSendingNps(false)
     fetch('/api/aria/nps?business_id=' + business.id).then(r => r.json()).then(setNpsData).catch(() => {})
@@ -119,7 +120,7 @@ export default function ReviewsPage() {
   async function saveSettings() {
     if (!business?.id) return
     setSavingSettings(true)
-    await fetch('/api/settings/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bizSettings) }).catch(() => {})
+    await saveFetch('/api/settings/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bizSettings) }).catch(() => {})
     setSavingSettings(false)
   }
 
@@ -157,12 +158,12 @@ export default function ReviewsPage() {
       {/* REVIEWS TAB */}
       {topTab === 'reviews' && (
         <>
-          {crisis && <div style={{ marginBottom: 14, padding: '10px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', fontSize: 13, color: '#EF4444', fontWeight: 700 }}>⚠️ Crisis detected — 3+ negative reviews in the last 24 hours. Respond immediately.</div>}
-          {analytics && analytics.negative_unreplied > 0 && !crisis && <div style={{ marginBottom: 14, padding: '10px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', fontSize: 13, color: '#EF4444' }}>⚠ {analytics.negative_unreplied} negative review{analytics.negative_unreplied !== 1 ? 's' : ''} without a reply.</div>}
+          {crisis && <div style={{ marginBottom: 14, padding: '10px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', fontSize: 13, color: '#F87171', fontWeight: 700 }}>⚠️ Crisis detected — 3+ negative reviews in the last 24 hours. Respond immediately.</div>}
+          {analytics && analytics.negative_unreplied > 0 && !crisis && <div style={{ marginBottom: 14, padding: '10px 16px', borderRadius: 10, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', fontSize: 13, color: '#F87171' }}>⚠ {analytics.negative_unreplied} negative review{analytics.negative_unreplied !== 1 ? 's' : ''} without a reply.</div>}
 
           {/* Stats strip */}
           {analytics && (
-            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10, marginBottom: 18 }}>
+            <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, marginBottom: 18 }}>
               {[
                 { label: 'Total reviews', v: analytics.total },
                 { label: 'Avg rating', v: avgRating ? `${avgRating}★` : '—' },

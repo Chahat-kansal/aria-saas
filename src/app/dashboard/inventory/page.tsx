@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import InventoryValuePanel from '@/components/dashboard/InventoryValuePanel'
@@ -12,7 +13,7 @@ interface Product { id: string; name: string; sku: string | null; stock_quantity
 interface Movement { id: string; product_id: string; product_name: string; movement_type: string; quantity_change: number; new_quantity: number; reason: string | null; created_at: string }
 interface Insight { metrics: { sku_count: number; total_value: number; dead_value: number; dead_count: number; low_stock: number }; top_dead: Array<{ name: string; value_cents: number; stock: number }>; insight: string }
 
-const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', red: '#ef4444', violet: '#7FB897', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
 export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>([])
@@ -70,7 +71,7 @@ export default function InventoryPage() {
 
   async function runInsight() {
     setInsightLoading(true)
-    const r = await fetch('/api/aria/inventory-insight', { method: 'POST' }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch('/api/aria/inventory-insight', { method: 'POST' }).then(r => r.json()).catch(() => null)
     setInsight(r); setInsightLoading(false)
   }
 
@@ -107,7 +108,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Metrics strip */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 18 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10, marginBottom: 18 }}>
         {[
           { label: 'SKUs tracked', value: products.length, color: C.text },
           // FIX-HONESTY-1 — no products → no stock to value: —, not A$0.
@@ -208,7 +209,7 @@ export default function InventoryPage() {
               <option value="">Select a product…</option>
               {products.map(p => <option key={p.id} value={p.id} style={{ background: '#1A2620' }}>{p.name} (stock: {onHandOf(p.id)})</option>)}
             </select>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8, marginBottom: 8 }}>
               <input type="number" value={adjustForm.qty} onChange={e => setAdjustForm(f => ({ ...f, qty: Number(e.target.value) }))}
                 placeholder="Change (+/-)" style={{ padding: '8px 12px', borderRadius: 8, background: C.surface2, border: '1px solid ' + C.border, color: C.text, fontSize: 13, fontFamily: 'inherit' }} />
               <select value={adjustForm.reason} onChange={e => setAdjustForm(f => ({ ...f, reason: e.target.value }))}

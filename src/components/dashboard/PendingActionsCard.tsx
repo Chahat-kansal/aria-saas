@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 
 type PendingAction = {
@@ -13,7 +14,7 @@ type PendingAction = {
 
 function RiskBadge({ level }: { level: string }) {
   if (level === 'high') return (
-    <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 20, fontWeight: 600, background: 'rgba(239,68,68,0.12)', color: '#EF4444', border: '1px solid rgba(239,68,68,0.2)' }}>High risk</span>
+    <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 20, fontWeight: 600, background: 'rgba(239,68,68,0.12)', color: '#F87171', border: '1px solid rgba(239,68,68,0.2)' }}>High risk</span>
   )
   if (level === 'medium') return (
     <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 20, fontWeight: 600, background: 'rgba(245,158,11,0.12)', color: '#F59E0B', border: '1px solid rgba(245,158,11,0.2)' }}>Medium risk</span>
@@ -67,11 +68,11 @@ export function PendingActionsCard({ businessId }: { businessId: string }) {
   const decide = async (actionId: string, decision: 'approve' | 'dismiss') => {
     setProcessing(actionId)
     try {
-      await fetch('/api/aria/approve-action', {
+      if (!(await saveFetch('/api/aria/approve-action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action_id: actionId, decision }),
-      })
+      })).ok) return
       setActions(prev => prev.filter(a => a.id !== actionId))
     } catch (e) { console.error('[non-fatal]', e) } finally {
       setProcessing(null)
@@ -99,7 +100,7 @@ export function PendingActionsCard({ businessId }: { businessId: string }) {
               </div>
 
               {hoursLeft !== null && hoursLeft > 0 && (
-                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', margin: '0 0 8px' }}>
+                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '0 0 8px' }}>
                   Auto-approves in {hoursLeft.toFixed(0)}h unless dismissed
                 </p>
               )}
@@ -115,7 +116,7 @@ export function PendingActionsCard({ businessId }: { businessId: string }) {
                 <button
                   onClick={() => decide(action.id, 'dismiss')}
                   disabled={busy}
-                  style={{ flex: 1, padding: '7px 0', borderRadius: 6, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.45)', fontSize: 12, fontWeight: 600, cursor: busy ? 'default' : 'pointer', fontFamily: "'Manrope',sans-serif" }}
+                  style={{ flex: 1, padding: '7px 0', borderRadius: 6, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)', fontSize: 12, fontWeight: 600, cursor: busy ? 'default' : 'pointer', fontFamily: "'Manrope',sans-serif" }}
                 >
                   Dismiss
                 </button>

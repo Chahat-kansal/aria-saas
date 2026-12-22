@@ -52,7 +52,8 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
 //   • pos/inventory/stocktake/new  sends counted lines  → open, count each, submit
 //   • dashboard/stocktake          sends counted_qty:null → open only, session left in_progress
 async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
-  const plan = planStocktakePost(await req.json().catch(() => ({})));
+  const body = await req.json().catch(() => ({}));
+  const plan = planStocktakePost(body);
 
   // openStocktake resolves the outlet itself when none is supplied (the dashboard sends none), and
   // RESUMES the one in_progress session for this outlet+type rather than minting a second — that is
@@ -65,6 +66,12 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
   // No counts in the payload → this was "create a session", not "commit a count". Leave it
   // in_progress; committing an empty session would file a completed stocktake that counted nothing.
   if (plan.action === 'open_only') {
+    // PHONE-PASS — the name typed on the dashboard was dropped. There is no name column, so it is kept as the note.
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    if (name) {
+      const { error: nameErr } = await supabase.from('pos_stock_takes').update({ notes: name }).eq('id', session.id).eq('business_id', bid).is('notes', null);
+      if (nameErr) console.error('[stock-takes] name not saved:', nameErr.message);
+    }
     return NextResponse.json({ success: true, stock_take_id: session.id, status: session.status, lines_recorded: 0 });
   }
 

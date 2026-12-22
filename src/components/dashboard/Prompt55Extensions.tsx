@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
@@ -11,7 +12,7 @@ export function VarianceExtensions() {
 
   async function run() {
     setLoading(true)
-    const r = await fetch('/api/aria/theft-detection', { method: 'POST' }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch('/api/aria/theft-detection', { method: 'POST' }).then(r => r.json()).catch(() => null)
     setData(r); setLoading(false)
   }
 
@@ -25,18 +26,18 @@ export function VarianceExtensions() {
           <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Aria looks for 3+ consecutive weeks above 2% of revenue</p>
         </div>
         <button onClick={run} disabled={loading}
-          style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}>
+          style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}>
           {loading ? 'Analysing…' : data ? 'Re-run' : 'Detect patterns'}
         </button>
       </div>
       {data && data.weekly.length > 0 && (
         <div style={{ marginBottom: 12 }}>
-          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 6 }}>Variance % of revenue · weekly</p>
+          <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginBottom: 6 }}>Variance % of revenue · weekly</p>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 50 }}>
             {data.weekly.map(w => (
               <div key={w.week} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }} title={`${w.week}: ${w.ratio.toFixed(2)}%`}>
                 <div style={{ width: '100%', height: Math.max(2, (w.ratio / max) * 100) + '%', background: w.ratio > 2 ? '#ef4444' : '#7FB897', borderRadius: '2px 2px 0 0' }} />
-                <span style={{ fontSize: 8, color: 'rgba(255,255,255,0.3)' }}>{w.week.slice(5)}</span>
+                <span style={{ fontSize: 8, color: 'rgba(255,255,255,0.5)' }}>{w.week.slice(5)}</span>
               </div>
             ))}
           </div>
@@ -66,12 +67,12 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
   }, [tab])
 
   async function upvote(id: string) {
-    const r = await fetch(`/api/business-features/upvote?id=${id}`, { method: 'POST' }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch(`/api/business-features/upvote?id=${id}`, { method: 'POST' }).then(r => r.json()).catch(() => null)
     if (r?.upvotes != null) setLocalItems(rows => rows.map(x => x.id === id ? { ...x, upvotes: r.upvotes } : x))
   }
 
   const STATUS_META: Record<string, { label: string; color: string }> = {
-    submitted: { label: 'Submitted', color: '#6b7280' },
+    submitted: { label: 'Submitted', color: '#9CA3AF' },
     under_review: { label: 'Under review', color: '#A78BFA' },
     in_development: { label: 'In development', color: '#60a5fa' },
     shipped: { label: 'Shipped', color: '#7FB897' },
@@ -92,7 +93,7 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
       </div>
       {tab === 'mine' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {localItems.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No feature requests yet.</p> : localItems.map(f => (
+          {localItems.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No feature requests yet.</p> : localItems.map(f => (
             <div key={f.id} style={{ padding: '12px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                 <p style={{ fontSize: 13, fontWeight: 700 }}>{f.title ?? f.feature_title ?? 'Untitled'}</p>
@@ -105,7 +106,7 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
       )}
       {tab === 'popular' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {popular.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No requests yet.</p> : popular.map(f => (
+          {popular.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No requests yet.</p> : popular.map(f => (
             <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
               <button onClick={() => upvote(f.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 10px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'rgba(127,184,151,0.08)', cursor: 'pointer', fontFamily: 'inherit' }}>
                 <span style={{ fontSize: 14, color: '#7FB897' }}>▲</span>
@@ -120,14 +121,14 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
         </div>
       )}
       {tab === 'roadmap' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12 }}>
           {(['now', 'next', 'later'] as const).map(col => (
             <div key={col} style={{ padding: 14, borderRadius: 10, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-              <p style={{ fontSize: 10, color: col === 'now' ? '#7FB897' : col === 'next' ? '#A78BFA' : '#6b7280', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700, marginBottom: 8 }}>{col}</p>
-              {roadmap.filter(r => r.status === col).length === 0 ? <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>—</p> : roadmap.filter(r => r.status === col).map(r => (
+              <p style={{ fontSize: 10, color: col === 'now' ? '#7FB897' : col === 'next' ? '#A78BFA' : '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700, marginBottom: 8 }}>{col}</p>
+              {roadmap.filter(r => r.status === col).length === 0 ? <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>—</p> : roadmap.filter(r => r.status === col).map(r => (
                 <div key={r.id} style={{ marginBottom: 8 }}>
                   <p style={{ fontSize: 12, fontWeight: 600 }}>{r.title}</p>
-                  {r.description && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>{r.description}</p>}
+                  {r.description && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>{r.description}</p>}
                 </div>
               ))}
             </div>
@@ -156,7 +157,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
 
   async function runSavings() {
     setSavingsLoading(true)
-    const r = await fetch('/api/aria/supplier-savings', { method: 'POST' }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch('/api/aria/supplier-savings', { method: 'POST' }).then(r => r.json()).catch(() => null)
     setSavings(r); setSavingsLoading(false)
   }
   async function runReorder(supplier_id: string) {
@@ -181,7 +182,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                 {['Supplier', 'Orders', 'On-time %', 'Fulfilment %', 'Avg lead (d)', 'Spend MTD', 'Spend YTD', ''].map(h => (
-                  <th key={h} style={{ textAlign: 'left', padding: '8px 10px', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                  <th key={h} style={{ textAlign: 'left', padding: '8px 10px', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -216,7 +217,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
             <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Products bought from multiple suppliers</p>
           </div>
           <button onClick={runSavings} disabled={savingsLoading}
-            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: savingsLoading ? 0.5 : 1 }}>
+            style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: savingsLoading ? 0.5 : 1 }}>
             {savingsLoading ? 'Analysing…' : savings ? 'Re-run' : 'Find savings'}
           </button>
         </div>
@@ -225,7 +226,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(127,184,151,0.15)' }}>
                 {['Product', 'Cheapest', 'Dearest', 'Save / unit'].map(h => (
-                  <th key={h} style={{ textAlign: 'left', padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                  <th key={h} style={{ textAlign: 'left', padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -251,13 +252,13 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
         <div style={{ padding: 18, borderRadius: 12, background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.25)' }}>
           <p style={{ fontSize: 11, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>✦ Draft reorder · {reorder.supplier.name}</p>
           {reorder.ai_note && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginBottom: 10 }}>{markdownToPlainLines(String(reorder.ai_note ?? ''))}</p>}
-          {reorder.draft.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No order drafted — nothing linked to this supplier would run short in the next 3 weeks at its last-30-day sales rate.</p> : (
+          {reorder.draft.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No order drafted — nothing linked to this supplier would run short in the next 3 weeks at its last-30-day sales rate.</p> : (
             <>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 10 }}>
                 <thead>
                   <tr style={{ borderBottom: '1px solid rgba(167,139,250,0.2)' }}>
                     {['Product', 'In stock', 'Qty', 'Est. cost', 'Reason'].map(h => (
-                      <th key={h} style={{ textAlign: 'left', padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                      <th key={h} style={{ textAlign: 'left', padding: '6px 8px', fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -268,7 +269,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
                       <td style={{ padding: '6px 8px', color: 'rgba(255,255,255,0.5)' }}>{d.current_stock}</td>
                       <td style={{ padding: '6px 8px', color: '#7FB897', fontWeight: 700 }}>{d.suggested_qty}</td>
                       <td style={{ padding: '6px 8px', color: '#7FB897' }}>A${(d.estimated_cost_cents / 100).toFixed(2)}</td>
-                      <td style={{ padding: '6px 8px', fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{d.reason}</td>
+                      <td style={{ padding: '6px 8px', fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{d.reason}</td>
                     </tr>
                   ))}
                 </tbody>

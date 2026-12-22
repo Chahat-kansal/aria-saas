@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react';
 
@@ -49,7 +50,7 @@ function FileImportSection({ businessId, onImported }: { businessId: string; onI
     <div className="rounded-xl p-5 space-y-4" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
       <div>
         <h3 className="text-white font-medium mb-0.5">Import recipes from file</h3>
-        <p className="text-xs" style={{ color: '#6b7280' }}>Upload a CSV, PDF, or photo. Aria extracts recipes automatically.</p>
+        <p className="text-xs" style={{ color: '#9CA3AF' }}>Upload a CSV, PDF, or photo. Aria extracts recipes automatically.</p>
       </div>
       <div
         onDragOver={e => { e.preventDefault(); setDragging(true); }}
@@ -67,11 +68,11 @@ function FileImportSection({ businessId, onImported }: { businessId: string; onI
           <>
             <span className="text-2xl">📄</span>
             <span className="text-sm font-medium text-white">Drop file or click to browse</span>
-            <span className="text-xs" style={{ color: '#6b7280' }}>CSV · PDF · JPG · PNG</span>
+            <span className="text-xs" style={{ color: '#9CA3AF' }}>CSV · PDF · JPG · PNG</span>
           </>
         )}
       </div>
-      {error && <p className="text-xs px-3 py-2 rounded-lg" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>{error}</p>}
+      {error && <p className="text-xs px-3 py-2 rounded-lg" style={{ background: 'rgba(239,68,68,0.1)', color: '#F87171' }}>{error}</p>}
       {result && (
         <div className="text-xs px-3 py-2 rounded-lg" style={{ background: 'rgba(29,158,117,0.1)', color: accentGreen }}>
           ✓ Imported {result.imported} recipe{result.imported !== 1 ? 's' : ''}
@@ -81,12 +82,12 @@ function FileImportSection({ businessId, onImported }: { businessId: string; onI
       )}
       {history.length > 0 && (
         <div>
-          <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: '#6b7280' }}>File import history</p>
+          <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: '#9CA3AF' }}>File import history</p>
           <div className="space-y-1.5">
             {history.map(h => (
               <div key={h.id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2" style={{ background: 'rgba(255,255,255,0.04)' }}>
                 <span className="text-sm text-white truncate">{h.file_name}</span>
-                <span className="text-xs shrink-0" style={{ color: '#6b7280' }}>{h.rows_imported} imported{h.rows_failed > 0 ? ` · ${h.rows_failed} failed` : ''} · {new Date(h.imported_at).toLocaleDateString('en-AU')}</span>
+                <span className="text-xs shrink-0" style={{ color: '#9CA3AF' }}>{h.rows_imported} imported{h.rows_failed > 0 ? ` · ${h.rows_failed} failed` : ''} · {new Date(h.imported_at).toLocaleDateString('en-AU')}</span>
               </div>
             ))}
           </div>
@@ -165,7 +166,7 @@ export default function RecipeImportTab({ businessId, existingRecipes, onImporte
     setComparing(true);
     setSuggestions(null);
     try {
-      const res = await fetch('/api/recipes/compare', {
+      const res = await saveFetch('/api/recipes/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ importId, existingRecipeId: compareRecipeId, businessId }),
@@ -186,7 +187,7 @@ export default function RecipeImportTab({ businessId, existingRecipes, onImporte
       <div className="rounded-xl p-5 space-y-3" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
         <div>
           <h3 className="text-white font-medium mb-0.5">Import a recipe from any link</h3>
-          <p className="text-xs" style={{ color: '#6b7280' }}>
+          <p className="text-xs" style={{ color: '#9CA3AF' }}>
             Aria reads the post&apos;s caption and written description. Videos without a written recipe may not import.
           </p>
         </div>
@@ -212,7 +213,7 @@ export default function RecipeImportTab({ businessId, existingRecipes, onImporte
           </button>
         </div>
         {importError && (
-          <p className="text-xs rounded-lg px-3 py-2" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>{importError}</p>
+          <p className="text-xs rounded-lg px-3 py-2" style={{ background: 'rgba(239,68,68,0.1)', color: '#F87171' }}>{importError}</p>
         )}
       </div>
 
@@ -304,18 +305,18 @@ export default function RecipeImportTab({ businessId, existingRecipes, onImporte
 
       {/* Import history */}
       <div>
-        <p className="text-xs font-medium uppercase tracking-wider mb-3" style={{ color: '#6b7280' }}>Recent imports</p>
+        <p className="text-xs font-medium uppercase tracking-wider mb-3" style={{ color: '#9CA3AF' }}>Recent imports</p>
         {historyLoading ? (
           <div className="h-20 rounded-xl animate-pulse" style={{ background: '#13131a' }} />
         ) : history.length === 0 ? (
-          <p className="text-sm" style={{ color: '#4b5563' }}>No imports yet.</p>
+          <p className="text-sm" style={{ color: '#9CA3AF' }}>No imports yet.</p>
         ) : (
           <div className="space-y-2">
             {history.map(row => (
               <div key={row.id} className="flex items-center justify-between gap-3 rounded-xl px-4 py-3" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.06)' }}>
                 <div className="min-w-0">
                   <p className="text-sm text-white truncate">{row.extracted_title ?? row.source_url}</p>
-                  <p className="text-xs truncate" style={{ color: '#4b5563' }}>{row.source_url}</p>
+                  <p className="text-xs truncate" style={{ color: '#9CA3AF' }}>{row.source_url}</p>
                 </div>
                 <span className="text-xs px-2 py-0.5 rounded-full shrink-0 capitalize" style={{
                   background: row.status === 'extracted' ? 'rgba(29,158,117,0.1)' : row.status === 'failed' ? 'rgba(239,68,68,0.1)' : 'rgba(255,255,255,0.07)',

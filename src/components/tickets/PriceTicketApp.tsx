@@ -55,8 +55,8 @@ const BG = '#0d0d14'
 const PANEL = '#13131a'
 const BORDER = 'rgba(255,255,255,0.07)'
 const inp: React.CSSProperties = { background: 'rgba(255,255,255,0.06)', border: `1px solid ${BORDER}`, borderRadius: 6, color: '#e5e7eb', fontSize: 11, padding: '4px 8px', width: '100%', boxSizing: 'border-box' }
-const lbl: React.CSSProperties = { fontSize: 10, color: '#6b7280', display: 'block', marginBottom: 3 }
-const sec: React.CSSProperties = { fontSize: 9, fontWeight: 700, color: '#4b5563', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 8, marginTop: 14 }
+const lbl: React.CSSProperties = { fontSize: 10, color: '#9CA3AF', display: 'block', marginBottom: 3 }
+const sec: React.CSSProperties = { fontSize: 9, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: 8, marginTop: 14 }
 
 export default function PriceTicketApp({ products, templates: initTpls }: Props) {
   const [tab, setTab] = useState<'design' | 'print' | 'batches'>('design')
@@ -289,7 +289,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
       <div className="m-wrap" style={{ background: PANEL, borderBottom: `1px solid ${BORDER}`, padding: '10px 20px', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
         <div>
           <h1 style={{ fontFamily: 'Georgia,serif', fontStyle: 'italic', color: '#fff', fontSize: 17, margin: 0, lineHeight: 1 }}>Price Tickets</h1>
-          <p style={{ fontSize: 10, color: '#6b7280', margin: 0 }}>Design · Print</p>
+          <p style={{ fontSize: 10, color: '#9CA3AF', margin: 0 }}>Design · Print</p>
         </div>
         <div className="m-wrap" style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
           {/* Tabs */}
@@ -325,7 +325,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
           <div style={{ width: 196, flexShrink: 0, borderRight: `1px solid ${BORDER}`, padding: '12px 10px', overflowY: 'auto', background: PANEL }}>
 
             <p style={sec}>Presets</p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginBottom: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 5, marginBottom: 14 }}>
               {PRESETS.map(p => (
                 <button key={p.k} onClick={() => applyPreset(p)} title={p.label}
                   style={{ height: 46, borderRadius: 7, cursor: 'pointer', border: `2px solid ${p.band}`, overflow: 'hidden', position: 'relative', background: p.bg, padding: 0 }}>
@@ -371,7 +371,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
             {/* Toolbar */}
             <div style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '8px 0', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'center' }}>
               <button onClick={() => setZoom(z => Math.max(0.15, z - 0.1))} style={{ padding: '3px 9px', borderRadius: 5, border: `1px solid ${BORDER}`, cursor: 'pointer', background: 'rgba(255,255,255,0.04)', color: '#9ca3af', fontSize: 13 }}>−</button>
-              <span style={{ fontSize: 11, color: '#6b7280', minWidth: 38, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
+              <span style={{ fontSize: 11, color: '#9CA3AF', minWidth: 38, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
               <button onClick={() => setZoom(z => Math.min(2.5, z + 0.1))} style={{ padding: '3px 9px', borderRadius: 5, border: `1px solid ${BORDER}`, cursor: 'pointer', background: 'rgba(255,255,255,0.04)', color: '#9ca3af', fontSize: 13 }}>+</button>
               <button onClick={() => setZoom(fitZoom(cw, ch))} style={{ padding: '3px 9px', borderRadius: 5, border: `1px solid ${BORDER}`, cursor: 'pointer', background: 'rgba(255,255,255,0.04)', color: '#9ca3af', fontSize: 11 }}>Fit</button>
               {selId && <>
@@ -419,7 +419,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
                 </label>
 
                 <p style={sec}>Position & size</p>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginBottom: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 5, marginBottom: 8 }}>
                   {(['x', 'y', 'w', 'h'] as const).map(k => (
                     <div key={k}>
                       <label style={lbl}>{k.toUpperCase()}</label>
@@ -506,7 +506,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
               style={{ alignSelf: 'flex-start', padding: '10px 24px', borderRadius: 10, border: 'none', cursor: printing || !printProds.size || !selTpl ? 'not-allowed' : 'pointer', background: printing || !printProds.size || !selTpl ? 'rgba(127,184,151,0.3)' : G, color: '#070d09', fontSize: 13, fontWeight: 600 }}>
               {printing ? 'Opening…' : `Print ${printProds.size * copies} ticket${printProds.size * copies !== 1 ? 's' : ''}`}
             </button>
-            <p style={{ fontSize: 11, color: '#6b7280' }}>Opens in a new tab. Use Ctrl+P / Cmd+P to print to your label printer or PDF.</p>
+            <p style={{ fontSize: 11, color: '#9CA3AF' }}>Opens in a new tab. Use Ctrl+P / Cmd+P to print to your label printer or PDF.</p>
           </div>
         </div>
       )}
@@ -535,7 +535,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
                         <b style={{ fontSize: 13, color: '#e5e7eb', fontWeight: 600 }}>{b.name}</b>
                         <span style={{ fontSize: 9, fontWeight: 700, color: sc, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{b.status}</span>
                       </div>
-                      <div style={{ fontSize: 10.5, color: '#6b7280' }}>{b.item_count} item{b.item_count === 1 ? '' : 's'} · {b.created_by} · {new Date(b.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+                      <div style={{ fontSize: 10.5, color: '#9CA3AF' }}>{b.item_count} item{b.item_count === 1 ? '' : 's'} · {b.created_by} · {new Date(b.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
                     </button>
                   )
                 })}
@@ -545,22 +545,22 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
 
           <div style={{ flex: 1, padding: 24, overflowY: 'auto' }}>
             {!activeBatch ? (
-              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', fontSize: 13 }}>{batchBusy ? 'Loading…' : 'Select a batch to view its tickets and print.'}</div>
+              <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9CA3AF', fontSize: 13 }}>{batchBusy ? 'Loading…' : 'Select a batch to view its tickets and print.'}</div>
             ) : (
               <div style={{ maxWidth: 560 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                   <div>
                     <h2 style={{ fontFamily: 'Georgia,serif', fontStyle: 'italic', color: '#fff', fontSize: 19, margin: 0 }}>{activeBatch.batch.name}</h2>
-                    <p style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>{activeBatch.items.length} products · {activeBatch.items.reduce((s, i) => s + i.qty, 0)} tickets · {activeBatch.batch.status}</p>
+                    <p style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>{activeBatch.items.length} products · {activeBatch.items.reduce((s, i) => s + i.qty, 0)} tickets · {activeBatch.batch.status}</p>
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 18 }}>
                   {activeBatch.items.map(it => (
                     <div key={it.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 9, background: 'rgba(255,255,255,0.03)', border: `1px solid ${BORDER}` }}>
-                      <div><span style={{ fontSize: 13, color: '#e5e7eb', fontWeight: 600 }}>{it.product_name}</span>{it.product_sku && <span style={{ fontSize: 10, color: '#6b7280', marginLeft: 6 }}>SKU {it.product_sku}</span>}</div>
+                      <div><span style={{ fontSize: 13, color: '#e5e7eb', fontWeight: 600 }}>{it.product_name}</span>{it.product_sku && <span style={{ fontSize: 10, color: '#9CA3AF', marginLeft: 6 }}>SKU {it.product_sku}</span>}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                         <span style={{ fontSize: 12, color: '#9ca3af' }}>{it.was_price_snapshot != null ? <span><span style={{ textDecoration: 'line-through', opacity: 0.6 }}>${it.was_price_snapshot.toFixed(2)}</span> <span style={{ color: G }}>${it.price_snapshot.toFixed(2)}</span>{it.promo_label ? ` · ${it.promo_label}` : ''}</span> : <span style={{ color: G }}>${it.price_snapshot.toFixed(2)}</span>}</span>
-                        <span style={{ fontSize: 11, color: '#6b7280' }}>×{it.qty}</span>
+                        <span style={{ fontSize: 11, color: '#9CA3AF' }}>×{it.qty}</span>
                       </div>
                     </div>
                   ))}
@@ -575,7 +575,7 @@ export default function PriceTicketApp({ products, templates: initTpls }: Props)
                   <button onClick={printBatch} disabled={batchBusy || !selTpl} style={{ width: '100%', padding: '10px', borderRadius: 10, border: 'none', cursor: (batchBusy || !selTpl) ? 'not-allowed' : 'pointer', background: (batchBusy || !selTpl) ? 'rgba(127,184,151,0.3)' : G, color: '#070d09', fontSize: 13, fontWeight: 600 }}>
                     {batchBusy ? 'Opening…' : `Print batch (${activeBatch.items.reduce((s, i) => s + i.qty, 0)} tickets)`}
                   </button>
-                  <p style={{ fontSize: 10, color: '#6b7280', marginTop: 8, textAlign: 'center' }}>Prices are the snapshot from when staff scanned — a later price change won’t alter this batch.</p>
+                  <p style={{ fontSize: 10, color: '#9CA3AF', marginTop: 8, textAlign: 'center' }}>Prices are the snapshot from when staff scanned — a later price change won’t alter this batch.</p>
                 </div>
               </div>
             )}

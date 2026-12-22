@@ -4,7 +4,7 @@
 export const BG = '#fafafa'
 export const INK = '#0a0a0a'
 export const ACCENT = '#d9f54e'
-export const SUBTEXT = '#8a8a8a'
+export const SUBTEXT = '#6b6b6b'
 export const BORDER = '#e5e5e5'
 
 export const FONT_BODY = 'var(--font-body, Outfit), sans-serif'

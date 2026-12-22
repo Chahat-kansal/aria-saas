@@ -129,17 +129,17 @@ export default function WebsiteChatInstallPage() {
     setCopied(type); setTimeout(() => setCopied(null), 2500);
   };
 
-  if (loading) return <div style={{ padding: 32, color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>Loading...</div>;
+  if (loading) return <div style={{ padding: 32, color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>Loading...</div>;
 
   return (
     <div style={{ maxWidth: 680, padding: '28px 24px', color: '#e8ede7' }}>
       <Link href="/dashboard/website-chat"
-        style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20 }}>
+        style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20 }}>
         ← Website Chat settings
       </Link>
 
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: '0 0 6px' }}>Add Aria to your website</h1>
-      <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', margin: '0 0 28px', lineHeight: 1.65 }}>
+      <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)', margin: '0 0 28px', lineHeight: 1.65 }}>
         No app stores or partnerships needed. Every major platform lets you add custom code — we show you exactly where to click.
       </p>
 
@@ -147,28 +147,28 @@ export default function WebsiteChatInstallPage() {
       <div style={{ marginBottom: 28 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ width: 26, height: 26, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700,
-            background: apiKey ? '#1D9E75' : 'rgba(255,255,255,0.1)', color: apiKey ? '#fff' : 'rgba(255,255,255,0.4)' }}>
+            background: apiKey ? '#1D9E75' : 'rgba(255,255,255,0.1)', color: apiKey ? '#fff' : 'rgba(255,255,255,0.55)' }}>
             {apiKey ? '✓' : '1'}
           </div>
-          <span style={{ fontSize: 14, fontWeight: 600, color: apiKey ? 'rgba(255,255,255,0.45)' : '#e8ede7' }}>Activate your chat widget</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: apiKey ? 'rgba(255,255,255,0.55)' : '#e8ede7' }}>Activate your chat widget</span>
         </div>
         <div style={{ marginLeft: 36 }}>
           {!apiKey ? (
             <div style={{ padding: '16px 20px', background: 'rgba(29,158,117,0.07)', border: '1px solid rgba(29,158,117,0.2)', borderRadius: 14 }}>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', margin: '0 0 14px', lineHeight: 1.65 }}>
+              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: '0 0 14px', lineHeight: 1.65 }}>
                 Generates your unique connection key — links your website to your Aria account.
               </p>
               {activateErr && <p role="alert" style={{ fontSize: 13, color: '#f87171', margin: '0 0 14px' }}>{activateErr}</p>}
               <button onClick={activate} disabled={enabling}
-                style={{ padding: '10px 24px', borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: 'none', background: '#1D9E75', color: '#fff', opacity: enabling ? 0.6 : 1 }}>
+                style={{ padding: '10px 24px', borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: 'none', background: '#178260', color: '#fff', opacity: enabling ? 0.6 : 1 }}>
                 {enabling ? 'Activating...' : '✦ Activate Aria Chat'}
               </button>
             </div>
           ) : (
             <div style={{ padding: '12px 16px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12 }}>
-              <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', margin: '0 0 5px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase' }}>Your script tag — copy and paste on your website</p>
+              <p style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', margin: '0 0 5px', fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase' }}>Your script tag — copy and paste on your website</p>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <code style={{ flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.45)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scriptTag}</code>
+                <code style={{ flex: 1, fontSize: 11, color: 'rgba(255,255,255,0.55)', fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scriptTag}</code>
                 <button onClick={() => copy('script')}
                   style={{ padding: '5px 14px', borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: 'none', whiteSpace: 'nowrap', flexShrink: 0,
                     background: copied === 'script' ? 'rgba(29,158,117,0.2)' : 'rgba(255,255,255,0.08)',
@@ -185,7 +185,7 @@ export default function WebsiteChatInstallPage() {
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ width: 26, height: 26, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700,
-            background: selected ? '#1D9E75' : 'rgba(255,255,255,0.1)', color: selected ? '#fff' : 'rgba(255,255,255,0.4)' }}>
+            background: selected ? '#1D9E75' : 'rgba(255,255,255,0.1)', color: selected ? '#fff' : 'rgba(255,255,255,0.55)' }}>
             {selected ? '✓' : '2'}
           </div>
           <span style={{ fontSize: 14, fontWeight: 600, color: '#e8ede7' }}>Choose your website platform</span>
@@ -220,7 +220,7 @@ export default function WebsiteChatInstallPage() {
                     Send this link to your developer. They see exactly what to do — no Aria login needed.
                   </p>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <div style={{ flex: 1, padding: '9px 13px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 9, fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ flex: 1, padding: '9px 13px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 9, fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.55)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {apiKey ? shareLink : 'Activate in step 1 first'}
                     </div>
                     {apiKey && <button onClick={() => copy('link')}
@@ -229,7 +229,7 @@ export default function WebsiteChatInstallPage() {
                       {copied === 'link' ? '✓ Copied' : 'Copy link'}
                     </button>}
                   </div>
-                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', margin: '8px 0 0' }}>WhatsApp or email this to your developer.</p>
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', margin: '8px 0 0' }}>WhatsApp or email this to your developer.</p>
                 </div>
               ) : (
                 <div>
@@ -241,7 +241,7 @@ export default function WebsiteChatInstallPage() {
                         </div>
                         <div>
                           <p style={{ fontSize: 13, color: '#e8ede7', margin: 0, lineHeight: 1.6 }}>{s.t}</p>
-                          {s.d && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.33)', margin: '2px 0 0' }}>{s.d}</p>}
+                          {s.d && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '2px 0 0' }}>{s.d}</p>}
                         </div>
                       </div>
                     ))}
@@ -253,7 +253,7 @@ export default function WebsiteChatInstallPage() {
                       <div style={{ flex: 1 }}>
                         <p style={{ fontSize: 13, color: '#e8ede7', margin: '0 0 8px', lineHeight: 1.6 }}>Copy your Aria script and paste it in:</p>
                         <div style={{ display: 'flex', gap: 8 }}>
-                          <div style={{ flex: 1, padding: '8px 12px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 9, fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.4)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <div style={{ flex: 1, padding: '8px 12px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 9, fontFamily: 'monospace', fontSize: 11, color: 'rgba(255,255,255,0.55)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {apiKey ? scriptTag : 'Activate first ↑'}
                           </div>
                           {apiKey && <button onClick={() => copy('script')}
@@ -280,8 +280,8 @@ export default function WebsiteChatInstallPage() {
       </div>
 
       <div style={{ marginTop: 28, padding: '14px 18px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 12 }}>
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', margin: 0, lineHeight: 1.7 }}>
-          <strong style={{ color: 'rgba(255,255,255,0.45)' }}>Not sure what platform your site uses?</strong> Wix sites show "wix.com" in the editor URL. Squarespace shows "squarespace.com". Shopify shows "myshopify.com". If unsure, send the link to your developer.
+        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', margin: 0, lineHeight: 1.7 }}>
+          <strong style={{ color: 'rgba(255,255,255,0.55)' }}>Not sure what platform your site uses?</strong> Wix sites show "wix.com" in the editor URL. Squarespace shows "squarespace.com". Shopify shows "myshopify.com". If unsure, send the link to your developer.
         </p>
       </div>
     </div>

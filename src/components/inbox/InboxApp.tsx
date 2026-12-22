@@ -21,7 +21,7 @@ export default function InboxApp({ extraTabs = [], chatsExtras }: { extraTabs?: 
       <div style={{ maxWidth: 1180, margin: '0 auto' }}>
         <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 2px', fontFamily: T.serif, fontStyle: 'italic' }}>Messages</h1>
         <p style={{ fontSize: 13, color: T.soft, margin: '0 0 12px' }}>SMS, email, WhatsApp and your website chat — one inbox, linked to your customers and your live menu and stock.</p>
-        <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 10 }}>
+        <div role="tablist" className="m-tab-scroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 10 }}>
           {tabs.map(t => <Chip key={t.key} active={t.key === cur.key} onClick={() => setTab(t.key)}>{t.label}</Chip>)}
         </div>
         {cur.render()}

@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReadOnlyProvider } from '@/contexts/ReadOnlyContext'
 import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
-import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { DEFAULT_TZ, todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
 
 // Turning a link off, or its last day, must count on the very next open.
 export const dynamic = 'force-dynamic'
@@ -61,7 +61,7 @@ export default async function SharedPage({ params }: { params: { token: string }
   }
 
   const bizName = (data.biz?.trading_name ?? data.biz?.name) as string | null ?? 'Business'
-  const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: (data.biz?.timezone as string | null) || 'Australia/Melbourne' })
+  const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: (data.biz?.timezone as string | null) || DEFAULT_TZ })
 
   const card = (label: string, value: string, sub: string) => (
     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 18px' }}>

@@ -396,7 +396,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               onClick={() => setCollapsed(false)}
               aria-label="Expand sidebar"
               title="Expand sidebar ([)"
-              className="hidden md:flex w-8 h-8 rounded-lg items-center justify-center text-[rgba(255,255,255,0.45)] hover:text-white border border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
+              className="hidden md:flex w-8 h-8 rounded-lg items-center justify-center text-[rgba(255,255,255,0.55)] hover:text-white border border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
             </button>
@@ -412,12 +412,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 onClick={() => setCollapsed(true)}
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar ([)"
-                className="hidden md:flex w-8 h-8 rounded-lg items-center justify-center text-[rgba(255,255,255,0.45)] hover:text-white border border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
+                className="hidden md:flex w-8 h-8 rounded-lg items-center justify-center text-[rgba(255,255,255,0.55)] hover:text-white border border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
               {onNavigate && (
-                <button onClick={onNavigate} className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.4)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors" aria-label="Close menu">
+                <button onClick={onNavigate} className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.55)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors" aria-label="Close menu">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>
               )}
@@ -426,7 +426,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         )}
         {!collapsed && (
           <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full bg-[rgba(255,255,255,0.06)] border border-[rgba(255,255,255,0.08)]">
-            <span className="text-[10px] text-[rgba(255,255,255,0.45)]">{config.label}</span>
+            <span className="text-[10px] text-[rgba(255,255,255,0.55)]">{config.label}</span>
           </div>
         )}
       </div>
@@ -441,7 +441,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             <div className="text-[12px] font-semibold text-[rgba(255,255,255,0.85)] truncate leading-tight">
               {business.name}
             </div>
-            <div className="text-[10px] text-[rgba(255,255,255,0.35)] mt-0.5 capitalize">
+            <div className="text-[10px] text-[rgba(255,255,255,0.55)] mt-0.5 capitalize">
               {config.label}
             </div>
           </div>
@@ -466,7 +466,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-[12px] font-medium text-[rgba(255,255,255,0.8)] truncate">{biz.name}</div>
-                    <div className="text-[10px] text-[rgba(255,255,255,0.3)] capitalize">{biz.industry}</div>
+                    <div className="text-[10px] text-[rgba(255,255,255,0.5)] capitalize">{biz.industry}</div>
                   </div>
                   {isActive && (
                     <span className="text-[9px] font-semibold text-[#1D9E75] flex-shrink-0">Active</span>
@@ -478,7 +478,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               <Link
                 href="/businesses"
                 onClick={() => setSwitcherOpen(false)}
-                className="text-[10px] text-[rgba(255,255,255,0.35)] hover:text-[#1D9E75] transition-colors flex items-center gap-1"
+                className="text-[10px] text-[rgba(255,255,255,0.55)] hover:text-[#1D9E75] transition-colors flex items-center gap-1"
               >
                 Manage all businesses →
               </Link>
@@ -495,18 +495,18 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           {/* FIX-ROUND-3A P6 — was "{plan} plan · All features unlocked" for everyone (false after a
               trial or on a paid starter/growth plan; "starter plan" during a Pro trial). */}
           <div className="text-[11px] font-medium text-[#1D9E75] capitalize">{planBadge(business).title}</div>
-          <div className="text-[10px] text-[rgba(255,255,255,0.4)] mt-0.5">{planBadge(business).sub}</div>
+          <div className="text-[10px] text-[rgba(255,255,255,0.55)] mt-0.5">{planBadge(business).sub}</div>
         </div>
         {!health && healthNeedsData && (
           <div className="px-1 flex items-center justify-between">
-            <span className="text-[10px] text-[rgba(255,255,255,0.3)]">Business health</span>
-            <span className="text-[10px] text-[rgba(255,255,255,0.4)]" title="Not enough data yet — add products or make a sale">needs data</span>
+            <span className="text-[10px] text-[rgba(255,255,255,0.5)]">Business health</span>
+            <span className="text-[10px] text-[rgba(255,255,255,0.55)]" title="Not enough data yet — add products or make a sale">needs data</span>
           </div>
         )}
         {health && (
           <div className="px-1">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] text-[rgba(255,255,255,0.3)]">Business health</span>
+              <span className="text-[10px] text-[rgba(255,255,255,0.5)]">Business health</span>
               <span className="text-[10px] font-bold" style={{ color: HEALTH_COLOR[health.grade] ?? '#9ca3af' }}>
                 {health.grade}
               </span>
@@ -528,7 +528,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           return (
             <div key={sectionName} className="mb-3">
               {!collapsed && (
-                <div className="px-3 py-1.5 text-[9px] uppercase tracking-[.1em] text-[rgba(255,255,255,0.4)] font-semibold">
+                <div className="px-3 py-1.5 text-[9px] uppercase tracking-[.1em] text-[rgba(255,255,255,0.55)] font-semibold">
                   {sectionName}
                 </div>
               )}
@@ -608,7 +608,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               <span className="text-base">✦</span>
               Ask Aria
             </Link>
-            <p className="text-[9px] text-center text-[rgba(255,255,255,0.25)] mt-1">⌘K anywhere</p>
+            <p className="text-[9px] text-center text-[rgba(255,255,255,0.5)] mt-1">⌘K anywhere</p>
           </>
         )}
       </div>
@@ -618,7 +618,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         <button
           onClick={() => setCollapsed(c => !c)}
           title={collapsed ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
-          className="w-full flex items-center justify-center py-1.5 rounded-lg text-[rgba(255,255,255,0.2)] hover:text-[rgba(255,255,255,0.5)] hover:bg-[rgba(255,255,255,0.04)] transition-colors"
+          className="w-full flex items-center justify-center py-1.5 rounded-lg text-[rgba(255,255,255,0.5)] hover:text-[rgba(255,255,255,0.5)] hover:bg-[rgba(255,255,255,0.04)] transition-colors"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-3.5 h-3.5">
             {collapsed
@@ -643,7 +643,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 {business.owner_name || business.name}
               </div>
               {business.city && (
-                <div className="text-[10px] text-[rgba(255,255,255,0.3)] truncate">{business.city}</div>
+                <div className="text-[10px] text-[rgba(255,255,255,0.5)] truncate">{business.city}</div>
               )}
             </div>
           )}
@@ -653,7 +653,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               href="/dashboard/settings"
               title="Business settings"
               aria-label="Business settings"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.3)] hover:text-[rgba(255,255,255,0.7)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.5)] hover:text-[rgba(255,255,255,0.7)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
             >
               <SettingsIcon />
             </Link>
@@ -661,7 +661,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               href="/profile"
               title="Account &amp; profile"
               aria-label="Account & profile"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.3)] hover:text-[rgba(255,255,255,0.7)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.5)] hover:text-[rgba(255,255,255,0.7)] hover:bg-[rgba(255,255,255,0.06)] transition-colors"
             >
               <ProfileIcon />
             </Link>
@@ -677,7 +677,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
               disabled={signingOut}
               title="Sign out"
               aria-label="Sign out"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.3)] hover:text-red-400 hover:bg-[rgba(239,68,68,0.08)] transition-colors disabled:opacity-40"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-[rgba(255,255,255,0.5)] hover:text-red-400 hover:bg-[rgba(239,68,68,0.08)] transition-colors disabled:opacity-40"
             >
               {signingOut ? <Spinner /> : <SignOutIcon />}
             </button>

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AuditScoreCard } from '@/components/dashboard/Prompt55Extensions'
@@ -40,7 +41,7 @@ export default function AuditChecksPage() {
     form.append('audit_id', 'pending')
     form.append('item_id', templateId)
     form.append('photo', file)
-    const r = await fetch('/api/audit-checks/photo', { method: 'POST', body: form }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch('/api/audit-checks/photo', { method: 'POST', body: form }).then(r => r.json()).catch(() => null)
     if (r?.photo?.photo_url) setUploadedPhotos(p => ({ ...p, [templateId]: r.photo.photo_url }))
   }
 
@@ -71,7 +72,7 @@ export default function AuditChecksPage() {
 
   // FIX-ROUND-3B — secondary text was 40% / 20% white on near-black (phone audit row 50, low contrast);
   // raised to 62% / 45% so body copy and hints meet a readable contrast on a phone in daylight.
-  const S = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', dim: 'rgba(255,255,255,0.62)', muted: 'rgba(255,255,255,0.45)' }
+  const S = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', dim: 'rgba(255,255,255,0.62)', muted: 'rgba(255,255,255,0.55)' }
   const rate = (a: ShiftAudit) => a.total_checks > 0 ? Math.round(a.passed_checks / a.total_checks * 100) : 0
 
   return (
@@ -94,7 +95,7 @@ export default function AuditChecksPage() {
       )}
 
       {loading ? <div style={{ textAlign: 'center', padding: 48, color: S.dim }}>Loading…</div> : tab === 'history' ? (
-        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 360px' : '1fr', gap: 16 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 360px' : 'minmax(0,1fr)', gap: 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {audits.length === 0 ? <div style={{ textAlign: 'center', padding: 48, color: S.dim }}><p>No audits yet. Click "+ Do Audit" to start.</p></div> : audits.map(a => (
               <div key={a.id} onClick={() => setSelected(selected?.id === a.id ? null : a)}
@@ -116,7 +117,7 @@ export default function AuditChecksPage() {
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                     <span style={{ fontSize: 14, color: r.passed ? S.green : (r.required ? '#EF4444' : '#F59E0B') }}>{r.passed ? '✓' : '✗'}</span>
                     <div style={{ flex: 1 }}><p style={{ fontSize: 13, margin: 0, color: r.passed ? '#e8ede7' : (r.required ? '#fca5a5' : '#FCD34D') }}>{r.name}</p>{r.note && <p style={{ fontSize: 11, color: S.muted, margin: '2px 0 0' }}>{r.note}</p>}</div>
-                    <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, background: (CAT_COLOR[r.category] ?? '#6B7280') + '22', color: CAT_COLOR[r.category] ?? '#6B7280' }}>{r.category}</span>
+                    <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, background: (CAT_COLOR[r.category] ?? '#6B7280') + '22', color: CAT_COLOR[r.category] ?? '#9CA3AF' }}>{r.category}</span>
                   </div>
                 ))}
               </div>
@@ -134,7 +135,7 @@ export default function AuditChecksPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                          <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, background: (CAT_COLOR[t.category] ?? '#6B7280') + '22', color: CAT_COLOR[t.category] ?? '#6B7280', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t.category}</span>
+                          <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, background: (CAT_COLOR[t.category] ?? '#6B7280') + '22', color: CAT_COLOR[t.category] ?? '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{t.category}</span>
                           {t.required && <span style={{ fontSize: 9, color: '#EF4444', fontWeight: 600 }}>REQUIRED</span>}
                         </div>
                         <p style={{ fontSize: 14, fontWeight: 500, margin: 0 }}>{t.name}</p>

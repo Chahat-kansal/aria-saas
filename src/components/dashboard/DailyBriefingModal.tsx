@@ -53,7 +53,7 @@ const ACTION_BTN: Record<string, string> = {
   reorder: 'bg-blue-600 hover:bg-blue-500 text-white',
   promotion: 'bg-violet-600 hover:bg-violet-500 text-white',
   navigate: 'border border-[rgba(255,255,255,0.15)] text-[rgba(255,255,255,0.7)] hover:text-white',
-  dismiss: 'border border-[rgba(255,255,255,0.1)] text-[rgba(255,255,255,0.4)]',
+  dismiss: 'border border-[rgba(255,255,255,0.1)] text-[rgba(255,255,255,0.55)]',
 };
 const CATEGORY_ICON: Record<string, string> = {
   customers: '👥', revenue: '💰', stock: '📦',
@@ -440,7 +440,7 @@ export function DailyBriefingModal() {
           <span className="flex-1 min-w-0 truncate text-[12px] text-[rgba(255,255,255,0.75)]">Preparing your brief…</span>
           <button
             onClick={cancelLoading}
-            className="w-8 h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.45)] hover:text-white flex-shrink-0"
+            className="w-8 h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.55)] hover:text-white flex-shrink-0"
             aria-label="Hide briefing"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
@@ -468,7 +468,7 @@ export function DailyBriefingModal() {
             </div>
             <button
               onClick={cancelLoading}
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-[rgba(255,255,255,0.3)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors flex-shrink-0"
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-[rgba(255,255,255,0.5)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors flex-shrink-0"
               aria-label="Hide briefing"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
@@ -500,7 +500,7 @@ export function DailyBriefingModal() {
           </span>
           <button
             onClick={() => setTimedOut(false)}
-            className="w-8 h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.45)] hover:text-white flex-shrink-0"
+            className="w-8 h-8 flex items-center justify-center rounded-full text-[rgba(255,255,255,0.55)] hover:text-white flex-shrink-0"
             aria-label="Close"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
@@ -545,11 +545,11 @@ export function DailyBriefingModal() {
                 <h2 className="text-[15px] font-semibold text-white">
                   {greeting(venueTz)}{firstName ? `, ${firstName}` : ''}
                 </h2>
-                <p className="text-[11px] text-[rgba(255,255,255,0.35)] mt-0.5">{dateStr}</p>
+                <p className="text-[11px] text-[rgba(255,255,255,0.55)] mt-0.5">{dateStr}</p>
               </div>
               <button
                 onClick={dismiss}
-                className="w-7 h-7 flex items-center justify-center rounded-lg text-[rgba(255,255,255,0.3)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors flex-shrink-0"
+                className="w-7 h-7 flex items-center justify-center rounded-lg text-[rgba(255,255,255,0.5)] hover:text-white hover:bg-[rgba(255,255,255,0.06)] transition-colors flex-shrink-0"
                 aria-label="Close briefing"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
@@ -564,14 +564,14 @@ export function DailyBriefingModal() {
             <div className="px-5 py-8 text-center">
               <p className="text-2xl mb-3">⚠️</p>
               <p className="text-sm font-semibold text-white mb-1">Couldn&apos;t load today&apos;s insights</p>
-              <p className="text-xs text-[rgba(255,255,255,0.4)] mb-4">Aria couldn&apos;t connect to your business data right now.</p>
+              <p className="text-xs text-[rgba(255,255,255,0.55)] mb-4">Aria couldn&apos;t connect to your business data right now.</p>
               <button
                 onClick={() => { setBriefingError(false); setIsBriefingLoading(true); load({ force: true }); }}
                 className="text-xs font-medium text-[#1D9E75] hover:underline"
               >
                 Retry
               </button>
-              <button onClick={dismiss} className="block mx-auto mt-3 text-xs text-[rgba(255,255,255,0.3)] hover:text-white transition-colors">
+              <button onClick={dismiss} className="block mx-auto mt-3 text-xs text-[rgba(255,255,255,0.5)] hover:text-white transition-colors">
                 Dismiss for today
               </button>
             </div>
@@ -583,7 +583,7 @@ export function DailyBriefingModal() {
               <div className="text-center mb-5">
                 <p className="text-2xl mb-2">🏪</p>
                 <p className="text-sm font-semibold text-white mb-1">Aria is ready</p>
-                <p className="text-xs text-[rgba(255,255,255,0.45)] leading-relaxed">
+                <p className="text-xs text-[rgba(255,255,255,0.55)] leading-relaxed">
                   Live business activity hasn&apos;t started yet. Start using Aria POS or connect your existing POS to unlock live intelligence.
                 </p>
               </div>
@@ -591,7 +591,7 @@ export function DailyBriefingModal() {
                 <Link
                   href="/pos"
                   onClick={dismiss}
-                  className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-[#1D9E75] text-white text-xs font-semibold hover:bg-[#179968] transition-colors"
+                  className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-[#178260] text-white text-xs font-semibold hover:bg-[#179968] transition-colors"
                 >
                   Open Aria POS
                 </Link>
@@ -605,7 +605,7 @@ export function DailyBriefingModal() {
                 <Link
                   href="/dashboard/import-data"
                   onClick={dismiss}
-                  className="block text-center text-[10px] text-[rgba(255,255,255,0.25)] hover:text-[rgba(255,255,255,0.5)] transition-colors pt-1"
+                  className="block text-center text-[10px] text-[rgba(255,255,255,0.5)] hover:text-[rgba(255,255,255,0.5)] transition-colors pt-1"
                 >
                   Import historical data
                 </Link>
@@ -616,7 +616,7 @@ export function DailyBriefingModal() {
           {/* Has live recommendations */}
           {!briefingError && sorted.length > 0 && (
             <>
-              <p className="px-5 pt-3 pb-1 text-[11px] text-[rgba(255,255,255,0.4)]">
+              <p className="px-5 pt-3 pb-1 text-[11px] text-[rgba(255,255,255,0.55)]">
                 Here&apos;s what I noticed about {business?.name}
               </p>
               <div className="overflow-y-auto max-h-[calc(100dvh-380px)] md:max-h-[calc(100vh-200px)] px-3 py-2 space-y-2">
@@ -638,7 +638,7 @@ export function DailyBriefingModal() {
                             <div className="mb-1.5">
                               <span className="text-xl font-bold text-white">{rec.metric}</span>
                               {rec.metric_label && (
-                                <span className="text-[11px] text-[rgba(255,255,255,0.4)] ml-1.5">{rec.metric_label}</span>
+                                <span className="text-[11px] text-[rgba(255,255,255,0.55)] ml-1.5">{rec.metric_label}</span>
                               )}
                             </div>
                           )}
@@ -674,7 +674,7 @@ export function DailyBriefingModal() {
                 <Link
                   href="/dashboard/ask-aria?q=Give+me+the+full+detailed+daily+briefing+for+today+including+all+insights+recommendations+and+actions"
                   onClick={dismiss}
-                  className="block text-center text-[10px] text-[rgba(255,255,255,0.35)] hover:text-[#1D9E75] transition-colors mb-2"
+                  className="block text-center text-[10px] text-[rgba(255,255,255,0.55)] hover:text-[#1D9E75] transition-colors mb-2"
                 >
                   See full analysis in Ask Aria →
                 </Link>
@@ -688,12 +688,12 @@ export function DailyBriefingModal() {
                 </button>
                 <button
                   onClick={dismiss}
-                  className="flex-1 py-2 rounded-xl text-[11px] font-medium bg-[rgba(255,255,255,0.03)] hover:bg-[rgba(255,255,255,0.06)] text-[rgba(255,255,255,0.35)] transition-colors border border-[rgba(255,255,255,0.06)]"
+                  className="flex-1 py-2 rounded-xl text-[11px] font-medium bg-[rgba(255,255,255,0.03)] hover:bg-[rgba(255,255,255,0.06)] text-[rgba(255,255,255,0.55)] transition-colors border border-[rgba(255,255,255,0.06)]"
                 >
                   Dismiss for today
                 </button>
               </div>
-              <p className="text-center text-[9px] text-[rgba(255,255,255,0.2)]">Aria builds this brief from your own data</p>
+              <p className="text-center text-[9px] text-[rgba(255,255,255,0.5)]">Aria builds this brief from your own data</p>
             </div>
           )}
         </motion.div>

@@ -10,7 +10,7 @@ import { AllLinks } from '@/components/share/AllLinks'
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
-  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
+  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.5)',
   green: '#7FB897', sage: '#2D5240',
 }
 const APP = PUBLIC_ORIGIN

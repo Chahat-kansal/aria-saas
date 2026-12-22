@@ -104,7 +104,7 @@ function LeadBlock({ layout, accent }: { layout: BriefingLayout; accent: typeof 
   return (
     <div style={{ margin: '0 0 16px', display: 'flex', alignItems: 'baseline', gap: 10 }}>
       <div style={{ fontSize: 36, fontWeight: 800, color: accent.main, fontVariantNumeric: 'tabular-nums', lineHeight: 1, letterSpacing: '-0.02em' }}>{layout.lead_value}</div>
-      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', fontWeight: 500 }}>{layout.lead_label}</div>
+      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', fontWeight: 500 }}>{layout.lead_label}</div>
     </div>
   )
 }
@@ -160,7 +160,7 @@ function DebateBlock({ items, prominent }: { items: Contested[]; prominent: bool
   if (!items.length) return null
   return (
     <div style={{ marginBottom: 12 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.25)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
         ⚡ {prominent ? 'The Big Split — Brains Disagree' : 'Split Decisions'}
       </div>
       {items.slice(0, prominent ? 2 : 1).map((item, i) => (
@@ -194,11 +194,11 @@ function ConfidenceBlock({ map }: { map: Record<string, string> }) {
   const col = (l: string) => l === 'high' ? '#7FB897' : l === 'medium' ? '#F59E0B' : '#4B5563'
   return (
     <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', marginBottom: 12 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.25)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Signal Confidence</div>
+      <div style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Signal Confidence</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
         {items.slice(0, 5).map(([key, level]) => (
           <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', width: 130, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{key.replace(/_/g, ' ')}</span>
+            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', width: 130, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{key.replace(/_/g, ' ')}</span>
             <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.06)' }}>
               <div style={{ width: `${val(level) * 100}%`, height: '100%', borderRadius: 2, background: col(level), transition: 'width 0.8s ease' }} />
             </div>
@@ -222,7 +222,7 @@ function LoadingSkeleton() {
           </div>
         ))}
       </div>
-      <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.2)', textAlign: 'center', marginBottom: 12 }}>Council is deliberating...</div>
+      <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginBottom: 12 }}>Council is deliberating...</div>
       {[90,75,85,60,70].map((w, i) => (
         <div key={i} className="animate-pulse" style={{ height: 11, width: `${w}%`, background: 'rgba(255,255,255,0.04)', borderRadius: 6, marginBottom: 7 }} />
       ))}
@@ -361,7 +361,7 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
         </div>
         <div>
           <div style={{ fontSize: 10, fontWeight: 700, color: A.main, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Aria Briefing</div>
-          <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.25)', marginTop: 1 }}>
+          <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.5)', marginTop: 1 }}>
             {/* FIX-ROUND-4A P3 (audit T3) — was a hard-coded "Council · {mood}" on every briefing, including the setup plan. */}
             {briefingSourceLabel(data, layout.mood)} · {(data.generated_at ? new Date(data.generated_at) : new Date()).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}
           </div>
@@ -425,7 +425,7 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
           </button>
         )}
         {refreshing && (
-          <div style={{ marginBottom: 14, textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>Refreshing…</div>
+          <div style={{ marginBottom: 14, textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>Refreshing…</div>
         )}
 
         {/* Always show metrics chips first if available */}
@@ -442,8 +442,8 @@ export function AriaBriefingCard({ businessId }: { businessId: string }) {
             onClick={() => setExpanded(v => !v)}
             style={{ width: '100%', padding: '9px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
           >
-            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.28)' }}>{expanded ? 'Hide' : 'See all split decisions'}</span>
-            <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.2)', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', display: 'inline-block' }}>▼</span>
+            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{expanded ? 'Hide' : 'See all split decisions'}</span>
+            <span style={{ fontSize: 9, color: 'rgba(255,255,255,0.5)', transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', display: 'inline-block' }}>▼</span>
           </button>
           {expanded && (
             <div style={{ padding: '0 20px 16px' }}>

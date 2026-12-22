@@ -249,7 +249,7 @@ export default function StaffProfilePage() {
             <>
               <button onClick={save} disabled={saving}
                 className="px-4 py-1.5 text-sm rounded-lg font-medium disabled:opacity-50"
-                style={{ background: '#2D5240', color: '#7FB897' }}>
+                style={{ background: '#2D5240', color: '#9AD0B2' }}>
                 {saving ? 'Saving…' : 'Save'}
               </button>
               <button onClick={() => { setEditing(false); setEdit(member) }}
@@ -311,7 +311,7 @@ export default function StaffProfilePage() {
         if (!alerts.length) return null
         return (
           <div className="rounded-xl px-4 py-3 flex items-center gap-2 text-sm"
-            style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444' }}>
+            style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#F87171' }}>
             ⚠ {alerts.join(' · ')} — update details or check with a registered migration agent.
           </div>
         )
@@ -480,7 +480,7 @@ export default function StaffProfilePage() {
                   <div key={i} className="px-3 py-1.5 rounded-lg text-sm"
                     style={{ background: (s.staff_skills.color ?? '#6366f1') + '22', color: s.staff_skills.color ?? '#6366f1' }}>
                     {s.staff_skills.name}
-                    {s.certified_at && <span className="ml-2 text-xs opacity-70">cert {s.certified_at.slice(0, 10)}</span>}
+                    {s.certified_at && <span className="ml-2 text-xs opacity-70">cert {formatAuDate(s.certified_at.slice(0, 10))}</span>}
                   </div>
                 ))}
               </div>}

@@ -115,21 +115,21 @@ export default function ReturnsPage() {
           </div>
           {form.return_type === 'customer' ? (
             <div className="grid grid-cols-2 gap-3">
-              <input value={form.customer_name} onChange={e => setForm(f => ({ ...f, customer_name: e.target.value }))} placeholder="Customer name" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
-              <input value={form.customer_contact} onChange={e => setForm(f => ({ ...f, customer_contact: e.target.value }))} placeholder="Contact (email/phone)" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+              <input value={form.customer_name} onChange={e => setForm(f => ({ ...f, customer_name: e.target.value }))} placeholder="Customer name" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
+              <input value={form.customer_contact} onChange={e => setForm(f => ({ ...f, customer_contact: e.target.value }))} placeholder="Contact (email/phone)" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
             </div>
           ) : (
-            <input value={form.supplier_name} onChange={e => setForm(f => ({ ...f, supplier_name: e.target.value }))} placeholder="Supplier name" className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+            <input value={form.supplier_name} onChange={e => setForm(f => ({ ...f, supplier_name: e.target.value }))} placeholder="Supplier name" className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
           )}
           <select value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white text-sm">
             {REASONS.map(r => <option key={r} value={r}>{r}</option>)}
           </select>
           <div className="grid grid-cols-3 gap-3">
-            <input value={form.item_desc} onChange={e => setForm(f => ({ ...f, item_desc: e.target.value }))} placeholder="Item description" className="col-span-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
-            <input value={form.item_qty} onChange={e => setForm(f => ({ ...f, item_qty: e.target.value }))} placeholder="Qty" type="number" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
-            <input value={form.credit} onChange={e => setForm(f => ({ ...f, credit: e.target.value }))} placeholder="Credit A$" type="number" step="0.01" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+            <input value={form.item_desc} onChange={e => setForm(f => ({ ...f, item_desc: e.target.value }))} placeholder="Item description" className="col-span-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
+            <input value={form.item_qty} onChange={e => setForm(f => ({ ...f, item_qty: e.target.value }))} placeholder="Qty" type="number" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
+            <input value={form.credit} onChange={e => setForm(f => ({ ...f, credit: e.target.value }))} placeholder="Credit A$" type="number" step="0.01" className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
           </div>
-          <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes (optional)" rows={2} className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+          <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes (optional)" rows={2} className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
           <div className="flex gap-2">
             <button onClick={handleSave} disabled={saving} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium disabled:opacity-50">{saving ? 'Saving…' : 'Create RMA'}</button>
             <button onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 text-sm">Cancel</button>
@@ -139,12 +139,12 @@ export default function ReturnsPage() {
 
       <div className="rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
         {loading ? (
-          <p className="text-white/40 text-sm p-6">Loading…</p>
+          <p className="text-white/55 text-sm p-6">Loading…</p>
         ) : returns.length === 0 ? (
-          <p className="text-white/40 text-sm p-6">No returns yet.</p>
+          <p className="text-white/55 text-sm p-6">No returns yet.</p>
         ) : (
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-white/5 text-white/40 text-xs uppercase tracking-wide">
+            <thead><tr className="border-b border-white/5 text-white/55 text-xs uppercase tracking-wide">
               <th className="text-left px-4 py-3">RMA #</th><th className="text-left px-4 py-3">Type</th><th className="text-left px-4 py-3">Customer / Supplier</th><th className="text-left px-4 py-3">Items</th><th className="text-left px-4 py-3">Status</th><th className="text-left px-4 py-3">Created</th><th className="text-left px-4 py-3">Actions</th>
             </tr></thead>
             <tbody>
@@ -155,7 +155,7 @@ export default function ReturnsPage() {
                   <td className="px-4 py-3 text-white/80">{r.customer_name ?? r.supplier_name ?? '—'}</td>
                   <td className="px-4 py-3 text-white/60">{r.items?.length ?? 0} item{(r.items?.length ?? 0) !== 1 ? 's' : ''}</td>
                   <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLOR[r.status] ?? 'bg-white/10 text-white/50'}`}>{r.status.replace('_', ' ')}</span></td>
-                  <td className="px-4 py-3 text-white/40 text-xs">{new Date(r.created_at).toLocaleDateString()}</td>
+                  <td className="px-4 py-3 text-white/55 text-xs">{new Date(r.created_at).toLocaleDateString()}</td>
                   <td className="px-4 py-3">
                     <select defaultValue="" onChange={e => { if (e.target.value) updateStatus(r.id, e.target.value); }} className="text-xs bg-white/5 border border-white/10 text-white/60 rounded px-2 py-1">
                       <option value="">Update…</option>

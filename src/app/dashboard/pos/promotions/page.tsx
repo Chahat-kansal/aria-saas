@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 
 interface Promo {
@@ -52,13 +53,13 @@ export default function PromotionsPage() {
   useEffect(() => { load() }, [])
 
   async function toggle(id: string, active: boolean) {
-    await fetch(`/api/pos/promotions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !active }) })
+    if (!(await saveFetch(`/api/pos/promotions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !active }) })).ok) return
     setPromos(ps => ps.map(p => p.id === id ? { ...p, active: !active } : p))
   }
 
   async function del(id: string) {
     if (!confirm('Delete this promotion?')) return
-    await fetch(`/api/pos/promotions/${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/pos/promotions/${id}`, { method: 'DELETE' })).ok) return
     setPromos(ps => ps.filter(p => p.id !== id))
   }
 
@@ -120,7 +121,7 @@ export default function PromotionsPage() {
           </div>
 
           {/* Name + scope */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 12 }}>
             <div>
               <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Promotion name *</label>
               <input style={inp} value={form.name ?? ''} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Happy Hour, Combo deal" />
@@ -134,7 +135,7 @@ export default function PromotionsPage() {
           </div>
 
           {/* Type-specific fields */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 12 }}>
             {(t === 'percent_off' || t === 'happy_hour') && (
               <div>
                 <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Discount %</label>
@@ -191,7 +192,7 @@ export default function PromotionsPage() {
               })}
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 14 }}>
             <div>
               <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Active from (hour)</label>
               <input style={inp} type="number" min={0} max={23} value={form.active_hour_start ?? 0} onChange={e => setForm(f => ({ ...f, active_hour_start: parseInt(e.target.value) }))} />

@@ -17,7 +17,7 @@ const BTN: React.CSSProperties = { minHeight: 44, padding: '0 16px', borderRadiu
 const PRIMARY: React.CSSProperties = { ...BTN, background: '#2D5240', color: '#fff' }
 const GHOST: React.CSSProperties = { ...BTN, background: 'rgba(255,255,255,0.06)', color: 'var(--text-primary,#fff)', border: '1px solid rgba(255,255,255,0.12)' }
 const INPUT: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '0 12px', fontSize: 16, color: 'var(--text-primary,#fff)', fontFamily: 'inherit' }
-const STATE_COLOUR: Record<string, string> = { connected: '#7FB897', not_connected: 'rgba(255,255,255,0.5)', needs_setup: '#E0B050', partner_only: 'rgba(255,255,255,0.45)', expired: '#E07A5F', error: '#E07A5F' }
+const STATE_COLOUR: Record<string, string> = { connected: '#7FB897', not_connected: 'rgba(255,255,255,0.5)', needs_setup: '#E0B050', partner_only: 'rgba(255,255,255,0.55)', expired: '#E07A5F', error: '#E07A5F' }
 
 export default function ConnectionsPage() {
   const [cards, setCards] = useState<ConnectorCard[]>([])
@@ -97,7 +97,7 @@ export default function ConnectionsPage() {
 
       {groups.map(g => (
         <section key={g} style={{ marginBottom: 20 }}>
-          <h2 style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.45)', margin: '0 0 8px' }}>{g}</h2>
+          <h2 style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.55)', margin: '0 0 8px' }}>{g}</h2>
           <div style={{ display: 'grid', gap: 10 }}>
             {cards.filter(c => c.category === g).map(c => {
               const isAddCustom = c.key === 'custom_mcp' && c.state !== 'connected'
@@ -143,7 +143,7 @@ export default function ConnectionsPage() {
                       {c.tools.length === 0 && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: 0 }}>This server offers no tools.</p>}
                       {c.tools.map(t => (
                         <label key={t.name} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 14 }}>
-                          <span style={{ flex: '1 1 160px' }}>{t.label}<span style={{ display: 'block', fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>{t.access === 'write' ? 'Sends or changes something' : 'Reads only'}</span></span>
+                          <span style={{ flex: '1 1 160px' }}>{t.label}<span style={{ display: 'block', fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{t.access === 'write' ? 'Sends or changes something' : 'Reads only'}</span></span>
                           <select value={t.mode} onChange={e => void setMode(c, t.name, e.target.value as PermissionMode)} style={{ ...INPUT, width: 'auto', minWidth: 160 }}>
                             {t.can_always && <option value="always">Always allow</option>}
                             <option value="ask">Ask each time</option>

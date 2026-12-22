@@ -107,7 +107,7 @@ export function AddressAutocomplete({
         onChange={e => handleChange(e.target.value)}
         placeholder={placeholder}
         className={dark
-          ? 'w-full border border-[rgba(127,184,151,0.2)] bg-[var(--bg-input,rgba(255,255,255,0.04))] rounded-lg px-3 py-3 text-sm text-[var(--text-primary,#F0F4F0)] placeholder-[rgba(255,255,255,0.35)] focus:outline-none focus:border-[#7FB897] focus:ring-1 focus:ring-[rgba(127,184,151,0.35)]'
+          ? 'w-full border border-[rgba(127,184,151,0.2)] bg-[var(--bg-input,rgba(255,255,255,0.04))] rounded-lg px-3 py-3 text-sm text-[var(--text-primary,#F0F4F0)] placeholder-[rgba(255,255,255,0.55)] focus:outline-none focus:border-[#7FB897] focus:ring-1 focus:ring-[rgba(127,184,151,0.35)]'
           : 'w-full border border-[rgba(45,82,64,0.2)] rounded-lg px-3 py-3 text-sm text-[#1a1a16] placeholder-[rgba(0,0,0,0.3)] focus:outline-none focus:border-[#2D5240] focus:ring-1 focus:ring-[rgba(45,82,64,0.3)]'}
       />
       {loading && (
