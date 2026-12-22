@@ -11,3 +11,18 @@ export function currentTillUserId(): string | null {
     return typeof u.id === 'string' && u.id && u.id !== 'owner' ? u.id : null
   } catch { return null }
 }
+
+/**
+ * STEAL-1 P1 — who is at this till, for crediting a new member. Unlike currentTillUserId (which folds
+ * "owner" and "nobody" into null because refunds only need a staff id), this keeps them apart: an owner
+ * at the till must never be mistaken for the one staff member who happens to be clocked in.
+ */
+export function currentTillPerson(): string | 'owner' | null {
+  try {
+    if (typeof window === 'undefined') return null
+    const raw = window.localStorage.getItem('aria_pos_user')
+    if (!raw) return null
+    const u = JSON.parse(raw) as { id?: unknown }
+    return typeof u.id === 'string' && u.id ? u.id : null
+  } catch { return null }
+}

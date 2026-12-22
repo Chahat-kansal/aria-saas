@@ -1,5 +1,6 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { currentTillPerson } from '@/lib/pos/till-user'
 
 export interface LoyaltyCustomer {
   id: string
@@ -206,7 +207,7 @@ export default function CustomerLookupBar({
     const res = await fetch('/api/pos/customers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: newForm.name, phone: newForm.phone || null, email: newForm.email || null }),
+      body: JSON.stringify({ name: newForm.name, phone: newForm.phone || null, email: newForm.email || null, at_till: true, till_person: currentTillPerson() }),
     }).then(r => r.json()).catch(() => ({}))
     setSaving(false)
     if (res.customer) {

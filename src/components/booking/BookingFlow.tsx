@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 import { CxTabBar } from '@/app/[slug]/CxTabBar'
 import { FloorCanvas, type FloorElement } from './FloorCanvas'
+import { ExtraOffer, type Extra } from './ExtraOffer'
 import { BG, INK, INK_MUTED, ACCENT, ACCENT_TEXT, RED, FD, FB, glassCard, pillPrimary, pillOutline, h1Style, shimmerCss, localDateStr, fmtDateInTz } from './tokens'
 import { businessToday } from '@/lib/date-au'
 
@@ -153,6 +154,10 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [booking, setBooking] = useState<Record<string, unknown> | null>(null)
+  // STEAL-1 P3 — one optional extra, shown only if the owner switched it on. Never pre-ticked.
+  const [extra, setExtra] = useState<Extra | null>(null)
+  const [wantsExtra, setWantsExtra] = useState(false)
+  const [extraAdded, setExtraAdded] = useState<{ name: string; price: number } | null | undefined>(undefined)
 
   useEffect(() => {
     if (!slug) { setLoadState('unavailable'); return }
@@ -194,6 +199,16 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
     fetchAvailability(selDate).then(d => { setSlots(d?.availability ?? []); setSlotsLoading(false) })
   }, [biz, selDate, step, fetchAvailability])
 
+  useEffect(() => {
+    setExtra(null); setWantsExtra(false)
+    if (!biz || !selTime || step !== 'details') return
+    const ctl = new AbortController()
+    fetch('/api/bookings/extra?' + new URLSearchParams({ business_id: biz.id, time: selTime, party_size: String(partySize) }), { signal: ctl.signal })
+      .then(r => (r.ok ? r.json() : null)).then(d => { if (!ctl.signal.aborted && d?.extra) setExtra(d.extra as Extra) })
+      .catch(() => { /* no extra is a normal outcome */ })
+    return () => ctl.abort()
+  }, [biz, selTime, partySize, step])
+
   async function chooseTime(t: string) {
     setSelTime(t)
     setSelTableId(null); setSelArea(null)
@@ -225,10 +240,11 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
         booking_date: selDate, booking_time: selTime, notes: form.notes || null,
         party_size: partySize, turnstile_token: turnstileToken,
         table_id: selTableId, seating_area: selArea,
+        extra_product_id: extra && wantsExtra ? extra.product_id : null,
       }),
     })
     const d = await res.json().catch(() => ({}))
-    if (d.booking) { setBooking(d.booking); setStep('done') }
+    if (d.booking) { setExtraAdded(d.extra_added); setBooking(d.booking); setStep('done') }
     else setError(d.error || 'Could not confirm your booking. Please try again.')
     setSubmitting(false)
   }
@@ -427,6 +443,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
                 onChange={e => setForm(p => ({ ...p, [key]: e.target.value }))} style={inputStyle} />
             </div>
           ))}
+          {extra && <ExtraOffer extra={extra} checked={wantsExtra} onChange={setWantsExtra} />}
           {error && (
             <div style={{ ...glassCard, padding: '10px 14px', marginBottom: 12, border: '1px solid rgba(239,68,68,0.3)' }}>
               <p style={{ color: RED, fontSize: 13, fontFamily: FB, margin: 0 }}>{error}</p>
@@ -458,6 +475,8 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
             <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>🕐 {fmtTime(selTime)}</p>
             <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>👥 {partySize}</p>
             <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>👤 {form.name}</p>
+            {extraAdded && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>Added: {extraAdded.name}, A${extraAdded.price.toFixed(2)}. Pay at the venue.</p>}
+            {extraAdded === null && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '4px 0' }}>The extra could not be added. Please ask when you arrive.</p>}
           </div>
           {(booking.booking_token as string | null) && (
             <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED }}>

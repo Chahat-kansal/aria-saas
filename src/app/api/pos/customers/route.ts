@@ -8,6 +8,7 @@ import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { encryptCustomerPII } from '@/lib/aria/customer-pii'
 import { toE164AU } from '@/lib/phone'
 import { linkLoyaltyIdentity } from '@/lib/loyalty/link-identity'
+import { joinCreditFields } from '@/lib/loyalty/join-credit-store'
 import { logger } from '@/lib/observability/logger'
 import { z } from 'zod'
 import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
@@ -133,7 +134,7 @@ async function _POST(req: Request) {
   const bid = await getBusinessId(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
-  const { name, email, phone, birthday, notes, tags, marketing_consent, sms_consent, email_consent, group_id, group_name, account_number } = await req.json();
+  const { name, email, phone, birthday, notes, tags, marketing_consent, sms_consent, email_consent, group_id, group_name, account_number, at_till, till_person } = await req.json();
   if (!name) return NextResponse.json({ error: 'name is required' }, { status: 400 });
 
   // CONSENT-COLLECTION-1: capture express per-channel consent at add-time. The form's two opt-in
@@ -165,9 +166,13 @@ async function _POST(req: Request) {
     }
   }
 
+  // STEAL-1 P1 — who signed them up, when the POS made this request. Never throws, bounded wait.
+  const credit = at_till === true ? await joinCreditFields(bid, 'till', till_person) : {};
+
   const { data: customer, error } = await supabase
     .from('pos_customers')
     .insert({
+      ...credit,
       business_id: bid, name,
       email: email || null, phone: e164Phone || null,
       birthday: birthday || null, notes: notes || null,

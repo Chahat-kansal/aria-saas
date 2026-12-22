@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
 import { fmtDateInTz } from '@/components/booking/tokens'
+import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
 
@@ -19,6 +20,7 @@ const PublicBookingBody = z.object({
   customer_email: z.string().nullish(), customer_phone: zId.nullish(), booking_date: z.string().nullish(),
   booking_time: z.string().nullish(), notes: z.string().nullish(), party_size: zNumeric.nullish(),
   table_id: zId.nullish(), seating_area: z.string().nullish(), turnstile_token: z.string().nullish(),
+  extra_product_id: zId.nullish(), // STEAL-1 P3 — the optional extra the guest ticked
   action: z.string().nullish(), cancellation_reason: z.string().nullish(),
 }).passthrough()
 
@@ -181,6 +183,10 @@ export async function POST(req: Request) {
   if (!rpcData) return NextResponse.json({ error: 'That time was just taken — please choose another slot.' }, { status: 409 })
   const data = rpcData
 
+  // STEAL-1 P3 — only after the booking is safely confirmed, and never able to undo it.
+  const extra_added = body.extra_product_id
+    ? await addExtraToBooking(business_id as string, String(data.id), String(body.extra_product_id)) : undefined
+
   // Owner-facing audit trail — never surfaced to the public caller.
   void supabaseAdmin.from('activity_log').insert({
     business_id, action_type: 'public_booking_created',
@@ -201,7 +207,7 @@ export async function POST(req: Request) {
     })
   }
 
-  return NextResponse.json({ booking: cleaned })
+  return NextResponse.json({ booking: cleaned, ...(extra_added !== undefined ? { extra_added } : {}) })
 }
 
 export async function PATCH(req: Request) {

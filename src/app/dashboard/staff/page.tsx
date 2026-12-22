@@ -7,6 +7,7 @@ import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } 
 import type { StaffMember } from '@/types/staff'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { apiFetch } from '@/lib/api/client'
+import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { tabFromQuery } from '@/lib/ui/query-tab'
 import { formatAuDate, addDaysYmd } from '@/lib/date-au'
@@ -1032,6 +1033,7 @@ export default function StaffPage() {
       {tab === 'schedule' && bid && <ScheduleTab bid={bid} />}
       {tab === 'timesheets' && bid && <TimesheetTab bid={bid} />}
       {tab === 'performance' && bid && <PerformanceTab bid={bid} />}
+      {tab === 'performance' && bid && <div style={{ marginTop: 16 }}><JoinCreditPanel key={bid} /></div>}
       {tab === 'leave' && bid && <LeaveTab bid={bid} />}
       {tab === 'team' && <TeamTab bid={bid} />}
     </div>

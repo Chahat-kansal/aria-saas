@@ -10,7 +10,8 @@ import { normaliseCustomerPhone } from '@/lib/phone'
 import { AGENT_TYPES, type InboxMessage, type InboxSettings, type ThreadState, type ThreadStateDoc } from './types'
 import { capMessages, newThreadState, normaliseSettings, normaliseStateDoc, pruneStateDoc } from './pure'
 
-type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES]
+// STEAL-1 — 'loyalty_extras' (lib/loyalty/extras-settings.ts) shares this CAS writer rather than copying it.
+type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

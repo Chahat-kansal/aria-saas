@@ -12,6 +12,7 @@ import { resolveMembership, requireDecisionAction } from '@/lib/access/membershi
 import { maskDecisionsForMember, maskDecisionForMember } from '@/lib/access/mask'
 import { PATCH as hypothesisPatch } from '@/app/api/aria/hypotheses/[id]/route'
 import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
+import { REWARD_WINDOW_KIND, runApprovedRewardWindow } from '@/lib/loyalty/reward-calendar-store'
 
 // OWNER-APP PH-1 — the one read+act route the phone app calls. Method-switched (GET list, POST
 // act) per the brief's fn-budget instruction, rather than two separate route files.
@@ -200,9 +201,15 @@ async function _POST(req: Request) {
     }
   }
 
+  // STEAL-1 P2 — an approved reward window goes on the customer offers page for its two hours.
+  // Additive response field only, like connector_result above.
+  const reward_window_result = action === 'approve' && updated.kind === REWARD_WINDOW_KIND
+    ? await runApprovedRewardWindow(business_id, id) : null
+
   return NextResponse.json({
     decision: actingMembership ? maskDecisionForMember(toOwnerDecision(updated), actingMembership) : toOwnerDecision(updated),
     ...(connector_result ? { connector_result } : {}),
+    ...(reward_window_result ? { reward_window_result } : {}),
   })
 }
 

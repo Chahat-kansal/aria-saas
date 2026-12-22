@@ -5,6 +5,7 @@ import LogoMark from '@/components/pos/LogoMark';
 import { CAT_META, fmt } from '@/lib/pos-utils';
 import { SaleCelebration } from '@/components/customer-display/SaleCelebration';
 import { pickCelebrationAnimation } from '@/lib/customer-display/pick-animation';
+import { ClosestRewardLine } from '@/components/loyalty/ClosestRewardLine';
 import { AdRotator } from '@/components/ads/AdRotator';
 import JourneyPlayer from '@/components/display/JourneyPlayer';
 import { shouldAdoptMode, isDisplayMode, type DisplayMode } from '@/lib/pos/display-mode';
@@ -32,6 +33,7 @@ interface DisplayState {
   total_cents?: number;
   total?: number;
   customer_name?: string | null;
+  customer_id?: string | null;
   loyalty_points?: number;
   change_cents?: number;
   loyalty_earned?: number;
@@ -451,6 +453,7 @@ export default function CustomerDisplayPage() {
               Hey {customerName.split(' ')[0]}
             </div>
           )}
+          <ClosestRewardLine customerId={state.customer_id} style={{ fontSize: 18, fontWeight: 600, color: 'rgba(237,232,255,0.92)', textAlign: 'center', maxWidth: 420, lineHeight: 1.35 }} />
           <div style={{ fontFamily: "'Instrument Serif', serif", fontSize: 16, fontStyle: 'italic', color: 'rgba(139,133,168,0.5)', letterSpacing: '-0.01em' }}>
             Your order
           </div>

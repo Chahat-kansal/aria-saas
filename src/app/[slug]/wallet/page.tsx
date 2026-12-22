@@ -7,6 +7,7 @@ import { WalletClient } from './WalletClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
+import { rewardProgress, type RedemptionRule, type RewardProgress } from '@/lib/loyalty/closest-reward'
 
 export default async function WalletPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
@@ -33,13 +34,14 @@ export default async function WalletPage({ params }: { params: { slug: string } 
   let preloadEnabled: boolean = false
   let pointValueCents: number = 1
   let identityId: string | null = null
+  let progress: RewardProgress | null = null // STEAL-1 P5 — null = no card is drawn
   let earnTxns: Array<{ id: string; type: string; points_delta: number; reward_redeemed: string | null; item_name?: string | null; created_at: string }> = []
   let preloadTxns: Array<{ id: string; amount: number; type: string; description: string | null; created_at: string }> = []
 
   // Fetch loyalty config for the business (program state + point value)
   const { data: loyCfg } = await supabaseAdmin
     .from('pos_loyalty_config')
-    .select('program_enabled, preload_enabled, point_value_cents')
+    .select('program_enabled, preload_enabled, point_value_cents, program_type, stamps_to_reward, stamp_reward_text')
     .eq('business_id', bid)
     .maybeSingle()
   if (loyCfg) {
@@ -50,14 +52,24 @@ export default async function WalletPage({ params }: { params: { slug: string } 
 
   if (session) {
     const customer = await resolveCxCustomer<{
-      id: string; name: string | null; loyalty_tier: string | null; loyalty_identity_id: string | null; points_balance: number | null
-    }>(session.identity_id, bid, 'id, name, loyalty_tier, loyalty_identity_id, points_balance')
+      id: string; name: string | null; loyalty_tier: string | null; loyalty_identity_id: string | null; points_balance: number | null; stamps_count: number | null
+    }>(session.identity_id, bid, 'id, name, loyalty_tier, loyalty_identity_id, points_balance, stamps_count')
 
     if (customer) {
       customerId    = customer.id
       customerName  = customer.name ?? null
       tier          = customer.loyalty_tier ?? 'Member'
       pointsBalance = Number(customer.points_balance ?? 0)
+
+      if (loyCfg) {
+        const { data: rules, error: rulesErr } = await supabaseAdmin.from('loyalty_reward_rules')
+          .select('rule_type, threshold_value, config').eq('business_id', bid).eq('rule_type', 'redemption').eq('is_active', true)
+        if (rulesErr) console.error('[wallet] rewards could not be read:', rulesErr.message)
+        else progress = rewardProgress({
+          programEnabled, programType: loyCfg.program_type as string | null, points: customer.points_balance, stamps: customer.stamps_count,
+          stampsToReward: loyCfg.stamps_to_reward as number | null, stampRewardText: loyCfg.stamp_reward_text as string | null, rules: (rules ?? []) as RedemptionRule[],
+        })
+      }
 
       // Fetch short_code from loyalty_identity for barcode — falls back to UUID if not yet set
       const { data: identRow } = await supabaseAdmin
@@ -138,6 +150,7 @@ export default async function WalletPage({ params }: { params: { slug: string } 
       earnTxns={earnTxns}
       preloadTxns={preloadTxns}
       topUpUrl={topUpUrl}
+      progress={progress}
     />
   )
 }
