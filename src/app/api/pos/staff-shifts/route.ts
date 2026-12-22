@@ -51,7 +51,8 @@ async function _GET(req: Request) {
     .order('shift_date')
     .order('start_time')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ shifts: data ?? [] })
+  // TEAM-1 — a filled open shift now lives on the roster; showing both would show the person twice.
+  return NextResponse.json({ shifts: (data ?? []).filter(s => s.status !== 'filled') })
 }
 
 // ROSTER-ONE — staff_shifts.start_time is timestamptz. A bare '2026-12-28T09:00:00' was stored as 9 am UTC, so
@@ -72,9 +73,22 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   if (shifts.some((s: Record<string, unknown>) => !/^\d{4}-\d{2}-\d{2}$/.test(String(s?.shift_date ?? '')) || badTime(s.start_time) || badTime(s.end_time))) {
     return NextResponse.json({ error: 'Each shift needs a date, and times like 09:00' }, { status: 400 })
   }
+  // TEAM-1 — the Schedule tab sends a typed name and nothing else, so the shift belonged to nobody and the person never saw it.
+  const { data: team, error: teamErr } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name').eq('business_id', bid).eq('status', 'active')
+  if (teamErr) return NextResponse.json({ error: teamErr.message }, { status: 500 })
+  const people = (team ?? []) as Array<{ id: string; first_name: string; last_name: string; preferred_name: string | null }>
+  const whoIs = (s: Record<string, unknown>): string | null => {
+    if (s.staff_member_id) return people.some(p => p.id === s.staff_member_id) ? String(s.staff_member_id) : null
+    const typed = String(s.staff_name ?? '').trim().toLowerCase()
+    const full = people.filter(p => `${p.first_name} ${p.last_name}`.trim().toLowerCase() === typed)
+    const hit = full.length ? full : people.filter(p => [p.first_name, p.preferred_name].some(n => n?.trim().toLowerCase() === typed))
+    return hit.length === 1 ? hit[0].id : null
+  }
+  const stranger = shifts.find((s: Record<string, unknown>) => (s.staff_member_id || s.staff_name) && !whoIs(s)) as Record<string, unknown> | undefined
+  if (stranger) return NextResponse.json({ error: `No one on the active team matches "${String(stranger.staff_name ?? 'that person')}". Use their full name as it is on the Team tab.` }, { status: 400 })
   const rows = shifts.map((s: Record<string, unknown>) => ({
     business_id: bid,
-    staff_member_id: s.staff_member_id ?? null,
+    staff_member_id: whoIs(s),
     staff_name: s.staff_name ?? null,
     shift_date: s.shift_date,
     start_time: toTimestamp(s.shift_date as string, String(s.start_time ?? ''), timezone),

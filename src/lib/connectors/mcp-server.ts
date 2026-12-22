@@ -1,3 +1,4 @@
+import { loadTeamDays } from '@/lib/staff/rostered'
 import { createHash, randomBytes, timingSafeEqual } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueSnapshot, getRevenueForRange } from '@/lib/aria/revenue-snapshot'
@@ -132,12 +133,13 @@ export async function runAriaMcpTool(businessId: string, name: string, args: Rec
     case 'roster': {
       const from = isYmd(args.from) ? args.from : today
       const to = isYmd(args.to) ? args.to : addDays(from, 6)
-      const { data, error } = await supabaseAdmin.from('staff_shifts')
-        .select('shift_date, start_time, end_time, role, staff_name, status, break_minutes')
-        .eq('business_id', businessId).gte('shift_date', from).lte('shift_date', to)
-        .order('shift_date').order('start_time').limit(500)
-      if (error) throw new Error('could not read the roster')
-      return { from, to, shifts: (data ?? []).filter(s => s.status !== 'cancelled').map(s => ({ date: s.shift_date, start: s.start_time, end: s.end_time, role: s.role, staff: s.staff_name, break_minutes: s.break_minutes })) }
+      // TEAM-1 — the roster people work is pos_rosters. This read only staff_shifts, which is empty, so a connected AI was told nobody was on.
+      const tz = await resolveBusinessTimezone(businessId), team = await loadTeamDays(businessId, from, to, tz)
+      return {
+        from, to, times: 'venue local time',
+        shifts: team.shifts.filter(s => s.published).slice(0, 500).map(s => ({ date: s.start_time.slice(0, 10), start: s.start_time.slice(11, 16), end: s.end_time.slice(11, 16), role: s.role, staff: s.staff_name, break_minutes: s.break_minutes, confirmed: s.confirmed_by_staff, cannot_work: !!s.declined_at })),
+        open_shifts: team.open.map(o => ({ date: o.date, start: o.start_time.slice(11, 16), end: o.end_time.slice(11, 16), role: o.role })),
+      }
     }
     case 'propose_action': {
       const title = String(args.title ?? '').trim().slice(0, 140)

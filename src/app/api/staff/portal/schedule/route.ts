@@ -2,7 +2,11 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueToday } from '@/lib/staff/schedule-week'
+import { editWeek } from '@/lib/staff/roster-store'
+import { applyAnswer, type Answer } from '@/lib/staff/shift-answers'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity, getOwnShifts } from '@/lib/staff/portal'
 import { z } from 'zod'
@@ -12,6 +16,11 @@ import { validateOptionalBody, zId } from '@/lib/api/validate'
 const ConfirmShiftBody = z.object({
   week_start: z.string().nullish(),
   shift_id: zId.nullish(),
+  /** TEAM-1 — confirm (as before, and what an older open page sends), decline with a reason, or tick a job on the shift. */
+  answer: z.enum(['confirm', 'decline', 'task']).nullish(),
+  reason: z.string().nullish(),
+  task_id: zId.nullish(),
+  done: z.boolean().nullish(),
 }).passthrough()
 
 async function _GET(_req: Request) {
@@ -19,7 +28,7 @@ async function _GET(_req: Request) {
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const shifts = await getOwnShifts(identity.staff_member_id, identity.business_id, 4)
-  return NextResponse.json({ shifts })
+  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) })
 }
 
 async function _POST(req: Request) {
@@ -35,26 +44,17 @@ async function _POST(req: Request) {
     return NextResponse.json({ error: 'week_start and shift_id required' }, { status: 400 })
   }
 
-  const supabase = createServerSupabaseClient()
-  // ROSTER-ONE — two outlets can each have a roster for the week; .maybeSingle() errored on that and
-  // answered "Roster not found". Only a published one can be confirmed, as only those are shown.
-  const { data: rosters, error: readErr } = await supabase.from('pos_rosters')
-    .select('id,shifts').eq('business_id', identity.business_id)
-    .eq('week_start', weekStart).eq('published', true)
-  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
-  if (!rosters?.length) return NextResponse.json({ error: 'Roster not found' }, { status: 404 })
-
-  const isMine = (s: Record<string, unknown> | null) => !!s && String(s.id) === shiftId && String(s.staff_member_id) === identity.staff_member_id
-  const roster = rosters.find(r => Array.isArray(r.shifts) && (r.shifts as Record<string, unknown>[]).some(isMine))
-  if (!roster) return NextResponse.json({ error: 'Shift not found or not yours' }, { status: 404 })
-  const newShifts = (roster.shifts as Record<string, unknown>[]).map(s => (isMine(s) ? { ...s, confirmed_by_staff: true } : s))
-
-  // LIVE-REPAIR-4 C3 — a confirmation that was not saved must not answer ok:true.
-  const { data: confirmed, error: confirmErr } = await supabase.from('pos_rosters').update({ shifts: newShifts }).eq('id', String(roster.id)).select('id')
-  if (confirmErr) return NextResponse.json({ error: confirmErr.message }, { status: 500 })
-  // ROSTER-ONE — live RLS lets staff read pos_rosters but not update it, so this write matches no row and
-  // returns no error. It answered ok:true for a confirmation nobody would ever see (parked: RUN-ROSTER-ONE).
-  if (!confirmed?.length) return NextResponse.json({ error: 'Your confirmation could not be saved. Tell your manager you can work this shift.' }, { status: 500 })
+  // TEAM-1 — live rules let staff read rosters, not change them, so this answer was never saved. It is written by the server
+  // after two checks: who they are (their own login, above) and that this shift is theirs (applyAnswer). It can only
+  // record their own answer; it cannot move, add or price a shift.
+  const answer: Answer = body.answer === 'decline' ? { kind: 'decline', reason: String(body.reason ?? '') }
+    : body.answer === 'task' ? { kind: 'task', task_id: String(body.task_id ?? ''), done: body.done !== false } : { kind: 'confirm' }
+  if (answer.kind === 'decline' && !answer.reason.trim()) return NextResponse.json({ error: 'Tell your manager why, in a few words.' }, { status: 400 })
+  const timezone = await resolveBusinessTimezone(identity.business_id), at = new Date().toISOString()
+  const saved = await editWeek(supabaseAdmin, identity.business_id, weekStart, timezone, shiftId, (shifts, published) => (
+    published ? applyAnswer(shifts, shiftId, identity.staff_member_id, answer, at) : { error: 'This roster is not published yet.' }
+  ))
+  if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: saved.status })
   return NextResponse.json({ ok: true })
 }
 

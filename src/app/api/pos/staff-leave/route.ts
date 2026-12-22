@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
@@ -52,11 +53,11 @@ async function _GET(req: Request) {
     .eq('business_id', bid)
     .order('start_date', { ascending: false })
     .limit(100)
-  if (status) q = q.eq('status', status)
+  if (status) q = q.eq('status', leaveToStored(status))
 
   const { data, error } = await q
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ leave: data ?? [] })
+  return NextResponse.json({ leave: (data ?? []).map(leaveToShown) })
 }
 
 async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
@@ -94,7 +95,7 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   const body = parsed.data
   const update: Record<string, unknown> = {}
   if (body.status) {
-    update.status = body.status
+    update.status = leaveToStored(body.status)
     if (body.status === 'approved') update.approved_at = new Date().toISOString()
   }
   if (body.notes !== undefined) update.notes = body.notes

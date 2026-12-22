@@ -3,6 +3,8 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { loadLeaveBalances } from '@/lib/staff/leave-balance'
+import { leaveToShown } from '@/lib/staff/leave-status'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalSession } from '@/lib/staff-portal/session'
 import { z } from 'zod'
@@ -17,24 +19,16 @@ async function _GET(req: Request) {
   const identity = await resolvePortalSession(req)
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const year = new Date().getFullYear()
-  const [leaveReq, balancesReq] = await Promise.all([
+  const [leaveReq, balances] = await Promise.all([
     supabaseAdmin.from('staff_leave')
       .select('id, leave_type, start_date, end_date, days_taken, status, notes, created_at')
       .eq('staff_id', identity.staff_member_id)
       .order('created_at', { ascending: false }).limit(20),
-    supabaseAdmin.from('staff_leave_balances')
-      .select('leave_type, opening_balance_days, accrued_days, taken_days, adjusted_days')
-      .eq('staff_member_id', identity.staff_member_id).eq('year', year),
+    loadLeaveBalances(identity.business_id, identity.staff_member_id),
   ])
+  if (leaveReq.error) return NextResponse.json({ error: leaveReq.error.message }, { status: 500 })
 
-  const balances = (balancesReq.data ?? []).map((b: Record<string, unknown>) => {
-    const accrued = (Number(b.opening_balance_days) || 0) + (Number(b.accrued_days) || 0) + (Number(b.adjusted_days) || 0)
-    const taken = Number(b.taken_days) || 0
-    return { leave_type: String(b.leave_type), accrued_days: +accrued.toFixed(1), taken_days: +taken.toFixed(1), remaining_days: +Math.max(0, accrued - taken).toFixed(1) }
-  })
-
-  return NextResponse.json({ leave: leaveReq.data ?? [], balances })
+  return NextResponse.json({ leave: (leaveReq.data ?? []).map(leaveToShown), balances })
 }
 
 async function _POST(req: Request) {

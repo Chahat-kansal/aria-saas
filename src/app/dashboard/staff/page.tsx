@@ -6,6 +6,8 @@ import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Link from 'next/link'
 import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import type { StaffMember } from '@/types/staff'
+import { NeedsYou } from '@/components/staff/NeedsYou'
+import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { apiFetch } from '@/lib/api/client'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
@@ -382,11 +384,11 @@ function ScheduleTab({ bid }: { bid: string }) {
           <div key={date} className="ws-day" style={{ ...card, padding: 8, minHeight: 90, minWidth: 0 }}>
             <p className="ws-date" style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', margin: '0 0 4px' }}>{DAY_SHORT[i]}<br /><strong style={{ color: '#e8ede7', fontSize: 13 }}>{date.slice(8)}</strong></p>
             {(byDate[date] ?? []).map(s => (
-              <ShiftChip key={s.id} name={s.staff_name ?? '?'} time={`${venueTime(s.start_time, tz)}–${venueTime(s.end_time, tz)}`} tone="manual">
+              <ShiftChip key={s.id} name={s.staff_name ?? 'Open shift'} time={`${venueTime(s.start_time, tz)}–${venueTime(s.end_time, tz)}`} tone="manual">
                 <button className="ws-x" aria-label={`Delete ${s.staff_name ?? 'this'} shift`} onClick={() => saveFetch(`/api/pos/staff-shifts?id=${s.id}`, { method: 'DELETE' }).then(load)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 11, padding: 0 }}>✕</button>
               </ShiftChip>
             ))}
-            {!suggested && onDate(week?.shifts ?? [], date).map(s => <ShiftChip key={s.id} name={s.staff_name} time={`${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`} tone={week?.published ? 'published' : 'draft'} />)}
+            {!suggested && onDate(week?.shifts ?? [], date).map(s => <ShiftChip key={s.id} name={(s.declined_at ? "✗ can't: " : s.confirmed_by_staff ? '✓ ' : '') + s.staff_name} time={`${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`} tone={week?.published ? 'published' : 'draft'} />)}
             {suggested && onDate(suggested.shifts, date).map(s => <ShiftChip key={s.id} name={s.staff_name} time={`${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`} tone="suggested" />)}
             <button className="ws-btn" onClick={() => setAddForm({ date, staff_name: '', start_time: '09:00', end_time: '17:00', role: 'staff' })} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>+ add</button>
           </div>
@@ -534,13 +536,13 @@ function RosterBuilder({ bid, weekStart, forecast, week, minCover, onChanged }: 
 
   async function publish() {
     if (!shifts.length) return
-    if (!confirm(`Publish this roster and send ${new Set(shifts.map(s => s.staff_member_id)).size} staff their shifts by SMS and email?`)) return
+    if (!confirm(`Publish this roster and send shifts by SMS and email to anyone whose shift is new or changed?`)) return
     setPublishing(true); setErr(''); setMsg('')
     try {
       const r = await fetch('/api/staff/roster/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week_start: weekStart, shifts }) })
       const d = await r.json().catch(() => ({}))
       if (!r.ok || d.error) setErr(d.error ?? 'The roster was not published. Please try again.')
-      else { setMsg(`Published. ${d.notified ?? 0} staff notified.`); await onChanged() }
+      else { setMsg(publishedWords(d)); await onChanged() }
     } catch (e) { setErr((e as Error).message) }
     setPublishing(false)
   }
@@ -1027,6 +1029,7 @@ export default function StaffPage() {
         </div>
         <Link href="/dashboard/staff/new" style={{ padding: '8px 16px', borderRadius: 8, background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>+ Add staff</Link>
       </div>
+      {bid && <NeedsYou venue={business?.name ?? ''} />}
       {bid && <LiveWidget bid={bid} />}
       {bid && <ClockWidget bid={bid} />}
       {bid && (tab === 'schedule' || tab === 'timesheets') && <LabourMetrics bid={bid} />}

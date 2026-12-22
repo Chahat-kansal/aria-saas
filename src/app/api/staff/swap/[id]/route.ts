@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBid } from '@/lib/auth/get-bid'
+import { decideRequest } from '@/lib/staff/shift-requests-store'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
@@ -13,6 +14,7 @@ const SwapDecisionBody = z.object({
   status: z.string().nullish(),
 }).passthrough()
 
+// TEAM-1 — the owner's yes or no to a swap, an offered shift or a claim on an open one. Yes moves the roster in the same step.
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -22,15 +24,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 
   const parsed = await validateOptionalBody(req, SwapDecisionBody)
   if ('error' in parsed) return parsed.error
-  const body = parsed.data
-  if (!['approved','declined'].includes(String(body.status ?? ''))) {
+  const status = String(parsed.data.status ?? '')
+  if (!['approved', 'declined'].includes(status)) {
     return NextResponse.json({ error: 'status must be approved or declined' }, { status: 400 })
   }
-
-  const { error } = await supabase.from('staff_leave')
-    .update({ status: body.status }).eq('id', params.id).eq('business_id', bid)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+  const r = await decideRequest(bid, params.id, status === 'approved')
+  return r.ok ? NextResponse.json({ ok: true, published: r.published ?? null }) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 
 export const PATCH = withErrorCapture('staff/swap/[id]', _PATCH)

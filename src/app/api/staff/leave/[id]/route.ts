@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
@@ -48,7 +49,7 @@ async function _PATCH(req: Request, { params }: Params) {
   if ('error' in parsed) return parsed.error
   const raw = parsed.data as Record<string, unknown>
   const body: Record<string, unknown> = {}
-  for (const k of LEAVE_FIELDS) if (k in raw) body[k] = raw[k]
+  for (const k of LEAVE_FIELDS) if (k in raw) body[k] = k === 'status' && raw[k] != null ? leaveToStored(raw[k]) : raw[k]
 
   // Verify this leave belongs to a business owned by user
   const { data: biz } = await supabase.from('businesses').select('id')
@@ -84,7 +85,7 @@ async function _PATCH(req: Request, { params }: Params) {
     }
   }
 
-  return NextResponse.json({ leave: data })
+  return NextResponse.json({ leave: leaveToShown(data as Record<string, unknown>) })
 }
 
 export const PATCH = withErrorCapture('staff/leave/[id]', _PATCH)

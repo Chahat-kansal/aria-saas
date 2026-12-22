@@ -11,6 +11,8 @@ import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { mondayOf } from './schedule-week'
 import { usableShifts, type UsableShifts } from './roster-shape'
 import type { ShiftEntry } from './roster'
+import { removedShifts } from './roster-shape'
+import { carryAnswers, tombstones } from './shift-answers'
 
 export interface RosterRow {
   id: string
@@ -71,6 +73,8 @@ export interface SaveWeekInput {
   /** false = refuse when the week already has anything in it or is published. */
   replace: boolean
   extra?: Record<string, unknown>
+  /** TEAM-1 — applied to each shift after staff answers are carried over (publish marks what people were told). */
+  stamp?: (s: ShiftEntry) => ShiftEntry
 }
 export type SaveWeekResult = { ok: true; roster: RosterRow } | { ok: false; exists: RosterExists } | { ok: false; error: string }
 
@@ -83,8 +87,12 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
 
   const published = i.status === 'published'
   const at = new Date().toISOString()
+  // TEAM-1 — a browser sends back the week as it was when the page opened. Confirmations, declines and ticked jobs that
+  // arrived since then live only in the stored row, so they are read from there, never from the request.
+  const carried = carryAnswers(now.shifts, i.shifts, { wasPublished: now.published, at }).map(i.stamp ?? (s => s))
+  const gone = tombstones(now.shifts, carried, { wasPublished: now.published, at }, removedShifts(now.row?.shifts))
   const values = {
-    business_id: i.businessId, week_start: weekStart, shifts: i.shifts,
+    business_id: i.businessId, week_start: weekStart, shifts: [...carried, ...gone],
     total_hours: i.totalHours, total_cost_cents: i.totalCostCents,
     published, published_at: published ? at : null, status: i.status, updated_at: at,
     ...(now.outletId ? { outlet_id: now.outletId } : {}),
@@ -106,6 +114,34 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
     return { ok: false, error: now.outletId ? error.message : 'Set up an outlet before saving a roster (' + error.message + ')' }
   }
   return { ok: true, roster: data as RosterRow }
+}
+
+export type WeekEdit = (shifts: ShiftEntry[], published: boolean) => Promise<ShiftEntry[] | { error: string }> | ShiftEntry[] | { error: string }
+export type EditWeekResult = { ok: true; shifts: ShiftEntry[]; published: boolean } | { ok: false; error: string; status: number }
+
+/**
+ * TEAM-1 — change a saved week in place (an answer, an approved swap, a filled gap) without disturbing anything else in it.
+ * The write only lands on the version that was read; if the owner saved meanwhile it reads again. `db` is the service
+ * client for a staff member's own answer: the caller has already proved who they are and that the shift is theirs.
+ */
+export async function editWeek(db: SupabaseClient, businessId: string, weekStart: string, timezone: string | null, holding: string | null, edit: WeekEdit, totals?: (shifts: ShiftEntry[]) => { total_hours: number; total_cost_cents: number }): Promise<EditWeekResult> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data, error } = await db.from('pos_rosters').select('id,outlet_id,week_start,shifts,status,published,updated_at').eq('business_id', businessId).eq('week_start', weekStart)
+    if (error) return { ok: false, error: error.message, status: 500 }
+    const rows = (data ?? []) as RosterRow[]
+    const row = holding ? rows.find(r => usableShifts(r.shifts, timezone).shifts.some(s => s.id === holding)) : undefined
+    if (!row) return { ok: false, error: 'That shift is no longer on the roster.', status: 404 }
+    const next = await edit(usableShifts(row.shifts, timezone).shifts, isPublished(row))
+    if ('error' in next) return { ok: false, error: next.error, status: 409 }
+    const at = new Date().toISOString()
+    const gone = tombstones(usableShifts(row.shifts, timezone).shifts, next, { wasPublished: isPublished(row), at }, removedShifts(row.shifts))
+    let q = db.from('pos_rosters').update({ shifts: [...next, ...gone], ...(totals ? totals(next) : {}), updated_at: at }).eq('id', row.id).eq('business_id', businessId)
+    if (row.updated_at) q = q.eq('updated_at', row.updated_at)
+    const { data: saved, error: writeError } = await q.select('id')
+    if (writeError) return { ok: false, error: writeError.message, status: 500 }
+    if ((saved as unknown[] | null)?.length) return { ok: true, shifts: next, published: isPublished(row) }
+  }
+  return { ok: false, error: 'The roster changed while this was being saved. Please try again.', status: 409 }
 }
 
 export function existsMessage(e: RosterExists): string {

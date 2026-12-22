@@ -6,6 +6,8 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { computeHours } from '@/lib/staff/timesheets'
 import { resolveHourlyRateCents } from '@/lib/staff/pay-rates'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueHm } from '@/lib/ui/venue-time'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag, validateQuery } from '@/lib/api/validate'
 
@@ -120,8 +122,9 @@ async function _POST(req: Request) {
 
   if (existing) return NextResponse.json({ error: 'Staff member already clocked in' }, { status: 409 });
 
+  const tz = await resolveBusinessTimezone(bid) // TEAM-1 — the venue's evening and weekend, not the server's
   const payRateCents = resolvedStaffMemberId
-    ? await resolveHourlyRateCents(bid, resolvedStaffMemberId, new Date(), new Date().toTimeString().slice(0, 5))
+    ? await resolveHourlyRateCents(bid, resolvedStaffMemberId, new Date(), venueHm(new Date().toISOString(), tz), tz)
     : 0
 
   const { data, error } = await supabase

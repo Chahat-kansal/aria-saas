@@ -11,8 +11,10 @@ import { summariseRoster } from '@/lib/staff/roster'
 import { shiftNoticeParts, shiftSmsText } from '@/lib/staff/roster-notify'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { ShiftEntry } from '@/lib/staff/roster'
-import { usableShifts } from '@/lib/staff/roster-shape'
-import { saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
+import { removedShifts, usableShifts } from '@/lib/staff/roster-shape'
+import { carryAnswers, peopleToTell, toldKey } from '@/lib/staff/shift-answers'
+import { mondayOf } from '@/lib/staff/schedule-week'
+import { readWeek, saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
@@ -21,6 +23,8 @@ import { validateBody } from '@/lib/api/validate'
 const PublishRosterBody = z.object({
   week_start: z.string().nullish(),
   shifts: z.array(z.unknown()).nullish(),
+  /** TEAM-1 — true = tell everyone again. Omitted = only people whose shifts are new or moved since they were last told. */
+  notify_all: z.boolean().nullish(),
 }).passthrough()
 
 async function sendShiftSMS(to: string, message: string): Promise<boolean> {
@@ -75,15 +79,26 @@ async function _POST(req: Request) {
   const summary = summariseRoster(shifts, { timezone: venueTz })
 
   // LIVE-REPAIR-4 C1 — a roster that was not saved must not be announced to staff.
+  // TEAM-1 — publishing a small change texted the whole team again. Who needs telling is worked out from what each person was last told.
+  const tell = new Set<string>(), removed: Array<{ staff_id: string; name: string; day: string }> = []
   let saved: SaveWeekResult
   try {
+    const before = await readWeek(supabase, bid, mondayOf(weekStart), venueTz)
+    for (const id of body.notify_all ? new Set(shifts.map(s => s.staff_member_id)) : peopleToTell(carryAnswers(before.shifts, shifts, { wasPublished: before.published, at: '' }))) tell.add(id)
     saved = await saveWeek(supabase, {
+      stamp: s => ({ ...s, told: toldKey(s) }),
       businessId: bid, weekStart, timezone: venueTz, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents, status: 'published', replace: true,
     })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })
   }
   if (!saved.ok) return NextResponse.json({ error: 'error' in saved ? saved.error : 'The roster could not be saved.' }, { status: 500 })
+  // Someone whose shift was taken away sees it in the staff app. The text message wording has no line for that, so the owner is told who.
+  const stillOn = new Set(shifts.map(s => s.staff_member_id + s.start_time))
+  for (const g of removedShifts(saved.roster?.shifts)) {
+    const { staff, name, from } = g.removed_shift
+    if (!stillOn.has(staff + from) && Date.parse(from.slice(0, 10)) >= Date.now() - 86_400_000) removed.push({ staff_id: staff, name, day: shiftNoticeParts({ start_time: from, end_time: g.removed_shift.to }, venueTz, 'short').day })
+  }
 
   const shiftsByStaff = new Map<string, ShiftEntry[]>()
   for (const s of shifts) {
@@ -98,7 +113,9 @@ async function _POST(req: Request) {
   if (staffErr) return NextResponse.json({ error: staffErr.message }, { status: 500 })
 
   let notified = 0
+  const unreached: string[] = []
   for (const sm of staffList ?? []) {
+    if (!tell.has(String(sm.id))) continue
     const staffShifts = shiftsByStaff.get(String(sm.id)) ?? []
     if (!staffShifts.length) continue
     const name = String((sm as Record<string,unknown>).preferred_name ?? (sm as Record<string,unknown>).first_name ?? '')
@@ -117,6 +134,7 @@ async function _POST(req: Request) {
     }
     // LIVE-REPAIR-4 — a staff member counts as notified only when a send to them reported success.
     if (delivered) notified++
+    else unreached.push(name)
   }
 
   try {
@@ -130,7 +148,7 @@ async function _POST(req: Request) {
     })
   } catch (e) { console.error('[non-fatal]', e) }
 
-  return NextResponse.json({ ok: true, notified, summary })
+  return NextResponse.json({ ok: true, notified, summary, unchanged: shiftsByStaff.size - tell.size, unreached, removed })
 }
 
 export const POST = withErrorCapture('staff/roster/publish', _POST)

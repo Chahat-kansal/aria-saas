@@ -9,6 +9,9 @@ import { getWeekTimesheets, computeHours } from '@/lib/staff/timesheets'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { shiftInstant } from '@/lib/staff/roster-shape'
 import { getBid } from '@/lib/auth/get-bid'
+import { addDaysYmd } from '@/lib/date-au'
+import { mondayOf } from '@/lib/staff/schedule-week'
+import { loadCheckedDays } from '@/lib/staff/timesheet-check-load'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 
@@ -36,7 +39,11 @@ async function _GET(req: Request) {
   const totalPayCents = timesheets.reduce((s, t) => s + (t.total_pay_cents ?? 0), 0)
   const activeCount = timesheets.filter(t => !t.clock_out).length
 
-  return NextResponse.json({ timesheets, totalHours: +totalHours.toFixed(2), totalPayCents, activeCount })
+  // TEAM-1 — what each shift really costs (award weekend, evening and holiday rates), and how many things need a look. total_pay_cents stays
+  // hours x rate: payroll starts from it.
+  const from = mondayOf(weekStart), checked = new Map((await loadCheckedDays(bid, from, addDaysYmd(from, 6))).sheets.map(s => [s.id, s]))
+  const withPay = timesheets.map(t => ({ ...t, award_pay_cents: checked.get(t.id)?.pay_cents ?? null, issues: checked.get(t.id)?.issues.length ?? 0 }))
+  return NextResponse.json({ timesheets: withPay, totalHours: +totalHours.toFixed(2), totalPayCents, activeCount })
 }
 
 async function _POST(req: Request) {

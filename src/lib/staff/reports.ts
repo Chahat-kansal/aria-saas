@@ -1,6 +1,12 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { buildLabourReport } from './timesheets'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { addDaysYmd } from '@/lib/date-au'
+import { localWallClock } from './award-pay'
+import { shiftInstant } from './roster-shape'
+import { loadTeamDays, shiftForClockIn } from './rostered'
+import { venueDayWindow, venueMonday } from './schedule-week'
 
 export interface AttendanceRow {
   staff_member_id: string
@@ -22,22 +28,20 @@ export async function buildAttendanceReport(
 ): Promise<AttendanceRow[]> {
   const supabase = createServerSupabaseClient()
 
-  const [timesheetsQ, shiftsQ, membersQ] = await Promise.all([
+  // TEAM-1 — the plan is the published roster. This read staff_shifts (no rows), so attendance was always 100% and nobody late.
+  const tz = await resolveBusinessTimezone(businessId), w = venueDayWindow(fromDate, toDate, tz)
+  const [timesheetsQ, team, membersQ] = await Promise.all([
     supabase.from('pos_timesheets')
       .select('staff_member_id,staff_name,clock_in,clock_out,break_minutes')
-      .eq('business_id', businessId)
-      .gte('clock_in', fromDate + 'T00:00:00')
-      .lte('clock_in', toDate + 'T23:59:59')
+      .eq('business_id', businessId).gte('clock_in', w.from).lte('clock_in', w.to)
       .not('clock_out', 'is', null),
-    supabase.from('staff_shifts')
-      .select('staff_member_id,start_time,end_time,break_minutes')
-      .eq('business_id', businessId)
-      .gte('start_time', fromDate + 'T00:00:00')
-      .lte('start_time', toDate + 'T23:59:59'),
+    loadTeamDays(businessId, fromDate, toDate, tz),
     supabase.from('staff_members')
       .select('id,first_name,last_name,position')
       .eq('business_id', businessId).eq('status', 'active'),
   ])
+  if (timesheetsQ.error) throw new Error('pos_timesheets read failed: ' + timesheetsQ.error.message)
+  const planned = team.shifts.filter(s => s.published)
 
   const memberMap = new Map((membersQ.data ?? []).map((m: Record<string,unknown>) => [String(m.id), m]))
   const byStaff = new Map<string, AttendanceRow>()
@@ -55,8 +59,7 @@ export async function buildAttendanceReport(
   }
 
   // Scheduled shifts
-  const shiftsByStaffDay = new Map<string, { start: Date }>()
-  for (const s of shiftsQ.data ?? []) {
+  for (const s of planned) {
     const id = String(s.staff_member_id ?? '')
     if (!id) continue
     if (!byStaff.has(id)) byStaff.set(id, initRow(id))
@@ -66,8 +69,6 @@ export async function buildAttendanceReport(
       const h = Math.max(0, (new Date(String(s.end_time)).getTime() - new Date(String(s.start_time)).getTime()) / 3600_000 - (Number(s.break_minutes) || 0) / 60)
       row.total_hours_rostered += h
     }
-    const day = String(s.start_time).slice(0, 10)
-    shiftsByStaffDay.set(`${id}:${day}`, { start: new Date(String(s.start_time)) })
   }
 
   // Worked timesheets
@@ -80,10 +81,9 @@ export async function buildAttendanceReport(
     row.shifts_worked++
     const h = Math.max(0, (new Date(String(t.clock_out)).getTime() - new Date(String(t.clock_in)).getTime()) / 3600_000 - (Number(t.break_minutes) || 0) / 60)
     row.total_hours_worked += h
-    const day = String(t.clock_in).slice(0, 10)
-    const scheduled = shiftsByStaffDay.get(`${id}:${day}`)
+    const scheduled = shiftForClockIn(planned, id, localWallClock(String(t.clock_in), tz))
     if (scheduled) {
-      const lateMin = (new Date(String(t.clock_in)).getTime() - scheduled.start.getTime()) / 60_000
+      const lateMin = (new Date(String(t.clock_in)).getTime() - shiftInstant(scheduled.start_time, tz).getTime()) / 60_000
       if (lateMin > 5) row.late_clockins++
       if (!varianceByStaff.has(id)) varianceByStaff.set(id, [])
       varianceByStaff.get(id)!.push(Math.abs(lateMin))
@@ -109,24 +109,17 @@ export async function sendWeeklyLabourReport(businessId: string): Promise<boolea
     .select('name,email').eq('id', businessId).maybeSingle()
   if (!(biz as { email?: string } | null)?.email) return false
 
-  const now = new Date()
-  const dow = now.getDay()
-  const lastMonday = new Date(now)
-  lastMonday.setDate(now.getDate() - (dow === 0 ? 6 : dow - 1) - 7)
-  lastMonday.setHours(0, 0, 0, 0)
-  const lastSunday = new Date(lastMonday)
-  lastSunday.setDate(lastMonday.getDate() + 6)
-  lastSunday.setHours(23, 59, 59, 999)
+  // TEAM-1 — last week on the venue's calendar, venue midnight to venue midnight (it was the server's week, cut at UTC).
+  const tz = await resolveBusinessTimezone(businessId)
+  const fromDate = addDaysYmd(venueMonday(tz), -7), toDate = addDaysYmd(fromDate, 6)
+  const w = venueDayWindow(fromDate, toDate, tz)
 
-  const fromDate = lastMonday.toISOString().slice(0, 10)
-  const toDate = lastSunday.toISOString().slice(0, 10)
-
-  const labourRows = await buildLabourReport(businessId, fromDate + 'T00:00:00', toDate + 'T23:59:59')
+  const labourRows = await buildLabourReport(businessId, w.from, w.to)
   if (!labourRows.length) return false
 
   const { data: sales } = await supabase.from('pos_sales')
     .select('total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES)
-    .gte('created_at', fromDate + 'T00:00:00').lte('created_at', toDate + 'T23:59:59')
+    .gte('created_at', w.from).lte('created_at', w.to)
   const weekRevenue = (sales ?? []).reduce((s, x: Record<string,unknown>) => s + (Number(x.total_amount) || 0), 0)
   const totalLabourCents = labourRows.reduce((s, r) => s + r.total_pay_cents, 0)
   const labourPct = weekRevenue > 0 ? ((totalLabourCents / 100) / weekRevenue * 100).toFixed(1) : 'N/A'

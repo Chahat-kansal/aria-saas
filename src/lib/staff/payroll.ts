@@ -2,6 +2,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { awardDayOf, awardMultipliers } from './award-rates'
 import { superRateFor, withholdingCents } from './pay-tax'
 import { priceShiftPay, type PayFlag } from './award-pay'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDayWindow } from './schedule-week'
 import { awardContextFor, DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
 
 export interface PayrollLineItem {
@@ -122,13 +124,17 @@ export async function buildPayrollRun(
   periodStart: string,
   periodEnd: string,
 ): Promise<PayrollLineItem[]> {
-  const { data: timesheets } = await supabaseAdmin
+  // TEAM-1 — venue midnight to venue midnight. It was cut at UTC midnight, so a Monday 7 am shift was paid in the week before.
+  const period = venueDayWindow(periodStart, periodEnd, await resolveBusinessTimezone(businessId))
+  const { data: timesheets, error: tsErr } = await supabaseAdmin
     .from('pos_timesheets')
     .select('id, staff_member_id, staff_name, clock_in, clock_out, break_minutes, total_pay_cents, pay_rate_cents, break_type, hours_worked, is_overtime, overtime_cents')
     .eq('business_id', businessId)
     .eq('approved', true)
-    .gte('clock_in', periodStart + 'T00:00:00')
-    .lte('clock_in', periodEnd + 'T23:59:59')
+    .gte('clock_in', period.from)
+    .lte('clock_in', period.to)
+
+  if (tsErr) throw new Error('pos_timesheets read failed: ' + tsErr.message) // was an empty pay run
 
   const memberIds = [...new Set((timesheets ?? []).map(t => t.staff_member_id).filter(Boolean))] as string[]
 

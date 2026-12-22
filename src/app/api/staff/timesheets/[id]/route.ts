@@ -52,8 +52,12 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const clockIn = String(update.clock_in ?? existing.clock_in)
   const clockOut = String(update.clock_out ?? existing.clock_out ?? '')
   if (clockOut) {
-    const hours = computeHours(clockIn, clockOut, Number(update.break_minutes ?? existing.break_minutes) || 0)
+    const unpaid = existing.break_type === 'paid' ? 0 : Number(update.break_minutes ?? existing.break_minutes) || 0
+    if (new Date(clockOut) <= new Date(clockIn)) return NextResponse.json({ error: 'Clock out has to be after clock in.' }, { status: 400 })
+    const hours = computeHours(clockIn, clockOut, unpaid)
     update.total_pay_cents = Math.round(hours * (Number(existing.pay_rate_cents) || 0))
+    // TEAM-1 — payroll pays from hours_worked. An edited time changed the pay shown here but not the hours paid.
+    update.hours_worked = hours
     update.status = 'pending'
   }
 

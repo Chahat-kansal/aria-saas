@@ -5,6 +5,9 @@ import { venueDayWindow } from './schedule-week'
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
+import { venueHm, venueYmd } from '@/lib/ui/venue-time'
+import { loadTeamDays, shiftForClockIn } from './rostered'
+import { localWallClock } from './award-pay'
 
 export interface TimesheetEntry {
   id: string
@@ -78,8 +81,11 @@ export async function clockIn(
     .select('id,pay_rate_cents').eq('business_id', businessId).eq('pos_staff_id', posStaffId).maybeSingle()
 
   const now = new Date()
+  // TEAM-1 — day, evening and weekend rates are picked on the venue's clock. This used the server's (UTC), so a Saturday
+  // 8 am start in Melbourne was priced as Friday night.
+  const tz = await resolveBusinessTimezone(businessId)
   const rateCents = member
-    ? await resolveHourlyRateCents(businessId, String(member.id), now, now.toTimeString().slice(0, 5))
+    ? await resolveHourlyRateCents(businessId, String(member.id), now, venueHm(now.toISOString(), tz), tz)
     : 0
 
   const clockInTime = now.toISOString()
@@ -105,7 +111,7 @@ export async function clockIn(
         business_id: businessId,
         category: 'staff',
         title: `${posStaff.name} clocked in`,
-        recommendation: `${posStaff.name} clocked in at ${clockInTime.slice(11, 16)}.`,
+        recommendation: `${posStaff.name} clocked in at ${venueHm(clockInTime, tz)}.`,
         expected_impact: '0.00',
         confidence: 'high',
         status: 'completed',
@@ -153,14 +159,10 @@ export async function clockOut(
   if (ts.staff_member_id) {
     void (async () => {
       try {
-        const shiftDayStart = new Date(String(ts.clock_in)); shiftDayStart.setHours(0, 0, 0, 0)
-        const shiftDayEnd = new Date(shiftDayStart); shiftDayEnd.setDate(shiftDayEnd.getDate() + 1)
-        const { data: shift } = await supabase.from('staff_shifts')
-          .select('start_time,end_time,break_minutes')
-          .eq('staff_member_id', String(ts.staff_member_id))
-          .gte('start_time', shiftDayStart.toISOString())
-          .lt('start_time', shiftDayEnd.toISOString())
-          .maybeSingle()
+        // TEAM-1 — against the published roster (pos_rosters). It looked in staff_shifts, which is empty, so it never fired.
+        const tz = await resolveBusinessTimezone(businessId), day = venueYmd(String(ts.clock_in), tz)
+        const team = await loadTeamDays(businessId, addDaysYmd(day, -1), addDaysYmd(day, 1), tz)
+        const shift = shiftForClockIn(team.shifts.filter(s => s.published), String(ts.staff_member_id), localWallClock(String(ts.clock_in), tz))
 
         if (shift?.end_time) {
           const scheduledHours = computeHours(String(shift.start_time), String(shift.end_time), Number(shift.break_minutes) || 0)
