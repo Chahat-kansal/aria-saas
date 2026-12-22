@@ -23,7 +23,8 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   // TILL-FIX-1 P2 — taking a reward: the rule's own price, once per sale, never below zero, one ledger row.
   if (type === 'redeem' && (rule_id || (points_delta ?? 0) < 0 || (stamps_delta ?? 0) < 0)) {
     if (sale_id) {
-      const { data: sale } = await supabase.from('pos_sales').select('id').eq('id', sale_id).eq('business_id', bid).maybeSingle()
+      const { data: sale, error: saleErr } = await supabase.from('pos_sales').select('id').eq('id', sale_id).eq('business_id', bid).maybeSingle()
+      if (saleErr) return NextResponse.json({ error: saleErr.message }, { status: 500 })
       if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
     }
     const taken = await takeReward({

@@ -11,7 +11,8 @@ interface Product {
   id: string; name: string; sku: string | null; barcode: string | null;
   description: string | null; price: number; cost_price: number | null;
   cost: number | null; tax_rate: number | null; stock_quantity: number | null;
-  low_stock_threshold: number | null; track_stock: boolean; track_inventory?: boolean | null; status?: string | null; case_quantity: number | null;
+  track_inventory?: boolean | null; status?: string | null;
+  low_stock_threshold: number | null; track_stock: boolean; case_quantity: number | null;
   is_active: boolean; show_online: boolean; image_url: string | null;
   category_id: string | null; supplier_id: string | null; brand_id: string | null; family_id: string | null;
   pos_categories?: { name: string; color: string } | null;

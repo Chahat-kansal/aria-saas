@@ -127,7 +127,8 @@ async function _POST(req: Request) {
   const returnMovementLines: SaleMovementLine[] = [];
   for (const ri of refundItems) {
     if (!ri.product_id) continue;
-    const { data: prod } = await supabase.from('pos_products').select('track_stock, track_inventory').eq('id', ri.product_id).maybeSingle();
+    const { data: prod, error: prodErr } = await supabase.from('pos_products').select('track_stock, track_inventory').eq('id', ri.product_id).maybeSingle();
+    if (prodErr) console.error('[sales/return] stock was not put back, the item could not be read:', ri.product_id, prodErr.message);
     if (!prod || !isStockTracked(prod)) continue;
     try {
       const itemsOnHand = await adjustOutletStock(supabase, { businessId: bid, outletId: returnOutletId, productId: ri.product_id, delta: Math.abs(Number(ri.quantity)) });

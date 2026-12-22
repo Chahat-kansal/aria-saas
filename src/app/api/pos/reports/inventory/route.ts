@@ -20,7 +20,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   try {
     let query = supabase
       .from('pos_products')
-      .select('id, name, sku, barcode, price, cost_price, stock_quantity, low_stock_threshold, track_stock, track_inventory, is_active, pos_categories(name, color)')
+      .select('id, name, sku, barcode, price, stock_quantity, low_stock_threshold, track_stock, track_inventory, is_active, pos_categories(name, color)')
       .eq('business_id', bid)
       .eq('is_active', true)
       .order('name');
@@ -52,6 +52,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
       const cost = resolved?.cost ?? 0;
       return {
         ...p,
+        cost_price: resolved?.cost ?? null, // the resolved cost this report values stock at; null = not recorded
         stock_value: onHand * cost,
         status: !isStockTracked(p) ? 'untracked'
           : onHand <= 0 ? 'out'

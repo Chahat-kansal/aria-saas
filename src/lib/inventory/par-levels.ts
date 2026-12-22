@@ -206,7 +206,8 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
   if (!scores?.length) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
 
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  const { data: prods, error: prodsErr } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  if (prodsErr) throw new Error('par levels: products could not be read: ' + prodsErr.message)
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
 
   // TILL-FIX-1 P1 — items that are not counted get no par and no reorder line.

@@ -184,7 +184,8 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
     .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).limit(10000)
   if (!scores?.length) return empty
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  const { data: prods, error: prodsErr } = await supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', ids.slice(0, 10000))
+  if (prodsErr) console.error('[velocity] products could not be read:', prodsErr.message)
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
   const notCounted = new Set((prods ?? []).filter(p => !isStockTracked(p)).map(p => p.id as string))
   const days = Math.max(1, Math.round((Number(scores[0].period_hours) || 24) / 24))

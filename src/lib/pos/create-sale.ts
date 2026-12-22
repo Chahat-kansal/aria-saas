@@ -249,8 +249,10 @@ export async function createSale(
 
   // Idempotency: if the client supplied a key and we've already processed it, replay the existing sale.
   if (params.idempotencyKey) {
-    const { data: found } = await supabase.from('pos_sales')
+    const { data: found, error: foundErr } = await supabase.from('pos_sales')
       .select('*').eq('business_id', businessId).eq('idempotency_key', params.idempotencyKey).maybeSingle()
+    // Not knowing whether it is already saved is not "no": the till keeps the sale and asks again.
+    if (foundErr) return { sale: null, error: foundErr.message, status: 500, voided: false }
     let existing = found
     if (existing && !(existing.status === 'voided' && String(existing.notes ?? '').startsWith('system:'))) {
       // TILL-FIX-1 P3 — a first attempt that died before its items were written left a sale with
@@ -441,7 +443,8 @@ export async function createSale(
   // this shared service now gets the same guarantee.
   const { error: itemsErr } = await supabase.from('pos_sale_items').insert(saleItems)
   if (itemsErr) {
-    await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:items_insert_failed', idempotency_key: null }).eq('id', sale.id)
+    const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:items_insert_failed', idempotency_key: null }).eq('id', sale.id)
+    if (voidErr) logger.error('createSale could not void a sale without items', { businessId, saleId: sale.id, error: voidErr.message })
     logger.error('createSale items insert failed — sale voided', { businessId, saleId: sale.id, error: itemsErr.message })
     return { sale: null, error: itemsErr.message, status: 500, voided: true }
   }
@@ -461,7 +464,8 @@ export async function createSale(
   if (paymentRows.length) {
     const { error: paymentsErr } = await supabase.from('pos_sale_payments').insert(paymentRows)
     if (paymentsErr) {
-      await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed', idempotency_key: null }).eq('id', sale.id)
+      const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed', idempotency_key: null }).eq('id', sale.id)
+      if (voidErr) logger.error('createSale could not void a sale without payments', { businessId, saleId: sale.id, error: voidErr.message })
       logger.error('createSale payment insert failed — sale voided', { businessId, saleId: sale.id, error: paymentsErr.message })
       return { sale: null, error: paymentsErr.message, status: 500, voided: true }
     }
