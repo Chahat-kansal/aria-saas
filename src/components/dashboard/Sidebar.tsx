@@ -311,6 +311,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
+    // GAPS-1 (K11) — everything waiting on the owner, from both queues.
+    { href: '/dashboard/approvals', label: 'Waiting on you', icon: CheckSquareIcon, section: 'Overview' },
     // GAPS-1 (B4) — the owner app (decisions, jobs, rules, phone tools) had no menu link at all.
     { href: '/owner', label: 'Aria on your phone', icon: PhoneIcon, section: 'Overview' },
     { href: '/dashboard/integrations', label: 'Integrations', icon: PlugIcon, badge: business?.square_connected ? '●' : undefined, section: 'Overview' },

@@ -49,3 +49,10 @@ SUMMARY_PLACEHOLDER
 - Memory page: Import (list first, save only what is ticked; lines with card, account or ID numbers are dropped), Export, and Forget everything (type FORGET; house rules stay).
 - Nightly job gives up to 50 older memories a night their meaning vector, for businesses that chatted that day. Inert without the embedding key.
 - Mutation: chat id out of the summary key → 1 red; goal filter off → 1 red; multi-match guard off → 1 red.
+
+### 9 — one approvals list
+- `/dashboard/approvals` ("Waiting on you" in the menu) and Ask's "Awaiting you" show both queues with Approve, Not now and Ask about it, plus a dollar total of the amounts the rows carry (a missing amount is counted as missing, not $0).
+- No new approve path: taps go to `/api/owner/decisions` (role gate, money step-up) and `/api/aria/actions/<id>`. Who may approve is unchanged. Each line says what a yes does; only connected-app requests are carried out by Aria.
+- Repeats of one title fold into one line. Decisions older than 14 days are counted and linked, not listed (Sip has over 1,200 pending).
+- Ask's badge and headline use the same total ("Nothing needs you" used to sit beside a badge).
+- Mutation: amount dropped from the fold key → 1 red.

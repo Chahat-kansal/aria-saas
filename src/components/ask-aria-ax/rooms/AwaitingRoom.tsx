@@ -1,5 +1,7 @@
 'use client'
 import type { ReactNode } from 'react'
+import ApprovalsList from '@/components/aria/ApprovalsList'
+import { askAboutText } from '@/lib/aria/approvals-shared'
 import type { AxContext } from '@/lib/aria/ax-context-types'
 
 /**
@@ -15,9 +17,8 @@ import type { AxContext } from '@/lib/aria/ax-context-types'
  * below it, which is what the founder saw on screen. Extra content now comes in as `children`, so
  * there is exactly one container.
  *
- * It deliberately does NOT approve anything from here: approval runs through the proposal card and
- * the existing `/api/aria/ask/action` endpoint. A second approval path is what MS16 phase 5 exists
- * to prevent.
+ * Approving from here (GAPS-1) is still not a second approval path: ApprovalsList posts to the same two
+ * routes the phone app and the Actions page already use, and those routes keep every gate.
  */
 
 export interface AwaitingRoomProps {
@@ -42,6 +43,18 @@ export default function AwaitingRoom({ ctx, loading, unreadable, onPrompt, child
           Your decisions couldn&apos;t be read just now, so this is showing nothing rather than
           guessing. That&apos;s a problem at our end, not an empty queue.
         </div>
+        {children}
+      </div>
+    )
+  }
+
+  // GAPS-1 (K11) — both queues, with Approve and Not now, through the routes that already own them. The
+  // older list below stays for a page whose context predates this, or when that count could not be read.
+  if (ctx.approvalsTotal != null) {
+    return (
+      <div className="ax-room">
+        <div className="ax-room-h">Awaiting you</div>
+        <ApprovalsList light onAsk={a => onPrompt(askAboutText(a), a.queue === 'idea' ? { id: a.ids[0], source: 'aria_action' } : undefined)} />
         {children}
       </div>
     )

@@ -1329,7 +1329,11 @@ export default function AskAriaTransition() {
     // out" presented it as a finding about trade that has not happened yet.
     const setupEm = welcomeCopy(ctx?.stage, null).headlineEm
     if (setupEm) return { lead, em: setupEm }
-    if (noticed.length === 0) return { lead, em: 'Nothing needs you.' }
+    if (noticed.length === 0) {
+      // GAPS-1 (K11) — "Nothing needs you" sat beside a badge that said otherwise.
+      const w = ctx?.approvalsTotal ?? 0
+      return { lead, em: w === 0 ? 'Nothing needs you.' : w === 1 ? 'One decision is waiting.' : w + ' decisions are waiting.' }
+    }
     // S3 PHASE 5 — the TRUE total, not the length of the capped render list. `noticed` holds at
     // most 6 decisions because that is the panel's page size; counting it told the owner "8 things
     // stood out" while the tab beside it said 55. Falls back to the list length only if the route
@@ -1345,13 +1349,14 @@ export default function AskAriaTransition() {
     //
     // The clause only appears when they actually differ — an owner with 0 extra notices should
     // not be shown "52 things stood out — 52 need a decision."
-    const decisions = ctx?.awaitingTotal ?? 0
+    const decisions = ctx?.approvalsTotal ?? ctx?.awaitingTotal ?? 0
     const head = n === 1 ? 'One thing stood out.' : n + ' things stood out.'
-    const em = decisions > 0 && decisions !== n
+    // GAPS-1 (K11) — decisions now come from both queues, so they can outnumber what stood out: say them apart.
+    const em = decisions > n ? head + ' ' + decisions + ' decisions are waiting.' : decisions > 0 && decisions !== n
       ? head.replace(/\.$/, '') + ' — ' + decisions + ' need a decision.'
       : head
     return { lead, em }
-  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctx?.stage, ctxLoading, ctxUnreadable, noticed.length])
+  }, [ctx?.ownerName, ctx?.greeting, ctx?.noticedTotal, ctx?.awaitingTotal, ctx?.approvalsTotal, ctx?.stage, ctxLoading, ctxUnreadable, noticed.length])
 
   const revenue = ctx?.today.find(f => f.label === 'Revenue today')
   /**
@@ -1359,6 +1364,8 @@ export default function AskAriaTransition() {
    * Using the list length showed "6" while 55 were pending.
    */
   const awaitingCount = ctx?.awaitingTotal ?? 0
+  // GAPS-1 (K11) — the badge counts both queues, the same total the room lists; the old count if that read failed.
+  const waitingBadge = ctx?.approvalsTotal ?? awaitingCount
 
   const enterRoom = useCallback((id: Room) => {
     setRoom(id)
@@ -1408,7 +1415,7 @@ export default function AskAriaTransition() {
             }}
           >
             {r.label}
-            {r.id === 'awaiting' && awaitingCount > 0 && <span className="badge">{awaitingCount}</span>}
+            {r.id === 'awaiting' && waitingBadge > 0 && <span className="badge">{waitingBadge}</span>}
           </a>
         ))}
       </nav>

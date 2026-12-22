@@ -137,7 +137,7 @@ export default function VoiceInput({ onTranscript, disabled }: Props) {
   return (
     <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
     {serverNote && (
-      <span role="status" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', right: 0, width: 200, padding: '8px 10px', borderRadius: 10, background: '#101828', color: '#fff', fontSize: 12.5, lineHeight: 1.4, zIndex: 80 }}>{serverNote}</span>
+      <span role="status" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', right: 0, width: 200, padding: '8px 10px', borderRadius: 10, background: 'var(--voice-note-bg, #101828)', color: 'var(--voice-note-ink, #fff)', fontSize: 12.5, lineHeight: 1.4, zIndex: 80 }}>{serverNote}</span>
     )}
     <button
       type="button"

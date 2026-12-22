@@ -731,3 +731,7 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 @supports (overflow:clip){.ax-surface{overflow:clip}}
 /* GAPS-1 — the skills and files panels are white cards; the picker inside read the dashboard's dark-theme inks. */
 .ax-skills{--text-primary:var(--ink);--text-secondary:var(--ink2);--text-tertiary:var(--ink2);--bg-surface:#fff;--bg-elevated:#F6F7F9;--border-default:rgba(16,24,40,.12)}
+/* GAPS-1 — colours for the approvals list and the sheets' fields, here (not inline) so the dark sheet carries them. */
+:root{--ax-line:rgba(16,24,40,.12);--ax-go:#2D5240;--ax-go-ink:#fff;--ax-bad:#B42318}
+.ax-field{background:#fff;color:#101828;border:1px solid rgba(16,24,40,.16)}
+.ax-surface{--voice-note-bg:#101828;--voice-note-ink:#fff}
