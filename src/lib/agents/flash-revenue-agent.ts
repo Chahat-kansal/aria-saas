@@ -6,12 +6,31 @@ import { trackAICall } from '@/lib/aria/ai-telemetry';
 import { BaseAgent } from './base-agent';
 import type { AgentType, AgentRunResult } from './types';
 import { CANONICAL_COLS } from '@/lib/aria/schema-registry';
+import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot';
 
 // INTEL-COMPUTE-4 — every pos_sales query in this file's trigger checks (checkRevenueShortfall,
 // checkDeadPeriod, checkBasketSizeDrop, checkLabourOverallocation) used neq('voided'), admitting
 // draft/refunded rows into the baseline this auto-executing agent (mode:'auto' can fire real
 // interventions — discounts, SMS blasts) decides against. status='completed' matches
 // getRevenueSnapshot()'s canonical rule.
+
+/**
+ * REPAIR-6 P5 — completed-sale revenue over the 2 hours ending at `now`, via the canonical paged sum.
+ * `revenue: null` (with the error) when the read failed — unknown, never $0.
+ */
+export async function readTwoHourRevenueBaseline(
+  businessId: string,
+  now: Date = new Date(),
+): Promise<{ revenue: number | null; error?: Error }> {
+  const from = new Date(now.getTime() - 7200000).toISOString();
+  try {
+    return { revenue: (await getRevenueForWindow(businessId, from, now.toISOString())).revenue };
+  } catch (e) {
+    const error = e instanceof Error ? e : new Error(String(e));
+    console.error('[flash-revenue] 2h baseline unavailable — recorded as unknown:', error.message);
+    return { revenue: null, error };
+  }
+}
 
 interface FiredTrigger {
   type: string;
@@ -208,29 +227,18 @@ Return ONLY valid JSON with no markdown.`;
     }
 
     // STEP 6 — Capture revenue baseline (last 2h)
-    const twoHoursAgo = new Date(Date.now() - 7200000).toISOString();
-    let baselineData = null;
-    try {
-      const { data: _bd } = await supabaseAdmin.rpc('sum_revenue', {
-        p_business_id: business_id,
-        p_from: twoHoursAgo,
-        p_to: new Date().toISOString(),
-      });
-      baselineData = _bd;
-    } catch (e) { console.error('[non-fatal]', e) }
-
-    let revenueIn2hBefore = 0;
-    if (!baselineData) {
-      const { data: baseSales } = await supabaseAdmin
-        .from('pos_sales')
-        .select('total_amount')
-        .eq('business_id', business_id)
-        .eq('status', 'completed')
-        .gte('created_at', twoHoursAgo);
-      revenueIn2hBefore = (baseSales ?? []).reduce((s, r) => s + (Number(r.total_amount) || 0), 0);
-    } else {
-      revenueIn2hBefore = Number(baselineData) || 0;
-    }
+    // REPAIR-6 P5 — this called an rpc named sum_revenue, which does not exist in production (pg_proc read
+    // 21 Dec 2026: no such function), so every run errored into an UNPAGED fallback read whose error
+    // was discarded: a busy venue's baseline was capped at 1,000 sales and a failed read became $0.
+    // Now the canonical sum (revenue-snapshot.ts — status='completed', keyset-paged, throws rather than
+    // returning a partial sum). getRevenueForWindow is the instant-window form of getRevenueForRange
+    // (same sumCompletedSales); a calendar-day range is the wrong window for "the last 2 hours".
+    // A failed read is recorded as UNKNOWN (null — the column is nullable; flash-outcomes already
+    // treats a missing baseline as "no lift claimed"), never as a $0 baseline.
+    const baselineNow = new Date();
+    const baseline = await readTwoHourRevenueBaseline(business_id, baselineNow);
+    const revenueIn2hBefore: number | null = baseline.revenue;
+    if (baseline.error) errors.push(baseline.error);
 
     // STEP 7 — Execute intervention
     const expiresAt = new Date(Date.now() + (intervention.expires_minutes ?? 60) * 60000);
@@ -302,11 +310,11 @@ Return ONLY valid JSON with no markdown.`;
       const remainingHours = Math.max(1, 22 - nowHour);
       const expectedRemaining = baselineHourlyRev > 0
         ? baselineHourlyRev * remainingHours
-        : Number(triggerData.shortfall_pct ?? 30) / 100 * Math.max(revenueIn2hBefore, 50);
+        : Number(triggerData.shortfall_pct ?? 30) / 100 * Math.max(revenueIn2hBefore ?? 0, 50);
       projectedImpactCents = Math.round(Math.max(0, expectedRemaining * recoveryRate) * 100);
     } else {
       // Use max of recent revenue or 2× hourly historical baseline — prevents $0 on quiet hours
-      const baseRev = Math.max(revenueIn2hBefore, baselineHourlyRev * 2);
+      const baseRev = Math.max(revenueIn2hBefore ?? 0, baselineHourlyRev * 2);
       projectedImpactCents = Math.round(baseRev * (intervention.expected_lift_pct ?? 15) / 100 * 100);
     }
 
