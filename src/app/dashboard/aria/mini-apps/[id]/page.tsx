@@ -32,7 +32,8 @@ export default function MiniAppPage({ params }: { params: { id: string } }) {
     } finally { setBusy(false) }
   }
   return (
-    <main style={{ maxWidth: 820, margin: '0 auto', padding: '12px 10px 60px' }}>
+    // The dashboard behind this page is dark and these words are dark too: it needs its own paper.
+    <div style={{ background: '#FAF9F5', minHeight: '100%' }}><main style={{ maxWidth: 820, margin: '0 auto', padding: '12px 10px 60px' }}>
       <div className="flex justify-between items-center flex-wrap gap-2">
         <Link href="/dashboard/aria/make" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 13, color: C.muted }}>← All tools</Link>
         <a href={'/api/aria/mini-apps/' + encodeURIComponent(params.id) + '/kv?format=csv'} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 14px', border: '1px solid ' + C.border, borderRadius: 10, fontSize: 13 }}>Download entries (CSV)</a>
@@ -49,6 +50,6 @@ export default function MiniAppPage({ params }: { params: { id: string } }) {
         </form>
       )}
       <p style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Saved entries stay with this tool and can&apos;t be deleted — a log is a record. Changing the tool keeps them.</p>
-    </main>
+    </main></div>
   )
 }

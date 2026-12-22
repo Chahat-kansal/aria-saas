@@ -553,10 +553,15 @@ html.intro-pending body {
   .m-card-row { flex-wrap: wrap !important; row-gap: 10px !important; }
   .m-card-row > .m-card-words { flex: 1 1 calc(100% - 56px) !important; min-width: 0 !important; }
   .m-only-phone { display: block !important; }
+  /* A row of a list laid out in columns: the name on its own line, the figures under it, each with its heading. */
+  .m-lrow { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; row-gap: 8px !important; }
+  .m-lrow > :first-child { grid-column: 1 / -1; }
+  .m-lrow > :not(:first-child) { text-align: left !important; }
+  .m-lrow > [data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--text-tertiary, #8A988A); }
   /* A grid that names no columns gives its only column the width of its longest line. */
   #main-content .grid:not([class*=" grid-cols-"], [class^="grid-cols-"]) { grid-template-columns: minmax(0, 1fr); }
   /* A long word breaks instead of pushing its card, and headings never go below a readable column. */
-  #main-content :is(h1, h2, h3, p, li, td, dd) { overflow-wrap: break-word; }
+  #main-content { overflow-wrap: break-word; }
 
   /* PHONE-PASS — any table too wide for the phone, one card per row (lib/ui/phone-tables.ts decides, PhoneTables.tsx
      marks it). A grid, not a flex row, so a cell holding two lines keeps them under each other beside its label. */

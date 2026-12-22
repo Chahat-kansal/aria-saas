@@ -615,8 +615,8 @@ export default function DailyBriefingPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {recs.map(r => (
                 <div key={r.id} style={{ background: CARD, border: BORDER, borderRadius: BR, padding: '18px 22px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                    <div style={{ flex: 1 }}>
+                  <div className="m-card-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                    <div className="m-card-words" style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                         <span style={{ fontSize: 14 }}>{catIcon(r.category)}</span>
                         <span style={{ fontSize: 11, fontWeight: 700, color: prioColor(r.priority), textTransform: 'uppercase', letterSpacing: '0.05em' }}>{r.priority}</span>

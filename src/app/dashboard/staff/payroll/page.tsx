@@ -199,7 +199,7 @@ export default function PayrollPage() {
                 return (
                   <div key={run.id} style={{ background: C.card, borderRadius: 14, border: `1px solid ${C.border}`, overflow: 'hidden' }}>
                     {/* Run header */}
-                    <div onClick={() => setExpanded(isExpanded ? null : run.id)}
+                    <div className="m-lrow" onClick={() => setExpanded(isExpanded ? null : run.id)}
                       style={{ padding: '14px 18px', cursor: 'pointer', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto auto auto', gap: 16, alignItems: 'center' }}>
                       <div>
                         <p style={{ fontWeight: 700, fontSize: 14 }}>{new Date(run.period_start).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – {new Date(run.period_end).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}</p>

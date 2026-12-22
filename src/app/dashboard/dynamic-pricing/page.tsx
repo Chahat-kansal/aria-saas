@@ -147,7 +147,7 @@ export default function DynamicPricingPage() {
               const pct = s.current_price > 0 ? (delta / s.current_price) * 100 : 0
               const up = delta > 0
               return (
-                <div key={s.id} style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.02)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1.5fr) minmax(0,2fr) auto', gap: 14, alignItems: 'center' }}>
+                <div key={s.id} className="m-stack" style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.02)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1.5fr) minmax(0,2fr) auto', gap: 14, alignItems: 'center' }}>
                   <div>
                     <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{s.pos_products?.name ?? 'Product'}</p>
                     {s.pos_products?.stock_quantity != null && (

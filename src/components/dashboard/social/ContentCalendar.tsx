@@ -32,7 +32,8 @@ interface SocialPost {
   platform: string
   caption: string
   hashtags: string[]
-  image_urls: string[]
+  /** The route sends one image_url; this read image_urls, so a post's picture never showed. */
+  image_url: string | null
   status: string
   approval_status: string
   scheduled_for: string | null
@@ -421,9 +422,9 @@ function PostCard({
       display: 'flex', gap: 10, marginBottom: 6,
     }}>
       {/* Image thumbnail */}
-      {post.image_urls?.[0] && (
+      {post.image_url && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={post.image_urls[0]} alt=""
+        <img src={post.image_url} alt=""
           style={{ width: 48, height: 48, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }} />
       )}
 
