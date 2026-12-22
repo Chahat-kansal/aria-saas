@@ -105,3 +105,11 @@ Input: FEATURE-RECOUNT.md. Goal: turn its PARTIAL and MISSING rows into WORKS. B
 - **I3, #2** wait on `ddl-pack/14_parity10_tool_permissions.sql`.
 - **P5, K2, K4, #8** belong to BROKEN-WRITES-1.
 - No new `eval:ask` tasks were added; behaviour is covered by unit tests.
+
+## Final gates (real exit codes)
+- Full `tsc`: **did not complete, 137**. Four tries through the shared queue: two ran out of heap at 5 GB, two were killed. No type error was printed, but this is not a pass.
+- Scoped `tsc` over every changed file, every file that imports one directly, and everything those import (395 root files): **0**.
+- `vitest run`: **0** (646 files, 5762 tests).
+- `eval:ask`: **0**, 473/492 tasks. `turn.staff_award.079` still fails, a known gap from before this branch.
+- `canon-rail-guard` against `f12dbe6f`: **0**. `eslint --quiet` on changed files: **0**.
+- `npm run build`, `check:live`, the smoke suite and the pre-push hook: **not run**.
