@@ -10,7 +10,9 @@
 // helper never invents one: no token → null, and the caller shows an honest "couldn't make today's
 // code" state instead of a QR that cannot work.
 
-export const KIOSK_APP_ORIGIN = 'https://ariaos.site'
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
+
+export const KIOSK_APP_ORIGIN = PUBLIC_ORIGIN
 
 export function kioskEntryUrl(businessId: string | null | undefined, token: string | null | undefined): string | null {
   if (!businessId || !token) return null

@@ -37,6 +37,10 @@ async function _GET(req: Request) {
     if (data) maxAge = TABLET_MAX_AGE
   }
 
+  // EXTERNAL-1 — a printed code lasts 5 days. An old one, and a changed tablet key, landed on the same "scan the
+  // code" page with no reason given, so people scanned it again and again.
+  if (maxAge === 0) return NextResponse.redirect(new URL(key ? `/kiosk-tablet/${encodeURIComponent(biz)}?old=1` : `/in-store/${encodeURIComponent(biz)}?old=1`, req.url))
+
   const res = NextResponse.redirect(dest)
   if (maxAge > 0) {
     res.cookies.set(`ariakiosk_${biz}`, signKioskValue(biz, maxAge), {
