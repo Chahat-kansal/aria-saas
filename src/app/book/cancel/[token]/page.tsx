@@ -34,8 +34,8 @@ export default function CancelPage() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'cancel', cancellation_reason: 'Customer cancelled online' }),
-    })
-    const d = await res.json()
+    }).catch(() => null)
+    const d = await res?.json().catch(() => null) ?? { error: 'We could not reach the server. Please try again.' }
     if (d.booking) { setBooking(d.booking); setDone(true) }
     else setError(d.error || 'Could not cancel booking. Please try again.')
     setCancelling(false)
