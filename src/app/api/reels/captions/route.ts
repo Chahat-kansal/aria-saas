@@ -34,15 +34,16 @@ async function _POST(req: Request) {
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   // Ownership check
-  const { data: biz } = await supabase.from('businesses').select('id, name, category')
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id, name, category:industry')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: 'Could not read the business: ' + bizErr.message }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   // Pull light POS context to make captions relevant
   const [{ data: products }, { data: reviews }] = await Promise.all([
     supabaseAdmin.from('pos_products').select('name, price')
-      .eq('business_id', business_id).eq('active', true).limit(8),
-    supabaseAdmin.from('google_reviews').select('rating, text')
+      .eq('business_id', business_id).eq('is_active', true).limit(8),
+    supabaseAdmin.from('google_reviews').select('rating, text:comment')
       .eq('business_id', business_id).order('created_at', { ascending: false }).limit(4),
   ])
 

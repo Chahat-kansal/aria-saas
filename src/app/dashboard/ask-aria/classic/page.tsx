@@ -1,4 +1,6 @@
 'use client'
+import { sendMessageRequest } from '@/lib/aria/action-approval'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import dynamic from 'next/dynamic'
@@ -755,10 +757,13 @@ export default function AskAriaPage() {
     setConfirmingAction(true)
     setMessages(prev => [...prev, { role: 'user', content: 'Yes, go ahead.', timestamp: new Date() }])
     try {
-      const res = await fetch('/api/aria/ask', {
+      // GAPS-1 (B3) — a drafted email or text is sent by its own request, tied to the words on this card.
+      const isMessage = (pendingAction as { type?: string }).type === 'send_message'
+      const req = isMessage ? sendMessageRequest(conversationId, pendingAction as never) : { url: '/api/aria/ask', body: { message: 'confirm', conversation_id: conversationId } }
+      const res = await fetch(req.url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: 'confirm', conversation_id: conversationId }),
+        body: JSON.stringify(req.body),
       })
       if (!res.ok) throw new Error(`Request failed: ${res.status}`)
       const data = await res.json() as {
@@ -769,7 +774,7 @@ export default function AskAriaPage() {
       }
       if (data.conversation_id) setConversationId(data.conversation_id)
       const result = data.action
-      const content = data.response ?? (
+      const content = data.response ?? (data as { error?: string }).error ?? (
         result?.ok
           ? `Done — ${result.affected_count ?? 0} item${(result.affected_count ?? 0) !== 1 ? 's' : ''} updated.${result.rollback_available ? ' You can undo within 1 hour.' : ''}`
           : `Action failed: ${result?.error ?? 'Unknown error'}`
@@ -1432,9 +1437,8 @@ export default function AskAriaPage() {
 
         {/* ── Composer ──────────────────────────────────────────────────── */}
         <div className="an-bottom-sheet" style={{ padding: '10px 14px 14px', borderTop: '1px solid rgba(255,255,255,0.06)', background: 'rgba(22,24,26,0.98)', flexShrink: 0, position: 'relative' }}>
-          <input
+          <CatchInput primary label="Ask Aria attachment"
             ref={fileInputRef}
-            type="file"
             multiple
             accept={ATTACH_ACCEPT}
             className="hidden"

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
 import { useStepUp } from '@/components/security/useStepUp'
 import { formatAuDate } from '@/lib/date-au'
+import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
 
 type Tab = 'overview' | 'visa' | 'pay' | 'bank' | 'skills' | 'documents' | 'leave'
 
@@ -330,6 +331,8 @@ export default function StaffProfilePage() {
           </button>
         ))}
       </div>
+
+      {tab === 'overview' && <JoinCreditPanel staffMemberId={member.id} />}
 
       {/* Overview */}
       {tab === 'overview' && (

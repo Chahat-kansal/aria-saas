@@ -57,7 +57,14 @@ export async function GET(req: NextRequest) {
         console.log('[briefing-poll] deadline reached, stopping early')
         break
       }
-      const results = await pollBatchResults(batch.batch_id) as BatchResult[] | null
+      // One batch that cannot be read must not stop the others.
+      let results: BatchResult[] | null
+      try {
+        results = await pollBatchResults(batch.batch_id) as BatchResult[] | null
+      } catch (e) {
+        console.error('[briefing-poll] batch skipped:', batch.batch_id, (e as Error).message)
+        continue
+      }
 
       if (!results) {
         await supabaseAdmin.from('aria_batch_jobs').update({ status: 'processing' }).eq('id', batch.id)
@@ -89,11 +96,12 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      await supabaseAdmin.from('aria_batch_jobs').update({
-        status: 'completed',
+      const { error: closeErr } = await supabaseAdmin.from('aria_batch_jobs').update({
+        status: results.length > 0 ? 'completed' : 'failed', // nothing came back: its results have expired
         completed_at: new Date().toISOString(),
         results_processed: results.filter(r => r.result?.type === 'succeeded').length,
       }).eq('id', batch.id)
+      if (closeErr) console.error('[briefing-poll] batch not closed:', closeErr.message)
     }
 
     await supabaseAdmin.from('cron_logs').update({

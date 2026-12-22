@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { z } from 'zod'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -110,10 +111,10 @@ async function _POST(req: Request) {
   await supabaseAdmin.from('wholesale_orders').update({ subtotal, discount_total, freight, gst_total, total }).eq('id', (newOrder as { id: string }).id)
 
   // Log to aria_ai_calls
-  try {
-    await supabaseAdmin.from('aria_ai_calls').insert({
+  await logAICallSafe({
       business_id,
       agent_key: 'wholesale_reorder',
+      provider: 'other',
       model_id: 'none',
       role: 'other',
       input_tokens: 0,
@@ -121,8 +122,7 @@ async function _POST(req: Request) {
       success: true,
       request_summary: 'Reorder from last order for customer ' + customer_id,
       response_summary: 'Created new draft order ' + (newOrder as { order_number: string }).order_number,
-    })
-  } catch (e) { console.error('[non-fatal]', e) }
+  })
 
   const { data: finalOrder } = await supabaseAdmin.from('wholesale_orders').select('*').eq('id', (newOrder as { id: string }).id).single()
   return NextResponse.json({ order: finalOrder }, { status: 201 })

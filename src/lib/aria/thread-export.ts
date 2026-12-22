@@ -32,18 +32,18 @@ export interface ThreadExportInput {
   exportedAt: Date
 }
 
-const keep = (t: ExportTurn) =>
+export const keepTurn = (t: ExportTurn) =>
   Boolean(t.text.trim()) || (t.downloads?.length ?? 0) > 0 || Boolean(t.deliverableTitle)
 
-function stamp(d: Date): string {
+export function exportStamp(d: Date): string {
   // en-AU, explicit parts: a stable, readable stamp regardless of the browser's default locale.
   return d.toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 export function threadToMarkdown(input: ThreadExportInput): string {
   const out: string[] = ['# ' + (input.title.trim() || 'Ask Aria conversation'), '']
-  out.push('_Exported from Ask Aria' + (input.businessName ? ' · ' + input.businessName : '') + ' · ' + stamp(input.exportedAt) + '_', '')
-  for (const t of input.turns.filter(keep)) {
+  out.push('_Exported from Ask Aria' + (input.businessName ? ' · ' + input.businessName : '') + ' · ' + exportStamp(input.exportedAt) + '_', '')
+  for (const t of input.turns.filter(keepTurn)) {
     out.push('## ' + (t.role === 'user' ? 'You' : 'Aria'), '')
     if (t.text.trim()) out.push(t.role === 'aria' ? toClipboardMarkdown(t.text) : t.text.trim(), '')
     if (t.deliverableTitle) out.push('**Report:** ' + t.deliverableTitle, '')
@@ -65,8 +65,8 @@ function safeHref(u: string): string | null {
 
 export function threadToHtml(input: ThreadExportInput): string {
   const title = escapeHtml(input.title.trim() || 'Ask Aria conversation')
-  const meta = escapeHtml('Exported from Ask Aria' + (input.businessName ? ' · ' + input.businessName : '') + ' · ' + stamp(input.exportedAt))
-  const body = input.turns.filter(keep).map(t => {
+  const meta = escapeHtml('Exported from Ask Aria' + (input.businessName ? ' · ' + input.businessName : '') + ' · ' + exportStamp(input.exportedAt))
+  const body = input.turns.filter(keepTurn).map(t => {
     const who = t.role === 'user' ? 'You' : 'Aria'
     const parts: string[] = []
     if (t.text.trim()) parts.push('<div class="t">' + escapeHtml(t.role === 'aria' ? toClipboardMarkdown(t.text) : t.text.trim()) + '</div>')
@@ -98,7 +98,7 @@ export function threadToHtml(input: ThreadExportInput): string {
 }
 
 /** `Top sellers this week` → `ask-aria-top-sellers-this-week.md`. */
-export function exportFilename(title: string, ext: 'md' | 'html'): string {
+export function exportFilename(title: string, ext: 'md' | 'html' | 'docx'): string {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
   return 'ask-aria-' + (slug || 'conversation') + '.' + ext
 }
@@ -108,8 +108,12 @@ export function exportFilename(title: string, ext: 'md' | 'html'): string {
  * Safari cancels a download whose URL is revoked in the same task as the click.
  */
 export function saveTextFile(filename: string, mime: string, content: string): void {
+  saveBlobFile(filename, new Blob([content], { type: mime }))
+}
+
+export function saveBlobFile(filename: string, blob: Blob): void {
   if (typeof window === 'undefined') return
-  const url = URL.createObjectURL(new Blob([content], { type: mime }))
+  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = filename

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   // supabase (not admin) — RLS ensures the caller owns this job
   const { data: job, error } = await supabase
     .from('reel_v2v_jobs')
-    .select('status, output_url, op')
+    .select('status, output_url:result_url, op')
     .eq('id', jobId)
     .maybeSingle()
 

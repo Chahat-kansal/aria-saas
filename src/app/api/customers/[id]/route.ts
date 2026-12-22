@@ -41,7 +41,24 @@ async function _GET(req: Request, { params }: Params) {
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const customer = await ownerCheck(supabase, user.id, params.id)
-  if (!customer) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (!customer) {
+    // CUSTOMERS-ONE-LIST — a till customer (pos_customers) listed on the Customers page opens read-only.
+    const { data: pos, error: posErr } = await supabaseAdmin.from('pos_customers').select('*').eq('id', params.id).is('deleted_at', null).maybeSingle()
+    if (posErr) return NextResponse.json({ error: posErr.message }, { status: 500 })
+    if (!pos) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const { data: own, error: ownErr } = await supabase.from('businesses').select('id').eq('id', pos.business_id).eq('user_id', user.id).maybeSingle()
+    if (ownErr) return NextResponse.json({ error: ownErr.message }, { status: 500 })
+    if (!own) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    const { data: psales, error: psErr } = await findCustomerSales(supabaseAdmin, pos.business_id as string,
+      { id: pos.id as string, phone: pos.phone as string | null, email: pos.email as string | null },
+      'id, total_amount, created_at, status', 10)
+    if (psErr) return NextResponse.json({ error: psErr.message }, { status: 500 })
+    return NextResponse.json({
+      customer: { ...pos, source: 'pos', read_only: true, last_visit: pos.last_visit_at ?? pos.last_visit ?? null,
+        rfm_scores: { r: pos.rfm_recency_score, f: pos.rfm_frequency_score, m: pos.rfm_monetary_score } },
+      sales: psales ?? [],
+    })
+  }
 
   const { data: full } = await supabaseAdmin.from('customers').select('*').eq('id', params.id).maybeSingle()
 

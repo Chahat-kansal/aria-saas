@@ -93,6 +93,9 @@ export async function checkConditionAlerts(businessId: string): Promise<number> 
           // RULE 6 — real sales only (was unfiltered: held drafts and refunds counted as takings).
           .select('total_amount').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since)
         const revenue = (sales ?? []).reduce((s, x: Record<string, unknown>) => s + (Number(x.total_amount) || 0), 0)
+        // ASK-DECLUTTER-1 / GROUNDING-TEETH — a target made only of 9s (999999, the fabricated June target)
+        // is a placeholder, not the owner's number: it never fires, so the owner never reads "$0 of $999,999".
+        if (/^9{5,}(\.0+)?$/.test(String(config.threshold ?? '').trim())) break
         if (revenue < (Number(config.threshold) || 0)) {
           shouldFire = true
           message = `Revenue alert: only $${revenue.toFixed(2)} in last ${hours}h (target: $${(Number(config.threshold) || 0).toFixed(2)})`

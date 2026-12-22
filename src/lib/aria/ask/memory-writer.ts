@@ -79,6 +79,7 @@ export async function maybeWriteMemory(
         is_active: true,
         sensitivity,
         ...(conversationId ? { source_conversation_id: conversationId } : {}),
+        ...(gate.goalId ? { goal_id: gate.goalId } : {}), // GAPS-1 (G5)
         ...(await embeddingColumns(content, businessId)),   // P4 — none without a key
       })
       if (writeErr) console.error('[memory-writer] memory NOT written (' + trigger.kind + '/' + trigger.topic + '):', writeErr.message)

@@ -113,9 +113,30 @@ export async function surfaceHypothesesToDecisions(business_id: string): Promise
     .map(h => ({ h, score: (weightFor.get(String(h.category)) ?? 1) * Number(h.confidence ?? 0.6) }))
     .sort((a, b) => b.score - a.score)
 
-  result.skipped_cap = Math.max(0, ranked.length - remaining)
+  // OBSERVE-ONCE-1 (23 Dec 2026) — the generator writes the same idea again on later nights as a NEW
+  // hypothesis row, so the set-once guard below never saw a repeat: production held "Clear dead stock to
+  // free $180 cash this week" five times over three nights. An idea already waiting on the owner, or one
+  // shown in the last 14 days whatever was decided, is not shown again; nor is a twin within one pass.
+  const norm = (t: unknown) => String(t ?? '').trim().toLowerCase()
+  const { data: shown, error: shownErr } = await supabaseAdmin
+    .from('aria_autopilot_actions')
+    .select('title')
+    .eq('business_id', business_id)
+    .eq('kind', 'hypothesis')
+    .or('status.eq.pending,created_at.gte.' + new Date(Date.now() - 14 * 86_400_000).toISOString())
+    .limit(500)
+  if (shownErr) { console.error('[surface-to-decisions] shown-ideas read failed:', shownErr.message); return result }
+  const seen = new Set((shown ?? []).map(r => norm(r.title)))
+  const fresh = ranked.filter(({ h }) => {
+    const key = norm(h.title)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 
-  for (const { h } of ranked.slice(0, remaining)) {
+  result.skipped_cap = Math.max(0, fresh.length - remaining)
+
+  for (const { h } of fresh.slice(0, remaining)) {
     // Clamp to a usable window (see MIN_DECISION_WINDOW_HOURS).
     const floor = new Date(Date.now() + MIN_DECISION_WINDOW_HOURS * 3600_000)
     const hypExpiry = h.expires_at ? new Date(h.expires_at as string) : null

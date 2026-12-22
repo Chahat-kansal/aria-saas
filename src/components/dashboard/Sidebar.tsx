@@ -1,4 +1,5 @@
 'use client';
+import { shareRequest } from '@/lib/api/share-request'
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveIndustryConfig } from '@/lib/industry-config';
@@ -29,6 +30,14 @@ function SocialIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"/>
+    </svg>
+  );
+}
+function PhoneIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 18.5h3" />
     </svg>
   );
 }
@@ -141,6 +150,7 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
     section: 'Customer surfaces',
     items: [
       { href: '/dashboard/inbox',                     label: 'Customer inbox',        icon: InboxIcon,       section: 'Customer surfaces', fresh: true },
+      { href: '/dashboard/inbox/conversations',       label: 'Messages',              icon: ChatIcon,        section: 'Customer surfaces', fresh: true }, // INBOX-1 — SMS · email · WhatsApp · website chat
       { href: '/dashboard/in-store',                  label: 'In-Store Kiosk',        icon: RegisterIcon,    section: 'Customer surfaces', fresh: true },
       { href: '/dashboard/community',                 label: 'Community feed',        icon: SocialIcon,      section: 'Customer surfaces', fresh: true },
       { href: '/dashboard/community/profile',         label: 'Community profile',     icon: GlobeIcon,       section: 'Customer surfaces', fresh: true },
@@ -181,6 +191,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
       { href: '/dashboard/settings/connections', label: 'Connections', icon: PlugIcon, section: 'Settings', fresh: true },
       // PARITY-14+15 P2 — capability switches / keep-periods / download everything, and the security check.
       { href: '/dashboard/settings/capabilities', label: 'Aria capabilities', icon: PlugIcon, section: 'Settings', fresh: true },
+      // GAPS-1 (#20) — the scam check had no link anywhere.
+      { href: '/dashboard/scam-check', label: 'Is this a scam?', icon: ShieldIcon, section: 'Settings', fresh: true },
       { href: '/dashboard/settings/security-check', label: 'Security check', icon: ShieldIcon, section: 'Settings', fresh: true },
       // PARITY-14+15 P3 — supplier website cart-fill helper (stops before checkout).
       { href: '/dashboard/settings/supplier-websites', label: 'Supplier websites', icon: PlugIcon, section: 'Settings', fresh: true },
@@ -226,9 +238,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     if (!business?.id) return;
     const bid = business.id;
     Promise.all([
-      fetch(`/api/aria/badge-counts?business_id=${bid}`).then(r => r.json()).catch(() => ({})),
-      fetch(`/api/aria/business-health-quick?business_id=${bid}`).then(r => r.json()).catch(() => null),
-      fetch(`/api/dashboard/inbox?filter=unread`).then(r => r.json()).catch(() => null),
+      // SPEED-1 — this component is mounted twice (desktop + phone drawer); the two copies share one request.
+      shareRequest(`badge-counts:${bid}`, () => fetch(`/api/aria/badge-counts?business_id=${bid}`).then(r => r.json())).catch(() => ({})),
+      shareRequest(`health-quick:${bid}`, () => fetch(`/api/aria/business-health-quick?business_id=${bid}`).then(r => r.json())).catch(() => null),
+      shareRequest(`inbox-unread:${bid}`, () => fetch(`/api/dashboard/inbox?filter=unread`).then(r => r.json())).catch(() => null),
     ]).then(([badges, h, inbox]) => {
       const merged = { ...(badges ?? {}) };
       if (inbox && typeof inbox.unread_count === 'number') merged.inbox = inbox.unread_count;
@@ -243,7 +256,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   // the plan-tier hasFlag() map since it's a real per-business preference.
   useEffect(() => {
     if (!business?.id) return;
-    fetch('/api/features/disabled').then(r => r.json()).then(d => {
+    shareRequest(`features-disabled:${business.id}`, () => fetch('/api/features/disabled').then(r => r.json())).then(d => {
       if (Array.isArray(d.disabled)) setDisabledFeatures(new Set(d.disabled as string[]));
     }).catch(() => {});
   }, [business?.id]);
@@ -302,6 +315,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
+    // GAPS-1 (K11) — everything waiting on the owner, from both queues.
+    { href: '/dashboard/approvals', label: 'Waiting on you', icon: CheckSquareIcon, section: 'Overview' },
+    // GAPS-1 (B4) — the owner app (decisions, jobs, rules, phone tools) had no menu link at all.
+    { href: '/owner', label: 'Aria on your phone', icon: PhoneIcon, section: 'Overview' },
     { href: '/dashboard/integrations', label: 'Integrations', icon: PlugIcon, badge: business?.square_connected ? '●' : undefined, section: 'Overview' },
   ];
 

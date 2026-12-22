@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Papa from 'papaparse'
@@ -226,7 +227,7 @@ export default function MigratePage() {
               ) : (
                 <div><div style={{ fontWeight: 600, marginBottom: 4 }}>Drop your CSV file here</div><div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>or click to browse · Max 10MB</div></div>
               )}
-              <input id="csvInput" type="file" accept=".csv" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { if (f.size > 10 * 1024 * 1024) { setErrMsg('File must be under 10MB'); return } parseFile(f) } }} />
+              <CatchInput label="Products CSV" id="csvInput" accept=".csv" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { if (f.size > 10 * 1024 * 1024) { setErrMsg('File must be under 10MB'); return } parseFile(f) } }} />
             </div>
 
             {preview.length > 0 && (

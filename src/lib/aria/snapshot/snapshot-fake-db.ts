@@ -50,6 +50,8 @@ export function makeFakeDb(tables: Record<string, Row[]> = {}, opts: { fail?: st
         gte: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) >= v); return q },
         lte: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) <= v); return q },
         lt: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) < v); return q },
+        // REPAIR-6 — the revenue sum pages by keyset (`id > last`); without this the fake could not page.
+        gt: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) > v); return q },
         in: (c: string, vs: unknown[]) => { filters.push(r => vs.includes(r[c])); return q },
         is: (c: string, v: unknown) => { filters.push(r => (v === null ? r[c] == null : r[c] === v)); return q },
         not: (c: string, op: string, v: unknown) => { if (op === 'is' && v === null) filters.push(r => r[c] != null); return q },

@@ -1,5 +1,6 @@
 'use client'
 import '@/styles/ask-aria-transition.css'
+import '@/styles/ask-aria-dark.css'
 import AskAriaTransition from '@/components/ask-aria-ax/AskAriaTransition'
 
 /**

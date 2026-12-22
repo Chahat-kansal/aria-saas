@@ -111,7 +111,12 @@ async function _POST(req: Request) {
 
   // Update PO status if linked
   if (purchase_order_id) {
-    await supabase.from('pos_purchase_orders').update({ status: hasDiscrepancy ? 'partial' : 'received' }).eq('id', purchase_order_id).then(() => null, () => null);
+    // The table has no 'partial': the order is received, and the note says it did not match.
+    const { error: poErr } = await supabase.from('pos_purchase_orders').update({
+      status: 'received', received_at: new Date().toISOString(),
+      ...(hasDiscrepancy ? { receive_notes: `Quantities differ from the order — see ${grnNumber}` } : {}),
+    }).eq('id', purchase_order_id).eq('business_id', business_id);
+    if (poErr) console.error('[warehouse/grn] purchase order not updated:', poErr.message);
   }
 
   // Supplier performance record

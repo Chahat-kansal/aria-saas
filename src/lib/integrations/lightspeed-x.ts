@@ -1,3 +1,4 @@
+import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
@@ -120,7 +121,7 @@ export async function syncLightspeedXProducts(businessId: string): Promise<numbe
           brand: prod.brand ? String(prod.brand) : null,
           supplier_name: prod.supplier_name ? String(prod.supplier_name) : null,
           price,
-          cost_price: costPrice,
+          cost_price: costPrice > 0 ? costPrice : null,
           sku: prod.sku ? String(prod.sku) : null,
           barcode: prod.barcode ? String(prod.barcode) : null,
           lightspeed_product_id: String(prod.id ?? ''),
@@ -135,12 +136,7 @@ export async function syncLightspeedXProducts(businessId: string): Promise<numbe
       }
     }
 
-    for (let i = 0; i < allProducts.length; i += 250) {
-      await supabaseAdmin.from('pos_products')
-        .upsert(allProducts.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,lightspeed_product_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_products', allProducts as Array<Record<string, unknown>>, 'lightspeed_product_id', { insertOnly: ['cost_price'] })
 
     totalSynced = allProducts.length
     await logSyncComplete(eventId, totalSynced)
@@ -188,12 +184,7 @@ export async function syncLightspeedXCustomers(businessId: string): Promise<numb
       }
     }
 
-    for (let i = 0; i < allCustomers.length; i += 250) {
-      await supabaseAdmin.from('pos_customers')
-        .upsert(allCustomers.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,lightspeed_customer_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_customers', allCustomers as Array<Record<string, unknown>>, 'lightspeed_customer_id', { insertOnly: CUSTOMER_INSERT_ONLY })
 
     totalSynced = allCustomers.length
     await logSyncComplete(eventId, totalSynced)
@@ -245,12 +236,7 @@ export async function syncLightspeedXSales(businessId: string, monthsBack = 12):
       }
     }
 
-    for (let i = 0; i < allSales.length; i += 250) {
-      await supabaseAdmin.from('pos_sales')
-        .upsert(allSales.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,lightspeed_order_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_sales', allSales as Array<Record<string, unknown>>, 'lightspeed_order_id', { ignoreExisting: true })
 
     totalSynced = allSales.length
     await logSyncComplete(eventId, totalSynced)

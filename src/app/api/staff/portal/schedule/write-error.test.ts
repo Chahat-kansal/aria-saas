@@ -50,15 +50,21 @@ vi.mock('@/lib/staff/portal', () => ({
   resolvePortalIdentity: async () => ({ staff_member_id: 's1', business_id: 'b1' }),
   getOwnShifts: async () => [],
 }))
-const roster = { id: 'r1', shifts: [{ id: 'sh1', staff_member_id: 's1' }] }
+// ROSTER-ONE — the route now reads every outlet's published roster for the week, so the read is a list.
+// The second row is another outlet's: with .maybeSingle() this errored and answered "Roster not found".
+const roster = [{ id: 'r0', shifts: [] }, { id: 'r1', shifts: [{ id: 'sh1', staff_member_id: 's1' }] }]
 
 describe('POST /api/staff/portal/schedule', () => {
   it('a failed confirmation write answers 500', async () => {
     resolve = (_t, ops) => (writeOp(ops) ? { data: null, error: { message: 'boom' } } : { data: roster, error: null })
     expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh1' })).status).toBe(500)
   })
+  it('a write that matched no row (staff have no UPDATE policy) is not reported as saved', async () => {
+    resolve = (_t, ops) => (writeOp(ops) ? { data: [], error: null } : { data: roster, error: null })
+    expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh1' })).status).toBe(500)
+  })
   it('a saved confirmation answers ok', async () => {
-    resolve = (_t, ops) => (writeOp(ops) ? { data: null, error: null } : { data: roster, error: null })
+    resolve = (_t, ops) => (writeOp(ops) ? { data: [{ id: 'r1' }], error: null } : { data: roster, error: null })
     const res = await call('POST', { week_start: '2026-12-21', shift_id: 'sh1' })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })

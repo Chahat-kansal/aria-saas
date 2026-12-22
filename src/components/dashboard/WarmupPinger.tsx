@@ -10,14 +10,18 @@ const WARM_ROUTES = [
   '/api/aria/live-intelligence',
 ]
 
+// SPEED-1 — the pings went out in the same second as the page's own requests and competed with them.
+// They only exist to keep a function warm for later clicks, so they wait until the page has loaded.
+export const WARMUP_DELAY_MS = 10_000
+
 export default function WarmupPinger() {
   useEffect(() => {
     // Stagger the pings slightly to avoid hammering on mount
-    WARM_ROUTES.forEach((url, i) => {
+    const timers = WARM_ROUTES.map((url, i) =>
       setTimeout(() => {
         fetch(url, { method: 'GET' }).catch(() => {})
-      }, i * 200)
-    })
+      }, WARMUP_DELAY_MS + i * 200))
+    return () => timers.forEach(clearTimeout)
   }, [])
   return null
 }

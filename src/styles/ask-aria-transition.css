@@ -655,3 +655,161 @@ a.mode.ax-goal{text-decoration:none}
 .ax-research-steps li.is-done,.ax-research-steps li.is-skipped{opacity:.75}
 .ax-research-steps li.is-failed{color:#9a3b2f}
 .ax-research-note{margin:8px 0 0;font-size:12.5px;opacity:.85}
+
+/* ═══ ASK-DECLUTTER-1 (22 Dec, founder's phone screenshots) ═══════════════════════════════════════
+   1. The composer showed ~14 controls in four wrapped rows, eating half the screen. They now sit in
+      one Tools sheet behind ＋; whatever is switched on shows as a small badge that turns it off.
+   2. The conversation could not be scrolled on a phone: .flow is a flex child and needed min-height:0
+      to become the scroller; the welcome stage was a centred, overflow-hidden grid, so the cards under
+      the hero were unreachable. Both now scroll.
+   3. The conversation header wrapped "Connected records only" into three lines beside 8 icons. On a
+      phone the title truncates, the caption hides (the oath under the composer says the same), and the
+      icons stay on one line, scrolling sideways if needed. Desktop unchanged except the composer. */
+.ax-tools-btn{width:40px;height:40px;padding:0;display:grid;place-items:center;font-size:20px;line-height:1;margin-right:2px}
+.ax-tools-btn.on{background:var(--blue-l);color:var(--blue-d);border-color:var(--blue-b)}
+.ax-tools-on{display:inline-flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0}
+.ax-tools-on::-webkit-scrollbar{display:none}
+.ax-tools-on button,.ax-tools-on .pv{font-size:11.5px;padding:4px 9px;border-radius:999px;background:var(--blue-l);color:var(--blue-d);white-space:nowrap}
+.ax-tools-sheet{display:flex;flex-wrap:wrap;gap:8px;padding:12px 12px 4px;border-bottom:1px solid rgba(16,24,40,.06);
+  max-height:46vh;overflow-y:auto;animation:axToolsIn .18s var(--ease)}
+.ax-tools-sheet .cb{width:auto;padding:6px 12px;border:1px solid rgba(16,24,40,.09);border-radius:999px;font-size:12.5px}
+@keyframes axToolsIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.brow{flex-wrap:nowrap}
+.talk{min-height:0}
+.flow,.ax-room{min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@media (max-width:640px){
+  .brow{flex-wrap:nowrap!important;row-gap:0}
+  .brow .ax-seg{order:0}
+  .ax-surface:not(.work) .stage{overflow-y:auto;align-items:start;-webkit-overflow-scrolling:touch}
+  .ax-surface.work .stage{padding:72px 10px 10px}
+  .th{padding:10px 12px;gap:8px}
+  .th>div:nth-child(2){min-width:0;flex:1}
+  .th b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14.5px}
+  .th>div:nth-child(2)>span{display:none}
+  .th .r{min-width:0;flex-shrink:1;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;gap:2px}
+  .th .r::-webkit-scrollbar{display:none}
+  .flow{padding:14px 14px 18px}
+  .m{max-width:100%}
+}
+
+/* ═══ ASK-FIT-1 (23 Dec, founder's phone screenshot: "the questions don't fit in the box") ═════════
+   .noticed is a flex column capped at 400px, so its cards SHRANK to fit; the opener card carries an
+   inline min-height:44px, which let it collapse to 44px with four lines of text spilling out. Cards now
+   keep the height their text needs and the list grows with them (the stage scrolls). On a phone the
+   action label sits under the text instead of taking half the row, and nothing scrolls sideways. */
+.nt{flex-shrink:0;width:100%;box-sizing:border-box}
+.nt .h,.nt .s{overflow-wrap:anywhere}
+.ax-surface:not(.work) .noticed{max-height:none;overflow:visible}
+@media (max-width:640px){
+  .ax-surface:not(.work) .stage{overflow-x:hidden}
+  .ax-surface .hero{min-width:0;max-width:100%}
+  .nt.ax-opener{flex-wrap:wrap}
+  .nt.ax-opener>span:nth-child(2){flex:1 1 calc(100% - 40px)}
+  .nt.ax-opener .arrow{margin-left:23px;font-size:14px;font-weight:600;color:var(--blue-d)}
+}
+
+/* ═══ GAPS-1 (23 Dec) — header menus as a bottom sheet (portalled to <body>; see AskSheet.tsx), and the
+   Tools sheet grouped under short labels. ═══ */
+.ax-sheet{position:fixed;inset:0;z-index:1000;background:rgba(16,24,40,.35);display:flex;align-items:flex-end;justify-content:center}
+.ax-sheet-card{width:100%;max-width:520px;max-height:85vh;overflow-y:auto;box-sizing:border-box;background:#fff;color:#101828;
+  border-radius:18px 18px 0 0;padding:14px 16px calc(24px + env(safe-area-inset-bottom));font-family:Inter,system-ui,sans-serif;text-align:left;font-size:14px}
+.ax-sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.ax-sheet-h h2{margin:0;font-size:17px;color:#2D5240;font-family:var(--font-fraunces,Fraunces),Georgia,serif;font-style:italic}
+.ax-sheet-h button{min-width:44px;min-height:44px;background:transparent;border:0;font-size:16px;cursor:pointer;color:#101828}
+.ax-sheet .ax-export{position:static;min-width:0;padding:0;border:0;box-shadow:none}
+.ax-sheet .ax-export button{min-height:48px;padding:10px 12px;border:0;background:transparent;border-radius:10px;text-align:left;font:inherit;font-size:15px;color:#101828;cursor:pointer}
+.ax-sheet .ax-export button:hover,.ax-sheet .ax-export button:focus-visible{background:rgba(45,82,64,.08)}
+@media (min-width:760px){.ax-sheet{align-items:center}.ax-sheet-card{border-radius:18px}}
+.ax-tools-g{flex:1 1 100%;margin:4px 0 -2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
+@media (max-width:640px){.ax-tools-sheet button,.ax-tools-sheet a.ax-tools-link{min-height:40px}}
+/* GAPS-1 — the mic was authored for a dark page: white at 50% on this near-white surface, so nobody saw it. */
+.ax-surface{--voice-ink:var(--ink2);--voice-bg:transparent;--voice-line:rgba(16,24,40,.12)}
+/* GAPS-1 — overflow:hidden still scrolls when something inside takes focus, and the decoration behind the
+   page is wider and taller than it, so opening the keyboard or a menu could slide the whole of Ask up and
+   left. clip cannot be scrolled by anything. */
+@supports (overflow:clip){.ax-surface{overflow:clip}}
+/* GAPS-1 — the skills and files panels are white cards; the picker inside read the dashboard's dark-theme inks. */
+.ax-skills{--text-primary:var(--ink);--text-secondary:var(--ink2);--text-tertiary:var(--ink2);--bg-surface:#fff;--bg-elevated:#F6F7F9;--border-default:rgba(16,24,40,.12)}
+
+/* ═══ ASK-LOOK-1 (23 Dec, founder: the "getting the reply ready" animation, dark mode) ═══
+   Dark partners for every rule in this file are generated into ask-aria-dark.css. */
+/* Waiting: no bubble. One line of words with light moving through it, and a thin arc circling Aria's mark. */
+.m .bub.is-waiting{background:transparent;padding:3px 0;border-radius:0}
+.ax-think{display:inline-flex;align-items:baseline;gap:9px;font-size:15px;line-height:1.6}
+.ax-think-w{font-weight:500;color:var(--ink2);animation:axThinkIn .42s var(--ease) both}
+.ax-think-t{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .ax-think-w{color:transparent;-webkit-background-clip:text;background-clip:text;
+    background-image:linear-gradient(100deg,var(--ink2) 0 38%,var(--blue) 47%,var(--violet) 53%,var(--ink2) 62% 100%);
+    background-size:260% 100%;animation:axThinkIn .42s var(--ease) both,axSweep 2.6s linear infinite}
+}
+@keyframes axThinkIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes axSweep{from{background-position:130% 0}to{background-position:-30% 0}}
+.m .a.aria.ax-orbiting{position:relative}
+.m .a.aria.ax-orbiting::after{content:"";position:absolute;inset:-4px;border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 58%,var(--sky) 84%,var(--violet) 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+  animation:axOrbit 1.5s linear infinite}
+@keyframes axOrbit{to{transform:rotate(360deg)}}
+/* Writing: a soft dot riding the last word, instead of a blinking bar on a line of its own. */
+.bub.is-writing .ax-md>p:last-child::after,.bub.is-writing .ax-md>:is(ul,ol):last-child>li:last-child::after{
+  content:"";display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--blue);
+  vertical-align:1px;animation:axPulse 1.1s ease-in-out infinite}
+@keyframes axPulse{50%{opacity:.35;transform:scale(.72)}}
+@media (prefers-reduced-motion:reduce){.ax-think-w{color:var(--ink2);background-image:none}}
+/* The app's CSS reset removes list markers, so Aria's lists read as loose indented lines. */
+.ax-md ul{list-style:disc}
+.ax-md ol{list-style:decimal}
+.ax-md li::marker{color:var(--ink2)}
+/* Light / dark switch beside New chat. */
+.ax-topright{position:absolute;top:22px;right:26px;z-index:50;display:flex;align-items:center;gap:8px}
+.ax-topright .newbtn{position:static}
+.ax-topright .nc-i{display:none}
+.ax-look{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);flex:none;
+  background:rgba(255,255,255,.86);backdrop-filter:blur(20px);box-shadow:0 6px 24px rgba(16,24,40,.07)}
+.ax-look:hover{color:var(--blue-d)}
+.ax-look:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (max-width:640px){
+  .ax-topright{top:16px;right:12px;gap:6px}
+  .ax-look,.ax-surface .ax-topright .newbtn{width:38px;height:38px;padding:0;border-radius:50%;display:grid;place-items:center}
+  .ax-topright .nc-t{display:none}
+  .ax-topright .nc-i{display:block}
+  .ax-surface .nav{max-width:calc(100% - 108px)}
+  .ax-surface .nav a{padding:8px;font-size:12.5px}
+}
+/* The plan card was authored white-on-dark: its title and steps were invisible on this light page. */
+.ax-surface{--ax-c-hair:rgba(16,24,40,.12)}
+
+/* ═══ ROOM-ROWS-1 (23 Dec, founder's phone: a "Made for you" title printed one letter per line) ═══
+   The row's buttons never shrink, so on a phone they took the whole width and ran off the side, and the title
+   was squeezed to one letter. A title now always keeps a readable width; the buttons drop under it and wrap. */
+.nt .h,.nt .s{overflow-wrap:break-word}
+.ax-room{overflow-x:hidden}
+.ax-room .nt{flex-wrap:wrap}
+.ax-room .nt>span:nth-child(2){flex:1 1 220px}
+.ax-room-acts{flex:0 1 auto;flex-wrap:wrap;min-width:0;max-width:100%}
+@media (max-width:640px){
+  .ax-room{padding:16px 14px 22px}
+  .ax-room .nt{padding:14px;gap:10px 12px;align-items:flex-start}
+  .ax-room .nt>.p{margin-top:6px}
+  .ax-room .nt>span:nth-child(2){flex:1 1 calc(100% - 40px)}
+  .ax-room-acts{flex:1 1 100%;margin-left:0;padding-left:21px}
+  .ax-room-acts .gh,.ax-room-acts .go{padding:9px 14px;font-size:13px;min-height:40px}
+}
+/* thin, quiet scrollbars inside Ask */
+.ax-surface :is(.flow,.ax-room,.stage,.ax-threads,.ax-skills,.ax-tools-sheet){scrollbar-width:thin;scrollbar-color:rgba(120,135,155,.45) transparent}
+
+/* GAPS-1 — colours for the approvals list and the sheets' fields, here (not inline) so the dark sheet carries them. */
+:root{--ax-line:rgba(16,24,40,.12);--ax-go:#2D5240;--ax-go-ink:#fff;--ax-bad:#B42318}
+.ax-field{background:#fff;color:#101828;border:1px solid rgba(16,24,40,.16)}
+.ax-surface{--voice-note-bg:#101828;--voice-note-ink:#fff}
+/* GAPS-1 (B3) — how the answer was worked out. */
+.ax-how{margin-top:8px;font-size:12.5px;color:var(--ink2);line-height:1.55}
+.ax-how summary{cursor:pointer;display:inline-flex;align-items:center;min-height:32px;list-style:none}
+.ax-how summary::-webkit-details-marker{display:none}
+.ax-how summary::after{content:'›';margin-left:6px;transition:transform .18s var(--ease)}
+.ax-how[open] summary::after{transform:rotate(90deg)}
+.ax-how ul{margin:0 0 4px;padding-left:18px}
+@media (max-width:640px){.ax-how summary{min-height:44px}}

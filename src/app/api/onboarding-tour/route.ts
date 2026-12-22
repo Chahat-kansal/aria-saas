@@ -110,13 +110,15 @@ async function _GET() {
   const biz = await getBiz(supabase, user.id)
   if (!biz) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const { data: existing } = await supabaseAdmin
-    .from('onboarding_tour_progress')
-    .select('step, completed_steps, dismissed, completed_at')
-    .eq('business_id', biz.id)
-    .maybeSingle()
-
-  const { keys: autoCompleted, productCount, automations } = await computeAutoCompleted(biz.id)
+  // SPEED-1 — the stored progress and the live counts do not depend on each other: one wait, not two.
+  const [{ data: existing }, { keys: autoCompleted, productCount, automations }] = await Promise.all([
+    supabaseAdmin
+      .from('onboarding_tour_progress')
+      .select('step, completed_steps, dismissed, completed_at')
+      .eq('business_id', biz.id)
+      .maybeSingle(),
+    computeAutoCompleted(biz.id),
+  ])
   const stored: string[] = existing?.completed_steps ?? []
   const allStepKeys = TOUR_STEPS.map(s => s.key)
 

@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useState } from 'react'
 import ActionApprovalCard, { type ApprovalState } from '@/components/ask-aria-ax/ActionApprovalCard'
-import type { ActionProposal } from '@/lib/aria/action-approval'
+import { sendMessageRequest, type ActionProposal } from '@/lib/aria/action-approval'
 import { stagedTap, rejectSettled, stagedShownState, type StagedTap, type StagedOutcome } from '@/lib/aria/staged-action'
 
 /**
@@ -51,6 +51,21 @@ export default function StagedActionCard({ proposal, conversationId, active, sen
   }, [prefill, sendTurn])
 
   const tap = useCallback(async (t: StagedTap) => {
+    // GAPS-1 (B3) — a drafted email or text: this tap sends it, carrying this card's fingerprint. A
+    // conversation turn ("confirm") never does.
+    if (t === 'approve' && proposal.planned.type === 'send_message' && conversationId && !disabled) {
+      setState('working'); setNote(null)
+      const send = sendMessageRequest(conversationId, proposal.planned)
+      try {
+        const res = await fetch(send.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send.body) })
+        const j = await res.json().catch(() => ({})) as { status?: string; response?: string; error?: string }
+        const sent = res.ok && j.status === 'sent'
+        setState(sent ? 'approved' : 'error'); setNote(sent ? (j.response ?? 'Sent.') : (j.error ?? 'It was not sent. Try again.'))
+      } catch {
+        setState('error'); setNote('I lost the connection, so I can’t tell whether it went. Check with them before sending again.')
+      }
+      return
+    }
     const o = stagedTap(t, { conversationId, busy: disabled })
     apply(o)
     if (!o.request) return
@@ -61,7 +76,7 @@ export default function StagedActionCard({ proposal, conversationId, active, sen
     } catch {
       apply(rejectSettled(false, null))
     }
-  }, [apply, conversationId, disabled])
+  }, [apply, conversationId, disabled, proposal])
 
   return (
     <div className="aria-staged">

@@ -110,41 +110,39 @@ export async function GET(req: Request) {
     .gte('published_at', cutoff.toISOString())
     .limit(100)
 
+  if (publishedWithHashtags.error) console.error('[sync-engagement] hashtag posts read failed:', publishedWithHashtags.error.message)
+  // Recounted from the same window on every run, so running twice gives the same answer. (This used a
+  // usage_count column and an increment_hashtag_usage() function; neither exists, so nothing was saved.)
+  const tagStats = new Map<string, { business_id: string; hashtag: string; posts: number; reach: number; likes: number }>()
   for (const post of publishedWithHashtags.data ?? []) {
     if (!post.hashtags?.length || !post.engagement_data) continue
     const reach = (post.engagement_data as any).reach ?? (post.engagement_data as any).post_impressions ?? 0
     const likes = (post.engagement_data as any).likes ?? (post.engagement_data as any).post_engaged_users ?? 0
     if (!reach) continue
 
-    for (const tag of post.hashtags as string[]) {
-      const cleanTag = tag.replace(/^#+/, '')
-      await supabase.from('social_hashtag_stats').upsert({
-        business_id: post.business_id,
-        hashtag: cleanTag,
-        avg_reach: reach,
-        avg_likes: likes,
-        usage_count: 1,
-        last_used_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'business_id,hashtag' })
-      try {
-        await supabase.rpc('increment_hashtag_usage', {
-          p_business_id: post.business_id,
-          p_hashtag: cleanTag,
-          p_reach: reach,
-          p_likes: likes,
-        })
-      } catch (e) { console.warn('[non-fatal]', e) }
+    for (const tag of new Set((post.hashtags as string[]).map(t => t.replace(/^#+/, '')))) {
+      const key = post.business_id + '|' + tag
+      const s = tagStats.get(key) ?? { business_id: post.business_id as string, hashtag: tag, posts: 0, reach: 0, likes: 0 }
+      s.posts++; s.reach += Number(reach); s.likes += Number(likes)
+      tagStats.set(key, s)
     }
   }
+  if (tagStats.size > 0) {
+    const at = new Date().toISOString()
+    const { error: tagErr } = await supabase.from('social_hashtag_stats').upsert([...tagStats.values()].map(s => ({
+      business_id: s.business_id,
+      hashtag: s.hashtag,
+      use_count: s.posts,
+      avg_reach: Math.round(s.reach / s.posts),
+      avg_likes: Math.round(s.likes / s.posts),
+      last_used_at: at,
+      updated_at: at,
+    })), { onConflict: 'business_id,hashtag' })
+    if (tagErr) console.error('[sync-engagement] hashtag stats not saved:', tagErr.message)
+  }
 
-  // Gap 12: Mark expired stories
-  await supabase.from('social_posts')
-    .update({ status: 'expired' as any })
-    .eq('post_type', 'story')
-    .lt('story_expires_at', new Date().toISOString())
-    .not('status', 'eq', 'expired')
-    .then(() => {})
+  // Gap 12: a story is over once story_expires_at has passed. social_posts has no 'expired' status, so the
+  // update that stood here was refused on every run; the date is the record.
 
   return NextResponse.json({ ok: true, synced, failed, total: posts.length })
 }

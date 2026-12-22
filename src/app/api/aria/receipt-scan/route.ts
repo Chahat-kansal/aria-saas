@@ -2,6 +2,7 @@
 // Create via Supabase dashboard → Storage → New bucket → name "receipt-ocr", public OFF.
 // If the bucket is missing, persistence is skipped with a console warning — the Claude vision
 // call itself still works on the in-memory buffer.
+import { checkScannedBill, readPayment, type BillCheck } from '@/lib/inventory/bill-checks'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getBusinessItems } from '@/lib/business-data';
@@ -122,6 +123,8 @@ async function _POST(req: Request) {
   let invoiceDate: string | null = null;
   let invoiceTotal: number | null = null;
   let scanSource = 'claude';
+  // GAPS-1 (#20, #21) — what the bill checks need. Held in memory for the check only; never logged or returned.
+  let billExtra: Record<string, unknown> = {};
 
   // Try Gemini Vision first — better OCR, cheaper
   try {
@@ -132,9 +135,11 @@ async function _POST(req: Request) {
   "invoice_number": "string or null",
   "lines": [{"description": "string", "quantity": number, "unit": "each|carton|kg|litre or as shown", "unit_price_aud": number or null, "total_price_aud": number or null}],
   "invoice_total_aud": number or null,
-  "gst_amount": number or null
+  "gst_amount": number or null,
+  "unit_prices_include_gst": true, false or null if the document does not say,
+  "payment_details": {"bsb": "string or null", "account_number": "string or null", "account_name": "string or null", "payid": "string or null"} or null
 }
-All amounts in dollars. If unclear, use null. If not an invoice, return empty lines array.`
+Copy payment details exactly as printed; never complete or correct them. All amounts in dollars. If unclear, use null. If not an invoice, return empty lines array.`
 
     const geminiResult = await geminiVision.generateContent([
       geminiPrompt,
@@ -147,6 +152,7 @@ All amounts in dollars. If unclear, use null. If not an invoice, return empty li
       supplierName = geminiParsed.supplier_name ?? null
       invoiceDate = geminiParsed.invoice_date ?? null
       invoiceTotal = geminiParsed.invoice_total_aud ?? null
+      billExtra = geminiParsed
       scanSource = 'gemini'
     }
   } catch (geminiErr: any) {
@@ -175,6 +181,9 @@ Return ONLY this JSON structure, no markdown, no explanation:
   "supplier_name": "string or null",
   "invoice_date": "YYYY-MM-DD or null",
   "invoice_total_aud": number or null,
+  "invoice_number": "string or null",
+  "unit_prices_include_gst": true, false or null if it does not say,
+  "payment_details": {"bsb": "string or null", "account_number": "string or null", "account_name": "string or null", "payid": "string or null"} or null (copy exactly as printed),
   "lines": [{
     "supplier_code": "string or null",
     "description": "full product name as shown on invoice",
@@ -188,7 +197,8 @@ If this is not an invoice/receipt, return: {"supplier_name":null,"invoice_date":
     })
 
     const text = resp.raw ?? '';
-    console.log('[receipt-scan] Claude response (first 400 chars):', text.slice(0, 400));
+    // GAPS-1 — the reply can hold a supplier's bank details now, so its text is no longer logged.
+    console.log('[receipt-scan] Claude response length:', text.length);
 
     // Strategy 1: extract full JSON object (supplier_name + lines)
     let parsed = extractJson(text);
@@ -204,8 +214,9 @@ If this is not an invoice/receipt, return: {"supplier_name":null,"invoice_date":
       supplierName = parsed.supplier_name ?? null;
       invoiceDate = parsed.invoice_date ?? null;
       invoiceTotal = parsed.invoice_total_aud ?? null;
+      billExtra = parsed;
     } else {
-      console.error('[receipt-scan] Parse failed:', text.slice(0, 800));
+      console.error('[receipt-scan] Parse failed, response length:', text.length);
       return NextResponse.json({
         extracted_lines: [], supplier_name: null, invoice_date: null, invoice_total_aud: null, line_count: 0,
         error: 'Aria could not read this invoice clearly. Try a photo with better lighting, or ensure the invoice text is clearly visible.',
@@ -316,8 +327,23 @@ If this is not an invoice/receipt, return: {"supplier_name":null,"invoice_date":
   }
   const low_margin = cost_updates.filter(u => u.margin_pct !== null && u.margin_pct < 20)
 
+  // GAPS-1 (B13) — the bill against the delivery, and its bank details against the last bill. Never fails the scan.
+  let bill_check: BillCheck | null = null
+  try {
+    bill_check = await checkScannedBill(business_id, {
+      supplierName, invoiceNumber: typeof billExtra.invoice_number === 'string' ? billExtra.invoice_number : null, invoiceDate, total: invoiceTotal,
+      pricesExGst: billExtra.unit_prices_include_gst === false, payment: readPayment(billExtra.payment_details),
+      lines: result.map((l: { description: string; unit_price_aud: number | null; matched_item: { id: string } | null }, i: number) => ({
+        // The bill's own quantity: the review list shows 1 when it was not printed, and 1 is not evidence.
+        description: String(l.description ?? ''), quantity: Number.isFinite(Number(extractedLines[i]?.quantity)) && extractedLines[i]?.quantity != null ? Number(extractedLines[i].quantity) : null,
+        unitPrice: l.unit_price_aud == null ? null : Number(l.unit_price_aud), productId: dataSource === 'aria_pos' ? l.matched_item?.id ?? null : null,
+      })),
+    })
+  } catch (e) { console.error('[receipt-scan] bill check failed:', (e as Error).message) }
+
   return NextResponse.json({
     extracted_lines: result,
+    bill_check,
     supplier_name: supplierName,
     invoice_date: invoiceDate,
     invoice_total_aud: invoiceTotal,

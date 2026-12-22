@@ -54,14 +54,18 @@ async function _GET(req: Request) {
   if (!tokens) return NextResponse.redirect(new URL('/dashboard/integrations?error=token_exchange_failed', req.url))
 
   const storeUrl = shop.startsWith('http') ? shop : `https://${shop}`
-  await supabaseAdmin.from('shopify_connections').upsert({
+  const { error: connErr } = await supabaseAdmin.from('shopify_connections').upsert({
     business_id: businessId,
     store_url: storeUrl,
     shop_name: shop,
     access_token: tokens.access_token,
     sync_status: 'connected',
     connected_at: new Date().toISOString(),
-  }, { onConflict: 'business_id,store_url' })
+  }, { onConflict: 'business_id' }) // the table allows one store per business
+  if (connErr) {
+    console.error('[shopify] connection not saved:', connErr.message)
+    return NextResponse.redirect(new URL('/dashboard/integrations?error=shopify_not_saved', req.url))
+  }
 
   await supabaseAdmin.from('pos_oauth_integrations').update({
     status: 'connected', auth_state_token: null, updated_at: new Date().toISOString(),

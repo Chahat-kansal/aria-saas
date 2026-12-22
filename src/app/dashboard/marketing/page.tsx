@@ -104,6 +104,19 @@ export default function MarketingPage() {
     } finally { setAriaLoading(false) }
   }
 
+  // A draft Aria prepared (loss radar, birthday, review request) or one whose first send did not go out.
+  async function sendDraft(c: Campaign) {
+    if (!window.confirm(`Send "${c.name}" now?\n\n${c.message ?? ''}`)) return
+    setSending(true)
+    try {
+      const r = await fetch(`/api/marketing/campaigns/${c.id}/send`, { method: 'POST' })
+      const j = await r.json().catch(() => ({})) as { error?: string; sent?: number }
+      window.alert(r.ok ? `Sent to ${j.sent ?? 0} customer${j.sent === 1 ? '' : 's'}.` : (j.error ?? 'It was not sent — please try again.'))
+      await load()
+    } catch { window.alert('Network error — it was not sent.')
+    } finally { setSending(false) }
+  }
+
   async function handleSend() {
     if (!formMsg.trim() || !formName.trim()) return
     setSending(true); setSendError('')
@@ -219,6 +232,9 @@ export default function MarketingPage() {
                   {pill(c.status, STATUS_COLOR[c.status] ?? '#888')}
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{c.sent_count ?? 0} sent</p>
                 </div>
+                {c.status === 'draft' && (
+                  <button onClick={() => void sendDraft(c)} disabled={sending} style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.6 : 1 }}>Send</button>
+                )}
               </div>
             ))}
           </div>

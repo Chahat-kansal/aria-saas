@@ -13,6 +13,7 @@ import {
   type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
 } from '@/lib/aria/public-chat-guard'
+import { ownConversation, saveWidgetTurn, widgetMode, storedModelHistory, HUMAN_HOLDING_REPLY } from '@/lib/inbox/widget-bridge'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -87,6 +88,14 @@ export async function POST(req: Request) {
         booking_created: false,
         booking_id: null,
       })
+    }
+
+    // ── INBOX-1 P1 — the conversation id must be THIS business's thread (else a new one starts), and a
+    // conversation a person has taken over is answered by that person, not the AI. ───────────────────
+    const ownConvId = await ownConversation(businessId, conversation_id)
+    if (ownConvId && (await widgetMode(businessId, ownConvId)) === 'human') {
+      await saveWidgetTurn({ businessId, conversationId: ownConvId, visitorId: visitor_id, turn: [{ role: 'user', content: String(message).slice(0, 4_000) }] })
+      return NextResponse.json({ reply: HUMAN_HOLDING_REPLY, conversation_id: ownConvId, booking_created: false, booking_id: null, human: true })
     }
 
     // ── Load business details ─────────────────────────────────────────────
@@ -234,26 +243,20 @@ export async function POST(req: Request) {
         faqs: Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>) : [],
         contactPhone: (config.escalation_phone as string | null) || biz?.phone || null,
       })
-      const dietaryMessages = [...history, { role: 'user', content: message }, { role: 'assistant', content: dietaryReply }]
-      let dietaryConvId = conversation_id ?? null
-      if (dietaryConvId) {
-        const { error: convErr } = await supabaseAdmin.from('widget_conversations').update({
-          messages: dietaryMessages, updated_at: new Date().toISOString(),
-        }).eq('id', dietaryConvId)
-        if (convErr) console.error('[public/widget/chat] conversation save failed:', convErr.message)
-      } else {
-        const { data: newConv, error: convErr } = await supabaseAdmin.from('widget_conversations').insert({
-          business_id: businessId, visitor_id: visitor_id ?? 'anonymous', messages: dietaryMessages,
-        }).select('id').maybeSingle()
-        if (convErr) console.error('[public/widget/chat] conversation save failed:', convErr.message)
-        dietaryConvId = newConv?.id ?? null
-      }
+      // INBOX-1 P1 — appended to the STORED thread (business-scoped), not overwritten by the browser's copy.
+      const dietaryConvId = await saveWidgetTurn({
+        businessId, conversationId: ownConvId, visitorId: visitor_id, legacyHistory: history,
+        turn: [{ role: 'user', content: message }, { role: 'assistant', content: dietaryReply }],
+      })
       return NextResponse.json({ reply: dietaryReply, conversation_id: dietaryConvId, booking_created: false, booking_id: null })
     }
 
     // ── Build message history for Claude ──────────────────────────────────
+    // INBOX-1 P1 — a stored thread is the history (it has the replies a person sent from the inbox); the
+    // browser's copy is used only for a conversation that has nothing stored yet.
+    const stored = await storedModelHistory(businessId, ownConvId)
     const msgs: Message[] = [
-      ...history.slice(-10),
+      ...(stored ?? history.slice(-10)),
       { role: 'user', content: message },
     ]
 
@@ -286,10 +289,11 @@ export async function POST(req: Request) {
 
     // ── Detect and process appointment booking ────────────────────────────
     let bookingId: string | null = null
-    let convId = conversation_id ?? null
+    let convId: string | null = ownConvId
     const apptData = apptEnabled ? parseAppointmentJSON(replyText) : null
 
     let slotFullMessage = ''
+    let bookingFailed = false
     if (apptData?.booking_confirmed) {
       const maxPerSlot = Number(config.max_bookings_per_slot ?? 1)
       const { data: existing } = await supabaseAdmin
@@ -303,8 +307,14 @@ export async function POST(req: Request) {
       if (slotFull) {
         slotFullMessage = '\n\nThat time slot (' + apptData.booking_date + ' at ' + apptData.booking_time + ') is already booked — sorry! Please pick another time and I\'ll lock it in for you.'
       } else {
-        const { data: booking } = await supabaseAdmin.from('bookings').insert({
+        // BROKEN-WRITES-1 (B10) — source 'widget' is refused by the table and the error was dropped, so the owner
+        // was texted a booking that did not exist. 'website' is the value the booking page already uses; the
+        // customer_* columns are the ones the Bookings screen shows.
+        const { data: booking, error: bookingErr } = await supabaseAdmin.from('bookings').insert({
           business_id: businessId,
+          customer_name: apptData.visitor_name,
+          customer_phone: apptData.visitor_phone || null,
+          customer_email: apptData.visitor_email || null,
           visitor_name: apptData.visitor_name,
           visitor_phone: apptData.visitor_phone || null,
           visitor_email: apptData.visitor_email || null,
@@ -312,14 +322,18 @@ export async function POST(req: Request) {
           booking_time: apptData.booking_time,
           service: apptData.service || null,
           status: 'confirmed',
-          source: 'widget',
+          source: 'website',
           notes: 'Booked via website chat widget',
         }).select('id').single()
 
         bookingId = booking?.id ?? null
+        if (!bookingId) {
+          bookingFailed = true
+          console.error('[widget/chat] booking was not saved:', bookingErr?.message)
+        }
 
         const ownerPhone = config.notification_phone || biz?.phone
-        if (ownerPhone) {
+        if (bookingId && ownerPhone) {
           const smsBody = [
             '📅 New booking via website chat!',
             'Business: ' + (biz?.name ?? ''),
@@ -335,7 +349,7 @@ export async function POST(req: Request) {
         }
 
         // SPINE-1 — identical row, now also emitting the 'proposed' moat event + real-time push.
-        await createDecision({
+        if (bookingId) await createDecision({
           business_id: businessId,
           domain: 'growth',
           kind: 'website_booking',
@@ -349,30 +363,8 @@ export async function POST(req: Request) {
     }
 
     // ── Save / update conversation ─────────────────────────────────────────
-    const updatedMessages = [
-      ...history,
-      { role: 'user', content: message },
-      { role: 'assistant', content: replyText },
-    ]
-
-    if (convId) {
-      await supabaseAdmin.from('widget_conversations').update({
-        messages: updatedMessages,
-        updated_at: new Date().toISOString(),
-        ...(bookingId ? { booking_id: bookingId } : {}),
-        ...(apptData?.visitor_name ? { visitor_name: apptData.visitor_name } : {}),
-        ...(apptData?.visitor_phone ? { visitor_phone: apptData.visitor_phone } : {}),
-        ...(apptData?.visitor_email ? { visitor_email: apptData.visitor_email } : {}),
-      }).eq('id', convId)
-    } else {
-      const { data: newConv } = await supabaseAdmin.from('widget_conversations').insert({
-        business_id: businessId,
-        visitor_id: visitor_id ?? 'anonymous',
-        messages: updatedMessages,
-        ...(bookingId ? { booking_id: bookingId } : {}),
-      }).select('id').single()
-      convId = newConv?.id ?? null
-    }
+    // INBOX-1 P1 — moved below the guard (saveWidgetTurn): the thread now stores what the visitor was
+    // actually shown, appended to the stored conversation and scoped to this business.
 
     // ── Strip JSON block from visible reply ───────────────────────────────
     // FIX-SAFETY-1 — then remove any price / stock / dietary sentence the model wrote and attach the
@@ -390,7 +382,16 @@ export async function POST(req: Request) {
       policy,
       ownerText,
     })
-    const visibleReply = guarded.reply + (slotFullMessage || '')
+    // The model's own text says "you're booked" — never show it for a booking that was not saved.
+    const visibleReply = bookingFailed
+      ? 'Sorry — I could not save that booking just now, so nothing is booked yet. Please try again in a moment' + (biz?.phone ? ', or call us on ' + biz.phone : '') + '.'
+      : guarded.reply + (slotFullMessage || '')
+
+    convId = await saveWidgetTurn({
+      businessId, conversationId: convId, visitorId: visitor_id, legacyHistory: history,
+      turn: [{ role: 'user', content: message }, { role: 'assistant', content: visibleReply }],
+      contact: { booking_id: bookingId, visitor_name: apptData?.visitor_name ?? null, visitor_phone: apptData?.visitor_phone ?? null, visitor_email: apptData?.visitor_email ?? null },
+    })
 
     return NextResponse.json({
       reply: visibleReply,

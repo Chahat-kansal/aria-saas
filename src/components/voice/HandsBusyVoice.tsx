@@ -80,17 +80,19 @@ export default function HandsBusyVoice({ muted, isBusy, settled, onAsk, onApprov
       const bytes = await fetchServerSpeech(text, lang)
       if (bytes && activeRef.current && !mutedRef.current) {
         const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }))
+        // GAPS-1 (B5) — audio that will not play is not "spoken": fall through to the device's voice.
+        let played = false
         try {
-          await new Promise<void>(resolve => {
+          played = await new Promise<boolean>(resolve => {
             const a = new Audio(url)
             audioRef.current = a
-            a.onended = () => resolve()
-            a.onerror = () => resolve()
-            a.onpause = () => resolve()
-            void a.play().catch(() => resolve())
+            a.onended = () => resolve(true)
+            a.onerror = () => resolve(false)
+            a.onpause = () => resolve(true)
+            void a.play().catch(() => resolve(false))
           })
         } finally { URL.revokeObjectURL(url); audioRef.current = null }
-        return
+        if (played || !activeRef.current || mutedRef.current) return
       }
     }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return

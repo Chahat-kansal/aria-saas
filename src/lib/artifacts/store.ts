@@ -150,13 +150,13 @@ export async function updateHead(businessId: string, artifactId: string, patch: 
  * A 60-second signed URL for one file of one version. The caller has ALREADY resolved the signed-in
  * owner's business; the version is re-read under that business, so another business's ids are a 404.
  */
-export async function signArtifactFile(businessId: string, artifactId: string, versionNo: number, format: ArtifactFormat, downloadName?: string | null, db: Db = supabaseAdmin): Promise<string | null> {
+export async function signArtifactFile(businessId: string, artifactId: string, versionNo: number, format: ArtifactFormat, downloadName?: string | null, db: Db = supabaseAdmin, save = false): Promise<string | null> {
   if (!isUuid(businessId) || !isUuid(artifactId) || !isArtifactFormat(format)) return null
   const v = await readVersion(businessId, artifactId, { no: versionNo }, db)
   if (!v) return null
   const { data, error } = await db.storage.from(ARTIFACT_BUCKET).createSignedUrl(
     artifactFilePath(businessId, artifactId, versionNo, 'artifact.' + format), ARTIFACT_SIGNED_TTL_SECONDS,
-    { download: format === 'html' || format === 'png' ? false : (safeFileStem(downloadName) + '.' + format) },
+    { download: !save && (format === 'html' || format === 'png') ? false : (safeFileStem(downloadName) + '.' + format) },
   )
   if (error) { if (/not.?found|does not exist/i.test(error.message)) return null; throw new Error('Could not sign the file link: ' + error.message) }
   return data?.signedUrl ?? null

@@ -304,11 +304,15 @@ export async function savePayrollRun(
     line_items: lines,
   }).select('id').single()
 
-  if (error || !run) return null
+  if (error || !run) {
+    console.error('[payroll] pay run was not saved:', error?.message)
+    return null
+  }
 
-  // Save individual line items
-  for (const l of lines) {
-    await supabaseAdmin.from('payroll_line_items').insert({
+  // Save individual line items — one insert, so either every staff line lands or none does.
+  // BROKEN-WRITES-1 (B17): the column is net_estimate_cents and there is no ytd column, so each line was
+  // refused, unread, and a run saved with no staff lines. YTD stays in payroll_runs.line_items.
+  const { error: linesErr } = lines.length === 0 ? { error: null } : await supabaseAdmin.from('payroll_line_items').insert(lines.map(l => ({
       payroll_run_id: run.id,
       business_id: businessId,
       staff_member_id: l.staff_member_id,
@@ -322,10 +326,16 @@ export async function savePayrollRun(
       tax_withheld_cents: l.tax_withheld_cents,
       superannuation_rate: l.superannuation_rate,
       super_cents: l.super_cents,
-      net_pay_cents: l.net_pay_cents,
-      ytd_gross_cents: l.ytd_gross_cents,
+      net_estimate_cents: l.net_pay_cents,
       timesheet_ids: l.timesheet_ids,
-    })
+  })))
+  if (linesErr) {
+    console.error('[payroll] staff lines were not saved:', linesErr.message)
+    // Take back the draft made a moment ago in this call: approving a run without lines would add nothing
+    // to timesheets while looking complete.
+    const { error: undoErr } = await supabaseAdmin.from('payroll_runs').delete().eq('id', run.id).eq('business_id', businessId).eq('status', 'draft')
+    if (undoErr) console.error('[payroll] draft run without lines could not be removed:', run.id, undoErr.message)
+    return null
   }
 
   return run.id

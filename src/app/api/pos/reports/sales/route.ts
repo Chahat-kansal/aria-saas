@@ -108,16 +108,17 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
       const allItems: Array<{ sale_id: string; product_name: string; category: string; quantity: number; unit_price: number }> = [];
       for (let i = 0; i < saleIds.length; i += chunkSize) {
         const chunk = saleIds.slice(i, i + chunkSize);
-        const { data: items } = await supabase
+        const { data: items, error: itemsErr } = await supabase
           .from('pos_sale_items')
-          .select('sale_id, product_name, category, quantity, unit_price')
+          .select('sale_id, product_name, quantity, unit_price, pos_products(category)')
           .in('sale_id', chunk);
-        if (items) allItems.push(...(items as typeof allItems));
+        if (itemsErr) return NextResponse.json({ error: 'Sale lines could not be read: ' + itemsErr.message }, { status: 500 });
+        if (items) allItems.push(...items.map(({ pos_products: p, ...i }) => ({ ...i, category: (p as { category?: string } | null)?.category ?? '' })) as typeof allItems);
       }
       for (const item of allItems) {
         const k = reportType === 'product'
           ? ((item.product_name as string | null) ?? 'Unknown Product')
-          : ((item.category as string | null) ?? 'Uncategorised');
+          : (item.category || 'Uncategorised');
         if (!grouped[k]) grouped[k] = { key: k, name: k, count: 0, total: 0 };
         grouped[k].count += item.quantity ?? 1;
         grouped[k].total += ((item.unit_price ?? 0) * (item.quantity ?? 1));

@@ -61,17 +61,22 @@ async function _POST(req: Request) {
   const body = parsed.data
   if (!DEVICE_TYPES.includes(body.device_type as typeof DEVICE_TYPES[number])) return NextResponse.json({ error: 'Invalid device_type' }, { status: 400 })
   if (!CONNECTION_TYPES.includes(body.connection_type as typeof CONNECTION_TYPES[number])) return NextResponse.json({ error: 'Invalid connection_type' }, { status: 400 })
+  // The form's connection names are finer than the table's; the exact one is kept in config.
+  const CONNECTION_STORED: Record<string, string> = { network_tcp: 'network', network_udp: 'network', hid: 'webhid', cloud: 'websocket' }
+  const given = body as { display_name?: unknown; name?: unknown }
   const payload: Record<string, unknown> = {
     business_id: bid,
+    // NOT NULL — the form has no name field, so no device could ever be added.
+    display_name: String(given.display_name || given.name || String(body.device_type).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())),
     device_type: body.device_type,
-    connection_type: body.connection_type,
+    connection_type: CONNECTION_STORED[String(body.connection_type)] ?? body.connection_type,
+    config: { ...((body.config as Record<string, unknown> | null) ?? {}), connection: body.connection_type },
     is_active: body.is_active ?? true,
   }
   if (body.outlet_id)       payload.outlet_id       = body.outlet_id
   if (body.register_id)     payload.register_id     = body.register_id
   if (body.network_address) payload.network_address = String(body.network_address)
   if (body.port)            payload.port            = Math.min(65535, Math.max(1, Number(body.port)))
-  if (body.config)          payload.config          = body.config
   const { data, error } = await supabase.from('pos_hardware_devices').insert(payload).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ device: data }, { status: 201 })

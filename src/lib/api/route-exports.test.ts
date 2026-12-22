@@ -8,7 +8,7 @@ import { execSync } from 'child_process'
 const ALLOWED = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'runtime', 'dynamic',
   'revalidate', 'maxDuration', 'fetchCache', 'preferredRegion', 'dynamicParams', 'generateStaticParams'])
 // Pre-existing exports that `next build` currently accepts; this list may only shrink.
-const GRANDFATHERED = new Set(['src/app/api/pos/parcel-tracking/route.ts:lookup17Track'])
+const GRANDFATHERED = new Set<string>([]) // BUILD-FIX: lookup17Track moved to src/lib/parcels/track17.ts
 
 export function badRouteExports(path: string, src: string): string[] {
   const bad: string[] = []

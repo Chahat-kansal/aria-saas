@@ -1,5 +1,6 @@
 'use client';
 import React from 'react';
+import { ClosestRewardLine } from '@/components/loyalty/ClosestRewardLine';
 
 /* ─── Shared type definitions ────────────────────────────────── */
 export interface ReceiptElement {
@@ -57,7 +58,7 @@ export interface ReceiptSale {
   payment_method?: string;
   cash_tendered?: number;
   change_given?: number;
-  customerSnapshot?: { name: string; loyalty_points?: number } | null;
+  customerSnapshot?: { id?: string; name: string; loyalty_points?: number } | null;
   businessName?: string;
   served_by?: string;
   loyaltyEarned?: number;
@@ -584,6 +585,8 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
                   <span style={{ fontWeight: 600 }}>{v}</span>
                 </div>
               ))}
+
+              {showLoyalty && <ClosestRewardLine customerId={sale.customerSnapshot?.id} saleId={sale.id ?? ''} style={{ textAlign: 'center', fontSize: 11, fontWeight: 600, color: '#111', marginTop: 8 }} />}
 
               {showLoyalty && (sale.loyaltyEarned || sale.customerSnapshot?.loyalty_points) && (
                 <>

@@ -1,4 +1,5 @@
 'use client'
+import DictateInto from '@/components/voice/DictateInto'
 import { useState } from 'react'
 
 export interface CustomerDetails {
@@ -80,7 +81,7 @@ export function CustomerCaptureModal({ orderType, onConfirm, onSkip, onClose }: 
           )}
 
           <div>
-            <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'block', marginBottom: 4 }}>Order notes</label>
+            <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'block', marginBottom: 4 }}>Order notes <DictateInto value={notes} onChange={setNotes} label="Say the notes" /></label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)}
               placeholder="Allergies, delivery instructions..."
               rows={2}

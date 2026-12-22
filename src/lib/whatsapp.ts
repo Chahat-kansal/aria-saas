@@ -6,13 +6,19 @@ import { normalisePhone } from '@/lib/clicksend'
 // configured nothing is sent externally (and absolutely no Twilio). Opt-out reuses sms_suppression.
 
 export type WaCategory = 'marketing' | 'transactional'
-export interface SendWaOptions { category?: WaCategory; businessId?: string | null; customerId?: string | null; template?: string }
+export interface SendWaOptions {
+  category?: WaCategory; businessId?: string | null; customerId?: string | null; template?: string
+  /** INBOX-1 — Meta WhatsApp Cloud API only: the business's own phone_number_id (its number sends the reply). */
+  phoneNumberId?: string | null
+}
 export interface WaResult { ok: boolean; status: 'sent' | 'skipped' | 'failed'; error?: string }
 
 /** A WhatsApp provider is configured (e.g. ClickSend WhatsApp). No provider → no external send. */
 export function whatsappConfigured(): boolean {
   const provider = process.env.WHATSAPP_PROVIDER
   if (provider === 'clicksend') return !!(process.env.CLICKSEND_USERNAME && process.env.CLICKSEND_API_KEY && process.env.CLICKSEND_WHATSAPP_FROM)
+  // INBOX-1 — Meta WhatsApp Cloud API (WhatsApp Business). Inert until the access token is set.
+  if (provider === 'meta') return !!process.env.META_WA_TOKEN
   return false
 }
 
@@ -20,7 +26,30 @@ async function logWa(row: { business_id: string | null; customer_id: string | nu
   try { await supabaseAdmin.from('loyalty_whatsapp_log').insert(row) } catch (e) { console.error('[whatsapp] log insert failed:', (e as Error).message) }
 }
 
-async function providerSend(to: string, body: string): Promise<WaResult> {
+/**
+ * INBOX-1 — Meta WhatsApp Cloud API send (POST /{phone_number_id}/messages, type text). Free-form text is
+ * only accepted inside the 24h customer-service window; the inbox checks that window before calling.
+ * META_WA_PHONE_NUMBER_ID is the platform default when a business has not set its own.
+ */
+async function metaSend(to: string, body: string, phoneNumberId: string | null | undefined): Promise<WaResult> {
+  const token = process.env.META_WA_TOKEN
+  const pnid = phoneNumberId || process.env.META_WA_PHONE_NUMBER_ID
+  if (!token || !pnid) return { ok: false, status: 'skipped', error: 'provider_not_configured' }
+  const version = process.env.META_WA_API_VERSION || 'v21.0'
+  try {
+    const res = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(pnid)}/messages`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: to.replace(/^\+/, ''), type: 'text', text: { preview_url: false, body } }),
+    })
+    const data = await res.json().catch(() => ({})) as { error?: { code?: number; message?: string } }
+    if (!res.ok) return { ok: false, status: 'failed', error: `meta_wa_${data.error?.code ?? res.status}` }
+    return { ok: true, status: 'sent' }
+  } catch (e) { return { ok: false, status: 'failed', error: (e as Error).message } }
+}
+
+async function providerSend(to: string, body: string, phoneNumberId?: string | null): Promise<WaResult> {
+  if (process.env.WHATSAPP_PROVIDER === 'meta') return metaSend(to, body, phoneNumberId)
   // Only ClickSend WhatsApp is wired today (no Twilio). Requires a registered WhatsApp number/template.
   if (process.env.WHATSAPP_PROVIDER !== 'clicksend') return { ok: false, status: 'skipped', error: 'provider_not_configured' }
   const auth = Buffer.from(`${process.env.CLICKSEND_USERNAME}:${process.env.CLICKSEND_API_KEY}`).toString('base64')
@@ -75,7 +104,7 @@ export async function sendWhatsApp(to: string, body: string, opts: SendWaOptions
     return { ok: false, status: 'skipped', error: 'provider_not_configured' }
   }
 
-  const r = await providerSend(phone, body)
+  const r = await providerSend(phone, body, opts.phoneNumberId)
   await logWa({ business_id: businessId, customer_id: opts.customerId ?? null, to_number: phone, template, status: r.status, error: r.error ?? null })
   return r
 }

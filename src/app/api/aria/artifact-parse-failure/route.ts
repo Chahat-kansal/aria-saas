@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -33,17 +34,17 @@ export async function POST(req: Request) {
     const parsed = await validateOptionalBody(req, ArtifactParseFailureBody)
     if ('error' in parsed) return parsed.error
     const { raw, type } = parsed.data
-    await supabaseAdmin.from('aria_ai_calls').insert({
+    const saved = await logAICallSafe({
       business_id: bid,
       agent_key: 'artifact_parse_failure',
       provider: 'other',
+      role: 'other',
       model_id: 'parser',
       success: false,
       error_message: `Failed to parse ${type ?? 'unknown'} artifact`,
       request_summary: ('[' + (type ?? 'unknown') + '] ' + (raw ?? '')).slice(0, 200),
-      created_at: new Date().toISOString(),
     })
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: saved })
   } catch {
     return NextResponse.json({ ok: false })
   }

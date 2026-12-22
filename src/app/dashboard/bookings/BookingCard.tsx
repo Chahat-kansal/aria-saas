@@ -35,6 +35,7 @@ export function BookingCard({ b, onStatus, onRemind, sending, onClick }: {
           {b.customer_phone && <span>📱 {b.customer_phone}</span>}
         </div>
         {b.notes && <p style={{ fontSize: 12, color: C.muted, marginTop: 4, fontStyle: 'italic' }}>"{b.notes}"</p>}
+        {b.aria_notes?.startsWith('Guest asked to add') && <p style={{ fontSize: 12, color: C.text, marginTop: 4 }}>{b.aria_notes}</p>}
       </div>
       <div onClick={e => e.stopPropagation()} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         {b.status === 'confirmed' && !b.reminder_sent_at && b.customer_phone && (

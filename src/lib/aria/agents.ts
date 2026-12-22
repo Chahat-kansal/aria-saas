@@ -58,6 +58,8 @@ Return ONLY valid JSON. No prose. No code fences.`
     scam_check: `Schema: { "type": "insight", "title": "n/a", "description": "scam check — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     // BRAIN-8 — both are called via the gateway (src/lib/artifacts/writer.ts), never runAgent.
     artifact_writer: `Schema: { "type": "insight", "title": "n/a", "description": "artifact spec writer — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
+    // INBOX-1 — the customer-inbox reply copilot; called via the gateway, never runAgent.
+    inbox_copilot: `Schema: { "type": "insight", "title": "n/a", "description": "inbox reply draft — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     artifact_critic: `Schema: { "type": "insight", "title": "n/a", "description": "artifact layout critic — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
     // PARITY-7/8 — gateway-only keys (plan-board drafts, mini-app specs).
     artifact_board: `Schema: { "type": "insight", "title": "n/a", "description": "plan-board drafter — called via the gateway, not runAgent", "rationale": "n/a", "confidence": "high" }`,
@@ -137,7 +139,7 @@ export async function runAgent(
     promo: 'sonnet', pricing: 'sonnet', inventory: 'haiku',
     compliance: 'sonnet', product_lookup: 'haiku', hardware: 'haiku',
     ops_narrative: 'haiku', generic: 'haiku',
-    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku', artifact_board: 'haiku', artifact_mini_app: 'haiku', research_plan: 'haiku', research_synthesis: 'sonnet', staff_translate: 'haiku',
+    intent_classifier: 'haiku', ask_aria: 'sonnet', ask_suggestions: 'haiku', reliability_eval: 'haiku', scam_check: 'haiku', artifact_writer: 'sonnet', artifact_critic: 'haiku', inbox_copilot: 'haiku', artifact_board: 'haiku', artifact_mini_app: 'haiku', research_plan: 'haiku', research_synthesis: 'sonnet', staff_translate: 'haiku',
     ask_files: 'haiku', ask_troubleshoot: 'sonnet',
     rostering: 'sonnet', hypothesis_engine: 'haiku',
     signal_engine_synth: 'haiku', memory_extractor: 'haiku',

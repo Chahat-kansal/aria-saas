@@ -1,3 +1,5 @@
+import { draftFromPlan, SEND_NEEDS_TAP } from './message-draft'
+import { mondayOf } from '@/lib/staff/schedule-week'
 import { createHash } from 'crypto'
 import { explicitPriceFor } from '@/lib/aria/compute/surcharge-policy'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -87,6 +89,7 @@ const CATEGORY_BY_ACTION_TYPE: Record<PlannedAction['type'], string> = {
   create_invoice: 'invoicing',
   approve_po_draft: 'inventory',
   // PARITY-3 P1 — propose-only photo proposals; listed for exhaustiveness, never executed here.
+  send_message: 'operations',
   receive_delivery: 'inventory',
   stock_count: 'inventory',
 }
@@ -512,10 +515,12 @@ export async function runAction(
         // Resolve the business's default outlet; an empty draft roster (owner fills shifts) is valid.
         const rosterOutlet = await resolveOutletId(supabase, businessId, null)
         if (!rosterOutlet) return { ok: false, affected_count: 0, error: 'No outlet found for this business — set up an outlet before drafting a roster.', rollback_available: false }
+        // ROSTER-ONE — every reader looks a week up by its Monday; any other date saved a roster nobody could open.
+        const rosterWeek = mondayOf(week_start)
         const { data: roster, error: rosterErr } = await supabase.from('pos_rosters').insert({
           business_id: businessId,
           outlet_id: rosterOutlet,
-          week_start,
+          week_start: rosterWeek,
           shifts: [],
           status: 'draft',
           published: false,
@@ -528,7 +533,7 @@ export async function runAction(
         if (rosterErr || !roster) return { ok: false, affected_count: 0, error: rosterErr?.message ?? 'Failed to create roster', rollback_available: false }
         entityIds = [roster.id]
         affectedCount = 1
-        afterState = { roster_id: roster.id, name: name ?? null, week_start, status: 'draft' }
+        afterState = { roster_id: roster.id, name: name ?? null, week_start: rosterWeek, status: 'draft' }
         break
       }
 
@@ -840,6 +845,22 @@ export async function runAction(
         beforeState = { status: 'pending_approval' }
         afterState = { status: 'approved', total_cost_cents: Number(draft.total_cost_cents ?? 0) }
         affectedCount = draftItems.length
+        break
+      }
+
+      case 'send_message': {
+        // GAPS-1 (B3) — reached only from send-message.ts, after the owner tapped Send on the card. The
+        // tap's fingerprint must match the words about to go; a plain "confirm" carries none and stops here.
+        const staged = draftFromPlan(action)
+        if (!staged || (action.payload as Record<string, unknown>).owner_tap !== staged.digest) {
+          return { ok: false, affected_count: 0, error: SEND_NEEDS_TAP, rollback_available: false }
+        }
+        const { deliverMessage } = await import('./deliver-message')
+        const failure = await deliverMessage(businessId, staged.draft)
+        if (failure) return { ok: false, affected_count: 0, error: failure, rollback_available: false }
+        entityType = staged.draft.channel
+        afterState = { channel: staged.draft.channel, to: staged.draft.to, subject: staged.draft.subject }
+        affectedCount = 1
         break
       }
 

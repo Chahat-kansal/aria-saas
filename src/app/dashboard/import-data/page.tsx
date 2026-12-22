@@ -1,4 +1,5 @@
 'use client';
+import CatchInput from '@/components/catch/CatchInput'
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -175,8 +176,7 @@ export default function ImportDataPage() {
               <UploadCloud className="mb-3 h-10 w-10 text-[#8ff1c9]" />
               <p className="text-base font-semibold text-white">Drop your {selectedType.label.toLowerCase()} here</p>
               <p className="mt-1 text-sm text-white/40">or choose a CSV file from your computer</p>
-              <input
-                type="file"
+              <CatchInput label="Import CSV"
                 accept=".csv,text/csv"
                 className="hidden"
                 onChange={event => {

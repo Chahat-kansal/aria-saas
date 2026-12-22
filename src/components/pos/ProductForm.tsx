@@ -1,4 +1,5 @@
 'use client'
+import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { GlassPanel } from '@/components/ui/GlassPanel'
@@ -401,9 +402,8 @@ export function ProductForm({ initial, mode, suppliers = [], categories = [] }: 
             {/* File picker */}
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: 'var(--bg-card)', border: '1px solid var(--divider)', cursor: imgBusy ? 'wait' : 'pointer', fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 10, opacity: imgBusy ? 0.6 : 1 }}>
               {'📷 Choose photo'}
-              <input
+              <CatchInput label="Product photo" busy={imgBusy}
                 ref={fileInputRef}
-                type="file"
                 accept="image/jpeg,image/png,image/webp"
                 style={{ display: 'none' }}
                 onChange={handleFileSelect}

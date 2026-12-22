@@ -4,7 +4,7 @@ export const maxDuration = 300
 
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { generateDeliverable } from '@/lib/aria/deliverables'
+import { runJob, plainJobError, JobCancelled } from '@/lib/aria/jobs/run-job'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { notifyOwner } from '@/lib/push/notifyOwner'
 import { runKey } from '@/lib/aria/proactive/run-key'
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // PARITY-RESEARCH P3 — a research task runs the research engine (plan → searches → pages → cited
   // report) on this same durable runner, instead of generateDeliverable. Every other task is unchanged.
   // The task's business is the ROW's business — a body business_id that disagrees is refused.
-  const spec = (task.spec ?? {}) as { kind?: string }
+  const spec = (task.spec ?? {}) as { kind?: string; goal_id?: string }
   if (spec.kind === 'research') {
     if (bid !== task.business_id) return NextResponse.json({ error: 'business mismatch' }, { status: 400 })
     const { runResearchTask } = await import('@/lib/aria/research/engine')
@@ -71,15 +71,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const startedAt = new Date().toISOString()
-  // OWNER-APP PH-2 — steps here are deliberately a single real step, not a fabricated multi-stage
-  // checklist: generateDeliverable() is one opaque async call from this route's perspective, with
-  // no intermediate progress callback. Claiming step-by-step progress this pipeline can't actually
-  // report would violate GROUNDING-TEETH ("real states only, never fake progress"). The Jobs tab's
-  // richer per-step checklist is exercised by dev-seed data demonstrating the UI, not by this real
-  // execution path — flagged in the sprint report, not silently faked here.
+  // GAPS-1 (K3) — the job goes to the maker that can do it (lib/aria/jobs/run-job.ts), which writes each real
+  // step as it starts. This first one stands only until then.
   await supabaseAdmin.from('aria_user_tasks').update({
     status: 'running', started_at: startedAt, updated_at: startedAt,
-    steps: [{ label: 'Working on your request', state: 'active' }], progress_step: 0,
+    steps: [{ label: 'Starting', state: 'active' }], progress_step: 0,
   }).eq('id', task_id)
 
   try {
@@ -92,7 +88,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (bizErr) console.error('[process-user-task] business read failed:', bizErr.message)
     const industry = (bizInfo as { industry?: string } | null)?.industry ?? 'retail'
     const bizSlug = (bizInfo as { slug?: string } | null)?.slug ?? ''
-    const result = await generateDeliverable(bid, null, task.task_prompt, 'dashboard', industry)
+    if (bid !== task.business_id) return NextResponse.json({ error: 'business mismatch' }, { status: 400 })
+    const result = await runJob({ taskId: task_id, businessId: bid, title: task.title as string, prompt: task.task_prompt as string, industry, goalId: spec.goal_id ?? null })
+    const { data: stepRow, error: stepErr } = await supabaseAdmin.from('aria_user_tasks').select('steps').eq('id', task_id).maybeSingle()
+    if (stepErr) console.error('[process-user-task] steps read failed:', stepErr.message)
+    const doneSteps = ((stepRow?.steps ?? []) as Array<{ label: string; state: string }>).map(x => (x.state === 'active' ? { ...x, state: 'done' } : x))
 
     const completedAt = new Date().toISOString()
     // PARITY-12 P5 — a job the owner STOPPED (or replaced with a change) while it ran stays stopped: the
@@ -103,8 +103,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       completed_at: completedAt,
       updated_at: completedAt,
       last_run_at: completedAt,
-      steps: [{ label: 'Working on your request', state: 'done' }],
-      progress_step: 1,
+      error_message: null,
+      ...(doneSteps.length ? { steps: doneSteps, progress_step: doneSteps.length } : {}),
     }).eq('id', task_id).neq('status', 'cancelled').select('id').maybeSingle()
     if (finishErr) console.error('[process-user-task] done update failed:', finishErr.message)
     if (!finished && !finishErr) return NextResponse.json({ ok: true, cancelled: true, output_id: result.outputId })
@@ -120,7 +120,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       // buzz once in its life. One notification per run (job id + date) instead; one-off jobs unchanged.
       business_id: bid, subject_type: 'job', subject_id: task.schedule ? runKey(task_id, completedAt.slice(0, 10)) : task_id, reason: 'job_done',
       title: 'Aria finished: ' + (task.title as string),
-      body: 'Your deliverable is ready to open.',
+      body: result.note ?? 'It’s ready to open.',
       url: '/owner/' + bizSlug + '/jobs',
     }).catch(() => {})
 
@@ -143,16 +143,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({ ok: true, output_id: result.outputId })
   } catch (err) {
-    const msg = (err as Error).message
+    // The owner stopped it part-way: it stays 'cancelled', and nothing is announced.
+    if (err instanceof JobCancelled) return NextResponse.json({ ok: true, cancelled: true })
+    console.error('[process-user-task] job failed:', task_id, (err as Error).message)
+    const msg = plainJobError((err as Error).message)
     const failedAt = new Date().toISOString()
-    await supabaseAdmin.from('aria_user_tasks').update({
+    const { data: at, error: atErr } = await supabaseAdmin.from('aria_user_tasks').select('steps').eq('id', task_id).maybeSingle()
+    if (atErr) console.error('[process-user-task] steps read failed:', atErr.message)
+    const { error: failErr } = await supabaseAdmin.from('aria_user_tasks').update({
       status: 'failed',
       error_message: msg,
       completed_at: failedAt,
       updated_at: failedAt,
       last_run_at: failedAt,
-      steps: [{ label: 'Working on your request', state: 'failed' }],
-    }).eq('id', task_id)
+      steps: ((at?.steps ?? []) as Array<{ label: string; state: string }>).map(x => (x.state === 'active' ? { ...x, state: 'failed' } : x)),
+    }).eq('id', task_id).neq('status', 'cancelled')
+    if (failErr) console.error('[process-user-task] failure could not be recorded:', failErr.message)
     await recordEvent({ business_id: bid, entity_type: 'job', entity_id: task_id, event_type: 'job_failed', actor: 'cron' })
     // OWNER-APP PH-4 — a failed job needs a human: the work the owner delegated did NOT happen, and
     // only they can decide whether it matters. Re-reads slug here because the failure may have been
@@ -162,7 +168,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       await notifyOwner({
         business_id: bid, subject_type: 'job', subject_id: task_id, reason: 'job_failed',
         title: 'A job didn\'t finish',
-        body: (task.title as string) + ' — tap to see what went wrong.',
+        body: (task.title as string) + '. ' + msg,
         url: '/owner/' + ((b?.slug as string) ?? '') + '/jobs',
       })
     })().catch(() => {})

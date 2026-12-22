@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
 import { selectStt } from '@/lib/voice/select'
+import { voiceHealth, workingVoiceEnv } from '@/lib/voice/health'
 import { isVoiceLanguage, DEFAULT_VOICE_LANGUAGE } from '@/lib/voice/languages'
 import { VoiceProviderError } from '@/lib/voice/types'
 import { logVoiceCall, voiceModelFor } from '@/lib/voice/log'
@@ -36,7 +37,7 @@ export const POST = withBusinessContext('voice/stt', async (req: Request, _ctx, 
   if (!form || !file || typeof file === 'string') return NextResponse.json({ error: 'audio required' }, { status: 400 })
   const lang = form.get('language')
   const language = isVoiceLanguage(lang) ? lang : DEFAULT_VOICE_LANGUAGE
-  const stt = selectStt(process.env, language)
+  const stt = selectStt(workingVoiceEnv(process.env, await voiceHealth(process.env)), language)
   if (!stt) return NextResponse.json({ error: 'no_provider', fallback: 'browser' }, { status: 404 })
   const blob = file as Blob
   if (blob.size === 0) return NextResponse.json({ error: 'empty audio' }, { status: 400 })

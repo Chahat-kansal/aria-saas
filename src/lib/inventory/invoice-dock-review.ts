@@ -13,14 +13,13 @@ import { assessBankChangeContext, buildPaymentChangeCard, detectPaymentDetailCha
 // pos_stocktake_items; the ONLY write is one pending aria_autopilot_actions row via createDecision.
 // Never adjusts stock, cost, a bill's status, or any payment. Never contacts the supplier.
 //
-// ⚠ WAITING FOR INVOICES: there is no caller yet. supplier_invoices = 0 rows and has no line
-// table; V6 ARIA-INBOX / M122 OCR will produce `SupplierBill` and call this. The engine is proven
-// on fixtures. RULE 11: no LLM call anywhere on this path.
+// CALLED BY (GAPS-1, 23 Dec 2026): bill-checks.ts, from the bill scan and a bill photo in Ask.
+// RULE 11: no LLM call anywhere on this path.
 
 export interface ReviewResult {
   proposed: boolean
   decisionId: string | null
-  skipped?: 'already_pending' | 'nothing_to_raise'
+  skipped?: 'already_pending' | 'nothing_to_raise' | 'no_delivery'
 }
 
 async function loadDock(sb: SupabaseClient, businessId: string, bill: SupplierBill): Promise<{ dock: DockLine[]; ctx: DockContext }> {
@@ -79,7 +78,7 @@ async function loadCountsAfter(sb: SupabaseClient, businessId: string, productId
 }
 
 /** Check one supplier bill against the dock and propose an owner card if anything is off. */
-export async function reviewSupplierBill(sb: SupabaseClient, businessId: string, bill: SupplierBill): Promise<ReviewResult> {
+export async function reviewSupplierBill(sb: SupabaseClient, businessId: string, bill: SupplierBill, opts: { /** GAPS-1 — with no received order, say so instead of calling every line "billed but not ordered". */ requireDelivery?: boolean } = {}): Promise<ReviewResult> {
   // Dedupe: one pending card per bill.
   const { data: existing, error: exErr } = await sb.from('aria_autopilot_actions').select('id')
     .eq('business_id', businessId).eq('kind', INVOICE_DOCK_KIND).eq('status', 'pending')
@@ -88,6 +87,7 @@ export async function reviewSupplierBill(sb: SupabaseClient, businessId: string,
   if (existing && existing.length > 0) return { proposed: false, decisionId: null, skipped: 'already_pending' }
 
   const { dock, ctx } = await loadDock(sb, businessId, bill)
+  if (opts.requireDelivery && dock.length === 0) return { proposed: false, decisionId: null, skipped: 'no_delivery' }
   const productIds = dock.map(d => d.productId).filter((p): p is string => !!p)
   const counts = await loadCountsAfter(sb, businessId, productIds, ctx.receivedAt)
   const lines = matchInvoiceToDock(bill.lines, dock, counts)
@@ -135,8 +135,10 @@ export async function reviewSupplierPaymentDetails(
   lastSeen: PaymentDetails | null,
   /** SCAM-QW5 — optional: how the bill arrived. Omitted → the card is exactly as before. */
   context?: BankChangeContext,
+  /** GAPS-1 — already compared by fingerprint (bill-checks.ts): the raw earlier details are never stored. */
+  compared?: PaymentChange & { /** names these exact new details, so a yes on this card accepts only them */ key?: string },
 ): Promise<ReviewResult & { status: PaymentChange['status'] }> {
-  const change = detectPaymentDetailChange(current, lastSeen)
+  const change = compared ?? detectPaymentDetailChange(current, lastSeen)
   const extra = change.status === 'changed' && context ? await loadBankChangeSignals(sb, businessId, bill, context) : undefined
   const card = buildPaymentChangeCard(bill, change, extra)
   if (!card) return { proposed: false, decisionId: null, skipped: 'nothing_to_raise', status: change.status }
@@ -153,7 +155,7 @@ export async function reviewSupplierPaymentDetails(
     kind: PAYMENT_CHANGE_KIND,
     title: card.title,
     subtitle: card.subtitle,
-    payload: card.payload as unknown as Record<string, unknown>,
+    payload: { ...(card.payload as unknown as Record<string, unknown>), ...(compared?.key ? { details_key: compared.key } : {}) },
     aria_reason: card.aria_reason,
     priority: card.priority,
     category: 'supplier',

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { newCountRow, toCountItem } from '@/lib/warehouse/cycle-count-row'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { getBusinessItems, getBusinessSales } from '@/lib/business-data';
 import { NextResponse } from 'next/server';
@@ -33,15 +34,17 @@ async function _POST(req: Request) {
   }
 
   // Last count dates
-  const { data: lastCounts } = await supabase
+  const { data: lastCounts, error: lastErr } = await supabase
     .from('warehouse_cycle_counts')
-    .select('item_id, counted_at')
+    .select('item_ids, completed_at')
     .eq('business_id', business_id)
-    .order('counted_at', { ascending: false });
+    .eq('status', 'completed')
+    .order('completed_at', { ascending: false });
+  if (lastErr) return NextResponse.json({ error: lastErr.message }, { status: 500 });
 
   const lastCountMap: Record<string, string> = {};
   for (const c of lastCounts ?? []) {
-    if (!lastCountMap[c.item_id]) lastCountMap[c.item_id] = c.counted_at;
+    for (const id of (c.item_ids as string[] | null) ?? []) if (!lastCountMap[id]) lastCountMap[id] = c.completed_at as string;
   }
 
   // Score items: high velocity + not counted recently = higher priority
@@ -57,21 +60,12 @@ async function _POST(req: Request) {
 
   // Create a cycle count session
   const sessionDate = new Date().toISOString().split('T')[0];
-  const rows = selected.map(i => ({
-    business_id,
-    item_id: i.id,
-    item_name: i.name,
-    expected_qty: i.currentStock,
-    counted_qty: null,
-    variance: null,
-    counted_at: sessionDate,
-    status: 'pending',
-  }));
+  const rows = selected.map(i => newCountRow(business_id, { id: i.id, name: i.name, expected: i.currentStock }, sessionDate));
 
   const { data: inserted, error: e } = await supabase.from('warehouse_cycle_counts').insert(rows).select();
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
 
-  return NextResponse.json({ items: inserted ?? [], session_date: sessionDate });
+  return NextResponse.json({ items: (inserted ?? []).map(toCountItem), session_date: sessionDate });
 }
 
 export const POST = withErrorCapture('warehouse/cycle-count/generate', _POST)

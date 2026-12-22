@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { track } from '@/lib/analytics';
+import { usableShifts } from '@/lib/staff/roster-shape';
 
 interface Shift { staff_id: string; staff_name: string; hour: number; day: string; hourly_rate_cents: number; }
 interface RosterRow { outlet_id: string; week_start: string; shifts: Shift[]; total_hours: number; total_cost_cents: number; published: boolean; }
@@ -16,6 +17,18 @@ function staffColor(staffId: string): string {
 }
 
 const PALETTE = STAFF_COLORS;
+
+// ROSTER-ONE — this page draws one box per person per hour. Rosters now hold whole shifts, so each is laid out
+// over the hours it touches; the older hourly rows still draw as they did.
+function toHourBlocks(raw: unknown): Shift[] {
+  const rows = Array.isArray(raw) ? raw as Array<Partial<Shift>> : [];
+  const old = rows.filter((s): s is Shift => !!s && typeof s.day === 'string' && Number.isInteger(s.hour) && typeof s.staff_id === 'string' && typeof s.staff_name === 'string');
+  const whole = usableShifts(rows).shifts.flatMap(s => {
+    const from = Number(s.start_time.slice(11, 13)), to = Number(s.end_time.slice(11, 13)) + (s.end_time.slice(14, 16) === '00' ? 0 : 1);
+    return Array.from({ length: Math.max(0, to - from) }, (_, i) => ({ staff_id: s.staff_member_id, staff_name: s.staff_name, hour: from + i, day: s.start_time.slice(0, 10), hourly_rate_cents: 0 }));
+  });
+  return [...old, ...whole];
+}
 const fmtHour = (h: number) => h < 12 ? `${h}am` : h === 12 ? '12pm' : `${h - 12}pm`;
 
 function buildGrid(roster: RosterRow) {
@@ -53,7 +66,7 @@ export default function ScheduleAgentPage() {
       const decs: Decision[] = d.decisions ?? [];
       const rs: RosterRow[] = (d.roster ?? []).map((r: Record<string, unknown>) => ({
         ...r,
-        shifts: Array.isArray(r.shifts) ? (r.shifts as Shift[]) : [],
+        shifts: toHourBlocks(r.shifts),
       }));
       setDecisions(decs);
       setRosters(rs);
@@ -75,7 +88,7 @@ export default function ScheduleAgentPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? 'Run failed');
       const n = (data.decisions ?? []).length;
-      setToast({ message: n > 0 ? `Aria generated ${n} roster${n !== 1 ? 's' : ''}` : 'No rosters generated — add staff first', ok: n > 0 });
+      setToast({ message: n > 0 ? `Aria generated ${n} roster${n !== 1 ? 's' : ''}` : 'Nothing new. Next week already has a roster, or your staff or opening hours are not set up yet.', ok: n > 0 });
     } catch {
       setToast({ message: 'Run failed — check logs', ok: false });
     } finally {
@@ -87,10 +100,18 @@ export default function ScheduleAgentPage() {
 
   async function publish(decId: string) {
     setPublishing(true);
-    await fetch('/api/pos/agents/schedule', {
+    const res = await fetch('/api/pos/agents/schedule', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'approve', decision_id: decId }),
     });
+    const answer = await res.json().catch(() => ({}));
+    if (!res.ok || answer.success === false) {
+      setToast({ message: answer.error ?? 'The roster was not published. Try again.', ok: false });
+      setTimeout(() => setToast(null), 6000);
+      setPublishing(false);
+      setConfirmPublish(false);
+      return;
+    }
     const dec = decisions.find(d => d.id === decId);
     track('roster_published', { week_start: dec?.decision_data?.week_start, total_hours: dec?.decision_data?.total_hours, total_cost_cents: dec?.decision_data?.total_cost_cents });
     track('agent_decision_approved', { agent_type: 'schedule', projected_impact_cents: dec?.projected_impact_cents ?? 0 });
@@ -100,8 +121,12 @@ export default function ScheduleAgentPage() {
   }
 
   const outletNames = new Map(decisions.map(d => [d.decision_data.outlet_id, d.decision_data.outlet_name]));
-  const pendingDec = decisions.find(d => selected && d.decision_data.outlet_id === selected.outlet_id) ?? decisions[0] ?? null;
+  // ROSTER-ONE — only the decision about the roster on screen: Publish acts on the decision's own week.
+  const pendingDec = selected ? decisions.find(d => d.decision_data.outlet_id === selected.outlet_id && d.decision_data.week_start === selected.week_start) ?? null : decisions[0] ?? null;
   const gridData = selected && selected.shifts.length > 0 ? buildGrid(selected) : null;
+  const used = (selected?.shifts ?? []).map(s => s.hour);
+  const firstHour = Math.min(HOURS[0], ...used), lastHour = Math.max(HOURS[HOURS.length - 1], ...used);
+  const hours = Array.from({ length: lastHour - firstHour + 1 }, (_, i) => i + firstHour);
   const staffNames = gridData ? [...gridData.nameColorMap.keys()] : [];
 
   return (
@@ -194,7 +219,7 @@ export default function ScheduleAgentPage() {
                 })}
               </div>
 
-              {HOURS.map(hour => (
+              {hours.map(hour => (
                 <div key={hour} style={{ display: 'grid', gridTemplateColumns: `72px repeat(${gridData.dates.length}, 1fr)`, borderBottom: '1px solid var(--divider)' }}>
                   <div style={{ padding: '4px 10px', fontSize: 10, color: 'var(--text-tertiary)', fontWeight: 600, background: 'var(--bg-elevated)', borderRight: '1px solid var(--divider)', display: 'flex', alignItems: 'center' }}>
                     {fmtHour(hour)}

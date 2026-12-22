@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { foldInsights } from '@/lib/aria/insight-copies'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -28,16 +29,18 @@ async function _GET() {
     .eq('status', 'pending')
     .or(OWNER_VISIBLE_ACTIONS_OR) // MOBILE-CHECK-2 F2 — no ops alerts to owners
     .order('created_at', { ascending: false })
-    .limit(20)
+    .limit(200)
 
   if (queryError) console.error('[pending-insights] query error:', queryError.message)
 
   // Sort: high → medium → low; remap column names to what the panel expects
   const order: Record<string, number> = { high: 0, medium: 1, low: 2 }
-  const insights = (rows ?? [])
+  const insights = foldInsights(rows ?? []) // APPROVE-FIX-1 — copies of one idea are one card
     .sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3))
+    .slice(0, 20)
     .map(r => ({
       id: r.id,
+      copies: r.copies,
       category: r.category,
       priority: r.priority,
       title: r.title,

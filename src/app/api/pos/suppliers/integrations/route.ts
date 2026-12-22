@@ -55,11 +55,14 @@ async function _POST(request: NextRequest) {
   if (!bid) return NextResponse.json({ error: 'no_business' }, { status: 404 })
 
   if (action === 'disconnect' && supplier_key) {
-    await supabase
+    // REPAIR-6 P2 — 'disconnected' is rejected by pos_oauth_integrations_status_check; 'revoked' is the
+    // allowed value (PARITY-11's Slack fix). The error is read: a failed disconnect is no longer an ok.
+    const { error: discErr } = await supabase
       .from('pos_oauth_integrations')
-      .update({ status: 'disconnected', updated_at: new Date().toISOString() })
+      .update({ status: 'revoked', updated_at: new Date().toISOString() })
       .eq('business_id', bid)
       .eq('integration_key', supplier_key)
+    if (discErr) return NextResponse.json({ error: discErr.message }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 

@@ -27,14 +27,15 @@ async function _GET(req: Request) {
 
   // Log our own run, so the watcher is watched.
   try {
-    await supabaseAdmin.from('cron_logs').insert({
+    const { error } = await supabaseAdmin.from('cron_logs').insert({
       job_name: 'inertness-scan',
       started_at: startedAt,
       finished_at: new Date().toISOString(),
       businesses_processed: 0,
-      status: 'success',
+      status: 'completed',
       errors: report.suspicious.length,
     })
+    if (error) console.error('[inertness-scan] cron_logs insert refused:', error.message)
   } catch (e) {
     console.error('[inertness-scan] cron_logs insert failed (non-fatal):', (e as Error).message)
   }

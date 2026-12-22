@@ -4,7 +4,7 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { lookup17Track } from '@/app/api/pos/parcel-tracking/route'
+import { lookup17Track } from '@/lib/parcels/track17'
 import { upsertAriaAction } from '@/lib/aria/upsert-aria-action'
 
 // Daily cron — polls every non-delivered parcel and refreshes its status

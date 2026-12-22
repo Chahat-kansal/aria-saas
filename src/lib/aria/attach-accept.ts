@@ -7,18 +7,19 @@
  * request shape from here, so they cannot drift (failure pattern #4). Client-safe: no server imports.
  */
 
-/** The classic page's exact `accept` string. */
-export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.xlsx,.xls,.csv,.txt,.md,.json'
+/** The classic page's `accept` string, plus Word (GAPS-1 E1). */
+export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json'
 
 /** ask/route.ts reads `files.slice(0, 5)`. More would be silently dropped server-side. */
 export const ATTACH_MAX = 5
 
 type FileLike = { name: string; type: string }
 
-const EXT_OK = /\.(xlsx|xls|csv|txt|md|json|pdf|png|jpe?g|webp|gif)$/i
+const EXT_OK = /\.(docx|xlsx|xls|csv|txt|md|json|pdf|png|jpe?g|webp|gif)$/i
 const MIME_OK = new Set([
   'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'text/csv', 'text/plain', 'text/markdown', 'application/json',
 ])
 

@@ -1,17 +1,12 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { answerInsight } from '@/lib/aria/answer-insight'
 
-async function _POST(_req: Request, context: { params: Promise<{ id: string }> | { id: string } }, { supabase, businessId: bid }: BusinessContext) {
+async function _POST(_req: Request, context: { params: Promise<{ id: string }> | { id: string } }, { businessId: bid }: BusinessContext) {
   const { id } = 'then' in context.params ? await context.params : context.params
-
-  const { error } = await supabase
-    .from('aria_actions')
-    .update({ status: 'approved', updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .eq('business_id', bid)
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  const r = await answerInsight(bid, id, 'approved')
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ ok: true })
 }
 

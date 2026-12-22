@@ -28,17 +28,18 @@ async function _GET(req: Request) {
   const productId = searchParams.get('product_id');
   if (!productId) return NextResponse.json({ error: 'product_id required' }, { status: 400 });
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('pos_inventory_transfer_items')
     .select(`
       id, quantity_requested, quantity_sent, quantity_received, variance_units, unit_cost,
       pos_inventory_transfers!inner(id, transfer_number, status, from_outlet_id, to_outlet_id, business_id, shipped_at, received_at, reconciled_at)
     `)
     .eq('product_id', productId)
-    .eq('business_id', bid)
+    .eq('pos_inventory_transfers.business_id', bid)
     .order('created_at', { ascending: false })
     .limit(50);
 
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ history: data ?? [] });
 }
 

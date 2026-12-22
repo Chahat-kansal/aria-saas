@@ -242,6 +242,7 @@ export async function persistMemories(
       // this" can find it) and its sensitivity (recall filters sensitive unless opted in).
       sensitivity: sensitivityFor(m.content, gate.settings) ?? 'sensitive',
       source_conversation_id: sourceConversationId,
+      goal_id: gate.goalId ?? null, // GAPS-1 (G5)
     }))
 
   if (toInsert.length === 0) return { inserted: 0, skipped: memories.length }

@@ -289,9 +289,11 @@ async function rCountAccuracy(sb: SupabaseClient, bid: string, range: { start: s
 }
 
 async function rReceivedVsOrdered(sb: SupabaseClient, bid: string, range: { start: string; end: string }): Promise<{ sections: ReportSection[]; note: string | null }> {
-  const { data: pos } = await sb.from('pos_purchase_orders')
-    .select('id, order_number, po_number, supplier_name, total_amount, status, created_at, received_at')
+  const { data: pos, error: posErr } = await sb.from('pos_purchase_orders')
+    .select('id, order_number, total, status, created_at, received_at, pos_suppliers(name)')
     .eq('business_id', bid).gte('created_at', range.start).lte('created_at', range.end).limit(500)
+
+  if (posErr) throw new Error('Purchase orders could not be read: ' + posErr.message) // an empty report would say nothing was ordered
 
   const receivedIds = (pos ?? []).filter(p => p.status === 'received').map(p => p.id as string)
   const { data: items } = receivedIds.length
@@ -300,10 +302,10 @@ async function rReceivedVsOrdered(sb: SupabaseClient, bid: string, range: { star
         .in('order_id', receivedIds).limit(5000)
     : { data: [] as Array<Record<string, unknown>> }
 
-  const poLabel = (p: Record<string, unknown>) => String(p.order_number ?? p.po_number ?? p.id).slice(0, 14)
+  const poLabel = (p: Record<string, unknown>) => String(p.order_number ?? p.id).slice(0, 14)
   const poRows = (pos ?? []).map(p => [
-    poLabel(p), String(p.supplier_name ?? '—'), String(p.status ?? '—'),
-    money(Number(p.total_amount) || 0),
+    poLabel(p), String((p.pos_suppliers as unknown as { name?: string } | null)?.name ?? '—'), String(p.status ?? '—'),
+    money(Number(p.total) || 0),
     p.received_at ? String(p.received_at).slice(0, 10) : 'open',
   ])
 
@@ -322,7 +324,7 @@ async function rReceivedVsOrdered(sb: SupabaseClient, bid: string, range: { star
   const supplierMap = new Map<string, { total: number; short: number; shortDollars: number }>()
   for (const it of items ?? []) {
     const po = (pos ?? []).find(p => p.id === it.order_id)
-    const sname = String(po?.supplier_name ?? 'Unknown')
+    const sname = String((po?.pos_suppliers as unknown as { name?: string } | null | undefined)?.name ?? 'Unknown')
     const ordered = Number(it.quantity_ordered) || 0
     const received = Number(it.quantity_received) || 0
     const s = supplierMap.get(sname) ?? { total: 0, short: 0, shortDollars: 0 }

@@ -93,7 +93,7 @@ async function _POST(req: Request) {
     let executionResult: { success: boolean; detail: string; rollback_data?: Record<string, unknown> } = { success: false, detail: '' }
 
     if (plan.action_type === 'winback_campaign') {
-      executionResult = await executeWinbackCampaign(String(business_id), plan.payload, user.id)
+      executionResult = await executeWinbackCampaign(String(business_id), plan.payload)
     } else if (plan.action_type === 'draft_review_replies') {
       executionResult = await executeDraftReviewReplies(String(business_id), plan.payload)
     } else {
@@ -106,11 +106,12 @@ async function _POST(req: Request) {
 
     // Update aria_action status if we have an ID
     if (aria_action_id) {
-      await supabaseAdmin
+      const { error: actErr } = await supabaseAdmin
         .from('aria_actions')
-        .update({ status: 'executed', executed_at: new Date().toISOString(), executed_by_user_id: user.id })
+        .update({ status: 'executed', executed_by_user_id: user.id, updated_at: new Date().toISOString() })
         .eq('id', String(aria_action_id))
         .eq('business_id', String(business_id))
+      if (actErr) console.error('[aria/plan] action not marked executed:', actErr.message)
       // I4-VERIFY: this auto-execute path skips the 'approved' PATCH branch, so it was creating NO
       // linked outcome. Create it here at the terminal state (idempotent). Fire-and-forget.
       void onActionExecuted(String(aria_action_id), String(business_id))
@@ -154,12 +155,18 @@ async function _POST(req: Request) {
 async function executeWinbackCampaign(
   businessId: string,
   payload: Record<string, unknown>,
-  userId: string,
 ): Promise<{ success: boolean; detail: string; rollback_data?: Record<string, unknown> }> {
   const customerIds = (payload.customer_ids ?? []) as string[]
   const message = String(payload.message ?? 'We miss you! Come back this week for a special offer — just show this message.')
 
   if (customerIds.length === 0) return { success: false, detail: 'No customers to target' }
+
+  // The ids arrive from the browser: keep only this business's own customers.
+  const { data: owned, error: ownedErr } = await supabaseAdmin
+    .from('pos_customers').select('id').eq('business_id', businessId).in('id', customerIds)
+  if (ownedErr) return { success: false, detail: ownedErr.message }
+  const targets = (owned ?? []).map(o => o.id as string)
+  if (targets.length === 0) return { success: false, detail: 'No customers to target' }
 
   const { data: campaign, error } = await supabaseAdmin
     .from('campaigns')
@@ -168,23 +175,31 @@ async function executeWinbackCampaign(
       name: 'Loss Radar Winback — ' + new Date().toLocaleDateString('en-AU'),
       type: 'winback',
       channel: 'sms',
-      target_type: 'list',
+      target_type: 'manual', // hand-picked: the people are the campaign_recipients rows below
       message,
-      status: 'draft',
+      status: 'scheduled', // no time set = waiting for the owner to send it (lib/marketing/campaign-status.ts)
       aria_generated: true,
-      aria_rationale: 'Auto-drafted by Morning Loss Radar — ' + customerIds.length + ' lapsing customers',
+      aria_rationale: 'Auto-drafted by Morning Loss Radar — ' + targets.length + ' lapsing customers',
       created_at: new Date().toISOString(),
-      user_id: userId,
     })
     .select('id')
     .single()
 
   if (error) return { success: false, detail: error.message }
 
+  const campaignId = (campaign as { id: string }).id
+  const { error: recErr } = await supabaseAdmin.from('campaign_recipients').insert(targets.map(id => ({
+    campaign_id: campaignId, customer_id: id, business_id: businessId, channel: 'sms', status: 'pending',
+  })))
+  if (recErr) {
+    console.error('[aria/plan] winback recipients not saved:', recErr.message)
+    return { success: false, detail: 'The campaign was saved but its customers were not, so it cannot be sent: ' + recErr.message }
+  }
+
   return {
     success: true,
-    detail: 'Winback campaign draft created for ' + customerIds.length + ' customer' + (customerIds.length !== 1 ? 's' : '') + '. Open Campaigns to review and send.',
-    rollback_data: { campaign_id: (campaign as { id: string }).id, customer_ids: customerIds },
+    detail: 'Winback campaign draft created for ' + targets.length + ' customer' + (targets.length !== 1 ? 's' : '') + '. Open Campaigns to review and send.',
+    rollback_data: { campaign_id: campaignId, customer_ids: targets },
   }
 }
 

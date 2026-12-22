@@ -1,3 +1,4 @@
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendSMS } from '@/lib/clicksend'
 import { sendEmail } from '@/lib/external-apis'
@@ -65,19 +66,19 @@ export class ReputationDefenceAgent extends BaseAgent {
       const data = await res.json() as { result?: { reviews?: Array<{ author_name: string; profile_photo_url?: string; rating: number; text: string; time: number; author_url?: string }> } }
       const reviews = data.result?.reviews ?? []
 
-      for (const r of reviews) {
-        const external_id = 'g_' + r.time + '_' + (r.author_url ?? r.author_name).replace(/\W/g, '')
-        await supabaseAdmin.from('business_reviews').upsert({
+      // BROKEN-WRITES-1 — the column is external_review_id and has no unique index, so the upsert this used
+      // was refused and no review was ever stored. Known ids are looked up and left as they are.
+      const { error: revErr } = await upsertByKey(supabaseAdmin, 'business_reviews', reviews.map(r => ({
           business_id,
           platform: 'google',
-          external_id,
+          external_review_id: 'g_' + r.time + '_' + (r.author_url ?? r.author_name).replace(/\W/g, ''),
           reviewer_name: r.author_name,
           reviewer_photo_url: r.profile_photo_url ?? null,
           rating: r.rating,
           review_text: r.text,
           review_date: new Date(r.time * 1000).toISOString(),
-        }, { onConflict: 'business_id,platform,external_id', ignoreDuplicates: true })
-      }
+      })), { key: ['business_id', 'platform', 'external_review_id'], ignoreExisting: true })
+      if (revErr) console.error('[reputation-defence] reviews not stored:', revErr.message)
     } catch (e) { console.error('[non-fatal]', e) }
   }
 
@@ -112,13 +113,15 @@ export class ReputationDefenceAgent extends BaseAgent {
           business_id,
         })
         if (result) {
-          await supabaseAdmin.from('business_reviews').update({
+          const { error: anErr } = await supabaseAdmin.from('business_reviews').update({
             sentiment: result.sentiment,
             sentiment_score: result.score,
             key_themes: result.key_themes,
             is_crisis: result.is_crisis,
-            aspect_scores: result.aspect_scores ?? null,
+            // aspect_scores has no column; asking to save it rejected the whole row, so the same reviews were
+            // sent to the model again every night.
           }).eq('id', review.id)
+          if (anErr) console.error('[reputation-defence] analysis not saved:', anErr.message)
         }
       } catch { /* per-review non-fatal */ }
     }
@@ -139,7 +142,7 @@ export class ReputationDefenceAgent extends BaseAgent {
       .eq('business_id', business_id)
       .eq('response_status', 'posted')
       .not('response_text', 'is', null)
-      .order('response_posted_at', { ascending: false })
+      .order('responded_at', { ascending: false })
       .limit(8)
 
     const toneExamples = (posted ?? [])
@@ -211,7 +214,8 @@ export class ReputationDefenceAgent extends BaseAgent {
       try {
         const { data: biz } = await supabaseAdmin.from('businesses').select('user_id,name').eq('id', business_id).maybeSingle()
         if (biz?.user_id) {
-          const { data: profile } = await supabaseAdmin.from('staff_members').select('phone').eq('user_id', biz.user_id).maybeSingle()
+          const { data: profile, error: profileErr } = await supabaseAdmin.from('staff_members').select('phone:mobile').eq('user_id', biz.user_id).maybeSingle()
+          if (profileErr) console.error('[reputation] owner phone read failed:', profileErr.message)
           if (profile?.phone) {
             // AUD-1: ClickSend SMS helper (Twilio npm pkg dropped); no-op if SMS unconfigured.
             await sendSMS(
@@ -296,12 +300,13 @@ export class ReputationDefenceAgent extends BaseAgent {
       try {
         // Check no request sent in last 90 days
         const d90 = new Date(now.getTime() - 90 * 86400000).toISOString()
-        const { count: existing } = await supabaseAdmin
+        const { count: existing, error: existErr } = await supabaseAdmin
           .from('review_requests')
           .select('id', { count: 'exact', head: true })
           .eq('business_id', business_id)
           .eq('customer_id', sale.customer_id)
           .gte('sent_at', d90)
+        if (existErr) { console.error('[reputation-defence] could not check earlier requests, not sending:', existErr.message); continue }
         if ((existing ?? 0) > 0) continue
 
         const { data: customer } = await supabaseAdmin
@@ -334,14 +339,17 @@ export class ReputationDefenceAgent extends BaseAgent {
         }
 
         if (channel) {
-          await supabaseAdmin.from('review_requests').insert({
+          const { error: reqErr } = await supabaseAdmin.from('review_requests').insert({
             business_id,
             customer_id: sale.customer_id,
             sale_id: sale.id,
             channel,
-            message_text: msg,
-            google_review_link: reviewLink || null,
+            message_preview: msg.slice(0, 500),
+            status: 'sent',
+            sent_at: new Date().toISOString(),
           })
+          // This row is what stops the same customer being asked again within 90 days.
+          if (reqErr) console.error('[reputation-defence] review request SENT BUT NOT RECORDED:', reqErr.message)
           await supabaseAdmin.from('aria_autopilot_actions').insert({
             business_id,
             agent_type: 'reputation_defence',
@@ -367,18 +375,19 @@ export class ReputationDefenceAgent extends BaseAgent {
       const ownAvg = ownRatings.length > 0 ? ownRatings.reduce((s, v) => s + v, 0) / ownRatings.length : 0
       const ownCount = ownRatings.length
 
-      const { data: competitors } = await supabaseAdmin
-        .from('aria_competitor_watches')
-        .select('competitor_name,competitor_data')
+      // Ratings are kept per check in competitor_snapshots (cron/competitor-monitor), newest first.
+      const { data: snaps, error: snapErr } = await supabaseAdmin
+        .from('competitor_snapshots')
+        .select('competitor_name,rating,review_count')
         .eq('business_id', business_id)
-        .eq('is_active', true)
-        .limit(5)
-        .then(r => r, () => ({ data: null }))
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (snapErr) console.error('[reputation-defence] competitor ratings read failed:', snapErr.message)
+      const latest = new Map((snaps ?? []).slice().reverse().map(s => [String(s.competitor_name), s]))
 
-      for (const comp of competitors ?? []) {
-        const info = comp.competitor_data as Record<string, unknown> | null
-        const compRating = Number(info?.rating ?? 0)
-        const compCount = Number(info?.user_ratings_total ?? info?.review_count ?? 0)
+      for (const comp of [...latest.values()].slice(0, 5)) {
+        const compRating = Number(comp.rating ?? 0)
+        const compCount = Number(comp.review_count ?? 0)
         if (compRating <= 0) continue
         const ratingGap = compRating - ownAvg
         const countGap = compCount - ownCount

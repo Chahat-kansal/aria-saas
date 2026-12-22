@@ -1,3 +1,4 @@
+import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supplierNamesFor } from './invoice-dock-load'
 
@@ -265,14 +266,14 @@ export async function scanExceptions(
     // Today's slow_mover tasks — de-dup: skip velocity_drop if slow_mover already covers the product
     const todayAest = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date())
     const { data: slowMoverTasks } = await sb.from('inventory_tasks')
-      .select('product_id')
+      .select('product_id, title, task_type')
       .eq('business_id', businessId)
-      .eq('task_type', 'slow_mover')
+      .eq('task_type', storedTaskType('slow_mover'))
       .eq('due_date', todayAest)
       .eq('status', 'open')
       .limit(100)
     const slowMoverProducts = new Set(
-      (slowMoverTasks ?? []).map(t => t.product_id as string | null).filter((p): p is string => Boolean(p))
+      (slowMoverTasks ?? []).filter(t => taskKind(t) === 'slow_mover').map(t => t.product_id as string | null).filter((p): p is string => Boolean(p))
     )
 
     // Products with enough prior history to compute a meaningful rate

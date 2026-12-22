@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { venueMonday } from '@/lib/staff/schedule-week'
+import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
+import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
 import RosterGrid from '@/components/staff/RosterGrid'
 import RosterToolbar from '@/components/staff/RosterToolbar'
 import ShiftModal from '@/components/staff/ShiftModal'
@@ -20,9 +21,7 @@ function getMondayOfWeek(d: Date, tz?: string | null): string {
 }
 
 function addWeeks(weekStart: string, n: number): string {
-  const d = new Date(weekStart + 'T12:00:00Z')
-  d.setDate(d.getDate() + n * 7)
-  return d.toISOString().slice(0, 10)
+  return shiftWeek(weekStart, n)
 }
 
 const EMPTY_SUMMARY: RosterSummary = { total_hours: 0, total_cost_cents: 0, by_day: {}, by_staff: {}, conflicts: [] }
@@ -43,13 +42,14 @@ export default function RosterPage() {
   const [aiReasoning, setAiReasoning] = useState<string | null>(null)
   const [modal, setModal] = useState<{ day: string; shift?: Partial<ShiftEntry> } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  const [availability, setAvailability] = useState<Array<{ staff_member_id: string; day_of_week: number; available: boolean; start_time: string | null; end_time: string | null; staff_name: string | null }>>([])
+  const [availability, setAvailability] = useState<Array<AvailabilityRow & { staff_name: string | null }>>([])
   const [leave, setLeave] = useState<LeaveRecord[]>([])
   const [templates, setTemplates] = useState<Array<{ id: string; name: string; shifts: ShiftEntry[] }>>([])
   const [showAvailability, setShowAvailability] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [conflicts, setConflicts] = useState<string[]>([])
+  const [loadNote, setLoadNote] = useState<string | null>(null)
   // MB1 P5 — the draft as it stood when the cost card was first shown for this week. A save/publish
   // of a CHANGED draft records before/after cost (audit row, no savings figure — MB18).
   const priceBaseline = useRef<{ week: string; shifts: ShiftEntry[]; shown_at: string } | null>(null)
@@ -67,10 +67,7 @@ export default function RosterPage() {
     }).catch(() => { /* audit record only — never blocks the save */ })
   }
 
-  const weekDays = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(weekStart + 'T12:00:00Z'); d.setDate(d.getDate() + i)
-    return d.toISOString().slice(0, 10)
-  })
+  const weekDays = weekDatesFrom(weekStart)
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000) }
 
@@ -79,36 +76,40 @@ export default function RosterPage() {
     setLoading(true)
     setIsDirty(false)
     setAiReasoning(null)
+    setLoadNote(null)
+    setConflicts([])
     try {
       const [rosterRes, staffRes, areasRes] = await Promise.all([
         fetch(`/api/staff/roster?week_start=${weekStart}`),
         fetch('/api/staff/members?status=active&limit=100'),
         fetch('/api/staff/areas'),
       ])
-      const rosterData = await rosterRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary }
+      const rosterData = await rosterRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; skipped_note?: string | null; error?: string }
+      // ROSTER-ONE — an unread roster is not an empty one: say so before anyone builds over it.
+      setLoadNote(rosterRes.ok ? rosterData.skipped_note ?? null : 'This week\'s roster could not be loaded. Reload the page before you change anything.')
       const staffData = await staffRes.json() as { members?: StaffMember[] }
       const areasData = await areasRes.json() as { areas?: AreaOption[] }
-      setShifts(rosterData.shifts ?? [])
+      setShifts(usableShifts(rosterData.shifts, venueTz).shifts)
       setSummary(rosterData.summary ?? EMPTY_SUMMARY)
       setStaff((staffData.members ?? []).map((m: StaffMember) => ({ ...m, color: m.color ?? '#6366f1' })))
       setAreas(areasData.areas ?? [])
     } catch { /* keep empty state */ }
     setLoading(false)
     // Load availability, leave, and templates in parallel (non-blocking)
-    const weekEnd = new Date(weekStart + 'T12:00:00Z')
-    weekEnd.setDate(weekEnd.getDate() + 6)
-    const weekEndStr = weekEnd.toISOString().slice(0, 10)
+    const weekEndStr = weekDatesFrom(weekStart)[6]
     Promise.all([
       fetch('/api/staff/availability').then(r => r.json()).then(d => setAvailability(d.availability ?? [])),
       fetch('/api/staff/roster/templates').then(r => r.json()).then(d => setTemplates(d.templates ?? [])),
       fetch('/api/staff/leave?status=approved').then(r => r.json()).then(d => {
-        const filtered = (d.leave ?? [] as LeaveRecord[]).filter(
+        // ROSTER-ONE — the leave route answers staff_id; this page and the grid read staff_member_id, so no
+        // approved leave ever showed here.
+        const filtered = ((d.leave ?? []) as Array<LeaveRecord & { staff_id?: string }>).map(l => ({ ...l, staff_member_id: l.staff_member_id ?? l.staff_id ?? '' })).filter(
           (l: LeaveRecord) => l.start_date <= weekEndStr && l.end_date >= weekStart
         )
         setLeave(filtered)
       }),
     ]).catch(() => {})
-  }, [weekStart])
+  }, [weekStart, venueTz])
 
   useEffect(() => { loadWeek() }, [loadWeek])
 
@@ -148,20 +149,19 @@ export default function RosterPage() {
         const aStart = new Date(a.start_time).getTime(), aEnd = new Date(a.end_time).getTime()
         const bStart = new Date(b.start_time).getTime(), bEnd = new Date(b.end_time).getTime()
         if (aStart < bEnd && aEnd > bStart) {
-          issues.push(`⚠ ${a.staff_name} is double-booked on ${new Date(a.start_time).toLocaleDateString('en-AU', { weekday: 'short' })}`)
+          issues.push(`⚠ ${a.staff_name} is double-booked on ${dayWord(a.start_time)}`)
         }
       })
     })
     shiftList.forEach(s => {
-      const shiftDay = new Date(s.start_time).getDay()
-      const avail = availability.find(a => a.staff_member_id === s.staff_member_id && a.day_of_week === shiftDay)
-      if (avail && !avail.available) {
-        issues.push(`⚠ ${s.staff_name} is unavailable on ${new Date(s.start_time).toLocaleDateString('en-AU', { weekday: 'long' })}`)
+      const clash = availability.some(a => a.staff_member_id === s.staff_member_id && clashesWithAvailability(a, s.start_time, s.end_time))
+      if (clash) {
+        issues.push(`⚠ ${s.staff_name} is unavailable on ${dayWord(s.start_time)}`)
       }
       const shiftDate = s.start_time.slice(0, 10)
       const onLeave = leave.find(l => l.staff_member_id === s.staff_member_id && shiftDate >= l.start_date && shiftDate <= l.end_date)
       if (onLeave) {
-        issues.push(`⚠ ${s.staff_name} is on ${onLeave.leave_type.replace(/_/g, ' ')} leave on ${new Date(s.start_time).toLocaleDateString('en-AU', { weekday: 'long' })}`)
+        issues.push(`⚠ ${s.staff_name} is on ${onLeave.leave_type.replace(/_/g, ' ')} leave on ${dayWord(s.start_time)}`)
       }
     })
     setConflicts([...new Set(issues)])
@@ -192,9 +192,10 @@ export default function RosterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, shifts, status: 'draft' }),
       })
-      const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary }
+      const data = await res.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary; error?: string }
+      if (!res.ok) { showToast(data.error ?? 'Save failed — try again'); setIsSaving(false); return }
       if (data.shifts) { setShifts(data.shifts); setSummary(data.summary ?? EMPTY_SUMMARY) }
-      if (res.ok) recordPriceEdit('save', shifts)
+      recordPriceEdit('save', shifts)
       setIsDirty(false)
       showToast('Roster saved as draft')
     } catch { showToast('Save failed — try again') }
@@ -213,14 +214,17 @@ export default function RosterPage() {
   }
 
   const loadTemplate = (template: typeof templates[0]) => {
-    const mapped = (template.shifts ?? []).map((s: ShiftEntry, i: number) => {
-      const dayOffset = new Date(s.start_time).getDay()
+    // ROSTER-ONE — also reads the old generator's templates ({ staff_id, date, start_time: '09:00' }), which
+    // loaded as shifts with no time. Costs are worked out for the new dates when it is saved.
+    const { shifts: usable, skipped } = templateShifts(template.shifts, venueTz)
+    const mapped = usable.map((s: ShiftEntry, i: number) => {
+      const dayOffset = shiftWeekday(s.start_time)
       const idx = dayOffset === 0 ? 6 : dayOffset - 1
       const targetDate = weekDays[idx] ?? weekDays[0]
       return { ...s, id: `tpl-${i}-${Date.now()}`, start_time: `${targetDate}T${s.start_time.slice(11, 16)}:00`, end_time: `${targetDate}T${s.end_time.slice(11, 16)}:00` }
     })
     setShifts(mapped); setIsDirty(true); detectConflicts(mapped)
-    setShowTemplates(false); showToast(`Loaded template: ${template.name}`)
+    setShowTemplates(false); showToast(`Loaded template: ${template.name}` + (skipped ? ` (${skipped} entries had no usable times)` : ''))
   }
 
   const handlePublish = async () => {
@@ -232,8 +236,10 @@ export default function RosterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, shifts }),
       })
-      const data = await res.json() as { notified?: number }
-      if (res.ok) recordPriceEdit('publish', shifts)
+      const data = await res.json() as { notified?: number; error?: string }
+      // ROSTER-ONE — a refused publish said "Published! 0 staff notified."
+      if (!res.ok) { showToast(data.error ?? 'Publish failed'); setIsPublishing(false); return }
+      recordPriceEdit('publish', shifts)
       showToast(`Published! ${data.notified ?? 0} staff notified.`)
       setIsDirty(false)
     } catch { showToast('Publish failed') }
@@ -241,6 +247,8 @@ export default function RosterPage() {
   }
 
   const handleAIDraft = async () => {
+    // ROSTER-ONE — the draft is saved straight away, so ask before it takes the place of what is here.
+    if (shifts.length > 0 && !confirm(`Replace the ${shifts.length} shifts on this week with a new draft? Staff stop seeing this week until you publish again.`)) return
     setIsGenerating(true)
     setAiReasoning(null)
     try {
@@ -249,12 +257,13 @@ export default function RosterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart }),
       })
-      const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[] }
+      const data = await res.json() as { shifts?: ShiftEntry[]; reasoning?: string; conflicts?: string[]; error?: string }
+      if (!res.ok) { showToast(data.error ?? 'AI draft failed'); setIsGenerating(false); return }
       if (data.shifts && data.shifts.length > 0) {
         setShifts(data.shifts)
         priceBaseline.current = null // a fresh AI draft is not an owner edit of the priced one
         setAiReasoning(data.reasoning ?? null)
-        if (data.conflicts?.length) setConflicts(data.conflicts)
+        setConflicts(data.conflicts ?? [])
         setIsDirty(false)
         showToast(`Aria drafted ${data.shifts.length} shifts — review and edit before publishing`)
         // Auto-save so shifts appear in the grid immediately and persist
@@ -265,10 +274,11 @@ export default function RosterPage() {
             body: JSON.stringify({ week_start: weekStart, shifts: data.shifts, status: 'draft' }),
           })
           const saved = await saveRes.json() as { shifts?: ShiftEntry[]; summary?: RosterSummary }
-          if (saved.shifts) { setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
-        } catch { /* grid already has shifts — save failed silently */ }
+          if (saveRes.ok && saved.shifts) { setShifts(saved.shifts); setSummary(saved.summary ?? EMPTY_SUMMARY) }
+          else { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
+        } catch { setIsDirty(true); showToast('Drafted, but not saved yet. Press Save draft.') }
       } else {
-        alert(data.reasoning || 'Aria could not generate a roster — make sure staff members are added first.')
+        alert([data.reasoning, ...(data.conflicts ?? [])].filter(Boolean).join('\n') || 'Aria could not generate a roster — make sure staff members are added first.')
       }
     } catch { showToast('AI draft failed') }
     setIsGenerating(false)
@@ -278,15 +288,16 @@ export default function RosterPage() {
     const prevWeek = addWeeks(weekStart, -1)
     try {
       const res = await fetch(`/api/staff/roster?week_start=${prevWeek}`)
-      const data = await res.json() as { shifts?: ShiftEntry[] }
-      const prevShifts = data.shifts ?? []
+      const data = await res.json() as { shifts?: ShiftEntry[]; error?: string }
+      if (!res.ok) { showToast(data.error ?? 'Copy failed'); return }
+      const prevShifts = usableShifts(data.shifts, venueTz).shifts
       if (!prevShifts.length) { showToast('No roster found for last week'); return }
       // Shift dates forward by 7 days
       const copied = prevShifts.map(s => ({
         ...s,
         id: crypto.randomUUID(),
-        start_time: offsetDate(s.start_time, 7),
-        end_time: offsetDate(s.end_time, 7),
+        start_time: moveShiftTime(s.start_time, 7, venueTz),
+        end_time: moveShiftTime(s.end_time, 7, venueTz),
         ai_generated: false,
         confirmed_by_staff: false,
         status: 'scheduled' as const,
@@ -351,6 +362,12 @@ export default function RosterPage() {
         <button onClick={() => setShowAvailability(v => !v)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: showAvailability ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.05)', color: showAvailability ? '#7FB897' : 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.1)' }}>Availability</button>
       </div>
 
+      {loadNote && (
+        <div className="px-6 py-2 flex-shrink-0" role="status" style={{ background: 'rgba(245,158,11,0.08)', borderBottom: '1px solid rgba(245,158,11,0.25)' }}>
+          <p className="text-xs" style={{ color: '#f59e0b', margin: '2px 0' }}>{loadNote}</p>
+        </div>
+      )}
+
       {/* Conflict warnings */}
       {conflicts.length > 0 && (
         <div className="px-6 py-2 flex-shrink-0" style={{ background: 'rgba(239,68,68,0.08)', borderBottom: '1px solid rgba(239,68,68,0.2)' }}>
@@ -401,10 +418,11 @@ export default function RosterPage() {
                     <tr key={staffId}>
                       <td style={{ padding: '3px 8px', color: '#e5e7eb', fontWeight: 500 }}>{name}</td>
                       {[1,2,3,4,5,6,0].map(day => {
-                        const a = staffAvail.find(av => av.day_of_week === day)
+                        const a = staffAvail.find(av => av.available !== true && !av.specific_date && av.day_of_week === day)
+                        const window = a ? unavailableWindow(a) : null
                         return (
                           <td key={day} style={{ padding: '3px 8px', textAlign: 'center' }}>
-                            {!a || a.available ? <span style={{ color: '#7FB897' }}>✓</span> : <span style={{ color: '#ef4444' }}>✕</span>}
+                            {!a ? <span style={{ color: '#7FB897' }}>✓</span> : <span style={{ color: '#ef4444' }}>✕{window ? ' ' + window : ''}</span>}
                           </td>
                         )
                       })}
@@ -433,6 +451,7 @@ export default function RosterPage() {
             onCellClick={handleCellClick}
             onShiftEdit={handleShiftEdit}
             onShiftDelete={handleShiftDelete}
+            timezone={venueTz}
           />
         )}
       </div>
@@ -460,9 +479,8 @@ export default function RosterPage() {
   )
 }
 
-function offsetDate(isoString: string, days: number): string {
-  const d = new Date(isoString)
-  d.setDate(d.getDate() + days)
-  return d.toISOString()
+/** "Monday", from the shift's own calendar date. */
+function dayWord(start: string): string {
+  return new Date(naiveWall(start).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })
 }
 

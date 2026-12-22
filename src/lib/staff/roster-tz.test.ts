@@ -190,3 +190,25 @@ describe('FIX-ROSTER-TZ — the loaders carry the venue zone (the saved-roster a
     expect(priceShift(SUN_MEL, inputs.rates.s1, inputs.ctx, inputs.employment.ann ?? null).cost_cents).toBe(36036)
   })
 })
+
+// ROSTER-ONE — the stored shape is naive venue time. `new Date('2026-12-19T14:00:00')` on a UTC server is
+// 1 am Sunday in Melbourne, so a Saturday shift was looked up at the SUNDAY rate on file.
+// MUTATION CHECK: put `new Date(s.start_time)` back in hydrateShiftCosts and this goes red (under TZ=UTC).
+describe('ROSTER-ONE — a naive Saturday afternoon shift uses Saturday\'s rate on file', () => {
+  it('Melbourne, 2 pm Saturday', async () => {
+    rates.length = 0
+    rates.push(
+      { rate_type: 'weekend', hourly_rate_cents: 9000, applies_to_days: [0], effective_from: '2026-01-01' },
+      { rate_type: 'weekend', hourly_rate_cents: 5000, applies_to_days: [6], effective_from: '2026-01-01' },
+    )
+    const shift = {
+      id: 'n1', staff_member_id: 'ann', staff_name: 'Ann', staff_color: '#fff', outlet_id: null, area_id: null, area_name: null, role: null,
+      start_time: '2026-12-19T14:00:00', end_time: '2026-12-19T17:00:00', break_minutes: 0, hours: 3, notes: null,
+      ai_generated: true, confirmed_by_staff: false, status: 'scheduled' as const,
+    }
+    const [priced] = await hydrateShiftCosts([shift], 'b1')
+    rates.length = 0
+    const want = priceShiftPay({ start: shift.start_time, end: shift.end_time, rateCents: 5000, employmentType: 'casual', awards: awardContextFor('cafe', 'VIC').awards, state: 'VIC' })
+    expect(priced.cost_cents).toBe(want.cents)
+  })
+})

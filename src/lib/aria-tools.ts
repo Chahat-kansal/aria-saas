@@ -1,3 +1,4 @@
+import { bookingStatus } from '@/lib/bookings/no-show'
 import type { Tool } from '@anthropic-ai/sdk/resources/messages';
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -221,6 +222,24 @@ NEVER refuse on schema errors — system has self-healing fallback.`,
         format: { type: 'string', enum: ['xlsx', 'csv'] },
       },
       required: ['title', 'entity'],
+    },
+  },
+  {
+    name: 'build_spreadsheet',
+    description: `Build an Excel workbook with LIVE formulas: a cash-flow forecast, roster cost, recipe costing, pricing or break-even model. Use when the owner wants a model, template, budget, forecast or calculator in a spreadsheet. For a plain list of records use generate_report.
+Read the real figures with your tools FIRST. Row 1 is the headers, so the first data row is row 2. A cell is a number, text, null (unknown: never invent it) or a formula such as "=B2*C2", "=SUM(D2:D8)", "=Inputs!B2". Allowed: + - * / comparisons, SUM AVERAGE MIN MAX COUNT ROUND ABS IF SUMPRODUCT. Put anything the owner may change in its own cell and refer to it. notes must say where every typed-in number came from.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        sheets: { type: 'array', items: { type: 'object', properties: {
+          name: { type: 'string' },
+          columns: { type: 'array', items: { type: 'object', properties: { header: { type: 'string' }, format: { type: 'string', enum: ['money', 'number', 'percent', 'text'] } }, required: ['header'] } },
+          rows: { type: 'array', items: { type: 'array', items: {} } },
+        }, required: ['name', 'columns', 'rows'] } },
+        notes: { type: 'array', items: { type: 'string' }, description: 'One line per source or assumption' },
+      },
+      required: ['title', 'sheets', 'notes'],
     },
   },
   {
@@ -940,10 +959,9 @@ async function generateReport(input: Record<string, unknown>, businessId: string
     buf = Buffer.from(XLSX.utils.sheet_to_csv(ws), 'utf-8');
     mime = 'text/csv';
   } else {
-    const ws = XLSX.utils.json_to_sheet(filtered);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, title.slice(0, 31));
-    buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    // GAPS-1 (D4) — typed columns, frozen headers and live SUM / value formulas (was values only).
+    const { exportWorkbook } = await import('@/lib/aria/spreadsheet/workbook');
+    buf = await exportWorkbook(title, filtered as Array<Record<string, unknown>>);
     mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   }
 
@@ -956,6 +974,24 @@ async function generateReport(input: Record<string, unknown>, businessId: string
 
   const { data: signed } = await supabaseAdmin.storage.from('reports').createSignedUrl(path, 3600);
   return { ok: true, filename, rows: filtered.length, download_url: signed?.signedUrl, format, preview: filtered.slice(0, 5) };
+}
+
+/** GAPS-1 (C5) — a workbook of the cells and formulas Aria proposes, every formula checked and worked out in code. */
+async function buildSpreadsheet(input: Record<string, unknown>, businessId: string): Promise<unknown> {
+  const { readModel, modelWorkbook } = await import('@/lib/aria/spreadsheet/workbook');
+  const model = readModel(input);
+  if ('error' in model) return { error: model.error };
+  let built: Awaited<ReturnType<typeof modelWorkbook>>;
+  try { built = await modelWorkbook(model); } catch (e) { return { error: 'Not built. ' + (e as Error).message + '. Fix it and call this again.' }; }
+  const filename = (model.title.replace(/[^a-zA-Z0-9-]+/g, '_').slice(0, 50) || 'Spreadsheet') + '.xlsx';
+  const path = `aria-reports/${businessId}/${randomUUID()}_${filename}`;
+  const { error } = await supabaseAdmin.storage.from('reports').upload(path, built.buffer, { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', upsert: false });
+  if (error) return { error: 'The file could not be saved: ' + error.message };
+  const { data: signed, error: signErr } = await supabaseAdmin.storage.from('reports').createSignedUrl(path, 3600);
+  if (signErr || !signed) return { error: 'The file was made but no download link could be created. Ask again.' };
+  const rows = model.sheets.reduce((n, x) => n + x.rows.length, 0);
+  // The worked-out values go back so the answer quotes the workbook's own results, not a guess at them.
+  return { ok: true, filename, rows, format: 'xlsx', download_url: signed.signedUrl, formulas: built.formulas, results: model.sheets.map((x, i) => ({ sheet: x.name, last_rows: built.values[i].slice(-4) })) };
 }
 
 async function saveExtractedReceipt(input: Record<string, unknown>, businessId: string): Promise<unknown> {
@@ -1318,11 +1354,12 @@ async function queryBankBalance(input: { metric?: string }, businessId: string):
 }
 
 async function getBusinessProfile(businessId: string): Promise<unknown> {
-  const { data: biz } = await supabaseAdmin
+  const { data: biz, error: bizErr } = await supabaseAdmin
     .from('businesses')
-    .select('id, name, type, city, suburb, address, phone, timezone, closing_hour_local, google_average_rating, google_total_reviews')
+    .select('id, name, type:industry, city, suburb, address, phone, timezone, closing_hour_local, google_average_rating, google_total_reviews')
     .eq('id', businessId)
     .maybeSingle();
+  if (bizErr) return { error: 'Business profile could not be read: ' + bizErr.message };
   if (!biz) return { error: 'Business not found' };
   const b = biz as Record<string, unknown>;
   const trackFields = ['city', 'suburb', 'address', 'phone', 'closing_hour_local', 'timezone'];
@@ -1537,6 +1574,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return suggestPromotion(inp as Parameters<typeof suggestPromotion>[0]);
     case 'query_business_data':
       return queryBusinessData(inp, businessId);
+    case 'build_spreadsheet':
+      return buildSpreadsheet(inp, businessId);
     case 'generate_report':
       return generateReport(inp, businessId);
     case 'fetch_url': {
@@ -1571,10 +1610,11 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : period === 'week'
         ? businessNow(bTz, new Date(Date.now() - 7 * 86400000)).date
         : bToday.slice(0, 7) + '-01'
-      const { data: bRows } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status').eq('business_id', businessId).gte('booking_date', fromDate)
+      const { data: bRows, error: bErr } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status,cancellation_reason').eq('business_id', businessId).gte('booking_date', fromDate)
+      if (bErr) return { error: 'The bookings could not be read, so no count is given: ' + bErr.message }
       const rows = bRows ?? []
       const total = rows.length
-      const noShows = rows.filter(r => (r as Record<string,unknown>).status === 'no_show').length
+      const noShows = rows.filter(r => bookingStatus(r) === 'no_show').length
       const confirmed = rows.filter(r => (r as Record<string,unknown>).status === 'confirmed').length
       const totalGuests = rows.reduce((s, r) => s + (Number((r as Record<string,unknown>).party_size) || 1), 0)
       return { total_bookings: total, confirmed, no_shows: noShows, no_show_rate: total > 0 ? `${Math.round(noShows/total*100)}%` : '0%', total_guests: totalGuests, period }

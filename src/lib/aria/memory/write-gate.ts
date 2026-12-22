@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { isPrivateTurn } from '@/lib/aria/privacy/turn-scope'
+import { isPrivateTurn, turnGoal } from '@/lib/aria/privacy/turn-scope'
 import { readPrivacySettings, type PrivacySettings } from '@/lib/aria/privacy/settings'
 
 /**
@@ -43,7 +43,7 @@ export function classifySensitivity(text: string | null | undefined): 'normal' |
 
 export type GateReason = 'private_turn' | 'settings_unreadable' | 'memory_paused' | 'incognito_thread' | 'thread_unreadable' | 'sensitive_not_opted_in'
 
-export interface ThreadGate { allowed: boolean; reason?: GateReason; settings?: PrivacySettings }
+export interface ThreadGate { allowed: boolean; reason?: GateReason; settings?: PrivacySettings; /** GAPS-1 (G5) — the goal the chat sits in: what is learned there stays there. */ goalId?: string | null }
 
 /**
  * May anything from this business (and, if given, this thread) be remembered at all?
@@ -54,10 +54,11 @@ export async function memoryWriteGate(businessId: string, conversationId?: strin
   const settings = await readPrivacySettings(businessId)
   if (!settings.readable) return { allowed: false, reason: 'settings_unreadable' }
   if (!settings.memoryEnabled) return { allowed: false, reason: 'memory_paused', settings }
+  let goalId = turnGoal()?.id ?? null
   if (conversationId) {
     const { data, error } = await supabaseAdmin
       .from('aria_conversations')
-      .select('is_incognito')
+      .select('is_incognito, goal_id')
       .eq('id', conversationId)
       .eq('business_id', businessId)
       .maybeSingle()
@@ -66,8 +67,9 @@ export async function memoryWriteGate(businessId: string, conversationId?: strin
       return { allowed: false, reason: 'thread_unreadable', settings }
     }
     if ((data as { is_incognito?: boolean } | null)?.is_incognito) return { allowed: false, reason: 'incognito_thread', settings }
+    goalId = (data as { goal_id?: string | null } | null)?.goal_id ?? goalId
   }
-  return { allowed: true, settings }
+  return { allowed: true, settings, goalId }
 }
 
 /** Per memory: its sensitivity, or null when it must not be kept (sensitive, not opted in). */

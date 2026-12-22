@@ -31,6 +31,6 @@ export default function ShiftOpener({ onAsk, disabled }: { onAsk: (prompt: strin
     </>
   )
   return opener.action.kind === 'link'
-    ? <Link className="nt" href={opener.action.value} style={{ minHeight: 44, textDecoration: 'none' }} aria-label={opener.headline + ' — ' + opener.action.label}>{body}</Link>
-    : <button className="nt" style={{ minHeight: 44 }} disabled={disabled} onClick={() => onAsk(opener.action.value)} aria-label={opener.headline + ' — ' + opener.action.label}>{body}</button>
+    ? <Link className="nt ax-opener" href={opener.action.value} style={{ minHeight: 44, textDecoration: 'none' }} aria-label={opener.headline + ' — ' + opener.action.label}>{body}</Link>
+    : <button className="nt ax-opener" style={{ minHeight: 44 }} disabled={disabled} onClick={() => onAsk(opener.action.value)} aria-label={opener.headline + ' — ' + opener.action.label}>{body}</button>
 }

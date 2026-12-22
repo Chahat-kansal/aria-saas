@@ -51,6 +51,9 @@ function norm(field: PaymentField, v: string | null | undefined): string | null 
   return field === 'bsb' || field === 'accountNumber' ? digits(v) : text(v)
 }
 
+/** GAPS-1 — the same normaliser, for comparing by fingerprint (bill-checks.ts). */
+export const normPaymentField = norm
+
 /** Last 3 characters only. Never the whole value. */
 export function mask(field: PaymentField, v: string | null | undefined): string {
   const n = norm(field, v)

@@ -1,3 +1,7 @@
+import { addDaysYmd } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { usableShifts } from './roster-shape'
+import { venueMonday } from './schedule-week'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
 export interface PortalIdentity {
@@ -55,41 +59,27 @@ export async function getOwnShifts(
   shift_id: string
 }>> {
   const supabase = createServerSupabaseClient()
-  const today = new Date().toISOString().slice(0, 10)
-  const futureEnd = new Date(Date.now() + weeksAhead * 7 * 86400_000).toISOString().slice(0, 10)
+  const timezone = await resolveBusinessTimezone(businessId)
+  // ROSTER-ONE — from THIS week's Monday on the venue's clock. It was "week_start >= today (UTC)", so from
+  // Tuesday a published roster disappeared from the staff portal for the rest of its own week.
+  const firstWeek = venueMonday(timezone)
 
-  const { data: rosters } = await supabase.from('pos_rosters')
+  const { data: rosters, error } = await supabase.from('pos_rosters')
     .select('week_start,shifts')
     .eq('business_id', businessId)
     .eq('published', true)
-    .gte('week_start', today)
-    .lte('week_start', futureEnd)
+    .gte('week_start', firstWeek)
+    .lte('week_start', addDaysYmd(firstWeek, weeksAhead * 7))
     .order('week_start')
+  if (error) throw new Error('pos_rosters read failed: ' + error.message)
 
-  const myShifts: Array<{
-    week_start: string; start_time: string; end_time: string; hours: number
-    role: string | null; area_name: string | null; confirmed_by_staff: boolean; shift_id: string
-  }> = []
-
-  for (const roster of rosters ?? []) {
-    const shifts = Array.isArray(roster.shifts) ? roster.shifts : []
-    for (const s of shifts as Array<Record<string, unknown>>) {
-      if (String(s.staff_member_id) === staffMemberId) {
-        myShifts.push({
-          week_start: String(roster.week_start),
-          start_time: String(s.start_time),
-          end_time: String(s.end_time),
-          hours: Number(s.hours) || 0,
-          role: s.role ? String(s.role) : null,
-          area_name: s.area_name ? String(s.area_name) : null,
-          confirmed_by_staff: Boolean(s.confirmed_by_staff),
-          shift_id: String(s.id),
-        })
-      }
-    }
-  }
-
-  return myShifts.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
+  return (rosters ?? []).flatMap(roster => usableShifts(roster.shifts, timezone).shifts
+    .filter(s => s.staff_member_id === staffMemberId)
+    .map(s => ({
+      week_start: String(roster.week_start), start_time: s.start_time, end_time: s.end_time, hours: s.hours,
+      role: s.role, area_name: s.area_name, confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id,
+    })))
+    .sort((a, b) => a.start_time.localeCompare(b.start_time))
 }
 
 export async function getOwnLeaveBalances(staffMemberId: string): Promise<Array<{

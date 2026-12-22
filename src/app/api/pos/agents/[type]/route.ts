@@ -1,6 +1,9 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
+import { publishStoredWeek } from '@/lib/staff/roster-store';
+import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { runAgent } from '@/lib/agents/orchestrator';
@@ -42,13 +45,13 @@ async function getBid(supabase: Supa, userId: string) {
 
 async function executeReorderApproval(supabase: Supa, bid: string, dec: Record<string, unknown>): Promise<{ success: boolean; error?: string }> {
   // Create a real pos_purchase_orders entry from the agent decision
-  const poData = dec.decision_data as { supplier_id?: string | null; supplier_name?: string; supplier_email?: string | null; lines?: Array<{ product_id: string; product_name: string; qty: number; unit_cost: number; total: number }>; total_cost?: number };
+  const poData = dec.decision_data as { draft_id?: string | null; supplier_id?: string | null; supplier_name?: string; supplier_email?: string | null; lines?: Array<{ product_id: string; product_name: string; qty: number; unit_cost: number; total: number }>; total_cost?: number };
   const poLines = Array.isArray(poData?.lines) ? poData.lines : [];
   const poTotal = Number(poData?.total_cost ?? 0);
 
-  const { data: newPO } = await supabase.from('pos_purchase_orders').insert({
+  const { data: newPO, error: poErr } = await supabase.from('pos_purchase_orders').insert({
     business_id: bid,
-    supplier_id: poData?.supplier_id ?? null,
+    supplier_id: supplierIdForDb(poData?.supplier_id),
     status: 'draft',
     subtotal: poTotal,
     total: poTotal,
@@ -57,8 +60,14 @@ async function executeReorderApproval(supabase: Supa, bid: string, dec: Record<s
     notes: poData?.supplier_name ? `Aria reorder agent — ${poData.supplier_name}` : 'Aria reorder agent',
   }).select().single();
 
-  if (newPO && poLines.length > 0) {
-    await supabase.from('pos_purchase_order_items').insert(
+  // BROKEN-WRITES-1 (B2) — a purchase order that was not saved is not an approval, and must not be emailed.
+  if (poErr || !newPO) {
+    console.error('[reorder/approve] purchase order insert failed:', poErr?.message);
+    return { success: false, error: poErr?.message ?? 'purchase order was not saved' };
+  }
+
+  if (poLines.length > 0) {
+    const { error: linesErr } = await supabase.from('pos_purchase_order_items').insert(
       poLines.map(l => ({
         order_id: newPO.id,
         product_id: l.product_id,
@@ -69,13 +78,13 @@ async function executeReorderApproval(supabase: Supa, bid: string, dec: Record<s
         line_total: l.qty * l.unit_cost,
       }))
     );
+    if (linesErr) {
+      console.error('[reorder/approve] purchase order lines insert failed:', linesErr.message);
+      return { success: false, error: 'The order was created but its lines were not saved: ' + linesErr.message };
+    }
   }
 
-  await supabase.from('purchase_order_drafts')
-    .update({ status: 'approved' })
-    .eq('business_id', bid)
-    .eq('draft_type', 'agent_reorder')
-    .eq('status', 'pending_approval');
+  await approveLinkedDraft(supabase, bid, poData?.draft_id);
 
   const resendKey = process.env.RESEND_API_KEY;
 
@@ -88,12 +97,13 @@ async function executeReorderApproval(supabase: Supa, bid: string, dec: Record<s
       }).join('');
       const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).single();
       const html = `<h2>Purchase Order from ${biz?.name ?? 'Aria POS'}</h2><table border="1" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr><th style="padding:8px 12px">Product</th><th style="padding:8px 12px">Qty</th><th style="padding:8px 12px">Unit</th><th style="padding:8px 12px">Total</th></tr>${lineRows}<tr><td colspan="3" style="padding:8px 12px;text-align:right;font-weight:bold">Total</td><td style="padding:8px 12px;text-align:right;font-weight:bold">A$${poTotal.toFixed(2)}</td></tr></table><p>Required by: ${new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-AU')}</p><p>Reply to confirm receipt of this order.</p>`;
-      await fetch('https://api.resend.com/emails', {
+      const mailRes = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ from: 'orders@ariaos.site', to: poData.supplier_email, subject: `Purchase Order from ${biz?.name ?? 'Aria POS'}`, html }),
-      }).catch(e => console.warn('[reorder/approve] email fetch failed (non-fatal):', (e as Error).message));
-      try { track('po_email_sent', { supplier_name: poData.supplier_name, line_count: poLines.length, total_cents: Math.round(poTotal * 100) }); } catch { /* analytics is optional */ }
+      }).catch(e => { console.warn('[reorder/approve] email fetch failed (non-fatal):', (e as Error).message); return null });
+      if (mailRes && !mailRes.ok) console.error('[reorder/approve] supplier email refused: HTTP', mailRes.status);
+      if (mailRes?.ok) try { track('po_email_sent', { supplier_name: poData.supplier_name, line_count: poLines.length, total_cents: Math.round(poTotal * 100) }); } catch { /* analytics is optional */ }
     } catch (e) {
       console.warn('[reorder/approve] email exception (non-fatal):', (e as Error).message);
     }
@@ -125,11 +135,9 @@ async function executePricingApproval(supabase: Supa, bid: string, dec: Record<s
 
 async function executeScheduleApproval(supabase: Supa, bid: string, dec: Record<string, unknown>): Promise<{ success: boolean; error?: string }> {
   const data = dec.decision_data as { outlet_id: string; outlet_name: string; week_start: string; total_hours: number; total_cost_cents: number };
-  await supabase.from('pos_rosters')
-    .update({ published: true, published_at: new Date().toISOString() })
-    .eq('business_id', bid)
-    .eq('outlet_id', data.outlet_id)
-    .eq('week_start', data.week_start);
+  // ROSTER-ONE — nobody is emailed about a roster that was not published or that they could not open.
+  const done = await publishStoredWeek(supabase, bid, data.week_start, data.outlet_id, await resolveBusinessTimezone(bid));
+  if (!done.ok) return { success: false, error: done.error };
 
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {

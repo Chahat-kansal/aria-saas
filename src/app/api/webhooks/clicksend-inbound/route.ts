@@ -10,6 +10,9 @@ import { suppressNumber, normalisePhone } from '@/lib/clicksend'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { sendSMS } from '@/lib/clicksend'
 import { handleOwnerMessage } from '@/lib/aria/proactive/inbound'
+import { businessForSms } from '@/lib/inbox/resolve'
+import { ingestInbound } from '@/lib/inbox/ingest'
+import { afterCustomerMessage } from '@/lib/inbox/after-ingest'
 
 // MSG-COMPLIANCE-2 — inbound SMS handler. ClickSend POSTs replies here; a STOP-keyword reply auto-feeds
 // sms_suppression (reason='stop'), START/UNSTOP removes it. PUBLIC endpoint (ClickSend calls it with no
@@ -26,21 +29,43 @@ function authorised(req: Request, url: URL): boolean {
   return provided === secret
 }
 
-async function parseInbound(req: Request): Promise<{ from: string; body: string }> {
+// INBOX-1 — also returns the number the customer texted (`to`), the provider's message id (webhook
+// retries are de-duplicated on it) and an MMS media URL when ClickSend sends one. `from`/`body` unchanged.
+async function parseInbound(req: Request): Promise<{ from: string; body: string; to: string; messageId: string; mediaUrl: string }> {
   const ct = req.headers.get('content-type') ?? ''
   if (ct.includes('application/json')) {
     const j = (await req.json().catch(() => ({}))) as Record<string, unknown>
     return {
       from: String(j.from ?? j.sender ?? j.originalsenderid ?? j.original_sender ?? ''),
       body: String(j.body ?? j.message ?? j.sms ?? j.original_body ?? ''),
+      to: String(j.to ?? j.original_recipient ?? ''),
+      messageId: String(j.message_id ?? j.messageid ?? ''),
+      mediaUrl: String(j._media_file_url ?? j.media_file_url ?? ''),
     }
   }
   const f = await req.formData().catch(() => null)
-  if (!f) return { from: '', body: '' }
+  if (!f) return { from: '', body: '', to: '', messageId: '', mediaUrl: '' }
   return {
     from: String(f.get('from') ?? f.get('sender') ?? f.get('originalsenderid') ?? ''),
     body: String(f.get('body') ?? f.get('message') ?? f.get('sms') ?? f.get('original_body') ?? ''),
+    to: String(f.get('to') ?? f.get('original_recipient') ?? ''),
+    messageId: String(f.get('message_id') ?? f.get('messageid') ?? ''),
+    mediaUrl: String(f.get('_media_file_url') ?? f.get('media_file_url') ?? ''),
   }
+}
+
+/**
+ * INBOX-1 P1 — a CUSTOMER's text into the shared inbox. Only after the owner path said "not the owner"
+ * (an owner's own texts never become customer threads). No business it can be tied to → dropped.
+ */
+async function toCustomerInbox(a: { from: string; body: string; to: string; messageId: string; mediaUrl: string }, keyword: boolean): Promise<void> {
+  try {
+    const businessId = await businessForSms(a.to || null, a.from)
+    if (!businessId) return
+    const address = normalisePhone(a.from) ?? a.from.trim()
+    const media = /^https:\/\//.test(a.mediaUrl) ? [{ url: a.mediaUrl, type: 'image' }] : undefined
+    await ingestInbound({ businessId, channel: 'sms', address, text: a.body, externalId: a.messageId || null, media, keyword }, { afterIngest: afterCustomerMessage })
+  } catch (e) { console.error('[clicksend-inbound] inbox ingest failed:', (e as Error).message) }
 }
 
 export async function POST(req: Request) {
@@ -51,7 +76,8 @@ export async function POST(req: Request) {
   const url = new URL(req.url)
   if (!authorised(req, url)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { from, body } = await parseInbound(req)
+  const parsed = await parseInbound(req)
+  const { from, body } = parsed
   if (!from) return NextResponse.json({ ok: true, ignored: 'no_sender' })
 
   const phone = normalisePhone(from)
@@ -71,6 +97,8 @@ export async function POST(req: Request) {
           const sent = await sendSMS(from, owner.reply.slice(0, 1_200), { category: 'transactional', businessId: owner.businessId })
           if (!sent.ok) console.error('[clicksend-inbound] owner reply failed:', sent.error)
         }
+        // INBOX-1 — not the owner → a customer conversation (the response below is unchanged either way).
+        if (owner.handled === 'ignored') await toCustomerInbox(parsed, false)
       } catch (e) { console.error('[clicksend-inbound] owner message failed:', (e as Error).message) }
     })())
     return NextResponse.json({ ok: true, ignored: 'not_keyword' })
@@ -88,6 +116,10 @@ export async function POST(req: Request) {
     for (const c of data ?? []) if (c.business_id) bizIds.add(c.business_id as string)
   }
   const targets: (string | null)[] = bizIds.size ? [...bizIds] : [null]
+
+  // INBOX-1 — the keyword reply is also recorded on the customer's thread (never auto-answered), so a
+  // "yes" or "cancel" sent in a conversation is not invisible to the person handling it.
+  waitUntil(toCustomerInbox(parsed, true))
 
   if (isStop) {
     // Suppress on the RAW sender when it is not a resolvable AU number, so an international STOP

@@ -52,8 +52,8 @@ const RULES: Array<{ kind: ErrorKind; retryable: boolean; test: RegExp; message:
   },
   {
     kind: 'network', retryable: true,
-    test: /network|fetch failed|econnreset|socket|dns|enotfound|connection/i,
-    message: 'The connection dropped before Aria finished. Try again.',
+    test: /network|fetch failed|failed to fetch|load failed|econnreset|socket|dns|enotfound|connection/i,
+    message: 'Your internet connection dropped before Aria could answer. Try again.',
   },
   {
     kind: 'bad_request', retryable: false,

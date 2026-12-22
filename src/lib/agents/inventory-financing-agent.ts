@@ -173,25 +173,17 @@ export class InventoryFinancingAgent extends BaseAgent {
     // Try Basiq bank balance first
     if (process.env.BASIQ_API_KEY) {
       try {
-        const { data: bankRow } = await supabaseAdmin
-          .from('basiq_connections')
-          .select('access_token,institution_id')
+        // basiq_connections holds no access token; the balances the Basiq sync saved are in bank_accounts.
+        const { data: accounts, error: bankErr } = await supabaseAdmin
+          .from('bank_accounts')
+          .select('balance,account_type')
           .eq('business_id', business_id)
-          .eq('status', 'active')
-          .maybeSingle()
-        if (bankRow) {
-          const res = await fetch('https://au-api.basiq.io/users/' + business_id + '/accounts', {
-            headers: { Authorization: 'Bearer ' + bankRow.access_token, Accept: 'application/json' },
-          })
-          if (res.ok) {
-            const data = await res.json() as { data?: Array<{ balance: string; accountType: string }> }
-            const accounts = data.data ?? []
-            const totalBalance = accounts
-              .filter(a => a.accountType === 'transaction' || a.accountType === 'savings')
-              .reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
-            if (totalBalance > 0) return { currentCash: totalBalance, isEstimated: false }
-          }
-        }
+          .eq('is_active', true)
+        if (bankErr) console.error('[inventory-financing] bank balance read failed:', bankErr.message)
+        const totalBalance = (accounts ?? [])
+          .filter(a => a.account_type === 'transaction' || a.account_type === 'savings')
+          .reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
+        if (totalBalance > 0) return { currentCash: totalBalance, isEstimated: false }
       } catch { /* fall through to estimate */ }
     }
 
@@ -230,10 +222,11 @@ export class InventoryFinancingAgent extends BaseAgent {
     if (!products?.length) return byWeek
 
     const supplierIds = [...new Set(products.map(p => p.supplier_id).filter(Boolean))] as string[]
-    const { data: suppliers } = supplierIds.length > 0 ? await supabaseAdmin
+    const { data: suppliers, error: supErr } = supplierIds.length > 0 ? await supabaseAdmin
       .from('pos_suppliers')
-      .select('id,name,lead_time_days')
-      .in('id', supplierIds) : { data: [] }
+      .select('id,name')
+      .in('id', supplierIds) : { data: [], error: null }
+    if (supErr) console.error('[inventory-financing] supplier read failed:', supErr.message)
     const supplierMap = new Map((suppliers ?? []).map(s => [s.id, s]))
 
     // Sales velocity: last 30 days
@@ -276,7 +269,7 @@ export class InventoryFinancingAgent extends BaseAgent {
       const weekNum = Math.max(1, Math.ceil(daysUntilReorder / 7))
       const supplier = p.supplier_id ? supplierMap.get(p.supplier_id) : null
       const supplierName = supplier?.name ?? 'Unknown supplier'
-      const leadDays = Number(supplier?.lead_time_days ?? 5)
+      const leadDays = 5 // pos_suppliers records no lead time
 
       // Payment week: assume COD (payment week = reorder week)
       const paymentWeek = Math.min(14, weekNum + Math.floor(leadDays / 7))
@@ -614,13 +607,13 @@ export class InventoryFinancingAgent extends BaseAgent {
     try {
       const { data: invoices } = await supabaseAdmin
         .from('wholesale_orders')
-        .select('total_amount')
+        .select('total')
         .eq('business_id', business_id)
         .eq('status', 'invoiced')
         .limit(20)
 
       if (invoices && invoices.length > 0) {
-        const totalInvoiced = invoices.reduce((s, i) => s + Number(i.total_amount ?? 0), 0)
+        const totalInvoiced = invoices.reduce((s, i) => s + Number(i.total ?? 0), 0)
         if (totalInvoiced > 500) {
           opps.push({
             opportunity_type: 'invoice_factoring',
@@ -693,9 +686,6 @@ export class InventoryFinancingAgent extends BaseAgent {
       forecast_week: w.forecast_week,
       week_number: w.week_number,
       predicted_pos_revenue: w.predicted_pos_revenue,
-      predicted_online_revenue: 0,
-      pending_invoice_payments: 0,
-      expected_rebates: 0,
       predicted_supplier_payments: w.predicted_supplier_payments,
       predicted_payroll: w.predicted_payroll,
       predicted_rent_utilities: w.predicted_rent_utilities,
@@ -710,9 +700,10 @@ export class InventoryFinancingAgent extends BaseAgent {
       actions: w.actions as unknown as string[],
     }))
 
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from('cash_flow_forecasts')
       .upsert(rows, { onConflict: 'business_id,forecast_week,week_number', ignoreDuplicates: false })
+    if (error) throw new Error('cash flow forecast was not saved: ' + error.message)
   }
 
   private async saveOpportunities(business_id: string, opps: Array<{

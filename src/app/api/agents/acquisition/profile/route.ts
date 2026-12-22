@@ -19,12 +19,13 @@ async function _GET() {
   const [profileRes, contentRes, aeoRes] = await Promise.all([
     supabaseAdmin.from('business_aeo_profiles').select('*').eq('business_id', biz.id).maybeSingle(),
     supabaseAdmin.from('aeo_content_pieces').select('*').eq('business_id', biz.id).order('created_at', { ascending: false }).limit(20),
-    supabaseAdmin.from('aeo_snapshots').select('query,appeared,recommendations,checked_at').eq('business_id', biz.id).order('checked_at', { ascending: false }).limit(20).then(r => r, () => ({ data: null })),
+    supabaseAdmin.from('aeo_snapshots').select('query:query_used,appeared,recommendations,checked_at').eq('business_id', biz.id).order('checked_at', { ascending: false }).limit(20).then(r => r, () => ({ data: null })),
   ])
 
   return NextResponse.json({
     profile: profileRes.data ?? null,
-    content: contentRes.data ?? [],
+    // The screen hides a piece once it has a published_at; the table only keeps published yes/no.
+    content: (contentRes.data ?? []).map(c => ({ ...c, published_at: c.published ? c.created_at : null })),
     aeo_snapshots: aeoRes.data ?? [],
   })
 }

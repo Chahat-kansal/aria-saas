@@ -9,26 +9,27 @@ import { waitUntil } from '@vercel/functions';
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture';
 import { guardOutput } from '@/lib/aria/ground-guard';
 
-interface PoItem { product_id: string | null; product_name: string | null; unit_cost_cents: number | null; supplier_id: string | null }
+interface PoItem { product_id: string | null; product_name: string | null; unit_cost: number | null; supplier_id: string | null }
 
 async function _POST(_req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   // Build a price-per-product map across suppliers from purchase orders
-  const { data: items } = await supabase.from('pos_purchase_order_items')
-    .select('product_id, product_name, unit_cost_cents, pos_purchase_orders!inner(business_id, supplier_id, pos_suppliers(name))')
+  const { data: items, error: itemsErr } = await supabase.from('pos_purchase_order_items')
+    .select('product_id, product_name, unit_cost, pos_purchase_orders!inner(business_id, supplier_id, pos_suppliers(name))')
     .eq('pos_purchase_orders.business_id', bid)
     .limit(2000);
+  if (itemsErr) return NextResponse.json({ error: 'Supplier prices could not be read' }, { status: 500 });
 
   type PoItemWithJoin = PoItem & { pos_purchase_orders: { supplier_id: string | null; pos_suppliers: { name: string | null } | null } };
   const rows = (items ?? []) as unknown as PoItemWithJoin[];
 
   const map: Record<string, { name: string; offers: Record<string, { supplier_name: string; cost_cents: number; count: number }> }> = {};
   for (const r of rows) {
-    if (!r.product_name || !r.unit_cost_cents) continue;
+    if (!r.product_name || !(Number(r.unit_cost) > 0)) continue;
     const supId = r.pos_purchase_orders.supplier_id ?? 'unknown';
     const supName = r.pos_purchase_orders.pos_suppliers?.name ?? 'Unknown';
     if (!map[r.product_name]) map[r.product_name] = { name: r.product_name, offers: {} };
     if (!map[r.product_name].offers[supId]) map[r.product_name].offers[supId] = { supplier_name: supName, cost_cents: 0, count: 0 };
-    map[r.product_name].offers[supId].cost_cents += Number(r.unit_cost_cents);
+    map[r.product_name].offers[supId].cost_cents += Math.round(Number(r.unit_cost) * 100);
     map[r.product_name].offers[supId].count++;
   }
 

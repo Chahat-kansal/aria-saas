@@ -1,3 +1,4 @@
+import { taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
@@ -27,7 +28,8 @@ async function shape(supabase: SupabaseClient, businessId: string, outletId: str
     .select('id, task_type, product_id, title, detail, hypothesis, priority, status, completed_by')
     .eq('business_id', businessId).eq('due_date', due)
     .order('priority', { ascending: false }).order('created_at', { ascending: true })
-  return ((data ?? []) as TaskRow[]).filter(() => true)
+  // The staff app already knows the finer kinds (demand_dow, slow_mover …); see task-kind.ts.
+  return ((data ?? []) as TaskRow[]).map(t => ({ ...t, task_type: taskKind(t) }))
 }
 
 /** Read-only: today's tasks for a business/outlet (after generation). INV-6 re-reads this once it has added the

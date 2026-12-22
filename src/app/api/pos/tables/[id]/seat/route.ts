@@ -38,7 +38,7 @@ async function _POST(req: Request, { params }: Params) {
   const { data: table, error } = await supabase
     .from('pos_tables')
     .update({
-      status: 'seated',
+      status: 'occupied', // the table's word for it; 'seated' is refused
       seated_at: new Date().toISOString(),
       current_sale_id: sale_id ?? null,
       updated_at: new Date().toISOString(),

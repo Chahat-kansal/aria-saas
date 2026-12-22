@@ -3,7 +3,7 @@ import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { addDaysYmd, todayAEST, toAESTStart, toAESTHourStart } from '@/lib/date-au'
 import {
-  findLateStaff, lateStaffDraft, normaliseAuMobile, shiftsFromHourBlocks, smsHref, typicalSoFar, vsTypical,
+  findLateStaff, lateStaffDraft, normaliseAuMobile, shiftsFromHourBlocks, shiftsFromRoster, smsHref, typicalSoFar, vsTypical,
   type ClockIn, type ScheduledShift,
 } from '@/lib/phone/device-actions'
 
@@ -116,7 +116,7 @@ export async function loadPhoneActions(businessId: string, venueName: string, no
     shifts.push({ staffMemberId: String(s.staff_member_id), name: String(s.staff_name ?? ''), startIso: String(s.start_time), endIso: s.end_time ? String(s.end_time) : null })
   }
   for (const r of (rostersRes.data ?? []) as Array<{ shifts: unknown }>) {
-    if (Array.isArray(r.shifts)) shifts.push(...shiftsFromHourBlocks(r.shifts as Array<Record<string, unknown>>, today, (d, h) => toAESTHourStart(d, h, tz)))
+    if (Array.isArray(r.shifts)) shifts.push(...shiftsFromRoster(r.shifts, today, tz), ...shiftsFromHourBlocks(r.shifts as Array<Record<string, unknown>>, today, (d, h) => toAESTHourStart(d, h, tz)))
   }
   const clockIns: ClockIn[] = ((clockRes.data ?? []) as Array<{ staff_member_id: string | null; clock_in: string }>)
     .map(c => ({ staffMemberId: c.staff_member_id, clockInIso: c.clock_in }))

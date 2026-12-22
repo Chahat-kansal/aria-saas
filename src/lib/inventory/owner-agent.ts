@@ -1,6 +1,7 @@
 // INV-AGENT-1 — Owner Conversational Agent for inventory.
 // SURFACE + ROUTE-TO-GATED-ACTION only. No stock writes, no PO sends.
 // Reads from existing groundTruth functions + targeted DB queries — never recomputes from scratch.
+import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { replenishmentGroundTruth } from '@/lib/inventory/replenishment-agent'
 import { exceptionGroundTruth } from '@/lib/inventory/exception-agent'
@@ -148,7 +149,7 @@ async function handleFlagSummary(sb: SupabaseClient, bid: string): Promise<InvHa
   const [summary, flagsResult] = await Promise.all([
     exceptionGroundTruth(sb, bid).catch(() => null),
     sb.from('inventory_review_queue')
-      .select('flag_type, description, status, created_at')
+      .select('flag_type, product_id, expected_value, actual_value, status, created_at')
       .eq('business_id', bid)
       .in('status', ['open', 'investigating'])
       .order('created_at', { ascending: false })
@@ -172,9 +173,16 @@ async function handleFlagSummary(sb: SupabaseClient, bid: string): Promise<InvHa
 
   const topFlags = flagsResult.data ?? []
   if (topFlags.length > 0) {
+    // product_id has no foreign key here, so the names cannot be embedded.
+    const flagged = topFlags.map(f => f.product_id as string | null).filter((p): p is string => Boolean(p))
+    const { data: prods, error: prodsErr } = flagged.length ? await sb.from('pos_products').select('id, name').in('id', flagged) : { data: [], error: null }
+    if (prodsErr) console.error('[inventory-agent] flagged product names read failed:', prodsErr.message)
+    const nameOf = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
     lines.push('\n**Recent open flags:**')
     for (const f of topFlags) {
-      lines.push(`• [${(f.flag_type as string).replace(/_/g, ' ')}] ${((f.description as string) ?? '').slice(0, 100)}`)
+      const item = nameOf.get(f.product_id as string) ?? 'Item'
+      const gap = f.expected_value != null && f.actual_value != null ? ` — expected ${Number(f.expected_value)}, got ${Number(f.actual_value)}` : ''
+      lines.push(`• [${(f.flag_type as string).replace(/_/g, ' ')}] ${item}${gap}`)
     }
   }
 
@@ -297,16 +305,19 @@ async function handleDeadStock(sb: SupabaseClient, bid: string): Promise<InvHand
   const today = new Date()
   today.setHours(0, 0, 0, 0)
 
-  const { data: tasks } = await sb.from('inventory_tasks')
-    .select('title, description, product_id, metadata, task_type')
+  const { data: rows, error: rowsErr } = await sb.from('inventory_tasks')
+    .select('title, detail, product_id, task_type')
     .eq('business_id', bid)
-    .in('task_type', ['slow_mover', 'dead_stock'])
+    .eq('task_type', storedTaskType('slow_mover'))
     .eq('status', 'open')
     .gte('created_at', today.toISOString())
     .order('created_at', { ascending: false })
-    .limit(10)
+    .limit(50)
+  // "No slow movers" is only true when the list was read.
+  if (rowsErr) return { handled: true, text: 'I could not read today\'s slow-mover list just now — please try again.', cost_cents: 0 }
+  const tasks = (rows ?? []).filter(t => taskKind(t) === 'slow_mover').slice(0, 10)
 
-  if (!tasks || tasks.length === 0) {
+  if (tasks.length === 0) {
     return {
       handled: true,
       text: 'No slow movers or dead stock flagged today. All tracked items have recent sales activity.',
@@ -316,12 +327,7 @@ async function handleDeadStock(sb: SupabaseClient, bid: string): Promise<InvHand
 
   const lines: string[] = [`**${tasks.length} slow mover${tasks.length !== 1 ? 's' : ''} identified today:**`]
   for (const t of tasks.slice(0, 6)) {
-    const meta = t.metadata as { stuck_dollars?: number; days_no_sale?: number } | null
-    const stuckDollars = meta?.stuck_dollars
-    const daysNoSale = meta?.days_no_sale
-    let detail = ''
-    if (stuckDollars) detail += ` — $${Number(stuckDollars).toFixed(2)} stuck`
-    if (daysNoSale) detail += ` (${daysNoSale}d no sales)`
+    const detail = t.detail ? ` — ${t.detail as string}` : '' // "12 units · $84.00 tied up · 14d no sales"
     lines.push(`• ${(t.title as string) ?? 'Item'}${detail}`)
   }
   if (tasks.length > 6) lines.push(`• ... and ${tasks.length - 6} more`)

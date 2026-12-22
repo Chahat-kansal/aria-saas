@@ -8,8 +8,9 @@ export async function GET() {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user || !isAdminEmail(user.email)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  const { data } = await supabaseAdmin.from('businesses')
-    .select('id,name,industry,suburb,state,is_active')
+  const { data, error } = await supabaseAdmin.from('businesses')
+    .select('id,name,industry,suburb,state:business_state,is_active')
     .eq('is_active', true).order('name')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ businesses: data ?? [] })
 }

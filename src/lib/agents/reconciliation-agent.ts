@@ -233,12 +233,14 @@ export class ReconciliationAgent extends BaseAgent {
     const stats = { total: 0, matched: 0, unmatchedValue: 0 }
     const { data: invoices, error } = await supabaseAdmin
       .from('supplier_invoices')
-      .select('id,supplier_name,total_amount,invoice_date,status')
+      .select('id,supplier_name,total,invoice_number,invoice_date,status')
       .eq('business_id', business_id)
-      .eq('status', 'received')
-      .is('reconciled_at', null)
+      .in('status', ['pending', 'overdue']) // the table has no 'received' or reconciled_at: not yet paid = still to check
       .limit(50)
-    if (error) return stats // table may not exist
+    if (error) {
+      console.error('[reconciliation] supplier invoices read failed:', error.message)
+      return stats
+    }
 
     stats.total = (invoices ?? []).length
 
@@ -248,16 +250,16 @@ export class ReconciliationAgent extends BaseAgent {
         const daysRange = 7 * 86400000
         const { data: matchingPOs } = await supabaseAdmin
           .from('pos_purchase_orders')
-          .select('id,supplier_name,total_amount,created_at')
+          .select('id,total,created_at,pos_suppliers(name)')
           .eq('business_id', business_id)
           .eq('status', 'received')
           .gte('created_at', new Date(invDate.getTime() - daysRange).toISOString())
           .lte('created_at', new Date(invDate.getTime() + daysRange).toISOString())
 
-        const invTotal = Number(invoice.total_amount)
+        const invTotal = Number(invoice.total)
         const match = (matchingPOs ?? []).find(po => {
-          const poTotal = Number(po.total_amount)
-          const nameSimilar = String(po.supplier_name).toLowerCase().includes(String(invoice.supplier_name).toLowerCase().split(' ')[0])
+          const poTotal = Number(po.total)
+          const nameSimilar = String((po.pos_suppliers as { name?: string } | null)?.name ?? '').toLowerCase().includes(String(invoice.supplier_name).toLowerCase().split(' ')[0])
           const amountClose = Math.abs(poTotal - invTotal) / Math.max(invTotal, 1) < 0.02
           return nameSimilar && amountClose
         })
@@ -266,15 +268,22 @@ export class ReconciliationAgent extends BaseAgent {
           stats.matched++
         } else {
           stats.unmatchedValue += invTotal
-          await supabaseAdmin.from('expense_anomalies').insert({
+          const description = 'Unmatched invoice ' + (invoice.invoice_number ? String(invoice.invoice_number) + ' ' : '') + 'from ' + String(invoice.supplier_name) + ' for $' + invTotal.toFixed(2)
+          // Runs nightly over the same unpaid invoices: raise each one once.
+          const { data: raised, error: raisedErr } = await supabaseAdmin.from('expense_anomalies').select('id')
+            .eq('business_id', business_id).eq('source', 'supplier_invoice').eq('expense_description', description).limit(1).maybeSingle()
+          if (raisedErr) { console.error('[reconciliation] anomaly lookup failed:', raisedErr.message); continue }
+          if (raised) continue
+          const { error: anomErr } = await supabaseAdmin.from('expense_anomalies').insert({
             business_id,
             source: 'supplier_invoice',
             expense_category: 'supplier',
-            expense_description: 'Unmatched invoice from ' + String(invoice.supplier_name) + ' for $' + invTotal.toFixed(2),
+            expense_description: description,
             amount: invTotal,
             possible_causes: ['Missing purchase order', 'Phantom delivery', 'Invoice from unrecognised supplier', 'Duplicate invoice'],
             status: 'open',
           })
+          if (anomErr) console.error('[reconciliation] unmatched invoice not recorded:', anomErr.message)
         }
       } catch { /* per-invoice non-fatal */ }
     }
@@ -462,14 +471,14 @@ export class ReconciliationAgent extends BaseAgent {
 
     // COGS from supplier invoices
     let cogs_from_supplier_invoices = 0
-    const { data: invoices } = await supabaseAdmin
+    const { data: invoices, error: cogsErr } = await supabaseAdmin
       .from('supplier_invoices')
-      .select('total_amount')
+      .select('total')
       .eq('business_id', business_id)
       .gte('invoice_date', monthStart.toISOString().slice(0, 10))
       .lt('invoice_date', monthEnd.toISOString().slice(0, 10))
-      .then(r => r, () => ({ data: null }))
-    cogs_from_supplier_invoices = (invoices ?? []).reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
+    if (cogsErr) console.error('[reconciliation] supplier invoice costs read failed (counted as 0):', cogsErr.message)
+    cogs_from_supplier_invoices = (invoices ?? []).reduce((s, r) => s + Number(r.total ?? 0), 0)
 
     const gross_profit = net_revenue - cogs_from_supplier_invoices
     const gross_margin_pct = net_revenue > 0 ? (gross_profit / net_revenue) * 100 : 0

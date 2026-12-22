@@ -82,6 +82,25 @@ const nextConfig = {
       '/api/aria/deliverable-pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
       // PARITY-7 — the size renderer and the reel video need Chromium; the video also needs ffmpeg.
       '/api/aria/artifacts/[id]/sizes': ['./node_modules/@sparticuz/chromium/bin/**'],
+      // BROKEN-WRITES-1 (B9) — every other route that prints a PDF in-process. The browser's compressed
+      // binaries are read at run time, so the tracer never sees them: without a line here the function
+      // ships without a browser. The weekly and scheduled reports RUN inside the h22 and h20 cron
+      // dispatchers (lib/cron/dispatch.ts calls the handler in-process), so those need it as well.
+      '/api/cron/weekly-report': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/cron/send-scheduled-reports': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/cron/dispatch/h20': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/cron/dispatch/h22': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/reports/weekly-generate': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/invoices/send': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/invoices/[id]/pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/wholesale/orders/[id]/generate-invoice': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/pos/timesheets/export': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/pos/menu-pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/inventory/reports': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/inventory/app/[slug]/report': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/canopy/reports': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/aria/artifacts/[id]/edit': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/aria/deliverable-email': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/aria/artifacts/[id]/video': ['./node_modules/@sparticuz/chromium/bin/**', './node_modules/ffmpeg-static/ffmpeg'],
     },
   },

@@ -96,14 +96,16 @@ async function _GET(req: Request) {
 
   // Build query — join staff_members to get name
   let q = supabaseAdmin.from('staff_leave')
-    .select('*, staff_members(first_name, last_name)')
+    .select('*, staff_members!staff_leave_staff_id_fkey(first_name, last_name)')
     .eq('business_id', biz.id)
     .order('start_date', { ascending: false });
 
   if (staff_id) q = q.eq('staff_id', staff_id);
   if (status && status !== 'all') q = q.eq('status', status);
 
-  const { data } = await q;
+  // Two foreign keys lead to staff_members (the person, and who they swap with); unnamed, the read is refused.
+  const { data, error: leaveErr } = await q;
+  if (leaveErr) return NextResponse.json({ error: leaveErr.message }, { status: 500 });
 
   // Flatten staff name into each row
   const leave = (data ?? []).map((r: Record<string, unknown>) => {

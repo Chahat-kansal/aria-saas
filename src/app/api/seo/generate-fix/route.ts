@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -272,19 +273,17 @@ async function _POST(req: Request): Promise<Response> {
     .eq('id', issue_id);
 
   // Log to aria_ai_calls
-  waitUntil((async () => {
-    try {
-      await supabaseAdmin.from('aria_ai_calls').insert({
+  waitUntil(logAICallSafe({
         business_id: biz.id,
         agent_key: 'seo/generate-fix',
+        provider: 'anthropic',
+        role: 'analysis',
         model_id: MODEL,
         request_summary: 'seo_fix',
         input_tokens: msg.usage.input_tokens,
         output_tokens: msg.usage.output_tokens,
         success: true,
-      });
-    } catch (e) { console.error('[non-fatal]', e) }
-  })());
+  }));
 
   return NextResponse.json({ suggested_fix: suggestedFix, fix_format: fixFormat });
 }

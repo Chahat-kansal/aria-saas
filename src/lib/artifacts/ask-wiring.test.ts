@@ -21,9 +21,23 @@ vi.mock('@/lib/aria/ask/aria-intent', () => ({ classifyAriaIntent: (...a: unknow
 
 const startArtifact = vi.fn()
 const generateArtifact = vi.fn()
+const editArtifact = vi.fn()
+const readHead = vi.fn()
+const callModel = vi.fn()
+const conversation = vi.fn()
+vi.mock('@/lib/artifacts/store', async orig => ({ ...(await orig<typeof import('@/lib/artifacts/store')>()), readHead: (...a: unknown[]) => readHead(...a) as unknown }))
+vi.mock('@/lib/ai/gateway', async orig => ({ ...(await orig<typeof import('@/lib/ai/gateway')>()), callModel: (...a: unknown[]) => callModel(...a) as unknown }))
+vi.mock('@/lib/aria/capabilities', async orig => ({ ...(await orig<typeof import('@/lib/aria/capabilities')>()), capabilityAllowed: async () => true }))
+vi.mock('@/lib/supabase-admin', () => {
+  const q: Record<string, unknown> = {}
+  for (const m of ['select', 'eq', 'is', 'order', 'limit', 'in']) q[m] = () => q
+  q.maybeSingle = async () => conversation() as unknown
+  return { supabaseAdmin: { from: () => q } }
+})
 vi.mock('@/lib/artifacts/engine', () => ({
   startArtifact: (...a: unknown[]) => startArtifact(...a) as unknown,
   generateArtifact: (...a: unknown[]) => generateArtifact(...a) as unknown,
+  editArtifact: (...a: unknown[]) => editArtifact(...a) as unknown,
 }))
 const upsertConversation = vi.fn(async () => 'conv-1')
 vi.mock('@/lib/aria/ask/pipeline/turn-persistence', async orig => ({
@@ -113,5 +127,50 @@ describe('reopened threads and schedules', () => {
   it('a deliverable schedule keeps a uuid artifact_id (and only a uuid)', () => {
     expect(readDeliverableSpec({ task_prompt: 'Menu', output_kind: 'menu', artifact_id: '11111111-2222-4333-8444-555555555555' })?.artifact_id).toBe('11111111-2222-4333-8444-555555555555')
     expect(readDeliverableSpec({ task_prompt: 'Menu', artifact_id: 'drop table' })?.artifact_id).toBeUndefined()
+  })
+})
+
+describe('SIM-1 — a decision is answered with a tool; words stay the default', () => {
+  const Q = 'Is it worth opening earlier on weekdays?'
+  const TOOL = 'a0000000-0000-4000-8000-000000000051'
+  const run = async (message: string, conversationId: string | null = null) => { const { u, c } = await lanes(message, ARIA(), conversationId); return { c, r: await deliverableStrategy({ input: INPUT({ message, conversationId }), understanding: u, grounding: GROUNDING, strategy: c[0]! }) } }
+  it('offered ahead of the planner, the council and the general lane, with words behind it', async () => {
+    const { c } = await lanes('Should I raise the price of our house wine?')
+    expect(c[0]).toMatchObject({ name: 'deliverable', reason: 'DECISION_TOOL=tool' }); expect(c.at(-1)!.name).toBe('main')
+  })
+  it('an ordinary question is not touched and makes no extra model call', async () => {
+    for (const m of ['What did I take today?', 'Which products should I reorder?', 'How do I add my products?']) expect((await lanes(m)).c.some(x => /DECISION|TOOL_/.test(x.reason))).toBe(false)
+    expect(callModel).not.toHaveBeenCalled()
+  })
+  it('not offered when the owner chose Think, web search or attached something', async () => {
+    classifyIntent.mockResolvedValue(INTENT()); classifyAriaIntent.mockResolvedValue(ARIA())
+    for (const over of [{ depth: 'think' }, { webMode: true }]) { const i = INPUT({ message: Q, ...over }); expect(decide(await understand(i), i).some(x => x.reason.startsWith('DECISION'))).toBe(false) }
+  })
+  it('starts the tool in decision mode and says how to get words instead', async () => {
+    startArtifact.mockResolvedValue(TOOL); generateArtifact.mockResolvedValue({})
+    const { r } = await run(Q)
+    expect(generateArtifact).toHaveBeenCalledWith(TOOL, expect.objectContaining({ layout: 'tool_app', decision: true }))
+    expect(String((r as unknown as { body: { response: string } }).body.response)).toMatch(/just tell me[\s\S]*\[DELIVERABLE:/)
+  })
+  it('an unsure one is checked by the cheap tier; "words", or a failed check, declines', async () => {
+    const m = 'Should we keep going with the community sponsorship next season?'
+    callModel.mockResolvedValue({ ok: true, data: { form: 'words' } }); expect((await run(m)).r).toBeNull()
+    callModel.mockRejectedValue(new Error('slow')); expect((await run(m)).r).toBeNull()
+    expect(callModel.mock.calls[0]![0]).toMatchObject({ model: 'haiku' }); expect(startArtifact).not.toHaveBeenCalled()
+  })
+  it('"add a weekend penalty rate" changes the tool in the last reply and reports what happened', async () => {
+    conversation.mockReturnValue({ data: { messages: [{ role: 'assistant', content: '[DELIVERABLE:' + TOOL + ']' }] }, error: null })
+    readHead.mockResolvedValue({ title: 'Later trade', data_snapshot: { engine: 'tool_app', app: { decision: {} } } })
+    editArtifact.mockResolvedValue({ ok: true, outcome: { status: 'ready', versionNo: 2, title: 'Later trade', statusNote: null, spend: { cost_cents: 2 } } })
+    const { c, r } = await run('add a weekend penalty rate', '00000000-0000-4000-8000-000000000001')
+    expect(c[0]!.reason).toBe('TOOL_CHANGE')
+    expect(editArtifact).toHaveBeenCalledWith(expect.objectContaining({ artifactId: TOOL, instruction: 'add a weekend penalty rate' }))
+    expect(String((r as unknown as { body: { response: string } }).body.response)).toMatch(/version 2 of "Later trade"/)
+    editArtifact.mockResolvedValue({ ok: true, outcome: { status: 'failed', versionNo: 3, title: 'x', statusNote: 'It broke.', spend: { cost_cents: 2 } } })
+    expect(String(((await run('add a weekend penalty rate', '00000000-0000-4000-8000-000000000001')).r as unknown as { body: { response: string } }).body.response)).toMatch(/couldn't make that change/)
+  })
+  it('declines when the last reply was not a tool', async () => {
+    conversation.mockReturnValue({ data: { messages: [{ role: 'assistant', content: 'Sales were steady.' }] }, error: null })
+    expect((await run('add a weekend penalty rate', '00000000-0000-4000-8000-000000000001')).r).toBeNull(); expect(editArtifact).not.toHaveBeenCalled()
   })
 })

@@ -220,9 +220,10 @@ export class BasAgent extends BaseAgent {
     const quarterLabel = q
     const superDueDate = new Date(dueDate.getTime() + 28 * 86400000)
 
+    const superUnsaved: string[] = []
     for (const [staffId, staff] of Object.entries(staffEarnings)) {
       const superOwed = staff.earnings * superRate
-      await supabaseAdmin
+      const { error: superErr } = await supabaseAdmin
         .from('super_obligations')
         .upsert({
           business_id,
@@ -235,12 +236,20 @@ export class BasAgent extends BaseAgent {
           super_rate_pct: superRatePct,
           super_amount_owed: Math.round(superOwed * 100) / 100,
           payment_due_date: superDueDate.toISOString().slice(0, 10),
-          status: 'unpaid',
+          // status is left out on purpose: a new row starts as 'pending' (the column default; 'unpaid' is not
+          // allowed) and a row the owner has marked paid stays paid when the figures are refreshed.
         }, { onConflict: 'business_id,staff_member_id,period_start' })
+      // A second staff member in the same quarter is refused by super_obligations_business_id_period_start_key —
+      // see docs/aria/ddl-pack/16_broken_writes_1.sql.
+      if (superErr) {
+        console.error('[bas-agent] super obligation not saved:', superErr.message)
+        superUnsaved.push(staff.name.trim() || 'Unknown')
+      }
     }
 
     // STEP 9: Reconciliation gaps
     const gaps: string[] = []
+    if (superUnsaved.length > 0) gaps.push('Super was not recorded for ' + superUnsaved.join(', ') + ' — check their super by hand')
     if (unclassifiedCount > 0) gaps.push(unclassifiedCount + ' sale items without GST classification — affects accuracy')
     if (field1bGstCredits === 0 && g11NoncapitalPurchases === 0) gaps.push('No supplier invoices found — GST credits may be understated')
 

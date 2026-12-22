@@ -69,24 +69,26 @@ async function lifecycleOrNull(businessId: string): Promise<BusinessLifecycle | 
 }
 
 export async function generateSuggestions(businessId: string): Promise<string[]> {
-  const openLoopQ = await openLoopSuggestion(businessId)
-
-  // BRAIN-QUALITY-3 P4 — a business in SETUP has no trading to ask about. Its chips are its next
-  // setup steps, deterministic, no model call ($0), never cached (they change as steps complete).
-  // Live 19 Dec: this business got "Why is my revenue $0.00 today and this entire week? Should I
-  // investigate if there's a technical issue…" — a question its own data could never answer.
-  const lc = await lifecycleOrNull(businessId)
-  const stageFallback = lc ? [...stageChips(lc), ...FALLBACK_SUGGESTIONS] : FALLBACK_SUGGESTIONS
-  if (lc?.stage === 'setup') return mergeOpenLoop(stageChips(lc), openLoopQ, stageFallback)
-
-  // Check cache first (valid for 4 hours)
-  const { data: cached } = await supabaseAdmin
+  // SPEED-1 — three independent reads (each already handles its own failure), started together.
+  const cachedQ = Promise.resolve(supabaseAdmin
     .from('aria_suggestions')
     .select('suggestions, expires_at')
     .eq('business_id', businessId)
     .order('generated_at', { ascending: false })
     .limit(1)
-    .maybeSingle()
+    .maybeSingle())
+  cachedQ.catch(() => { /* awaited below, where a rejection still surfaces; a setup business never reaches it */ })
+  const [openLoopQ, lc] = await Promise.all([openLoopSuggestion(businessId), lifecycleOrNull(businessId)])
+
+  // BRAIN-QUALITY-3 P4 — a business in SETUP has no trading to ask about. Its chips are its next
+  // setup steps, deterministic, no model call ($0), never cached (they change as steps complete).
+  // Live 19 Dec: this business got "Why is my revenue $0.00 today and this entire week? Should I
+  // investigate if there's a technical issue…" — a question its own data could never answer.
+  const stageFallback = lc ? [...stageChips(lc), ...FALLBACK_SUGGESTIONS] : FALLBACK_SUGGESTIONS
+  if (lc?.stage === 'setup') return mergeOpenLoop(stageChips(lc), openLoopQ, stageFallback)
+
+  // Check cache first (valid for 4 hours)
+  const { data: cached } = await cachedQ
 
   if (cached && new Date(String(cached.expires_at)).getTime() > Date.now()) {
     return mergeOpenLoop((cached.suggestions as string[]).slice(0, 4), openLoopQ, stageFallback)

@@ -122,11 +122,25 @@ describe('unknowns stay unknown — never zero', () => {
     expect(s.unknown_fields).toContain('labour_7d.cost')
   })
 
-  it('a takings window that fills the row cap is unknown, not an undercount', async () => {
-    const db = fixture({}, { rowCap: 2 })
-    const s = await mod.buildBusinessSnapshot(BID, { db: db as never, now: NOW, tz: TZ, rowCap: 2 })
+  // REPAIR-6 P8 — this test USED to assert that a takings window holding ≥ the row cap of sales was
+  // unknown. That guard was right while the revenue helpers summed one request; since FIX-ROSTER-TZ P2
+  // they page through the whole window and throw rather than return a partial sum, so the guard only
+  // hid exact figures. Rewritten (not deleted) to assert the new behaviour: an exact sum is SHOWN, and
+  // "unknown" is reserved for a failed read.
+  it('a takings window with more sales than one page is summed exactly and shown', async () => {
+    const many = Array.from({ length: 1500 }, (_, i) => sale(`m${String(i).padStart(5, '0')}`, '2026-12-20T00:30:00Z', 2))
+    const db = fixture({ pos_sales: many }, { rowCap: 1000 })
+    const s = await mod.buildBusinessSnapshot(BID, { db: db as never, now: NOW, tz: TZ })
+    expect(s.facts.takings.today).not.toBeNull()
+    expect(s.facts.takings.today?.transaction_count).toBe(1500)
+    expect(s.facts.takings.today?.revenue).toBe(3000)
+    expect(s.unknown_fields).not.toContain('takings.today')
+  })
+
+  it('a takings window whose read fails is still unknown, never zero', async () => {
+    const db = fixture({}, { fail: ['pos_sales'] })
+    const s = await mod.buildBusinessSnapshot(BID, { db: db as never, now: NOW, tz: TZ })
     expect(s.facts.takings.today).toBeNull()
-    expect(s.facts.takings.last_28d).toBeNull()
     expect(s.unknown_fields).toEqual(expect.arrayContaining(['takings.today', 'takings.last_28d']))
   })
 

@@ -4,11 +4,20 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { formatVenueInstant } from '@/lib/aria/venue-clock'
+import { getEffectivePlan, type PlanInputs } from '@/lib/plans/resolve-plan'
 
-// Plan-based daily limits (in USD cents)
+// Plan-based daily limits (in USD cents).
+//
+// BROKEN-WRITES-1 (B6) — this file read `businesses.subscription_tier`, a column that does not exist, so
+// the read errored, the error was dropped and EVERY business got the starter limits. It now resolves the
+// plan the way the rest of the app does (businesses.plan via getEffectivePlan). There was also no `pro`
+// row: Pro would still have fallen through to starter. Pro takes the GROWTH row — no number is invented
+// and none is raised. $5/day is also the hard ceiling every plan already sits under (aria-cost-guard.ts).
+// Whether Pro should get a daily limit of its own is a founder decision: docs/aria/RUN-BROKEN-WRITES-1.md.
 const DAILY_LIMITS: Record<string, { total: number; images: number; web_search: number; chats: number }> = {
   starter:    { total: 200,  images: 10,  web_search: 30,  chats: 100 },   // $2.00/day = ~$60/mo cap
   growth:     { total: 500,  images: 30,  web_search: 100, chats: 300 },   // $5.00/day = ~$150/mo cap
+  pro:        { total: 500,  images: 30,  web_search: 100, chats: 300 },   // same as growth — see above
   scale:      { total: 1500, images: 100, web_search: 300, chats: 1000 },  // $15/day
   enterprise: { total: 5000, images: 500, web_search: 1000, chats: 5000 }, // $50/day
 }
@@ -22,29 +31,35 @@ export interface SpendCheck {
   daily_limit_cents?: number
 }
 
+/** The plan whose limits apply right now. A failed read is logged and gets the lowest limits, never the highest. */
+async function planFor(businessId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin
+    .from('businesses')
+    .select('plan, plan_override_by, subscription_status, trial_ends_at, stripe_subscription_id')
+    .eq('id', businessId)
+    .maybeSingle()
+  if (error) console.error('[cost-guard] plan read failed, using starter limits:', error.message)
+  return getEffectivePlan(data as PlanInputs | null)
+}
+
 export async function checkSpendAllowed(
   businessId: string,
   kind: CostKind,
   estimatedCostCents: number,
 ): Promise<SpendCheck> {
-  // Get business plan
-  const { data: biz } = await supabaseAdmin
-    .from('businesses')
-    .select('id, subscription_tier')
-    .eq('id', businessId)
-    .maybeSingle()
-
-  const tier = (biz?.subscription_tier as string)?.toLowerCase() ?? 'starter'
-  const limits = DAILY_LIMITS[tier] ?? DAILY_LIMITS.starter
-
-  // Get today's spend
+  // SPEED-1 — the plan and today's spend are independent reads, so they go together: this gate is
+  // one round trip instead of two, before every Ask turn. The verdict below is unchanged.
   const today = new Date().toISOString().slice(0, 10)
-  const { data: spend } = await supabaseAdmin
-    .from('aria_daily_spend')
-    .select('total_cost_cents, image_count, web_search_count, chat_count')
-    .eq('business_id', businessId)
-    .eq('day', today)
-    .maybeSingle()
+  const [tier, { data: spend }] = await Promise.all([
+    planFor(businessId),
+    supabaseAdmin
+      .from('aria_daily_spend')
+      .select('total_cost_cents, image_count, web_search_count, chat_count')
+      .eq('business_id', businessId)
+      .eq('day', today)
+      .maybeSingle(),
+  ])
+  const limits = DAILY_LIMITS[tier] ?? DAILY_LIMITS.starter
 
   const currentTotal = spend?.total_cost_cents ?? 0
   const currentImages = spend?.image_count ?? 0
@@ -86,11 +101,12 @@ export async function trackSpend(
   kind: CostKind,
 ): Promise<void> {
   try {
-    await supabaseAdmin.rpc('track_aria_spend', {
+    const { error } = await supabaseAdmin.rpc('track_aria_spend', {
       p_business_id: businessId,
       p_cost_cents: costCents,
       p_kind: kind,
     })
+    if (error) console.error('[cost-guard] tracking failed', error.message)
   } catch (e) {
     console.error('[cost-guard] tracking failed', e)
   }
@@ -104,13 +120,7 @@ export async function getDailySpend(businessId: string): Promise<{
   web_searches: number
   tier: string
 }> {
-  const { data: biz } = await supabaseAdmin
-    .from('businesses')
-    .select('subscription_tier')
-    .eq('id', businessId)
-    .maybeSingle()
-
-  const tier = (biz?.subscription_tier as string)?.toLowerCase() ?? 'starter'
+  const tier = await planFor(businessId)
   const limits = DAILY_LIMITS[tier] ?? DAILY_LIMITS.starter
 
   const today = new Date().toISOString().slice(0, 10)

@@ -1,4 +1,5 @@
 'use client'
+import GoalJobs from '@/components/aria/GoalJobs'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { GOAL_METRICS, GOAL_UNITS, METRIC_LABEL } from '@/lib/aria/goals/goals-shared'
@@ -232,6 +233,7 @@ export default function AriaGoalsPage() {
                       <button style={btn} disabled={saving} onClick={() => void patch(g.id, { status: 'achieved' }, 'Marked achieved.')}>Achieved</button>
                       <button style={btn} disabled={saving} onClick={() => { if (confirm('Archive this goal? Its chats and files stay; it leaves this list.')) void patch(g.id, { status: 'archived' }, 'Archived.') }}>Archive</button>
                     </div>
+                    {g.status !== 'archived' && <GoalJobs goalId={g.id} />}
                     <div>
                       <div className="text-xs font-medium mb-1">Chats in this goal</div>
                       {detail.chats.length === 0

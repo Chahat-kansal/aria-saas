@@ -74,10 +74,8 @@ async function _POST(req: Request) {
       lpn_number,
       lpn_type: lpn_type ?? 'carton',
       location_id: location_id ?? null,
-      location_name: location_name ?? null,
       items: items ?? null,
-      weight_kg: weight_kg ?? null,
-      notes: notes ?? null,
+      total_weight_kg: weight_kg ?? null,
       status: 'active',
     })
     .select()

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -180,7 +181,7 @@ export async function POST(req: Request) {
         .eq('stripe_customer_id', customerId)
         .maybeSingle()
       if (bSub?.business_id) {
-        await supabaseAdmin.from('aria_notifications').upsert({
+        const { error: noteErr } = await upsertByKey(supabaseAdmin, 'aria_notifications', [{
           business_id: bSub.business_id,
           type: 'trial_ending',
           title: 'Your trial ends soon',
@@ -189,7 +190,8 @@ export async function POST(req: Request) {
           action_label: 'Manage billing',
           read: false,
           created_at: new Date().toISOString(),
-        }, { onConflict: 'business_id,type', ignoreDuplicates: false })
+        }], { key: ['business_id', 'type'] })
+        if (noteErr) console.error('[stripe/webhook] notice not saved:', noteErr.message)
       }
     }
 
@@ -223,11 +225,13 @@ export async function POST(req: Request) {
           .eq('stripe_customer_id', customerId)
           .maybeSingle()
         if (bSub?.business_id) {
-          const billingMonth = new Date().toISOString().slice(0, 7)
-          await supabaseAdmin.from('reel_monthly_invoices').update({ status: 'paid' })
+          // Only the reel charges that were put on THIS invoice. (It looked for a billing_month column and a
+          // 'billed' status; neither exists, so no reel invoice was ever marked paid.)
+          const { error: reelErr } = await supabaseAdmin.from('reel_monthly_invoices').update({ status: 'paid' })
             .eq('business_id', bSub.business_id)
-            .eq('billing_month', billingMonth)
-            .eq('status', 'billed')
+            .eq('stripe_invoice_id', (event.data.object as Stripe.Invoice).id)
+            .eq('status', 'pending')
+          if (reelErr) console.error('[stripe/webhook] reel invoice not marked paid:', reelErr.message)
         }
       }
     }
@@ -259,7 +263,7 @@ export async function POST(req: Request) {
           .maybeSingle()
 
         if (bSub?.business_id) {
-          await supabaseAdmin.from('aria_notifications').upsert({
+          const { error: noteErr } = await upsertByKey(supabaseAdmin, 'aria_notifications', [{
             business_id: bSub.business_id,
             type: 'payment_failed',
             title: 'Payment failed',
@@ -268,7 +272,8 @@ export async function POST(req: Request) {
             action_label: 'Update payment',
             read: false,
             created_at: new Date().toISOString(),
-          }, { onConflict: 'business_id,type', ignoreDuplicates: false })
+          }], { key: ['business_id', 'type'] })
+          if (noteErr) console.error('[stripe/webhook] notice not saved:', noteErr.message)
         }
       }
     }

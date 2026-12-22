@@ -442,7 +442,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
     db.from('aria_hypotheses')
       .select('outcome_verdict')
       .eq('business_id', businessId)
-      .eq('status', 'closed')
+      .not('outcome_verdict', 'is', null) // 'closed' is not a status here; a verdict means it was measured
       .gte('generated_at', monthStart),
     db.from('profit_leaks')
       .select('title, monthly_loss, recommendation, status')

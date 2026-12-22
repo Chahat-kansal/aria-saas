@@ -6,7 +6,6 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { generateRosterDraft } from '@/lib/aria/agents/rostering-agent'
-import { hydrateShiftCosts } from '@/lib/staff/roster'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
@@ -31,8 +30,8 @@ async function _POST(req: Request) {
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
   const draft = await generateRosterDraft(bid, weekStart, body.outlet_id ? String(body.outlet_id) : null)
-  const shifts = await hydrateShiftCosts(draft.shifts, bid)
-  return NextResponse.json({ shifts, reasoning: draft.reasoning, cost_cents: draft.cost_cents, conflicts: draft.conflicts })
+  // ROSTER-ONE — the draft is already priced by the award engine (scheduler-load.ts).
+  return NextResponse.json({ shifts: draft.shifts, reasoning: draft.reasoning, cost_cents: draft.cost_cents, conflicts: draft.conflicts })
 }
 
 export const POST = withErrorCapture('staff/roster/ai-draft', _POST)

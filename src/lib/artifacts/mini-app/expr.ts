@@ -6,6 +6,7 @@
 //
 //   numbers 12 3.5 · field keys tips_total · group fields staff.hours (inside sum/avg/min/max/count)
 //   + - * / % ( ) · < <= > >= == != · && || ! · if(cond, a, b)
+//   pow(base, exponent) (loan repayments, growth)
 //   round(x[, dp]) floor ceil abs min(a, b, …) max(…) · sum(g.f) avg(g.f) count(g) · price(product_field)
 //
 // A formula that refers to an unknown key, an unknown function, or does not parse is rejected.
@@ -23,7 +24,7 @@ function ariaExpr(src) {
     i = re.lastIndex;
   }
   var p = 0, refs = {}, groups = {}, fnsUsed = {};
-  var FN = { round: 1, floor: 1, ceil: 1, abs: 1, min: 1, max: 1, sum: 1, avg: 1, count: 1, price: 1, 'if': 1 };
+  var FN = { round: 1, floor: 1, ceil: 1, abs: 1, min: 1, max: 1, sum: 1, avg: 1, count: 1, price: 1, pow: 1, 'if': 1 };
   function peek() { return toks[p]; }
   function eat(v) { var t = toks[p]; if (!t || t.v !== v) throw new Error('expected ' + v); p++; }
   function primary() {
@@ -44,6 +45,7 @@ function ariaExpr(src) {
         if (t.v === 'count' && args[0].k === 'r') { groups[args[0].v] = 1; delete refs[args[0].v]; args[0] = { k: 'g', g: args[0].v, f: null }; }
         if (t.v === 'price' && !(args[0] && args[0].k === 'r')) throw new Error('price() needs a product field');
         if (t.v === 'if' && args.length !== 3) throw new Error('if() needs three parts');
+        if (t.v === 'pow' && args.length !== 2) throw new Error('pow() needs two parts');
         return { k: 'f', f: t.v, a: args };
       }
       if (t.v.indexOf('.') > 0) { var gp = t.v.split('.'); groups[gp[0]] = 1; return { k: 'g', g: gp[0], f: gp[1] }; }
@@ -86,6 +88,7 @@ function ariaExpr(src) {
         switch (n.f) {
           case 'round': { var d = vals.length > 1 ? Math.max(0, Math.min(6, Math.floor(vals[1]))) : 0; var f = Math.pow(10, d); return Math.round(vals[0] * f) / f; }
           case 'floor': return Math.floor(vals[0]); case 'ceil': return Math.ceil(vals[0]); case 'abs': return Math.abs(vals[0]);
+          case 'pow': return num(Math.pow(vals[0], vals[1]));
           case 'min': return vals.length ? Math.min.apply(null, vals) : null; case 'max': return vals.length ? Math.max.apply(null, vals) : null;
         }
         return null;
@@ -93,13 +96,17 @@ function ariaExpr(src) {
     }
     return null;
   }
-  return { refs: Object.keys(refs), groups: Object.keys(groups), fns: Object.keys(fnsUsed), evaluate: function (env) { return ev(ast, env); } };
+  return { refs: Object.keys(refs), groups: Object.keys(groups), fns: Object.keys(fnsUsed), ast: ast, evaluate: function (env) { return ev(ast, env); } };
 }
 `
 
 /** Row-level formulas inside a group see the row's own fields AND the top-level fields. */
 export interface ExprEnv { values: Record<string, unknown>; groups: Record<string, Array<Record<string, unknown>>>; prices?: Record<string, number | null> }
-export interface CompiledExpr { refs: string[]; groups: string[]; fns: string[]; evaluate: (env: ExprEnv) => unknown }
+/** The parsed formula. Read by the spreadsheet export and the hidden-number check; never executed as code. */
+export type ExprNode =
+  | { k: 'n'; v: number } | { k: 'r'; v: string } | { k: 'g'; g: string; f: string | null }
+  | { k: 'u'; op: string; a: ExprNode } | { k: 'b'; op: string; a: ExprNode; b: ExprNode } | { k: 'f'; f: string; a: ExprNode[] }
+export interface CompiledExpr { refs: string[]; groups: string[]; fns: string[]; ast: ExprNode; evaluate: (env: ExprEnv) => unknown }
 
 let compiled: ((src: string) => CompiledExpr) | null = null
 

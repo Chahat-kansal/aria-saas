@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { BookingCard } from './BookingCard'
+import { ExtraSwitch } from '@/components/booking/ExtraSwitch'
 import { FloorPlan } from '@/components/pos/FloorPlan'
 import { VenueView3D } from '@/components/venue/VenueView3D'
 import type { Service, Booking, Availability, BusinessHours } from './types'
@@ -174,7 +175,8 @@ export default function BookingsPage() {
   }
 
   async function updateStatus(id: string, status: string) {
-    await fetch('/api/bookings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, business_id: bid, status }) })
+    const r = await fetch('/api/bookings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, business_id: bid, status }) }).catch(() => null)
+    if (!r?.ok) { alert('That change was not saved — please try again.'); return }
     setBookings(p => p.map(b => b.id === id ? { ...b, status } : b))
     if (selectedBooking?.id === id) setSelectedBooking(p => p ? { ...p, status } : p)
   }
@@ -488,6 +490,7 @@ export default function BookingsPage() {
       {/* SERVICES TAB */}
       {tab === 'services' && (
         <div>
+          <ExtraSwitch />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 10, marginBottom: 20 }}>
             {services.map(s => (
               <div key={s.id} style={{ background: C.card, borderRadius: 12, padding: '14px 16px', borderLeft: '3px solid ' + s.color }}>

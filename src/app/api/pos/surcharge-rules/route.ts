@@ -36,7 +36,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   const body = await req.json()
   const { name, payment_type, amount_type, amount } = body
   if (!name || !payment_type || !amount_type || amount == null) return NextResponse.json({ error: 'All fields required' }, { status: 400 })
-  const { data, error: e } = await supabase.from('pos_surcharge_rules').insert({ business_id: bid, name, payment_type, amount_type, amount, is_active: true }).select().single()
+  const { data, error: e } = await supabase.from('pos_surcharge_rules').insert({ business_id: bid, name, payment_type, payment_method: payment_type, amount_type, amount, is_active: true }).select().single()
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
   return NextResponse.json({ rule: data }, { status: 201 })
 }

@@ -1,4 +1,5 @@
 'use client'
+import DictateInto from '@/components/voice/DictateInto'
 import { useState, useEffect, useCallback } from 'react'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 
@@ -223,6 +224,7 @@ export default function SaleDetailDrawer({ saleId, onClose, onVoided }: Props) {
             <h2 className="text-base font-semibold mb-3" style={{ color: 'var(--text-primary, #E8EDE7)' }}>Void sale</h2>
             <textarea rows={3} value={voidReason} onChange={e => setVoidReason(e.target.value)} placeholder="Reason for void (required)" className="w-full rounded-xl px-3 py-2 text-sm mb-3" style={{ background: 'var(--bg-input, #0F1612)', border: '1px solid rgba(255,107,107,0.2)', color: 'var(--text-primary, #E8EDE7)' }} />
             <div className="flex gap-2 justify-end">
+              <DictateInto value={voidReason} onChange={setVoidReason} label="Say the reason" />
               <button onClick={() => setVoidOpen(false)} className="px-4 py-2 rounded-xl text-sm" style={{ border: '1px solid var(--divider)', color: 'var(--text-secondary, #A8B5A8)' }}>Cancel</button>
               <button onClick={voidSale} disabled={voiding} className="px-4 py-2 rounded-xl text-sm font-semibold" style={{ background: 'rgba(255,107,107,0.15)', color: '#FF6B6B' }}>
                 {voiding ? 'Voiding…' : 'Confirm void'}

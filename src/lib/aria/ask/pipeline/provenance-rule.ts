@@ -40,6 +40,8 @@ export const PROVENANCE_EXEMPT: Readonly<Record<string, string>> = {
   // runs BEFORE the classifiers and before stage 2, so no anchor set exists for it to pass. It also
   // makes no model call and states no figure. See ANCHOR_PLAN's entry for `save_plan`.
   'save-plan.ts': 'runs as a pre-classifier gate; it never receives a grounding, and asserts no figure',
+  // GAPS-1 — the same gate, beside it: "remember that…" / "forget that…", answered from what the write did.
+  'memory-command.ts': 'runs as a pre-classifier gate; it never receives a grounding, and only repeats the owner\'s own words',
 }
 
 const CALL = /upsertConversation\s*\(/

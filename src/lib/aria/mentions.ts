@@ -11,9 +11,9 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
-export const MENTION_TYPES = ['product', 'staff', 'supplier', 'customer'] as const
-export type MentionType = (typeof MENTION_TYPES)[number]
-export interface MentionRef { type: MentionType; id: string }
+// GAPS-1 — in its own file because the floating Ask (client) reads page-context.ts, which needs them.
+import { MENTION_TYPES, type MentionType, type MentionRef } from '@/lib/aria/mention-types'
+export { MENTION_TYPES, type MentionType, type MentionRef }
 export interface MentionHit { type: MentionType; id: string; label: string; sub: string | null }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

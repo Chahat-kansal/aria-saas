@@ -39,7 +39,8 @@ async function _GET(req: Request) {
 
   const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString()
 
-  await supabaseAdmin.from('lightspeed_connections').upsert({
+  // One connection per business is what the table allows (unique on business_id).
+  const { error: connErr } = await supabaseAdmin.from('lightspeed_connections').upsert({
     business_id: businessId,
     account_id: domainPrefix,
     domain_prefix: domainPrefix,
@@ -50,7 +51,11 @@ async function _GET(req: Request) {
     sync_status: 'connected',
     connected_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'business_id,account_id' })
+  }, { onConflict: 'business_id' })
+  if (connErr) {
+    console.error('[lightspeed-x] connection not saved:', connErr.message)
+    return NextResponse.redirect(new URL('/dashboard/integrations?error=lightspeed_x_not_saved', req.url))
+  }
 
   await supabaseAdmin.from('pos_oauth_integrations').update({
     status: 'connected', auth_state_token: null, updated_at: new Date().toISOString(),

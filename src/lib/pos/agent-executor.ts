@@ -1,4 +1,7 @@
+import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { publishStoredWeek } from '@/lib/staff/roster-store'
 
 type Supabase = ReturnType<typeof createServerSupabaseClient>
 
@@ -33,7 +36,7 @@ async function executeReorder(
     .from('pos_purchase_orders')
     .insert({
       business_id: bid,
-      supplier_id: supplier_id ?? null,
+      supplier_id: supplierIdForDb(supplier_id),
       status: 'draft',
       subtotal: total,
       total,
@@ -63,16 +66,12 @@ async function executeReorder(
     const { error: itemsError } = await supabase.from('pos_purchase_order_items').insert(items)
     if (itemsError) {
       console.error('[agent-executor/reorder] items insert error:', itemsError.message)
+      return { ok: false, message: 'The order was created but its lines were not saved: ' + itemsError.message }
     }
   }
 
-  // Also update any matching purchase_order_drafts to approved
-  await supabase
-    .from('purchase_order_drafts')
-    .update({ status: 'approved' })
-    .eq('business_id', bid)
-    .eq('draft_type', 'agent_reorder')
-    .eq('status', 'pending_approval')
+  // Also approve the draft this decision was made with (and only that one)
+  await approveLinkedDraft(supabase, bid, (decData as { draft_id?: string | null }).draft_id)
 
   return {
     ok: true,
@@ -123,12 +122,10 @@ async function executeSchedule(
     week_start: string
   }
 
-  await supabase
-    .from('pos_rosters')
-    .update({ published: true, published_at: new Date().toISOString() })
-    .eq('business_id', bid)
-    .eq('outlet_id', outlet_id)
-    .eq('week_start', week_start)
+  // ROSTER-ONE — was an unchecked update of `published` alone: it reported success when nothing was written,
+  // left status 'draft', and could publish hourly rows staff cannot open.
+  const done = await publishStoredWeek(supabase, bid, week_start, outlet_id, await resolveBusinessTimezone(bid))
+  if (!done.ok) return { ok: false, message: done.error }
 
   return {
     ok: true,

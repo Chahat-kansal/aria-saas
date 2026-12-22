@@ -12,6 +12,9 @@ const SRC = readFileSync(join(process.cwd(), 'src', 'lib', 'aria', 'house-rules.
 
 type Row = Record<string, unknown>
 
+// aria_business_memory_source_type_check, dumped live 21 Dec 2026 (REPAIR-6 P4).
+const SOURCE_TYPES_ALLOWED = ['conversation', 'action_outcome', 'signal', 'manual', 'owner_stated', 'onboarding']
+
 /** In-memory aria_business_memory with real insert/update semantics. */
 function makeMemoryDb(seed: Row[] = []) {
   const rows: Row[] = [...seed]
@@ -31,6 +34,11 @@ function makeMemoryDb(seed: Row[] = []) {
           return { data: m, error: m ? null : { message: 'no rows' } }
         },
         insert: (payload: Row) => {
+          // REPAIR-6 P4 — the live CHECK, so a disallowed source_type fails here as it does in Postgres.
+          if (payload.source_type !== undefined && !SOURCE_TYPES_ALLOWED.includes(String(payload.source_type))) {
+            const err = { code: '23514', message: 'violates check constraint "aria_business_memory_source_type_check"' }
+            return { select: () => ({ single: async () => ({ data: null, error: err }), maybeSingle: async () => ({ data: null, error: err }) }) }
+          }
           const row = { id: 'rule-' + nextId++, created_at: new Date(2026, 0, nextId).toISOString(), deleted_at: null, superseded_by: null, ...payload }
           rows.push(row)
           return {
@@ -157,5 +165,27 @@ describe('Aria never authors the content', () => {
 
   it('no rules → no block at all (zero prompt cost when unused)', () => {
     expect(formatHouseRulesBlock([])).toBe('')
+  })
+})
+
+describe('REPAIR-6 P4 — an edit writes a source_type the CHECK allows', () => {
+  it('editing a rule succeeds against the live CHECK and the new row is owner_stated', async () => {
+    const { editHouseRule, rows } = await loadWith([{
+      id: 'rule-old', business_id: 'biz-1', kind: HOUSE_RULE_KIND, content: 'peak is Sat 9–12',
+      topic: 'trading', is_active: true, deleted_at: null, superseded_by: null, importance: 9,
+      created_at: '2026-01-01T00:00:00.000Z',
+    }])
+    const res = await editHouseRule({ businessId: 'biz-1', ruleId: 'rule-old', newContent: 'peak is Sat 8–1' })
+    expect(res.ok).toBe(true)
+    const fresh = rows.find(r => r.id !== 'rule-old')!
+    expect(SOURCE_TYPES_ALLOWED).toContain(fresh.source_type)
+    expect(fresh.source_type).toBe('owner_stated')
+    vi.doUnmock('@/lib/supabase-admin')
+  })
+
+  it('the module names no source_type outside the CHECK', () => {
+    for (const m of SRC.matchAll(/source(?:_type|Type)\??:\s*(?:[^'\n]*\?\?\s*)?'([a-z_]+)'/g)) {
+      expect(SOURCE_TYPES_ALLOWED).toContain(m[1])
+    }
   })
 })

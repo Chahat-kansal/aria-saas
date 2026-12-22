@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -85,7 +86,7 @@ export async function GET(req: Request) {
       }
 
       // Also write a notification to the dashboard
-      await supabaseAdmin.from('aria_notifications').upsert({
+      const { error: noteErr } = await upsertByKey(supabaseAdmin, 'aria_notifications', [{
         business_id: sub.business_id,
         type: 'trial_warning',
         title: 'Trial ending in 3 days',
@@ -94,7 +95,8 @@ export async function GET(req: Request) {
         action_label: 'View plans',
         read: false,
         created_at: new Date().toISOString(),
-      }, { onConflict: 'business_id,type', ignoreDuplicates: false }).select()
+      }], { key: ['business_id', 'type'] })
+      if (noteErr) console.error('[trial-warnings] notice not saved:', noteErr.message)
 
       sent++
     } catch (err) {

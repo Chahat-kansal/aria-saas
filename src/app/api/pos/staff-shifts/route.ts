@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { shiftInstant } from '@/lib/staff/roster-shape'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -52,23 +54,31 @@ async function _GET(req: Request) {
   return NextResponse.json({ shifts: data ?? [] })
 }
 
-function toTimestamp(date: string, time: string): string {
-  if (!time) return `${date}T09:00:00`
-  if (time.includes('T')) return time
-  const t = time.length === 5 ? `${time}:00` : time
-  return `${date}T${t}`
+// ROSTER-ONE — staff_shifts.start_time is timestamptz. A bare '2026-12-28T09:00:00' was stored as 9 am UTC, so
+// a 9 am Melbourne shift was 8 pm to every reader that treats it as an instant (staff portal, late-staff
+// check, wage cost). The typed time is the venue's.
+function toTimestamp(date: string, time: string, timezone: string): string {
+  if (!time) return shiftInstant(`${date}T09:00`, timezone).toISOString()
+  if (time.includes('T')) return shiftInstant(time, timezone).toISOString()
+  return shiftInstant(`${date}T${time.slice(0, 5)}`, timezone).toISOString()
 }
+const HHMM = /^(([01]\d|2[0-3]):[0-5]\d|\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d)/
 
 async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
   const body = await req.json()
   const shifts = Array.isArray(body) ? body : [body]
+  const timezone = await resolveBusinessTimezone(bid)
+  const badTime = (t: unknown) => t != null && t !== '' && !HHMM.test(String(t))
+  if (shifts.some((s: Record<string, unknown>) => !/^\d{4}-\d{2}-\d{2}$/.test(String(s?.shift_date ?? '')) || badTime(s.start_time) || badTime(s.end_time))) {
+    return NextResponse.json({ error: 'Each shift needs a date, and times like 09:00' }, { status: 400 })
+  }
   const rows = shifts.map((s: Record<string, unknown>) => ({
     business_id: bid,
     staff_member_id: s.staff_member_id ?? null,
     staff_name: s.staff_name ?? null,
     shift_date: s.shift_date,
-    start_time: toTimestamp(s.shift_date as string, s.start_time as string),
-    end_time: toTimestamp(s.shift_date as string, s.end_time as string),
+    start_time: toTimestamp(s.shift_date as string, String(s.start_time ?? ''), timezone),
+    end_time: toTimestamp(s.shift_date as string, String(s.end_time ?? ''), timezone),
     role: s.role ?? 'staff',
     status: s.status ?? 'scheduled',
     notes: s.notes ?? null,
@@ -93,6 +103,10 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   const raw = parsed.data as Record<string, unknown>
   const body: Record<string, unknown> = {}
   for (const k of STAFF_SHIFT_WRITABLE) if (k in raw) body[k] = raw[k]
+  // ROSTER-ONE — the same rule as POST: a time with no zone is the venue's.
+  for (const k of ['start_time', 'end_time']) {
+    if (typeof body[k] === 'string' && HHMM.test(body[k]) && body[k].includes('T')) body[k] = shiftInstant(body[k], await resolveBusinessTimezone(bid)).toISOString()
+  }
   if (Object.keys(body).length === 0) return NextResponse.json({ error: 'No writable fields' }, { status: 400 })
   const { error } = await supabaseAdmin.from('staff_shifts').update(body).eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

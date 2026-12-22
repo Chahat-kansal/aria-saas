@@ -19,10 +19,10 @@ const PALETTE = {
     schedBg: 'rgba(255,255,255,0.03)', inputBg: 'rgba(255,255,255,0.05)',
   },
   light: {
-    border: 'rgba(16,24,40,0.10)', borderMd: 'rgba(45,82,64,0.30)', sage: '#2D5240', forest: '#2D5240',
-    textPri: '#101828', textSec: '#475467', textMut: '#475467', red: '#B42318',
-    btnBg: '#FFFFFF', activeBg: 'rgba(45,82,64,0.08)', panelBg: '#FFFFFF',
-    schedBg: '#FFFFFF', inputBg: '#FFFFFF',
+    border: 'var(--ax-c-line,rgba(16,24,40,0.10))', borderMd: 'rgba(45,82,64,0.30)', sage: 'var(--ax-c-green,#2D5240)', forest: '#2D5240',
+    textPri: 'var(--ax-c-ink,#101828)', textSec: 'var(--ax-c-muted,#475467)', textMut: 'var(--ax-c-muted,#475467)', red: 'var(--ax-c-bad,#B42318)',
+    btnBg: 'var(--ax-c-panel,#FFFFFF)', activeBg: 'rgba(45,82,64,0.08)', panelBg: 'var(--ax-c-panel,#FFFFFF)',
+    schedBg: 'var(--ax-c-panel,#FFFFFF)', inputBg: 'var(--ax-c-panel,#FFFFFF)',
   },
 } as const
 

@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
@@ -28,7 +29,7 @@ async function _POST(_req: Request) {
     messages: [{ role: 'user', content: `Analyse gift card transactions for ${biz.name} (Australian business) for fraud or unusual patterns. Last 24h:\n${summary}\n\nFlag suspicious patterns (bulk redemptions, same card repeatedly, reload-then-redeem spikes). If normal, say "No issues detected." Be specific and brief.` }],
   })
   const insight = (resp.content[0] as { type: string; text: string }).text
-  waitUntil((async () => { try { await supabase.from('aria_ai_calls').insert({ business_id: biz.id, model: 'claude-haiku-4-5-20251001', prompt_summary: 'gift_card_fraud_check', response_summary: insight.slice(0, 200), tokens_used: resp.usage.input_tokens + resp.usage.output_tokens }) } catch (e) { console.error('[silent-catch]', e) } })())
+  waitUntil(logAICallSafe({ business_id: biz.id, agent_key: 'gift_card_fraud_check', provider: 'anthropic', role: 'analysis', model_id: 'claude-haiku-4-5-20251001', input_tokens: resp.usage.input_tokens, output_tokens: resp.usage.output_tokens, success: true, request_summary: 'gift_card_fraud_check', response_summary: insight.slice(0, 200) }))
   if (!insight.includes('No issues')) {
     // SPINE-1 — identical row (writes `summary`, not `description` — preserved), now also emitting
     // the 'proposed' moat event + real-time push.

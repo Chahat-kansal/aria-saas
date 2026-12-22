@@ -58,9 +58,10 @@ async function _POST(_req: Request, { params }: Params) {
       product_id: id,
       outlet_id: o.id,
     }))
-    await supabase
+    const { error: invErr } = await supabase
       .from('pos_outlet_inventory')
-      .upsert(records, { onConflict: 'product_id,outlet_id' })
+      .upsert(records, { onConflict: 'business_id,product_id,outlet_id' })
+    if (invErr) return NextResponse.json({ error: invErr.message }, { status: 500 })
   }
 
   return NextResponse.json({ ok: true })

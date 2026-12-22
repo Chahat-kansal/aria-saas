@@ -1,6 +1,8 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveCostBatch, type ResolvedCost } from '@/lib/inventory/resolve-cost'
+import { bookingStatus } from '@/lib/bookings/no-show'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import Anthropic from '@anthropic-ai/sdk';
@@ -131,16 +133,19 @@ async function _POST(req: Request): Promise<Response> {
     .maybeSingle();
   if (!biz) return NextResponse.json({ insight: null });
 
-  const _bizCtx = await getBusinessContext(business_id)
+  // SPEED-1 — ownership is proven above; the context and the lifecycle are independent of each other,
+  // so they are read together. A failed lifecycle is still logged and omitted.
+  const _tz = (biz as { timezone?: string | null }).timezone ?? null
+  const [_bizCtx, _stageFact] = await Promise.all([
+    getBusinessContext(business_id),
+    getBusinessLifecycle(business_id, _tz).then(l => l.stage_fact, e => { console.error('[page-insight] lifecycle read failed', e); return '' }),
+  ])
   let _industry = 'retail'
   try { _industry = (JSON.parse(_bizCtx))?.business?.industry ?? 'retail' } catch { /* keep default */ }
   // FIX-ROUND-4A P1 (audit T1) — the account's real age and lifecycle stage go into every insight
   // prompt (RULE 19: give the model the fact, don't forbid the symptom). A failed lifecycle read is
   // logged and the line omitted — never replaced by a guessed stage.
-  const _tz = (biz as { timezone?: string | null }).timezone ?? null
   const ageDays = accountAgeDays((biz as { created_at?: string | null }).created_at ?? null, _tz)
-  let _stageFact = ''
-  try { _stageFact = (await getBusinessLifecycle(business_id, _tz)).stage_fact } catch (e) { console.error('[page-insight] lifecycle read failed', e) }
   const systemPrompt = [getSystemPrompt(_industry as string, _bizCtx), accountAgeFact(ageDays), _stageFact ? `LIFECYCLE (fact): ${_stageFact}` : '']
     .filter(Boolean).join('\n\n')
   /** The honest label for an N-day window: min(account age, N). */
@@ -279,7 +284,7 @@ async function _POST(req: Request): Promise<Response> {
       const [movementsRes, salesRes] = await Promise.all([
         supabase
           .from('stock_movements')
-          .select('quantity, movement_type, cost_price')
+          .select('item_id, quantity:quantity_added, movement_type')
           .eq('business_id', business_id)
           .gte('created_at', `${thirtyDaysAgo}T00:00:00`),
         supabase
@@ -290,7 +295,11 @@ async function _POST(req: Request): Promise<Response> {
           .gte('created_at', `${thirtyDaysAgo}T00:00:00`),
       ]);
 
-      const movements = movementsRes.data ?? [];
+      // stock_movements carries no cost, so each adjustment is valued at what the product costs now
+      // (lib/inventory/resolve-cost: a recorded delivery or order price before the catalogue estimate).
+      const adjustedIds = [...new Set((movementsRes.data ?? []).filter(m => m.movement_type === 'adjustment').map(m => String(m.item_id)))].filter(id => /^[0-9a-f-]{36}$/i.test(id));
+      const costOf = adjustedIds.length ? await resolveCostBatch(supabase, business_id, null) : new Map<string, ResolvedCost>();
+      const movements = (movementsRes.data ?? []).map(m => ({ ...m, cost_price: costOf.get(String(m.item_id))?.cost ?? null }));
       const sales = salesRes.data ?? [];
       const totalSales = sales.reduce(
         (s: number, x: { total_amount: number | null }) => s + (x.total_amount ?? 0),
@@ -495,16 +504,16 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'orders') {
       const { data: pos } = await supabase.from('pos_purchase_orders')
-        .select('id, status, total_amount, created_at, supplier_id')
+        .select('id, status, total, created_at, supplier_id')
         .eq('business_id', business_id).gte('created_at', thirtyDaysAgo);
       const list = pos ?? [];
       // FIX-ROUND-3A P6 (audit row 46) — with 0 purchase orders the model filled the gap with "connect
       // supplier orders in Settings", an option that does not exist. Nothing to read → say so.
       if (list.length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/orders' } satisfies PageInsightResult);
-      const totals = list.map((p: { total_amount: number | null }) => Number(p.total_amount ?? 0));
+      const totals = list.map((p: { total: number | null }) => Number(p.total ?? 0));
       const avg = totals.length > 0 ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
       const big = totals.filter(t => avg > 0 && t > avg * 2).length;
-      const open = list.filter((p: { status: string | null }) => p.status === 'open' || p.status === 'draft').length;
+      const open = list.filter((p: { status: string | null }) => p.status === 'sent' || p.status === 'draft').length;
       const ctx = `${W(30)}: ${list.length} purchase orders, ${open} still open. Average order A$${avg.toFixed(0)}. ${big} orders >2× average.`;
       const insight = await callClaude(`In ONE sentence, give the most important orders insight for ${bizName}: ${ctx}. Be specific with numbers.`, systemPrompt);
       const priority: Priority = big > 0 ? 'warning' : 'info';
@@ -534,7 +543,7 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'suppliers') {
       const { data: pos } = await supabase.from('pos_purchase_orders')
-        .select('id, supplier_id, created_at, expected_at, received_at, total_amount, pos_suppliers(name)')
+        .select('id, supplier_id, created_at, expected_at:expected_date, received_at, pos_suppliers(name)')
         .eq('business_id', business_id).gte('created_at', sixtyDaysAgo).limit(500);
       type Row = { supplier_id: string | null; created_at: string; expected_at: string | null; received_at: string | null; pos_suppliers: { name: string | null } | null };
       const per: Record<string, { name: string; orders: number; late: number; total_cents: number }> = {};
@@ -603,13 +612,13 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'bookings') {
       const { data: bks } = await supabase.from('bookings')
-        .select('booking_date, booking_time, status, no_show_score, party_size')
+        .select('booking_date, booking_time, status, cancellation_reason, no_show_score, party_size')
         .eq('business_id', business_id).gte('booking_date', thirtyDaysAgo).limit(500);
-      type B = { booking_date: string; booking_time: string | null; status: string | null; no_show_score: number | null; party_size: number | null };
+      type B = { booking_date: string; booking_time: string | null; status: string | null; cancellation_reason: string | null; no_show_score: number | null; party_size: number | null };
       const list = (bks ?? []) as B[];
       const upcoming = list.filter(b => b.booking_date >= today && b.status !== 'cancelled');
-      const noShows = list.filter(b => b.status === 'no_show').length;
-      const cancelled = list.filter(b => b.status === 'cancelled').length;
+      const noShows = list.filter(b => bookingStatus(b) === 'no_show').length;
+      const cancelled = list.filter(b => bookingStatus(b) === 'cancelled').length;
       const highRisk = upcoming.filter(b => (b.no_show_score ?? 0) > 0.5).length;
       const ctx = `${W(30)}: ${list.length} bookings, ${noShows} no-shows, ${cancelled} cancelled. Upcoming: ${upcoming.length}${highRisk > 0 ? `, ${highRisk} at high no-show risk` : ''}.`;
       const insight = await callClaude(`In ONE sentence, give the most important bookings insight for ${bizName}: ${ctx}. If high no-show risk, suggest sending reminders.`, systemPrompt);
@@ -731,18 +740,15 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'shift-reports') {
       const { data: shifts } = await supabase.from('pos_shift_reports')
-        .select('shift_start, total_revenue, variance_cents, labour_ratio_pct, revenue_per_hour')
+        .select('shift_start, total_revenue, variance_cents')
         .eq('business_id', business_id).gte('shift_start', thirtyDaysAgo).order('shift_start', { ascending: false }).limit(50);
-      type S = { shift_start: string; total_revenue: number | null; variance_cents: number | null; labour_ratio_pct: number | null; revenue_per_hour: number | null };
+      type S = { shift_start: string; total_revenue: number | null; variance_cents: number | null };
       const list = (shifts ?? []) as S[];
       if (list.length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/shift-reports' } satisfies PageInsightResult);
       const variances = list.filter(s => Math.abs(Number(s.variance_cents ?? 0)) > 1000).length;
-      const ratios = list.map(s => Number(s.labour_ratio_pct ?? 0)).filter(r => r > 0);
-      const avgLabour = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 0;
-      const highLabour = list.filter(s => Number(s.labour_ratio_pct ?? 0) > 40).length;
-      const ctx = `${W(30)}: ${list.length} shifts. ${variances} had cash variance >A$10. Avg labour ratio ${avgLabour.toFixed(0)}%${highLabour > 0 ? `, ${highLabour} shifts above 40%` : ''}.`;
-      const insight = await callClaude(`In ONE sentence, give ${bizName} the most important shift-report insight: ${ctx}. If labour ratio or variances are concerning, name the specific issue.`, systemPrompt);
-      const priority: Priority = highLabour > 3 || variances > 5 ? 'warning' : 'info';
+      const ctx = `${W(30)}: ${list.length} shifts. ${variances} had cash variance >A$10. Average takings per shift A$${(list.reduce((s, r) => s + Number(r.total_revenue ?? 0), 0) / list.length).toFixed(0)}. Labour cost is not recorded on shift reports.`;
+      const insight = await callClaude(`In ONE sentence, give ${bizName} the most important shift-report insight: ${ctx}. If the variances are concerning, name the specific issue.`, systemPrompt);
+      const priority: Priority = variances > 5 ? 'warning' : 'info';
       return NextResponse.json({ insight, priority, link: '/dashboard/shift-reports' } satisfies PageInsightResult);
     }
 

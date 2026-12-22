@@ -20,6 +20,8 @@ export type ActionType =
   // planner model (not in PLANNABLE_TYPES) and PROPOSE-ONLY: no executor exists for either.
   | 'receive_delivery'
   | 'stock_count'
+  // GAPS-1 — staged ONLY by the main lane from a drafted email/text; sent only by the card's Send tap.
+  | 'send_message'
 
 export interface PlannedAction {
   type: ActionType

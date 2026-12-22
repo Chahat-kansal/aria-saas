@@ -210,7 +210,7 @@ async function _POST(req: Request) {
     business_id: body.businessId,
     product_id: body.productId ?? null,
     // Honest type: 'free' when using the free quota, 'ai_generate' for paid.
-    type: isFree ? 'free' : 'ai_generate',
+    type: isFree ? 'free' : 'paid_single', // the table's word for one paid image; 'ai_generate' was refused
     bg_removed: false,
     // Honest amount: 0 for free slot, actual cost for paid.
     amount_charged: isFree ? 0 : AI_GEN_COST,

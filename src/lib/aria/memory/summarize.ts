@@ -1,4 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { summaryMode } from '@/lib/aria/memory/past-chats'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { todayAEST } from '@/lib/date-au'
 import { memoryWriteGate } from '@/lib/aria/memory/write-gate'
 import { callAnthropic } from '../providers/anthropic'
 import { filterUngrounded } from '../validate-summary'
@@ -127,15 +130,18 @@ export async function summariseConversation(
       } catch { /* non-fatal */ }
     }
 
-    const today = new Date().toISOString().slice(0, 10)
-    await supabaseAdmin.from('aria_conversation_summaries').upsert({
+    // GAPS-1 (H5) — one row per chat (the chat is in `mode`), on the venue's own date; every chat of a day
+    // used to overwrite the one before it. The error is read now: a rejected write was silent.
+    const today = todayAEST(await resolveBusinessTimezone(businessId))
+    const { error: sumErr } = await supabaseAdmin.from('aria_conversation_summaries').upsert({
       business_id: businessId,
       conversation_date: today,
-      mode: 'ask_aria',
+      mode: summaryMode(conversationId),
       summary: parsed.summary.slice(0, 500),
       key_decisions: decisionsFiltered.kept,
       key_concerns: concernsFiltered.kept,
       followup_promised: Array.isArray(parsed.followup_promised) ? parsed.followup_promised.slice(0, 3) : [],
     }, { onConflict: 'business_id,conversation_date,mode' })
+    if (sumErr) console.error('[aria/summarise] summary NOT saved:', sumErr.message)
   } catch (e) { console.error('[aria/summarise] conversation summarization failed (non-fatal):', (e as Error).message) }
 }

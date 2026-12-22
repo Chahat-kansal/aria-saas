@@ -1,3 +1,4 @@
+import { listApprovals } from '@/lib/aria/approvals'
 import { truncateAtWord } from '@/lib/aria/thread-title'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
@@ -35,6 +36,17 @@ export { formatAxFigure } from './ax-context-types'
 import type { AxFigure, AxNotice, AxContext } from './ax-context-types'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 
+/**
+ * Start a read now and await it later. A Supabase query builder does nothing until something calls
+ * `.then` on it, so `Promise.resolve` is what sends the request. The no-op catch only stops an
+ * "unhandled rejection" while another read is being awaited; the real await still sees the failure.
+ */
+function start<T>(work: PromiseLike<T>): Promise<T> {
+  const p = Promise.resolve(work)
+  p.catch(() => {})
+  return p
+}
+
 export async function buildAxContext(businessId: string): Promise<AxContext> {
   const today: AxFigure[] = []
   const awaiting: AxNotice[] = []
@@ -43,9 +55,64 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
 
   // BRAIN-QUALITY-3 P4 — the venue's zone decides "today" and the greeting; the lifecycle decides
   // whether a $0 till is news. Both read failures are stated in the log and degrade to the old path.
-  const tz = await resolveBusinessTimezone(businessId)
+  //
+  // SPEED-1 — EVERY READ STARTS HERE; EACH IS STILL AWAITED, AND STILL CATCHES ITS OWN FAILURE, WHERE
+  // IT ALWAYS WAS. Ten reads ran one after another (7,679 ms in production, 22 Dec 2026) although
+  // only two of them need another's result (the venue's zone). The panel's content and order do not change.
+  const tzQ = start(resolveBusinessTimezone(businessId))
+  const lifecycleQ = start(tzQ.then(tz => getBusinessLifecycle(businessId, tz)))
+  const snapQ = start(tzQ.then(tz => getRevenueSnapshot(businessId, todayAEST(tz))))
+  const identityQ = start(supabaseAdmin
+    .from('businesses')
+    .select('name, trading_name, owner_name')
+    .eq('id', businessId)
+    .limit(1)
+    .maybeSingle())
+  const pendingCountQ = start(supabaseAdmin
+    .from('aria_actions')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+    .eq('status', 'pending')
+    // MOBILE-CHECK-2 F2 — ops/wiring alerts are not owner decisions (ops-alerts.ts).
+    .or(OWNER_VISIBLE_ACTIONS_OR))
+  const pendingListQ = start(supabaseAdmin
+    .from('aria_actions')
+    .select('id, title, recommendation, priority, created_at')
+    .eq('business_id', businessId)
+    .eq('status', 'pending')
+    // MOBILE-CHECK-2 F2 — "Briefing pipeline stalled…" reached the owner here (ops-alerts.ts).
+    .or(OWNER_VISIBLE_ACTIONS_OR)
+    .order('created_at', { ascending: false })
+    .limit(6))
+  const actionLogQ = start(supabaseAdmin
+    .from('aria_action_log')
+    .select('action_type, executed_at')
+    .eq('business_id', businessId)
+    .gte('executed_at', new Date(Date.now() - 24 * 3600_000).toISOString())
+    .order('executed_at', { ascending: false })
+    .limit(6))
+  const stockQ = start(supabaseAdmin
+    .from('pos_outlet_inventory')
+    .select('product_id, items_on_hand, items_reorder_level')
+    .eq('business_id', businessId)
+    .not('items_reorder_level', 'is', null)
+    .limit(200))
+  const tagsQ = start(supabaseAdmin
+    .from('aria_business_memory')
+    .select('topic')
+    .eq('business_id', businessId)
+    .eq('is_active', true)
+    .is('deleted_at', null)
+    .not('topic', 'is', null)
+    .order('last_referenced_at', { ascending: false })
+    .limit(60))
+
+  // SPEED-1 — sent with the reads above; used at the end.
+  const approvalsQ = listApprovals(businessId).then(a => a.total)
+    .catch(e => { console.error('[ax-context] approvals total failed:', (e as Error).message); return null })
+  const tz = await tzQ
   let lifecycle: BusinessLifecycle | null = null
-  try { lifecycle = await getBusinessLifecycle(businessId, tz) } catch (e) {
+  try { lifecycle = await lifecycleQ } catch (e) {
     console.error('[ax-context] lifecycle failed:', (e as Error).message)
   }
 
@@ -55,12 +122,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   let ownerName: string | null = null
   let businessName: string | null = null
   try {
-    const { data } = await supabaseAdmin
-      .from('businesses')
-      .select('name, trading_name, owner_name')
-      .eq('id', businessId)
-      .limit(1)
-      .maybeSingle()
+    const { data } = await identityQ
     const row = data as { name?: string | null; trading_name?: string | null; owner_name?: string | null } | null
     ownerName = row?.owner_name?.trim() || null
     businessName = row?.trading_name?.trim() || row?.name?.trim() || null
@@ -72,7 +134,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // Through the ONE canonical snapshot (RULE 6) rather than a fresh pos_sales query, so this panel
   // cannot disagree with every other revenue figure in the product.
   try {
-    const snap = await getRevenueSnapshot(businessId, todayAEST(tz))
+    const snap = await snapQ
     today.push({ label: 'Revenue today', value: snap.revenue, format: 'currency', provenance: 'measured' })
     today.push({ label: 'Sales today', value: snap.transaction_count, format: 'count', provenance: 'measured' })
   } catch (e) {
@@ -90,13 +152,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // the same number and must not share a source.
   let awaitingTotal = 0
   try {
-    const { count, error } = await supabaseAdmin
-      .from('aria_actions')
-      .select('id', { count: 'exact', head: true })
-      .eq('business_id', businessId)
-      .eq('status', 'pending')
-      // MOBILE-CHECK-2 F2 — ops/wiring alerts are not owner decisions (ops-alerts.ts).
-      .or(OWNER_VISIBLE_ACTIONS_OR)
+    const { count, error } = await pendingCountQ
     if (error) throw new Error(error.message)
     awaitingTotal = count ?? 0
   } catch (e) {
@@ -104,15 +160,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   }
 
   try {
-    const { data, error } = await supabaseAdmin
-      .from('aria_actions')
-      .select('id, title, recommendation, priority, created_at')
-      .eq('business_id', businessId)
-      .eq('status', 'pending')
-      // MOBILE-CHECK-2 F2 — "Briefing pipeline stalled…" reached the owner here (ops-alerts.ts).
-      .or(OWNER_VISIBLE_ACTIONS_OR)
-      .order('created_at', { ascending: false })
-      .limit(6)
+    const { data, error } = await pendingListQ
     if (error) throw new Error(error.message)
 
     for (const a of (data ?? []) as Array<{ id: string; title: string | null; recommendation: string | null; priority: string | null }>) {
@@ -138,14 +186,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
 
   // ── ARIA DID TODAY — the real action log, not a narrative ────────────────────────────────────
   try {
-    const since = new Date(Date.now() - 24 * 3600_000).toISOString()
-    const { data, error } = await supabaseAdmin
-      .from('aria_action_log')
-      .select('action_type, executed_at')
-      .eq('business_id', businessId)
-      .gte('executed_at', since)
-      .order('executed_at', { ascending: false })
-      .limit(6)
+    const { data, error } = await actionLogQ
     if (error) throw new Error(error.message)
     for (const row of (data ?? []) as Array<{ action_type: string; executed_at: string }>) {
       didToday.push({ text: String(row.action_type).replace(/_/g, ' '), at: row.executed_at })
@@ -184,12 +225,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
 
   // Low stock against each line's OWN reorder level where it has one — not a guessed threshold.
   try {
-    const { data, error } = await supabaseAdmin
-      .from('pos_outlet_inventory')
-      .select('product_id, items_on_hand, items_reorder_level')
-      .eq('business_id', businessId)
-      .not('items_reorder_level', 'is', null)
-      .limit(200)
+    const { data, error } = await stockQ
     if (error) throw new Error(error.message)
 
     const rows = (data ?? []) as Array<{ product_id: string; items_on_hand: number | null; items_reorder_level: number | null }>
@@ -222,15 +258,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // ── TAGS — the business's own vocabulary, from what Aria has actually remembered ─────────────
   const tags: string[] = []
   try {
-    const { data, error } = await supabaseAdmin
-      .from('aria_business_memory')
-      .select('topic')
-      .eq('business_id', businessId)
-      .eq('is_active', true)
-      .is('deleted_at', null)
-      .not('topic', 'is', null)
-      .order('last_referenced_at', { ascending: false })
-      .limit(60)
+    const { data, error } = await tagsQ
     if (error) throw new Error(error.message)
     for (const r of (data ?? []) as Array<{ topic: string | null }>) {
       if (r.topic && !tags.includes(r.topic)) tags.push(r.topic)
@@ -251,6 +279,9 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // as counted. The two numbers still differ, and SHOULD: "Awaiting you" counts decisions waiting,
   // the headline counts everything Aria noticed, which includes notices that are not decisions
   // (a zero-till day, lines below reorder). Different questions, differently labelled, both true.
+  // GAPS-1 (K11) — the list's own total over both queues. Null when it could not be read: the surface then
+  // falls back to the count above rather than showing a smaller number as the whole.
+  const approvalsTotal = await approvalsQ
   const noticedTotal = awaitingTotal + (noticed.length - awaiting.length)
   // M11B — businessId ADDED. The surface needs to name the business when it delegates a job, and
   // the alternative was a SEVENTH copy of the "which business is this user in" resolver (failure
@@ -258,7 +289,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
   // one costs nothing and duplicates nothing. Purely additive: the one consumer is
   // AskAriaTransition, in this repo, and no field was removed, renamed or retyped.
   return {
-    businessId, ownerName, businessName, awaitingTotal, noticedTotal, today, awaiting, didToday, tags, noticed,
+    businessId, ownerName, businessName, awaitingTotal, approvalsTotal, noticedTotal, today, awaiting, didToday, tags, noticed,
     quiet: noticed.length === 0,
     greeting: currentGreeting(tz),
     stage: lifecycle?.stage ?? null,

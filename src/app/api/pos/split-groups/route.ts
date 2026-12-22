@@ -69,7 +69,6 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
         total_paid_to_date: 0,
         total_owed_to_date: 0,
         is_active: true,
-        created_at: new Date().toISOString(),
       }))
     )
   }

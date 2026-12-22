@@ -9,6 +9,8 @@ import { savePlanGate } from '@/lib/aria/ask/strategies/save-plan'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { settleConfirmedAction } from '@/lib/aria/ask/settle-confirmed-action'
+import { sendStagedMessage } from '@/lib/aria/ask/send-message'
+import { SEND_NEEDS_TAP } from '@/lib/aria/ask/message-draft'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
@@ -18,6 +20,7 @@ const ActionBody = z.object({
   message: z.string().nullish(),
   conversation_id: z.string().nullish(),
   intent: z.string().nullish(),
+  digest: z.string().nullish(),
 }).passthrough()
 
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
@@ -44,6 +47,13 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     return NextResponse.json({ planned_action: planned, status: 'awaiting_confirmation' })
   }
 
+  // GAPS-1 (B3) — the Send tap on a drafted email or text. Carries the card's fingerprint; see send-message.ts.
+  if (intent === 'send') {
+    if (!conversationId) return NextResponse.json({ error: 'No conversation ID' }, { status: 400 })
+    const out = await sendStagedMessage(supabase, bid, userId, conversationId, String(body.digest ?? ''))
+    return NextResponse.json(out.ok ? { status: 'sent', response: out.response } : { status: 'not_sent', error: out.error })
+  }
+
   if (intent === 'confirm') {
     if (!conversationId) return NextResponse.json({ error: 'No conversation ID' }, { status: 400 })
     if (!isConfirmation(message)) {
@@ -64,6 +74,8 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     const parsedPending: PlannedAction = typeof rawPending === 'string'
       ? JSON.parse(rawPending) as PlannedAction
       : rawPending as PlannedAction
+    // GAPS-1 — a message is never sent by a confirmation word, only by its own Send tap.
+    if (parsedPending.type === 'send_message') return NextResponse.json({ status: 'needs_tap', executed: false, error: SEND_NEEDS_TAP })
     // ASK-QUALITY-2 P6 — a propose-only action (price change, roster) is never executed on confirm:
     // it is saved as a plan through the existing save-plan path. `error` is set so the card cannot
     // show "approved" (the M20 contract settleConfirmedAction already uses).

@@ -166,7 +166,7 @@ export async function buildAskAriaContext(
 
   const competitorRes = supabaseAdmin
     .from('aria_competitor_watches')
-    .select('competitor_name, last_checked_at, competitor_data')
+    .select('competitor_name, last_checked_at, last_result')
     .eq('business_id', businessId)
     .eq('is_active', true)
     .order('last_checked_at', { ascending: false })
@@ -245,11 +245,13 @@ export async function buildAskAriaContext(
       .eq('status', 'completed')
       .order('created_at', { ascending: false })
       .limit(10),
-    // Pending purchase orders
+    // Orders sent to a supplier and not yet received. BROKEN-WRITES-1 (B20) — this asked for three columns
+    // that do not exist and for status 'pending', which the table never holds, so Aria always saw none.
     supabaseAdmin.from('pos_purchase_orders')
-      .select('supplier_name, total_amount, expected_delivery_date')
+      .select('total, expected_date, pos_suppliers(name)')
       .eq('business_id', businessId)
-      .eq('status', 'pending')
+      .eq('status', 'sent')
+      .order('expected_date', { ascending: true, nullsFirst: false })
       .limit(5),
     // Loyalty stats — all customers with loyalty_points
     supabaseAdmin.from('pos_customers')
@@ -283,6 +285,12 @@ export async function buildAskAriaContext(
       .select('day_of_week, open_time, close_time, is_closed')
       .eq('business_id', businessId),
   ])
+
+  // BROKEN-WRITES-1 (B20) — an errored read and an empty one look the same below. Say which it was.
+  for (const [name, res] of Object.entries({ competitors: competitorsRes, purchase_orders: pendingPOsRes, business: bizRes, loyalty: loyaltyRes, actions: actionsRes })) {
+    const err = (res as { error?: { message: string } | null }).error
+    if (err) console.error('[aria/context] ' + name + ' read failed (shown as none):', err.message)
+  }
 
   const biz = bizRes.data
   const sumCents = (rows: Array<{ total_amount: number | null }> | null) =>
@@ -351,9 +359,9 @@ export async function buildAskAriaContext(
 
   // Pending purchase orders
   const pendingPOs = (pendingPOsRes.data ?? []).map((o: Record<string, unknown>) => ({
-    supplier: String(o.supplier_name ?? 'Unknown'),
-    total: Number(o.total_amount ?? 0),
-    expected_date: o.expected_delivery_date ? String(o.expected_delivery_date) : null,
+    supplier: String((o.pos_suppliers as { name?: string } | null)?.name ?? 'Unknown'),
+    total: Number(o.total ?? 0),
+    expected_date: o.expected_date ? String(o.expected_date) : null,
   }))
 
   // Loyalty stats
@@ -430,12 +438,12 @@ export async function buildAskAriaContext(
   // ── Fetch current BAS quarter draft (non-blocking, best-effort) ──────────
   const { data: basRow } = isQuick ? { data: null } : await supabaseAdmin
     .from('bas_drafts')
-    .select('period_start,period_end,due_date,status,net_gst,w2_payg_withholding')
+    .select('period_start,period_end,due_date,status,net_gst,w2_amounts_withheld')
     .eq('business_id', businessId)
     .order('period_start', { ascending: false })
     .limit(1)
     .maybeSingle()
-    .then(r => r, () => ({ data: null }))
+    .then(r => { if (r.error) console.error('[aria/context] BAS draft read failed:', r.error.message); return r }, () => ({ data: null }))
 
   const basCurrentQuarter = basRow ? {
     period_start: String(basRow.period_start),
@@ -443,7 +451,7 @@ export async function buildAskAriaContext(
     due_date: String(basRow.due_date),
     status: String(basRow.status),
     net_gst: basRow.net_gst != null ? Number(basRow.net_gst) : null,
-    w2_payg: basRow.w2_payg_withholding != null ? Number(basRow.w2_payg_withholding) : null,
+    w2_payg: basRow.w2_amounts_withheld != null ? Number(basRow.w2_amounts_withheld) : null,
   } : null
 
   // ── Fetch today's council plan_narrative (non-blocking) ──────────────────
@@ -678,7 +686,7 @@ export async function buildAskAriaContext(
     competitor_intelligence: (competitorsRes.data ?? []).map((c: Record<string, unknown>) => ({
       name: String(c.competitor_name ?? ''),
       last_checked: c.last_checked_at ? String(c.last_checked_at) : null,
-      data: c.competitor_data ?? null,
+      data: c.last_result ?? null,
     })),
     prediction,
     top_products_month: topProductsMonth,

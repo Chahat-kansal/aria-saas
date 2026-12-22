@@ -13,15 +13,18 @@ interface Props {
 export function LayoutSwitcher({ current, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  // POS-LAYOUT-MENU (22 Dec, founder's phone): the menu opened right-aligned from a button on the LEFT edge,
+  // so on a phone half of it sat off-screen; and it only closed on mousedown, so a tap outside never shut it.
+  const [alignLeft, setAlignLeft] = useState(false)
   const config = LAYOUTS[current]
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
+    const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
     }
     if (open) {
-      document.addEventListener('mousedown', handler)
-      return () => document.removeEventListener('mousedown', handler)
+      document.addEventListener('pointerdown', handler)
+      return () => document.removeEventListener('pointerdown', handler)
     }
   }, [open])
 
@@ -34,7 +37,7 @@ export function LayoutSwitcher({ current, onChange }: Props) {
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => { const r = ref.current?.getBoundingClientRect(); setAlignLeft(!!r && r.right < 300); setOpen(!open) }}
         title={`Layout: ${config.label}`}
         style={{
           display: 'flex', alignItems: 'center', gap: 6,
@@ -58,8 +61,8 @@ export function LayoutSwitcher({ current, onChange }: Props) {
             exit={{ opacity: 0, y: -4, scale: 0.96 }}
             transition={{ duration: duration.fast }}
             style={{
-              position: 'absolute', top: 'calc(100% + 6px)', right: 0,
-              width: 280,
+              position: 'absolute', top: 'calc(100% + 6px)', ...(alignLeft ? { left: 0 } : { right: 0 }),
+              width: 280, maxWidth: 'calc(100vw - 24px)',
               background: 'var(--bg-elevated)',
               backdropFilter: 'blur(20px)',
               borderRadius: 12, overflow: 'hidden',

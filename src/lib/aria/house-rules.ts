@@ -118,7 +118,11 @@ export async function editHouseRule(args: {
     businessId: args.businessId,
     content: newContent,
     topic: (existing as { topic: string | null }).topic ?? null,
-    sourceType: 'owner_edited',
+    // REPAIR-6 P4 — was 'owner_edited', which aria_business_memory_source_type_check does NOT allow
+    // (conversation|action_outcome|signal|manual|owner_stated|onboarding — dumped live 21 Dec 2026), so
+    // every edit's insert was rejected and the owner's new wording never saved. The new version IS the
+    // owner's own statement; that it replaced an older one is already recorded by superseded_by.
+    sourceType: 'owner_stated',
   })
   if (!created.ok) return created
 

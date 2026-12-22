@@ -3,6 +3,8 @@ import { useRef, useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import JsBarcode from 'jsbarcode'
 import { CxTabBar } from '../CxTabBar'
+import { GrowingCard } from '@/components/loyalty/GrowingCard'
+import type { RewardProgress } from '@/lib/loyalty/closest-reward'
 
 const BG = '#fafafa'
 const INK = '#0a0a0a'
@@ -516,7 +518,7 @@ function TxnRow({ date, label, itemName, kind, bizName }: {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, tier: tierProp, walletBal, pointsBalance, programEnabled, preloadEnabled, pointValueCents, identityId, earnTxns, preloadTxns, topUpUrl }: {
+export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, tier: tierProp, walletBal, pointsBalance, programEnabled, preloadEnabled, pointValueCents, identityId, earnTxns, preloadTxns, topUpUrl, progress }: {
   slug: string
   bizName: string
   heroImageUrl?: string | null
@@ -533,6 +535,7 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
   earnTxns: EarnTxn[]
   preloadTxns: PreloadTxn[]
   topUpUrl: string | null
+  progress?: RewardProgress | null
 }) {
   const isLoggedIn = isSignedIn
   const tier = tierProp ?? 'Member'
@@ -628,6 +631,9 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
           </div>
         )}
       </div>
+
+      {/* ── STEAL-1 P5 — progress to the next reward, drawn from the real balance ── */}
+      {isLoggedIn && progress && <div style={{ padding: '12px 16px 20px' }}><GrowingCard progress={progress} /></div>}
 
       {/* ── Wallet actions ── */}
       {isLoggedIn && (

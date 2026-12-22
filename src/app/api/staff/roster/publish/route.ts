@@ -8,8 +8,11 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { summariseRoster } from '@/lib/staff/roster'
+import { shiftNoticeParts, shiftSmsText } from '@/lib/staff/roster-notify'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { ShiftEntry } from '@/lib/staff/roster'
+import { usableShifts } from '@/lib/staff/roster-shape'
+import { saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
@@ -25,13 +28,14 @@ async function sendShiftSMS(to: string, message: string): Promise<boolean> {
   return result.ok
 }
 
-async function sendShiftEmail(to: string, staffName: string, bizName: string, weekStart: string, shifts: ShiftEntry[]): Promise<boolean> {
+async function sendShiftEmail(to: string, staffName: string, bizName: string, weekStart: string, shifts: ShiftEntry[], timezone: string): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY ?? ''
   if (!apiKey) return false
   const shiftLines = [...shifts].sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
     .map(s => {
-      const date = new Date(s.start_time).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'short' })
-      return `<li>${date}: ${s.start_time.slice(11, 16)}–${s.end_time.slice(11, 16)}${s.role ? ` (${s.role})` : ''}${s.area_name ? ` @ ${s.area_name}` : ''}</li>`
+      // REPAIR-6 P7 — venue-zone day and times (were the server's day and the instant's UTC hours).
+      const p = shiftNoticeParts(s, timezone, 'long')
+      return `<li>${p.day}: ${p.start}–${p.end}${s.role ? ` (${s.role})` : ''}${s.area_name ? ` @ ${s.area_name}` : ''}</li>`
     }).join('')
   const html = `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;"><h2 style="color:#2D5240;">Hi ${staffName},</h2><p>Your roster for <strong>${weekStart}</strong> has been published by ${bizName}.</p><ul style="line-height:2;">${shiftLines}</ul><p style="color:#666;font-size:13px;">Contact your manager for any questions.</p></div>`
   // LIVE-REPAIR-4 — a thrown fetch must not abort the loop after the roster is saved.
@@ -60,26 +64,26 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   const weekStart = String(body.week_start ?? '')
-  const shifts = Array.isArray(body.shifts) ? body.shifts as ShiftEntry[] : []
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
   const bizName = (biz as { name?: string } | null)?.name ?? 'Your employer'
-  const summary = summariseRoster(shifts, { timezone: await resolveBusinessTimezone(bid) })
+  const venueTz = await resolveBusinessTimezone(bid)
+  // ROSTER-ONE — staff are told only about shifts they can open: the stored shape, or a 400.
+  const { shifts, skipped } = usableShifts(body.shifts, venueTz)
+  if (skipped) return NextResponse.json({ error: `${skipped} of these shifts have no person or no valid start and end time. Fix them, then publish.` }, { status: 400 })
+  const summary = summariseRoster(shifts, { timezone: venueTz })
 
-  const rosterData = {
-    business_id: bid, week_start: weekStart, shifts,
-    total_hours: summary.total_hours, total_cost_cents: summary.total_cost_cents,
-    published: true, published_at: new Date().toISOString(), status: 'published',
-    updated_at: new Date().toISOString(),
-  }
   // LIVE-REPAIR-4 C1 — a roster that was not saved must not be announced to staff.
-  const { data: existing, error: existingErr } = await supabase.from('pos_rosters').select('id').eq('business_id', bid).eq('week_start', weekStart).maybeSingle()
-  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
-  const { error: writeErr } = existing
-    ? await supabase.from('pos_rosters').update(rosterData).eq('id', String(existing.id))
-    : await supabase.from('pos_rosters').insert(rosterData)
-  if (writeErr) return NextResponse.json({ error: writeErr.message }, { status: 500 })
+  let saved: SaveWeekResult
+  try {
+    saved = await saveWeek(supabase, {
+      businessId: bid, weekStart, timezone: venueTz, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents, status: 'published', replace: true,
+    })
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })
+  }
+  if (!saved.ok) return NextResponse.json({ error: 'error' in saved ? saved.error : 'The roster could not be saved.' }, { status: 500 })
 
   const shiftsByStaff = new Map<string, ShiftEntry[]>()
   for (const s of shifts) {
@@ -103,16 +107,13 @@ async function _POST(req: Request) {
     const mobile = (sm as Record<string,unknown>).mobile as string | null
     if (mobile) {
       const shiftText = [...staffShifts].sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime())
-        .map(s => {
-          const d = new Date(s.start_time).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
-          return `${d} ${s.start_time.slice(11, 16)}-${s.end_time.slice(11, 16)}`
-        }).join(', ')
+        .map(s => shiftSmsText(s, venueTz)).join(', ') // REPAIR-6 P7 — venue zone, same wording
       if (await sendShiftSMS(mobile, `Hi ${name}! ${bizName} roster w/c ${weekStart}: ${shiftText}.`.slice(0, 160))) delivered = true
     }
 
     const email = String((sm as Record<string,unknown>).work_email ?? (sm as Record<string,unknown>).personal_email ?? '')
     if (email) {
-      if (await sendShiftEmail(email, name, bizName, weekStart, staffShifts)) delivered = true
+      if (await sendShiftEmail(email, name, bizName, weekStart, staffShifts, venueTz)) delivered = true
     }
     // LIVE-REPAIR-4 — a staff member counts as notified only when a send to them reported success.
     if (delivered) notified++

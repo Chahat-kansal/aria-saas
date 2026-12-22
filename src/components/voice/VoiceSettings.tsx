@@ -1,4 +1,5 @@
 'use client'
+import AskSheet from '@/components/ask-aria-ax/AskSheet'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVoiceStatus, serverTtsFor, fetchServerSpeech } from '@/lib/voice/client'
 import { readVoicePrefs, writeVoicePrefs, VOICE_PREFS_EVENT, type VoicePrefs } from '@/lib/voice/prefs'
@@ -21,7 +22,6 @@ export default function VoiceSettings() {
   const [open, setOpen] = useState(false)
   const [voices, setVoices] = useState<VoiceOption[] | null>(null)
   const [voicesNote, setVoicesNote] = useState<string | null>(null)
-  const boxRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -62,25 +62,16 @@ export default function VoiceSettings() {
     return () => { cancelled = true }
   }, [open, status, prefs.language])
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open])
-
   const update = useCallback((p: Partial<VoicePrefs>) => setPrefs(writeVoicePrefs(p)), [])
 
   if (!status?.serverVoice) return null
 
   const lang = status.languages.find(l => l.language === prefs.language)
-  const label: React.CSSProperties = { display: 'block', fontSize: 11, opacity: 0.7, margin: '10px 0 4px' }
-  const field: React.CSSProperties = { width: '100%', background: 'rgba(255,255,255,0.06)', color: 'inherit', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 8, padding: '6px 8px', fontSize: 13 }
+  const label: React.CSSProperties = { display: 'block', fontSize: 12.5, opacity: 0.85, margin: '10px 0 4px' }
+  const field: React.CSSProperties = { width: '100%', minHeight: 44, background: 'var(--ax-c-panel,#fff)', color: 'inherit', border: '1px solid var(--ax-c-line,rgba(16,24,40,0.16))', borderRadius: 10, padding: '8px 10px', fontSize: 16 }
 
   return (
-    <div ref={boxRef} style={{ position: 'relative', display: 'inline-block' }}>
+    <>
       <button
         aria-label="Voice settings"
         aria-expanded={open}
@@ -88,27 +79,20 @@ export default function VoiceSettings() {
         onClick={() => setOpen(o => !o)}
       >🎙️</button>
       {open && (
-        <div
-          role="dialog"
-          aria-label="Voice settings"
-          style={{
-            position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 60, width: 260, padding: 12,
-            borderRadius: 12, background: 'rgba(20,32,26,0.97)', border: '1px solid rgba(127,184,151,0.25)',
-            boxShadow: '0 10px 30px rgba(0,0,0,0.35)', color: '#e8f1ec', textAlign: 'left', fontSize: 13,
-          }}
-        >
+        // GAPS-1 (B8) — a sheet, not a popover inside the scrolling header, where a phone clipped it.
+        <AskSheet title="Voice" onClose={() => setOpen(false)}>
           <label style={{ ...label, marginTop: 0 }} htmlFor="aria-voice-lang">Dictation language</label>
-          <select id="aria-voice-lang" style={field} value={prefs.language}
+          <select id="aria-voice-lang" className="ax-field" style={field} value={prefs.language}
             onChange={e => update({ language: e.target.value as VoiceLanguage, voice: null })}>
             {VOICE_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
-          <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
+          <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 4 }}>
             {lang?.stt ? 'Dictation: server' : 'Dictation: this browser'} · {lang?.tts ? 'Read-aloud: server' : 'Read-aloud: this browser'}
           </div>
 
           <label style={label} htmlFor="aria-voice-voice">Voice</label>
           {lang?.tts ? (
-            <select id="aria-voice-voice" style={field} value={prefs.voice ?? ''}
+            <select id="aria-voice-voice" className="ax-field" style={field} value={prefs.voice ?? ''}
               onChange={e => update({ voice: e.target.value || null })}>
               <option value="">Default</option>
               {(voices ?? []).map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
@@ -116,15 +100,15 @@ export default function VoiceSettings() {
           ) : (
             <div style={{ fontSize: 12, opacity: 0.7 }}>No connected voice speaks this language yet — this browser’s voice is used.</div>
           )}
-          {voices === null && lang?.tts && <div style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>Loading voices…</div>}
-          {voicesNote && <div style={{ fontSize: 11, color: '#f3b8a8', marginTop: 4 }}>{voicesNote}</div>}
+          {voices === null && lang?.tts && <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 4 }}>Loading voices…</div>}
+          {voicesNote && <div style={{ fontSize: 12.5, color: 'var(--ax-c-bad,#B42318)', marginTop: 4 }}>{voicesNote}</div>}
 
           <label style={label} htmlFor="aria-voice-speed">Speed · {prefs.speed.toFixed(2)}×</label>
           <input id="aria-voice-speed" type="range" min={0.7} max={1.5} step={0.05} value={prefs.speed}
-            onChange={e => update({ speed: Number(e.target.value) })} style={{ width: '100%' }} />
-          <div style={{ fontSize: 11, opacity: 0.6, marginTop: 6 }}>Saved on this device. Mute (🔊) still turns read-aloud off.</div>
-        </div>
+            onChange={e => update({ speed: Number(e.target.value) })} style={{ width: '100%', minHeight: 44 }} />
+          <div style={{ fontSize: 12.5, opacity: 0.8, marginTop: 6 }}>Saved on this device. Mute (🔊) still turns read-aloud off.</div>
+        </AskSheet>
       )}
-    </div>
+    </>
   )
 }

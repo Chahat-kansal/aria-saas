@@ -1,4 +1,5 @@
 'use client'
+import { usePageRecord } from '@/lib/ui/page-record'
 import { useCallback, useEffect, useState } from 'react'
 import { zeroTone } from '@/lib/ui/zero-tone'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -57,6 +58,7 @@ export default function InvoicesPage() {
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Invoice | null>(null)
+  usePageRecord('invoice', selected?.id) // GAPS-1 (L4) — the floating Ask knows which invoice is open
   const [selLines, setSelLines] = useState<ILine[]>([])
   const [building, setBuilding] = useState(false)
   const [bForm, setBForm] = useState({ bill_to_name: '', bill_to_email: '', due_date: '', notes: '' })

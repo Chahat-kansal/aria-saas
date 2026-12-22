@@ -52,6 +52,8 @@ export interface AxContext {
    * They differed 6 vs 55 on the first live screenshot, which is a number reporting a page size.
    */
   awaitingTotal: number
+  /** GAPS-1 (K11) — everything waiting, both queues, counted by the list itself. Absent/null → could not be read. */
+  approvalsTotal?: number | null
   /**
    * S3 PHASE 5 — everything Aria noticed, counted server-side. `noticed` is capped for rendering;
    * this is not. The headline reads from this so a page size can never become a user-facing count.

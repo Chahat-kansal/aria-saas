@@ -104,6 +104,10 @@ export default function InboxPage() {
         <p style={{ fontSize: 14, color: INK_SOFT, margin: '0 0 18px' }}>
           Every customer interaction in one place — kiosk chats, marketplace messages, demand signals and flags.{unread > 0 ? ` ${unread} unread.` : ''}
         </p>
+        {/* INBOX-1 — the messaging inbox (SMS, email, WhatsApp, website chat) lives on its own page. */}
+        <a href="/dashboard/inbox/conversations" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 12, border: BORDER, background: ACCENT, color: INK, fontSize: 14, fontWeight: 700, textDecoration: 'none', marginBottom: 16 }}>
+          💬 Messages — SMS, email, WhatsApp &amp; website chat →
+        </a>
 
         {/* Aria's weekly read */}
         {summary && (

@@ -25,7 +25,7 @@ async function _GET(req: Request) {
       .eq('business_id', business_id)
       .order('actual_delivery_date', { ascending: false }),
     supabase.from('pos_suppliers')
-      .select('id, name, email, phone, lead_time_days, delivery_days, order_cutoff_days, short_code, order_email, custom_columns, region, notes, is_active')
+      .select('id, name, email, phone, delivery_days, order_cutoff_days, short_code, order_email, custom_columns, region, notes')
       .eq('business_id', business_id),
   ]);
 
@@ -36,7 +36,9 @@ async function _GET(req: Request) {
     short_code: string | null; order_email: string | null; custom_columns: unknown;
     region: string | null; notes: string | null; is_active: boolean;
   }> = {};
-  for (const s of posSupplierRes.data ?? []) posSupplierMap[s.name] = s;
+  // BROKEN-WRITES-1 (B24) — pos_suppliers has no lead_time_days or is_active; asking for them emptied the list.
+  if (posSupplierRes.error) return NextResponse.json({ error: posSupplierRes.error.message }, { status: 500 });
+  for (const s of posSupplierRes.data ?? []) posSupplierMap[s.name] = { ...s, lead_time_days: null, is_active: true };
 
   const suppMap: Record<string, {
     id: string | null; name: string; email: string | null; phone: string | null;
@@ -82,7 +84,7 @@ async function _GET(req: Request) {
     if (!suppMap[s.name]) {
       suppMap[s.name] = {
         id: s.id, name: s.name,
-        email: s.email ?? null, phone: s.phone ?? null, lead_time_days: s.lead_time_days ?? null,
+        email: s.email ?? null, phone: s.phone ?? null, lead_time_days: null,
         delivery_days: s.delivery_days ?? [], order_cutoff_days: s.order_cutoff_days ?? [],
         short_code: s.short_code ?? null, order_email: s.order_email ?? null,
         custom_columns: s.custom_columns ?? [], region: s.region ?? null, notes: s.notes ?? null,
@@ -124,17 +126,19 @@ async function _POST(req: Request) {
       contact_name: body.contact_name ?? null,
       email: body.email ?? null,
       phone: body.phone ?? null,
-      payment_terms: body.payment_terms ?? 'net30',
-      lead_time_days: body.lead_time_days ?? null,
-      minimum_order_cents: body.minimum_order_cents ?? null,
       delivery_days: body.delivery_days ?? [],
       order_cutoff_days: body.order_cutoff_days ?? [],
       short_code: body.short_code ?? null,
       order_email: body.order_email ?? null,
       custom_columns: body.custom_columns ?? [],
       region: body.region ?? null,
-      notes: body.notes ?? null,
-      is_active: true,
+      // No columns for these three: kept in the notes, where the owner can read them.
+      notes: [
+        body.notes,
+        body.payment_terms && 'Payment terms: ' + body.payment_terms,
+        body.lead_time_days != null && 'Lead time: ' + body.lead_time_days + ' days',
+        body.minimum_order_cents != null && 'Minimum order: $' + (Number(body.minimum_order_cents) / 100).toFixed(2),
+      ].filter(Boolean).join('\n') || null,
     })
     .select()
     .single();

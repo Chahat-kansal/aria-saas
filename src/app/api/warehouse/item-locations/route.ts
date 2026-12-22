@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -50,7 +51,7 @@ async function _POST(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single();
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const { error: e } = await supabase.from('warehouse_item_locations').upsert({ business_id, item_id, location_id }, { onConflict: 'business_id,item_id' });
+  const { error: e } = await upsertByKey(supabase, 'warehouse_item_locations', [{ business_id, item_id, location_id }], { key: ['business_id', 'item_id'] });
   if (e) return NextResponse.json({ error: e.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

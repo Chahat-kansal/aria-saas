@@ -25,19 +25,30 @@ async function _GET(req: Request) {
   const twelveMonthsAgo = new Date(now); twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
   // Fetch all customers with their recent sales
-  const { data: customers } = await supabase.from('customers').select('id,business_id').limit(5000);
+  const { data: customers, error: custErr } = await supabase.from('customers').select('id,business_id,name').limit(5000);
+  if (custErr) return NextResponse.json({ error: 'customers read failed: ' + custErr.message }, { status: 500 });
   if (!customers?.length) return NextResponse.json({ processed: 0 });
 
   // Get all sales last 12 months grouped by customer
-  const { data: salesRaw } = await supabase.from('pos_sales')
-    .select('customer_id,total_amount,created_at')
-    .eq('status', 'completed')
-    .gte('created_at', twelveMonthsAgo.toISOString())
-    .not('customer_id', 'is', null)
-    .limit(50000);
+  // Page by page (the API returns at most 1,000 rows a call), and stop on an error: a customer whose sales were
+  // not read would be saved as 'Lost', and win-back messages are aimed at that label.
+  const PAGE = 1000;
+  const salesRaw: Array<{ customer_id: string | null; total_amount: number; created_at: string }> = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error: salesErr } = await supabase.from('pos_sales')
+      .select('customer_id,total_amount,created_at')
+      .eq('status', 'completed')
+      .gte('created_at', twelveMonthsAgo.toISOString())
+      .not('customer_id', 'is', null)
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (salesErr) return NextResponse.json({ error: 'sales read failed, no customer was re-scored: ' + salesErr.message }, { status: 500 });
+    salesRaw.push(...(data ?? []));
+    if ((data?.length ?? 0) < PAGE) break;
+  }
 
   const salesByCustomer = new Map<string, Array<{ total_amount: number; created_at: string }>>();
-  for (const s of (salesRaw ?? [])) {
+  for (const s of salesRaw) {
     if (!s.customer_id) continue;
     if (!salesByCustomer.has(s.customer_id)) salesByCustomer.set(s.customer_id, []);
     salesByCustomer.get(s.customer_id)!.push(s);
@@ -89,12 +100,15 @@ async function _GET(req: Request) {
     processed++;
   }
 
+  const nameOf = new Map(customers.map(c => [c.id as string, c.name as string]));
+  let failed = 0;
   // Upsert in batches of 500 — individual updates at 5k scale would timeout
   for (let i = 0; i < updates.length; i += 500) {
     const batch = updates.slice(i, i + 500);
     const { error } = await supabase.from('customers').upsert(
       batch.map(u => ({
         id: u.id,
+        name: nameOf.get(u.id) ?? 'Unknown', // NOT NULL: an upsert without it was refused for every customer
         rfm_score: u.rfm_score,
         rfm_score_numeric: u.rfm_score_numeric,
         customer_segment: u.customer_segment,
@@ -103,9 +117,10 @@ async function _GET(req: Request) {
       })),
       { onConflict: 'id' }
     );
-    if (error) console.error(`[rfm-daily] batch upsert failed (offset ${i}):`, error.message);
+    if (error) { failed += batch.length; console.error(`[rfm-daily] batch upsert failed (offset ${i}):`, error.message); }
   }
 
+  if (failed > 0) return NextResponse.json({ error: `${failed} customer scores were not saved`, processed, failed }, { status: 500 });
   return NextResponse.json({ processed, total: customers.length, segments: updates.reduce((acc: Record<string, number>, u) => { acc[u.customer_segment] = (acc[u.customer_segment] ?? 0) + 1; return acc; }, {}) });
 }
 

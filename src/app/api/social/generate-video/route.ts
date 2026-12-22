@@ -157,20 +157,16 @@ async function _POST(req: NextRequest) {
 
   // Update social_posts metadata now (fal_request_id set once the server has the job_id, below)
   if (post_id) {
-    try {
-      await supabaseAdmin.from('social_posts').update({
-        reel_mode, reel_style,
-        reel_custom_prompt: reel_custom_prompt || null,
+    {
+      // reel_mode, reel_style and reel_custom_prompt have no columns; naming them lost the other four too.
+      const { error: metaErr } = await supabaseAdmin.from('social_posts').update({
         reel_duration_seconds: clampedDuration,
         reel_cost_aud: estimatedCost,
         post_type: 'reel',
         ...(influencer_id ? { influencer_id } : {}),
       }).eq('id', post_id).eq('business_id', business_id)
-    } catch (e) { console.error('[silent-catch]', e) }
-  }
-
-  if (influencer_id) {
-    try { await supabaseAdmin.rpc('increment_influencer_usage', { p_id: influencer_id }) } catch (e) { console.error('[silent-catch]', e) }
+      if (metaErr) console.error('[generate-video] post details not saved:', metaErr.message)
+    }
   }
 
   try {
@@ -206,13 +202,15 @@ async function _POST(req: NextRequest) {
   // Persist the job id immediately — previously done via a separate browser PATCH once it had
   // called Higgsfield itself; now the server already has it.
   if (post_id) {
-    try { await supabaseAdmin.from('social_posts').update({ fal_request_id: jobId }).eq('id', post_id).eq('business_id', business_id) } catch (e) { console.error('[silent-catch]', e) }
-    try {
-      await supabaseAdmin.from('reel_usage_log')
-        .update({ fal_request_id: jobId, status: 'processing' })
+    const { error: jobErr } = await supabaseAdmin.from('social_posts').update({ fal_request_id: jobId }).eq('id', post_id).eq('business_id', business_id)
+    if (jobErr) console.error('[generate-video] job id not saved on the post:', jobErr.message)
+    {
+      const { error: useErr } = await supabaseAdmin.from('reel_usage_log')
+        .update({ fal_request_id: jobId }) // stays 'pending' until done; 'processing' is not an allowed status
         .eq('social_post_id', post_id).eq('business_id', business_id)
         .is('fal_request_id', null)
-    } catch (e) { console.error('[silent-catch]', e) }
+      if (useErr) console.error('[generate-video] job id not saved on the usage log:', useErr.message)
+    }
   }
 
   return NextResponse.json({
@@ -243,13 +241,15 @@ async function _PATCH(req: NextRequest) {
     const { data: biz } = await supabase.from('businesses').select('id').eq('id', post.business_id).eq('user_id', user.id).maybeSingle()
     if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-    try { await supabaseAdmin.from('social_posts').update({ fal_request_id: job_id }).eq('id', post_id).eq('business_id', post.business_id) } catch (e) { console.error('[silent-catch]', e) }
-    try {
-      await supabaseAdmin.from('reel_usage_log')
-        .update({ fal_request_id: job_id, status: 'processing' })
+    const { error: jobErr } = await supabaseAdmin.from('social_posts').update({ fal_request_id: job_id }).eq('id', post_id).eq('business_id', post.business_id)
+    if (jobErr) return NextResponse.json({ error: jobErr.message }, { status: 500 })
+    {
+      const { error: useErr } = await supabaseAdmin.from('reel_usage_log')
+        .update({ fal_request_id: job_id })
         .eq('social_post_id', post_id).eq('business_id', post.business_id)
         .is('fal_request_id', null)
-    } catch (e) { console.error('[silent-catch]', e) }
+      if (useErr) console.error('[generate-video] job id not saved on the usage log:', useErr.message)
+    }
   }
 
   return NextResponse.json({ ok: true, fal_request_id: job_id })

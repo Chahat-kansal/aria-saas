@@ -54,7 +54,9 @@ describe('M13 phase 2 · every write in the council executor reads its error', (
       ['review_requests', 'reviewErr'],
     ] as const) {
       expect(EXEC_CODE, table).toContain('const { error: ' + v + ' } = await supabase.from(\'' + table + '\').insert({')
-      expect(EXEC_CODE, table).toContain('if (' + v + ') console.error(')
+      // BROKEN-WRITES-1 — logging was not enough: the owner was still told "queued". A refused write now
+      // logs AND returns success: false.
+      expect(EXEC_CODE, table).toMatch(new RegExp('if \\(' + v + '\\) \\{\\s*console\\.error\\([^\\n]*\\n\\s*return \\{ success: false'))
     }
   })
 

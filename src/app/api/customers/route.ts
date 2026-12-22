@@ -91,7 +91,33 @@ async function _GET(req: Request) {
     }
   })
 
-  return NextResponse.json({ customers: merged, page, page_size: PAGE_SIZE })
+  // CUSTOMERS-ONE-LIST (23 Dec, founder screenshot: "Customers · 0 active" under an Aria card naming his top
+  // 5 spenders) — this list read only the CRM `customers` table, which Sip has never written (0 rows), while
+  // every real customer the till knows lives in pos_customers (49 live). Till customers not already in the
+  // CRM list are now listed too, marked source 'pos' (read-only here; edits stay on CRM rows).
+  let posOnly: Array<Record<string, unknown>> = []
+  if (!archived && !segment && !churn_risk) {
+    const seenEmail = new Set(customers.map(c => (c.email ?? '').toLowerCase()).filter(Boolean))
+    const seenPhone = new Set(customers.map(c => c.phone ?? '').filter(Boolean))
+    let pq = supabaseAdmin.from('pos_customers')
+      .select('id, business_id, name, email, phone, notes, tags, total_spent, total_spend, visit_count, last_visit_at, last_visit, loyalty_points, segment, created_at, updated_at')
+      .eq('business_id', business_id).is('deleted_at', null).is('merged_into', null)
+    if (q) pq = pq.or(`name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`)
+    const { data: posRows, error: posErr } = await pq.order('total_spent', { ascending: false, nullsFirst: false }).range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    if (posErr) return NextResponse.json({ error: posErr.message }, { status: 500 })
+    posOnly = (posRows ?? [])
+      .filter(r => !(r.email && seenEmail.has(String(r.email).toLowerCase())) && !(r.phone && seenPhone.has(String(r.phone))))
+      .map(r => ({
+        id: r.id, business_id: r.business_id, name: r.name, email: r.email, phone: r.phone,
+        company: null, address: null, city: null, postcode: null, tags: r.tags ?? [], notes: r.notes,
+        source: 'pos', customer_segment: r.segment ?? null, churn_risk: null,
+        visit_count: r.visit_count ?? 0, total_spent: r.total_spent ?? r.total_spend ?? 0,
+        last_visit: r.last_visit_at ?? r.last_visit ?? null, loyalty_points: r.loyalty_points ?? null,
+        ai_summary: null, archived: false, created_at: r.created_at, updated_at: r.updated_at, read_only: true,
+      }))
+  }
+
+  return NextResponse.json({ customers: [...merged, ...posOnly], page, page_size: PAGE_SIZE })
 }
 
 const CreateCustomerSchema = z.object({

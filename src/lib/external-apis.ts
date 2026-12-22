@@ -313,7 +313,8 @@ export async function suppressEmail(
 }
 
 export async function sendEmail(
-  params: { to: string; subject: string; html: string; from_name?: string },
+  // INBOX-1 — optional reply_to (additive): a customer's reply to an inbox email comes back to the inbox address.
+  params: { to: string; subject: string; html: string; from_name?: string; reply_to?: string | null },
   opts: SendEmailOptions = {},
 ): Promise<boolean> {
   const category: EmailCategory = opts.category ?? 'transactional'
@@ -393,6 +394,7 @@ export async function sendEmail(
       body: JSON.stringify({
         from: `${params.from_name ?? 'Aria'} <aria@${domain}>`,
         to: params.to, subject: params.subject, html,
+        ...(params.reply_to ? { reply_to: params.reply_to } : {}),
         ...(Object.keys(headers).length ? { headers } : {}),
       }),
     });

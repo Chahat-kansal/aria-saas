@@ -17,7 +17,7 @@ export async function hireRole(businessId: string, role: RoleTemplate, schedule:
   if (prior) {
     const { error } = await supabaseAdmin.from('aria_user_tasks').update({ schedule, enabled: true, updated_at: new Date().toISOString() }).eq('id', prior.id).eq('business_id', businessId)
     if (error) { console.error('[roles] update failed:', error.message); return { ok: false, when, reply: `I couldn't update ${role.name} just now — nothing changed. Try again in a minute.` } }
-    return { ok: true, when, reply: `${role.name} is already on your team — now working ${when.toLowerCase()}. Pause or change it in Jobs → Standing.` }
+    return { ok: true, when, reply: `${role.name} is already on your team — now working ${when.toLowerCase()}. Pause or change it in [Jobs → Standing](/owner?to=jobs).` }
   }
   const { data: row, error } = await supabaseAdmin.from('aria_user_tasks').insert({
     business_id: businessId, title: role.name, task_prompt: '/' + role.skill, status: 'done', schedule, enabled: true,
@@ -30,6 +30,6 @@ export async function hireRole(businessId: string, role: RoleTemplate, schedule:
   return {
     ok: true, when,
     reply: `Hired **${role.name}**. ${when}, it ${role.duty}. You'll get the result in Jobs and a heads-up on your chosen channels. `
-      + 'It never sends, spends or publishes anything — anything that needs doing comes to you as a proposal. Pause, change the time or let it go in Jobs → Standing.',
+      + 'It never sends, spends or publishes anything — anything that needs doing comes to you as a proposal. Pause, change the time or let it go in [Jobs → Standing](/owner?to=jobs).',
   }
 }

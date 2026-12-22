@@ -70,7 +70,7 @@ async function _PATCH(req: Request, { params }: Params) {
     .update(body)
     .eq('id', id)
     .eq('business_id', biz.id)
-    .select('*, staff_members(first_name, last_name, mobile)')
+    .select('*, staff_members!staff_leave_staff_id_fkey(first_name, last_name, mobile)')
     .single()
   if (e) return NextResponse.json({ error: e.message }, { status: 500 })
 

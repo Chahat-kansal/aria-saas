@@ -43,6 +43,7 @@ import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/ans
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import { detectArtifactRequest } from '@/lib/artifacts/kinds'
+import { detectDecisionTool, looksLikeToolChange } from '@/lib/artifacts/mini-app/decision-route'
 import { isSkillInvocation } from '@/lib/aria/skills/invoke'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
 import { parseWatchRequest } from '@/lib/aria/watchers/parse'
@@ -102,6 +103,8 @@ export interface TurnInput {
    * by id AND business id (src/lib/aria/mentions.ts). Absent/empty changes nothing.
    */
   readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
+  /** GAPS-1 — a record is open on the page the question came from (its facts are in the turn scope). */
+  readonly pageRecord?: boolean
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -181,6 +184,24 @@ export async function understand(input: TurnInput): Promise<Understanding> {
 
 function candidate(name: LaneName, reason: string, fired: readonly FeatureName[]): Strategy {
   return { name, reason, firedFeatures: fired }
+}
+
+/**
+ * ASK-LOOK-1 — the classifier calls any statement without a question "smalltalk", so "I've confirmed Sip's holiday
+ * trading hours", said inside a chat about those hours, went to the lane that loads no records and got "I cannot see
+ * your business records". Only a real pleasantry takes that lane now; anything else is answered with the records.
+ */
+const PLEASANTRY_RE = /^\s*(hi+|hey+|hello|hiya|yo|g['’]?day|morning|thanks?|thank you|thx|ta|cheers|ok(ay)?|cool|great|nice|awesome|perfect|lovely|good (morning|afternoon|evening|night|job|one|stuff|work)|bye|see (you|ya)|goodnight|lol|haha+|no worries|all good|how are (you|things)|how['’]?s it going|are you (there|ok)|you there|who are you|what are you|love (it|this)|you['’]?re (great|awesome|the best|amazing|funny))\b/i
+const OWNER_FACT_RE = /\b(my|our|we|we['’]?ve|i['’]?ve|i['’]?m|i (have|just|need|want|changed|updated|confirmed)|shop|store|caf[eé]|staff|stock|sales|customers?|hours|orders?|prices?)\b/i
+export function isPleasantry(message: string): boolean {
+  const m = message.trim()
+  return m.length <= 80 && PLEASANTRY_RE.test(m) && !OWNER_FACT_RE.test(m)
+}
+
+const COMPARE_RE = /\b(compar(e|es|ed|ing)|vs\.?|versus|against|up or down|better or worse)\b[^?]*\b(average|usual|normal|yesterday|last (week|month|year|night|\w+day|christmas)|(week|month|year) before)\b/i
+const WANTS_ADVICE_RE = /\b(should|recommend|best|strateg\w*|improve|why|how can|what would|advice|suggest\w*|analy[sz]e|forecast|plan|opportunit\w*|risks?|growth|optimi[sz]e|competitors?|industry|market|other (shops|stores|caf[eé]s))\b/i
+export function isFigureComparison(message: string): boolean {
+  return COMPARE_RE.test(message) && !WANTS_ADVICE_RE.test(message)
 }
 
 /**
@@ -270,7 +291,14 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // dashboard/ranking views are excluded — see src/lib/artifacts/kinds.ts). The lane falls through to its
   // legacy behaviour, then declines, if the artifact cannot be started.
   const artifactAsk = detectArtifactRequest(u.message)
-  if (artifactAsk) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
+  // SIM-1 — a decision that turns on numbers ("is it worth opening Sundays?") is answered with an interactive
+  // tool, made in the same lane. Pure and strict (decision-route.ts); words stay the default. Not offered when
+  // the owner chose another way of answering (Think, web search, an @-mention, an attachment) or asked for a file.
+  const plainAsk = input.webMode !== true && input.depth !== 'think' && !(input.mentions?.length) && !u.hasAttachments
+  const decision = plainAsk ? detectDecisionTool(u.message) : null
+  if (artifactAsk && !(decision === 'tool' && (artifactAsk.layout === 'tool_app' || artifactAsk.layout === 'mini_app'))) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
+  // "add a weekend penalty rate" right after a tool: the lane declines unless Aria's last reply WAS one.
+  if (!artifactAsk && input.conversationId && plainAsk && looksLikeToolChange(u.message, f.planTrigger)) out.push(candidate('deliverable', 'TOOL_CHANGE', fired))
 
   // PARITY-12 P2 — "/schedule": "every Monday 7am send me takings vs last week" is a STANDING JOB, not a
   // question to answer now. Offered to the existing background_task lane (same lane identity — no new lane
@@ -282,6 +310,9 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   else if (!artifactAsk && parseScheduleRequest(u.message)) out.push(candidate('background_task', 'SCHEDULE_REQUEST', fired))
   // OTHER-AI-45 P2 — "when oat milk drops below par, tell me": a WATCHER on the ledger, made by the same lane.
   else if (!artifactAsk && parseWatchRequest(u.message)) out.push(candidate('background_task', 'WATCH_REQUEST', fired))
+
+  // SIM-1 — after a standing job or a watcher (they carry a cadence), before anything that would act on it.
+  if (decision && !out.some(c => c.name === 'background_task' || c.reason.startsWith('ARTIFACT_REQUEST'))) out.push(candidate('deliverable', 'DECISION_TOOL=' + decision, fired))
 
   // route.ts:618
   if (f.isAgentCompose) out.push(candidate('agent_composer', 'AGENT_COMPOSE_RE', fired))
@@ -330,10 +361,16 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // main lane is handed the mentioned records (strategies/main.ts) — so it skips the general lane and the
   // council, and is answered by main with the records and the tools.
   const hasMentions = (input.mentions?.length ?? 0) > 0
+  // ASK-SMART-1 (22 Dec, founder's phone: tapping the welcome card "Optimise Inventory System Configuration"
+  // got "I don't have access to your business records") — a turn opened from one of Aria's own notices is
+  // about THIS business by definition: it carries the notice's row. It never takes the context-free lane.
+  const fromNotice = !!input.noticeRef
+  // GAPS-1 (L4) — "is this one worth it?" asked with an invoice, sale or CRM customer open is about that record.
+  const onRecord = !!input.pageRecord
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
-  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions
-      && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
+  if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice && !onRecord
+      && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || (u.ariaIntent.intent_type === 'smalltalk' && isPleasantry(u.message)))) {
     out.push(candidate(
       'general',
       u.intent.type === 'general' ? 'classifyIntent=general'
@@ -365,7 +402,10 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
   // PARITY-RESEARCH P2 — "Search the web" on: the council has no web tools, so a web-mode turn skips
   // it and is answered by the main tool loop, which searches. Off (every existing client) → unchanged.
-  if (input.webMode === true || hasMentions) {
+  // ASK-LOOK-1 — "How does today compare to my average?" took 52 s and four advisors because it contains
+  // "compare". Putting two of the owner's own figures side by side is a lookup: the main lane reads them with
+  // its tools. Asking what to DO about it, or "Think it through", still opens the council.
+  if (input.webMode === true || hasMentions || onRecord || (isFigureComparison(u.message) && !thinkCouncil && !setupStep && !setupOverview)) {
     // no council candidate; fall through to the remaining lanes (PARITY-10 P3: nor for an @-mention)
   } else if (setupStep && !setupOverview) {
     out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))
@@ -598,6 +638,8 @@ export interface ParsedTurn {
   readonly webMode?: boolean
   /** PARITY-10 P3 — see TurnInput.mentions. */
   readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
+  /** GAPS-1 — a record is open on the page the question came from (its facts are in the turn scope). */
+  readonly pageRecord?: boolean
 }
 
 /** What the route knows before it has read the body. */

@@ -1,0 +1,428 @@
+/**
+ * ROSTER-ONE — THE ONE SCHEDULER. Code places every shift; no model is asked.
+ *
+ * Used by "Generate roster", "Auto-schedule this week", "Draft with Aria" (roster grid), the POS schedule
+ * agent and the /roster skill when there is no earlier roster to roll forward. It replaced four model
+ * prompts that each did their own hours, dates and cost.
+ *
+ * It decides WHO works WHEN. It never prices: hydrateShiftCosts (roster.ts → award-pay.ts) does that.
+ *
+ * WHERE EACH INPUT COMES FROM
+ *   opening hours   business_hours (Settings), first and absolute: a day marked closed gets no shift, whatever
+ *                   sales or a forecast say, and every shift sits inside the hours. A weekday with no row is
+ *                   UNKNOWN: it stays empty and the owner is asked. Nothing is assumed from sales.
+ *                   (23 Dec 2026: the old "at most 2 closed days" rail opened four days the owner had closed.)
+ *   people needed   the higher of the minimum cover, pos_staffing_rules, and the venue's own average
+ *                   sales for that weekday and hour ÷ sales per person. Fewer than MIN_SAMPLES trading
+ *                   days for a weekday = no sales signal for it, and the text says so.
+ *   public holidays on a day that would be open: left empty until the owner says the venue is trading.
+ *
+ * LIMITS (the strictest this repo or the candidate awards ask for; not an award-compliance statement)
+ *   one shift a day · planned up to 8 paid hours, never over 10 on site · 30 min unpaid break past
+ *   5 hours · 10 h between shifts (12 h where the retail award may apply), measured in real elapsed time
+ *   so a daylight-saving night counts correctly · 38 h a week · 6 days a week.
+ *
+ * Pure: no database, no clock, no randomness beyond the injected id.
+ */
+import { addDaysYmd } from '@/lib/date-au'
+import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
+import { auPublicHolidaysFor, isAuPublicHoliday, type AuState } from '@/lib/au-public-holidays'
+import type { VerifiedAwardKind } from './award-pay'
+import { isUnavailable, type LeaveRow, type Unavailability } from './roster-cover'
+import { weekDatesFrom } from './schedule-week'
+import { shiftInstant } from './roster-shape'
+import type { ShiftEntry } from './roster'
+
+export const SLOT = 15
+export const MAX_ON_SITE_MIN = 10 * 60
+export const PLANNED_ON_SITE_MIN = 8 * 60 + 30
+export const MIN_SHIFT_MIN = 3 * 60
+export const BREAK_AFTER_MIN = 5 * 60
+export const BREAK_MIN = 30
+export const MAX_WEEK_HOURS = 38
+export const PART_TIME_TARGET_HOURS = 25
+export const MAX_DAYS = 6
+export const PREFERRED_DAYS = 5
+export const MIN_SAMPLES = 2
+export const DEFAULT_MIN_COVER = 2
+export const DEFAULT_SALES_PER_PERSON_HOUR = 150
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export interface SchedulePerson {
+  id: string
+  name: string
+  color?: string | null
+  position?: string | null
+  employment_type?: string | null
+  skills?: string[]
+}
+
+/** Work the person already has (a hand-added shift, last Sunday's roster). Naive venue time. */
+export interface BookedShift {
+  staff_member_id: string
+  start_time: string
+  end_time: string
+  break_minutes?: number
+}
+
+export interface StaffingRule { day_of_week: number; hour_of_day: number; min_staff: number; required_role?: string | null }
+
+/** Sales in venue time: average per trading day of that weekday, by hour. */
+export interface SalesPattern {
+  /** weekday (0 = Sunday) → hour → average dollars */
+  byDowHour: Record<number, Record<number, number>>
+  /** weekday → how many dates actually traded */
+  tradedDays: Record<number, number>
+}
+
+export interface ForecastHint { date: string; predicted_revenue: number | null }
+
+export interface ScheduleInput {
+  weekStart: string
+  timezone: string
+  state: AuState
+  awards: VerifiedAwardKind[]
+  staff: SchedulePerson[]
+  hours: HoursRow[]
+  unavailable: Unavailability[]
+  /** Approved leave blocks a day; pending leave is only mentioned. */
+  leave: LeaveRow[]
+  sales: SalesPattern
+  forecast?: ForecastHint[]
+  rules?: StaffingRule[]
+  booked?: BookedShift[]
+  minCover?: number
+  salesPerPersonHour?: number
+  /** Public holidays the owner says the venue is open on. */
+  openHolidays?: string[]
+  /** Days before this venue date are over and are left alone. */
+  fromDate?: string
+  outletId?: string | null
+  newId?: () => string
+}
+
+export type DayStatus = 'open' | 'closed' | 'holiday' | 'unknown_hours' | 'past'
+export interface ScheduledDay {
+  date: string
+  weekday: string
+  status: DayStatus
+  open: string | null
+  close: string | null
+  /** null = no recent sales for this weekday. Never a stand-in figure. */
+  predicted_revenue: number | null
+  recommended_staff: number
+}
+export interface CoverGap { date: string; from: string; to: string; short_by: number; nobody: boolean }
+export type DraftedShift = Omit<ShiftEntry, 'cost_cents'>
+
+export interface ScheduleResult {
+  shifts: DraftedShift[]
+  days: ScheduledDay[]
+  gaps: CoverGap[]
+  basis: 'sales' | 'opening_hours'
+  holidays: Array<{ date: string; name: string; rostered: boolean }>
+  reasoning: string
+  warnings: string[]
+  total_hours: number
+}
+
+export const hhmm = (min: number): string =>
+  min >= 1440 ? '23:59' : String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0')
+const minutes = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+export const weekdayOf = (date: string): number => new Date(date + 'T12:00:00Z').getUTCDay()
+export const dayLabel = (date: string): string =>
+  `${DAY_NAMES[weekdayOf(date)].slice(0, 3)} ${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`
+const list = (xs: string[]): string => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]
+const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+export const breakFor = (onSiteMin: number): number => (onSiteMin > BREAK_AFTER_MIN ? BREAK_MIN : 0)
+
+type Refusal = 'leave' | 'unavailable' | 'already_working' | 'rest' | 'week_hours' | 'week_days' | 'too_long'
+const REFUSAL_TEXT: Record<Refusal, string> = {
+  leave: 'on approved leave', unavailable: 'not available', already_working: 'already working that day',
+  rest: 'too little rest between shifts', week_hours: `at ${MAX_WEEK_HOURS} hours`, week_days: `at ${MAX_DAYS} days`, too_long: 'shift too long',
+}
+
+interface Placed { date: string; start: number; end: number; startMs: number; endMs: number; paidMin: number; drafted: boolean; id: string }
+interface Person { s: SchedulePerson; placed: Placed[]; target: number }
+
+interface OpenDay { date: string; dow: number; open: number; close: number; slots: number; need: number[]; cover: number[]; roles: Array<string | null> }
+
+function openingFor(dow: number, hours: HoursRow[]): { open: number; close: number } | 'closed' | null {
+  const row = hours.find(h => Number(h.day_of_week) === dow)
+  if (row?.is_closed) return 'closed'
+  const o = normaliseTime(row?.open_time), c = normaliseTime(row?.close_time)
+  if (o && c && minutes(c) > minutes(o)) return { open: minutes(o), close: minutes(c) === 1439 ? 1440 : minutes(c) }
+  return null
+}
+
+const sum = (o: Record<number, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + b, 0)
+
+export function scheduleWeek(input: ScheduleInput): ScheduleResult {
+  const { timezone, staff, sales } = input
+  const week = weekDatesFrom(input.weekStart)
+  const minCover = Math.max(1, Math.round(input.minCover ?? DEFAULT_MIN_COVER))
+  const perPerson = input.salesPerPersonHour && input.salesPerPersonHour > 0 ? input.salesPerPersonHour : DEFAULT_SALES_PER_PERSON_HOUR
+  const restMs = (input.awards.includes('retail') || input.awards.length === 0 ? 12 : 10) * 3_600_000
+  const newId = input.newId ?? (() => crypto.randomUUID())
+  const approved = input.leave.filter(l => l.status === 'approved')
+  const holidayName = new Map(auPublicHolidaysFor(input.state).map(h => [h.date, h.name]))
+  const instant = (date: string, min: number) =>
+    shiftInstant((min >= 1440 ? addDaysYmd(date, 1) : date) + 'T' + (min >= 1440 ? '00:00' : hhmm(min)), timezone).getTime()
+
+  // ── 1. The days ────────────────────────────────────────────────────────────────────────────
+  const days: ScheduledDay[] = []
+  const open: OpenDay[] = []
+  const holidays: ScheduleResult['holidays'] = []
+  const unknownHolidayDays: string[] = []
+  for (const date of week) {
+    const dow = weekdayOf(date)
+    const enough = (sales.tradedDays[dow] ?? 0) >= MIN_SAMPLES
+    const base = { date, weekday: DAY_NAMES[dow], predicted_revenue: null as number | null, recommended_staff: 0, open: null as string | null, close: null as string | null }
+    if (input.fromDate && date < input.fromDate) { days.push({ ...base, status: 'past' }); continue }
+    const hours = openingFor(dow, input.hours)
+    if (hours === 'closed') { days.push({ ...base, status: 'closed' }); continue }
+    if (!hours) { days.push({ ...base, status: 'unknown_hours' }); continue }
+    const isHoliday = isAuPublicHoliday(date, input.state)
+    if (isHoliday === true) {
+      const rostered = (input.openHolidays ?? []).includes(date)
+      holidays.push({ date, name: holidayName.get(date) ?? 'Public holiday', rostered })
+      if (!rostered) { days.push({ ...base, status: 'holiday' }); continue }
+    }
+    if (isHoliday === null) unknownHolidayDays.push(date)
+
+    // The forecast on screen scales this weekday's own pattern; it never creates demand from nothing.
+    const daySales = sum(sales.byDowHour[dow])
+    const hint = input.forecast?.find(f => f.date === date)?.predicted_revenue
+    const scale = enough && daySales > 0 && hint != null && hint > 0 ? Math.min(2, Math.max(0.5, hint / daySales)) : 1
+    const slots = Math.ceil((hours.close - hours.open) / SLOT)
+    const need: number[] = [], roles: Array<string | null> = []
+    for (let i = 0; i < slots; i++) {
+      const hour = Math.floor((hours.open + i * SLOT) / 60)
+      const rules = (input.rules ?? []).filter(r => Number(r.day_of_week) === dow && Number(r.hour_of_day) === hour)
+      const ruled = Math.max(0, ...rules.map(r => Number(r.min_staff) || 0))
+      const demand = enough ? Math.ceil(((sales.byDowHour[dow]?.[hour] ?? 0) * scale) / perPerson - 1e-9) : 0
+      need.push(Math.max(minCover, ruled, demand))
+      roles.push(rules.find(r => r.required_role)?.required_role ?? null)
+    }
+    open.push({ date, dow, open: hours.open, close: hours.close, slots, need, cover: need.map(() => 0), roles })
+    days.push({
+      ...base, status: 'open', open: hhmm(hours.open), close: hhmm(hours.close),
+      predicted_revenue: enough ? Math.round(daySales * scale) : null, recommended_staff: Math.max(...need),
+    })
+  }
+
+  // ── 2. The people, and the work they already have ──────────────────────────────────────────
+  const people: Person[] = [...staff].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .map(s => ({ s, placed: [], target: s.employment_type === 'full_time' ? MAX_WEEK_HOURS : PART_TIME_TARGET_HOURS }))
+  for (const b of input.booked ?? []) {
+    const p = people.find(x => x.s.id === b.staff_member_id)
+    const date = b.start_time.slice(0, 10)
+    const start = minutes(b.start_time.slice(11, 16))
+    const spanMin = (Date.parse(b.end_time.slice(0, 16) + ':00Z') - Date.parse(b.start_time.slice(0, 16) + ':00Z')) / 60_000
+    if (!p || !(spanMin > 0)) continue
+    p.placed.push({
+      date, start, end: start + spanMin, drafted: false, id: '', paidMin: Math.max(0, spanMin - (b.break_minutes ?? 0)),
+      startMs: shiftInstant(b.start_time, timezone).getTime(), endMs: shiftInstant(b.end_time, timezone).getTime(),
+    })
+    const d = open.find(o => o.date === date)
+    if (d) mark(d, start, start + spanMin, 1)
+  }
+  const inWeek = (p: Person) => p.placed.filter(x => x.date >= week[0] && x.date <= week[6])
+  const paidMin = (p: Person) => inWeek(p).reduce((a, x) => a + x.paidMin, 0)
+  const dayCount = (p: Person) => new Set(inWeek(p).map(x => x.date)).size
+
+  function mark(d: OpenDay, start: number, end: number, by: number) {
+    for (let i = 0; i < d.slots; i++) {
+      const s = d.open + i * SLOT
+      if (s >= start && s < end) d.cover[i] += by
+    }
+  }
+
+  /** Why this person cannot work this shift, or null when they can. `ignore` = their shift being changed. */
+  function refusal(p: Person, date: string, start: number, end: number, ignore?: Placed): Refusal | null {
+    const others = p.placed.filter(x => x !== ignore)
+    if (end - start > MAX_ON_SITE_MIN) return 'too_long'
+    if (approved.some(l => l.staff_id === p.s.id && date >= l.start_date && date <= l.end_date)) return 'leave'
+    if (isUnavailable(input.unavailable, p.s.id, date, hhmm(start), end >= 1440 ? '24:00' : hhmm(end))) return 'unavailable'
+    if (others.some(x => x.date === date)) return 'already_working'
+    const s = instant(date, start), e = instant(date, end)
+    if (others.some(x => (s >= x.endMs ? s - x.endMs : x.startMs - e) < restMs)) return 'rest'
+    const mine = others.filter(x => x.date >= week[0] && x.date <= week[6])
+    if (mine.reduce((a, x) => a + x.paidMin, 0) + (end - start) - breakFor(end - start) > MAX_WEEK_HOURS * 60) return 'week_hours'
+    if (new Set(mine.map(x => x.date)).size + 1 > MAX_DAYS) return 'week_days'
+    return null
+  }
+
+  function place(p: Person, d: OpenDay, start: number, end: number) {
+    p.placed.push({
+      date: d.date, start, end, startMs: instant(d.date, start), endMs: instant(d.date, end),
+      paidMin: end - start - breakFor(end - start), drafted: true, id: newId(),
+    })
+    mark(d, start, end, 1)
+  }
+
+  const hasRole = (p: Person, role: string) => {
+    const r = role.trim().toLowerCase()
+    return (p.s.position ?? '').trim().toLowerCase() === r || (p.s.skills ?? []).some(k => k.trim().toLowerCase() === r)
+  }
+
+  /** Cover one unbroken short stretch [from, to) as far as one shift goes. Returns the slot to look from next. */
+  function fill(d: OpenDay, from: number, to: number): number {
+    const run = to - from
+    const parts = Math.ceil(run / PLANNED_ON_SITE_MIN)
+    const least = Math.min(MIN_SHIFT_MIN, d.close - d.open)
+    let len = Math.max(least, Math.ceil(run / parts / SLOT) * SLOT)
+    let start = from
+    if (start + len > d.close) start = Math.max(d.open, d.close - len)
+    len = Math.min(len, d.close - start)
+    const role = d.roles[Math.floor((from - d.open) / SLOT)]
+    const wantRole = role && !people.some(p => hasRole(p, role) && p.placed.some(x => x.date === d.date && x.start <= from && x.end > from))
+    let best: { p: Person; end: number; key: number[] } | null = null
+    for (const p of people) {
+      for (let end = start + len; end - start >= least && end > from; end -= SLOT) {
+        if (refusal(p, d.date, start, end)) continue
+        const after = paidMin(p) / 60 / p.target
+        const key = [wantRole && !hasRole(p, role as string) ? 1 : 0, after >= 1 || dayCount(p) >= PREFERRED_DAYS ? 1 : 0, -(end - start), after, dayCount(p)]
+        if (!best || compare(key, best.key) < 0) best = { p, end, key }
+        break
+      }
+    }
+    if (!best) return from + SLOT
+    place(best.p, d, start, best.end)
+    return best.end
+  }
+
+  // ── 3. Fill in layers: one person everywhere first, then two, … so a short team is spread, and the
+  //       hardest-to-staff day is filled first within a layer. ───────────────────────────────────
+  const canWorkDay = (d: OpenDay) => people.filter(p => {
+    for (let s = d.open; s + Math.min(MIN_SHIFT_MIN, d.close - d.open) <= d.close; s += SLOT * 4) {
+      if (!refusal(p, d.date, s, s + Math.min(MIN_SHIFT_MIN, d.close - d.open))) return true
+    }
+    return false
+  }).length
+  const layers = Math.min(Math.max(0, ...open.flatMap(d => d.need)), people.length)
+  const order = open.map(d => ({ d, free: canWorkDay(d) })).sort((a, b) => a.free - b.free || a.d.date.localeCompare(b.d.date)).map(x => x.d)
+  const short = (d: OpenDay, i: number, layer: number) => d.cover[i] < Math.min(layer, d.need[i])
+  for (let layer = 1; layer <= layers; layer++) {
+    for (const d of order) {
+      for (let i = 0; i < d.slots;) {
+        if (!short(d, i, layer)) { i++; continue }
+        let j = i
+        while (j < d.slots && short(d, j, layer)) j++
+        const next = fill(d, d.open + i * SLOT, Math.min(d.close, d.open + j * SLOT))
+        i = Math.max(i + 1, Math.ceil((next - d.open) / SLOT))
+      }
+      if (layer === 1) for (const p of people) stretch(p, d)
+    }
+  }
+
+  /** Nobody free for the edge of a day: someone already on may stay longer, up to 10 hours on site. */
+  function stretch(p: Person, d: OpenDay) {
+    const x = p.placed.find(y => y.drafted && y.date === d.date)
+    if (!x) return
+    const at = (m: number) => Math.floor((m - d.open) / SLOT)
+    const tryTo = (start: number, end: number) => {
+      if (refusal(p, d.date, start, end, x)) return false
+      mark(d, x.start, x.end, -1)
+      Object.assign(x, { start, end, startMs: instant(d.date, start), endMs: instant(d.date, end), paidMin: end - start - breakFor(end - start) })
+      mark(d, start, end, 1)
+      return true
+    }
+    while (x.end < d.close && d.cover[at(x.end)] === 0 && tryTo(x.start, Math.min(d.close, x.end + SLOT))) { /* one slot at a time */ }
+    while (x.start > d.open && d.cover[at(x.start - SLOT)] === 0 && tryTo(Math.max(d.open, x.start - SLOT), x.end)) { /* one slot at a time */ }
+  }
+
+  // ── 4. What could not be covered, in the owner's words ─────────────────────────────────────
+  const gaps: CoverGap[] = []
+  for (const d of [...open].sort((a, b) => a.date.localeCompare(b.date))) {
+    for (let i = 0; i < d.slots;) {
+      const by = d.need[i] - d.cover[i]
+      if (by <= 0) { i++; continue }
+      const nobody = d.cover[i] === 0
+      let j = i
+      while (j < d.slots && d.need[j] - d.cover[j] === by && (d.cover[j] === 0) === nobody) j++
+      gaps.push({ date: d.date, from: hhmm(d.open + i * SLOT), to: hhmm(Math.min(d.close, d.open + j * SLOT)), short_by: by, nobody })
+      i = j
+    }
+  }
+
+  const shifts: DraftedShift[] = people.flatMap(p => p.placed.filter(x => x.drafted).map(x => ({
+    id: x.id, staff_member_id: p.s.id, staff_name: p.s.name, staff_color: p.s.color || '#6366f1',
+    outlet_id: input.outletId ?? null, area_id: null, area_name: null, role: p.s.position ?? null,
+    start_time: `${x.date}T${hhmm(x.start)}:00`, end_time: `${x.date}T${hhmm(x.end)}:00`,
+    break_minutes: breakFor(x.end - x.start), hours: +(x.paidMin / 60).toFixed(2),
+    notes: null, ai_generated: true, confirmed_by_staff: false, status: 'scheduled' as const,
+  }))).sort((a, b) => a.start_time.localeCompare(b.start_time) || a.staff_name.localeCompare(b.staff_name))
+
+  const warnings: string[] = []
+  for (const h of holidays) {
+    warnings.push(h.rostered
+      ? `${dayLabel(h.date)} is ${h.name}. Public holiday rates apply, and staff can reasonably refuse to work it, so ask them first.`
+      : `${dayLabel(h.date)} is ${h.name}. I left it empty because I don't know if you're opening.`)
+  }
+  const unknownHours = days.filter(d => d.status === 'unknown_hours')
+  if (unknownHours.length) warnings.push(`No opening hours are saved for ${list(unknownHours.map(d => d.weekday))}, so I left ${unknownHours.length === 1 ? 'it' : 'them'} empty. Are you open? Set your hours, then generate again.`)
+  if (unknownHolidayDays.length) warnings.push(`I can't confirm whether ${list(unknownHolidayDays.map(dayLabel))} ${unknownHolidayDays.length === 1 ? 'is a public holiday' : 'are public holidays'}. Check before you publish.`)
+  for (const d of [...open].sort((a, b) => a.date.localeCompare(b.date))) {
+    const mine = gaps.filter(g => g.date === d.date)
+    if (!mine.length) continue
+    const none = mine.filter(g => g.nobody), some = mine.filter(g => !g.nobody)
+    const why = new Map<string, string[]>()
+    for (const p of people) {
+      if (p.placed.some(x => x.date === d.date)) continue
+      const g = none[0] ?? mine[0]
+      const from = Math.min(minutes(g.from), Math.max(d.open, d.close - MIN_SHIFT_MIN))
+      const r = refusal(p, d.date, from, Math.min(d.close, from + MIN_SHIFT_MIN))
+      if (r) why.set(REFUSAL_TEXT[r], [...(why.get(REFUSAL_TEXT[r]) ?? []), p.s.name.split(' ')[0]])
+    }
+    const because = [...why].map(([text, names]) => `${list(names)} ${text}`).join('; ')
+    if (none.length) warnings.push(`${dayLabel(d.date)}: nobody can cover ${list(none.map(g => `${g.from}–${g.to}`))} within the work rules${because ? ` (${because})` : ''}.`)
+    else if (some.length) warnings.push(`${dayLabel(d.date)}: short by ${Math.max(...some.map(g => g.short_by))} for ${list(some.map(g => `${g.from}–${g.to}`))}${because ? ` (${because})` : ''}.`)
+  }
+  for (const p of people) {
+    if (open.length && !inWeek(p).length) {
+      const reasons = open.map(d => refusal(p, d.date, d.open, Math.min(d.close, d.open + MIN_SHIFT_MIN)))
+      const first = reasons[0]
+      warnings.push(`${p.s.name} has no shifts: ${first && reasons.every(r => r === first) ? REFUSAL_TEXT[first] : 'everyone needed was already covered'}.`)
+    }
+    const h = paidMin(p) / 60
+    if (p.s.employment_type !== 'full_time' && h > PART_TIME_TARGET_HOURS) warnings.push(`${p.s.name} is on ${+h.toFixed(2)} hours, more than the ${PART_TIME_TARGET_HOURS} I aim for with part-time and casual staff.`)
+  }
+  const roleMissing = new Set<string>()
+  for (const d of open) d.roles.forEach((role, i) => {
+    const at = d.open + i * SLOT
+    if (role && !people.some(p => hasRole(p, role) && p.placed.some(x => x.date === d.date && x.start <= at && x.end > at))) roleMissing.add(`${dayLabel(d.date)} needs a ${role} and has no one with that role for all of it.`)
+  })
+  warnings.push(...roleMissing)
+  const pending = input.leave.filter(l => l.status === 'pending' && people.some(p => p.s.id === l.staff_id && p.placed.some(x => x.drafted && x.date >= l.start_date && x.date <= l.end_date)))
+  for (const l of pending) warnings.push(`${people.find(p => p.s.id === l.staff_id)?.s.name} is rostered on days they have asked for as leave (${dayLabel(l.start_date)} to ${dayLabel(l.end_date)}). Answer the request first.`)
+
+  const basis: ScheduleResult['basis'] = open.some(d => (sales.tradedDays[d.dow] ?? 0) >= MIN_SAMPLES) ? 'sales' : 'opening_hours'
+  const total = +shifts.reduce((a, s) => a + s.hours, 0).toFixed(2)
+  const used = new Set(shifts.map(s => s.staff_member_id)).size
+  const thin = open.filter(d => (sales.tradedDays[d.dow] ?? 0) < MIN_SAMPLES)
+  const closedDays = days.filter(d => d.status === 'closed'), pastDays = days.filter(d => d.status === 'past')
+  const reasoning = [
+    shifts.length
+      ? `${plural(shifts.length, 'shift')} for ${plural(used, 'person', 'people')}, ${total} paid hours, at least ${minCover} on while you're open where the team allows.`
+      : open.length ? 'No shifts could be placed for this week.'
+        : unknownHours.length ? 'I need your opening hours before I can roster this week.' : 'There are no open days left to roster this week.',
+    !open.length ? '' : basis === 'opening_hours'
+      ? 'There are no recent sales to go on, so this is based on your opening hours only.'
+      : `Busier hours have more people, based on your last 4 weeks of sales (one person for every $${perPerson} an hour).`
+        + (thin.length ? ` ${list(thin.map(d => DAY_NAMES[d.dow]))} ${thin.length === 1 ? 'has' : 'have'} too few recent sales, so ${thin.length === 1 ? 'it uses' : 'they use'} opening hours only.` : ''),
+    closedDays.length ? `Nothing on ${list(closedDays.map(d => dayLabel(d.date)))}: your opening hours say you're closed.` : '',
+    pastDays.length ? `${list(pastDays.map(d => dayLabel(d.date)))} ${pastDays.length === 1 ? 'has' : 'have'} already started or finished, so nothing new was added there.` : '',
+    shifts.length ? 'Shifts run from opening to closing. Add set-up or pack-down time if you need it.' : '',
+  ].filter(Boolean).join(' ')
+
+  return { shifts, days, gaps, basis, holidays, reasoning, warnings, total_hours: total }
+}
+
+function compare(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}

@@ -55,6 +55,16 @@
   ],
   "estimatedComponents": [
     {
+      "key": "broken_writes_1_agents_that_now_save",
+      "label": "BROKEN-WRITES-1 — jobs whose saves were refused and now land: review sentiment (haiku) and supplier negotiation briefs (sonnet)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0011,
+      "usdPerBusinessPerDayHigh": 0.0071,
+      "basis": "No new call was written; two existing ones could not reach their input before. Review sentiment: ~200 in / 132 out at Haiku 4.5 $1/$5 = $0.00086 per NEW Google review, mid 0.5 a day, high 5 (the Places API returns 5); each review is analysed once now, where a refused save used to repeat it nightly. Supplier brief: ~1k in / 1.2k out at Sonnet 4.6 $3/$15 = $0.021 per urgent supplier per 30 days; mid 1 supplier, high 4 (supplier_invoices has 0 rows today, so $0 now). NOT netted, all downwards: the dashboard live-intelligence card (ops_narrative, ~$0.003 a call), customer insight, inbox summary and product insight now cache, so repeat loads make no call; weekly AEO checks are now kept instead of paid for and dropped. The daily AI limit for growth, pro and live-trial businesses is $5 instead of $2 (cost-guard.ts): a ceiling, not spend, and the same $5 every business already sat under."
+    },
+    {
       "key": "fix_round_4a_page_insight_facts",
       "label": "FIX-ROUND-4A P1 — /api/aria/page-insight system prompt now carries the account-age + lifecycle fact lines (sonnet)",
       "source": "estimate",
@@ -181,6 +191,7 @@
       "usdPerBusinessPerDayHigh": 0.13,
       "basis": "Owner-triggered only. Per call ~450 system + ~500 content input tokens, <=400 output (mid ~120) at Haiku 4.5 $1/$5 per MTok (the rate recorded for reliability_eval, read 19 Dec 2026) = ~0.0016 USD mid, 0.0029 max. Mid assumes ~0.8 checks/business/day reach the model after the rules short-circuit; High = the route rate limit 30/hour for ~1.5 hours at max per-call cost. Replace with aria_ai_calls where agent_key='scam_check' once used."
     },
+    {"key": "sim1_decision_tool", "label": "SIM-1 — decision tools in Ask (agent_key artifact_mini_app, request_summary artifact/decision*): draft on Haiku 4.5, one repair on Sonnet 4.6 only when the self-check finds a fault, plus the small words-or-tool check", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.018, "usdPerBusinessPerDayHigh": 0.37, "basis": "GROSS, not netted against the council turn a decision question used to take. Per tool (estimate): draft ~4.5k in / ~2.8k out at Haiku $1/$5 per MTok = ~$0.0185; repair on ~30% of drafts at ~8k in / ~2.8k out on Sonnet $3/$15 = $0.066 x 0.3 = ~$0.020; so ~$0.038 a tool. The words-or-tool check runs only on a decision with no recognised lever: ~300 in / 10 out Haiku = ~$0.0004. Mid ~0.45 tools per business per day plus one check; high ~10. Moving an input, presets, refresh, restore and both downloads make NO model call. Replace with aria_ai_calls where agent_key = 'artifact_mini_app' and request_summary like 'artifact/decision%' once used."},
     {"key": "parity78_board_and_mini_app_writer", "label": "PARITY-7/8 — plan-board drafts (agent_key artifact_board) and AI mini-app specs + reruns (agent_key artifact_mini_app), Haiku 4.5 (cheap tier), per owner request", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.011, "usdPerBusinessPerDayHigh": 0.12, "basis": "Owner-triggered only (a board or tool asked for in Ask or on /dashboard/aria/make, or 'Change this' on one). One call each, no review rounds. Per call (estimate): ~3k in (system prompt + ledger catalogue / current spec) / ~1.2k out at Haiku 4.5 $1/$5 per MTok = ~$0.009. Mid assumes ~1.2 such calls per business per day; high = ~13 per day (route limits 30 boards + 20 tools per business per hour). Live numbers, the size renderer, the reel video and the brand kit make NO model call. Reels and signage go through the existing BRAIN-8 writer (already in brain8_artifact_maker). Replace with aria_ai_calls where agent_key in ('artifact_board','artifact_mini_app') once used."},
     {"key": "brain8_artifact_maker", "label": "BRAIN-8 — the artifact maker: spec writer (Sonnet 4.6, agent_key artifact_writer) + look-and-fix critic (cheap tier, vision, agent_key artifact_critic), per artifact or 'Change this' edit", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.099, "usdPerBusinessPerDayHigh": 1.5, "basis": "Owner-triggered only ('make me a ...' in Ask, the artifacts API, Change this, Refresh, a scheduled artifact). Per call shapes (estimates): writer ~4.5k in / ~2k out at Sonnet 4.6 $3/$15 per MTok = ~$0.044; critic ~2k in (one page image + prompt) / ~150 out at Haiku 4.5 $1/$5 = ~$0.003; a fix round re-sends the spec, ~6.5k in / 2k out = ~$0.050. Per artifact: best case 1 write + 1 passing review = ~$0.047; mid 1 write + 2 reviews + 1 fix = ~$0.099; worst 1 write + 3 reviews + 2 fixes = ~$0.152 (MAX_LOOK_ROUNDS = 3). Refresh/revert skip the writer (review + fixes only). Mid assumes ~1 artifact-or-edit per business per day at the mid shape. High = ~10 per day at the worst shape (route limits are 20 creates + 40 edits per business per hour). NOT INCLUDED, because inert until ARIA_SANDBOX=1: the sealed path adds a free-form designer call (Sonnet, ~6k in / ~8k out = ~$0.14 per round) and ~$0.0016 per sandbox render (BRAIN-7 measured shape). Replace with aria_ai_calls where agent_key in ('artifact_writer','artifact_critic') once used."},
     {"key": "parity10_job_skills", "label": "PARITY-10 — built-in job skills (/bas, /order, /roster, /menu, /close, /reviews) and the run_skill tool", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.007, "usdPerBusinessPerDayHigh": 0.1, "basis": "The six runners are CODE (src/lib/aria/skills/runners.ts): $0 per run, no model call. The only model spend is /bas's downloadable worksheet, which goes through the EXISTING BRAIN-8 artifact maker (same writer + critic, same shape as brain8_artifact_maker: ~$0.047 best / ~$0.099 mid / ~$0.152 worst per worksheet). Mid assumes one BAS worksheet per business per fortnight (~$0.099 / 14 = ~$0.007/day). High assumes one a day at the worst shape. A skill invoked through the main lane's run_skill tool adds no call beyond the turn it is part of (counted under ask_aria_*). The skill lane still runs the two intent classifiers every turn runs (counted under the classifier jobs)."},
@@ -371,6 +382,39 @@
       "usdPerBusinessPerDayHigh": 0.006,
       "basis": "Per translation: ~150 system + ≤500 message tokens in, ≤600 out at Haiku 4.5 $1/$5 per M ≈ $0.0036 worst case, typical ~$0.0012. Mid 0.5 translations/business/day, high ~2 long ones. Allergen/dietary texts are refused BEFORE any call ($0). Reply-language fact: ~80 extra input tokens on a non-English question ≈ $0.00008 on Haiku — rounded into this line.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "inbox1_reply_copilot",
+      "label": "INBOX-1 P2 — customer-inbox reply copilot + owner-enabled auto-reply (Haiku 4.5 via the gateway, agent_key inbox_copilot)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.011,
+      "usdPerBusinessPerDayHigh": 0.066,
+      "basis": "Per draft: ~700 system (incl. up to 4 KB snippets) + ~500 transcript tokens in, <=300 out at Haiku 4.5 $1/$5 per M ~= $0.0027 worst, typical ~$0.0022. Mid: 5 drafts/business/day (owner taps Draft with Aria, or auto-reply ON for one channel). High: ~30 drafts on a busy day with auto-reply ON everywhere (account rate default 30/h is the hard ceiling). Allergen questions are answered by code before any call ($0). Auto-reply is OFF by default, so most businesses sit at Low.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "gaps1_goal_files_spreadsheets",
+      "label": "GAPS-1 — goal files read in goal chats, the page block, and the build_spreadsheet tool",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.001,
+      "usdPerBusinessPerDayMid": 0.0162,
+      "usdPerBusinessPerDayHigh": 0.134,
+      "basis": "No new model call: extra tokens on existing Ask turns. Goal files: at most 8,000 characters (~2,600 tokens with labels) on a question asked inside a goal that has files, ~$0.0078 at Sonnet $3/M; mid 1/day, high 10. Page block: ~70 tokens on a floating-Ask question. Tool description: ~330 tokens per main-lane turn, mostly cache reads, ~$0.002/day at 20 turns. A built workbook: ~1,500 output tokens, ~$0.023 at $15/M; mid 1 every 5 days, high 2/day. Passages are picked and formulas worked out in code ($0). Earlier-chat summaries: ~300 tokens on a question that matches one, ~$0.0009, mid 2/day. Memory embedding backfill: up to 50 a night at ~30 tokens, $0.02/M = under $0.0001. Summaries per chat use the same calls as before. Research over connected apps: up to ~2,300 extra tokens on a research task with an app connected, ~$0.007. The daily minute, repeated-routine offer and \"How I worked it out\" are code ($0).",
+      "rateCaveat": "Sonnet 4.6 $3/$15 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "gaps1_background_jobs",
+      "label": "GAPS-1 — background jobs written up with read-only tools (Haiku 4.5 first, Sonnet 4.6 only when a figure fails its check)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0135,
+      "usdPerBusinessPerDayHigh": 0.36,
+      "basis": "Haiku pass: ~20k input over the tool loop + ~1,200 output at $1/$5 per M ≈ $0.026. Sonnet pass, needed about 1 in 4 times: ≈ $0.078, so ~$0.045 a job. Mid 0.3 jobs/business/day, high 8 (two goal batches). Built-in job skills are code ($0); documents and sales views were already priced on their own makers.",
+      "rateCaveat": "Haiku 4.5 $1/$5 and Sonnet 4.6 $3/$15 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [
