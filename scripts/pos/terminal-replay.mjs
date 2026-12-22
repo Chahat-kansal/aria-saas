@@ -14,6 +14,11 @@
  * It also runs each payment with a server that NEVER answers and requires the receipt on screen and
  * an empty cart — the sale path never waits for the network.
  *
+ * ADDITIONS (TILL-FIX-1): an element carrying `data-added`, the `data-product-id` attribute and the
+ * `aria_pos_unsaved_sale:` storage keys are left out of the comparison, so a sprint that ADDS to the till
+ * still has everything else compared. How many were left out is printed. A scenario that is meant to
+ * behave differently says so (`intended`): it is not compared, NEW must pass its checks and OLD must not.
+ *
  * No network, no database, no keys. Use it for any later sprint that pulls code out of that page.
  * A step whose control is missing fails the run: a replay that clicked nothing proves nothing.
  */
@@ -79,6 +84,18 @@ w.BroadcastChannel = globalThis.BroadcastChannel = BC;
 const setItem = w.Storage.prototype.setItem, removeItem = w.Storage.prototype.removeItem;
 w.Storage.prototype.setItem = function (k, v) { log.push(`store ${k}=${v}`); setItem.call(this, k, v); };
 w.Storage.prototype.removeItem = function (k) { log.push(`unstore ${k}`); removeItem.call(this, k); };
+let setAside = 0;
+function known(l) {
+  if (/^(un)?store aria_pos_unsaved_sale:/.test(l)) { setAside++; return null; }
+  let t = l.replace(/ data-product-id="[^"]*"/g, '');
+  if (t.includes('data-added=')) {
+    const box = w.document.createElement('template');
+    const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length);
+    box.content.querySelectorAll('[data-added]').forEach(e => { setAside++; e.remove(); });
+    t = head + box.innerHTML;
+  }
+  return t;
+}
 /* Virtual clock + seeded randomness: both versions live through exactly the same milliseconds. */
 const RealDate = Date, realImmediate = setImmediate;
 let now = 0, seq = 0, seed = 1, timers = new Map();
@@ -166,7 +183,9 @@ const settle = () => advance(150);
 /* ── scenarios ────────────────────────────────────────────────────── */
 const visible = e => !e.disabled;
 function hand(host) {
-  const find = (t, tag = 'button') => [...host.querySelectorAll(tag)].filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
+  const all = sel => [...host.querySelectorAll(sel), ...[...w.document.body.children].filter(e => e !== host).flatMap(e => [...e.querySelectorAll(sel)])];
+  const text = () => host.textContent + [...w.document.body.children].filter(e => e !== host).map(e => e.textContent).join(' ');
+  const find = (t, tag = 'button') => all(tag).filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
   const need = (list, what) => { if (!list.length) throw new Error('control not on screen: ' + what + ' — inputs: ' + [...host.querySelectorAll('input')].map(e => e.placeholder || e.type).join(' / ') + ' — buttons: ' + [...host.querySelectorAll('button')].map(b => b.title || b.textContent.trim().slice(0, 18)).join(' / ')); return list; };
   const snap = name => log.push(`— ${name} —`, 'html ' + host.innerHTML);
   const api = {
@@ -174,14 +193,18 @@ function hand(host) {
     async tap(t, at = 0) { const l = need(find(t), String(t)); l.at(at).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); snap('tap ' + t); await settle(host); snap('settled'); },
     /** two taps with no wait between them: both land before anything answers */
     async tapTwice(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await settle(host); snap('twice ' + t); },
-    async type(ph, v) { const i = need([...host.querySelectorAll('input,textarea')].filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
+    async type(ph, v) { const i = need(all('input,textarea').filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
     async check(n) { need([...host.querySelectorAll('input[type=checkbox]')], 'checkbox')[n].click(); await settle(host); snap('check ' + n); },
     async mouseDown(t) { need(find(t), t)[0].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true })); await settle(host); snap('mousedown ' + t); },
     async key(k, el = w) { el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await settle(host); snap('key ' + k); },
     async scan(code) { for (const c of code) w.dispatchEvent(new w.KeyboardEvent('keydown', { key: c, bubbles: true })); w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle(host); snap('scan ' + code); },
     async wait(ms) { await advance(ms); snap('wait ' + ms); },
-    must(t) { if (!host.textContent.includes(t)) throw new Error('not on screen: ' + t); },
-    mustNot(t) { if (host.textContent.includes(t)) throw new Error('still on screen: ' + t); },
+    must(t) { if (!text().includes(t)) throw new Error('not on screen: ' + t); },
+    mustNot(t) { if (text().includes(t)) throw new Error('still on screen: ' + t); },
+    async hold(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 })); await settle(host); snap('hold ' + t); },
+    sent: re => log.filter(l => l.startsWith('fetch') && re.test(l)),
+    kept: () => { const out = []; for (let i = 0; i < w.localStorage.length; i++) { const k = w.localStorage.key(i); if (k.startsWith('aria_pos_unsaved_sale:')) out.push(JSON.parse(w.localStorage.getItem(k))); } return out; },
+    is(what, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); },
     mustSend(re) { if (!log.some(l => l.startsWith('fetch') && re.test(l))) throw new Error('never sent: ' + re); },
   };
   return api;
@@ -191,13 +214,12 @@ const pay = async (h, confirm = 'Confirm Payment') => { await h.tap('Charge A$')
 /** Taps the final pay button and looks at the screen in the SAME task — before any answer could come. */
 const payAndLook = async (h, confirm) => { await h.tap(confirm); h.must('New Sale'); h.mustSend(/POST \/api\/pos\/sale /); };
 const S = {
-  'card sale, customer attached, loyalty + commission': { ls: { aria_pos_user: '{"id":"u1","name":"Sam"}' }, run: async h => { await h.tap('Flat White'); await h.tapTwice('Muffin'); await attach(h); await pay(h); h.mustSend(/loyalty\/earn/); h.mustSend(/commissions/); h.mustSend(/kds\/auto-fire/); await h.tap('📧 Email'); await h.tap('New Sale'); await h.tap('Muffin'); await h.wait(900); } },
+  'card sale, customer attached, loyalty + commission': { ls: { aria_pos_user: '{"id":"u1","name":"Sam"}' }, run: async h => { await h.tap('Flat White'); await h.tapTwice('Muffin'); await attach(h); await pay(h); h.mustSend(/loyalty\/earn/); h.mustSend(/commissions/); h.mustSend(/kds\/auto-fire/); await h.tap('New Sale'); await h.tap('Muffin'); await h.wait(900); } },
   'cash sale': { run: async h => { await h.tap('Flat White'); await h.tap(/^Cash$/); await h.type('0.00', '20'); await payAndLook(h, 'Confirm Cash'); await h.tap('New Sale'); } },
   'split sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Split'); await h.type('0.00', '3'); await payAndLook(h, 'Confirm Split Payment'); } },
   'gift card sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); await h.type('XXXX', 'ab c'); await h.tap(/^Check$/); await payAndLook(h, 'Pay with Gift Card'); } },
   'direct deposit sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Direct Dep.'); await h.type('REF-', 'R1'); await payAndLook(h, 'Mark as Paid'); } },
   'store credit sale, spend refused by the server': { r: { 'POST /api/loyalty/preload/spend': () => status(409) }, run: async h => { await h.tap('Muffin'); await attach(h); await h.tap('Charge A$'); await h.tap('Store Credit'); await payAndLook(h, 'Redeem Store Credit'); await h.wait(50); h.must('NOT deducted'); } },
-  'age-restricted sale': { run: async h => { await h.tap('Shiraz'); await pay(h); await h.tap('ID verified'); if (![...w.document.querySelectorAll('button')].some(b => b.textContent.includes('New Sale'))) await h.tap('ID verified'); h.must('New Sale'); } },
   'training sale sends nothing': { run: async h => { await h.tap('🎓'); await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Complete (Training)'); if (log.some(l => /^fetch POST \/api\/pos\/sale /.test(l))) throw new Error('training sale reached the server'); } },
   'loyalty earn refused': { r: { 'POST /api/loyalty/earn': () => status(500) }, run: async h => { await h.tap('Muffin'); await attach(h); await pay(h); await h.wait(50); h.must('NOT credited'); } },
   'sale: server never answers': { r: { 'POST /api/pos/sale': () => HANG }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); await h.tap('New Sale'); await h.tap('Muffin'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
@@ -223,6 +245,73 @@ const S = {
   'grid layout reset, one category and all; a save that fails': { r: { 'GET /api/pos/layout-preferences': () => ({ product_grid_order: { c1: ['p4', 'p2', 'p1'] } }) }, run: async h => { await h.tap('Coffee'); await h.tap('Customise product layout'); await h.tap('Reset product order'); table['PATCH /api/pos/layout-preferences'] = () => DROP; await h.tap('Reset ALL orders'); await h.tap(/^Done$/); h.mustSend(/"product_grid_order":\{"c1":null\}/); h.mustSend(/"product_grid_order":null/); } },
   'café: online order confirmed, product with no modifier groups': { r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'cafe', products: PRODUCTS }), 'GET /api/pos/online-orders': () => ({ orders: [{ id: 'on1', order_number: '#7', customer_name: 'Kit', total: 12 }] }), 'GET /api/pos/products/p4/modifiers': () => ({ data: [] }) }, run: async h => { await h.tap(/^Confirm$/); h.mustSend(/online-orders\/on1/); await h.tap('Magazine'); await h.tap('Monthly'); h.mustSend(/products\/p4\/modifiers/); await h.wait(30100); } },
   'offline sales waiting: one accepted, one refused': { ls: { aria_pos_offline_queue: JSON.stringify(['r1', 'r2'].map(ref => ({ ref, queued_at: '2026-12-01T00:00:00Z', attempts: 0, body: { items: [], total_amount: 5 } }))) }, r: { 'POST /api/pos/sync-offline': () => status(207, { synced: ['r1'], failed: [{ ref: 'r2', reason: 'x' }] }) }, run: async h => { await h.wait(10); w.dispatchEvent(new w.Event('online')); await h.wait(10); h.mustSend(/sync-offline/); } },
+  /* ── TILL-FIX-1: meant to differ from the till before it ── */
+  'sale: refused by the server': { intended: 'a refused sale stays on the till with its reason, and Retry sends it again with the same key',
+    r: { 'POST /api/pos/sale': () => status(400, { error: 'Insufficient stock for: Flat White' }) },
+    run: async h => {
+      await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); await h.wait(50);
+      h.must('1 sale not saved yet'); await h.tap('Details'); h.must('Refused: Insufficient stock for: Flat White');
+      await h.wait(120000); h.is('sends by itself after a refusal', h.sent(/POST \/api\/pos\/sale /).length, 1);
+      table['POST /api/pos/sale'] = () => ({ sale: SALE }); await h.tap(/^Retry$/); h.mustNot('not saved yet');
+      const keys = h.sent(/POST \/api\/pos\/sale /).map(l => /"idempotency_key":"([^"]+)"/.exec(l)[1]); h.is('keys', keys[0] === keys[1] && keys.length, 2); h.is('left on device', h.kept(), []);
+      h.mustSend(/kds\/auto-fire/);
+    } },
+  'sale: offline, then the connection comes back': { intended: 'kept, shown, sent again on its own; the next sale is not held up',
+    r: { 'POST /api/pos/sale': () => DROP },
+    run: async h => {
+      await h.tap('Flat White'); await attach(h); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.must('1 sale not saved yet');
+      await h.tap('New Sale'); await h.tap('Muffin'); await h.tap(/^Cash$/); await h.type('0.00', '10'); await payAndLook(h, 'Confirm Cash'); h.must('2 sales not saved yet');
+      h.is('on device', h.kept().map(k => k.after.total), [5, 6.5]);
+      table['POST /api/pos/sale'] = () => ({ sale: SALE }); w.dispatchEvent(new w.Event('online')); await h.wait(50); h.mustNot('not saved yet'); h.is('on device after', h.kept(), []);
+      h.mustSend(/loyalty\/earn.*"sale_total":5,?/); h.mustSend(/"queued_at":"2026-12-23/);
+    } },
+  'sale: server never answers, then does': { intended: 'after 20 seconds staff are told; a late answer to the first try still counts, once',
+    r: { 'POST /api/pos/sale': () => HANG },
+    run: async h => {
+      await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.mustNot('not saved yet');
+      await h.wait(21000); h.must('1 sale not saved yet'); await h.tap('Details'); h.must('never charges a card');
+      table['POST /api/pos/sale'] = () => ({ sale: SALE }); await h.wait(6000); h.mustNot('not saved yet'); h.is('commission or kitchen steps', h.sent(/kds\/auto-fire/).length, 1);
+    } },
+  'sale: 500, tries again by itself': { intended: 'a server problem is retried without anyone touching the till',
+    r: { 'POST /api/pos/sale': () => status(500, { error: 'boom' }) },
+    run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); h.must('1 sale not saved yet'); table['POST /api/pos/sale'] = () => ({ sale: SALE }); await h.wait(11000); h.mustNot('not saved yet'); h.is('sales sent', h.sent(/POST \/api\/pos\/sale /).length, 2); } },
+  'sale: the till was closed before it was saved': { intended: 'a sale left on the device is sent when the till opens again, and only for its own business',
+    ls: { 'aria_pos_unsaved_sale:k1': JSON.stringify({ ref: 'k1', body: '{"idempotency_key":"k1","total_amount":5}', sold_at: '2026-12-22T05:00:00.000Z', state: 'sending', attempts: 1, last_try: 0, reason: null, sale: null, after: { business_id: 'b1', receipt_id: 'TEMP-1', total: 5, item_count: 1, payment_method: 'card', customer: null, served_by: null, outlet_id: null, table_label: null, redemption: null } }),
+      'aria_pos_unsaved_sale:k2': JSON.stringify({ ref: 'k2', body: '{"idempotency_key":"k2"}', sold_at: '2026-12-22T06:00:00.000Z', state: 'waiting', attempts: 1, last_try: 0, reason: 'No connection.', sale: null, after: { business_id: 'other', receipt_id: 'TEMP-2', total: 9, item_count: 1, payment_method: 'cash', customer: null, served_by: null, outlet_id: null, table_label: null, redemption: null } }) },
+    run: async h => { await h.wait(5100); h.is('sent', h.sent(/POST \/api\/pos\/sale /).map(l => /"idempotency_key":"(k\d)"/.exec(l)[1]), ['k1']); h.is('kept', h.kept().map(k => k.ref), ['k2']); await h.tap('Details'); h.must('another business'); } },
+  'age-restricted sale, one press': { intended: '"ID verified — complete sale" completes the sale on the first press',
+    run: async h => { await h.tap('Shiraz'); await pay(h); await h.tap('ID verified'); h.must('New Sale'); h.mustSend(/"age_verified":true/); } },
+  'email the receipt': { intended: 'the receipt goes to the customer of the sale',
+    r: { 'POST /api/pos/email-receipt': () => ({ ok: true }) },
+    run: async h => { await h.tap('Muffin'); await attach(h); await pay(h); await h.tap('📧 Email'); h.mustSend(/email-receipt.*"sale_id":"sale-9","email":"jo@example.test"/); } },
+  'edit price from the item menu': { intended: 'the menu opens and the price is saved to the product',
+    run: async h => { const ask = globalThis.prompt; w.prompt = globalThis.prompt = () => '7.25'; try { await h.hold('Muffin'); await h.tap('Edit price'); h.mustSend(/PATCH \/api\/pos\/products\?id=p2 .*7.25/); await h.tap('Muffin'); h.must('7.25'); } finally { w.prompt = globalThis.prompt = ask; } } },
+  'edit price without permission': { intended: 'the item menu opens without "Edit price"',
+    r: { 'GET /api/pos/users/me-permissions': () => ({ permissions: {} }) },
+    run: async h => { await h.hold('Muffin'); h.must('View price & stock'); h.mustNot('Edit price'); } },
+  'sold out and back, from the menu and from the list': { intended: 'one button for items that are not counted; a sold-out item cannot be added but one in the cart can be paid for',
+    r: { 'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'retail', products: [P('p1', 'Flat White', 5, { track_stock: false, track_inventory: false, status: 'active' }), P('p2', 'Muffin', 6.5)] }), 'PATCH /api/pos/products/availability': () => ({ ok: true }) },
+    run: async h => {
+      await h.hold('Muffin'); h.mustNot('Mark sold out'); await h.tap('Cancel');
+      await h.tap('Flat White'); await h.hold('Flat White'); await h.tap('Mark sold out'); h.mustSend(/availability.*"product_id":"p1","sold_out":true/); h.must('Sold out (1)');
+      await h.tap('Flat White'); h.must('is marked sold out'); await h.tap('Cancel'); h.must('1 item');
+      await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); await h.tap('New Sale');
+      await h.tap('Sold out (1)'); await h.tap(/^Sold out$/); h.mustSend(/"product_id":"p1","sold_out":false/); await h.tap(/^Done$/); await h.tap('Flat White'); h.must('1 item');
+      table['PATCH /api/pos/products/availability'] = () => DROP; await h.tap('Availability'); await h.tap(/^Available$/); h.must('was not changed'); h.mustNot('Sold out (');
+    } },
+  'a reward bought with points': { intended: 'only what the balance pays for is offered, one item comes off, the rule is named so the server takes its price',
+    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1' }, { id: 'rw2', label: 'Free Lunch', cost: 500, product_id: 'p2' }] } }) },
+    run: async h => {
+      await attach(h); h.mustNot('Free Lunch'); await h.tap('Free Flat White (−200 pts)'); h.must('add Flat White to the order'); await h.tap('Muffin'); h.must('add Flat White to the order');
+      await h.tap('Flat White'); h.must('−$5.00'); await h.tap('Charge A$'); await h.tap('Confirm Payment');
+      h.mustSend(/POST \/api\/pos\/sale .*"promotion_id":"loyalty-redeem-rw1".*"amount_off":5.*"discount_amount":5/); h.mustSend(/loyalty\/redeem.*"points_delta":-200.*"rule_id":"rw1"/);
+    } },
+  'a free coffee on its own': { intended: 'a $0 bill paid by a reward goes through; the item taken out again uses no points',
+    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1' }] } }) },
+    run: async h => {
+      await h.tap('Flat White'); await attach(h); await h.tap('Free Flat White (−200 pts)'); await h.tap('Charge A$0.00'); await h.tap('Confirm Payment'); h.mustSend(/"total_amount":0,/); h.is('redeemed', h.sent(/loyalty\/redeem/).length, 1); await h.tap('New Sale');
+      await h.tap('Flat White'); await attach(h); await h.tap('Free Flat White (−200 pts)'); await h.tap('Muffin'); await h.tap(/^−$/); await h.tap('Charge A$'); await h.tap('Confirm Payment'); h.is('redeemed after the item left', h.sent(/loyalty\/redeem/).length, 1);
+    } },
   'business switch': { run: async h => { await h.tap('Flat White'); w.dispatchEvent(new w.CustomEvent('aria:business-changed')); await h.wait(60); await h.tap('Muffin'); } },
 };
 
@@ -240,15 +329,24 @@ async function play(Page, sc) {
     log.push('html ' + host.innerHTML); await settle(host); log.push('— booted —', 'html ' + host.innerHTML);
     await sc.run(hand(host));
   } catch (e) { error = e.message; }
-  const out = log.map(clean);
+  const out = log.map(clean).map(known).filter(l => l !== null);
   root.unmount(); host.remove(); await drain();
-  return { log: out, passes, paints, error };
+  const seen = []; for (const p of paints.map(known)) if (p !== seen.at(-1)) seen.push(p);
+  const storeEvents = log.filter(l => /^(un)?store aria_pos_unsaved_sale:/.test(l)).length;
+  return { log: out, passes: passes - storeEvents, paints: seen, error };
 }
 for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison
 let bad = 0, requests = new Set();
 const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
 for (const name of names) {
   const a = await play(Old, S[name]); const b = await play(New, S[name]);
+  if (S[name].intended) {
+    const good = !b.error && !!a.error;
+    if (!good) bad++;
+    realConsole.log(`${good ? '✓' : '✗'} CHANGED: ${name} — ${S[name].intended}\n    OLD: ${a.error ?? 'passes too: this scenario proves nothing'} | NEW: ${b.error ?? 'ok'}`);
+    if (PRINT) b.log.filter(l => !l.startsWith('html')).forEach(l => realConsole.log('      ' + l.slice(0, 260)));
+    continue;
+  }
   const at = a.log.findIndex((l, i) => l !== b.log[i]);
   const same = at === -1 && a.log.length === b.log.length;
   for (const l of b.log) if (l.startsWith('fetch')) requests.add(l.split(' ').slice(1, 3).join(' ').split('?')[0]);
@@ -263,7 +361,7 @@ for (const name of names) {
   if (!same) { const [x, y] = [a.log[at] ?? '(end)', b.log[at] ?? '(end)']; let k = 0; while (x[k] === y[k] && k < x.length) k++; realConsole.log(`    first difference at event ${at}\n    OLD …${x.slice(Math.max(0, k - 60), k + 160)}\n    NEW …${y.slice(Math.max(0, k - 60), k + 160)}`); }
   if (PRINT) b.log.filter(l => !l.startsWith('html')).forEach(l => realConsole.log('      ' + l.slice(0, 260)));
 }
-realConsole.log(`${names.length - bad}/${names.length} scenarios identical; ${requests.size} distinct requests exercised (${((RealDate.now() - T0) / 1000).toFixed(0)} s)`);
+realConsole.log(`${names.length - bad}/${names.length} scenarios as expected; ${setAside} additions set aside; ${requests.size} distinct requests exercised (${((RealDate.now() - T0) / 1000).toFixed(0)} s)`);
 if (process.argv.includes('--requests')) realConsole.log([...requests].sort().join('\n'));
 if (errors.length) realConsole.log('page errors: ' + [...new Set(errors)].slice(0, 5).join(' | '));
 process.exit(bad ? 1 : 0);
