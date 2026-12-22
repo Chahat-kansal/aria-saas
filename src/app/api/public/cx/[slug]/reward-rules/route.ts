@@ -23,6 +23,8 @@ export async function GET(_req: Request, { params }: { params: { slug: string } 
     .select('id, rule_type, points_value, threshold_value, is_active')
     .eq('business_id', bid)
     .eq('is_active', true)
+    // These are the ways to EARN. A redemption is something points buy (TILL-FIX-1 P2): it read "Earn 0 pts".
+    .neq('rule_type', 'redemption')
     .order('created_at')
 
   if (error) return NextResponse.json({ reward_rules: [] })

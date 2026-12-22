@@ -1,12 +1,13 @@
 export const dynamic = 'force-dynamic'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
+import { takeReward } from '@/lib/loyalty/take-reward'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
-  const { customer_id, sale_id, type, points_delta, stamps_delta, reward_redeemed } = await req.json() as {
+  const { customer_id, sale_id, type, points_delta, stamps_delta, reward_redeemed, rule_id } = await req.json() as {
     customer_id: string; sale_id?: string; type: string;
-    points_delta?: number; stamps_delta?: number; reward_redeemed?: string
+    points_delta?: number; stamps_delta?: number; reward_redeemed?: string | null; rule_id?: string | null
   }
 
   if (!customer_id || !type) return NextResponse.json({ error: 'customer_id and type required' }, { status: 400 })
@@ -19,24 +20,28 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
 
+  // TILL-FIX-1 P2 — taking a reward: the rule's own price, once per sale, never below zero, one ledger row.
+  if (type === 'redeem' && (rule_id || (points_delta ?? 0) < 0 || (stamps_delta ?? 0) < 0)) {
+    if (sale_id) {
+      const { data: sale } = await supabase.from('pos_sales').select('id').eq('id', sale_id).eq('business_id', bid).maybeSingle()
+      if (!sale) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+    }
+    const taken = await takeReward({
+      businessId: bid, customerId: customer_id, saleId: sale_id ?? null, ruleId: rule_id ?? null,
+      points: Math.max(0, -(points_delta ?? 0)), stamps: (stamps_delta ?? 0) < 0 ? Number(config?.stamps_to_reward ?? 10) : 0, label: reward_redeemed ?? null,
+    })
+    if (!taken.ok) return NextResponse.json({ error: taken.error }, { status: taken.status })
+    // A reward tied to an item is worth that item, not a dollar rate, so only plain points convert here.
+    const discountCents = rule_id ? 0 : taken.pointsTaken * Number(config?.point_value_cents ?? 1)
+    return NextResponse.json({
+      ok: true, already: taken.already, new_points_balance: taken.points, new_stamps_count: taken.stamps,
+      discount_cents: discountCents, discount_dollars: discountCents / 100, stamp_reward_earned: null,
+    })
+  }
+  if (type === 'redeem') return NextResponse.json({ error: 'This reward has no price in points or stamps.' }, { status: 400 })
+
   const pointsDelta = points_delta ?? 0
   const stampsDelta = stamps_delta ?? 0
-
-  // Validate redeem
-  if (type === 'redeem' && pointsDelta < 0) {
-    const needed = Math.abs(pointsDelta)
-    if ((customer.points_balance ?? 0) < needed) {
-      return NextResponse.json({ error: `Customer only has ${customer.points_balance} points` }, { status: 400 })
-    }
-  }
-
-  // Validate stamp reward
-  if (type === 'redeem' && stampsDelta < 0) {
-    const cfg = config?.stamps_to_reward ?? 10
-    if ((customer.stamps_count ?? 0) < cfg) {
-      return NextResponse.json({ error: 'Not enough stamps for reward' }, { status: 400 })
-    }
-  }
 
   const newPoints = Math.max(0, (customer.points_balance ?? 0) + pointsDelta)
   const newStamps = Math.max(0, (customer.stamps_count ?? 0) + stampsDelta)
@@ -61,18 +66,12 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     created_at: new Date().toISOString(),
   })
 
-  // Compute discount if redeeming points
-  const pointValueCents = config?.point_value_cents ?? 1
-  const discountCents = type === 'redeem' && pointsDelta < 0
-    ? Math.abs(pointsDelta) * pointValueCents
-    : 0
-
   return NextResponse.json({
     ok: true,
     new_points_balance: newPoints,
     new_stamps_count: newStamps,
-    discount_cents: discountCents,
-    discount_dollars: discountCents / 100,
+    discount_cents: 0,
+    discount_dollars: 0,
     stamp_reward_earned: stampsDelta > 0 && newStamps >= (config?.stamps_to_reward ?? 10)
       ? (config?.stamp_reward_text ?? 'Free coffee')
       : null,
