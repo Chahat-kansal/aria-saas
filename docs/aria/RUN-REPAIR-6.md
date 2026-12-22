@@ -1,6 +1,32 @@
 # RUN-REPAIR-6 — eight bugs found by today's sprints
 
-_Summary at the top is written last; per-phase entries below are appended as each phase commits._
+## SUMMARY (23 Dec 2026)
+
+**7 of 8 fixed, 1 parked (P3, admin impersonate).** Not pushed. No DDL, no production data changed, no message sent.
+
+| phase | commit | state |
+|---|---|---|
+| P1 live viewer count | `94ee488` | fixed |
+| P2 Xero + supplier disconnect | `4d35a4c` | fixed |
+| P3 admin impersonate email | `88727eb` (log only) | **PARKED - authorisation** |
+| P4 edit a house rule | `57404f5` | fixed |
+| P5 flash agent baseline | `cbc9b97` | fixed |
+| P6 context brain week start | `941644a` | fixed |
+| P7 roster SMS/email times | `a62d10e` | fixed |
+| P8 snapshot row-cap guard | `0b18a6a` | fixed |
+
+**Gates on the tree merged with main `967f9b5` (merge `f24aa4f`), real exit codes:** tsc 0 (first attempt was killed
+for memory, 137; the re-run alone finished 0) · vitest 0 (630 files, 5,644 tests) · eslint on changed files 0 ·
+canon rail 0 · eval:ask 0. Every fix's mutation was replayed on this tree and went red. For P5 the replay turned a
+failed read back into $0, a narrower mutation than the one in its entry below.
+**NOT run:** `npm run build`, `npm run test:smoke` (RULE 13 applies to P1), `check:live`. Nothing was seen in a browser.
+
+**Three things to know**
+1. Impersonate still fails (400) for every business. `businesses.email` matches the owner's login for 1 of 6, so
+   the asked-for one-word fix could sign an admin in to the wrong account. The right fix is server-side, in P3.
+2. Nothing in the repo POSTs the live viewer count, so the stored count is not kept up to date by the app. P1
+   closed the hole; it did not add the missing sync.
+3. `cron/flash-outcomes` still reads its AFTER window unpaged (P5 sweep), so it can undercount above 1,000 sales.
 
 Branch `repair-6` (worktree `/home/claude/wt/repair6`), from `main` @ `456226f`. Never pushed. No DDL.
 
