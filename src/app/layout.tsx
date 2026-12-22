@@ -1,3 +1,4 @@
+import { ASK_APPEARANCE_BOOT } from '@/lib/aria/ask-appearance'
 import type { Metadata, Viewport } from 'next';
 import { Cormorant, Outfit, JetBrains_Mono, Fraunces } from 'next/font/google';
 import './globals.css';
@@ -223,6 +224,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${cormorant.variable} ${outfit.variable} ${mono.variable} ${fraunces.variable} font-sans antialiased`}>
         {/* Anti-flash: restore theme before paint */}
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem('pos_theme');if(t==='light')document.documentElement.setAttribute('data-theme','light');}catch(e){}})()` }} />
+        <script dangerouslySetInnerHTML={{ __html: ASK_APPEARANCE_BOOT }} />
         <PostHogProvider>
           <ThemeProvider>
             <Providers>{children}</Providers>
