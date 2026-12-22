@@ -80,19 +80,23 @@ async function _POST(req: Request, { params }: Params) {
   const outletId = await resolveOutletId(supabaseAdmin, bid, body.outlet_id ?? null)
   const nowIso = new Date().toISOString()
   const results: Array<Record<string, unknown>> = []
+  const problems: string[] = []
 
   for (const line of body.lines) {
     const qty = Math.max(0, Math.round(Number(line.received_qty) || 0))
     if (!line.product_id || qty <= 0) continue
     // line cost (real)
-    const { data: poLine } = await supabaseAdmin.from('pos_purchase_order_items').select('unit_cost, quantity_ordered').eq('id', line.line_id).maybeSingle()
+    const { data: poLine } = await supabaseAdmin.from('pos_purchase_order_items').select('unit_cost, quantity_ordered').eq('id', line.line_id).eq('order_id', body.po_id).eq('product_id', line.product_id).maybeSingle()
+    // EXTERNAL-1 — the line id was trusted as sent: a wrong one updated another order's line, any business's.
+    if (!poLine) { problems.push(line.line_id); continue }
     const unitCost = poLine?.unit_cost != null ? Number(poLine.unit_cost) : null
     const partial = poLine?.quantity_ordered != null && qty !== Number(poLine.quantity_ordered)
 
     // 1) per-line receive record (attributed)
-    await supabaseAdmin.from('pos_purchase_order_items').update({
+    const { error: lineErr } = await supabaseAdmin.from('pos_purchase_order_items').update({
       quantity_received: qty, receive_status: partial ? 'partial' : 'received', quantity_partial: partial ? qty : null, received_at: nowIso, received_by: acting.staff_name,
-    }).eq('id', line.line_id)
+    }).eq('id', line.line_id).eq('order_id', body.po_id)
+    if (lineErr) { console.error('[inventory/receive] line not saved:', lineErr.message); problems.push(line.line_id) }
 
     // 2) canonical stock increment + attributed adjustment row. This runs BEFORE captureReceiptCost because
     //    adjustOutletStock ensures the outlet-inventory row exists — captureReceiptCost no-ops without it, so
@@ -106,18 +110,20 @@ async function _POST(req: Request, { params }: Params) {
     await captureReceiptCost(supabaseAdmin, { businessId: bid, outletId, productId: line.product_id, unitCost })
 
     // 4) batch row so Expiring can see it (expiry only if entered)
-    const { data: batch } = await supabaseAdmin.from('pos_product_batches').insert({
+    const { data: batch, error: batchErr } = await supabaseAdmin.from('pos_product_batches').insert({
       business_id: bid, outlet_id: outletId, product_id: line.product_id, purchase_order_id: body.po_id,
       batch_ref: `${claimed.order_number}-${line.product_id.slice(0, 4)}`,
       quantity_received: qty, quantity_remaining: qty,
       expiry_date: line.expiry_date || null, expiry_tracked: !!line.expiry_date, source: 'receive',
     }).select('id').maybeSingle()
 
+    if (batchErr) console.error('[inventory/receive] batch not saved, this item will not show under Expiring:', batchErr.message)
+
     const ordered = Number(poLine?.quantity_ordered) || 0
     results.push({ product_id: line.product_id, received: qty, ordered, variance: qty - ordered, new_on_hand: newOnHand, cost_captured: unitCost, batch_id: batch?.id ?? null })
   }
 
-  return NextResponse.json({ ok: true, po: claimed.order_number, by: acting.staff_name, lines: results })
+  return NextResponse.json({ ok: true, po: claimed.order_number, by: acting.staff_name, lines: results, ...(problems.length ? { not_saved: problems } : {}) })
 }
 
 export const GET = withErrorCapture('inventory/app/receive:get', _GET)
