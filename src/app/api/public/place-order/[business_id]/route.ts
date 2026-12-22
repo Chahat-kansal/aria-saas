@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
+import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 
@@ -267,13 +268,13 @@ export async function POST(req: Request, { params }: { params: { business_id: st
       .update({ customer_id: customerId, sale_id: saleId })
       .eq('id', orderId)
   } catch (e) {
-    void sb.from('activity_log').insert({
+    runLater(sb.from('activity_log').insert({
       business_id: bid,
       action_type: 'online_order_earn_error',
       description: '[place-order] sales/loyalty setup failed: ' + (e as Error).message,
       metadata: { order_id: orderId, order_number: orderNumber, error: (e as Error).message },
       created_at: new Date().toISOString(),
-    })
+    }), 'place-order')
   }
 
   let stripeClientSecret: string | null = null
@@ -300,13 +301,13 @@ export async function POST(req: Request, { params }: { params: { business_id: st
         updated_at: new Date().toISOString(),
       }).eq('id', orderId)
     } catch (e) {
-      void sb.from('activity_log').insert({
+      runLater(sb.from('activity_log').insert({
         business_id: bid,
         action_type: 'stripe_pi_error',
         description: '[place-order] PaymentIntent create failed: ' + (e as Error).message,
         metadata: { order_id: orderId, error: (e as Error).message },
         created_at: new Date().toISOString(),
-      })
+      }), 'place-order')
       return NextResponse.json({ error: 'Payment setup failed. Please try again.' }, { status: 500 })
     }
   }

@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { runLater } from '@/lib/db/run-later'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -25,7 +26,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
 
   const { data: inv } = await supabaseAdmin
     .from('invoices')
-    .select('id, status, signature_token')
+    .select('id, business_id, invoice_number, status, signature_token')
     .eq('id', params.id)
     .maybeSingle()
   if (!inv) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -36,13 +37,23 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   if (!inv.signature_token || signatureToken !== inv.signature_token) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
+  if (inv.status === 'voided' || inv.status === 'draft') return NextResponse.json({ error: 'This invoice is no longer open. Please contact the business.' }, { status: 409 })
   if (inv.status === 'paid') return NextResponse.json({ ok: true, already_paid: true })
 
-  await supabaseAdmin.from('invoices').update({
-    status: 'pending_payment_confirm',
-    payment_method_hint: method,
-    updated_at: new Date().toISOString(),
-  }).eq('id', params.id)
+  // EXTERNAL-1 — this also wrote `payment_method_hint`, a column that does not exist. The database refused the
+  // whole update, nobody looked, and the customer was told "Payment received". How they paid is kept in the
+  // activity log, where the owner's screens can read it.
+  const { error } = await supabaseAdmin.from('invoices')
+    .update({ status: 'pending_payment_confirm', updated_at: new Date().toISOString() }).eq('id', params.id)
+  if (error) {
+    console.error('[invoice paid] not saved:', error.message)
+    return NextResponse.json({ error: 'That could not be saved. Please try again, or tell the business directly.' }, { status: 500 })
+  }
+  runLater(supabaseAdmin.from('activity_log').insert({
+    business_id: inv.business_id, action_type: 'invoice_customer_says_paid',
+    description: `Customer says invoice ${inv.invoice_number} is paid by ${method === 'cash' ? 'cash' : 'bank transfer'}. Please check and mark it paid.`,
+    metadata: { invoice_id: inv.id, method }, created_at: new Date().toISOString(),
+  }), 'invoice paid')
 
   return NextResponse.json({ ok: true })
 }

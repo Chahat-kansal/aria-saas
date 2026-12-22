@@ -131,14 +131,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     latestPost,
   }
 
-  // Fire-and-forget hub visit tracking
-  void supabaseAdmin.from('customer_hub_clicks').insert({
-    business_id: biz.id,
-    target: 'hub_view',
-    visitor_id: null,
-    referrer: null,
-    user_agent: null,
-  })
+  // The visit is counted by HubClient (/api/hub/click). A second count here was written but never sent.
 
   // Session-gated customer data for hero/pill
   const session = await getCxSessionServer(biz.id as string)

@@ -1,10 +1,12 @@
 export const dynamic = 'force-dynamic'
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { headers } from 'next/headers'
+import { privateLinkMetadata } from '@/lib/public/metadata'
 import AcceptSection from './AcceptSection'
 
-interface Biz { name: string; phone: string | null; address: string | null; abn: string | null; user_id: string }
+export const metadata = privateLinkMetadata('Your quote', 'See your quote and accept it online.')
+
+interface Biz { name: string; phone: string | null; address: string | null; abn: string | null; timezone: string | null }
 
 function daysDiff(from: string, to: string) {
   return Math.ceil((new Date(to).getTime() - new Date(from).getTime()) / 86400000)
@@ -32,15 +34,11 @@ export default async function QuotePage({ params }: { params: { token: string } 
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')
-    .select('name,phone,address,abn,user_id')
+    .select('name,phone,address,abn,timezone')
     .eq('id', quote.business_id as string)
     .maybeSingle() as { data: Biz | null }
 
-  // Fire-and-forget view tracking (updates happen client-side via AcceptSection useEffect)
-  const h = headers()
-  const ip = h.get('x-forwarded-for')?.split(',')[0] ?? null
-  const ua = h.get('user-agent') ?? null
-  void supabaseAdmin.from('quote_views').insert({ quote_id: quote.id, ip_address: ip, user_agent: ua })
+  // The view is counted once, in the browser (AcceptSection), so a link preview robot is not a "view".
 
   const qb = (quote.quote_breakdown ?? {}) as Record<string, unknown>
   const lineItems = (qb.lineItems ?? []) as Array<{ description: string; qty: number; rate: number; total: number }>
@@ -52,11 +50,13 @@ export default async function QuotePage({ params }: { params: { token: string } 
   const quoteNum = (qb.quoteNumber as string | undefined) ?? `Q-${String(quote.id).slice(0, 8).toUpperCase()}`
 
   const now = new Date().toISOString()
+  const tz = biz?.timezone || 'Australia/Melbourne'
   const isExpired = quote.expires_at ? new Date(quote.expires_at as string) < new Date() : false
   const daysUntilExpiry = quote.expires_at && !isExpired ? daysDiff(now, quote.expires_at as string) : null
 
   const tdStyle = (right?: boolean): React.CSSProperties => ({
-    padding: '12px 10px', borderBottom: '1px solid #f0f7f4', color: '#1a2e22',
+    padding: '12px 6px', borderBottom: '1px solid #f0f7f4', color: '#1a2e22', verticalAlign: 'top',
+    ...(right ? { whiteSpace: 'nowrap' } : { overflowWrap: 'anywhere' }),
     textAlign: right ? 'right' : 'left',
   })
 
@@ -78,7 +78,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
             <div style={{ textAlign: 'right' }}>
               <p style={{ fontSize: 22, fontWeight: 700, color: '#1a2e22', margin: '0 0 4px' }}>QUOTE</p>
               <p style={{ fontSize: 14, color: '#6b7c72', margin: '0 0 2px' }}>#{quoteNum}</p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>Issued {new Date(quote.created_at as string).toLocaleDateString('en-AU')}</p>
+              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>Issued {new Date(quote.created_at as string).toLocaleDateString('en-AU', { timeZone: tz })}</p>
             </div>
           </div>
         </div>
@@ -100,13 +100,13 @@ export default async function QuotePage({ params }: { params: { token: string } 
               <p style={{ fontSize: 13, fontWeight: 600, color: daysUntilExpiry <= 5 ? '#ef4444' : '#2D5240', margin: '0 0 2px' }}>
                 Expires in {daysUntilExpiry} day{daysUntilExpiry === 1 ? '' : 's'}
               </p>
-              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>{new Date(quote.expires_at as string).toLocaleDateString('en-AU')}</p>
+              <p style={{ fontSize: 12, color: '#6b7c72', margin: 0 }}>{new Date(quote.expires_at as string).toLocaleDateString('en-AU', { timeZone: tz })}</p>
             </div>
           )}
         </div>
 
         {/* Line items */}
-        <div style={{ background: '#fff', borderRadius: 12, padding: '24px', marginBottom: 16 }}>
+        <div style={{ background: '#fff', borderRadius: 12, padding: '24px clamp(12px, 4vw, 24px)', marginBottom: 16 }}>
           <p style={{ fontSize: 11, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.6px', margin: '0 0 14px' }}>Quote Details</p>
           {(quote.job_description as string | null) && (
             <p style={{ fontSize: 14, color: '#374151', marginBottom: 16, lineHeight: 1.6 }}>{quote.job_description as string}</p>
@@ -115,7 +115,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
             <thead>
               <tr style={{ borderBottom: '2px solid #e8f0eb' }}>
                 {[['Description', false], ['Qty', true], ['Unit Price', true], ['Total', true]] .map(([h, r]) => (
-                  <th key={h as string} style={{ padding: '8px 10px', textAlign: r ? 'right' : 'left', color: '#6b7c72', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{h as string}</th>
+                  <th key={h as string} style={{ padding: '8px 6px', textAlign: r ? 'right' : 'left', color: '#6b7c72', fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{h as string}</th>
                 ))}
               </tr>
             </thead>

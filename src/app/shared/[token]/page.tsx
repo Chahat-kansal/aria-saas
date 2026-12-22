@@ -1,6 +1,10 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReadOnlyProvider } from '@/contexts/ReadOnlyContext'
+import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
 import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
+
+// Turning a link off, or its last day, must count on the very next open.
+export const dynamic = 'force-dynamic'
 
 async function getSharedData(token: string) {
   const { data: link } = await supabaseAdmin
@@ -16,34 +20,25 @@ async function getSharedData(token: string) {
     last_accessed_at: new Date().toISOString(),
   }).eq('id', link.id)
 
-  // INTEL-COMPUTE-2 — this PUBLIC-facing page (no auth beyond the token) used neq('voided')
-  // (admitted draft/refunded rows) and a hardcoded UTC day boundary for "yesterday" — the same
-  // canonical status='completed' + AEST boundary rule getRevenueSnapshot() uses, applied here since
-  // an external viewer has no way to know the figure is wrong.
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-  const yday = addDaysYmd(todayAEST(), -1)
-
-  const [bizRes, ytdRes, monthRes] = await Promise.all([
-    supabaseAdmin.from('businesses').select('id, name, trading_name, city, industry')
-      .eq('id', link.business_id as string).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', link.business_id as string)
-      .eq('status', 'completed').gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)),
-    supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', link.business_id as string)
-      .eq('status', 'completed').gte('created_at', thirtyDaysAgo),
+  // INTEL-COMPUTE-2 — completed sales only, in the venue's own day. EXTERNAL-1: through the one revenue reader,
+  // which pages. This read stopped at the database's 1,000-row limit, so a busy venue's 30 days came out low
+  // on the page it sends to its accountant.
+  const bid = link.business_id as string
+  const { data: biz } = await supabaseAdmin.from('businesses').select('id, name, trading_name, city, industry, timezone').eq('id', bid).maybeSingle()
+  const tz = (biz?.timezone as string | null) ?? null
+  const yday = addDaysYmd(todayAEST(tz), -1)
+  const [yesterday, month] = await Promise.all([
+    getRevenueForWindow(bid, toAESTStart(yday, tz), toAESTEnd(yday, tz)),
+    getRevenueForWindow(bid, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), new Date().toISOString()),
   ])
 
-  const ytdSales = ytdRes.data ?? []
-  const monthSales = monthRes.data ?? []
-  const yesterday_revenue = ytdSales.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
-  const monthly_revenue = monthSales.reduce((s, r) => s + Number(r.total_amount ?? 0), 0)
-
   return {
-    biz: bizRes.data,
+    biz,
     label: link.label as string,
     pages: (link.pages_allowed as string[]) ?? [],
-    yesterday_revenue,
-    yesterday_count: ytdSales.length,
-    monthly_revenue,
+    yesterday_revenue: yesterday.revenue,
+    yesterday_count: yesterday.transaction_count,
+    monthly_revenue: month.revenue,
   }
 }
 
@@ -65,7 +60,7 @@ export default async function SharedPage({ params }: { params: { token: string }
   }
 
   const bizName = (data.biz?.trading_name ?? data.biz?.name) as string | null ?? 'Business'
-  const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const today = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: (data.biz?.timezone as string | null) || 'Australia/Melbourne' })
 
   const card = (label: string, value: string, sub: string) => (
     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 18px' }}>

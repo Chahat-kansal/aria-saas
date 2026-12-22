@@ -54,6 +54,7 @@ export default function PublicInvoicePage() {
   const [paidLoading, setPaidLoading] = useState(false)
   const [paidMethod, setPaidMethod] = useState<'cash' | 'bank_transfer' | null>(null)
   const [markedPaid, setMarkedPaid] = useState(false)
+  const [paidError, setPaidError] = useState('')
   const [sigAgreed, setSigAgreed] = useState(false)
   const [sigName, setSigName] = useState('')
   const [sigLoading, setSigLoading] = useState(false)
@@ -100,7 +101,7 @@ export default function PublicInvoicePage() {
 
   async function markPaid(method: 'cash' | 'bank_transfer') {
     if (!invoice || paidLoading) return
-    setPaidLoading(true)
+    setPaidLoading(true); setPaidError('')
     setPaidMethod(method)
     try {
       const res = await fetch('/api/invoices/public/' + id + '/paid', {
@@ -108,8 +109,10 @@ export default function PublicInvoicePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ method, signature_token: invoice.signature_token }),
       })
-      const d = await res.json()
+      const d = await res.json().catch(() => ({}))
       if (d.ok) setMarkedPaid(true)
+      else setPaidError(d.error ?? 'That could not be saved. Please try again.')
+    } catch { setPaidError('We could not reach the server. Please try again.')
     } finally {
       setPaidLoading(false)
     }
@@ -123,23 +126,26 @@ export default function PublicInvoicePage() {
 
   if (error || !invoice || !business) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f5faf7', fontFamily: 'Arial, sans-serif' }}>
-      <p style={{ color: '#c0392b', fontSize: '15px' }}>{error ?? 'Invoice not found.'}</p>
+      <p style={{ color: '#1a1a1a', fontSize: '16px', lineHeight: 1.5, maxWidth: 340, textAlign: 'center', padding: 24 }}>{error && error !== 'Not found' ? error : 'We could not find this invoice. The link may be incomplete: please open the full link from your email, or ask the business to send it again.'}</p>
     </div>
   )
 
   const issueDate = invoice.issue_date ? new Date(invoice.issue_date).toLocaleDateString('en-AU') : ''
   const dueDate = invoice.due_date ? new Date(invoice.due_date).toLocaleDateString('en-AU') : ''
-  const isPaid = invoice.status === 'paid' || markedPaid
+  // "Paid" is the owner's word. A customer saying so is "waiting for the business to confirm".
+  const isPaid = invoice.status === 'paid'
+  const waiting = !isPaid && (markedPaid || invoice.status === 'pending_payment_confirm')
+  const isVoid = invoice.status === 'voided'
 
   const statusColor = isPaid ? '#27ae60' : invoice.status === 'overdue' ? '#c0392b' : '#e67e22'
-  const statusLabel = isPaid ? 'PAID' : invoice.status === 'overdue' ? 'OVERDUE' : invoice.status.toUpperCase()
+  const statusLabel = isPaid ? 'PAID' : waiting ? 'WAITING FOR CONFIRMATION' : invoice.status === 'overdue' ? 'OVERDUE' : invoice.status.toUpperCase()
 
   return (
     <div style={{ minHeight: '100vh', background: '#f5faf7', padding: '32px 16px', fontFamily: 'Arial, sans-serif' }}>
-      <div style={{ maxWidth: '720px', margin: '0 auto', background: '#fff', borderRadius: '10px', boxShadow: '0 4px 24px rgba(0,0,0,0.08)', padding: '40px' }}>
+      <div style={{ maxWidth: '720px', margin: '0 auto', background: '#fff', borderRadius: '10px', boxShadow: '0 4px 24px rgba(0,0,0,0.08)', padding: 'clamp(16px, 5vw, 40px)' }}>
 
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '32px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '32px' }}>
           <div>
             {business.logo_url && (
               <img src={business.logo_url} alt={business.name} style={{ maxHeight: '60px', maxWidth: '180px', objectFit: 'contain', marginBottom: '12px', display: 'block' }} />
@@ -170,21 +176,21 @@ export default function PublicInvoicePage() {
         <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '24px' }}>
           <thead>
             <tr style={{ background: '#2D5240', color: '#fff' }}>
-              <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: '13px' }}>Description</th>
-              <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px' }}>Qty</th>
-              <th style={{ padding: '10px 12px', textAlign: 'right', fontSize: '13px' }}>Unit Price</th>
-              <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px' }}>GST</th>
-              <th style={{ padding: '10px 12px', textAlign: 'right', fontSize: '13px' }}>Total</th>
+              <th style={{ padding: '10px 6px', textAlign: 'left', fontSize: '13px' }}>Description</th>
+              <th style={{ padding: '10px 6px', textAlign: 'center', fontSize: '13px' }}>Qty</th>
+              <th style={{ padding: '10px 6px', textAlign: 'right', fontSize: '13px' }}>Unit Price</th>
+              <th style={{ padding: '10px 6px', textAlign: 'center', fontSize: '13px' }}>GST</th>
+              <th style={{ padding: '10px 6px', textAlign: 'right', fontSize: '13px' }}>Total</th>
             </tr>
           </thead>
           <tbody>
             {lines.map(l => (
               <tr key={l.id}>
-                <td style={{ padding: '10px 12px', borderBottom: '1px solid #e8f0eb', fontSize: '13px' }}>{l.description}</td>
-                <td style={{ padding: '10px 12px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'center' }}>{l.quantity}</td>
-                <td style={{ padding: '10px 12px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'right' }}>${(l.unit_price || 0).toFixed(2)}</td>
-                <td style={{ padding: '10px 12px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'center' }}>{l.gst_applicable ? 'Yes' : 'No'}</td>
-                <td style={{ padding: '10px 12px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'right' }}>${(l.line_total || 0).toFixed(2)}</td>
+                <td style={{ padding: '10px 6px', borderBottom: '1px solid #e8f0eb', fontSize: '13px' }}>{l.description}</td>
+                <td style={{ padding: '10px 6px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'center' }}>{l.quantity}</td>
+                <td style={{ padding: '10px 6px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'right', whiteSpace: 'nowrap' }}>${(l.unit_price || 0).toFixed(2)}</td>
+                <td style={{ padding: '10px 6px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'center' }}>{l.gst_applicable ? 'Yes' : 'No'}</td>
+                <td style={{ padding: '10px 6px', borderBottom: '1px solid #e8f0eb', fontSize: '13px', textAlign: 'right', whiteSpace: 'nowrap' }}>${(l.line_total || 0).toFixed(2)}</td>
               </tr>
             ))}
           </tbody>
@@ -217,8 +223,10 @@ export default function PublicInvoicePage() {
         )}
 
         {/* Mark as paid */}
-        {!isPaid && (
+        {isVoid && <p style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', fontSize: '14px', color: '#c0392b' }}>This invoice was cancelled. Please do not pay it.</p>}
+        {!isPaid && !waiting && !isVoid && (
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px' }}>
+            {paidError && <p role="alert" style={{ fontSize: '13px', color: '#c0392b', margin: '0 0 12px' }}>{paidError}</p>}
             <p style={{ fontSize: '14px', fontWeight: 600, marginBottom: '12px', color: '#1a1a1a' }}>Mark as paid</p>
             <p style={{ fontSize: '12px', color: '#888', marginBottom: '16px' }}>The business owner will confirm receipt separately.</p>
             <div style={{ display: 'flex', gap: '12px' }}>
@@ -240,15 +248,15 @@ export default function PublicInvoicePage() {
           </div>
         )}
 
-        {(isPaid || markedPaid) && (
+        {(isPaid || waiting) && (
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', textAlign: 'center' }}>
-            <p style={{ color: '#27ae60', fontSize: '15px', fontWeight: 600 }}>Payment received — thank you!</p>
-            <p style={{ color: '#888', fontSize: '12px', marginTop: '4px' }}>The business will confirm and issue a receipt.</p>
+            <p style={{ color: '#27ae60', fontSize: '15px', fontWeight: 600 }}>{isPaid ? 'Payment received — thank you!' : 'Thank you. The business has been told.'}</p>
+            <p style={{ color: '#888', fontSize: '12px', marginTop: '4px' }}>{isPaid ? 'This invoice is paid in full.' : 'It will show as paid once ' + business.name + ' confirms the money has arrived.'}</p>
           </div>
         )}
 
         {/* E-signature block */}
-        {invoice.signature_token && !isPaid && (
+        {invoice.signature_token && !isPaid && !isVoid && (
           <div style={{ borderTop: '1px solid #e8f0eb', paddingTop: '24px', marginTop: '8px' }}>
             {(invoice.signed_at || sigDone) ? (
               <div style={{ background: '#f0faf4', borderRadius: '8px', padding: '16px', textAlign: 'center' }}>
@@ -280,7 +288,7 @@ export default function PublicInvoicePage() {
                   placeholder="Full legal name"
                   value={sigName}
                   onChange={e => setSigName(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px', border: '1px solid #cde0d4', borderRadius: '6px', fontSize: '14px', marginBottom: '12px', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '10px 6px', border: '1px solid #cde0d4', borderRadius: '6px', fontSize: '14px', marginBottom: '12px', boxSizing: 'border-box' }}
                 />
                 {sigError && <p style={{ color: '#c0392b', fontSize: '12px', marginBottom: '10px' }}>{sigError}</p>}
                 <button

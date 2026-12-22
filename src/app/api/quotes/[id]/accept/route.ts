@@ -33,6 +33,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
   if (quote.status === 'accepted') return NextResponse.json({ error: 'Already accepted' }, { status: 400 })
+  if (quote.status === 'rejected') return NextResponse.json({ error: 'This quote was declined. Please ask for a new one.' }, { status: 400 })
   if (quote.expires_at && new Date(quote.expires_at as string) < new Date()) {
     return NextResponse.json({ error: 'Quote has expired' }, { status: 400 })
   }
@@ -45,7 +46,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     accepted_by_name: body.name!.trim(),
     acceptance_ip: ip,
     updated_at: new Date().toISOString(),
-  }).eq('id', id).select().single()
+    // Only the first acceptance counts, even if the button is pressed twice.
+  }).eq('id', id).neq('status', 'accepted').select('id, status, accepted_at, accepted_by_name').maybeSingle()
+  if (!error && !data) return NextResponse.json({ error: 'Already accepted' }, { status: 400 })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   // Email notifications
@@ -64,8 +67,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const qb = (quote.quote_breakdown ?? {}) as Record<string, unknown>
     const quoteNum = (qb.quoteNumber as string | undefined) ?? id.slice(0, 8)
     const total = Number(quote.quote_amount ?? 0)
-    const acceptedName = body.name!.trim()
-    const acceptedDate = new Date().toLocaleString('en-AU', { dateStyle: 'long', timeStyle: 'short' })
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
+    const acceptedName = body.name!.trim().slice(0, 120)
+    const acceptedDate = new Date().toLocaleString('en-AU', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Australia/Melbourne' })
 
     // Email customer
     if (quote.customer_email) {
@@ -75,7 +79,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
         body: JSON.stringify({
           from, to: quote.customer_email as string,
           subject: `Quote #${quoteNum} accepted — ${bizName}`,
-          html: `<p>Hi ${acceptedName},</p><p>Thank you for accepting quote <strong>#${quoteNum}</strong> from <strong>${bizName}</strong>.</p><p><strong>Total: A$${total.toFixed(2)}</strong></p><p>Accepted: ${acceptedDate}</p><p>The ${bizName} team will be in touch soon to confirm next steps.</p>`,
+          html: `<p>Hi ${esc(acceptedName)},</p><p>Thank you for accepting quote <strong>#${esc(quoteNum)}</strong> from <strong>${esc(bizName)}</strong>.</p><p><strong>Total: A$${total.toFixed(2)}</strong></p><p>Accepted: ${acceptedDate}</p><p>The ${bizName} team will be in touch soon to confirm next steps.</p>`,
         }),
       }).catch(() => {})
     }
@@ -91,7 +95,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
         body: JSON.stringify({
           from, to: user.email,
           subject: `✅ Quote #${quoteNum} accepted by ${acceptedName}`,
-          html: `<p>Your quote <strong>#${quoteNum}</strong> (A$${total.toFixed(2)}) has been accepted by <strong>${acceptedName}</strong>.</p><p>Accepted: ${acceptedDate}</p>`,
+          html: `<p>Your quote <strong>#${quoteNum}</strong> (A$${total.toFixed(2)}) has been accepted by <strong>${esc(acceptedName)}</strong>.</p><p>Accepted: ${acceptedDate}</p>`,
         }),
       }).catch(() => {})
     }
