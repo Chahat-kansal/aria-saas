@@ -1,4 +1,5 @@
 'use client'
+import LineIcon from '@/components/ui/LineIcon'
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { originPop } from '@/components/motion/enhancers'
@@ -118,8 +119,8 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={label + ' this ' + NOUN[kind]}
-        style={compact ? { minWidth: 44, minHeight: 44, background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 14, color: 'inherit' } : btn}>
-        {compact ? '↗' : label}{!compact && live.length > 0 ? ' · ' + live.length : ''}
+        style={compact ? { display: 'grid', placeItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 14, color: 'inherit' } : btn}>
+        {compact ? <LineIcon name="share" /> : label}{!compact && live.length > 0 ? ' · ' + live.length : ''}
       </button>
       {/* Portalled to <body>: the Ask header styles every `.th .r button` as a 32px circle, and the sheet
           must not inherit that (or a transformed ancestor's containing block). */}

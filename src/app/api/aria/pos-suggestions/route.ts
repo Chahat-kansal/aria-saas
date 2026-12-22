@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 15;
 
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -74,12 +75,12 @@ async function _POST(req: Request) {
   // Get product details for top suggestions
   const { data: products } = await supabase
     .from('pos_products')
-    .select('id, name, price, stock_quantity, track_stock, is_active')
+    .select('id, name, price, stock_quantity, track_stock, track_inventory, status, is_active')
     .in('id', topIds)
     .eq('business_id', business_id)
     .eq('is_active', true);
 
-  const inStock = (products ?? []).filter(p => !p.track_stock || (p.stock_quantity ?? 0) > 0);
+  const inStock = (products ?? []).filter(p => !isSoldOut(p) && (!isStockTracked(p) || (p.stock_quantity ?? 0) > 0));
 
   const suggestions = inStock.slice(0, 3).map(p => ({
     id: p.id,

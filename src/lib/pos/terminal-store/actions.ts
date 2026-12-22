@@ -55,6 +55,8 @@ export interface LoyaltyEarnRequest { sale_id: Id; customer_id: Id; business_id:
 export interface LoyaltyRedeemRequest {
   customer_id: Id; sale_id: Id; type: 'redeem';
   points_delta: number; stamps_delta: number; reward_redeemed: Maybe<string>;
+  /** Set for a reward bought with points: the server then reads the price from the rule itself. */
+  rule_id: Maybe<string>;
 }
 export interface PreloadSpendRequest { customer_id: Id; amount: number; sale_id: Id }
 export interface CommissionRequest {
@@ -108,7 +110,8 @@ export const terminalActions = {
 
   /* ─── Catalogue ────────────────────────────────────────────────── */
   loadProducts: () => fetch('/api/pos/products'),
-  setProductPrice: (body: { id: Id; price: number }) => send('/api/pos/products', 'PATCH', body),
+  setProductPrice: (body: { id: Id; price: number }) => send(`/api/pos/products?id=${body.id}`, 'PATCH', body),
+  setAvailability: (body: { product_id: Id; sold_out: boolean }) => send('/api/pos/products/availability', 'PATCH', body),
   loadModifierGroups: (ids: string) => fetch(`/api/pos/product-modifier-groups/bulk?product_ids=${ids}`),
   loadProductModifiers: (productId: Id) => fetch(`/api/pos/products/${productId}/modifiers`),
   loadVariants: (productId: Id) => fetch(`/api/pos/variants?product_id=${productId}`),

@@ -129,7 +129,7 @@ export default function WholesaleOrderDetailPage() {
         // Load aria intelligence for this business
         if (data.order?.business_id) {
           fetch('/api/wholesale/aria-intelligence?business_id=' + data.order.business_id)
-            .then(r => r.json())
+            .then(r => (r.ok ? r.json() : null))
             .then(setAria)
             .catch(() => null)
         }

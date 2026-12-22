@@ -813,3 +813,20 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 .ax-how[open] summary::after{transform:rotate(90deg)}
 .ax-how ul{margin:0 0 4px;padding-left:18px}
 @media (max-width:640px){.ax-how summary{min-height:44px}}
+
+/* ═══ ASK-LOOK-2 (23 Dec, founder: "the send button isn't looking good") — one row of matching controls ═══ */
+.brow{gap:6px;padding:8px 10px 10px;align-items:center}
+.brow .cb,.brow .ax-tools-btn,.brow>span>button{width:40px;height:40px;padding:0;margin:0;border:0;border-radius:50%!important;
+  display:grid;place-items:center;color:var(--ink2);background:transparent;transition:background-color .18s var(--ease),color .18s var(--ease)}
+.brow .ax-tools-btn{background:rgba(16,24,40,.05)}
+.brow .cb:hover,.brow .ax-tools-btn:hover,.brow .ax-tools-btn.on{background:var(--blue-l);color:var(--blue-d)}
+.ax-surface{--voice-line:transparent}
+.brow .send2{width:42px;height:42px;margin-left:4px;flex:none;background:rgba(16,24,40,.07);color:var(--ink2);box-shadow:none;
+  transition:background-color .22s var(--ease),color .22s var(--ease),transform .22s var(--ease),box-shadow .22s var(--ease)}
+.brow .send2.ready{background:linear-gradient(150deg,#3B7BF0,#1D4FD0);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.32)}
+.brow .send2.stop{background:var(--ink);color:var(--card,#fff);box-shadow:none}
+.brow .send2:active{transform:scale(.93)}
+.brow button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.th{align-items:center}
+.th .r{align-items:center}
+.th .r button{width:36px;height:36px}

@@ -136,11 +136,11 @@ export default function CustomerProfilePage() {
     <div className="p-6 max-w-6xl space-y-6" style={{ color: 'var(--text-primary, #E8EDE7)' }}>
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-semibold bg-[#2D5240]">
+        <div className="flex items-center gap-4 min-w-0" style={{ maxWidth: '100%' }}>
+          <div className="shrink-0 w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-semibold bg-[#2D5240]">
             {name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
           </div>
-          <div>
+          <div className="min-w-0" style={{ overflowWrap: 'anywhere' }}>
             <h1 className="text-2xl font-medium">{name}</h1>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>{String(customer.email ?? '')} {customer.phone ? `· ${String(customer.phone)}` : ''}</p>
           </div>

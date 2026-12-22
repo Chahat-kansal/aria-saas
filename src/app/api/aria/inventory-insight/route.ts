@@ -37,7 +37,7 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
 
   const { data: products } = await supabase.from('pos_products')
     .select('id, name, cost_price, low_stock_threshold')
-    .eq('business_id', bid).eq('track_stock', true).limit(2000);
+    .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).limit(2000);
   const prods = (products ?? []) as Product[];
 
   const sinceISO = new Date(Date.now() - 90 * 86400_000).toISOString();

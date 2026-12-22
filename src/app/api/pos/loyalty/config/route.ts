@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { pointRewards, POINT_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -34,11 +35,20 @@ async function _GET() {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ config: null })
 
-  const { data } = await supabaseAdmin
-    .from('pos_loyalty_config')
-    .select('program_type, points_per_dollar, point_value_cents, stamps_to_reward, stamp_reward_text')
-    .eq('business_id', bid)
-    .maybeSingle()
+  // TILL-FIX-1 P2 — the point rewards travel with the config, so the till can offer them to a customer
+  // attached any way (search, scan, check-in) without another request.
+  const [{ data }, { data: rules, error: rulesErr }] = await Promise.all([
+    supabaseAdmin
+      .from('pos_loyalty_config')
+      .select('program_type, points_per_dollar, point_value_cents, stamps_to_reward, stamp_reward_text')
+      .eq('business_id', bid)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('loyalty_reward_rules')
+      .select('id, rule_type, threshold_value, config')
+      .eq('business_id', bid).eq('rule_type', POINT_REWARD_TYPE).eq('is_active', true),
+  ])
+  if (rulesErr) console.error('[pos/loyalty/config] rewards could not be read:', rulesErr.message)
 
   if (!data) return NextResponse.json({ config: null })
 
@@ -49,6 +59,7 @@ async function _GET() {
       point_value_cents: Number((data as { point_value_cents?: number | null }).point_value_cents    ?? 1),
       stamps_to_reward:  Number((data as { stamps_to_reward?: number | null }).stamps_to_reward      ?? 10),
       stamp_reward_text: (data as { stamp_reward_text?: string | null }).stamp_reward_text ?? 'Free item',
+      rewards: pointRewards((rules ?? []) as RewardRuleRow[]),
     },
   })
 }

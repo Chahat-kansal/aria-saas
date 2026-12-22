@@ -70,6 +70,7 @@ export function buildBriefingTasks(businessId: string, _industry: string): Paral
           .select('name, stock_quantity, reorder_point')
           .eq('business_id', businessId)
           .eq('is_active', true)
+          .not('track_stock', 'is', false).not('track_inventory', 'is', false)
           .not('stock_quantity', 'is', null)
           .not('reorder_point', 'is', null)
         if (!data?.length) return 'Stock data unavailable.'

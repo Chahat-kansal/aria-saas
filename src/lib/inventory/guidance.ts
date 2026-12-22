@@ -280,7 +280,7 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
       if (stalePids.length) {
         const invMap = new Map(inv.map(r => [r.product_id as string, Number(r.items_on_hand) || 0]))
         const { data: prods } = await sb.from('pos_products')
-          .select('id, name').in('id', stalePids.slice(0, 200)).eq('business_id', businessId)
+          .select('id, name').in('id', stalePids.slice(0, 200)).eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false)
         // MS11 PHASE 1 — resolved cost, not the raw column. Unknown-cost items were ALREADY
         // excluded here (cost||0 → value 0 → fails the >=10 filter); the resolver keeps that
         // observable behaviour but the $ figure on the task is now a real cost, not price*0.4.

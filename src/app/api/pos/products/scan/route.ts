@@ -40,7 +40,7 @@ async function _GET(req: Request) {
 
   const { data: product } = await supabase
     .from('pos_products')
-    .select('id,name,price,cost_price,stock_quantity,qty_backroom,shelf_capacity,expiry_date,low_stock_threshold,track_stock,barcode,sku,image_url,category_id,tax_rate,is_active,pos_categories(name,color)')
+    .select('id,name,price,cost_price,stock_quantity,qty_backroom,shelf_capacity,expiry_date,low_stock_threshold,track_stock,track_inventory,status,barcode,sku,image_url,category_id,tax_rate,is_active,pos_categories(name,color)')
     .eq('business_id', bid)
     .eq('is_active', true)
     .or(`barcode.eq.${barcode},sku.eq.${barcode}`)

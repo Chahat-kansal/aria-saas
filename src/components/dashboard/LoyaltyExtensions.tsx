@@ -92,7 +92,7 @@ export function OffersTab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <input style={inp} placeholder="Title (e.g. Double points weekend)" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
           <textarea style={{ ...inp, minHeight: 50, resize: 'vertical' }} placeholder="Description" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,1fr)', gap: 6 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,1fr)', gap: 6 }}>
             <input style={inp} placeholder="Image URL (https://, optional)" value={form.image_url} onChange={e => setForm(f => ({ ...f, image_url: e.target.value }))} />
             <select style={inp} value={form.offer_type} onChange={e => setForm(f => ({ ...f, offer_type: e.target.value }))}>
               {OFFER_TYPES.map(t => <option key={t.key} value={t.key} style={{ color: '#000' }}>{t.label}</option>)}
@@ -172,7 +172,7 @@ export function TiersTab() {
       )}
       <div style={{ padding: 14, borderRadius: 12, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Add tier</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,0.7fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.6fr) auto', gap: 6 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,0.7fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.6fr) auto', gap: 6 }}>
           <input style={inp} placeholder="Bronze / Silver / Gold" value={form.tier_name} onChange={e => setForm(f => ({ ...f, tier_name: e.target.value }))} />
           <input style={inp} type="number" min={1} placeholder="Order" value={form.tier_order} onChange={e => setForm(f => ({ ...f, tier_order: Number(e.target.value) }))} />
           <input style={inp} type="number" min={0} placeholder="Min spend $" value={form.min_spend} onChange={e => setForm(f => ({ ...f, min_spend: Number(e.target.value) }))} />

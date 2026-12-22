@@ -678,9 +678,10 @@ function TimesheetTab({ bid }: { bid: string }) {
   const [exportEnd, setExportEnd] = useState('')
   const [exporting, setExporting] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [loadedWeek, setLoadedWeek] = useState('')
 
   const load = useCallback(() => {
-    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`).then(d => { setSessions(d.sessions ?? []); setLoadFailed(false) }).catch(() => setLoadFailed(true))
+    apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(week, weekDatesFrom(week)[6], tz))}`).then(d => { setSessions(d.sessions ?? []); setLoadFailed(false) }).catch(() => setLoadFailed(true)).finally(() => setLoadedWeek(week))
   }, [week, tz])
   useEffect(() => { if (bid) load() }, [bid, week, load])
 
@@ -769,7 +770,7 @@ function TimesheetTab({ bid }: { bid: string }) {
             )
           })}</tbody>
         </table>
-        {sessions.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', padding: '16px 0', textAlign: 'center' }}>{loadFailed ? 'The timesheets could not be loaded. Reload the page.' : 'No timesheets for this week.'}</p>}
+        {sessions.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', padding: '16px 0', textAlign: 'center' }}>{loadedWeek !== week ? 'Loading timesheets…' : loadFailed ? 'The timesheets could not be loaded. Reload the page.' : 'No timesheets for this week.'}</p>}
       </div>
       {Object.keys(totals).length > 0 && (
         <div style={{ ...card, marginTop: 14 }}>

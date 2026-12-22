@@ -4,7 +4,7 @@ import { approvalRequest, type Approval, type Approvals } from '@/lib/aria/appro
 import { StepUpSheet } from '@/components/owner-app/StepUpSheet'
 
 /** GAPS-1 (K11) — everything waiting, with Approve and Not now. Used by /dashboard/approvals and Ask's "Awaiting you". */
-const money = (c: number) => '$' + (c / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money = (c: number) => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const PAGE = 20
 
 export default function ApprovalsList({ light = false, onAsk, onChanged }: { light?: boolean; onAsk?: (a: Approval) => void; onChanged?: () => void }) {

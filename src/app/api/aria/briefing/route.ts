@@ -227,7 +227,7 @@ async function _GET(req: Request) {
     supabase.from('pos_cash_sessions').select('variance_cents,closed_at,closed_by').eq('business_id', businessId).eq('status', 'closed').gte('closed_at', sevenDaysAgo).order('closed_at', { ascending: false }).limit(14),
     supabase.from('pos_customers').select('name,current_balance_cents,last_visit').eq('business_id', businessId).gt('current_balance_cents', 0).lt('last_visit', ninetyDaysAgo).limit(20),
     supabase.from('pos_stock_takes').select('status,items_counted,items_with_variance,completed_at').eq('business_id', businessId).order('completed_at', { ascending: false }).limit(1),
-    supabase.from('pos_products').select('name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).lt('stock_quantity', 5).limit(5),
+    supabase.from('pos_products').select('name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).lt('stock_quantity', 5).limit(5),
     supabase.from('pos_shift_audits').select('flagged_items,failed_checks,shift_date').eq('business_id', businessId).gte('shift_date', new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10)).order('shift_date', { ascending: false }).limit(5),
     supabase.from('market_price_scans').select('id,finished_at,overpriced_count,underpriced_count,potential_revenue_gain_cents').eq('business_id', businessId).eq('status', 'complete').gte('finished_at', sevenDaysAgoForScans).order('finished_at', { ascending: false }).limit(1),
   ]);

@@ -247,7 +247,7 @@ export default function TimesheetsPage() {
                         <td data-label="In" style={{ padding: '10px 14px' }}>{venueHm(t.clock_in, venueTz)}</td>
                         <td data-label="Out" style={{ padding: '10px 14px', color: isActive ? C.green : C.text }}>{isActive ? '● Active' : venueHm(t.clock_out, venueTz)}</td>
                         <td data-label="Break" style={{ padding: '10px 14px', color: C.muted }}>
-                          {t.break_minutes}m <span style={{ fontSize: 10, color: t.break_type === 'paid' ? C.green : C.muted }}>({t.break_type ?? 'unpaid'})</span>
+                          <span>{t.break_minutes}m <span style={{ fontSize: 10, color: t.break_type === 'paid' ? C.green : C.muted }}>({t.break_type ?? 'unpaid'})</span></span>
                         </td>
                         <td data-label="Hours" style={{ padding: '10px 14px', fontWeight: 600, color: t.is_overtime ? C.red : C.text }}>{hours > 0 ? fmtHours(hours) : '—'}</td>
                         <td data-label="Pay" style={{ padding: '10px 14px', color: C.green }}>{isActive ? '—' : t.award_pay_cents != null ? `$${(t.award_pay_cents / 100).toFixed(2)}` : 'No pay rate'}</td>

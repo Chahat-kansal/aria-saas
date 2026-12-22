@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { findJobSkill } from '@/lib/aria/skills/registry'
 import { detectArtifactRequest, provisionalTitle, type ArtifactAsk } from '@/lib/artifacts/kinds'
+import { detectWorkshop, workshopTitle } from '@/lib/artifacts/workshop/intent'
 import { classifyDeliverableKind, generateDeliverable, DeliverableFailedError, type DeliverableKind } from '@/lib/aria/deliverables'
 import { filterUngrounded } from '@/lib/aria/validate-summary'
 
@@ -20,6 +21,7 @@ import { filterUngrounded } from '@/lib/aria/validate-summary'
 export type JobPlan =
   | { maker: 'skills'; slugs: string[] }
   | { maker: 'document'; ask: ArtifactAsk }
+  | { maker: 'workshop'; ext: string | null }
   | { maker: 'view'; kind: DeliverableKind }
   | { maker: 'written' }
 
@@ -38,6 +40,8 @@ export function planJob(prompt: string): JobPlan {
   const slugs = SKILL_ASKS.filter(([re]) => re.test(prompt)).map(([, s]) => s).filter(s => findJobSkill(s))
   if (slugs.length > 0) return { maker: 'skills', slugs }
   const ask = detectArtifactRequest(prompt)
+  const shop = detectWorkshop(prompt, !!ask)
+  if (shop) return { maker: 'workshop', ext: shop.ext }
   if (ask) return { maker: 'document', ask }
   const kind = classifyDeliverableKind(prompt)
   if (VIEW.test(prompt) && !NOT_SALES.test(prompt)) return { maker: 'view', kind: kind ?? 'dashboard' }
@@ -178,6 +182,18 @@ export async function runJob(p: { taskId: string; businessId: string; title: str
     if (parts.length === 0) throw new Error(failed.join(' and ') + ' could not be read from your records just now.')
     const note = failed.length ? failed.join(' and ') + ' could not be done; the rest is here.' : null
     return { outputId: await saveDocument(p.businessId, p.title, p.prompt, parts.join('\n\n'), note, p.taskId), title: p.title, note }
+  }
+
+  // FILES-1 — any other file or design.
+  if (plan.maker === 'workshop') {
+    await w.start('Making the file')
+    const { startArtifact } = await import('@/lib/artifacts/engine')
+    const { runWorkshop } = await import('@/lib/artifacts/workshop/run')
+    const title = workshopTitle(p.prompt, plan.ext)
+    const id = await startArtifact({ businessId: p.businessId, userId: null, conversationId: null, request: p.prompt + context, kind: 'other', title })
+    const out = await runWorkshop(id, { businessId: p.businessId, userId: null, conversationId: null, request: p.prompt + context, title })
+    if (out.status === 'failed') throw new Error(out.statusNote ?? 'The file could not be made.')
+    return { outputId: id, title, note: out.statusNote }
   }
 
   if (plan.maker === 'document') {

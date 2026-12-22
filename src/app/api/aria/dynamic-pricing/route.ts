@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -25,6 +26,7 @@ type Product = {
   price: number | null
   stock_quantity: number | null
   track_stock: boolean | null
+  track_inventory?: boolean | null
 }
 
 type Suggestion = {
@@ -58,7 +60,7 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
   // ── Load products + sales velocity ─────────────────────────────────
   const { data: products } = await supabaseAdmin.from('pos_products')
-    .select('id, name, price, stock_quantity, track_stock')
+    .select('id, name, price, stock_quantity, track_stock, track_inventory')
     .eq('business_id', bid)
     .eq('is_active', true)
     .limit(500)
@@ -153,7 +155,7 @@ async function _POST(_req: Request, _context: unknown, { businessId: bid }: Busi
 
     // 3. Slow mover with stock — modest drop to move inventory
     const stock = Number(p.stock_quantity ?? 0)
-    const tracked = p.track_stock !== false
+    const tracked = isStockTracked(p)
     if (tracked && sold30d <= 1 && stock > 10 && margin != null && margin > 0.35) {
       const drop = price * 0.92 // 8% off
       const newPrice = Math.round(drop * 100) / 100

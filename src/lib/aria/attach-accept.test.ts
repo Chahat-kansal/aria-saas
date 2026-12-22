@@ -10,7 +10,10 @@ describe('ASK-PARITY-1 P3 — chat attachments', () => {
     expect(isAttachable(f('photo.png', 'image/png'))).toBe(true)
     expect(isAttachable(f('notes.md', ''))).toBe(true)
     expect(isAttachable(f('virus.exe', 'application/x-msdownload'))).toBe(false)
-    expect(isAttachable(f('clip.mp4', 'video/mp4'))).toBe(false)
+    // FILES-1 (23 Dec 2026) — was false: only types with a parser could be attached. Any other type now opens in the
+    // workshop, so it attaches; a program still does not.
+    for (const n of ['clip.mp4', 'plan.dwg', 'old.doc', 'book.numbers', 'export.myo', 'odd.xyz']) expect(isAttachable(f(n, ''))).toBe(true)
+    expect(mergeAttachments([], [{ ...f('huge.dwg', ''), size: 9_000_000 }]).rejected[0]).toMatch(/over 4 MB/)
     expect(ATTACH_ACCEPT).toContain('application/pdf')
   })
 

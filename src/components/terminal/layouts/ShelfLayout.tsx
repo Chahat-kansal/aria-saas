@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import { LayoutProps, ProductForTerminal } from './types'
+import { SoldOutBadge } from './SoldOutBadge'
 
 const CAT_EMOJI: Record<string, string> = {
   'beer': '🍺', 'beer & cider': '🍺', 'wine': '🍷', 'wine-red': '🍷',
@@ -15,6 +16,7 @@ const CAT_ORDER = [
 ]
 
 function getStockStatus(p: ProductForTerminal) {
+  if (p.sold_out) return 'sold_out'
   if (!p.track_inventory) return 'unlimited'
   const qty = p.stock_quantity ?? 0
   if (qty <= 0) return 'out'
@@ -103,7 +105,8 @@ export const ShelfLayout = React.memo(function ShelfLayout({ products, onProduct
               return (
                 <button
                   key={p.id}
-                  onClick={() => !isOut && onProductClick(p)}
+                  data-product-id={p.id}
+      onClick={() => !isOut && onProductClick(p)}
                   onTouchStart={e => { e.currentTarget.style.transform = 'scale(0.97)' }}
                   onTouchEnd={e => { e.currentTarget.style.transform = 'scale(1)' }}
                   onMouseEnter={supportsHover ? e => {
@@ -116,7 +119,7 @@ export const ShelfLayout = React.memo(function ShelfLayout({ products, onProduct
                     background: 'transparent', border: 'none',
                     cursor: isOut ? 'not-allowed' : 'pointer',
                     pointerEvents: isOut ? 'none' : 'auto',
-                    opacity: isOut ? 0.5 : 1,
+                    opacity: isOut || status === 'sold_out' ? 0.5 : 1,
                     display: 'flex', flexDirection: 'column', alignItems: 'center',
                     gap: 4, padding: 4, flexShrink: 0,
                     transition: 'transform 200ms', position: 'relative',
@@ -132,6 +135,7 @@ export const ShelfLayout = React.memo(function ShelfLayout({ products, onProduct
                     fontSize: 11, fontWeight: 600, margin: 0,
                     fontFamily: "'JetBrains Mono',monospace", color: 'var(--violet)',
                   }}>${p.price.toFixed(2)}</p>
+                  {status === 'sold_out' && <SoldOutBadge corner={true} />}
                   {status === 'low' && (
                     <span style={{
                       position: 'absolute', top: 0, right: 0,

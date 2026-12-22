@@ -45,6 +45,7 @@ export default function ScanAndGoCart() {
     const d = await res.json()
     if (d.token) setToken(d.token)
     if (d.not_found) { flashToast("We don't have that one yet — please bring it to the counter.") }
+    else if (d.sold_out) { flashToast(d.message ?? 'That one is sold out.') }
     else if (d.items) setItems(d.items)
   }, [business_id, token])
 

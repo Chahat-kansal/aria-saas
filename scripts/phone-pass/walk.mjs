@@ -1,5 +1,6 @@
 // PHONE-PASS — open every owner screen at phone and desktop width, measure it, photograph it.
 //   node scripts/phone-pass/walk.mjs --out <dir> [--mode full|empty|error] [--widths 384,1280] [--base http://127.0.0.1:3199] [route …]
+//   --resume skips what the report already has; --click 'Tab name|Button' opens a tab first; --parked walks the warehouse pages.
 // Needs scripts/phone-pass/start.sh running (the real app against fake-supabase.mjs). No real data, no network.
 import { mkdirSync, writeFileSync, readdirSync, statSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,8 +24,8 @@ export function routes() {
   const h = s => { let n = 2166136261; for (const c of s) { n ^= c.charCodeAt(0); n = Math.imul(n, 16777619) } return (n >>> 0).toString(16).padStart(8, '0') + '-0000-4000-8000-000000000002' }
   const idFor = { '/dashboard/staff/[id]': h('staff_members'), '/dashboard/customers/[id]': h('pos_customers'), '/dashboard/staff/payroll/[id]': h('pay_runs'), '/dashboard/wholesale/[id]': h('wholesale_orders'), '/dashboard/wholesale/[id]/review': h('wholesale_orders'), '/dashboard/aria/mini-apps/[id]': h('aria_task_outputs') }
   const rest = found.sort().map(r => r.replace('[slug]', 'sip-test').replace(/\[id\]/, () => idFor[r] ?? h(r)))
-  const all = [...new Set([...menu, ...rest])].filter(r => !/\/(debug|dev\/motion)$/.test(r)), last = r => /\/(warehouse|visa)/.test(r) // parked vertical goes last
-  return [...all.filter(r => !last(r)), ...all.filter(last)]
+  const all = [...new Set([...menu, ...rest])].filter(r => !/\/(debug|dev\/motion)$/.test(r)), last = r => /\/(warehouse|visa)/.test(r) // the parked vertical is walked only with --parked
+  return process.argv.includes('--parked') ? all.filter(last) : all.filter(r => !last(r))
 }
 
 const measure = () => {
@@ -75,7 +76,7 @@ async function main() {
   const exe = await chromiumPack.executablePath(), launch = () => chromium.launch({ executablePath: exe, args, headless: true })
   let browser = await launch(), used = 0
   if (mode !== 'error') await fetch(FAKE + '/__mode', { method: 'POST', body: JSON.stringify({ mode }) })
-  const list = argv.length ? [...argv] : routes(), file = join(out, `report-${mode}.json`), report = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  const list = argv.filter(a => a !== '--parked').length ? [...argv] : routes(), file = join(out, `report-${mode}.json`), report = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   for (const w of widths) {
     let ctx = await ctxFor(browser, w)
     const again = new Set()

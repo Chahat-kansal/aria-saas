@@ -23,7 +23,7 @@ export function getAriaSuggestions(ctx: Context): string[] {
   )
 
   const scored = products
-    .filter(p => p.active !== false)
+    .filter(p => p.active !== false && !p.sold_out)
     .filter(p => !p.track_inventory || (p.stock_quantity ?? 1) > 0)
     .map(p => {
       let score = 0

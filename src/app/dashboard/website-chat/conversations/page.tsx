@@ -107,7 +107,7 @@ export default function WidgetConversationsPage() {
                     className="w-full px-4 py-3.5 flex items-center gap-3 text-left hover:bg-[rgba(255,255,255,0.02)] transition-colors"
                   >
                     <div className="w-8 h-8 rounded-full bg-[rgba(29,158,117,0.15)] flex items-center justify-center text-[11px] font-bold text-[#1D9E75] flex-shrink-0">
-                      {conv.visitor_id.slice(0, 2).toUpperCase()}
+                      {String(conv.visitor_id ?? '?').slice(0, 2).toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[12px] font-medium text-white truncate">{preview}</div>

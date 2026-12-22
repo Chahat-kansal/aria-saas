@@ -445,6 +445,7 @@ export default function RosterPage() {
           </div>
         ) : (
           <RosterGrid
+            loading={loading}
             weekDays={weekDays}
             staff={staff.map(m => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, position: m.position, color: m.color }))}
             shifts={shifts}

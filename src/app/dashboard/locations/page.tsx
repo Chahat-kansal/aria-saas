@@ -1,5 +1,6 @@
 'use client'
 import { businessToday } from '@/lib/date-au'
+import { isStockTracked } from '@/lib/products/availability'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { classifySale, sumSales } from '@/lib/pos/revenue'
@@ -101,8 +102,8 @@ export default function LocationsPage() {
           const topProduct = Object.entries(itemCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 
           const products = rProd.products ?? []
-          const lowStock = products.filter((p: { track_stock?: boolean; stock_quantity?: number; low_stock_threshold?: number }) =>
-            p.track_stock !== false && (p.stock_quantity ?? 0) <= (p.low_stock_threshold ?? 5)
+          const lowStock = products.filter((p: { track_stock?: boolean; track_inventory?: boolean; stock_quantity?: number; low_stock_threshold?: number }) =>
+            isStockTracked(p) && (p.stock_quantity ?? 0) <= (p.low_stock_threshold ?? 5)
           ).length
 
           const closed = (rCash.sessions ?? []).filter((s: { status?: string }) => s.status === 'closed')

@@ -210,23 +210,23 @@ export default function InventoryReorderPanel() {
             {(['cover', 'velocity', 'tier'] as const).map(s => <button key={s} onClick={() => setSort(s)} style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 7, border: '1px solid ' + C.border, cursor: 'pointer', fontFamily: 'inherit', textTransform: 'capitalize', background: sort === s ? C.sage : 'transparent', color: sort === s ? '#0E1812' : C.dim }}>{s}</button>)}
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.6fr) minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,0.8fr)', gap: 8, padding: '8px 16px', background: C.surface2, fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+        <div className="m-hide-phone" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.6fr) minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,0.8fr)', gap: 8, padding: '8px 16px', background: C.surface2, fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
           <span>Product</span><span style={{ textAlign: 'right' }}>/day</span><span style={{ textAlign: 'right' }}>cover</span><span style={{ textAlign: 'right' }}>reorder pt</span><span style={{ textAlign: 'right' }}>target</span><span style={{ textAlign: 'right' }}>qty</span>
         </div>
         <div>
           {parRows.map((r, i) => (
-            <div key={r.product_id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.6fr) minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,0.8fr)', gap: 8, alignItems: 'center', padding: '8px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
+            <div key={r.product_id} className="m-lrow" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,0.7fr) minmax(0,0.6fr) minmax(0,0.8fr) minmax(0,0.8fr) minmax(0,0.8fr)', gap: 8, alignItems: 'center', padding: '8px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span><Chip tier={r.abc_tier} />{r.review && <span style={{ fontSize: 9, color: C.amber }}>review</span>}
               </div>
-              <span style={{ fontSize: 12, color: C.dim, textAlign: 'right' }}>{r.units_per_day}</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: coverColor(r.days_of_cover), textAlign: 'right' }}>{r.days_of_cover ?? '—'}</span>
+              <span data-label="Sold a day" style={{ fontSize: 12, color: C.dim, textAlign: 'right' }}>{r.units_per_day}</span>
+              <span data-label="Days left" style={{ fontSize: 12, fontWeight: 700, color: coverColor(r.days_of_cover), textAlign: 'right' }}>{r.days_of_cover ?? '—'}</span>
               {(['reorder_point', 'target_stock', 'reorder_qty'] as const).map(field => (
-                <input key={field} type="number" min={0}
+                <label key={field}><span className="m-only-phone" style={{ fontSize: 11, color: C.dim }}>{{ reorder_point: 'Reorder at', target_stock: 'Target', reorder_qty: 'Order qty' }[field]}</span><input aria-label={field.replace('_', ' ') + ' for ' + r.name} type="number" min={0}
                   value={edits[r.product_id + field] ?? String(r[field])}
                   onChange={e => setEdits(s => ({ ...s, [r.product_id + field]: e.target.value }))}
                   onBlur={() => { if (edits[r.product_id + field] != null && Number(edits[r.product_id + field]) !== r[field]) saveOverride(r.product_id, field) }}
-                  style={{ ...numInput, width: '100%', textAlign: 'right', boxSizing: 'border-box', background: edits[r.product_id + field] != null ? 'rgba(127,184,151,0.12)' : '#16201B' }} />
+                  style={{ ...numInput, width: '100%', textAlign: 'right', boxSizing: 'border-box', background: edits[r.product_id + field] != null ? 'rgba(127,184,151,0.12)' : '#16201B' }} /></label>
               ))}
             </div>
           ))}

@@ -69,7 +69,7 @@ async function _GET(req: Request) {
       velocity_rank: velocityRank,
       days_stock: daysStock,
       reorder_point: i.reorderPoint,
-      needs_reorder: i.currentStock <= i.reorderPoint,
+      needs_reorder: i.isTracked !== false && i.currentStock <= i.reorderPoint,
       location: loc?.label ?? null,
       zone: loc?.zone ?? null,
       lot_qty: lot?.qty ?? null,

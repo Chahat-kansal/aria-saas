@@ -34,13 +34,15 @@ interface Props {
   onShiftDelete: (id: string) => void
   /** The venue's IANA zone, for which column is today. */
   timezone?: string | null
+  /** The team is still being read: an empty list is not yet "no staff". */
+  loading?: boolean
 }
 
 function isInLeave(day: string, l: LeaveRecord) {
   return day >= l.start_date && day <= l.end_date
 }
 
-export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone }: Props) {
+export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone, loading }: Props) {
   const shiftMap = new Map<string, ShiftEntry[]>()
   // ROSTER-ONE — an entry with no start time or person is left out here (the page says how many), never a crash.
   for (const s of usableShifts(shifts).shifts) {
@@ -81,9 +83,11 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
           {staff.length === 0 ? (
             <tr>
               <td colSpan={weekDays.length + 1} className="px-3 py-8 text-center text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                {loading ? 'Loading your team…' : <>
                 {/* FIX-MONEY-1 P6 — the empty state told the owner what to do but gave no way to do it. */}
                 No active staff found.{' '}
                 <Link href="/dashboard/staff" style={{ color: '#7FB897', textDecoration: 'underline' }}>Add staff members first.</Link>
+                </>}
               </td>
             </tr>
           ) : staff.map((sm, rowIdx) => {

@@ -43,6 +43,7 @@ import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/ans
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import { detectArtifactRequest } from '@/lib/artifacts/kinds'
+import { detectWorkshop } from '@/lib/artifacts/workshop/intent'
 import { detectDecisionTool, looksLikeToolChange } from '@/lib/artifacts/mini-app/decision-route'
 import { isSkillInvocation } from '@/lib/aria/skills/invoke'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
@@ -105,6 +106,8 @@ export interface TurnInput {
   readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
   /** GAPS-1 — a record is open on the page the question came from (its facts are in the turn scope). */
   readonly pageRecord?: boolean
+  /** FILES-1 — the attached files themselves, for the any-file maker and reader. `unread` = Aria has no parser for it. */
+  readonly files?: readonly { file: File; unread: boolean }[]
   readonly onToken?: (t: string) => void
   /** ASK-LATENCY-1 item 3 — a progress step for a streaming client (`stage` frame, optional label). */
   readonly onStage?: (stage: string, label?: string) => void
@@ -290,15 +293,22 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // (imperative lead + a named document noun; how-to questions, spreadsheet exports and the legacy
   // dashboard/ranking views are excluded — see src/lib/artifacts/kinds.ts). The lane falls through to its
   // legacy behaviour, then declines, if the artifact cannot be started.
-  const artifactAsk = detectArtifactRequest(u.message)
+  const templateAsk = detectArtifactRequest(u.message)
+  // FILES-1 — any other file or design, a conversion, or a file Aria has no reader for. Ahead of every lane that
+  // could only describe it. An allergy question about a file keeps main's guard.
+  const attached = input.files ?? []
+  const workshop = detectWorkshop(u.message, !!templateAsk, attached.map(f => f.file.name))
+  const artifactAsk = workshop ? null : templateAsk
+  if (workshop) out.push(candidate('deliverable', 'WORKSHOP=' + workshop.reason, fired))
+  else if (attached.some(f => f.unread) && !isDietarySafetyQuestion(u.message)) out.push(candidate('deliverable', 'OPEN_FILE', fired))
   // SIM-1 — a decision that turns on numbers ("is it worth opening Sundays?") is answered with an interactive
   // tool, made in the same lane. Pure and strict (decision-route.ts); words stay the default. Not offered when
   // the owner chose another way of answering (Think, web search, an @-mention, an attachment) or asked for a file.
   const plainAsk = input.webMode !== true && input.depth !== 'think' && !(input.mentions?.length) && !u.hasAttachments
-  const decision = plainAsk ? detectDecisionTool(u.message) : null
+  const decision = plainAsk && !workshop ? detectDecisionTool(u.message) : null
   if (artifactAsk && !(decision === 'tool' && (artifactAsk.layout === 'tool_app' || artifactAsk.layout === 'mini_app'))) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
   // "add a weekend penalty rate" right after a tool: the lane declines unless Aria's last reply WAS one.
-  if (!artifactAsk && input.conversationId && plainAsk && looksLikeToolChange(u.message, f.planTrigger)) out.push(candidate('deliverable', 'TOOL_CHANGE', fired))
+  if (!artifactAsk && !workshop && input.conversationId && plainAsk && looksLikeToolChange(u.message, f.planTrigger)) out.push(candidate('deliverable', 'TOOL_CHANGE', fired))
 
   // PARITY-12 P2 — "/schedule": "every Monday 7am send me takings vs last week" is a STANDING JOB, not a
   // question to answer now. Offered to the existing background_task lane (same lane identity — no new lane
@@ -640,6 +650,8 @@ export interface ParsedTurn {
   readonly mentions?: readonly import('@/lib/aria/mentions').MentionRef[]
   /** GAPS-1 — a record is open on the page the question came from (its facts are in the turn scope). */
   readonly pageRecord?: boolean
+  /** FILES-1 — the attached files themselves, for the any-file maker and reader. `unread` = Aria has no parser for it. */
+  readonly files?: readonly { file: File; unread: boolean }[]
 }
 
 /** What the route knows before it has read the body. */

@@ -492,7 +492,7 @@ export default function WholesaleNewPage() {
       )}
 
       {/* Two-column layout */}
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+      <div className="m-stack" style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
         {/* Product picker — 60% */}
         <div style={{ flex: '0 0 60%', minWidth: 0 }}>
           <div style={{ background: C.card, borderRadius: 12, border: '1px solid ' + C.border, padding: 16 }}>

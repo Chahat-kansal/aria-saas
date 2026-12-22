@@ -26,7 +26,7 @@ const WIRED: Array<[string, string, RegExp]> = [
   ['10 burst — studio favourite', 'src/app/dashboard/studio/page.tsx', /<LiquidBurst active=\{a\.favourite\}/],
   // P3 — Ask
   ['02 hold — money approval', 'src/components/ask-aria-ax/ActionApprovalCard.tsx', /money\.length > 0 \? \([\s\S]{0,400}<HoldToConfirm className="go" onConfirm=\{onApprove\}/],
-  ['03 magnetic — Ask send', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /className="send2" ref=\{magnetic\}/],
+  ['03 magnetic — Ask send', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /className=\{[^}]*'send2 ready'[^}]*\} ref=\{magnetic\}/],
   ['04 tab pill — Ask rooms', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<nav className="nav" ref=\{roomPill\}>/],
   ['04 tab pill — Quick/Think', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /aria-label="How hard Aria thinks" ref=\{depthPill\}/],
   ['05 skeleton — Ask answer', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<SkeletonHandoff loading=\{waiting\}/],

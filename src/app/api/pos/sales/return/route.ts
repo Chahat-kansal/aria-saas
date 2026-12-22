@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { logSaleEdit } from '@/lib/pos/sale-audit';
@@ -126,8 +127,9 @@ async function _POST(req: Request) {
   const returnMovementLines: SaleMovementLine[] = [];
   for (const ri of refundItems) {
     if (!ri.product_id) continue;
-    const { data: prod } = await supabase.from('pos_products').select('track_stock').eq('id', ri.product_id).maybeSingle();
-    if (!prod?.track_stock) continue;
+    const { data: prod, error: prodErr } = await supabase.from('pos_products').select('track_stock, track_inventory').eq('id', ri.product_id).maybeSingle();
+    if (prodErr) console.error('[sales/return] stock was not put back, the item could not be read:', ri.product_id, prodErr.message);
+    if (!prod || !isStockTracked(prod)) continue;
     try {
       const itemsOnHand = await adjustOutletStock(supabase, { businessId: bid, outletId: returnOutletId, productId: ri.product_id, delta: Math.abs(Number(ri.quantity)) });
       returnMovementLines.push({ itemId: ri.product_id, quantitySold: Math.abs(Number(ri.quantity)), newStock: itemsOnHand });

@@ -28,3 +28,11 @@ describe('ASK-LOOK-1 dark mode for Ask', () => {
     expect(darkDecl('background', '#fff')).toBe('var(--card)')
   })
 })
+
+describe('FILES-1 — the send button in the dark', () => {
+  it('turns blue when there is something to send: the grey resting rule must not outrank it', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/ask-aria-dark.css'), 'utf8')
+    expect(css).toMatch(/html\[data-ax-dark\] \.brow \.send2\.ready\{background:linear-gradient/)
+    expect(css).toMatch(/html\[data-ax-dark\] \.brow \.send2\.stop\{background:/)
+  })
+})

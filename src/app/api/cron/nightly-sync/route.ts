@@ -47,7 +47,7 @@ async function detectIntelligenceEvents(businessId: string): Promise<Intelligenc
       .select('id, name, low_stock_threshold')
       .eq('business_id', businessId)
       .eq('is_active', true)
-      .eq('track_stock', true)
+      .eq('track_stock', true).not('track_inventory', 'is', false)
       .lte('stock_quantity', 0)
       .limit(10),
     supabaseAdmin

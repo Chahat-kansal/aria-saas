@@ -6,6 +6,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
+import { pointReward, rewardValue, POINT_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -31,8 +32,17 @@ async function _POST(req: Request) {
     split_cash, split_card, outlet_id, register_id, served_by, pos_user_id,
     age_verified,
     table_id, order_type, applied_discounts,
-    idempotency_key,
+    idempotency_key, queued_at,
   } = body;
+
+  // TILL-FIX-1 P3 — the till can now resend a sale minutes or days later. If the owner has switched
+  // business since, it must not land in the wrong books. The key names the business it was sold in.
+  const soldIn = typeof idempotency_key === 'string' ? /^sale-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-/i.exec(idempotency_key)?.[1] : null
+  if (soldIn && soldIn.toLowerCase() !== String(business.id).toLowerCase()) {
+    return NextResponse.json({ error: 'This sale belongs to another business. Switch back to it and it will be saved.' }, { status: 409 });
+  }
+  // Set only by a resend: when the sale was really rung up.
+  const queuedAt = typeof queued_at === 'string' && !Number.isNaN(Date.parse(queued_at)) ? new Date(queued_at).toISOString() : null
 
   setSentryContext({ businessId: business.id, userId: user.id, operation: 'sale_complete', route: 'pos/sale' })
   logger.info('pos/sale start', { route: 'pos/sale', userId: user.id, businessId: business.id })
@@ -54,10 +64,12 @@ async function _POST(req: Request) {
   let verifiedTotalAmount = Number(total_amount) || 0
 
   const loyaltyEntries = verifiedAppliedDiscounts.filter(d => typeof d.promotion_id === 'string' && d.promotion_id.startsWith('loyalty-redeem-'))
+  let loyaltyDiscount = 0
   if (customer_id && loyaltyEntries.length > 0) {
-    const [{ data: redeemCustomer }, { data: loyaltyCfg }] = await Promise.all([
+    const [{ data: redeemCustomer }, { data: loyaltyCfg }, { data: rewardRules }] = await Promise.all([
       supabase.from('pos_customers').select('points_balance, stamps_count').eq('id', customer_id).eq('business_id', business.id).maybeSingle(),
       supabase.from('pos_loyalty_config').select('point_value_cents, stamps_to_reward').eq('business_id', business.id).maybeSingle(),
+      supabase.from('loyalty_reward_rules').select('id, rule_type, threshold_value, config').eq('business_id', business.id).eq('rule_type', POINT_REWARD_TYPE).eq('is_active', true),
     ])
     const realPointsBalance = Number(redeemCustomer?.points_balance ?? 0)
     const realStampsCount = Number(redeemCustomer?.stamps_count ?? 0)
@@ -65,12 +77,27 @@ async function _POST(req: Request) {
     const stampsNeeded = Number(loyaltyCfg?.stamps_to_reward ?? 10)
     const maxValidPointsDiscount = Math.round(realPointsBalance * pointValueCents) / 100
 
+    // TILL-FIX-1 P2 — a reward bought with points takes ONE of its item off, never a dollar rate, and
+    // only if the balance still covers the rule's own price.
+    const rewards = new Map(((rewardRules ?? []) as RewardRuleRow[]).map(r => [r.id, pointReward(r)]))
+    let pointsLeft = realPointsBalance
+
     let shortfall = 0
     verifiedAppliedDiscounts = verifiedAppliedDiscounts.map(d => {
       if (typeof d.promotion_id !== 'string' || !d.promotion_id.startsWith('loyalty-redeem-')) return d
       const claimed = Number(d.amount_off) || 0
       const isStamp = d.promotion_id === 'loyalty-redeem-stamp'
-      const cap = isStamp ? (realStampsCount >= stampsNeeded ? claimed : 0) : Math.min(claimed, maxValidPointsDiscount)
+      const ruleId = d.promotion_id.slice('loyalty-redeem-'.length)
+      const isPlainPoints = ruleId === 'points'
+      let cap: number
+      if (isStamp) cap = realStampsCount >= stampsNeeded ? claimed : 0
+      else if (isPlainPoints) cap = Math.min(claimed, maxValidPointsDiscount)
+      else {
+        const reward = rewards.get(ruleId)
+        cap = reward && reward.cost <= pointsLeft ? Math.min(claimed, rewardValue(reward.product_id, items as BillLine[])) : 0
+        if (reward && cap > 0) pointsLeft -= reward.cost
+      }
+      loyaltyDiscount += cap
       if (cap < claimed - 0.005) {
         logger.warn('pos/sale loyalty redemption exceeded real balance — capped', {
           route: 'pos/sale', businessId: business.id, customer_id, claimed, cap, realPointsBalance, realStampsCount,
@@ -100,7 +127,9 @@ async function _POST(req: Request) {
       preDiscountGross += unit * qty
       actualGross += unit * qty * (1 - pct / 100)
     }
-    const totalDiscountAmt = preDiscountGross - actualGross + verifiedDiscountAmount
+    // A verified reward is the customer's own points, not the cashier's discretion (TILL-FIX-1 P2):
+    // a free coffee is 100% off a one-coffee bill and was over every cashier's limit.
+    const totalDiscountAmt = preDiscountGross - actualGross + Math.max(0, verifiedDiscountAmount - loyaltyDiscount)
     const effectivePct = preDiscountGross > 0 ? (totalDiscountAmt / preDiscountGross) * 100 : 0
     const triggeringPct = Math.max(maxLinePct, effectivePct)
 
@@ -153,6 +182,7 @@ async function _POST(req: Request) {
     orderType: order_type,
     appliedDiscounts: verifiedAppliedDiscounts,
     idempotencyKey: idempotency_key,
+    synced: queuedAt ? { fromOffline: true, queuedAt } : null,
   })
 
   if (result.error) {

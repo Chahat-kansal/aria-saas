@@ -1,4 +1,5 @@
 'use client'
+import LineIcon from '@/components/ui/LineIcon'
 import { createPortal } from 'react-dom'
 import { useState } from 'react'
 import { recipesFor } from '@/lib/sharing/recipes'
@@ -14,7 +15,7 @@ export function RecipesSheet({ onPick, industry = null }: { onPick: (prompt: str
   const recipes = recipesFor(industry)
   return (
     <>
-      <button type="button" aria-label="Recipes — ready-made questions" title="Recipes — ready-made questions" aria-haspopup="dialog" onClick={() => setOpen(true)}>✦</button>
+      <button type="button" aria-label="Recipes — ready-made questions" title="Recipes — ready-made questions" aria-haspopup="dialog" onClick={() => setOpen(true)}><LineIcon name="spark" /></button>
       {/* Portalled to <body>: the Ask header styles every `.th .r button` as a 32px circle, and the sheet
           must not inherit that (or a transformed ancestor's containing block). */}
       {open && createPortal(

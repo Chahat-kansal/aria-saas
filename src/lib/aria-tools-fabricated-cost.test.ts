@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase-admin', () => {
   const from = () => {
     const chain: Record<string, unknown> = {}
     chain.select = (cols: string) => { selects.push(String(cols)); return chain }
-    for (const m of [ 'order', 'limit', 'in', 'gt', 'gte', 'lte', 'eq', 'neq', 'ilike', 'or', 'insert']) chain[m] = () => chain
+    for (const m of [ 'order', 'limit', 'in', 'gt', 'gte', 'lte', 'eq', 'neq', 'not', 'ilike', 'or', 'insert']) chain[m] = () => chain
     chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: PRODUCTS.map(p => ({ ...p })), error: null }).then(res)
     return chain
   }

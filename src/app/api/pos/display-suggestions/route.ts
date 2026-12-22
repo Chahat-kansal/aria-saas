@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 20
 
+import { isSoldOut } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -46,7 +47,7 @@ async function _POST(req: Request) {
   const ninetyDaysAgo = new Date(Date.now() - 90 * 86400_000).toISOString()
   const [custQ, salesQ, bizQ] = await Promise.all([
     supabaseAdmin.from('pos_customers').select('id,name,loyalty_points,visit_count,total_spent').eq('id', body.customer_id).eq('business_id', bid).maybeSingle(),
-    supabaseAdmin.from('pos_sales').select('total_amount,created_at,pos_sale_items(quantity,unit_price,pos_products(id,name,price))').eq('business_id', bid).eq('customer_id', body.customer_id).gte('created_at', ninetyDaysAgo).eq('status', 'completed').order('created_at', { ascending: false }).limit(20),
+    supabaseAdmin.from('pos_sales').select('total_amount,created_at,pos_sale_items(quantity,unit_price,pos_products(id,name,price,status))').eq('business_id', bid).eq('customer_id', body.customer_id).gte('created_at', ninetyDaysAgo).eq('status', 'completed').order('created_at', { ascending: false }).limit(20),
     supabaseAdmin.from('businesses').select('display_suggestion_max_pct,name').eq('id', bid).maybeSingle(),
   ])
 
@@ -60,7 +61,7 @@ async function _POST(req: Request) {
   for (const sale of pastSales) {
     for (const item of (sale.pos_sale_items ?? []) as any[]) {
       const pid = item.pos_products?.id ?? ''; const name = item.pos_products?.name ?? ''
-      if (!pid) continue
+      if (!pid || isSoldOut(item.pos_products ?? {})) continue
       if (!productFreq[pid]) productFreq[pid] = { id: pid, name, count: 0, price: Number(item.unit_price ?? 0) }
       productFreq[pid].count += Number(item.quantity ?? 1)
     }

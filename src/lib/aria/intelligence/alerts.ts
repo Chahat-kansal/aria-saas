@@ -69,6 +69,7 @@ export async function checkConditionAlerts(businessId: string): Promise<number> 
       case 'stock_below': {
         let q = supabaseAdmin.from('pos_products')
           .select('name,stock_quantity,reorder_point,low_stock_threshold').eq('business_id', businessId).eq('is_active', true)
+          .not('track_stock', 'is', false).not('track_inventory', 'is', false)
         if (config.product_id) q = q.eq('id', config.product_id)
         else if (config.product_name) q = q.ilike('name', `%${config.product_name}%`)
         else if (config.category) q = q.eq('category', config.category)

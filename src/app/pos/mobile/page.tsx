@@ -1,7 +1,8 @@
 'use client';
+import { isSoldOut } from '@/lib/products/availability';
 import { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
-import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, queueSaleV2, applySyncResult, syncableSales, stuckSales, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
+import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, queueSaleV2, applySyncResult, syncableSales, stuckSales, offlineIdempotencyKey, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
 
 // Lazy-load ZXing — never loads server-side or until user opens camera
 const BarcodeScanner = lazy(() => import('@/components/pos/BarcodeScanner'));
@@ -189,6 +190,14 @@ export default function MobileTerminal() {
     } catch { /* still offline — the queue is untouched, which is the correct outcome */ }
   }
 
+  /** TILL-FIX-1 P1 — a sold-out item is not added; what is already in the cart is left alone. */
+  function soldOutStop(p: Record<string, unknown>): boolean {
+    if (!isSoldOut(p as { status?: string | null })) return false;
+    setSyncMsg(`${String(p.name)} is marked sold out`); setTimeout(() => setSyncMsg(''), 4000);
+    setView('cart');
+    return true;
+  }
+
   /* ── Barcode scan handler ─────────────────────────────────────── */
   const handleScan = useCallback(async (barcode: string) => {
     setNotFound(null);
@@ -199,7 +208,7 @@ export default function MobileTerminal() {
       const r = await fetch(url);
       if (r.ok) {
         const { product } = await r.json();
-        if (product) { addToCart(product); setView('cart'); return; }
+        if (product) { if (soldOutStop(product)) return; addToCart(product); setView('cart'); return; }
       }
     } catch { /* offline — fall through */ }
 
@@ -209,6 +218,7 @@ export default function MobileTerminal() {
       const found = cached.products.find((p: Record<string, unknown>) =>
         p.barcode === barcode || p.sku === barcode
       );
+      if (found && soldOutStop(found)) return;
       if (found) { addToCart(found as Record<string, unknown>); setView('cart'); return; }
     }
 
@@ -278,12 +288,18 @@ export default function MobileTerminal() {
     };
 
     let offline = false;
+    // TILL-FIX-1 P3 — minted before the first try and sent with it, with the same key the queue replays
+    // under. A sale the server saved but could not answer for is then found, not recorded again.
+    const offlineRef = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `offline-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
     try {
       const r = await fetch('/api/pos/sale', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
+          ...(businessId ? { idempotency_key: offlineIdempotencyKey(businessId, offlineRef) } : {}),
           business_id:    businessId,
           session_id:     session?.id ?? null,
           items:          cart.map(i => ({
@@ -318,9 +334,6 @@ export default function MobileTerminal() {
       // .total_amount is NOT NULL — so every offline sale failed its insert and the swallow hid it.
       // That is why `synced_from_offline = true` matched 0 rows in production: the offline path had
       // never once worked. Storing the exact /api/pos/sale body removes the second format entirely.
-      const offlineRef = (typeof crypto !== 'undefined' && crypto.randomUUID)
-        ? crypto.randomUUID()
-        : `offline-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       queueSaleV2(offlineRef, {
         business_id:     businessId,
         session_id:      session?.id ?? null,

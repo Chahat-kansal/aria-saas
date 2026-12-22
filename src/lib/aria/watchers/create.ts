@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { pickProduct, belowPar, type WatchRequest } from './parse'
 
@@ -19,11 +20,11 @@ export async function createWatcher(businessId: string, w: WatchRequest, said: s
   }
 
   const { data, error } = await supabaseAdmin.from('pos_products')
-    .select('id, name, stock_quantity, reorder_point, low_stock_threshold, track_stock')
+    .select('id, name, stock_quantity, reorder_point, low_stock_threshold, track_stock, track_inventory')
     .eq('business_id', businessId).eq('is_active', true)
     .ilike('name', '%' + w.term.replace(/[\\%_]/g, c => '\\' + c) + '%').limit(20)
   if (error) { console.error('[watchers] product read failed:', error.message); return { ok: false, label: w.term, reply: "I couldn't read your products just now — nothing is being watched yet. Try again in a minute." } }
-  const rows = (data ?? []) as Array<{ id: string; name: string; stock_quantity: number | null; reorder_point: number | null; low_stock_threshold: number | null; track_stock: boolean | null }>
+  const rows = (data ?? []) as Array<{ id: string; name: string; stock_quantity: number | null; reorder_point: number | null; low_stock_threshold: number | null; track_stock: boolean | null; track_inventory?: boolean | null }>
   if (!rows.length) return { ok: false, label: w.term, reply: `I couldn't find a product called "${w.term}" — nothing is being watched. Check the name in Products and ask again.` }
   const { pick, ambiguous } = pickProduct(rows, w.term)
   if (!pick) return { ok: false, label: w.term, reply: `"${w.term}" matches ${rows.length > 5 ? 'several' : rows.length} products: ${ambiguous.map(a => a.name).join(', ')}. Which one? Say the full name and I'll watch it.` }
@@ -42,6 +43,6 @@ export async function createWatcher(businessId: string, w: WatchRequest, said: s
   return {
     ok: true, label,
     reply: `Watching: I'll tell you when **${pick.name}** goes below ${w.threshold === 'par' ? 'par (' + level + ')' : level}. On hand now: ${now}.`
-      + (already ? ' It is already below — you\'ll hear on the next hourly check.' : '') + (pick.track_stock === false ? ' Note: stock tracking is off for this product, so its count won\'t move with sales until you turn it on.' : '') + manage,
+      + (already ? ' It is already below — you\'ll hear on the next hourly check.' : '') + (!isStockTracked(pick) ? ' Note: stock tracking is off for this product, so its count won\'t move with sales until you turn it on.' : '') + manage,
   }
 }

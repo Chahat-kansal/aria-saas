@@ -7,13 +7,15 @@
  * request shape from here, so they cannot drift (failure pattern #4). Client-safe: no server imports.
  */
 
-/** The classic page's `accept` string, plus Word (GAPS-1 E1). */
-export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json'
+/** The types Aria reads itself, then everything else: FILES-1 opens any other type in the workshop. */
+export const ATTACH_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,*/*'
 
 /** ask/route.ts reads `files.slice(0, 5)`. More would be silently dropped server-side. */
 export const ATTACH_MAX = 5
 
-type FileLike = { name: string; type: string }
+type FileLike = { name: string; type: string; size?: number }
+/** One request to the server carries about 4.5 MB. */
+export const ATTACH_MAX_BYTES = 4_300_000
 
 const EXT_OK = /\.(docx|xlsx|xls|csv|txt|md|json|pdf|png|jpe?g|webp|gif)$/i
 const MIME_OK = new Set([
@@ -24,8 +26,16 @@ const MIME_OK = new Set([
 ])
 
 /** True when the server's parser has a branch for this file (by MIME type or extension). */
-export function isAttachable(f: FileLike): boolean {
+export function hasReader(f: FileLike): boolean {
   return MIME_OK.has(f.type) || EXT_OK.test(f.name)
+}
+
+/** A program is never sent anywhere. */
+const PROGRAM = /\.(exe|msi|scr|com|pif|bat|cmd|apk|ipa|dmg|pkg|deb|rpm|jar|dll)$/i
+
+/** FILES-1 — anything with a name can be attached; one request carries about 4 MB, so a bigger file is refused with the reason. */
+export function isAttachable(f: FileLike): boolean {
+  return hasReader(f) || (!!f.name && !PROGRAM.test(f.name))
 }
 
 /**
@@ -37,6 +47,7 @@ export function mergeAttachments<T extends FileLike>(prev: T[], incoming: T[], m
   const rejected: string[] = []
   for (const f of incoming) {
     if (!isAttachable(f)) { rejected.push(f.name + ' (that file type can’t be read)'); continue }
+    if (!f.type.startsWith('image/') && (f.size ?? 0) > ATTACH_MAX_BYTES) { rejected.push(f.name + ' (over 4 MB: too big to send here)'); continue }
     if (files.length >= max) { rejected.push(f.name + ' (' + max + ' files at most)'); continue }
     files.push(f)
   }
