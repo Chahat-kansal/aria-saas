@@ -35,6 +35,8 @@ export interface AfterSaleContext {
   outlet_id: string | null
   table_label: string | null
   redemption: { rule_id: string | null; points_delta: number; stamps_delta: number; reward_redeemed: string | null } | null
+  /** A bill split between people: recorded after the sale, for the group's history. */
+  shares?: Array<{ label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null }>
 }
 
 export interface SavedSale { id: string; sale_number?: string | null; [k: string]: unknown }

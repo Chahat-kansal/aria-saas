@@ -34,7 +34,7 @@ async function _PATCH(req: Request, ctx: Ctx) {
   const bid = await getBid(supabase, user.id)
 
   const body = await req.json()
-  const allowed = ['person_label', 'receipt_email', 'receipt_phone', 'tip_amount', 'tip_type', 'tip_value', 'total_amount', 'notes']
+  const allowed = ['person_label', 'receipt_email', 'receipt_phone', 'tip_amount', 'tip_type', 'tip_value', 'total_amount'] // there is no notes column: one key too many failed the whole save
   const update: Record<string, unknown> = {}
   for (const k of allowed) if (body[k] !== undefined) update[k] = body[k]
 

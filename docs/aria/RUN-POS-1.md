@@ -44,3 +44,16 @@ Not exercised: a real card refund (done on the card machine), a real till in a b
 Nothing reads, checks or summarises a note. No code or model infers allergy safety from it.
 Proof: `kitchen-order.test.ts` 6, two new replay scenarios, 49 of 49 as expected. Mutations red: options as objects, note dropped,
 café only, table not seated. Still open: seats and courses (menu actions exist, not connected) and open tabs: POS-GAP build 7.
+
+## 4. Split bills
+| | before | now |
+|---|---|---|
+| "Split Bill" on the till | saved the bill as an open sale no screen could take money for; not revenue, no stock, kitchen, points, options or customer | Take each payment (cash or card, tip on top), then ONE ordinary sale of the whole cart, paid by those tenders |
+| No internet | could not start | works like any sale: kept on the device until saved |
+| Cancel | tried to delete the draft; the database refuses deletes, so it stayed | nothing is written until the money is taken; a draft (Aria's suggestion makes one) is voided and kept; refused once a share is paid |
+| Tips | had to be taken out of the bill | on top; kept with each person's payment; cash tips count in the drawer |
+| Who paid what | - | recorded after the sale, for the group's history |
+
+Proof: two replay scenarios (51 of 51), `draft/[sale_id]/void/route.test.ts` 3, one more in `money-back.test.ts`. Mutations red:
+delete put back, paid share ignored, tips lost, cash tips not in the drawer.
+Not changed: `/api/pos/splits/[id]/pay` for bills parked before this. No screen calls it.

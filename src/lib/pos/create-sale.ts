@@ -80,7 +80,7 @@ export interface CreateSaleParams {
   splitCash?: number | null
   splitCard?: number | null
   /** Additive — pos/sales' arbitrary-length split. When present, takes priority over splitCash/splitCard. */
-  splitPayments?: Array<{ method: string; amount: number; reference?: string | null }> | null
+  splitPayments?: Array<{ method: string; amount: number; /** This person's own tip. */ tip?: number; reference?: string | null }> | null
   /**
    * POS-INTEGRITY-1 — additive. Gratuity in DOLLARS for this sale. Written to the tender line's
    * `tip_amount` and summed onto `pos_sales.tip_total`.
@@ -176,6 +176,8 @@ export function buildPaymentRows(
   const tip = Number(params.tipAmount) || 0
 
   if (params.splitPayments?.length) {
+    // Tips given per person stay with that person's payment.
+    if (params.splitPayments.some(sp => Number(sp.tip) > 0)) return params.splitPayments.map(sp => line(sp.method, sp.amount ?? 0, Number(sp.tip) || 0, ...(sp.reference ? [sp.reference] : [])))
     // A split's tip rides on the first line rather than being divided — splitting a tip across
     // tenders would invent an allocation nobody entered.
     return params.splitPayments.map((sp, i) => line(sp.method, sp.amount ?? 0, i === 0 ? tip : 0, ...(sp.reference ? [sp.reference] : [])))

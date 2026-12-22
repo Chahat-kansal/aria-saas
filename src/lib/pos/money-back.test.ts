@@ -201,6 +201,17 @@ describe('voiding', () => {
   })
 })
 
+describe('a bill split between people', () => {
+  it('is one sale; each payment keeps its person and tip, and cash tips are in the drawer', async () => {
+    const r = await sell({ paymentMethod: 'split', giftCard: null, splitCash: 8, splitCard: 12, splitPayments: [{ method: 'cash', amount: 8, tip: 2, reference: 'Ana' }, { method: 'card', amount: 12, tip: 3, reference: 'Ben' }] })
+    expect(r.error).toBeNull()
+    expect(T().pos_sale_payments).toMatchObject([{ method: 'cash', amount: 8, tip_amount: 2, reference: 'Ana' }, { method: 'card', amount: 12, tip_amount: 3, reference: 'Ben' }])
+    expect(T().pos_sales[0]).toMatchObject({ total_amount: 20, tip_total: 5, status: 'completed' })
+    T().pos_sales[0].created_at = '2026-06-01'
+    expect(await readTillMoney(db(), 'b1', { id: 'ses1', opened_at: '2026-01-01', opening_float: 100 })).toMatchObject({ expectedCash: 110, cashTips: 2, tips: 5 })
+  })
+})
+
 describe('the end-of-day count', () => {
   it('cash refunds, the cash half of a split bill and cash moved all count', () => {
     const m = countTill(100, [

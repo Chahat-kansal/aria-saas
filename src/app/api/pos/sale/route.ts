@@ -167,12 +167,12 @@ async function _POST(req: Request) {
   }
 
   // POS-1 — a bill paid by more than one tender, one of which may be a gift card.
-  type Tender = { method: string; amount: number; reference?: string | null }
+  type Tender = { method: string; amount: number; tip?: number; reference?: string | null }
   const code = typeof gift_card_code === 'string' ? gift_card_code.trim() : ''
   // A credit note (SC-…) is typed into the gift-card box and spent the same way.
   const byCode = isCreditNoteCode(code) ? 'store_credit' : 'gift_card'
   let tenders: Tender[] = Array.isArray(split_payments)
-    ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, reference: t?.method === 'gift_card' ? code : null })).filter(t => t.amount > 0)
+    ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, tip: Math.max(0, Number(t?.tip) || 0), reference: t?.method === 'gift_card' ? code : typeof t?.reference === 'string' ? t.reference.slice(0, 60) : null })).filter(t => t.amount > 0 || (t.tip ?? 0) > 0)
     : []
   if (tenders.length > 0) {
     const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit'])

@@ -77,6 +77,7 @@ export const terminalActions = {
   loadCommissionRules: (businessId: Id) => fetch('/api/pos/commission-rules?business_id=' + businessId),
   recordCommission: (body: CommissionRequest) => send('/api/pos/commissions', 'POST', body),
   checkGiftCard: (code: string) => fetch(`/api/pos/payments/gift-card?code=${encodeURIComponent(code)}`),
+  recordShares: (body: { sale_id: Id; paid: true; group_id: Id | null; splits: unknown[] }) => send('/api/pos/splits', 'POST', body),
   searchSales: (q: string) => fetch(`/api/pos/sales?q=${encodeURIComponent(q)}&limit=10`),
   emailReceipt: (body: { sale_id: Id; email: string }) => send('/api/pos/email-receipt', 'POST', body),
   syncOfflineSales: (body: { sales: unknown[]; business_id: Id | null }) => send('/api/pos/sync-offline', 'POST', body),

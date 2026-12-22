@@ -63,6 +63,7 @@ import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { docketLabel, servesFood } from '@/lib/pos/kitchen-text';
+import type { SplitShare } from '@/components/pos/SplitModal';
 import GiftCardRest from '@/components/pos/GiftCardRest';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -404,6 +405,7 @@ export default function TerminalPage() {
     currentBusiness: () => businessIdRef.current,
   });
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
+  const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
@@ -588,6 +590,9 @@ export default function TerminalPage() {
     const stored = localStorage.getItem('pos_theme') || 'dark'
     document.documentElement.setAttribute('data-theme', stored)
   }, [])
+
+  // Paying the ordinary way after a split was started and left: the split is off.
+  useEffect(() => { if (terminalView === 'checkout') splitRef.current = null; }, [terminalView]);
 
   /* ── POS-1 — the Tables page opens the till with ?table_id=…&table_label=…: nothing read it ── */
   useEffect(() => {
@@ -1379,7 +1384,7 @@ export default function TerminalPage() {
   /** POS-1 — these belonged to the last customer: their table, their gift card, their deposit reference. */
   function forgetPayment() {
     setOrderType('takeaway'); setSelectedTable(null); setCustomerDetails(null);
-    giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
+    splitRef.current = null; giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
     setDirectDepositRef(''); setDirectDepositName('');
   }
   function clearSale() {
@@ -1854,7 +1859,7 @@ export default function TerminalPage() {
     // POS-1 — a gift card or credit note is money held somewhere else: it can only be spent while the till can
     // ask. It pays what it has; the rest needs another tender (giftRestRef, set by the button for it).
     let gift: { onCard: number; rest: number; restOn: 'cash' | 'card' | null } | null = null;
-    if (payMethod === 'gift_card' && !trainingMode) {
+    if (payMethod === 'gift_card' && !trainingMode && !splitRef.current) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         setGiftCardError('No connection, so the balance cannot be checked. Take another payment for this sale.');
         return;
@@ -1865,6 +1870,7 @@ export default function TerminalPage() {
       if (onCard <= 0 || (short > 0 && !restOn)) { setGiftCardError(onCard <= 0 ? 'Check the gift card first.' : `This card is A$${short.toFixed(2)} short. Choose how the rest is paid.`); return; }
       gift = { onCard, rest: restOn === 'cash' ? roundCash(short) : short, restOn };
     }
+    const shares = splitRef.current;
     setProcessing(true);
 
     // Training mode — skip API entirely, show success animation only
@@ -1892,11 +1898,12 @@ export default function TerminalPage() {
     const t0Sale = performance.now();
     const cartSnapshot = [...cart];
     const customerSnapshot = customer;
-    const capturedTotal = gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
+    const shared = (m: 'cash' | 'card') => Math.round((shares ?? []).filter(x => x.method === m).reduce((s, x) => s + x.amount, 0) * 100) / 100;
+    const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
-    const capturedSplitCash = gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
-    const capturedSplitCardAmt = gift ? (gift.restOn === 'card' ? gift.rest : 0) : splitCardAmt;
-    const capturedPayMethod: PayMethod = gift?.restOn ? 'split' : payMethod;
+    const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
+    const capturedSplitCardAmt = shares ? shared('card') : gift ? (gift.restOn === 'card' ? gift.rest : 0) : splitCardAmt;
+    const capturedPayMethod: PayMethod = shares || gift?.restOn ? 'split' : payMethod;
     const capturedSubtotal = subtotal;
     const capturedDiscount = promoDiscount; // BUGFIX-POS-4 FIX 1 — real $ off, now charged + recorded
     const capturedTaxAmount = taxAmount;
@@ -1966,6 +1973,7 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
+      ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label })) } : {}),
       ...orderContext,
     });
 
@@ -2032,6 +2040,7 @@ export default function TerminalPage() {
       redemption: capturedPendingRedemption && customerSnapshot?.id
         ? { rule_id: capturedPendingRedemption.rule_id, points_delta: capturedPendingRedemption.points_delta, stamps_delta: capturedPendingRedemption.stamps_delta, reward_redeemed: capturedPendingRedemption.reward_redeemed }
         : null,
+      ...(shares ? { shares } : {}),
     });
   }
 
@@ -2097,6 +2106,13 @@ export default function TerminalPage() {
           try {
             const pr = await terminalActions.spendPreload({ customer_id: customerSnapshot.id, amount: capturedTotal, sale_id: d.sale.id });
             if (!pr.ok) moneyMoveFailures.push(`Store credit was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}, $${capturedTotal.toFixed(2)}. Correct their balance manually.`);
+          } catch { noConnection = true; }
+        }
+        // POS-1 — who paid which share, for the group's history. The money is already on the sale.
+        if (after.shares?.length) {
+          try {
+            const sr = await terminalActions.recordShares({ sale_id: d.sale.id, paid: true, group_id: after.shares[0].group_id ?? null, splits: after.shares.map(x => ({ split_method: 'by_amount', person_label: x.label, group_member_id: x.group_member_id ?? null, subtotal: x.amount, tip_amount: x.tip, total_amount: Math.round((x.amount + x.tip) * 100) / 100 })) });
+            if (!sr.ok && sr.status !== 409) console.error('[split] shares not recorded', sr.status);
           } catch { noConnection = true; }
         }
         // POS-INTEGRITY-1 — THE SPLIT-PAYMENT POST THAT USED TO LIVE HERE WAS A DUPLICATE WRITE,
@@ -4336,10 +4352,11 @@ export default function TerminalPage() {
       {showSplitModal && (
         <SplitModal
           saleId={splitSaleId ?? ''}
-          saleTotal={total}
+          saleTotal={+total.toFixed(2)}
           saleTax={+((total / 11)).toFixed(2)}
-          cartItems={cart.map(i => ({ id: i.product.id, product_name: i.product.name, quantity: i.qty, unit_price: i.product.price, line_total: i.product.price * i.qty }))}
+          cartItems={cart.map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
+          onPay={shares => { splitRef.current = shares; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}
         />
       )}

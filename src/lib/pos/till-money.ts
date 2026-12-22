@@ -8,7 +8,7 @@ import { tendersOf, type RefundSaleRow, type Tenders } from '@/lib/pos/refund-ma
  * nothing writes to, one wrote 0), the cash half of a split bill was counted as card, and cash put in or
  * taken out was left out everywhere. Each of those shows an honest cashier as short or over.
  */
-export interface TillSaleRow extends RefundSaleRow { status: string | null; tip_total?: number | string | null }
+export interface TillSaleRow extends RefundSaleRow { id?: string; status: string | null; tip_total?: number | string | null; /** Tips handed over in cash on a split bill. */ cash_tip?: number }
 export interface CashMove { type: string; amount: number | string }
 
 export interface TillMoney {
@@ -44,7 +44,7 @@ export function countTill(openingFloat: number | string | null, sales: TillSaleR
     }
     const tip = refund ? 0 : c(s.tip_total)
     tips += tip
-    if (s.payment_method === 'cash') cashTips += tip
+    cashTips += s.payment_method === 'cash' ? tip : c(s.cash_tip)
   }
   const moved = moves.reduce((s, m) => s + (OUT.has(m.type) ? -c(m.amount) : c(m.amount)), 0)
   const inDrawer = cashSales - cashRefunds + cashTips + moved
@@ -86,5 +86,13 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
       return q.order('id').range(a, b)
     }),
   ])
+  // On a split bill only the payment lines know which tips were cash.
+  const tipped = new Map(sales.filter(s => s.payment_method === 'split' && Number(s.tip_total) > 0).map(s => [String(s.id), s]))
+  const ids = [...tipped.keys()]
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from('pos_sale_payments').select('sale_id, tip_amount').eq('method', 'cash').in('sale_id', ids.slice(i, i + 100))
+    if (error) throw new Error(error.message)
+    for (const l of (data ?? []) as Array<{ sale_id: string; tip_amount: number | null }>) { const s = tipped.get(l.sale_id)!; s.cash_tip = (s.cash_tip ?? 0) + (Number(l.tip_amount) || 0) }
+  }
   return countTill(session.opening_float ?? 0, sales, moves)
 }

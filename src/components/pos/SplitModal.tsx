@@ -17,7 +17,18 @@ interface Props {
   cartItems: CartItemForSplit[]
   onSaved: () => void
   onClose: () => void
+  /**
+   * POS-1 — the till passes this. Each person's share is paid here, then the till makes ONE ordinary sale of
+   * the whole cart, paid by those tenders: stock, kitchen, points, discounts and the unsaved-sales safety net
+   * all apply. Before, "Save split" parked the bill as an open sale that no screen could ever take money for.
+   */
+  onPay?: (shares: SplitShare[]) => void
 }
+
+export interface SplitShare { label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null }
+type Unpaid = Omit<SplitShare, 'method'> & { method: 'cash' | 'card' | null }
+const r2 = (n: number) => Math.round(n * 100) / 100
+const cash5 = (n: number) => Math.round(n * 20) / 20
 
 type Tab = 'manual' | 'ocr' | 'group' | 'ai'
 type SplitMethod = 'even' | 'by_item' | 'by_amount' | 'by_percent'
@@ -36,13 +47,14 @@ const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px so
 const OVERLAY: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
 const PANEL: React.CSSProperties = { background: 'var(--bg-elevated)', borderRadius: 16, width: 'min(680px, 96vw)', maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.5)' }
 
-export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSaved, onClose }: Props) {
+export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSaved, onClose, onPay }: Props) {
   // ── Draft bootstrapping ────────────────────────────────────────────
   const [resolvedSaleId, setResolvedSaleId] = useState(saleId || '')
-  const [bootstrapping, setBootstrapping] = useState(!saleId)
+  const [bootstrapping, setBootstrapping] = useState(!saleId && !onPay)
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (onPay) return // nothing is written until the money is taken
     if (saleId) {
       setResolvedSaleId(saleId)
       setBootstrapping(false)
@@ -85,6 +97,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
       }
     })()
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saleId, cartItems, saleTotal, saleTax])
 
   // ── Helpers: void draft on cancel, promote on save ─────────────────
@@ -100,6 +113,35 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
       try { await fetch(`/api/pos/sales/draft/${resolvedSaleId}/promote`, { method: 'POST' }) } catch (e) { console.warn('[non-fatal]', e) }
     }
     onSaved()
+  }
+
+  // ── POS-1: taking each person's money ──────────────────────────────
+  const [paying, setPaying] = useState<Unpaid[] | null>(null)
+  /** Shares to the cent: the last person takes the odd cents, so they add up to the bill exactly. */
+  function takeMoney(rows: Array<Omit<Unpaid, 'method'>>) {
+    const list = rows.filter(r => r.amount > 0 || r.tip > 0).map(r => ({ ...r, amount: r2(r.amount), tip: r2(r.tip), method: null }))
+    const off = r2(saleTotal - list.reduce((s, r) => s + r.amount, 0))
+    if (list.length < 2) { setError('A split needs at least two people paying.'); return }
+    if (Math.abs(off) > 0.01 * list.length + 0.001) { setError(`The shares must add up to A$${saleTotal.toFixed(2)} (off by A$${Math.abs(off).toFixed(2)}). Tips come on top.`); return }
+    list[list.length - 1].amount = r2(list[list.length - 1].amount + off)
+    setError(''); setPaying(list)
+  }
+  const due = (r: Unpaid, how: 'cash' | 'card') => how === 'cash' ? cash5(r.amount + r.tip) : r2(r.amount + r.tip)
+  function finishPaying() {
+    if (!paying || !onPay || paying.some(r => !r.method)) return
+    // Cash is rounded to 5c for each person who pays cash; the rounding belongs to the bill, not the tip.
+    onPay(paying.map(r => ({ ...r, method: r.method!, amount: r.method === 'cash' ? r2(cash5(r.amount + r.tip) - r.tip) : r.amount })))
+  }
+  /** Aria's suggestion reads the items from a saved draft. It is made only when asked, and voided at once. */
+  async function draftForAria(): Promise<string | null> {
+    if (resolvedSaleId) return resolvedSaleId
+    const r = await fetch('/api/pos/sales/draft', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cart_items: cartItems.map(c => ({ product_id: c.id, product_name: c.product_name, quantity: c.quantity, unit_price: c.unit_price, line_total: c.line_total })), total_amount: saleTotal, tax_amount: saleTax }),
+    })
+    const d = await r.json()
+    if (!r.ok) { setError(d.error ?? 'Could not start'); return null }
+    return d.sale_id as string
   }
 
   // ── UI state ───────────────────────────────────────────────────────
@@ -132,7 +174,8 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
   const [aiResult, setAiResult] = useState<any | null>(null)
 
   const splitTotal = splits.reduce((s, r) => s + (parseFloat(r.amount) || 0) + (parseFloat(r.tip) || 0), 0)
-  const diff = Math.abs(splitTotal - saleTotal)
+  // On the till a tip is extra; the shares alone make up the bill.
+  const diff = Math.abs((onPay ? splits.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0) : splitTotal) - saleTotal)
 
   function addSplit() {
     const n = splits.length + 1
@@ -162,6 +205,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
   }
 
   async function saveManual() {
+    if (onPay) { takeMoney(splits.map(s => ({ label: s.label, amount: parseFloat(s.amount) || 0, tip: parseFloat(s.tip) || 0 }))); return }
     if (diff > 0.05) { setError(`Totals must equal A$${saleTotal.toFixed(2)} (off by A$${diff.toFixed(2)})`); return }
     setSaving(true); setError('')
     try {
@@ -198,6 +242,11 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
 
   async function saveFromGroup() {
     if (!selectedGroup || selectedMemberIds.size < 2) { setError('Select at least 2 members'); return }
+    if (onPay) {
+      const who = groupMembers.filter(m => selectedMemberIds.has(m.id))
+      takeMoney(who.map(m => ({ label: m.name, amount: r2(Math.floor(saleTotal / who.length * 100) / 100), tip: 0, group_member_id: m.id, group_id: selectedGroup.id })).map((x, i, all) => i === all.length - 1 ? { ...x, amount: r2(saleTotal - x.amount * (all.length - 1)) } : x))
+      return
+    }
     setSaving(true); setError('')
     try {
       const members = groupMembers.filter(m => selectedMemberIds.has(m.id))
@@ -257,16 +306,21 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
     if (names.length < 2) { setError('Enter at least 2 member names, comma-separated'); return }
     setAiLoading(true); setError('')
     try {
+      const askId = onPay ? await draftForAria() : resolvedSaleId
+      if (!askId) return
       const d = await fetch('/api/pos/splits/ai-suggest', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sale_id: resolvedSaleId, members: names.map(name => ({ name })) }),
+        body: JSON.stringify({ sale_id: askId, members: names.map(name => ({ name })) }),
       }).then(r => r.json())
+      if (onPay) void fetch(`/api/pos/sales/draft/${askId}/void`, { method: 'POST' }).catch(() => {})
+      if (d.error) { setError(d.error); return }
       setAiResult(d)
     } catch { setError('AI suggestion failed') } finally { setAiLoading(false) }
   }
 
   async function confirmAiSplit() {
     if (!aiResult?.splits) return
+    if (onPay) { takeMoney(aiResult.splits.map((sp: any) => ({ label: String(sp.person ?? 'Guest'), amount: Number(sp.total ?? sp.subtotal) || 0, tip: 0 }))); return }
     setSaving(true); setError('')
     try {
       const res = await fetch('/api/pos/splits/ai-suggest/confirm', {
@@ -295,6 +349,43 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
         <div style={{ ...PANEL, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32, minHeight: 200 }}>
           <p style={{ color: '#ef4444', fontSize: 14, textAlign: 'center' }}>{bootstrapError}</p>
           <button onClick={onClose} style={{ padding: '8px 20px', borderRadius: 8, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>Close</button>
+        </div>
+      </div>
+    )
+  }
+
+  if (paying) {
+    const waiting = paying.filter(r => !r.method).length
+    const pick = (n: number, m: 'cash' | 'card') => setPaying(p => p && p.map((r, i) => i === n ? { ...r, method: r.method === m ? null : m } : r))
+    return (
+      <div style={OVERLAY}>
+        <div style={PANEL} role="dialog" aria-label="Take each payment">
+          <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--divider)' }}>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Take each payment</h2>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>Bill A${saleTotal.toFixed(2)}. Take the money, then tap how each person paid. Cards go through your card machine.</p>
+          </div>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '12px 20px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {paying.map((r, i) => (
+              <div key={i} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, border: '1px solid var(--divider)', borderRadius: 12, padding: '10px 12px' }}>
+                <div style={{ flex: '1 1 130px', minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, overflowWrap: 'anywhere' }}>{r.label}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>A${due(r, r.method ?? 'card').toFixed(2)}{r.tip > 0 ? ` with A$${r.tip.toFixed(2)} tip` : ''}</div>
+                </div>
+                {(['cash', 'card'] as const).map(m => (
+                  <button key={m} type="button" aria-pressed={r.method === m} aria-label={`${r.label} paid by ${m}`} onClick={() => pick(i, m)}
+                    style={{ minWidth: 92, minHeight: 48, borderRadius: 10, border: '1px solid ' + (r.method === m ? 'transparent' : 'var(--divider)'), background: r.method === m ? '#2D5240' : 'transparent', color: r.method === m ? '#fff' : 'var(--text-primary)', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+                    {r.method === m ? '✓ ' : ''}{m === 'cash' ? 'Cash' : 'Card'}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div style={{ padding: '14px 20px', borderTop: '1px solid var(--divider)', display: 'flex', gap: 8 }}>
+            <button type="button" onClick={() => setPaying(null)} style={{ minHeight: 48, padding: '0 18px', borderRadius: 10, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>Back</button>
+            <button type="button" onClick={finishPaying} disabled={waiting > 0} style={{ flex: 1, minHeight: 48, borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 14, fontWeight: 800, cursor: waiting ? 'not-allowed' : 'pointer', opacity: waiting ? 0.5 : 1, fontFamily: 'inherit' }}>
+              {waiting > 0 ? `${waiting} still to pay` : 'Complete sale'}
+            </button>
+          </div>
         </div>
       </div>
     )
@@ -459,7 +550,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
           {tab === 'manual' && (
             <button onClick={saveManual} disabled={saving || diff > 0.05}
               style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving || diff > 0.05 ? 0.5 : 1 }}>
-              {saving ? 'Saving…' : 'Save split'}
+              {saving ? 'Saving…' : onPay ? 'Take payments' : 'Save split'}
             </button>
           )}
           {tab === 'group' && selectedGroup && (
