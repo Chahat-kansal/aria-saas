@@ -51,11 +51,11 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   if (!slug || RESERVED.has(slug)) notFound()
 
   let { data: biz } = await supabaseAdmin.from('businesses')
-    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, booking_link_slug, google_review_link, google_business_url')
+    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url')
     .eq('slug', slug).eq('is_active', true).maybeSingle()
   if (!biz) {
     const { data: byName } = await supabaseAdmin.from('businesses')
-      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, booking_link_slug, google_review_link, google_business_url')
+      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url')
       .ilike('name', slug).eq('is_active', true).maybeSingle()
     biz = byName
   }
@@ -122,7 +122,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     logoUrl: (biz.logo_url as string | null) ?? null,
     verified: !!biz.community_verified,
     features,
-    bookingSlug: (biz.booking_link_slug as string | null) ?? null,
+    // The card showed whenever a link name was saved, also with bookings switched off, and led nowhere.
+    bookingSlug: biz.bookings_enabled ? ((biz.booking_link_slug as string | null) || (biz.slug as string)) : null,
     website: (biz.website as string | null) ?? null,
     reviewUrl,
     products,

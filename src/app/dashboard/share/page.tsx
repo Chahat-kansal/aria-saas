@@ -5,13 +5,15 @@ import { useVerticalCopy } from '@/lib/industry/use-industry'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { supabase } from '@/lib/supabase'
 import { kioskEntryUrl } from '@/lib/kiosk/kiosk-url'
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
+import { AllLinks } from '@/components/share/AllLinks'
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
   text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
   green: '#7FB897', sage: '#2D5240',
 }
-const APP = 'https://ariaos.site'
+const APP = PUBLIC_ORIGIN
 
 const CARD_LABEL: Record<string, string> = { loyalty: 'Join loyalty', booking: 'Book with us', community: 'Community', review: 'Leave a review', website: 'Visit website', order: 'Order online' }
 
@@ -114,12 +116,12 @@ export default function SharePage() {
   const btn = (primary?: boolean): React.CSSProperties => ({ padding: '9px 14px', borderRadius: 9, border: primary ? 'none' : '1px solid ' + C.border, background: primary ? C.sage : 'transparent', color: primary ? C.green : C.text, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 
   return (
-    <div style={{ minHeight: '100vh', background: C.bg, color: C.text, padding: '32px 28px', fontFamily: "'Manrope', system-ui, sans-serif" }}>
+    <div style={{ minHeight: '100vh', background: C.bg, color: C.text, padding: '32px clamp(14px, 4vw, 28px)', fontFamily: "'Manrope', system-ui, sans-serif" }}>
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
         <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 4px' }}>Share with customers</h1>
         <p style={{ fontSize: 14, color: C.dim, margin: '0 0 22px' }}>Two links, two QR codes. Your customer hub for everything, and your in-store kiosk.</p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 16 }}>
           {/* Customer hub */}
           <div style={cardBox}>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Your customer hub</div>
@@ -162,6 +164,8 @@ export default function SharePage() {
                 token daily). */}A new code is made every day and each printed copy works for 5 days — reprint it at least every 5 days, or it will stop working.</p>
           </div>
         </div>
+
+        <AllLinks />
 
         {/* Hub checklist — what's live on the customer hub + setup links for the rest */}
         {hubStatus && (

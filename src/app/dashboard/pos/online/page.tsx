@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
+import QRCode from 'qrcode'
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 import { publicMenuUrl } from '@/lib/ui/public-menu-url'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
@@ -31,7 +33,6 @@ export default function OnlineOrderingPage() {
   const [tick, setTick]         = useState(0)
   const [settings, setSettings] = useState<Partial<Outlet>>({})
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://ariaos.site'
   // FIX-ROUND-3B — the business row (select('*')) carries `slug`; use it only when it is the same business.
   const activeBiz = useBusiness() as ({ id: string; slug?: string | null } | null)
   const [copied, setCopied]     = useState(false)
@@ -104,7 +105,10 @@ export default function OnlineOrderingPage() {
   const active  = orders.filter(o => ['accepted','preparing','ready'].includes(o.status))
   const done    = orders.filter(o => ['completed','rejected'].includes(o.status))
   // FIX-ROUND-3B — public link by slug (canonical /menu/<slug>), id only as a fallback; was always the raw id.
-  const menuUrl = publicMenuUrl(APP_URL, activeBiz && activeBiz.id === bizId ? activeBiz.slug : null, bizId) ?? ''
+  const menuUrl = publicMenuUrl(PUBLIC_ORIGIN, activeBiz && activeBiz.id === bizId ? activeBiz.slug : null, bizId) ?? ''
+  // Drawn here; it was fetched from someone else's website, so it could disappear or change under the owner.
+  const [menuQr, setMenuQr] = useState('')
+  useEffect(() => { if (menuUrl) QRCode.toDataURL(menuUrl, { width: 720, margin: 2 }).then(setMenuQr).catch(() => {}) }, [menuUrl])
   const copyMenuUrl = () => {
     if (!menuUrl) return
     navigator.clipboard?.writeText(menuUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
@@ -197,7 +201,7 @@ export default function OnlineOrderingPage() {
             </div>
             <div style={{ background: C.card, borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
               <h3 style={{ fontSize: 15, fontWeight: 600, alignSelf: 'flex-start' }}>Your order link</h3>
-              <img src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(menuUrl)}&bgcolor=ffffff&color=0f1a26`} alt="QR" style={{ width: 180, height: 180, borderRadius: 10 }} />
+              {menuQr && <img src={menuQr} alt="QR code for your menu" style={{ width: 180, height: 180, borderRadius: 10 }} />}
               <p style={{ fontSize: 12, color: C.muted, wordBreak: 'break-all', textAlign: 'center' }}>{menuUrl}</p>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button onClick={() => navigator.clipboard.writeText(menuUrl)} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 7, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer' }}>Copy link</button>
