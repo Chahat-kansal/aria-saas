@@ -7,6 +7,7 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readDocument } from '@/lib/aria/intelligence/document-vision'
 import { readShelf } from '@/lib/aria/input/shelf-vision'
+import { checkScannedBill, readPayment, type BillCheck } from '@/lib/inventory/bill-checks'
 import { buildDeliveryProposal, buildShelfProposal, proposalReply, type PhotoProposalKind, type ProductRow } from '@/lib/aria/input/photo-proposal'
 import { upsertConversation } from '@/lib/aria/ask/pipeline/turn-persistence'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -57,9 +58,22 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
 
   let plan = null
   let unreadable: string | null = null
+  let billCheck: BillCheck | null = null
   let document: Awaited<ReturnType<typeof readDocument>> | null = null
   if (kind === 'delivery') {
     document = await readDocument(base64, file.type)
+    // GAPS-1 (#20, #21) — a bill photographed in Ask gets the same two checks as the bill scan. The bank
+    // details are used here and dropped: they are not stored in the chat or sent back to the page.
+    if (document.type === 'invoice') {
+      try {
+        billCheck = await checkScannedBill(businessId, {
+          supplierName: document.supplier ?? null, invoiceNumber: document.invoice_number ?? null, invoiceDate: document.date ?? null, total: document.total ?? null,
+          pricesExGst: document.unit_prices_include_gst === false, payment: readPayment(document.payment_details),
+          lines: (document.line_items ?? []).map(l => ({ description: String(l.name ?? ''), quantity: l.quantity ?? null, unitPrice: l.unit_price ?? null })),
+        })
+      } catch (e) { console.error('[ask/photo-proposal] bill check failed:', (e as Error).message) }
+    }
+    delete document.payment_details
     // The CURRENT cost a docket price is compared with comes from the canonical resolver (outlet →
     // last delivery → PO → catalogue, unknown as null) — never the raw cost_price column, which is a
     // price×0.4 back-calculation on most rows (canon rail direct-cost-read).
@@ -86,6 +100,7 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
   }
 
   const response = proposalReply(kind, plan, unreadable)
+    + (billCheck ? '\n\n' + billCheck.message + (billCheck.warn ? ' [Scam check](/dashboard/scam-check)' : '') : '')
   const userMsg = (message ? message + '\n\n' : '') + '📷 ' + (file.name || (kind === 'delivery' ? 'docket photo' : 'shelf photo'))
   let convId = conversationId
   try {

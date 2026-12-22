@@ -14,7 +14,7 @@ describe('research mode is wired end to end', () => {
   it('the runner branches on spec.kind=research BEFORE the generic deliverable path, on the same route', () => {
     const src = read('src/app/api/aria/process-user-task/route.ts')
     const branch = src.indexOf("if (spec.kind === 'research')")
-    const generic = src.indexOf('generateDeliverable(bid')
+    const generic = src.indexOf('runJob(bid')
     expect(branch).toBeGreaterThan(0)
     expect(generic).toBeGreaterThan(branch)
     expect(src).toMatch(/runResearchTask\(/)

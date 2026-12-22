@@ -64,3 +64,13 @@ SUMMARY_PLACEHOLDER
 - Goals: up to four jobs at once per goal, with the goal's instructions and files (G3).
 - Mutation: skill routing off → red; read-only block off → red; figure check off → red.
 - Not run against the live model.
+
+### 11 — bills
+- Scanning a supplier bill (Receipt scan, or a bill photo in Ask) now runs both checks: billed against received, and bank details against that supplier's last bill. Either raises one card in "Waiting on you". Nothing is held, paid or sent.
+- Bank details are compared by keyed fingerprint and masked to three digits. They are not stored, logged or sent back to the page. (The scan used to log the first 400 characters of the reading; it now logs only its length.)
+- New details stay flagged until the owner approves that exact card, which says to phone first.
+- **Needs `ddl-pack/16_gaps1_supplier_payment_seen.sql`** and a server key. Until then the scan says it cannot compare the bank details. The delivery check works without it.
+- Prices are compared only when the bill says they exclude GST.
+- The scam check is linked from the menu, the scan result and Ask.
+- Mutation: details compared with themselves → red; any approved card accepted → red; GST guard off → red.
+- Fixed here: commit 10 left one research wiring test looking for the old call name.

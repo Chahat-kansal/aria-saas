@@ -190,6 +190,8 @@ const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean
       { href: '/dashboard/settings/connections', label: 'Connections', icon: PlugIcon, section: 'Settings', fresh: true },
       // PARITY-14+15 P2 — capability switches / keep-periods / download everything, and the security check.
       { href: '/dashboard/settings/capabilities', label: 'Aria capabilities', icon: PlugIcon, section: 'Settings', fresh: true },
+      // GAPS-1 (#20) — the scam check had no link anywhere.
+      { href: '/dashboard/scam-check', label: 'Is this a scam?', icon: ShieldIcon, section: 'Settings', fresh: true },
       { href: '/dashboard/settings/security-check', label: 'Security check', icon: ShieldIcon, section: 'Settings', fresh: true },
       // PARITY-14+15 P3 — supplier website cart-fill helper (stops before checkout).
       { href: '/dashboard/settings/supplier-websites', label: 'Supplier websites', icon: PlugIcon, section: 'Settings', fresh: true },
