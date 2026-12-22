@@ -253,9 +253,9 @@ export default function AriaStudioPage() {
             {/* FIX-ROUND-7 P6 (phone audit row 44) — was an ad slogan ("Create marketing images that actually
                 sell") on an owner tool; now it says what the page does. */}
             Make images for your shop<br/>
-            <em style={{color:'rgba(237,232,227,0.38)',fontStyle:'italic'}}>posts, posters and promo banners</em>
+            <em style={{color:'rgba(237,232,227,0.52)',fontStyle:'italic'}}>posts, posters and promo banners</em>
           </h1>
-          <p className="fu3 ars-hero-sub" style={{fontSize:15,color:'rgba(237,232,227,0.42)',lineHeight:1.75,margin:'0 0 30px',maxWidth:530}}>
+          <p className="fu3 ars-hero-sub" style={{fontSize:15,color:'rgba(237,232,227,0.58)',lineHeight:1.75,margin:'0 0 30px',maxWidth:530}}>
             Describe what you want in plain words, or pick a template below — Aria makes the image in seconds.
           </p>
           <div className="fu3" style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}}>
@@ -267,7 +267,7 @@ export default function AriaStudioPage() {
         </div>
         <div className="ars-hero-tiles" style={{marginTop:44,display:'flex',gap:44,flexWrap:'wrap'}}>
           {[['Fast mode','Quick generation · great quality'],['Pro mode','Maximum quality · complex scenes'],['6 Visual styles','Photo, illustration, neon & more'],[assets.length+' Images','In your library']].map(([k,v])=>(
-            <div key={k}><div style={{fontSize:13,fontWeight:600,color:'#ede8e3',marginBottom:2}}>{k}</div><div style={{fontSize:11,color:'rgba(237,232,227,0.32)'}}>{v}</div></div>
+            <div key={k}><div style={{fontSize:13,fontWeight:600,color:'#ede8e3',marginBottom:2}}>{k}</div><div style={{fontSize:11,color:'rgba(237,232,227,0.52)'}}>{v}</div></div>
           ))}
         </div>
       </div>
@@ -287,9 +287,9 @@ export default function AriaStudioPage() {
       {tab==='how'&&(
         <div style={{maxWidth:700,padding:'64px 40px',margin:'0 auto',position:'relative',zIndex:1}}>
           <div style={{marginBottom:52}}>
-            <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.28)',marginBottom:14}}>HOW IT WORKS</p>
+            <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.52)',marginBottom:14}}>HOW IT WORKS</p>
             <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:38,fontWeight:400,margin:0,color:'#ede8e3',lineHeight:1.2}}>
-              Four steps to a professional<br/><em style={{color:'rgba(237,232,227,0.38)'}}>marketing image</em>
+              Four steps to a professional<br/><em style={{color:'rgba(237,232,227,0.52)'}}>marketing image</em>
             </h2>
           </div>
           {HOW_STEPS.map(s=>(
@@ -297,21 +297,21 @@ export default function AriaStudioPage() {
               <div style={{fontFamily:"'Playfair Display',serif",fontSize:52,color:'rgba(127,184,151,0.18)',lineHeight:1,paddingTop:4}}>{s.n}</div>
               <div style={{paddingTop:6}}>
                 <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:22,fontWeight:400,margin:'0 0 10px',color:'#ede8e3'}}>{s.title}</h3>
-                <p style={{fontSize:14,color:'rgba(237,232,227,0.42)',lineHeight:1.75,margin:0}}>{s.body}</p>
+                <p style={{fontSize:14,color:'rgba(237,232,227,0.58)',lineHeight:1.75,margin:0}}>{s.body}</p>
               </div>
             </div>
           ))}
           <div style={{marginTop:64}}>
-            <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.28)',marginBottom:20}}>WHAT YOU CAN CREATE</p>
+            <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.52)',marginBottom:20}}>WHAT YOU CAN CREATE</p>
             <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
-              {EXAMPLES.map(ex=><div key={ex.label} className="xc"><div style={{fontSize:13,fontWeight:600,color:'#ede8e3',marginBottom:5}}>{ex.label}</div><div style={{fontSize:12,color:'rgba(237,232,227,0.4)',lineHeight:1.6}}>{ex.desc}</div></div>)}
+              {EXAMPLES.map(ex=><div key={ex.label} className="xc"><div style={{fontSize:13,fontWeight:600,color:'#ede8e3',marginBottom:5}}>{ex.label}</div><div style={{fontSize:12,color:'rgba(237,232,227,0.58)',lineHeight:1.6}}>{ex.desc}</div></div>)}
             </div>
           </div>
           <div style={{marginTop:56}}>
-            <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.28)',marginBottom:20}}>QUALITY MODES</p>
+            <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.52)',marginBottom:20}}>QUALITY MODES</p>
             <div className="m-table-scroll"><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
               <thead><tr style={{borderBottom:'1px solid rgba(255,255,255,0.07)'}}>
-                {['Mode','Speed','Quality','Best for'].map(h=><th key={h} style={{textAlign:'left',padding:'8px 0',color:'rgba(237,232,227,0.35)',fontWeight:500,paddingRight:24}}>{h}</th>)}
+                {['Mode','Speed','Quality','Best for'].map(h=><th key={h} style={{textAlign:'left',padding:'8px 0',color:'rgba(237,232,227,0.52)',fontWeight:500,paddingRight:24}}>{h}</th>)}
               </tr></thead>
               <tbody>
                 <tr style={{borderBottom:'1px solid rgba(255,255,255,0.05)'}}>
@@ -351,13 +351,13 @@ export default function AriaStudioPage() {
                         <span style={{fontSize:13,fontWeight:600,color:mode===m.id?'#ede8e3':'rgba(237,232,227,0.65)'}}>{m.label}</span>
                         <span style={{fontSize:9,padding:'1px 7px',borderRadius:6,background:m.id==='pro'?'rgba(245,158,11,0.13)':'rgba(127,184,151,0.13)',color:m.id==='pro'?'#F59E0B':'#7FB897',fontWeight:700,letterSpacing:'0.05em'}}>{m.badge}</span>
                       </div>
-                      <div style={{fontSize:11,color:'rgba(237,232,227,0.33)'}}>{m.sub}</div>
+                      <div style={{fontSize:11,color:'rgba(237,232,227,0.52)'}}>{m.sub}</div>
                     </div>
                     <div style={{width:17,height:17,borderRadius:'50%',border:'2px solid '+(mode===m.id?'#7FB897':'rgba(255,255,255,0.18)'),background:mode===m.id?'#7FB897':'transparent',flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center'}}>
                       {mode===m.id&&<div style={{width:6,height:6,borderRadius:'50%',background:'#080808'}}/>}
                     </div>
                   </div>
-                  {mode===m.id&&<p style={{fontSize:11,color:'rgba(237,232,227,0.38)',margin:'10px 0 0',lineHeight:1.55}}>{m.desc}</p>}
+                  {mode===m.id&&<p style={{fontSize:11,color:'rgba(237,232,227,0.52)',margin:'10px 0 0',lineHeight:1.55}}>{m.desc}</p>}
                 </div>
               ))}
             </div>
@@ -373,7 +373,7 @@ export default function AriaStudioPage() {
                 placeholder={vcStudio.studioImagePlaceholder}/>
             </div>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:24}}>
-              <span style={{fontSize:11,color:'rgba(237,232,227,0.2)'}}>{prompt.length}/5000</span>
+              <span style={{fontSize:11,color:'rgba(237,232,227,0.52)'}}>{prompt.length}/5000</span>
               <button onClick={refine} disabled={refining||!prompt.trim()}
                 style={{fontSize:11,padding:'5px 13px',borderRadius:100,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(127,184,151,0.28)',background:'transparent',color:'#7FB897',opacity:refining||!prompt.trim()?0.38:1,transition:'all 0.2s'}}>
                 {refining?'⏳ Refining…':'✦ Aria refine'}
@@ -389,7 +389,7 @@ export default function AriaStudioPage() {
                     <div className="rv" style={vs}/>
                     <div style={{textAlign:'center'}}>
                       <div style={{fontSize:11,fontWeight:600,color:ratio===r.id?'#7FB897':'rgba(237,232,227,0.65)'}}>{r.label}</div>
-                      <div style={{fontSize:9,color:'rgba(237,232,227,0.28)',marginTop:1}}>{r.hint}</div>
+                      <div style={{fontSize:9,color:'rgba(237,232,227,0.52)',marginTop:1}}>{r.hint}</div>
                     </div>
                   </div>
                 )
@@ -401,11 +401,11 @@ export default function AriaStudioPage() {
               {STYLES.map(s=><button key={s.id} className={'chip'+(style===s.id?' on':'')} onClick={()=>setStyle(s.id)}>{s.e} {s.label}</button>)}
             </div>
 
-            <span className="lbl">Image reference <span style={{textTransform:'none',letterSpacing:0,color:'rgba(237,232,227,0.2)',fontWeight:400,marginLeft:6}}>(optional)</span></span>
+            <span className="lbl">Image reference <span style={{textTransform:'none',letterSpacing:0,color:'rgba(237,232,227,0.52)',fontWeight:400,marginLeft:6}}>(optional)</span></span>
             <div className={'drop'+(dragOver?' over':'')} style={{padding:'22px',textAlign:'center',marginBottom:24}}
               onDragOver={e=>{e.preventDefault();setDragOver(true)}} onDragLeave={()=>setDragOver(false)} onDrop={doDrop} onClick={()=>fileRef.current?.click()}>
               <div style={{fontSize:22,marginBottom:8,opacity:0.35}}>{uploading?'⏳':'↑'}</div>
-              <div style={{fontSize:12,color:'rgba(237,232,227,0.32)'}}>{uploading?'Uploading…':'Click or drag & drop · PNG, JPG, WEBP'}</div>
+              <div style={{fontSize:12,color:'rgba(237,232,227,0.52)'}}>{uploading?'Uploading…':'Click or drag & drop · PNG, JPG, WEBP'}</div>
             </div>
 
             <button onClick={generate} disabled={generating||!prompt.trim()} className="btn btn-w" style={{width:'100%',justifyContent:'center',fontSize:15,padding:'14px 24px',borderRadius:14}}>
@@ -415,9 +415,9 @@ export default function AriaStudioPage() {
             </button>
             {generating&&(
               <div style={{marginTop:14}}>
-                <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'rgba(237,232,227,0.35)',marginBottom:5}}><span>Generating your image</span><span>15–60 sec</span></div>
+                <div style={{display:'flex',justifyContent:'space-between',fontSize:11,color:'rgba(237,232,227,0.52)',marginBottom:5}}><span>Generating your image</span><span>15–60 sec</span></div>
                 <div className="pw" key={genKey}><div className="pf"/></div>
-                <p style={{fontSize:11,color:'rgba(237,232,227,0.26)',marginTop:8,lineHeight:1.55}}>Aria is working on your image. Keep this tab open.</p>
+                <p style={{fontSize:11,color:'rgba(237,232,227,0.52)',marginTop:8,lineHeight:1.55}}>Aria is working on your image. Keep this tab open.</p>
               </div>
             )}
           </div>
@@ -428,8 +428,8 @@ export default function AriaStudioPage() {
               <div style={{padding:28}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:18}}>
                   <div>
-                    <p style={{fontSize:11,fontWeight:600,letterSpacing:'0.08em',textTransform:'uppercase',color:'rgba(237,232,227,0.3)',margin:0}}>Generated image</p>
-                    <p style={{fontSize:11,color:'rgba(237,232,227,0.22)',margin:'4px 0 0'}}>{lastGen.style} · {lastGen.format}</p>
+                    <p style={{fontSize:11,fontWeight:600,letterSpacing:'0.08em',textTransform:'uppercase',color:'rgba(237,232,227,0.52)',margin:0}}>Generated image</p>
+                    <p style={{fontSize:11,color:'rgba(237,232,227,0.52)',margin:'4px 0 0'}}>{lastGen.style} · {lastGen.format}</p>
                   </div>
                   <div style={{display:'flex',gap:8}}>
                     <button onClick={()=>toggleFav(lastGen)} aria-pressed={lastGen.favourite} style={{position:'relative',padding:'7px 14px',borderRadius:100,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.1)',background:'transparent',color:lastGen.favourite?'#F59E0B':'rgba(237,232,227,0.45)',transition:'all 0.2s'}}>
@@ -444,11 +444,11 @@ export default function AriaStudioPage() {
                   <img src={lastGen.image_url} alt={lastGen.prompt??''} style={{width:'100%',display:'block',aspectRatio:lastGen.format==='landscape'?'16/9':lastGen.format==='portrait'?'4/5':'1',objectFit:'cover',maxHeight:520}}/>
                 </div>
                 <div style={{padding:'12px 16px',background:'rgba(255,255,255,0.025)',borderRadius:12,border:'1px solid rgba(255,255,255,0.06)',marginBottom:12}}>
-                  <p style={{fontSize:9,color:'rgba(237,232,227,0.28)',margin:'0 0 5px',textTransform:'uppercase',letterSpacing:'0.08em',fontWeight:600}}>Prompt used</p>
-                  <p style={{fontSize:12,color:'rgba(237,232,227,0.42)',margin:0,lineHeight:1.65}}>{lastGen.enhanced_prompt??lastGen.prompt}</p>
+                  <p style={{fontSize:9,color:'rgba(237,232,227,0.52)',margin:'0 0 5px',textTransform:'uppercase',letterSpacing:'0.08em',fontWeight:600}}>Prompt used</p>
+                  <p style={{fontSize:12,color:'rgba(237,232,227,0.58)',margin:0,lineHeight:1.65}}>{lastGen.enhanced_prompt??lastGen.prompt}</p>
                 </div>
                 <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-                  <button onClick={()=>{setPrompt(lastGen.prompt??'');setStyle(lastGen.style);setRatio(lastGen.format)}} style={{fontSize:12,padding:'8px 16px',borderRadius:100,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'transparent',color:'rgba(237,232,227,0.38)',transition:'all 0.2s'}}>↺ Regenerate with changes</button>
+                  <button onClick={()=>{setPrompt(lastGen.prompt??'');setStyle(lastGen.style);setRatio(lastGen.format)}} style={{fontSize:12,padding:'8px 16px',borderRadius:100,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'transparent',color:'rgba(237,232,227,0.52)',transition:'all 0.2s'}}>↺ Regenerate with changes</button>
                   <button onClick={()=>{setEditingAsset(lastGen);setTab('editor')}} style={{fontSize:12,padding:'8px 16px',borderRadius:100,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(127,184,151,0.3)',background:'rgba(127,184,151,0.07)',color:'#7FB897',transition:'all 0.2s'}}>✏ Edit image</button>
                 </div>
               </div>
@@ -456,10 +456,10 @@ export default function AriaStudioPage() {
               <div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',height:'100%',minHeight:420,padding:40,textAlign:'center'}}>
                 <div style={{width:80,height:80,borderRadius:24,background:'rgba(127,184,151,0.07)',border:'1px solid rgba(127,184,151,0.14)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:30,marginBottom:22}}>✦</div>
                 <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:24,fontWeight:400,margin:'0 0 10px',color:'#ede8e3'}}>Ready to create</h3>
-                <p style={{fontSize:14,color:'rgba(237,232,227,0.33)',margin:'0 0 26px',lineHeight:1.7,maxWidth:360}}>Pick a template on the left, write your prompt, and hit Generate.</p>
+                <p style={{fontSize:14,color:'rgba(237,232,227,0.52)',margin:'0 0 26px',lineHeight:1.7,maxWidth:360}}>Pick a template on the left, write your prompt, and hit Generate.</p>
                 <div style={{display:'flex',gap:10,flexWrap:'wrap',justifyContent:'center'}}>
                   {templates.slice(0,4).map(t=>(
-                    <button key={t.label} onClick={()=>{setPrompt(t.prompt);setSelT(t.label)}} style={{padding:'8px 16px',borderRadius:100,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'rgba(255,255,255,0.03)',color:'rgba(237,232,227,0.45)',transition:'all 0.2s'}}>{t.label}</button>
+                    <button key={t.label} onClick={()=>{setPrompt(t.prompt);setSelT(t.label)}} style={{padding:'8px 16px',borderRadius:100,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'rgba(255,255,255,0.03)',color:'rgba(237,232,227,0.58)',transition:'all 0.2s'}}>{t.label}</button>
                   ))}
                 </div>
               </div>
@@ -467,7 +467,7 @@ export default function AriaStudioPage() {
             {assets.length>0&&(
               <div style={{padding:'0 28px 28px'}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14}}>
-                  <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.08em',textTransform:'uppercase',color:'rgba(237,232,227,0.28)',margin:0}}>Recent</p>
+                  <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.08em',textTransform:'uppercase',color:'rgba(237,232,227,0.52)',margin:0}}>Recent</p>
                   <button onClick={()=>setTab('library')} style={{fontSize:11,color:'#7FB897',background:'none',border:'none',cursor:'pointer',fontFamily:'inherit'}}>View all →</button>
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'repeat(6,1fr)',gap:8}}>
@@ -495,15 +495,15 @@ export default function AriaStudioPage() {
             {FOLDERS.map(f=>{
               const c=assets.filter(a=>a.folder===f).length; if(!c) return null
               const on=ff===f
-              return <button key={f} onClick={()=>{setFF(f);setFav(false)}} style={{width:'100%',padding:'7px 10px',borderRadius:8,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'none',background:on?'rgba(127,184,151,0.09)':'transparent',color:on?'#7FB897':'rgba(237,232,227,0.38)',textAlign:'left',display:'flex',justifyContent:'space-between',marginBottom:2,transition:'all 0.2s'}}><span>{f}</span><span style={{fontSize:10,color:'rgba(237,232,227,0.2)'}}>{c}</span></button>
+              return <button key={f} onClick={()=>{setFF(f);setFav(false)}} style={{width:'100%',padding:'7px 10px',borderRadius:8,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'none',background:on?'rgba(127,184,151,0.09)':'transparent',color:on?'#7FB897':'rgba(237,232,227,0.38)',textAlign:'left',display:'flex',justifyContent:'space-between',marginBottom:2,transition:'all 0.2s'}}><span>{f}</span><span style={{fontSize:10,color:'rgba(237,232,227,0.52)'}}>{c}</span></button>
             })}
           </div>
           <div className="scr" style={{flex:1,overflowY:'auto',padding:20}}>
-            {loading ? <div style={{textAlign:'center',padding:60,color:'rgba(237,232,227,0.3)',fontSize:13}}>Loading…</div>
+            {loading ? <div style={{textAlign:'center',padding:60,color:'rgba(237,232,227,0.52)',fontSize:13}}>Loading…</div>
             : filtered.length===0 ? (
               <div style={{textAlign:'center',padding:60}}>
                 <div style={{fontSize:44,marginBottom:16,opacity:0.15}}>🖼</div>
-                <p style={{fontSize:15,margin:'0 0 8px',color:'rgba(237,232,227,0.45)'}}>No images yet</p>
+                <p style={{fontSize:15,margin:'0 0 8px',color:'rgba(237,232,227,0.58)'}}>No images yet</p>
                 <button onClick={()=>setTab('console')} className="btn btn-w" style={{marginTop:16}}>✨ Start generating</button>
               </div>
             ) : (
@@ -518,7 +518,7 @@ export default function AriaStudioPage() {
                     <button className={'fbtn'+(a.favourite?' on':'')} aria-pressed={a.favourite} aria-label={a.favourite?'Remove from favourites':'Add to favourites'} onClick={e=>toggleFav(a,e)}>{a.favourite?'★':'☆'}<LiquidBurst active={a.favourite} radius={14} /></button>
                     <div style={{padding:'10px 12px'}}>
                       <p style={{fontSize:11,fontWeight:600,margin:'0 0 2px',color:'#ede8e3',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{a.name??a.prompt?.slice(0,40)??'Untitled'}</p>
-                      <p style={{fontSize:10,color:'rgba(237,232,227,0.3)',margin:0}}>{a.asset_type==='video'?'Veo video':(a.style+' · '+a.format)}</p>
+                      <p style={{fontSize:10,color:'rgba(237,232,227,0.52)',margin:0}}>{a.asset_type==='video'?'Veo video':(a.style+' · '+a.format)}</p>
                     </div>
                   </div>
                 ))}
@@ -529,7 +529,7 @@ export default function AriaStudioPage() {
             <div className="dp scr">
               <div style={{padding:'16px 20px',borderBottom:'1px solid rgba(255,255,255,0.07)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                 <span style={{fontSize:12,fontWeight:600,color:'rgba(237,232,227,0.5)'}}>Details</span>
-                <button onClick={()=>setSel(null)} style={{background:'none',border:'none',cursor:'pointer',color:'rgba(237,232,227,0.3)',fontSize:18,lineHeight:1,padding:0}}>×</button>
+                <button onClick={()=>setSel(null)} style={{background:'none',border:'none',cursor:'pointer',color:'rgba(237,232,227,0.52)',fontSize:18,lineHeight:1,padding:0}}>×</button>
               </div>
               <div style={{padding:20}}>
                 <div style={{borderRadius:14,overflow:'hidden',marginBottom:16,border:'1px solid rgba(255,255,255,0.07)'}}>
@@ -540,18 +540,18 @@ export default function AriaStudioPage() {
                 <div style={{marginBottom:16,display:'flex',flexDirection:'column',gap:8}}>
                   {[['Style',selected.style],['Format',selected.format],['Folder',selected.folder],['Created',new Date(selected.created_at).toLocaleDateString('en-AU',{day:'numeric',month:'short'})]].map(([k,v])=>(
                     <div key={k} style={{display:'flex',justifyContent:'space-between',fontSize:12}}>
-                      <span style={{color:'rgba(237,232,227,0.33)'}}>{k}</span>
+                      <span style={{color:'rgba(237,232,227,0.52)'}}>{k}</span>
                       <span style={{color:'#ede8e3',fontWeight:500}}>{v}</span>
                     </div>
                   ))}
                 </div>
-                {selected.prompt&&<div style={{marginBottom:16,padding:'10px 12px',background:'rgba(255,255,255,0.025)',borderRadius:10,border:'1px solid rgba(255,255,255,0.06)'}}><p style={{fontSize:9,color:'rgba(237,232,227,0.28)',margin:'0 0 5px',textTransform:'uppercase',letterSpacing:'0.08em',fontWeight:600}}>Prompt</p><p style={{fontSize:11,color:'rgba(237,232,227,0.42)',margin:0,lineHeight:1.6}}>{selected.prompt}</p></div>}
+                {selected.prompt&&<div style={{marginBottom:16,padding:'10px 12px',background:'rgba(255,255,255,0.025)',borderRadius:10,border:'1px solid rgba(255,255,255,0.06)'}}><p style={{fontSize:9,color:'rgba(237,232,227,0.52)',margin:'0 0 5px',textTransform:'uppercase',letterSpacing:'0.08em',fontWeight:600}}>Prompt</p><p style={{fontSize:11,color:'rgba(237,232,227,0.58)',margin:0,lineHeight:1.6}}>{selected.prompt}</p></div>}
                 {selected.tags.length>0&&<div style={{marginBottom:16,display:'flex',flexWrap:'wrap',gap:5}}>{selected.tags.map(t=><span key={t} style={{fontSize:10,padding:'2px 9px',borderRadius:100,background:'rgba(127,184,151,0.09)',color:'#7FB897'}}>{t}</span>)}</div>}
                 <div style={{display:'flex',flexDirection:'column',gap:8}}>
                   <a href={selected.asset_type==='video'?(selected.video_url??selected.image_url):selected.image_url} download target="_blank" rel="noreferrer" className="btn btn-w" style={{justifyContent:'center',textDecoration:'none',borderRadius:10,padding:'10px',fontSize:13}}>{selected.asset_type==='video'?'↓ Download video':'↓ Download'}</a>
                   <button onClick={()=>toggleFav(selected)} style={{padding:'10px',borderRadius:10,fontSize:12,fontWeight:500,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'transparent',color:selected.favourite?'#F59E0B':'rgba(237,232,227,0.38)',transition:'all 0.2s'}}>{selected.favourite?'★ Remove from saved':'☆ Save to library'}</button>
                   <button onClick={()=>{setEditingAsset(selected);setTab('editor')}} style={{padding:'10px',borderRadius:10,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(127,184,151,0.3)',background:'rgba(127,184,151,0.07)',color:'#7FB897',transition:'all 0.2s'}}>✏ Edit image</button>
-                  <button onClick={()=>{setPrompt(selected.prompt??'');setStyle(selected.style);setRatio(selected.format);setTab('console')}} style={{padding:'10px',borderRadius:10,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'transparent',color:'rgba(237,232,227,0.38)',transition:'all 0.2s'}}>↺ Use as template</button>
+                  <button onClick={()=>{setPrompt(selected.prompt??'');setStyle(selected.style);setRatio(selected.format);setTab('console')}} style={{padding:'10px',borderRadius:10,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(255,255,255,0.09)',background:'transparent',color:'rgba(237,232,227,0.52)',transition:'all 0.2s'}}>↺ Use as template</button>
                   <button onClick={()=>del(selected.id)} style={{padding:'10px',borderRadius:10,fontSize:12,cursor:'pointer',fontFamily:'inherit',border:'1px solid rgba(239,68,68,0.18)',background:'transparent',color:'rgba(239,68,68,0.55)',transition:'all 0.2s'}}>Delete</button>
                 </div>
               </div>
@@ -880,7 +880,7 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
         {/* Header */}
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
           <span style={{fontSize:13,fontWeight:600,color:'#ede8e3'}}>Image Editor</span>
-          <button onClick={onClose} style={{background:'none',border:'none',cursor:'pointer',color:'rgba(237,232,227,0.4)',fontSize:16,lineHeight:1,padding:0}}>×</button>
+          <button onClick={onClose} style={{background:'none',border:'none',cursor:'pointer',color:'rgba(237,232,227,0.58)',fontSize:16,lineHeight:1,padding:0}}>×</button>
         </div>
 
         {/* Undo / Redo */}
@@ -899,7 +899,7 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
             onKeyDown={e=>e.key==='Enter'&&addText()}
             placeholder="Type and press Enter or Add"/>
           <div style={{display:'flex',gap:6,alignItems:'center'}}>
-            <span style={{fontSize:11,color:'rgba(237,232,227,0.35)',flexShrink:0}}>Size</span>
+            <span style={{fontSize:11,color:'rgba(237,232,227,0.52)',flexShrink:0}}>Size</span>
             <input type="range" className="fed-slider" min={12} max={120} value={textSize} onChange={e=>setTextSize(+e.target.value)} style={{flex:1}}/>
             <span style={{fontSize:11,color:'rgba(237,232,227,0.5)',width:24,textAlign:'right'}}>{textSize}</span>
           </div>
@@ -940,18 +940,18 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
           <div style={{display:'flex',flexDirection:'column',gap:8}}>
             {([['Brightness', brightness, setBrightness],['Contrast', contrast, setContrast],['Saturation', saturation, setSaturation],['Blur', blur, setBlur]] as [string, number, (v: number)=>void][]).map(([label, val, setter])=>(
               <div key={label} style={{display:'flex',alignItems:'center',gap:6}}>
-                <span style={{fontSize:11,color:'rgba(237,232,227,0.35)',width:68,flexShrink:0}}>{label}</span>
+                <span style={{fontSize:11,color:'rgba(237,232,227,0.52)',width:68,flexShrink:0}}>{label}</span>
                 <input type="range" className="fed-slider" min={label==='Blur'?0:-100} max={100} value={val}
                   onChange={e=>{
                     const v = +e.target.value; setter(v)
                     applyFilter(label==='Brightness'?v:brightness, label==='Contrast'?v:contrast, label==='Saturation'?v:saturation, label==='Blur'?v:blur, grayscale)
                   }}
                   style={{flex:1}}/>
-                <span style={{fontSize:10,color:'rgba(237,232,227,0.4)',width:30,textAlign:'right'}}>{val>0&&label!=='Blur'?'+':''}{val}</span>
+                <span style={{fontSize:10,color:'rgba(237,232,227,0.58)',width:30,textAlign:'right'}}>{val>0&&label!=='Blur'?'+':''}{val}</span>
               </div>
             ))}
             <div style={{display:'flex',alignItems:'center',gap:8}}>
-              <span style={{fontSize:11,color:'rgba(237,232,227,0.35)',flex:1}}>Grayscale</span>
+              <span style={{fontSize:11,color:'rgba(237,232,227,0.52)',flex:1}}>Grayscale</span>
               <button onClick={()=>{const g=!grayscale;setGrayscale(g);applyFilter(brightness,contrast,saturation,blur,g)}}
                 style={{width:36,height:20,borderRadius:10,cursor:'pointer',border:'none',position:'relative',background:grayscale?'#7FB897':'rgba(255,255,255,0.12)',transition:'background 0.2s',padding:0,flexShrink:0}}>
                 <span style={{position:'absolute',width:14,height:14,borderRadius:'50%',background:'#fff',top:3,left:grayscale?18:3,transition:'left 0.2s'}}/>
@@ -965,10 +965,10 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
           <div className="fed-section" style={{padding:'10px 12px',background:'rgba(127,184,151,0.06)',border:'1px solid rgba(127,184,151,0.15)',borderRadius:10}}>
             <span className="fed-label" style={{color:'#7FB897'}}>Selected object</span>
             <div style={{display:'flex',alignItems:'center',gap:6}}>
-              <span style={{fontSize:11,color:'rgba(237,232,227,0.35)',width:52,flexShrink:0}}>Opacity</span>
+              <span style={{fontSize:11,color:'rgba(237,232,227,0.52)',width:52,flexShrink:0}}>Opacity</span>
               <input type="range" className="fed-slider" min={10} max={100} value={opacity}
                 onChange={e=>{setOpacity(+e.target.value);updateSelectedOpacity(+e.target.value)}} style={{flex:1}}/>
-              <span style={{fontSize:10,color:'rgba(237,232,227,0.4)',width:30,textAlign:'right'}}>{opacity}%</span>
+              <span style={{fontSize:10,color:'rgba(237,232,227,0.58)',width:30,textAlign:'right'}}>{opacity}%</span>
             </div>
             {/* Layer order */}
             <div className="fed-row">
@@ -1005,7 +1005,7 @@ function ImageEditor({ asset, onClose, onSave }: { asset: StudioAsset; onClose: 
       {/* Canvas area */}
       <div className="fed-canvas-wrap">
         {loading && (
-          <div style={{position:'absolute',display:'flex',flexDirection:'column',alignItems:'center',gap:12,color:'rgba(237,232,227,0.4)'}}>
+          <div style={{position:'absolute',display:'flex',flexDirection:'column',alignItems:'center',gap:12,color:'rgba(237,232,227,0.58)'}}>
             <div style={{width:28,height:28,border:'2px solid rgba(127,184,151,0.3)',borderTopColor:'#7FB897',borderRadius:'50%',animation:'spin 0.8s linear infinite'}}/>
             <span style={{fontSize:12}}>Loading canvas…</span>
           </div>
@@ -1084,11 +1084,11 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
 
   return (
     <div style={{maxWidth:720,padding:'40px 40px',position:'relative',zIndex:1}}>
-      <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.28)',marginBottom:14}}>ARIA STUDIO · VIDEO</p>
+      <p style={{fontSize:10,fontWeight:600,letterSpacing:'0.12em',textTransform:'uppercase',color:'rgba(237,232,227,0.52)',marginBottom:14}}>ARIA STUDIO · VIDEO</p>
       <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:32,fontWeight:400,margin:'0 0 8px',color:'#ede8e3'}}>
-        Text-to-video <em style={{color:'rgba(237,232,227,0.38)'}}>with Google Veo</em>
+        Text-to-video <em style={{color:'rgba(237,232,227,0.52)'}}>with Google Veo</em>
       </h2>
-      <p style={{fontSize:14,color:'rgba(237,232,227,0.38)',margin:'0 0 32px',lineHeight:1.7}}>
+      <p style={{fontSize:14,color:'rgba(237,232,227,0.52)',margin:'0 0 32px',lineHeight:1.7}}>
         Describe a short video clip. Veo generates a 5-second 720p clip. Generation takes 1–3 minutes.
       </p>
 
@@ -1099,7 +1099,7 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
       </div>
 
       <div style={{marginBottom:24}}>
-        <span className="lbl">Animate a library image <span style={{textTransform:'none',letterSpacing:0,color:'rgba(237,232,227,0.2)',fontWeight:400,marginLeft:6}}>(optional)</span></span>
+        <span className="lbl">Animate a library image <span style={{textTransform:'none',letterSpacing:0,color:'rgba(237,232,227,0.52)',fontWeight:400,marginLeft:6}}>(optional)</span></span>
         {readyAssets.length>0 ? (
           <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:8}}>
             {readyAssets.map(a=>(
@@ -1110,7 +1110,7 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
             ))}
           </div>
         ) : (
-          <p style={{fontSize:12,color:'rgba(237,232,227,0.25)',margin:'0 0 8px'}}>Generate some images first to use them as video starting frames.</p>
+          <p style={{fontSize:12,color:'rgba(237,232,227,0.52)',margin:'0 0 8px'}}>Generate some images first to use them as video starting frames.</p>
         )}
         {imageUrl&&<p style={{fontSize:11,color:'#7FB897',margin:'4px 0 0'}}>{'✓ Image selected for image-to-video'}</p>}
         <div style={{marginTop:10,display:'flex',alignItems:'center',gap:10}}>
@@ -1134,15 +1134,15 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
             <div style={{width:16,height:16,border:'2px solid rgba(127,184,151,0.3)',borderTopColor:'#7FB897',borderRadius:'50%',animation:'spin 0.8s linear infinite',flexShrink:0}}/>
             <span style={{fontSize:14,fontWeight:500,color:'#7FB897'}}>Generating your video…</span>
           </div>
-          <p style={{fontSize:13,color:'rgba(237,232,227,0.38)',margin:0,lineHeight:1.6}}>Veo is creating your clip. This typically takes 1–3 minutes. Keep this tab open.</p>
-          {jobId&&<p style={{fontSize:10,color:'rgba(237,232,227,0.2)',marginTop:8,fontFamily:'monospace'}}>{'Job: ' + jobId.slice(0,40) + '…'}</p>}
+          <p style={{fontSize:13,color:'rgba(237,232,227,0.52)',margin:0,lineHeight:1.6}}>Veo is creating your clip. This typically takes 1–3 minutes. Keep this tab open.</p>
+          {jobId&&<p style={{fontSize:10,color:'rgba(237,232,227,0.52)',marginTop:8,fontFamily:'monospace'}}>{'Job: ' + jobId.slice(0,40) + '…'}</p>}
           <div className="pw" style={{marginTop:14}}><div className="pf" style={{animation:'progress 120s ease-in-out forwards'}}/></div>
         </div>
       )}
 
       {videoStatus==='completed'&&videoUrl&&(
         <div style={{marginTop:24}}>
-          <p style={{fontSize:11,fontWeight:600,color:'rgba(237,232,227,0.35)',letterSpacing:'0.08em',textTransform:'uppercase',marginBottom:12}}>Your video</p>
+          <p style={{fontSize:11,fontWeight:600,color:'rgba(237,232,227,0.52)',letterSpacing:'0.08em',textTransform:'uppercase',marginBottom:12}}>Your video</p>
           <div style={{borderRadius:16,overflow:'hidden',background:'rgba(0,0,0,0.4)',border:'1px solid rgba(255,255,255,0.07)',marginBottom:14}}>
             <video controls style={{width:'100%',display:'block',maxHeight:480}} src={videoUrl}/>
           </div>

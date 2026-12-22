@@ -116,7 +116,7 @@ function IncidentGuide() {
           <p className="text-[12px] text-[rgba(255,255,255,0.55)]">Step-by-step help, in the right order. Aria records when you did each step — useful when you dispute it with your bank.</p>
         </div>
         {!open && (
-          <button onClick={() => setOpen(true)} className="text-[13px] font-semibold px-4 py-2 rounded-xl text-white bg-red-500/80 hover:bg-red-500">Get help now</button>
+          <button onClick={() => setOpen(true)} className="shrink-0 text-[13px] font-semibold px-4 py-2 rounded-xl text-white bg-red-500/80 hover:bg-red-500">Get help now</button>
         )}
       </div>
 

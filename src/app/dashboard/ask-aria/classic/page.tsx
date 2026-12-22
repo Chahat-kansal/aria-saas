@@ -1166,20 +1166,20 @@ export default function AskAriaPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h7" />
               </svg>
             </button>
-            <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.28)' }}>Conversation</span>
+            <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)' }}>Conversation</span>
             {vitals?.revenue_today != null && (
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.22)' }}>
+              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>
                 · <span style={{ color: T.sage }}>${vitals.revenue_today.toFixed(0)}</span> today
               </span>
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Link href="/dashboard/ask-aria/intelligence"
-              style={{ fontSize: 11, padding: '4px 10px', borderRadius: 7, color: 'rgba(255,255,255,0.38)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', textDecoration: 'none', fontFamily: T.body }}>
+              style={{ fontSize: 11, padding: '4px 10px', borderRadius: 7, color: 'rgba(255,255,255,0.55)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', textDecoration: 'none', fontFamily: T.body }}>
               ✦ Intel
             </Link>
             <button onClick={newConversation}
-              style={{ fontSize: 11, padding: '4px 10px', borderRadius: 7, color: 'rgba(255,255,255,0.38)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', cursor: 'pointer', fontFamily: T.body }}>
+              style={{ fontSize: 11, padding: '4px 10px', borderRadius: 7, color: 'rgba(255,255,255,0.55)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', cursor: 'pointer', fontFamily: T.body }}>
               New
             </button>
           </div>
@@ -1393,7 +1393,7 @@ export default function AskAriaPage() {
                   </button>
                 </div>
                 {pendingActionProposeOnly && (
-                  <p className="text-[10px] text-center" style={{ color: 'rgba(255,255,255,0.3)' }}>
+                  <p className="text-[10px] text-center" style={{ color: 'rgba(255,255,255,0.5)' }}>
                     Price and roster changes require manual review before execution
                   </p>
                 )}
