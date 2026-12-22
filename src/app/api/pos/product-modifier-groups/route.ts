@@ -86,6 +86,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (groupIds.length > 0) {
     const { error: insErr } = await supabase.from('pos_product_modifier_groups').insert(
       groupIds.map((gid, idx) => ({
+        business_id: bid, // NOT NULL — left out, the old links were deleted and the new ones refused
         product_id: productId,
         group_id: gid,
         display_order: idx,

@@ -36,14 +36,15 @@ async function _GET(req: Request) {
 
   const { data, error } = await supabase
     .from('pos_modifiers')
-    .select('*')
+    .select('*, pos_modifier_groups(name)')
     .eq('business_id', bid)
-    .order('modifier_group', { ascending: true })
     .order('name', { ascending: true });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const modifiers = data ?? [];
+  // modifier_group was a column in an older schema; the group is now a row the modifier points at.
+  const modifiers = (data ?? []).map(({ pos_modifier_groups: g, ...m }) => ({ ...m, modifier_group: (g as { name?: string } | null)?.name ?? null }))
+    .sort((a, b) => String(a.modifier_group ?? '').localeCompare(String(b.modifier_group ?? '')));
   const groupSet = new Set<string>();
   for (const m of modifiers) {
     if (m.modifier_group) groupSet.add(m.modifier_group as string);

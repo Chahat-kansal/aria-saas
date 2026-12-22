@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 55
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -165,14 +166,14 @@ If NO items are producible (e.g. a liquor store selling only packaged goods), re
       notes: p.reason ?? `AI estimate for ${dayOfWeek}`,
     }))
 
-    await supabaseAdmin.from('pos_production_plans')
-      .upsert(plans, { onConflict: 'business_id,plan_date,product_id' })
+    const { error: planErr } = await upsertByKey(supabaseAdmin, 'pos_production_plans', plans, { key: ['business_id', 'plan_date', 'product_id'] })
+    if (planErr) return NextResponse.json({ error: 'The plan was not saved: ' + planErr.message }, { status: 500 })
 
     return NextResponse.json({ plans, ai: true, day: dayOfWeek })
   }
 
   // Manual single item
-  const { data, error } = await supabaseAdmin.from('pos_production_plans').upsert({
+  const { data, error } = await upsertByKey(supabaseAdmin, 'pos_production_plans', [{
     business_id: bid,
     plan_date: body.plan_date,
     product_id: body.product_id,
@@ -181,9 +182,9 @@ If NO items are producible (e.g. a liquor store selling only packaged goods), re
     actual_qty: body.actual_qty != null ? Number(body.actual_qty) : null,
     notes: body.notes ?? null,
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'business_id,plan_date,product_id' }).select().single()
+  }], { key: ['business_id', 'plan_date', 'product_id'], select: '*' })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ plan: data })
+  return NextResponse.json({ plan: data[0] ?? null })
 }
 
 // SECURITY-CRITICAL-4 (1.4) fixed this by scoping the update to business_id, not just the

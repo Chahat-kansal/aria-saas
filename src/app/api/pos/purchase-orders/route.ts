@@ -47,13 +47,14 @@ async function _GET(req: Request) {
   const bizId = await getBizId(supabase, user.id)
   if (!bizId) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
-  const { data: orders } = await supabaseAdmin
+  const { data: orders, error: ordersErr } = await supabaseAdmin
     .from('pos_purchase_orders')
-    .select('*, pos_suppliers(name, contact_email)')
+    .select('*, pos_suppliers(name, contact_email:email)')
     .eq('business_id', bizId)
     .order('created_at', { ascending: false })
     .limit(100)
 
+  if (ordersErr) return NextResponse.json({ error: ordersErr.message }, { status: 500 })
   return NextResponse.json({ orders: orders ?? [] })
 }
 

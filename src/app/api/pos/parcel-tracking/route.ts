@@ -273,9 +273,9 @@ async function _PATCH(req: Request, _context: unknown, { userId, businessId: bid
       if (liveData.status === 'delivered' && existing.status !== 'delivered') {
         // FIX-SWEEP-A P8 — still not awaited (activity log, off the request), but its error is read.
         void Promise.resolve(supabaseAdmin.from('audit_logs').insert({
-          business_id: bid, entity: 'parcel_tracking', entity_id: body.id,
+          business_id: bid, resource_type: 'parcel_tracking', resource_id: body.id,
           action: 'delivered', user_id: userId,
-          details: { tracking_number: existing.tracking_number, carrier: existing.carrier_name },
+          metadata: { tracking_number: existing.tracking_number, carrier: existing.carrier_name },
         })).then(({ error: logErr }) => {
           if (logErr) console.error('[parcel-tracking] delivered activity row NOT written for', body.id, logErr.message)
         }).catch((e: unknown) => console.error('[parcel-tracking] delivered activity insert threw:', (e as Error)?.message))

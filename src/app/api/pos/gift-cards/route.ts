@@ -111,7 +111,14 @@ async function _PATCH(req: Request) {
     const { data, error } = await supabase.from('pos_gift_cards')
       .update({ balance: newBalance, is_active: true }).eq('id', id).eq('business_id', biz.id).select().single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    waitUntil((async () => { try { await supabase.from('gift_card_transactions').insert({ gift_card_id: id, business_id: biz.id, type: 'reload', amount: reload, balance_after: newBalance, staff_name: user.email ?? null, note: body.note || null }) } catch (e) { console.error('[silent-catch]', e) } })())
+    // 'reload' is not a type the ledger accepts: the top-up changed the balance and left no history.
+    const { error: ledgerErr } = await supabase.from('gift_card_transactions').insert({ gift_card_id: id, business_id: biz.id, type: 'topup', amount: reload, balance_after: newBalance, staff_name: user.email ?? null, note: body.note || null })
+    if (ledgerErr) {
+      console.error('[gift-cards] top-up not in the ledger, balance put back:', ledgerErr.message)
+      const { error: backErr } = await supabase.from('pos_gift_cards').update({ balance: card.balance }).eq('id', id).eq('business_id', biz.id).eq('balance', newBalance)
+      if (backErr) console.error('[gift-cards] balance could NOT be put back for', id, backErr.message)
+      return NextResponse.json({ error: 'The top-up was not saved — please try again.' }, { status: 500 })
+    }
     return NextResponse.json({ gift_card: data })
   }
 

@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
@@ -60,7 +61,12 @@ export async function POST(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+  // outlet_id is NOT NULL: without it no batch was ever saved from the till.
+  const outletId = await resolveOutletId(supabase, String(body.business_id), (body as { outlet_id?: string | null }).outlet_id)
+  if (!outletId) return NextResponse.json({ error: 'This business has no outlet to hold stock' }, { status: 400 })
+
   const { data, error } = await supabase.from('pos_product_batches').insert({
+    outlet_id: outletId,
     business_id: body.business_id,
     product_id: body.product_id,
     expiry_date: body.expiry_date,

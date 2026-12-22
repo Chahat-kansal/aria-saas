@@ -141,7 +141,7 @@ async function _POST() {
   } else {
     const allProducts = await fetchAllProducts()
     if (allProducts.length) {
-      await supabase.from('pos_outlet_inventory').upsert(
+      const { error: invErr } = await supabase.from('pos_outlet_inventory').upsert(
         allProducts.flatMap(p =>
           outlets.map(o => ({
             business_id: biz.id,
@@ -149,8 +149,9 @@ async function _POST() {
             outlet_id: o.id,
           }))
         ),
-        { onConflict: 'product_id,outlet_id' }
+        { onConflict: 'business_id,product_id,outlet_id' }
       )
+      if (invErr) console.error('[seed-cafe-products] stock rows not created:', invErr.message)
     }
   }
 

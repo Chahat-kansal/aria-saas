@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -206,8 +207,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   // Batch upsert: barcode conflict
   for (let i = 0; i < withBarcode.length; i += 250) {
     const chunk = withBarcode.slice(i, i + 250)
-    const { error } = await supabaseAdmin.from('pos_products')
-      .upsert(chunk as never[], { onConflict: 'business_id,barcode', ignoreDuplicates: false })
+    const { error } = await upsertByKey(supabaseAdmin, 'pos_products', chunk as Array<Record<string, unknown>>, { key: ['business_id', 'barcode'] })
     if (error) {
       errors.push(`Barcode batch ${Math.floor(i / 250) + 1}: ${error.message}`)
     } else {
@@ -218,8 +218,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   // Batch upsert: sku conflict
   for (let i = 0; i < withSku.length; i += 250) {
     const chunk = withSku.slice(i, i + 250)
-    const { error } = await supabaseAdmin.from('pos_products')
-      .upsert(chunk as never[], { onConflict: 'business_id,sku', ignoreDuplicates: false })
+    const { error } = await upsertByKey(supabaseAdmin, 'pos_products', chunk as Array<Record<string, unknown>>, { key: ['business_id', 'sku'] })
     if (error) {
       errors.push(`SKU batch ${Math.floor(i / 250) + 1}: ${error.message}`)
     } else {

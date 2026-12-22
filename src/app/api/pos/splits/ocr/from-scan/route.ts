@@ -34,7 +34,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
     tax_amount: tax,
     discount_amount: 0,
     total_amount: total,
-    payment_method: 'pending',
+    payment_method: 'split', // how a split bill is paid; 'pending' is not an allowed method (status says it is unpaid)
     status: 'draft',
     notes: `From OCR scan ${scan_id}`,
     created_at: new Date().toISOString(),
@@ -44,7 +44,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
 
   // Create sale items from OCR items
   if (items.length > 0) {
-    await supabase.from('pos_sale_items').insert(
+    const { error: itemsErr } = await supabase.from('pos_sale_items').insert(
       items.map(i => ({
         sale_id: sale.id,
         business_id: bid,
@@ -56,10 +56,12 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
         discount_percent: 0,
       }))
     )
+    if (itemsErr) return NextResponse.json({ error: 'The bill was created but its items were not saved: ' + itemsErr.message }, { status: 500 })
   }
 
   // Link scan to sale
-  await supabase.from('receipt_ocr_scans').update({ sale_id: sale.id }).eq('id', scan_id)
+  const { error: linkErr } = await supabase.from('receipt_ocr_scans').update({ sale_id: sale.id }).eq('id', scan_id)
+  if (linkErr) console.error('[splits/ocr] scan not linked to the bill:', linkErr.message)
 
   return NextResponse.json({ sale_id: sale.id, sale_number: saleNumber, item_count: items.length })
 }

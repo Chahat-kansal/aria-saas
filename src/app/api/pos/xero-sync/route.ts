@@ -24,14 +24,15 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   const syncDate = body.date ?? new Date(Date.now() - 86400000).toISOString().split('T')[0]
 
   // Get Xero integration
-  const { data: integration } = await supabaseAdmin
+  const { data: integration, error: intErr } = await supabaseAdmin
     .from('pos_oauth_integrations')
     .select('*')
     .eq('business_id', bid)
     .eq('integration_key', 'xero')
-    .eq('status', 'active')
+    .eq('status', 'connected') // the table's word for it; 'active' never matched, so Xero always read as not connected
     .maybeSingle()
 
+  if (intErr) return NextResponse.json({ error: intErr.message }, { status: 500 })
   if (!integration) return NextResponse.json({ error: 'Xero not connected. Connect via Setup → Integrations.' }, { status: 400 })
 
   // SECURITY-RESIDUE-FIX-1 PART 4 — this refresh used to read/write both token columns as plain
@@ -155,9 +156,10 @@ async function _POST(req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   const journalId = xeroData.ManualJournals?.[0]?.ManualJournalID
 
   // Log sync
-  await supabaseAdmin.from('pos_oauth_integrations').update({
-    last_synced_at: new Date().toISOString(),
+  const { error: stampErr } = await supabaseAdmin.from('pos_oauth_integrations').update({
+    last_sync_at: new Date().toISOString(),
   }).eq('id', integration.id)
+  if (stampErr) console.error('[xero-sync] sent, but the time was not saved:', stampErr.message)
 
   return NextResponse.json({
     ok: true,

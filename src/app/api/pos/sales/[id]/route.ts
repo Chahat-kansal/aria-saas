@@ -41,14 +41,15 @@ async function _GET(req: Request, { params }: { params: { id: string } }) {
   const action = new URL(req.url).searchParams.get('action');
 
   if (action === 'audit') {
-    const { data: edits } = await supabase
+    const { data: edits, error: editsErr } = await supabase
       .from('pos_sale_edits')
       .select('*')
       .eq('sale_id', params.id)
       .eq('business_id', bid)
-      .order('created_at', { ascending: false })
+      .order('edited_at', { ascending: false })
       .limit(100);
-    return NextResponse.json({ edits: edits ?? [] });
+    if (editsErr) return NextResponse.json({ error: editsErr.message }, { status: 500 });
+    return NextResponse.json({ edits: (edits ?? []).map(e => ({ ...e, created_at: e.edited_at })) });
   }
 
   const { data: sale } = await supabase

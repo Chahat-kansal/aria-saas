@@ -94,13 +94,27 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (!action || !product_id) return NextResponse.json({ error: 'action and product_id required' }, { status: 400 })
 
   // Verify ownership via RLS (use user's supabase client), now also explicitly scoped by business_id
-  const { data: prod } = await supabase.from('pos_products').select('id, price, stock_quantity, name').eq('id', product_id).eq('business_id', bid).maybeSingle()
+  const { data: prod } = await supabase.from('pos_products').select('id, price, stock_quantity, name, cost_price').eq('id', product_id).eq('business_id', bid).maybeSingle()
   if (!prod) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
+
+  // BROKEN-WRITES-1 (B22) — pos_waste_log needs business_id, product_name and quantity. The insert named two
+  // columns that do not exist, so stock went down and no waste was ever recorded.
+  const logWaste = async (quantity: number, reason: string): Promise<string | null> => {
+    const cost = Number(prod.cost_price)
+    const { error } = await supabaseAdmin.from('pos_waste_log').insert({
+      business_id: bid, product_id, product_name: prod.name ?? 'Item', quantity, reason,
+      cost_cents: cost > 0 ? Math.round(cost * quantity * 100) : null, // no cost on file = unknown, not free
+      recorded_at: new Date().toISOString(),
+    })
+    if (error) console.error('[expiry-alerts] waste not recorded:', error.message)
+    return error?.message ?? null
+  }
 
   if (action === 'mark_down') {
     const pct = Math.min(Math.max(Number(markdown_pct ?? 20), 1), 99)
     const newPrice = +(Number(prod.price ?? 0) * (1 - pct / 100)).toFixed(2)
-    await supabaseAdmin.from('pos_products').update({ price: newPrice, updated_at: new Date().toISOString() }).eq('id', product_id).eq('business_id', bid)
+    const { error: priceErr } = await supabaseAdmin.from('pos_products').update({ price: newPrice, updated_at: new Date().toISOString() }).eq('id', product_id).eq('business_id', bid)
+    if (priceErr) return NextResponse.json({ error: priceErr.message }, { status: 500 })
     if (alert_id) await supabaseAdmin.from('pos_expiry_alerts').update({ acknowledged: true }).eq('id', alert_id).eq('business_id', bid)
     return NextResponse.json({ ok: true, new_price: newPrice })
   }
@@ -108,15 +122,18 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (action === 'write_off') {
     const qty = Math.min(Number(write_off_qty ?? prod.stock_quantity ?? 0), Number(prod.stock_quantity ?? 0))
     const newQty = Math.max(0, Number(prod.stock_quantity ?? 0) - qty)
-    await supabaseAdmin.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', product_id).eq('business_id', bid)
-    // Log to waste if table exists (best-effort)
-    try { await supabaseAdmin.from('pos_waste_log').insert({ product_id, qty_written_off: qty, reason: 'Expired — write off', created_at: new Date().toISOString() }) } catch { /* table may not exist */ }
+    // Waste first: if it cannot be recorded, the stock is left alone and the owner can try again.
+    const wasteErr = await logWaste(qty, 'Expired — write off')
+    if (wasteErr) return NextResponse.json({ error: 'Nothing was written off: ' + wasteErr }, { status: 500 })
+    const { error: stockErr } = await supabaseAdmin.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', product_id).eq('business_id', bid)
+    if (stockErr) return NextResponse.json({ error: 'The waste was recorded, but the stock count was not changed: ' + stockErr.message }, { status: 500 })
     if (alert_id) await supabaseAdmin.from('pos_expiry_alerts').update({ acknowledged: true }).eq('id', alert_id).eq('business_id', bid)
     return NextResponse.json({ ok: true, new_qty: newQty })
   }
 
   if (action === 'log_waste') {
-    try { await supabaseAdmin.from('pos_waste_log').insert({ product_id, qty_written_off: write_off_qty ?? 0, reason: 'Expiry waste log', created_at: new Date().toISOString() }) } catch { /* best-effort */ }
+    const wasteErr = await logWaste(Number(write_off_qty ?? 0), 'Expiry waste log')
+    if (wasteErr) return NextResponse.json({ error: 'The waste was not recorded: ' + wasteErr }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 

@@ -53,11 +53,20 @@ async function _POST(req: Request) {
   const { name, discount_percent, price_list_id } = await req.json();
   if (!name) return NextResponse.json({ error: 'name required' }, { status: 400 });
 
+  // pos_customer_groups has no price_list_id: the link is kept on the price list (customer_group_ids).
   const { data, error } = await supabase.from('pos_customer_groups').insert({
-    business_id: bid, name, discount_percent: discount_percent ?? 0, price_list_id: price_list_id ?? null,
+    business_id: bid, name, discount_percent: discount_percent ?? 0,
   }).select().single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (price_list_id) {
+    const { data: list, error: listErr } = await supabase.from('pos_price_lists')
+      .select('customer_group_ids').eq('id', price_list_id).eq('business_id', bid).maybeSingle();
+    const { error: linkErr } = listErr || !list ? { error: listErr ?? { message: 'price list not found' } } : await supabase.from('pos_price_lists')
+      .update({ customer_group_ids: [...new Set([...((list.customer_group_ids as string[] | null) ?? []), data.id as string])] })
+      .eq('id', price_list_id).eq('business_id', bid);
+    if (linkErr) return NextResponse.json({ error: 'The group was saved, but not linked to the price list: ' + linkErr.message, group: data }, { status: 500 });
+  }
   return NextResponse.json({ group: data });
 }
 

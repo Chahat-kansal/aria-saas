@@ -29,9 +29,9 @@ async function _GET(_req: Request, _context: unknown, { supabase, businessId: bi
       .order('created_at', { ascending: false })
       .limit(10),
     supabase.from('pos_users')
-      .select('id, name, last_seen_at')
+      .select('id, name, last_seen_at:last_login_at')
       .eq('business_id', bid)
-      .gte('last_seen_at', new Date(Date.now() - 60 * 60_000).toISOString())
+      .gte('last_login_at', new Date(Date.now() - 60 * 60_000).toISOString())
       .limit(20),
   ]);
 
