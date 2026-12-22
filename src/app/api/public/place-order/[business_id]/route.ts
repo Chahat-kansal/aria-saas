@@ -1,8 +1,8 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-import { isSoldOut } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
+import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 
@@ -14,6 +14,8 @@ import { getCxSession } from '@/lib/cx/get-cx-session'
 import { createSale, type CreateSaleItem } from '@/lib/pos/create-sale'
 import { encryptCustomerPII } from '@/lib/aria/customer-pii'
 import { onlineSaleInitialStatus } from '@/lib/pos/online-sale-status'
+import { verifyOrder, type OrderModifier, type OrderProduct, type OrderSettings } from '@/lib/ordering/verify-order'
+import { priceOverrides, resolveActiveMenu, type SchedulableMenu } from '@/lib/ordering/menu-config'
 
 function adminClient() {
   return createClient(
@@ -44,8 +46,8 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   const session = await getCxSession(req, business_id)
   if (!session) return NextResponse.json({ error: 'Sign in to place an order' }, { status: 401 })
 
-  const body = await req.json() as {
-    customer_name?: string          // dead param — name derived from session + pos_customers
+  const body = await req.json().catch(() => null) as {
+    customer_name?: string          // used only when the member has no name on file (was ignored → "Member")
     customer_phone?: string         // dead param — phone from session
     customer_email?: string         // dead param — email from session
     items: ItemInput[]
@@ -54,13 +56,15 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     payment_method?: string
     pickup_time?: string
     fulfillment_type?: string
+    delivery_address?: string
+    menu_key?: string               // which /menu/<slug>/<key> page the prices were read on
     source?: string
-  }
+  } | null
 
-  if (!body.items?.length)
+  if (!body || !Array.isArray(body.items) || !body.items.length)
     return NextResponse.json({ error: 'items required' }, { status: 400 })
 
-  const { data: biz } = await sb.from('businesses').select('id').eq('id', business_id).eq('is_active', true).maybeSingle()
+  const { data: biz } = await sb.from('businesses').select('id, timezone').eq('id', business_id).eq('is_active', true).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   // ── Derive identity from session (not body) ──
@@ -74,76 +78,60 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const sessionCustTyped = sessionCust as { id: string; name: string | null; phone: string | null } | null
   const customerPhone = session.phone ?? sessionCustTyped?.phone ?? null
-  const customerName = (sessionCustTyped?.name ?? '').trim() || session.email?.split('@')[0] || 'Member'
+  const customerName = (sessionCustTyped?.name ?? '').trim() || String(body.customer_name ?? '').trim().slice(0, 80) || session.email?.split('@')[0] || 'Member'
 
   // ── Server-side price verification ──
   // client-supplied unit_price is NEVER used for financial computation.
-  const productIds = [...new Set(body.items.map(i => i.product_id))]
+  const productIds = [...new Set(body.items.map(i => i.product_id).filter(Boolean))]
   const modifierIds = [...new Set(
     body.items.flatMap(i => (i.modifiers ?? []).map(m => m.id)).filter(Boolean)
   )]
 
-  const [prodRes, modRes] = await Promise.all([
+  const [prodRes, modRes, settingsRes, menusRes, outletRes] = await Promise.all([
     sb.from('pos_products')
-      .select('id, name, price, status')
+      .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status')
       .eq('business_id', business_id)
       .in('id', productIds),
     modifierIds.length > 0
       ? sb.from('pos_modifiers')
-          .select('id, price_cents')
+          .select('id, name, price_cents')
           .eq('business_id', business_id)
+          .eq('is_active', true)
           .in('id', modifierIds)
-      : Promise.resolve({ data: [] as { id: string; price_cents: number }[], error: null }),
+      : Promise.resolve({ data: [] as OrderModifier[], error: null }),
+    sb.from('pos_online_settings')
+      .select('enabled, accept_orders, pickup_enabled, delivery_enabled, delivery_fee, min_order_amount, prep_time_minutes')
+      .eq('business_id', business_id).maybeSingle(),
+    // Only the QR menu shows menu prices; the customer app and the store show the product's own price.
+    body.source === 'web'
+      ? sb.from('menu_configs').select('menu_key, is_default, active_from, active_to, days_of_week, item_overrides').eq('business_id', business_id)
+          .order('is_default', { ascending: false }).order('created_at', { ascending: true })
+      : Promise.resolve({ data: [] as SchedulableMenu[], error: null }),
+    sb.from('pos_outlets').select('id').eq('business_id', business_id).eq('is_active', true)
+      .order('is_default', { ascending: false }).order('created_at', { ascending: true }).limit(1).maybeSingle(),
   ])
 
-  if (prodRes.error) return NextResponse.json({ error: 'Product lookup failed' }, { status: 500 })
-
-  const prodPrices = new Map<string, number>()
-  for (const p of (prodRes.data ?? []) as { id: string; price: number }[]) {
-    prodPrices.set(p.id, Number(p.price) || 0)
+  const lookupErr = prodRes.error ?? modRes.error ?? settingsRes.error ?? menusRes.error
+  if (lookupErr) {
+    console.error('[place-order] lookup failed:', lookupErr.message)
+    return NextResponse.json({ error: 'We could not check your order just now. Nothing was placed. Please try again.' }, { status: 500 })
   }
 
-  const missingProducts = body.items.filter(i => !prodPrices.has(i.product_id))
-  if (missingProducts.length > 0) {
-    return NextResponse.json({ error: 'One or more items are no longer available' }, { status: 400 })
-  }
-
-  // TILL-FIX-1 P1 — refused here too: the page may have been open since before it sold out. Nothing is
-  // written and nothing is charged; the customer is told which item to take out.
-  const soldOut = ((prodRes.data ?? []) as Array<{ id: string; name?: string | null; status?: string | null }>).filter(isSoldOut)
-  if (soldOut.length > 0) {
-    const names = soldOut.map(p => p.name ?? 'An item').join(', ')
-    return NextResponse.json({
-      error: `Sold out: ${names}. Please take ${soldOut.length === 1 ? 'it' : 'them'} out of your order and try again.`,
-      sold_out: soldOut.map(p => p.id),
-    }, { status: 409 })
-  }
-
-  const modPrices = new Map<string, number>()
-  for (const m of (modRes.data ?? []) as { id: string; price_cents: number }[]) {
-    modPrices.set(m.id, Number(m.price_cents) || 0)
-  }
-
-  // Build verified items with server-authoritative prices.
-  // Modifier price falls back to max(0, clientValue) when not found in DB (deleted modifier).
-  const verifiedItems = body.items.map(item => ({
-    product_id: item.product_id,
-    product_name: item.product_name,
-    quantity: item.quantity,
-    unit_price: prodPrices.get(item.product_id)!,
-    modifiers: (item.modifiers ?? []).map(m => ({
-      id: m.id,
-      name: m.name,
-      price_cents: modPrices.has(m.id) ? modPrices.get(m.id)! : Math.max(0, m.price_cents ?? 0),
-    })),
-    ...(item.config ? { config: item.config } : {}),
-    ...(item.note ? { note: item.note } : {}),
-  }))
-
-  const subtotal = verifiedItems.reduce((s, item) => {
-    const modsCents = (item.modifiers ?? []).reduce((ms, m) => ms + (m.price_cents ?? 0), 0)
-    return s + item.quantity * (item.unit_price + modsCents / 100)
-  }, 0)
+  const menus = (menusRes.data ?? []) as SchedulableMenu[]
+  const menu = menus.find(m => m.menu_key === body.menu_key) ?? resolveActiveMenu(menus, (biz as { timezone?: string | null }).timezone)
+  const checked = verifyOrder({
+    lines: body.items,
+    products: (prodRes.data ?? []) as OrderProduct[],
+    modifiers: (modRes.data ?? []) as OrderModifier[],
+    settings: (settingsRes.data ?? null) as OrderSettings | null,
+    overrides: priceOverrides(menu),
+    fulfillment: body.fulfillment_type,
+    address: body.delivery_address,
+  })
+  if (!checked.ok) return NextResponse.json({ error: checked.error, ...(checked.soldOut ? { sold_out: checked.soldOut } : {}) }, { status: checked.status })
+  const { items: verifiedItems, subtotal, total } = checked
+  const pickupAt = body.pickup_time ? new Date(body.pickup_time) : null
+  const pickupIso = pickupAt && !Number.isNaN(pickupAt.getTime()) ? pickupAt.toISOString() : null
 
   const orderNumber = 'ONL-' + Date.now().toString(36).toUpperCase().slice(-6)
 
@@ -155,10 +143,14 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     customer_email: session.email ?? null,
     items: verifiedItems,
     subtotal,
-    total: subtotal,
+    delivery_fee: checked.deliveryFee,
+    total,
     notes: body.notes ?? body.special_instructions ?? null,
-    pickup_time: body.pickup_time ? new Date(body.pickup_time).toISOString() : null,
-    fulfillment_type: body.fulfillment_type ?? 'pickup',
+    pickup_time: pickupIso,
+    fulfillment_type: checked.fulfillment,
+    delivery_address: checked.address,
+    // The pickup screen lists orders by outlet. No order ever carried one, so it was always empty.
+    outlet_id: (outletRes.data as { id: string } | null)?.id ?? null,
     source: body.source ?? 'online',
     status: 'pending',
   }).select('id, order_number').single()
@@ -252,7 +244,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
       paymentMethod: isCardPayment ? 'card' : 'other',
       subtotal,
       taxAmount: 0,
-      totalAmount: subtotal,
+      totalAmount: total,
       notes: body.notes ?? body.special_instructions ?? null,
       orderType: 'online_order',
       source: 'online_order',
@@ -262,7 +254,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
       status: onlineSaleInitialStatus(isCardPayment),
       customerName,
       customerPhone: normPhone,
-      pickupTime: body.pickup_time ? new Date(body.pickup_time).toISOString() : null,
+      pickupTime: pickupIso,
       skipKds: true,
     })
 
@@ -276,13 +268,13 @@ export async function POST(req: Request, { params }: { params: { business_id: st
       .update({ customer_id: customerId, sale_id: saleId })
       .eq('id', orderId)
   } catch (e) {
-    void sb.from('activity_log').insert({
+    runLater(sb.from('activity_log').insert({
       business_id: bid,
       action_type: 'online_order_earn_error',
       description: '[place-order] sales/loyalty setup failed: ' + (e as Error).message,
       metadata: { order_id: orderId, order_number: orderNumber, error: (e as Error).message },
       created_at: new Date().toISOString(),
-    })
+    }), 'place-order')
   }
 
   let stripeClientSecret: string | null = null
@@ -290,7 +282,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   if (isCardPayment) {
     try {
       const pi = await stripeOrders.paymentIntents.create({
-        amount: Math.round(subtotal * 100),
+        amount: Math.round(total * 100),
         currency: 'aud',
         metadata: {
           kind: 'online_order',
@@ -309,13 +301,13 @@ export async function POST(req: Request, { params }: { params: { business_id: st
         updated_at: new Date().toISOString(),
       }).eq('id', orderId)
     } catch (e) {
-      void sb.from('activity_log').insert({
+      runLater(sb.from('activity_log').insert({
         business_id: bid,
         action_type: 'stripe_pi_error',
         description: '[place-order] PaymentIntent create failed: ' + (e as Error).message,
         metadata: { order_id: orderId, error: (e as Error).message },
         created_at: new Date().toISOString(),
-      })
+      }), 'place-order')
       return NextResponse.json({ error: 'Payment setup failed. Please try again.' }, { status: 500 })
     }
   }
@@ -324,8 +316,8 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     ok: true,
     order_id: orderId,
     order_number: (order as { order_number: string }).order_number,
-    total: subtotal,
-    estimated_ready_minutes: 15,
+    total,
+    estimated_ready_minutes: checked.readyMinutes,
     ...(stripeClientSecret ? {
       stripe_client_secret: stripeClientSecret,
       stripe_publishable_key: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? '',

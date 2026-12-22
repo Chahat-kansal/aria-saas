@@ -5,6 +5,8 @@ import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getBusinessAddress } from '@/lib/business-address'
+import { openingStatus } from '@/lib/public/opening-status'
+import { normaliseTime, type HoursRow } from '@/lib/trading-hours'
 import { LocationsClient } from './LocationsClient'
 
 type Outlet = {
@@ -29,10 +31,16 @@ function hoursToOpeningHoursJson(rows: { day_of_week: number; open_time: string 
   for (const r of rows) {
     const key = DAY_KEYS[r.day_of_week]
     if (!key) continue
-    out[key] = { open: (r.open_time ?? '').slice(0, 5), close: (r.close_time ?? '').slice(0, 5), closed: !!r.is_closed }
+    out[key] = {
+      open: normaliseTime(r.open_time) ?? '', close: normaliseTime(r.close_time) ?? '',
+      // A day the owner left blank is not "open   –  ".
+      closed: !!r.is_closed || !normaliseTime(r.open_time) || !normaliseTime(r.close_time),
+    }
   }
   return out
 }
+
+export const metadata = { title: 'Locations and hours' }
 
 export default async function LocationsPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
@@ -43,7 +51,7 @@ export default async function LocationsPage({ params }: { params: { slug: string
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')
-    .select('name, logo_url')
+    .select('name, logo_url, timezone')
     .eq('id', bid)
     .maybeSingle()
   if (!biz) notFound()
@@ -92,6 +100,7 @@ export default async function LocationsPage({ params }: { params: { slug: string
       bizId={bid}
       bizName={(biz.name as string) ?? ''}
       outlets={outlets}
+      today={openingStatus((hourRows ?? []) as HoursRow[], biz.timezone as string | null)}
     />
   )
 }

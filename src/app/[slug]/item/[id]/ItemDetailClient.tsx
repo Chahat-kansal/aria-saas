@@ -128,25 +128,22 @@ export function ItemDetailClient({ slug, product, modifierGroups }: {
 
   // ── Save to favourites ─────────────────────────────────────────────────────
   const saveFavourite = async () => {
-    let customerId = ''
-    try {
-      const me = await fetch('/api/public/cx/' + slug + '/me', { method: 'POST' })
-        .then(r => r.json()) as { customer_id?: string }
-      customerId = me.customer_id ?? ''
-    } catch { /* ok */ }
-    if (!customerId) return
-    await fetch('/api/public/cx/' + slug + '/favourites', {
+    // Signed out, the heart did nothing at all; and it turned "saved" whatever the server answered.
+    setValidationError(null)
+    const res = await fetch('/api/public/cx/' + slug + '/favourites', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customer_id: customerId, product_id: product.id, nickname: product.name }),
-    })
-    setSaved(true)
+      body: JSON.stringify({ product_id: product.id, nickname: product.name }),
+    }).catch(() => null)
+    if (res?.ok) { setSaved(true); return }
+    if (res?.status === 401) { window.location.href = '/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/item/' + product.id); return }
+    setValidationError('This could not be saved just now. Please try again.')
   }
 
   // ── Add to cart ────────────────────────────────────────────────────────────
   const handleAddToCart = () => {
     setValidationError(null)
     for (const g of modifierGroups) {
-      if (g.required && (!selectedMods[g.id] || selectedMods[g.id].length === 0)) {
+      if (g.options.length > 0 && (selectedMods[g.id]?.length ?? 0) < Math.max(g.min, g.required ? 1 : 0)) {
         setValidationError('Please choose an option for "' + g.name + '"')
         return
       }

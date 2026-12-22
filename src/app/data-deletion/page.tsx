@@ -172,7 +172,7 @@ export default function DataDeletionPage() {
               Our data deletion callback endpoint is:
             </p>
             <div style={{ background: '#030510', border: '1px solid #1A2240', borderRadius: 8, padding: '12px 16px', marginTop: 8, fontFamily: 'monospace', fontSize: 13, color: '#8B5CF6', wordBreak: 'break-all' }}>
-              https://aria-saas-fot6.vercel.app/api/social/data-deletion
+              https://www.ariaos.site/api/social/data-deletion
             </div>
             <p style={{ marginTop: 14 }}>
               When Facebook sends a deletion request to this endpoint, we immediately:

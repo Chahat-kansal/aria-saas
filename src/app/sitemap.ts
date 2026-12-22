@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-const BASE = process.env.NEXT_PUBLIC_URL ?? 'https://ariaos.site';
+const BASE = process.env.NEXT_PUBLIC_URL ?? 'https://www.ariaos.site';
 const NOW = new Date();
 
 export default function sitemap(): MetadataRoute.Sitemap {

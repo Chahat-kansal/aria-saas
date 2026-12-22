@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
@@ -93,10 +94,11 @@ export default function WebsiteChatInstallPage() {
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [enabling, setEnabling] = useState(false);
+  const [activateErr, setActivateErr] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [copied, setCopied] = useState<'script'|'link'|null>(null);
 
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : 'https://ariaos.site';
+  const appUrl = PUBLIC_ORIGIN;
 
   useEffect(() => {
     if (!business?.id) return;
@@ -108,12 +110,13 @@ export default function WebsiteChatInstallPage() {
     if (!business?.id) return;
     setEnabling(true);
     const newKey = 'aria_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-    const { data } = await supabase.from('widget_configs').upsert({
+    const { data, error } = await supabase.from('widget_configs').upsert({
       business_id: business.id, enabled: true, api_key: newKey,
       bot_name: 'Aria', primary_color: '#1D9E75',
       greeting: 'Hi! How can I help you today?',
     }, { onConflict: 'business_id' }).select('api_key').single();
     if (data?.api_key) setApiKey(data.api_key);
+    setActivateErr(error ? 'The chat could not be switched on. Please try again.' : '');
     setEnabling(false);
   };
 
@@ -155,6 +158,7 @@ export default function WebsiteChatInstallPage() {
               <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: '0 0 14px', lineHeight: 1.65 }}>
                 Generates your unique connection key — links your website to your Aria account.
               </p>
+              {activateErr && <p role="alert" style={{ fontSize: 13, color: '#f87171', margin: '0 0 14px' }}>{activateErr}</p>}
               <button onClick={activate} disabled={enabling}
                 style={{ padding: '10px 24px', borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: 'none', background: '#178260', color: '#fff', opacity: enabling ? 0.6 : 1 }}>
                 {enabling ? 'Activating...' : '✦ Activate Aria Chat'}

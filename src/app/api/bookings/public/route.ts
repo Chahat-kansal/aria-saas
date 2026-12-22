@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
 import { fmtDateInTz } from '@/components/booking/tokens'
+import { dayAvailability, tableFor } from '@/lib/booking/availability'
 import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
@@ -26,31 +27,51 @@ const PublicBookingBody = z.object({
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site'
 
-async function sendResendEmail(to: string, subject: string, html: string, businessName?: string) {
+/**
+ * What the guest holding the link may see. These routes returned the whole row, which also carries the
+ * venue's private notes about the guest (aria_notes), the no-show score and payment ids.
+ */
+const GUEST_FIELDS = ['id', 'business_id', 'service_id', 'status', 'customer_name', 'booking_date', 'booking_time', 'duration_minutes', 'party_size', 'notes', 'booking_token', 'booking_services', 'businesses'] as const
+function publicBooking(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const k of GUEST_FIELDS) if (k in row) out[k] = row[k]
+  out.booking_date = row.booking_date ? String(row.booking_date).slice(0, 10) : row.booking_date
+  return out
+}
+
+/** The guest types their own name into an email sent from our domain, so it goes in as text, not HTML. */
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')
+
+/** true only when the mail service accepted it, so the page never says "sent" for a mail that was not. */
+async function sendResendEmail(to: string, subject: string, html: string, businessName?: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY
-  if (!key) return
+  if (!key) return false
   const from = `${businessName ?? 'Bookings'} <bookings@${process.env.RESEND_FROM_DOMAIN ?? 'ariaos.site'}>`
-  await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to, subject, html }),
-  }).catch(() => {})
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to, subject, html }),
+    })
+    if (!res.ok) console.error('[bookings/public] email refused:', res.status)
+    return res.ok
+  } catch (e) { console.error('[bookings/public] email failed:', (e as Error).message); return false }
 }
 
 async function sendConfirmationEmail(opts: {
   to: string; customerName: string; businessName: string
   bookingDate: string; bookingTime: string | null; timezone: string
   slug: string | null; token: string
-}) {
+}): Promise<boolean> {
   const manageUrl = opts.slug ? APP_URL + '/book/' + opts.slug + '/manage?token=' + opts.token : null
   const cancelUrl = APP_URL + '/book/cancel/' + opts.token
   // BOOKINGS-POLISH-1 — the same fmtDateInTz used by the booking flow and manage/cancel pages, so
   // the weekday shown in the email can never disagree with what the customer saw on-screen.
   const dateLabel = fmtDateInTz(opts.bookingDate, opts.timezone)
-  await sendResendEmail(
+  return sendResendEmail(
     opts.to,
     'Booking confirmed — ' + opts.businessName,
-    '<p>Hi ' + opts.customerName + ',</p><p>Your booking at <strong>' + opts.businessName + '</strong> is confirmed.</p><p>📅 ' + dateLabel + (opts.bookingTime ? ' at ' + opts.bookingTime : '') + '</p>' + (manageUrl ? '<p><a href="' + manageUrl + '">Reschedule your booking</a></p>' : '') + '<p><a href="' + cancelUrl + '">Cancel your booking</a></p><p>See you soon!</p>',
+    '<p>Hi ' + esc(opts.customerName) + ',</p><p>Your booking at <strong>' + esc(opts.businessName) + '</strong> is confirmed.</p><p>📅 ' + dateLabel + (opts.bookingTime ? ' at ' + opts.bookingTime : '') + '</p>' + (manageUrl ? '<p><a href="' + manageUrl + '">Reschedule your booking</a></p>' : '') + '<p><a href="' + cancelUrl + '">Cancel your booking</a></p><p>See you soon!</p>',
     opts.businessName
   )
 }
@@ -60,7 +81,7 @@ async function sendCancellationEmail(to: string, customerName: string, businessN
   await sendResendEmail(
     to,
     'Booking cancelled — ' + businessName,
-    '<p>Hi ' + customerName + ',</p><p>Your booking at <strong>' + businessName + '</strong> on ' + dateLabel + ' has been cancelled.</p><p>We hope to see you again soon!</p>',
+    '<p>Hi ' + esc(customerName) + ',</p><p>Your booking at <strong>' + esc(businessName) + '</strong> on ' + dateLabel + ' has been cancelled.</p><p>We hope to see you again soon!</p>',
     businessName
   )
 }
@@ -79,7 +100,7 @@ export async function GET(req: Request) {
       .eq('booking_token', token)
       .maybeSingle()
     if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-    const cleaned = { ...data, booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date }
+    const cleaned = publicBooking(data)
     return NextResponse.json({ booking: cleaned })
   }
 
@@ -142,22 +163,24 @@ export async function POST(req: Request) {
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')
-    .select('id,name,booking_link_slug,timezone')
+    .select('id,name,slug,booking_link_slug,timezone')
     .eq('id', business_id as string)
     .eq('is_active', true)
     .eq('bookings_enabled', true)
     .maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  let duration_minutes = 60
-  if (service_id) {
-    const { data: svc } = await supabaseAdmin
-      .from('booking_services')
-      .select('duration_minutes')
-      .eq('id', service_id as string)
-      .maybeSingle()
-    if (svc) duration_minutes = (svc as { duration_minutes: number }).duration_minutes
-  }
+  // EXTERNAL-1 — checked against the same list of times the page shows: not in the past, not on a day the
+  // venue is closed, not a time that is taken. The browser's word was accepted for all three before.
+  const party = Math.floor(Number(party_size) || 1)
+  if (party < 1 || party > 50) return NextResponse.json({ error: 'Please choose how many people are coming.' }, { status: 400 })
+  if (!booking_time) return NextResponse.json({ error: 'Please choose a time.' }, { status: 400 })
+  const time = String(booking_time).slice(0, 5)
+  const day = await dayAvailability({ businessId: business_id as string, date: String(booking_date), serviceId: (service_id as string) || null, partySize: party })
+  if (!day.ok) return NextResponse.json({ error: day.error }, { status: day.status })
+  if (!day.open) return NextResponse.json({ error: 'The venue is not taking bookings on that day. Please choose another date.' }, { status: 409 })
+  if (!day.times.some(t => t.time === time && t.available)) return NextResponse.json({ error: 'That time is not available. Please choose another one.' }, { status: 409 })
+  const duration_minutes = day.duration
 
   // FLOOR-1 — atomic table assignment + insert in one Postgres function (same discipline as the
   // sale-path atomics: row-locks candidate tables FOR UPDATE SKIP LOCKED so two concurrent
@@ -172,7 +195,7 @@ export async function POST(req: Request) {
     p_booking_date: booking_date,
     p_booking_time: booking_time || null,
     p_duration_minutes: duration_minutes,
-    p_party_size: party_size || 1,
+    p_party_size: party,
     p_notes: notes || null,
     p_source: 'public_form',
     p_table_id: table_id || null,
@@ -195,19 +218,20 @@ export async function POST(req: Request) {
     created_at: new Date().toISOString(),
   }).then(({ error: logErr }) => { if (logErr) console.error('[non-fatal] activity_log insert failed', logErr) })
 
-  const b = biz as { name: string; booking_link_slug: string | null; timezone: string | null }
-  const cleaned = { ...data, booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date }
+  const b = biz as { name: string; slug: string; booking_link_slug: string | null; timezone: string | null }
+  const cleaned = publicBooking(data)
 
+  let email_sent: boolean | undefined
   if (customer_email && data.booking_token) {
-    await sendConfirmationEmail({
+    email_sent = await sendConfirmationEmail({
       to: customer_email as string, customerName: customer_name as string,
       businessName: b.name, bookingDate: String(booking_date),
       bookingTime: booking_time as string | null, timezone: b.timezone || 'Australia/Sydney',
-      slug: b.booking_link_slug, token: data.booking_token as string,
+      slug: b.booking_link_slug ?? b.slug, token: data.booking_token as string,
     })
   }
 
-  return NextResponse.json({ booking: cleaned, ...(extra_added !== undefined ? { extra_added } : {}) })
+  return NextResponse.json({ booking: cleaned, ...(email_sent !== undefined ? { email_sent } : {}), ...(extra_added !== undefined ? { extra_added } : {}) })
 }
 
 export async function PATCH(req: Request) {
@@ -219,12 +243,12 @@ export async function PATCH(req: Request) {
 
   const { data: existing } = await supabaseAdmin
     .from('bookings')
-    .select('id,status,booking_time,booking_date,business_id,service_id,customer_email,customer_name,businesses(name,booking_link_slug,timezone)')
+    .select('id,status,booking_time,booking_date,business_id,service_id,table_id,party_size,customer_email,customer_name,businesses(name,booking_link_slug,timezone)')
     .eq('booking_token', token)
     .maybeSingle()
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const ex = existing as unknown as { id: string; status: string; booking_time: string | null; booking_date: string | null; business_id: string; service_id: string | null; customer_email: string | null; customer_name: string; businesses: { name: string; booking_link_slug: string | null; timezone: string | null } | null }
+  const ex = existing as unknown as { id: string; status: string; booking_time: string | null; booking_date: string | null; business_id: string; service_id: string | null; table_id: string | null; party_size: number | null; customer_email: string | null; customer_name: string; businesses: { name: string; booking_link_slug: string | null; timezone: string | null } | null }
   if (ex.status === 'cancelled') return NextResponse.json({ error: 'Already cancelled' }, { status: 400 })
 
   const bodyParse = await validateBody(req, PublicBookingBody)
@@ -265,18 +289,26 @@ export async function PATCH(req: Request) {
       await sendCancellationEmail(ex.customer_email, ex.customer_name, bizName, bookingDate, ex.businesses?.timezone || 'Australia/Sydney')
     }
 
-    const cleaned = { ...data, booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date }
+    const cleaned = publicBooking(data)
     return NextResponse.json({ booking: cleaned })
   }
 
   if (action === 'reschedule') {
     if (!booking_date) return NextResponse.json({ error: 'booking_date required' }, { status: 400 })
+    if (ex.status === 'completed') return NextResponse.json({ error: 'This booking has already happened.' }, { status: 400 })
+    const time = String(booking_time ?? ex.booking_time ?? '').slice(0, 5)
+    const day = await dayAvailability({ businessId: ex.business_id, date: String(booking_date), serviceId: ex.service_id, partySize: ex.party_size ?? 1, ignoreBookingId: ex.id })
+    if (!day.ok) return NextResponse.json({ error: day.error }, { status: day.status })
+    if (!day.times.some(t => t.time === time && t.available)) {
+      return NextResponse.json({ error: 'That time is not available. Your booking has not changed. Please choose another time.' }, { status: 409 })
+    }
     const { data, error } = await supabaseAdmin.from('bookings').update({
-      booking_date, booking_time: booking_time ?? ex.booking_time,
+      booking_date, booking_time: time,
+      ...(day.hasTables ? { table_id: tableFor(day, time, ex.table_id) } : {}),
       updated_at: new Date().toISOString(),
     }).eq('id', ex.id).select('*,booking_services(name,duration_minutes,color,price),businesses(name,booking_link_slug,timezone)').single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    const cleaned = { ...data, booking_date: data.booking_date ? String(data.booking_date).slice(0, 10) : data.booking_date }
+    const cleaned = publicBooking(data)
     return NextResponse.json({ booking: cleaned })
   }
 

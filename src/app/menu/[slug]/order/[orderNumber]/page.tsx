@@ -2,6 +2,10 @@ import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import OrderTrackingClient from './OrderTrackingClient'
+import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
+import { privateLinkMetadata } from '@/lib/public/metadata'
+
+export const metadata = privateLinkMetadata('Your order', 'Follow your order.')
 
 export const dynamic = 'force-dynamic'
 
@@ -15,25 +19,34 @@ export default async function OrderTrackingPage({ params }: Props) {
 
   const { data: order } = await supabaseAdmin
     .from('pos_online_orders')
-    .select('id, status, order_number, customer_name, total, estimated_ready_at, created_at, items, fulfillment_type, notes, updated_at, picked_up_at, stripe_payment_status')
+    .select('id, status, order_number, customer_name, total, estimated_ready_at, created_at, items, fulfillment_type, notes, sale_id, updated_at, picked_up_at, stripe_payment_status')
     .eq('order_number', orderNumber)
     .eq('business_id', bid)
     .maybeSingle()
 
   if (!order) notFound()
 
-  const { data: biz } = await supabaseAdmin
-    .from('businesses')
-    .select('name')
-    .eq('id', bid)
-    .maybeSingle()
+  const [{ data: biz }, venue] = await Promise.all([
+    supabaseAdmin.from('businesses').select('name, timezone').eq('id', bid).maybeSingle(),
+    loadPublicOrdering(bid),
+  ])
+  // The receipt this order really has (its own page needs the sale's token). None yet = no receipt button.
+  const { data: sale } = order.sale_id
+    ? await supabaseAdmin.from('pos_sales').select('id, receipt_token').eq('id', order.sale_id as string).eq('business_id', bid).eq('status', 'completed').maybeSingle()
+    : { data: null }
+  const receiptUrl = sale?.receipt_token ? '/receipt/' + sale.id + '?t=' + encodeURIComponent(String(sale.receipt_token)) : null
 
   return (
     <OrderTrackingClient
       orderId={order.id as string}
       initialStatus={order.status as string}
       orderNumber={order.order_number as string}
-      customerName={order.customer_name as string}
+      // Anyone with the link can open this page, so it carries a first name, not a full one.
+      customerName={String(order.customer_name ?? '').trim().split(/\s+/)[0]}
+      readyMinutes={venue.readyMinutes}
+      receiptUrl={receiptUrl}
+      timeZone={(biz?.timezone as string | null) || 'Australia/Melbourne'}
+      points={Math.floor(venue.pointsPerDollar * Number(order.total ?? 0))}
       total={Number(order.total ?? 0)}
       estimatedReadyAt={(order.estimated_ready_at as string | null) ?? null}
       createdAt={order.created_at as string}

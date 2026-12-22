@@ -21,6 +21,7 @@ export default function KioskPage() {
   const [form,     setForm]     = useState({ customer_name: '', customer_phone: '' })
   const [ordering, setOrdering] = useState(false)
   const [orderNum, setOrderNum] = useState('')
+  const [loadErr,  setLoadErr]  = useState('')
   const [orderErr, setOrderErr] = useState('')
 
   // Loyalty scan
@@ -47,14 +48,14 @@ export default function KioskPage() {
   }
 
   const load = useCallback(async () => {
-    await fetch(`/api/pos/outlets`).then(r => r.json()).catch(() => null)
-    // get bizId from outlet
+    // The address may carry an outlet id, a business id or a slug: the route accepts all three.
     const res = await fetch(`/api/public/business/${outlet_id}`).then(r => r.json()).catch(() => ({}))
-    // outlet_id IS the outlet ID so we get menu from there — actually we need business_id
-    // Fallback: use outlet_id as business_id for menu (kiosk URL may use either)
+    if (!res.business?.id) { setLoadErr('This kiosk link does not match a venue. Please ask staff to check the link.'); return }
     const menuBizId = res.business?.id ?? outlet_id
     setBizId(menuBizId)
-    const menuRes = await fetch(`/api/public/menu/${menuBizId}`).then(r => r.json()).catch(() => ({ categories: [], products: [] }))
+    const menuRes = await fetch(`/api/public/menu/${menuBizId}`).then(r => r.json()).catch(() => ({ error: true }))
+    if (menuRes.error || !(menuRes.products ?? []).length) setLoadErr(menuRes.error ? 'The menu could not be loaded. Please ask staff, or reload this screen.' : 'There is nothing on the menu yet.')
+    else setLoadErr('')
     setCats(menuRes.categories ?? [])
     setProducts(menuRes.products ?? [])
     if (menuRes.categories?.[0]) setCatTab(menuRes.categories[0].id)
@@ -93,7 +94,7 @@ export default function KioskPage() {
         items: cart.map(i => ({
           product_id: i.product.id, product_name: i.product.name,
           quantity: i.qty, unit_price: i.unit_price,
-          modifiers: i.modifiers.map(m => ({ name: m.name, price_adjustment: m.price_adjustment })),
+          modifiers: i.modifiers.map(m => ({ id: m.id, name: m.name })),
         })),
       }),
     }).then(r => r.json()).catch(() => ({ error: 'We lost connection before we could confirm. Your order may already have been placed — please do NOT order again. Check for a confirmation, or ask staff to look up your name.' }))   // S-ORD-CONFIRM: never invite a retry
@@ -103,6 +104,9 @@ export default function KioskPage() {
     } else setOrderErr(res.error ?? 'The order was not placed. Please ask staff.') // it used to fail without a word
     setOrdering(false)
   }
+
+  // A group the venue marked as required (size, for one) must be answered before the item is added.
+  const missingChoice = modal?.modifier_groups?.find(g => g.required && !g.pos_modifiers.some(m => selMods.some(s => s.id === m.id))) ?? null
 
   const cartTotal = cart.reduce((s, i) => s + i.unit_price * i.qty, 0)
   const cartCount = cart.reduce((s, i) => s + i.qty, 0)
@@ -121,7 +125,7 @@ export default function KioskPage() {
   )
 
   return (
-    <div style={{ minHeight: '100dvh', background: '#f8f9fa', fontFamily: "'Manrope',system-ui,sans-serif" }}>
+    <div style={{ minHeight: '100dvh', background: '#f8f9fa', color: '#0f1a26', fontFamily: "'Manrope',system-ui,sans-serif" }}>
       {/* Category bar */}
       <div style={{ background: '#0f1a26', padding: '12px 16px', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none' }}>
         {cats.map(c => (
@@ -132,6 +136,8 @@ export default function KioskPage() {
         ))}
       </div>
 
+      {loadErr && <p role="alert" style={{ padding: 32, textAlign: 'center', fontSize: 18, color: '#374151' }}>{loadErr}</p>}
+
       {step === 'menu' && (
         <div style={{ padding: 16, paddingBottom: cartCount > 0 ? 100 : 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(180px,1fr))', gap: 14 }}>
@@ -139,7 +145,7 @@ export default function KioskPage() {
               <button key={p.id} onClick={() => addToCart(p)} disabled={p.sold_out}
                 style={{ opacity: p.sold_out ? 0.5 : 1, background: '#fff', borderRadius: 16, overflow: 'hidden', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', fontFamily: 'inherit' }}>
                 {p.image_url
-                  ? <img src={p.image_url} alt={p.name} style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
+                  ? <img src={p.image_url} alt={p.name} loading="lazy" style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
                   : <div style={{ width: '100%', height: 140, background: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 40 }}>☕</div>}
                 <div style={{ padding: '12px 14px' }}>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>{p.name}</div>
@@ -170,7 +176,8 @@ export default function KioskPage() {
                 })}
               </div>
             ))}
-            <button onClick={confirmMods} style={{ width: '100%', padding: '16px', borderRadius: 12, border: 'none', background: '#0f1a26', color: '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
+            {missingChoice && <p style={{ fontSize: 14, color: '#92400e', margin: '0 0 10px' }}>Please choose: {missingChoice.name}</p>}
+            <button onClick={confirmMods} disabled={!!missingChoice} style={{ opacity: missingChoice ? 0.5 : 1, width: '100%', padding: '16px', borderRadius: 12, border: 'none', background: '#0f1a26', color: '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
               Add to order
             </button>
           </div>

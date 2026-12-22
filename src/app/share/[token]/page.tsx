@@ -11,7 +11,7 @@ export default function SharePage({ params }: { params: { token: string } }) {
   useEffect(() => {
     fetch(`/api/share/${params.token}`)
       .then(r => r.json())
-      .then(d => d.error ? setError(d.error) : setConv(d))
+      .then(d => d.error || !Array.isArray(d.messages) ? setError(d.error ?? 'Not found') : setConv(d))
       .catch(() => setError('Failed to load'));
   }, [params.token]);
 

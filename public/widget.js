@@ -143,7 +143,7 @@
           '<div class="input-wrap"><textarea class="input" id="aria-input" placeholder="Ask a question…" rows="1"></textarea></div>' +
           '<button class="send" id="aria-send" aria-label="Send"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg></button>' +
         '</div>' +
-        '<div class="powered">Powered by <a href="https://aria.com.au" target="_blank">Aria</a></div>' +
+        '<div class="powered">Powered by <a href="https://www.ariaos.site" target="_blank">Aria</a></div>' +
       '</div>';
   }
 

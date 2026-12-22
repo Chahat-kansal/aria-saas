@@ -26,6 +26,8 @@ export type Challenge = {
   expires_at: string | null
 }
 
+export const metadata = { title: 'Rewards' }
+
 export default async function RewardsPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()

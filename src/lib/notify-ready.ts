@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { runLater } from '@/lib/db/run-later'
 import { sendSMS } from '@/lib/clicksend'
 
 export interface ReadyOrderSnap {
@@ -66,13 +67,13 @@ export async function notifyReady(
     if (!phoneOk && !emailOk) {
       // Log junk contact data — silent skip for legitimately absent contact info
       if (phone || email) {
-        void supabaseAdmin.from('activity_log').insert({
+        runLater(supabaseAdmin.from('activity_log').insert({
           business_id: businessId,
           action_type: 'order_notify_skip',
           description: context + ' notifyReady skipped — invalid contact: phone=' + (phone ?? 'none') + ' email=' + (email ?? 'none'),
           metadata: { order_id: orderId, phone, email },
           created_at: new Date().toISOString(),
-        })
+        }), 'notify-ready')
       }
       return
     }
@@ -117,12 +118,12 @@ export async function notifyReady(
       }
     }
   } catch (e) {
-    void supabaseAdmin.from('activity_log').insert({
+    runLater(supabaseAdmin.from('activity_log').insert({
       business_id: businessId,
       action_type: 'order_notify_error',
       description: context + ' notifyReady error: ' + String(e),
       metadata: { order_id: orderId, error: String(e) },
       created_at: new Date().toISOString(),
-    })
+    }), 'notify-ready')
   }
 }

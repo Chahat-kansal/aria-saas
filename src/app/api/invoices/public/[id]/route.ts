@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { runLater } from '@/lib/db/run-later'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBusinessAddress } from '@/lib/business-address'
@@ -42,7 +43,7 @@ async function _GET(req: Request, { params }: { params: { id: string } }) {
 
   // Track first view
   if (!inv.viewed_at) {
-    void supabaseAdmin.from('invoices').update({ viewed_at: new Date().toISOString() }).eq('id', params.id)
+    runLater(supabaseAdmin.from('invoices').update({ viewed_at: new Date().toISOString() }).eq('id', params.id), 'invoice view')
   }
 
   return NextResponse.json({ invoice: inv, business: bizWithFullAddress, lines: lines ?? [] })

@@ -1,7 +1,9 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { customerPageMetadata } from '@/lib/public/metadata'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { ItemDetailClient } from './ItemDetailClient'
@@ -60,10 +62,26 @@ type RawMod = {
   is_default: boolean | null
 }
 
+export async function generateMetadata({ params }: { params: { slug: string; id: string } }): Promise<Metadata> {
+  const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
+  const bid = await resolveBusinessId(supabaseAdmin, slug)
+  if (!bid || !/^[0-9a-f-]{36}$/i.test(params.id)) return {}
+  const [{ data: p }, { data: biz }] = await Promise.all([
+    supabaseAdmin.from('pos_products').select('name, description, image_url').eq('id', params.id).eq('business_id', bid).eq('is_active', true).is('deleted_at', null).maybeSingle(),
+    supabaseAdmin.from('businesses').select('name').eq('id', bid).maybeSingle(),
+  ])
+  if (!p || !biz) return {}
+  return customerPageMetadata({
+    title: p.name + ' at ' + biz.name, description: (p.description as string | null)?.slice(0, 160) || p.name + ' from ' + biz.name + '.',
+    path: '/' + slug + '/item/' + params.id, image: p.image_url as string | null, siteName: biz.name as string,
+  })
+}
+
 export default async function ItemDetailPage({ params }: { params: { slug: string; id: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   const id = params.id ?? ''
-  if (!slug || !id) notFound()
+  // A mistyped id made the database refuse the query and the page crash; it is simply not an item.
+  if (!slug || !/^[0-9a-f-]{36}$/i.test(id)) notFound()
 
   const bid = await resolveBusinessId(supabaseAdmin, slug)
   if (!bid) notFound()
@@ -73,6 +91,7 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
     .select('id, name, description, price, image_url, category, is_active, tags, allergens, status')
     .eq('id', id)
     .eq('business_id', bid)
+    .is('deleted_at', null)
     .maybeSingle()
 
   if (!product) notFound()
@@ -81,12 +100,13 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
   let modifierGroups: ModGroup[] = []
 
   try {
-    const { data: bindingsRaw } = await supabaseAdmin
+    const { data: bindingsRaw, error: bindErr } = await supabaseAdmin
       .from('pos_product_modifier_groups')
       .select('group_id, override_required, override_min, override_max, display_order')
       .eq('product_id', id)
       .order('display_order')
 
+    if (bindErr) throw new Error(bindErr.message)
     const bindings = (bindingsRaw ?? []) as unknown as RawBinding[]
 
     if (bindings.length > 0) {
@@ -132,8 +152,9 @@ export default async function ItemDetailPage({ params }: { params: { slug: strin
         })
         .filter((g): g is ModGroup => g !== null)
     }
-  } catch {
-    // modifier tables unavailable — render page without modifiers
+  } catch (e) {
+    // Shown without options; the order route still refuses a wrong price. No longer silent.
+    console.error('[item] options could not be read:', (e as Error).message)
   }
 
   return (

@@ -4,7 +4,12 @@ export const maxDuration = 45
 
 import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { sendSMS } from '@/lib/clicksend'
+import { gateFor, widgetPreflight } from '@/lib/widget/origin'
+import { appointmentProblem } from '@/lib/widget/appointment'
+import type { HoursRow } from '@/lib/trading-hours'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadWidgetOpeningHours } from '@/lib/trading-hours-widget'
 import Anthropic from '@anthropic-ai/sdk'
@@ -27,7 +32,25 @@ function parseAppointmentJSON(text: string): Record<string, string> | null {
   try { return JSON.parse(match[1] ?? match[0]) } catch { return null }
 }
 
+const METHODS = 'POST, OPTIONS'
+const PreflightQuery = z.object({ w: z.string().optional() }).passthrough()
+
+export async function OPTIONS(req: Request) {
+  const q = validateQuery(req, PreflightQuery)
+  return 'error' in q ? q.error : widgetPreflight(q.params.get('w'), req.headers.get('origin'), METHODS)
+}
+
+// EXTERNAL-1 — this route is called from the business's own website and never said that was allowed, so on
+// every site but ours the browser threw the answer away ("Connection error"). Every answer now carries the
+// permission for exactly the site that asked, and only when the widget belongs there (lib/widget/origin.ts).
 export async function POST(req: Request) {
+  const cors: Record<string, string> = { Vary: 'Origin' }
+  const res = await handle(req, cors)
+  for (const [k, v] of Object.entries(cors)) res.headers.set(k, v)
+  return res
+}
+
+async function handle(req: Request, cors: Record<string, string>): Promise<NextResponse> {
   try {
     // ── Validate chat_token (replaces api_key — which is burned) ──────────
     const { chat_token, message, conversation_id, visitor_id, messages: history = [] } = await req.json() as {
@@ -54,17 +77,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid or disabled widget' }, { status: 403 })
     }
 
-    // ── Origin / Referer allowlist check ──────────────────────────────────
-    // If allowed_domain is configured, the request must come from that domain.
-    // This is enforced by browsers for XHR/fetch — server-to-server callers without
-    // a matching origin header are rejected when allowed_domain is set.
-    const allowedDomain = config.allowed_domain as string | null
-    if (allowedDomain) {
-      const origin = req.headers.get('origin') ?? req.headers.get('referer') ?? ''
-      if (!origin.includes(allowedDomain)) {
-        return NextResponse.json({ error: 'Origin not allowed' }, { status: 403 })
-      }
-    }
+    // ── Origin check: exact site or its sub-sites, per widget ─────────────
+    const gate = await gateFor(config as { business_id: string; allowed_domain: string | null }, req.headers.get('origin'), METHODS)
+    Object.assign(cors, gate.cors)
+    if (!gate.ok) return NextResponse.json({ error: 'Origin not allowed' }, { status: 403 })
 
     const businessId = config.business_id as string
 
@@ -102,7 +118,7 @@ export async function POST(req: Request) {
     // ── Load business details ─────────────────────────────────────────────
     const { data: biz } = await supabaseAdmin
       .from('businesses')
-      .select('name, industry, city, phone, email, google_average_rating, google_total_reviews')
+      .select('name, industry, city, phone, email, google_average_rating, google_total_reviews, timezone')
       .eq('id', businessId)
       .maybeSingle()
 
@@ -180,7 +196,7 @@ export async function POST(req: Request) {
     }
 
     // ── Build system prompt ───────────────────────────────────────────────
-    const now = new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney' })
+    const now = new Date().toLocaleString('en-AU', { timeZone: (biz?.timezone as string | null) || 'Australia/Melbourne', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     const apptEnabled = config.appointments_enabled === true
     // FIX-ROUND-7 P4 (V6) — hours come from Settings → Trading hours (business_hours); the widget's own
     // stored text only when the owner has never set trading hours.
@@ -297,7 +313,16 @@ export async function POST(req: Request) {
 
     let slotFullMessage = ''
     let bookingFailed = false
+    let slotProblem: string | null = null
     if (apptData?.booking_confirmed) {
+      const { data: hourRows, error: hoursErr } = await supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', businessId)
+      if (hoursErr) console.error('[widget/chat] trading hours read failed:', hoursErr.message)
+      slotProblem = appointmentProblem({
+        date: apptData.booking_date, time: apptData.booking_time, leadDays: Number(config.appointment_lead_days ?? 14),
+        hours: (hourRows ?? []) as HoursRow[], timezone: (biz?.timezone as string | null) ?? null,
+      })
+    }
+    if (apptData?.booking_confirmed && !slotProblem) {
       const maxPerSlot = Number(config.max_bookings_per_slot ?? 1)
       const { data: existing } = await supabaseAdmin
         .from('bookings').select('id')
@@ -324,6 +349,7 @@ export async function POST(req: Request) {
           booking_date: apptData.booking_date,
           booking_time: apptData.booking_time,
           service: apptData.service || null,
+          duration_minutes: Number(config.appointment_duration_mins) || 60,
           status: 'confirmed',
           source: 'website',
           notes: 'Booked via website chat widget',
@@ -349,6 +375,19 @@ export async function POST(req: Request) {
             'View at ariaos.site/dashboard/bookings',
           ].filter(Boolean).join('\n')
           await sendSMS(ownerPhone, smsBody)
+        }
+        // "Your email for booking alerts" was a box the owner could fill in and nothing ever read.
+        const alertEmail = String(config.notification_email ?? '').trim()
+        if (bookingId && alertEmail.includes('@') && process.env.RESEND_API_KEY) {
+          const mail = await fetch('https://api.resend.com/emails', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              from: `Aria <bookings@${process.env.RESEND_FROM_DOMAIN ?? 'ariaos.site'}>`, to: alertEmail, subject: 'New booking via website chat',
+              text: ['Business: ' + (biz?.name ?? ''), 'Customer: ' + apptData.visitor_name, 'Date: ' + apptData.booking_date, 'Time: ' + apptData.booking_time,
+                apptData.service ? 'Service: ' + apptData.service : '', apptData.visitor_phone ? 'Phone: ' + apptData.visitor_phone : '', 'https://www.ariaos.site/dashboard/bookings'].filter(Boolean).join('\n'),
+            }),
+          }).catch(() => null)
+          if (!mail?.ok) console.error('[widget/chat] booking alert email was not accepted:', mail?.status ?? 'no answer')
         }
 
         // SPINE-1 — identical row, now also emitting the 'proposed' moat event + real-time push.
@@ -386,7 +425,7 @@ export async function POST(req: Request) {
       ownerText,
     })
     // The model's own text says "you're booked" — never show it for a booking that was not saved.
-    const visibleReply = bookingFailed
+    const visibleReply = slotProblem ? slotProblem : bookingFailed
       ? 'Sorry — I could not save that booking just now, so nothing is booked yet. Please try again in a moment' + (biz?.phone ? ', or call us on ' + biz.phone : '') + '.'
       : guarded.reply + (slotFullMessage || '')
 

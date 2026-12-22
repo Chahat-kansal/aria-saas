@@ -33,8 +33,8 @@ export async function GET(_req: Request, { params }: Params) {
 
     const [bizRes, followCountRes, postCountRes, recentPostsRes, b2bFollowingRes, b2bFollowersRes, highlightsRes] = await Promise.all([
       supabaseAdmin.from('businesses')
-        .select('id, slug, name, industry, city, suburb, logo_url, website, community_verified, community_bio, community_cover_url, google_rating, phone, address, email')
-        .eq('id', id).maybeSingle(),
+        .select('id, slug, name, industry, city, suburb, logo_url, website, community_verified, community_bio, community_cover_url, google_rating, google_average_rating, google_review_link, google_business_url, phone, address, email')
+        .eq('id', id).eq('is_active', true).maybeSingle(),
       supabaseAdmin.from('community_follows')
         .select('id', { count: 'exact', head: true })
         .eq('business_id', id).is('unfollowed_at', null),
@@ -112,7 +112,8 @@ export async function GET(_req: Request, { params }: Params) {
         followers: followCountRes.count ?? 0,
         post_count: postCountRes.count ?? 0,
         b2b_followers: b2bFollowersRes.count ?? 0,
-        rating: (bizRes.data as { google_rating?: number | null }).google_rating ?? null,
+        // google_rating is 0 until a review sync has run; 0 is "not known", never "0.0 stars".
+        rating: Number(bizRes.data.google_average_rating) || Number(bizRes.data.google_rating) || null,
       },
       recent_posts: recentPostsRes.data ?? [],
       highlights: highlightsRes.data ?? [],

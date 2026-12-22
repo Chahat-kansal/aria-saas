@@ -1,14 +1,15 @@
 'use client'
-import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
+import QRCode from 'qrcode'
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 import { publicMenuUrl } from '@/lib/ui/public-menu-url'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', text: '#F0F4F0', muted: 'var(--text-secondary,#A8B5A8)', green: '#7FB897', darkGreen: '#2D5240', red: '#ef4444', amber: '#f59e0b', border: 'rgba(127,184,151,0.15)' }
 
 interface Outlet { id: string; name: string; accepts_online_orders: boolean; delivery_enabled: boolean; delivery_fee: number; min_order_amount: number; prep_time_minutes: number; pickup_ready_estimate_minutes: number | null; online_ordering_note: string | null }
-interface OnlineOrder { id: string; order_number: string; customer_name: string; customer_phone: string | null; customer_email: string | null; fulfillment_type: string; status: string; total: number; subtotal: number; delivery_fee: number; items: Array<{ name: string; qty: number; price: number; notes?: string }>; notes: string | null; special_instructions: string | null; aria_upsell: string | null; created_at: string; accepted_at: string | null; estimated_ready_at: string | null }
+interface OnlineOrder { id: string; order_number: string; customer_name: string; customer_phone: string | null; customer_email: string | null; fulfillment_type: string; status: string; total: number; subtotal: number; delivery_fee: number; delivery_address?: string | null; items: Array<{ product_name?: string; quantity?: number; unit_price?: number; note?: string; modifiers?: Array<{ name: string; price_cents?: number }> }>; notes: string | null; special_instructions: string | null; aria_upsell: string | null; created_at: string; accepted_at: string | null; estimated_ready_at: string | null }
 
 const STATUS_COLOR: Record<string, string> = { pending: C.amber, accepted: '#60a5fa', preparing: '#a78bfa', ready: C.green, completed: C.muted, rejected: C.red }
 
@@ -32,21 +33,25 @@ export default function OnlineOrderingPage() {
   const [tick, setTick]         = useState(0)
   const [settings, setSettings] = useState<Partial<Outlet>>({})
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const APP_URL = typeof window !== 'undefined' ? window.location.origin : 'https://ariaos.site'
   // FIX-ROUND-3B — the business row (select('*')) carries `slug`; use it only when it is the same business.
   const activeBiz = useBusiness() as ({ id: string; slug?: string | null } | null)
   const [copied, setCopied]     = useState(false)
+  const [saveErr, setSaveErr]   = useState('')
 
   const loadAll = useCallback(async (bid: string) => {
-    const [outRes, ordRes] = await Promise.all([
+    const [outRes, ordRes, setRes] = await Promise.all([
       fetch(`/api/pos/outlets?business_id=${bid}`),
       fetch('/api/pos/online-orders'),
+      fetch('/api/pos/online'),
     ])
+    // EXTERNAL-1 — these switches were saved on the outlet, which no customer page reads. The public menu,
+    // the store and the order route read pos_online_settings, so this page now shows and saves that row.
+    const pub = ((await setRes.json().catch(() => ({}))) as { settings?: { enabled?: boolean; accept_orders?: boolean; delivery_enabled?: boolean; delivery_fee?: number; min_order_amount?: number; prep_time_minutes?: number } | null }).settings
     const outData = await outRes.json().catch(() => ({}))
     const ordData = await ordRes.json().catch(() => ({}))
     const o = (outData.outlet ?? outData.outlets?.[0]) as Outlet | null
     setOutlet(o)
-    if (o) setSettings({ accepts_online_orders: o.accepts_online_orders, delivery_enabled: o.delivery_enabled, delivery_fee: o.delivery_fee, min_order_amount: o.min_order_amount, prep_time_minutes: o.prep_time_minutes, online_ordering_note: o.online_ordering_note })
+    if (o) setSettings({ accepts_online_orders: pub ? pub.enabled === true && pub.accept_orders !== false : false, delivery_enabled: pub?.delivery_enabled ?? false, delivery_fee: Number(pub?.delivery_fee ?? o.delivery_fee ?? 0), min_order_amount: Number(pub?.min_order_amount ?? o.min_order_amount ?? 0), prep_time_minutes: Number(pub?.prep_time_minutes ?? o.prep_time_minutes ?? 15), online_ordering_note: o.online_ordering_note })
     setOrders((ordData.orders ?? []) as OnlineOrder[])
     setLoading(false)
   }, [])
@@ -70,28 +75,40 @@ export default function OnlineOrderingPage() {
   void tick
 
   async function updateOrder(id: string, status: string, extra?: Record<string, unknown>) {
-    const res = await saveFetch('/api/pos/online-orders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, ...extra }) })
-    const d = await res.json() as { order?: OnlineOrder }
-    if (d.order) {
-      setOrders(prev => prev.map(o => o.id === id ? { ...o, ...d.order } : o))
-      if (selected?.id === id) setSelected(s => s ? { ...s, ...d.order } : s)
-    }
+    // EXTERNAL-1 — the /[id] route is the one that sends the ticket to the kitchen and tells the customer.
+    // This page called the list route, which only changed the word on the screen.
+    const res = await fetch('/api/pos/online-orders/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...extra }) }).catch(() => null)
+    if (!res?.ok) { setSaveErr('That order was not updated. Please try again.'); return }
+    setSaveErr('')
+    setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o))
+    if (selected?.id === id) setSelected(s => s ? { ...s, status } : s)
   }
 
   async function saveSettings() {
     if (!outlet) return
     setSaving(true)
-    const saved = (await saveFetch(`/api/pos/outlets?id=${outlet.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })).ok
-    setSaving(false)
-    if (!saved) return
+    const json = { 'Content-Type': 'application/json' }
+    const [a, b] = await Promise.all([
+      fetch(`/api/pos/outlets?id=${outlet.id}`, { method: 'PATCH', headers: json, body: JSON.stringify(settings) }),
+      fetch('/api/pos/online', { method: 'POST', headers: json, body: JSON.stringify({
+        enabled: !!settings.accepts_online_orders, accept_orders: !!settings.accepts_online_orders, delivery_enabled: !!settings.delivery_enabled,
+        delivery_fee: settings.delivery_fee ?? 0, min_order_amount: settings.min_order_amount ?? 0, prep_time_minutes: Math.round(settings.prep_time_minutes ?? 15),
+      }) }),
+    ]).catch(() => [null, null])
+    if (!a?.ok || !b?.ok) { setSaveErr('Your settings were not saved. Please try again.'); setSaving(false); return }
+    setSaveErr('')
     setOutlet(o => o ? { ...o, ...settings } : o)
+    setSaving(false)
   }
 
   const pending = orders.filter(o => o.status === 'pending')
   const active  = orders.filter(o => ['accepted','preparing','ready'].includes(o.status))
   const done    = orders.filter(o => ['completed','rejected'].includes(o.status))
   // FIX-ROUND-3B — public link by slug (canonical /menu/<slug>), id only as a fallback; was always the raw id.
-  const menuUrl = publicMenuUrl(APP_URL, activeBiz && activeBiz.id === bizId ? activeBiz.slug : null, bizId) ?? ''
+  const menuUrl = publicMenuUrl(PUBLIC_ORIGIN, activeBiz && activeBiz.id === bizId ? activeBiz.slug : null, bizId) ?? ''
+  // Drawn here; it was fetched from someone else's website, so it could disappear or change under the owner.
+  const [menuQr, setMenuQr] = useState('')
+  useEffect(() => { if (menuUrl) QRCode.toDataURL(menuUrl, { width: 720, margin: 2 }).then(setMenuQr).catch(() => {}) }, [menuUrl])
   const copyMenuUrl = () => {
     if (!menuUrl) return
     navigator.clipboard?.writeText(menuUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
@@ -115,6 +132,7 @@ export default function OnlineOrderingPage() {
           </div>
         </div>
 
+        {saveErr && <p role="alert" style={{ color: C.red, fontSize: 13, margin: '0 0 12px' }}>{saveErr}</p>}
         {tab === 'queue' && (
           <>
             {pending.length > 0 && (
@@ -183,7 +201,7 @@ export default function OnlineOrderingPage() {
             </div>
             <div style={{ background: C.card, borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center' }}>
               <h3 style={{ fontSize: 15, fontWeight: 600, alignSelf: 'flex-start' }}>Your order link</h3>
-              <img src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(menuUrl)}&bgcolor=ffffff&color=0f1a26`} alt="QR" style={{ width: 180, height: 180, borderRadius: 10 }} />
+              {menuQr && <img src={menuQr} alt="QR code for your menu" style={{ width: 180, height: 180, borderRadius: 10 }} />}
               <p style={{ fontSize: 12, color: C.muted, wordBreak: 'break-all', textAlign: 'center' }}>{menuUrl}</p>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button onClick={() => navigator.clipboard.writeText(menuUrl)} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 7, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer' }}>Copy link</button>
@@ -215,14 +233,15 @@ export default function OnlineOrderingPage() {
             <p style={{ fontSize: 12, color: C.muted, marginBottom: 8, fontWeight: 600 }}>ITEMS</p>
             {(selected.items ?? []).map((item, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 6 }}>
-                <span>{item.qty}× {item.name}{item.notes ? <span style={{ color: C.muted }}> ({item.notes})</span> : ''}</span>
-                <span>${((item.price || 0) * item.qty).toFixed(2)}</span>
+                <span>{item.quantity ?? 1}× {item.product_name ?? 'Item'}{item.modifiers?.length ? <span style={{ color: C.muted }}> {item.modifiers.map(m => m.name).join(', ')}</span> : ''}{item.note ? <span style={{ color: C.muted }}> ({item.note})</span> : ''}</span>
+                <span>${(((Number(item.unit_price) || 0) + (item.modifiers ?? []).reduce((s, m) => s + (Number(m.price_cents) || 0), 0) / 100) * (item.quantity ?? 1)).toFixed(2)}</span>
               </div>
             ))}
             <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 8, paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', fontSize: 16 }}>
               <span>Total</span><span>${(Number(selected.total)||0).toFixed(2)}</span>
             </div>
           </div>
+          {selected.fulfillment_type === 'delivery' && <p style={{ fontSize: 13, marginBottom: 16 }}>Deliver to: {selected.delivery_address || 'no address given, call the customer'}{Number(selected.delivery_fee) > 0 ? ` (includes $${Number(selected.delivery_fee).toFixed(2)} delivery)` : ''}</p>}
           {(selected.notes || selected.special_instructions) && (
             <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: 12, marginBottom: 16, fontSize: 13, color: C.muted }}>
               {selected.notes || selected.special_instructions}

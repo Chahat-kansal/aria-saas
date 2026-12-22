@@ -6,6 +6,7 @@ import { loadWidgetOpeningHours } from '@/lib/trading-hours-widget';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
+import { gateFor } from '@/lib/widget/origin'
 import {
   type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply, scrubModelReply,
@@ -141,9 +142,8 @@ async function _POST(req: Request) {
 
     if (cfgErr || !config?.enabled) return err('Widget not found or disabled', 403);
 
-    if (config.allowed_domain && origin && !origin.includes(config.allowed_domain)) {
-      return err('Domain not allowed', 403);
-    }
+    // EXTERNAL-1 — exact site or its sub-sites. "contains" let mysite.com.evil.io through.
+    if (origin && !(await gateFor(config, origin, 'POST, OPTIONS')).ok) return err('Domain not allowed', 403);
 
     const businessId: string = config.business_id;
 

@@ -12,7 +12,7 @@ describe('floating Aria button visibility', () => {
       expect(showFloatingAria(p), p).toBe(false)
   })
   it('hides on customer, staff and public pages (the 19 Dec bug)', () => {
-    for (const p of ['/sip-ff5055', '/sip-ff5055/menu', '/inventory/sip-ff5055', '/kiosk', '/pricing', '/book/x'])
+    for (const p of ['/sip-ff5055', '/sip-ff5055/menu', '/inventory/sip-ff5055', '/kiosk', '/pricing', '/book/x', '/community', '/community/sip-ff5055', '/staff/portal'])
       expect(showFloatingAria(p), p).toBe(false)
   })
   it('every real top-level route folder is classified (new folders must be added on purpose)', () => {

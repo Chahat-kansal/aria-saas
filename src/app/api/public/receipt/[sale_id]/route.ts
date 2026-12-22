@@ -16,6 +16,8 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
   }
 
   const { sale_id } = params
+  // A cut-off link made the database refuse the query; it is simply not a receipt.
+  if (sale_id && !/^[0-9a-f-]{36}$/i.test(sale_id)) return NextResponse.json({ error: 'Receipt not found' }, { status: 404 })
   if (!sale_id) return NextResponse.json({ error: 'sale_id required' }, { status: 400 })
 
   // SECURITY-P1 (C-01) — this route had zero auth: any valid sale UUID returned full sale detail,
@@ -50,10 +52,15 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
     // Business contact info for the receipt header — scoped by the sale's own business_id.
     supabaseAdmin
       .from('businesses')
-      .select('name, abn, phone, email, address')
+      .select('name, abn, phone, email, address, timezone')
       .eq('id', bid)
       .maybeSingle(),
   ])
+
+  if (itemsRes.error) {
+    console.error('[public/receipt] items read failed:', itemsRes.error.message)
+    return NextResponse.json({ error: 'The receipt could not be loaded. Please try again.' }, { status: 500 })
+  }
 
   // Strip PII to first name only — email and phone are never returned.
   const rawName = (sale.pos_customers as { name?: string | null } | null)?.name ?? null
@@ -67,6 +74,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
       tax_amount: sale.tax_amount,
       discount_amount: sale.discount_amount,
       payment_method: sale.payment_method,
+      status: sale.status,
       created_at: sale.created_at,
       customer: firstName ? { name: firstName } : null,
     },

@@ -1,0 +1,52 @@
+// EXTERNAL-1 — the route itself: a refused order writes nothing and asks Stripe for nothing.
+import { beforeEach, expect, it, vi } from 'vitest'
+const h = vi.hoisted(() => ({ writes: [] as Array<[string, string, Record<string, unknown>]>, intents: [] as unknown[], tables: {} as Record<string, unknown[]>, sale: vi.fn() }))
+vi.mock('stripe', () => ({ default: class { paymentIntents = { create: async (a: unknown) => { h.intents.push(a); return { id: 'pi', client_secret: 's', status: 'requires_payment_method' } } } } }))
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from: (t: string) => {
+  const q: Record<string, unknown> = {}
+  const rows = () => (h.tables[t] ?? [])
+  for (const k of ['select', 'eq', 'in', 'is', 'order', 'limit']) q[k] = () => q
+  for (const op of ['insert', 'update']) q[op] = (v: Record<string, unknown>) => { h.writes.push([t, op, v]); return q }
+  q.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null })
+  q.single = async () => ({ data: { id: 'new', order_number: 'ONL-1' }, error: null })
+  q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows(), error: null }).then(ok)
+  return q
+} }) }))
+vi.mock('@/lib/aria/resolve-business', () => ({ resolveBusinessId: async () => 'biz' }))
+vi.mock('@/lib/cx/get-cx-session', () => ({ getCxSession: async () => ({ identity_id: 'i', phone: '+61400000000', email: null }) }))
+vi.mock('@/lib/loyalty/membership', () => ({ linkOrCreateMembership: async () => {} }))
+vi.mock('@/lib/pos/create-sale', () => ({ createSale: (...a: unknown[]) => { h.sale(...a); return { sale: { id: 'sale' }, error: null } } }))
+vi.mock('@/lib/aria/customer-pii', () => ({ encryptCustomerPII: () => ({}) }))
+import { POST } from './route'
+
+const send = async (body: unknown) => { const r = await POST(new Request('http://x', { method: 'POST', body: JSON.stringify(body) }), { params: { business_id: 'biz' } }); return { status: r.status, body: await r.json() } }
+beforeEach(() => {
+  h.writes.length = 0; h.intents.length = 0; h.sale.mockClear()
+  h.tables = {
+    businesses: [{ id: 'biz', timezone: 'Australia/Melbourne' }], pos_customers: [{ id: 'c', name: null, phone: null }],
+    pos_products: [{ id: 'p', name: 'Acai Bowl', price: 15, is_active: true }],
+    pos_online_settings: [{ enabled: true, accept_orders: true, delivery_enabled: true, delivery_fee: 5, prep_time_minutes: 20 }],
+    pos_outlets: [{ id: 'outlet' }], menu_configs: [],
+  }
+})
+
+it('a minus line is refused: no order, no sale, no card payment', async () => {
+  const r = await send({ payment_method: 'pay_online', items: [{ product_id: 'p', product_name: 'x', quantity: 2 }, { product_id: 'p', product_name: 'x', quantity: -1 }] })
+  expect(r.status).toBe(400)
+  expect([h.writes, h.intents, h.sale.mock.calls]).toEqual([[], [], []])
+})
+
+it('a delivery order keeps its address, its outlet and its fee, and the card is charged the same total', async () => {
+  const r = await send({ customer_name: 'Sam', payment_method: 'pay_online', fulfillment_type: 'delivery', delivery_address: '12 Smith St', items: [{ product_id: 'p', product_name: 'HACKED', quantity: 2, unit_price: 15 }] })
+  expect(r).toMatchObject({ status: 200, body: { total: 35, estimated_ready_minutes: 20 } })
+  const order = h.writes.find(w => w[0] === 'pos_online_orders' && w[1] === 'insert')![2]
+  expect(order).toMatchObject({ customer_name: 'Sam', delivery_address: '12 Smith St', delivery_fee: 5, subtotal: 30, total: 35, outlet_id: 'outlet', items: [{ product_name: 'Acai Bowl' }] })
+  expect(h.intents[0]).toMatchObject({ amount: 3500 })
+  expect(h.sale.mock.calls[0][1]).toMatchObject({ totalAmount: 35, subtotal: 30 })
+})
+
+it('ordering switched off is refused on the server, not only hidden on the page', async () => {
+  h.tables.pos_online_settings = [{ enabled: false, accept_orders: true }]
+  expect((await send({ items: [{ product_id: 'p', product_name: 'x', quantity: 1 }] })).status).toBe(403)
+  expect(h.writes).toEqual([])
+})

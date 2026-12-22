@@ -15,6 +15,8 @@ export type SearchProduct = {
   status?: string | null
 }
 
+export const metadata = { title: 'Search' }
+
 export default async function SearchPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()
@@ -26,6 +28,8 @@ export default async function SearchPage({ params }: { params: { slug: string } 
     .from('pos_products')
     .select('id, name, description, price, image_url, status')
     .eq('business_id', bid)
+    .eq('is_active', true) // switched-off and deleted items were listed here, with an Order button
+    .is('deleted_at', null)
     .order('name', { ascending: true })
     .limit(500)
 

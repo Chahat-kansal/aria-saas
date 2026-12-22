@@ -48,10 +48,11 @@ function ManageContent({ slug }: { slug: string }) {
     if (!booking || !newDate) return
     setSlotsLoading(true)
     setSlots([])
-    fetch(`/api/bookings/availability?business_id=${booking.business_id}&date=${newDate}`)
+    fetch(`/api/bookings/availability?business_id=${booking.business_id}&date=${newDate}&token=${encodeURIComponent(token ?? '')}`)
       .then(r => r.json())
-      .then(d => { setSlots(d.slots ?? []); setSlotsLoading(false) })
-  }, [booking, newDate])
+      .then(d => { if (d.error) setError(d.error); setSlots(d.slots ?? []) })
+      .catch(() => setError('We could not check the times just now. Please try again.')).finally(() => setSlotsLoading(false))
+  }, [booking, newDate, token])
 
   async function doAction(act: 'cancel' | 'reschedule') {
     if (!token) return
@@ -59,6 +60,7 @@ function ManageContent({ slug }: { slug: string }) {
     const body: Record<string, unknown> = { action: act }
     if (act === 'reschedule') {
       if (!newDate) { setError('Please select a new date.'); setSubmitting(false); return }
+      if (!newTime) { setError('Please select a time.'); setSubmitting(false); return }
       body.booking_date = newDate
       if (newTime) body.booking_time = newTime
     }
@@ -66,8 +68,9 @@ function ManageContent({ slug }: { slug: string }) {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    })
-    const d = await res.json()
+    }).catch(() => null)
+    // A dropped connection left the button on "Saving…" with no way back.
+    const d = await res?.json().catch(() => null) ?? { error: 'We could not reach the server. Please check your booking before trying again.' }
     if (d.booking) {
       setBooking(d.booking)
       setDone(act === 'cancel' ? 'cancelled' : 'rescheduled')
@@ -83,7 +86,7 @@ function ManageContent({ slug }: { slug: string }) {
 
   if (!token) return (
     <div style={{ textAlign: 'center', padding: 40 }}>
-      <p style={{ color: INK_MUTED }}>No booking token provided.</p>
+      <p style={{ color: INK_MUTED }}>This link is incomplete. Please open the full link from your booking email.</p>
       <a href={`/book/${slug}`} style={{ color: INK, fontWeight: 700, fontSize: 14 }}>Make a new booking</a>
     </div>
   )
@@ -196,7 +199,7 @@ function ManageContent({ slug }: { slug: string }) {
           {error && <p style={{ color: RED, fontSize: 13, marginBottom: 10 }}>{error}</p>}
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={() => { setAction('idle'); setNewDate(''); setNewTime('') }} style={{ ...pillOutline, flex: 1, height: 48 }}>← Back</button>
-            <button onClick={() => doAction('reschedule')} disabled={submitting || !newDate} style={{ ...pillPrimary, flex: 2, height: 48, opacity: submitting || !newDate ? 0.55 : 1 }}>
+            <button onClick={() => doAction('reschedule')} disabled={submitting || !newDate || !newTime} style={{ ...pillPrimary, flex: 2, height: 48, opacity: submitting || !newDate || !newTime ? 0.55 : 1 }}>
               {submitting ? 'Saving…' : 'Confirm reschedule'}
             </button>
           </div>
@@ -209,7 +212,7 @@ function ManageContent({ slug }: { slug: string }) {
 export default function ManagePage() {
   const slug = (useParams()?.slug as string) ?? ''
   return (
-    <div style={{ minHeight: '100dvh', background: BG, fontFamily: FB, padding: '40px 16px' }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: BG, fontFamily: FB, padding: '40px 16px' }}>
       <div style={{ maxWidth: 480, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
           <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 24, fontWeight: 400, color: INK, margin: '0 0 4px' }}>Manage your booking</h1>

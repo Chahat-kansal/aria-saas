@@ -9,11 +9,12 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { useReadOnly } from '@/contexts/ReadOnlyContext'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 
 interface Service { id: string; name: string; description: string | null; unit_price: number; gst_applicable: boolean; recurring: boolean; active: boolean }
 interface BLine { description: string; quantity: number; unit_price: number; gst_applicable: boolean }
 interface ILine extends BLine { id?: string; line_subtotal?: number; line_gst?: number; line_total?: number; position?: number }
-interface Invoice { id: string; invoice_number: string; status: string; bill_to_name: string; bill_to_email: string | null; subtotal: number; gst_total: number; total: number; issue_date: string; due_date: string | null; sent_at: string | null; paid_at: string | null; send_method: string | null; pdf_url: string | null; ai_generated: boolean; created_at: string; notes: string | null; viewed_at: string | null; auto_reminders: boolean }
+interface Invoice { id: string; invoice_number: string; status: string; bill_to_name: string; bill_to_email: string | null; subtotal: number; gst_total: number; total: number; issue_date: string; due_date: string | null; sent_at: string | null; paid_at: string | null; send_method: string | null; pdf_url: string | null; ai_generated: boolean; created_at: string; notes: string | null; viewed_at: string | null; auto_reminders: boolean; signature_token?: string | null }
 
 const C = {
   bg: 'var(--bg-base)', card: 'var(--bg-surface)', elevated: 'var(--bg-elevated)',
@@ -64,6 +65,7 @@ export default function InvoicesPage() {
   const [tab, setTab] = useState<'invoices' | 'services'>('invoices')
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [filter, setFilter] = useState('all')
+  const [linkCopied, setLinkCopied] = useState(false)
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Invoice | null>(null)
@@ -423,7 +425,11 @@ export default function InvoicesPage() {
                     <button style={BTN('p')} onClick={sendInvoice} disabled={sending}>{sending ? 'Sending…' : 'Send'}</button>
                   </div>
                 )}
-                {!isReadOnly && (selected.status === 'sent' || selected.status === 'overdue') && (
+                {selected.status === 'pending_payment_confirm' && <p style={{ fontSize: 12, color: '#ca8a04', margin: 0 }}>Your customer says this is paid. Check your bank or till, then mark it paid.</p>}
+                {selected.signature_token && !['draft', 'voided'].includes(selected.status) && (
+                  <button style={{ ...BTN('g'), minHeight: 44 }} onClick={() => navigator.clipboard?.writeText(PUBLIC_ORIGIN + '/invoice/' + selected.id + '?t=' + selected.signature_token).then(() => { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2000) }).catch(() => {})}>{linkCopied ? 'Copied' : 'Copy customer link'}</button>
+                )}
+                {!isReadOnly && ['sent', 'overdue', 'pending_payment_confirm'].includes(selected.status) && (
                   <>
                     <button style={BTN('p')} onClick={markPaid}>Mark Paid</button>
                     <button style={BTN('g')} onClick={draftReminder}>Draft Reminder</button>

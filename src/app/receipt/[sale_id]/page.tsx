@@ -5,13 +5,17 @@ import { useParams, useSearchParams } from 'next/navigation'
 interface SaleData {
   sale: {
     id: string; sale_number: string; total_amount: number; tax_amount: number
-    discount_amount: number; payment_method: string; created_at: string
+    discount_amount: number; payment_method: string; created_at: string; status?: string
     customer: { name: string; email: string | null } | null
   }
-  items: Array<{ product_name: string; quantity: number; unit_price: number; discount_percent: number; line_total: number }>
+  items: Array<{ product_name: string; quantity: number; unit_price: number; discount_percent: number; line_total: number; modifiers?: Array<{ name?: string }> | null }>
   payments: Array<{ payment_method: string; amount: number; reference: string | null }>
-  business: { name: string; abn: string | null; phone: string | null; email: string | null; address: string | null } | null
+  business: { name: string; abn: string | null; phone: string | null; email: string | null; address: string | null; timezone?: string | null } | null
 }
+
+// The stored words are for the till ('card', 'gift_card'); a customer reads these.
+const METHOD: Record<string, string> = { cash: 'cash', card: 'card', eftpos: 'EFTPOS', gift_card: 'gift card', split: 'more than one way', other: 'pay at the counter', direct_deposit: 'bank transfer', store_credit: 'store credit' }
+const money = (n: unknown) => { const v = Number(n) || 0; return (v < 0 ? '-' : '') + 'A$' + Math.abs(v).toFixed(2) }
 
 export default function ReceiptPortalPage() {
   const params = useParams()
@@ -32,31 +36,34 @@ export default function ReceiptPortalPage() {
   }, [saleId, receiptToken])
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <p style={{ color: '#6B6B6B', fontSize: 14 }}>Loading receipt...</p>
     </div>
   )
 
   if (error || !data) return (
-    <div style={{ minHeight: '100vh', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: 48, marginBottom: 12 }}>🧾</div>
-        <p style={{ color: '#6B6B6B', fontSize: 14 }}>{error || 'Receipt not found'}</p>
+        <p style={{ color: '#3f3f3f', fontSize: 15, lineHeight: 1.5, maxWidth: 320, padding: '0 20px' }}>{error && error !== 'Receipt not found' ? error : 'We could not find this receipt. The link may be cut off: please open the full link, or ask the shop to send it again.'}</p>
       </div>
     </div>
   )
 
   const { sale, items, payments, business } = data
-  const date = new Date(sale.created_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const date = new Date(sale.created_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: business?.timezone || 'Australia/Melbourne' })
+  const refund = sale.status === 'refunded' || Number(sale.total_amount) < 0
+  const unpaid = ['pending', 'draft', 'open', 'partial_paid'].includes(sale.status ?? '')
 
   return (
-    <div style={{ minHeight: '100vh', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+    <div style={{ minHeight: '100vh', color: '#1a1a1a', background: '#F6F6F4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <div style={{ width: '100%', maxWidth: 420, background: '#FFFFFF', borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{ background: '#1A1A1A', padding: '24px 24px 20px', textAlign: 'center' }}>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#FFFFFF', marginBottom: 4 }}>{business?.name ?? 'Receipt'}</div>
           {business?.abn && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>ABN {business.abn}</div>}
-          {business?.phone && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{business.phone}</div>}
+          {business?.address && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{business.address}</div>}
+          {business?.phone && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{business.phone}</div>}
         </div>
 
         <div style={{ padding: '20px 24px' }}>
@@ -78,12 +85,13 @@ export default function ReceiptPortalPage() {
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '8px 0', borderBottom: i < items.length - 1 ? '1px solid #F0F0F0' : 'none' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 500, color: '#1A1A1A' }}>{item.product_name}</div>
+                  {!!item.modifiers?.length && <div style={{ fontSize: 12, color: '#6B6B6B' }}>{item.modifiers.map(m => m?.name).filter(Boolean).join(', ')}</div>}
                   <div style={{ fontSize: 11, color: '#999' }}>
-                    {item.quantity} x A${item.unit_price.toFixed(2)}
+                    {item.quantity} x {money(item.unit_price)}
                     {item.discount_percent > 0 && <span style={{ color: '#00B140', marginLeft: 6 }}>{item.discount_percent}% off</span>}
                   </div>
                 </div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: '#1A1A1A', marginLeft: 12 }}>A${item.line_total.toFixed(2)}</div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#1A1A1A', marginLeft: 12 }}>{money(item.line_total)}</div>
               </div>
             ))}
           </div>
@@ -93,23 +101,23 @@ export default function ReceiptPortalPage() {
             {sale.discount_amount > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                 <span style={{ fontSize: 12, color: '#6B6B6B' }}>Discount</span>
-                <span style={{ fontSize: 12, color: '#00B140', fontWeight: 600 }}>-A${sale.discount_amount.toFixed(2)}</span>
+                <span style={{ fontSize: 12, color: '#00B140', fontWeight: 600 }}>-{money(sale.discount_amount)}</span>
               </div>
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
               <span style={{ fontSize: 12, color: '#6B6B6B' }}>GST (inc.)</span>
-              <span style={{ fontSize: 12, color: '#6B6B6B' }}>A${sale.tax_amount.toFixed(2)}</span>
+              <span style={{ fontSize: 12, color: '#6B6B6B' }}>{money(sale.tax_amount)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid #EBEBEB' }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1A' }}>Total</span>
-              <span style={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A' }}>A${sale.total_amount.toFixed(2)}</span>
+              <span style={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A' }}>{money(sale.total_amount)}</span>
             </div>
           </div>
 
           {/* Payment */}
           <div style={{ textAlign: 'center', paddingTop: 4, borderTop: '1px solid #EBEBEB' }}>
-            <div style={{ fontSize: 12, color: '#6B6B6B', marginBottom: 4 }}>Paid via {payments.map(p => p.payment_method).join(' + ') || sale.payment_method}</div>
-            <div style={{ display: 'inline-block', background: 'rgba(0,177,64,0.1)', color: '#007A2C', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20 }}>PAID</div>
+            <div style={{ fontSize: 12, color: '#6B6B6B', marginBottom: 4 }}>{refund ? 'Refunded by ' : unpaid ? 'To pay by ' : 'Paid by '}{(payments.length ? payments.map(p => METHOD[p.payment_method] ?? p.payment_method) : [METHOD[sale.payment_method] ?? sale.payment_method]).join(' + ')}</div>
+            <div style={{ display: 'inline-block', background: refund || unpaid ? 'rgba(180,83,9,0.1)' : 'rgba(0,177,64,0.1)', color: refund || unpaid ? '#92400e' : '#007A2C', fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20 }}>{refund ? 'REFUND' : unpaid ? 'NOT PAID YET' : 'PAID'}</div>
           </div>
         </div>
 

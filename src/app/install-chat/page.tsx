@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 
@@ -18,7 +19,7 @@ function InstallContent() {
   const apiKey = params.get('key');
   const [platform, setPlatform] = useState('html');
   const [copied, setCopied] = useState(false);
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : 'https://ariaos.site';
+  const appUrl = PUBLIC_ORIGIN;
   const scriptTag = apiKey ? `<script src="${appUrl}/api/public/widget/embed/${apiKey}" defer></script>` : '';
   const current = PLATFORMS.find(p => p.id === platform)!;
 

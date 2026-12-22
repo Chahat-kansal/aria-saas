@@ -38,6 +38,8 @@ interface UsualProduct {
   price: number
   image_url: string | null
   product_id: string | null
+  /** The venue's own prep time. It said "4 min" for every venue. */
+  ready_minutes?: number | null
 }
 
 export interface CxCustomer {
@@ -121,7 +123,7 @@ function UsualStrip({ usual, slug }: { usual: UsualProduct; slug: string }) {
             Your usual,
           </p>
           <p style={{ fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, margin: 0, lineHeight: 1.2 }}>
-            ready in 4 min?
+            {usual.ready_minutes ? 'ready in about ' + usual.ready_minutes + ' min?' : 'order it again?'}
           </p>
           {usual.name && (
             <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 12, color: INK_MUTED, margin: '4px 0 0' }}>

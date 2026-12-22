@@ -9,6 +9,8 @@ import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { ScanClient } from './ScanClient'
 import type { MeData } from './ScanClient'
 
+export const metadata = { title: 'Your code' }
+
 export default async function ScanPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()

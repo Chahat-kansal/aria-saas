@@ -32,7 +32,9 @@ function ProgressDots({ steps, active }: { steps: Step[]; active: Step }) {
 // ── Slot grid — DELIBERATE DIVERGENCE from the mockup's free-typing stepper: discrete,
 // conflict-aware slots from real availability. Density-first: designed for ~19 slots (Sip's real
 // 07:00-17:00 day), not the mockup's handful — a 3-wide grid keeps 19 slots to ~7 tidy rows. ──
-function SlotGrid({ slots, loading, selected, onSelect }: {
+function SlotGrid({ slots, loading, selected, onSelect, closed, problem }: {
+  closed: boolean
+  problem: string
   slots: { time: string; available: boolean }[]
   loading: boolean
   selected: string | null
@@ -54,8 +56,8 @@ function SlotGrid({ slots, loading, selected, onSelect }: {
   if (slots.length === 0) {
     return (
       <div style={{ ...glassCard, padding: '28px 20px', textAlign: 'center' }}>
-        <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: INK, margin: '0 0 6px' }}>No tables available this day</p>
-        <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: 0 }}>Try another date, or a smaller party size.</p>
+        <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: INK, margin: '0 0 6px' }}>{problem ? 'Times not loaded' : closed ? 'Closed this day' : 'No times left this day'}</p>
+        <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: 0 }}>{problem || (closed ? 'Please choose another date.' : 'Try another date, or a smaller party size.')}</p>
       </div>
     )
   }
@@ -141,6 +143,8 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
 
   const [slots, setSlots] = useState<{ time: string; available: boolean }[]>([])
   const [slotsLoading, setSlotsLoading] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const [emailSent, setEmailSent] = useState<boolean | undefined>(undefined)
   const [selTime, setSelTime] = useState('')
 
   const [tableMode, setTableMode] = useState<'auto' | 'area' | 'table'>('auto')
@@ -178,6 +182,9 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
 
   interface AvailabilityResponse {
     slots?: string[]
+    /** The venue is closed, or takes no bookings, that day. */
+    closed?: boolean
+    error?: string
     availability?: { time: string; available: boolean }[]
     elements?: FloorElement[]
     areas?: AreaRow[]
@@ -196,7 +203,9 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
     if (!biz || !selDate || step !== 'time') return
     setSlotsLoading(true)
     setSlots([])
-    fetchAvailability(selDate).then(d => { setSlots(d?.availability ?? []); setSlotsLoading(false) })
+    setClosed(false); setError('')
+    fetchAvailability(selDate).then(d => { setClosed(d?.closed === true); if (d?.error) setError(d.error); setSlots(d?.availability ?? []) })
+      .catch(() => setError('We could not check the times just now. Please go back and try again.')).finally(() => setSlotsLoading(false))
   }, [biz, selDate, step, fetchAvailability])
 
   useEffect(() => {
@@ -242,9 +251,10 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
         table_id: selTableId, seating_area: selArea,
         extra_product_id: extra && wantsExtra ? extra.product_id : null,
       }),
-    })
+    }).catch(() => null)
+    if (!res) { setError('We lost connection. Your booking may have gone through, so please check your email or call before booking again.'); setSubmitting(false); return }
     const d = await res.json().catch(() => ({}))
-    if (d.booking) { setExtraAdded(d.extra_added); setBooking(d.booking); setStep('done') }
+    if (d.booking) { setEmailSent(d.email_sent); setExtraAdded(d.extra_added); setBooking(d.booking); setStep('done') }
     else setError(d.error || 'Could not confirm your booking. Please try again.')
     setSubmitting(false)
   }
@@ -295,7 +305,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: s.color, flexShrink: 0 }} />
                 <div style={{ flex: 1 }}>
                   <p style={{ fontFamily: FB, fontWeight: 700, color: INK, margin: 0, fontSize: 14 }}>{s.name}</p>
-                  <p style={{ fontFamily: FB, fontSize: 12, color: INK_MUTED, margin: '3px 0 0' }}>{s.duration_minutes} min{s.price ? ` · $${s.price}` : ''}</p>
+                  <p style={{ fontFamily: FB, fontSize: 12, color: INK_MUTED, margin: '3px 0 0' }}>{s.duration_minutes} min{Number(s.price) > 0 ? ` · $${Number(s.price).toFixed(2)}` : ''}</p>
                 </div>
               </button>
             ))}
@@ -362,7 +372,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           <SummaryPill date={fmtD(selDate)} time="" partySize={partySize} />
           <p style={{ fontFamily: FB, fontSize: 14, fontWeight: 700, marginBottom: 16 }}>Choose a time</p>
           <div style={{ marginBottom: 20 }}>
-            <SlotGrid slots={slots} loading={slotsLoading} selected={selTime} onSelect={chooseTime} />
+            <SlotGrid slots={slots} loading={slotsLoading} selected={selTime} onSelect={chooseTime} closed={closed} problem={error} />
           </div>
           <button onClick={() => setStep('date')} style={{ ...pillOutline, width: '100%', height: 46 }}>← Back</button>
         </div>
@@ -466,7 +476,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           <div style={{ width: 64, height: 64, borderRadius: '50%', background: 'rgba(217,245,78,0.20)', border: '2px solid ' + ACCENT, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, marginBottom: 20, color: ACCENT_TEXT }}>✓</div>
           <h2 style={{ ...h1Style, fontSize: 26, marginBottom: 8 }}>Booking confirmed!</h2>
           <p style={{ fontFamily: FB, fontSize: 14, color: INK_MUTED, marginBottom: 24 }}>
-            {form.email ? `A confirmation has been sent to ${form.email}.` : 'Your booking is confirmed.'}
+            {form.email && emailSent ? `A confirmation has been sent to ${form.email}.` : form.email && emailSent === false ? 'Your booking is confirmed. The email could not be sent, so please keep the link below.' : 'Your booking is confirmed.'}
           </p>
           <div style={{ ...glassCard, padding: 20, textAlign: 'left', marginBottom: 20 }}>
             <p style={{ fontFamily: FD, fontStyle: 'italic', fontWeight: 600, color: INK, marginBottom: 10, fontSize: 17 }}>{biz.name}</p>

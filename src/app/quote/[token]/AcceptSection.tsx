@@ -39,11 +39,13 @@ export default function AcceptSection({ quoteId, quoteToken, status, isExpired, 
     )
   }
 
-  if (isExpired || status === 'declined') {
+  // The table's word is 'rejected'; this looked for 'declined', so a refused quote could still be accepted.
+  const declined = status === 'declined' || status === 'rejected'
+  if (isExpired || declined) {
     return (
       <div style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.25)', borderRadius: 12, padding: '20px', textAlign: 'center' }}>
         <p style={{ fontSize: 14, fontWeight: 600, color: '#f59e0b', margin: '0 0 4px' }}>
-          This quote has {status === 'declined' ? 'been declined' : 'expired'}.
+          This quote has {declined ? 'been declined' : 'expired'}.
         </p>
         <p style={{ fontSize: 13, color: '#6b7c72', margin: 0 }}>Please contact {businessName} for an updated quote.</p>
       </div>
@@ -57,8 +59,8 @@ export default function AcceptSection({ quoteId, quoteToken, status, isExpired, 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name.trim(), token: quoteToken }),
-    })
-    const d = await res.json()
+    }).catch(() => null)
+    const d = await res?.json().catch(() => null) ?? { error: 'We could not reach the server. Please refresh this page to check before trying again.' }
     if (d.ok) {
       setAccepted(true)
       setAcceptedBy(name.trim())

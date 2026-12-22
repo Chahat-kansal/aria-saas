@@ -16,22 +16,41 @@ export async function GET(req: Request, { params }: Params) {
   const { outlet_id } = 'then' in params ? await params : params
   if (!outlet_id) return NextResponse.json({ error: 'outlet_id required' }, { status: 400 })
 
-  const { data: outlet } = await supabaseAdmin.from('pos_outlets').select('business_id').eq('id', outlet_id).maybeSingle()
-  let bizName = 'Cafe'
-  if (outlet?.business_id) {
-    const { data: biz } = await supabaseAdmin.from('businesses').select('name').eq('id', outlet.business_id as string).maybeSingle()
-    if (biz?.name) bizName = biz.name as string
+  if (!/^[0-9a-f-]{36}$/i.test(outlet_id)) return NextResponse.json({ error: 'This screen link does not match a venue.' }, { status: 404 })
+  const { data: outlet, error: outletErr } = await supabaseAdmin.from('pos_outlets').select('id, business_id, is_default').eq('id', outlet_id).eq('is_active', true).maybeSingle()
+  if (outletErr) {
+    console.error('[pickup-display] outlet read failed:', outletErr.message)
+    return NextResponse.json({ error: 'The screen could not load. It will try again.' }, { status: 500 })
   }
+  if (!outlet?.business_id) return NextResponse.json({ error: 'This screen link does not match a venue.' }, { status: 404 })
+  const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('name, timezone').eq('id', outlet.business_id as string).eq('is_active', true).maybeSingle()
+  if (readErr) {
+    console.error('[pickup-display] business read failed:', readErr.message)
+    return NextResponse.json({ error: 'The screen could not be loaded.' }, { status: 500 })
+  }
+  if (!biz) return NextResponse.json({ error: 'This screen link does not match a venue.' }, { status: 404 })
 
-  const cutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString() // hide collected >5min ago
-  const { data: orders } = await supabaseAdmin
+  // EXTERNAL-1 — the list was filtered on the order's outlet, and no order had one, so this screen was always
+  // empty. New orders carry it (place-order). An order without one belongs to the venue's main outlet.
+  // 'accepted' is the word both order screens save when staff take an order, and it was not in the list.
+  // Orders older than today's trade are left out: one that was never closed would stay up for good.
+  const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString()
+  let q = supabaseAdmin
     .from('pos_online_orders')
     .select('id, order_number, customer_name, status, updated_at')
-    .eq('outlet_id', outlet_id)
-    .in('status', ['confirmed', 'preparing', 'ready', 'collected'])
-    .or(`status.neq.collected,updated_at.gte.${cutoff}`)
-    .order('updated_at', { ascending: true })
-    .limit(30)
+    .eq('business_id', outlet.business_id as string)
+    .in('status', ['accepted', 'confirmed', 'preparing', 'ready'])
+    .gte('created_at', since)
+  q = outlet.is_default ? q.or(`outlet_id.eq.${outlet_id},outlet_id.is.null`) : q.eq('outlet_id', outlet_id)
+  const { data: orders, error } = await q.order('updated_at', { ascending: true }).limit(30)
+  if (error) {
+    console.error('[pickup-display] orders read failed:', error.message)
+    return NextResponse.json({ error: 'The screen could not load. It will try again.' }, { status: 500 })
+  }
 
-  return NextResponse.json({ bizName, orders: orders ?? [] })
+  return NextResponse.json({
+    bizName: biz.name, timezone: (biz.timezone as string | null) || 'Australia/Melbourne',
+    // A public screen, and a public address: first name only.
+    orders: (orders ?? []).map(o => ({ ...o, customer_name: String(o.customer_name ?? '').trim().split(/\s+/)[0] })),
+  })
 }

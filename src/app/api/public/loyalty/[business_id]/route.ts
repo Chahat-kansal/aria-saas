@@ -15,9 +15,9 @@ export async function GET(_req: Request, { params }: Params) {
   if (!realId) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const [{ data: biz }, { data: config }] = await Promise.all([
-    db.from('businesses').select('name, industry').eq('id', realId).maybeSingle(),
+    db.from('businesses').select('name, industry, slug').eq('id', realId).eq('is_active', true).maybeSingle(),
     db.from('pos_loyalty_config')
-      .select('program_type,points_per_dollar,stamps_to_reward,stamp_reward_text,public_enrol_enabled,tier_silver_points,tier_gold_points,tier_platinum_points')
+      .select('program_enabled,program_type,points_per_dollar,stamps_to_reward,stamp_reward_text,public_enrol_enabled,tier_silver_points,tier_gold_points,tier_platinum_points')
       .eq('business_id', realId).maybeSingle(),
   ])
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })

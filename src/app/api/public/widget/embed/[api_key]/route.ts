@@ -2,25 +2,27 @@ export const runtime = 'edge'
 export const dynamic = 'force-dynamic'
 
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { domainList } from '@/lib/widget/origin'
+import { publicOrigin } from '@/lib/public/site-url'
 
 export async function GET(
   _req: Request,
   { params }: { params: { api_key: string } }
 ) {
   const apiKey = params.api_key
-  if (!apiKey) return new Response('// missing api_key', { headers: { 'Content-Type': 'application/javascript' } })
+  if (!apiKey) return new Response('// missing api_key', { headers: { 'Content-Type': 'application/javascript; charset=utf-8' } })
 
   // Verify api_key is valid and widget is enabled; also fetch chat_token for the emitted JS
   const { data: config } = await supabaseAdmin
     .from('widget_configs')
-    .select('bot_name, primary_color, greeting, enabled, chat_token')
+    .select('business_id, allowed_domain, bot_name, primary_color, greeting, enabled, chat_token')
     .eq('api_key', apiKey)
     .eq('enabled', true)
     .maybeSingle()
 
   if (!config) {
     return new Response('// Widget not found or disabled', {
-      headers: { 'Content-Type': 'application/javascript' }
+      headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
     })
   }
 
@@ -39,12 +41,26 @@ export async function GET(
   const color = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : '#1D9E75'
   const greeting = JSON.stringify(config.greeting ?? 'Hi! How can I help you today?')
   const chatToken = JSON.stringify((config.chat_token as string | null) ?? '')
-  const baseUrl = JSON.stringify(process.env.NEXT_PUBLIC_APP_URL ?? 'https://ariaos.site')
+  // Always the www address: the bare one answers with a redirect, which a browser refuses to follow here.
+  const baseUrl = JSON.stringify(publicOrigin())
+  const { data: biz, error: readErr } = await supabaseAdmin.from('businesses').select('website').eq('id', config.business_id as string).maybeSingle()
+  if (readErr) console.error('[widget/embed] read failed:', readErr.message)
+  const domains = JSON.stringify([...domainList(config.allowed_domain as string | null, biz?.website as string | null), new URL(publicOrigin()).hostname.replace(/^www\./, '')])
 
   const js = `
 (function() {
   if (window.__ariaWidget) return;
   window.__ariaWidget = true;
+
+  // This chat only runs on its business's own website. Anywhere else, no bubble, and a note for whoever
+  // installed it, instead of a chat that opens and then cannot answer.
+  var DOMAINS = ${domains};
+  var HOST = location.hostname.toLowerCase();
+  if (!DOMAINS.some(function(d) { return HOST === d || HOST.slice(-(d.length + 1)) === '.' + d; })) {
+    if (window.console) console.warn('Aria chat: ' + HOST + ' is not on the list of websites for this chat. Add it in Aria under Website chat, Security.');
+    return;
+  }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
 
   var CHAT_TOKEN = ${chatToken};
   var BOT_NAME = ${botName};
@@ -53,8 +69,10 @@ export async function GET(
   var BASE_URL = ${baseUrl};
   var conversationId = null;
   var messages = [];
-  var visitorId = localStorage.getItem('aria_visitor_id') || (Math.random().toString(36).slice(2));
-  localStorage.setItem('aria_visitor_id', visitorId);
+  // The visitor id is what lets this browser read its own conversation, so it has to be hard to guess.
+  var visitorId = store('aria_visitor_id') || (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+  store('aria_visitor_id', visitorId);
+  var greeted = false;
 
   // ── Inject styles ─────────────────────────────────────────────────
   var style = document.createElement('style');
@@ -122,7 +140,7 @@ export async function GET(
     '  <textarea id="aria-w-input" placeholder="Type a message..." rows="1" aria-label="Chat message"></textarea>',
     '  <button id="aria-w-send" aria-label="Send message"><svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>',
     '</div>',
-    '<div id="aria-w-powered">Powered by <a href="https://ariaos.site" target="_blank" rel="noopener">Aria OS</a></div>',
+    '<div id="aria-w-powered">Powered by <a href="https://www.ariaos.site" target="_blank" rel="noopener">Aria OS</a></div>',
   ].join('');
   document.body.appendChild(panel);
   document.getElementById('aria-w-name').textContent = BOT_NAME;
@@ -162,7 +180,8 @@ export async function GET(
     setTimeout(function() { panel.classList.add('open'); input.focus(); }, 10);
     badge.style.display = 'none';
     btn.innerHTML = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
-    if (messages.length === 0) {
+    if (messages.length === 0 && !greeted) {
+      greeted = true;
       setTimeout(function() { addMsg('bot', GREETING); }, 300);
     }
   }
@@ -186,7 +205,7 @@ export async function GET(
     showTyping();
 
     try {
-      var res = await fetch(BASE_URL + '/api/public/widget/chat', {
+      var res = await fetch(BASE_URL + '/api/public/widget/chat?w=' + encodeURIComponent(CHAT_TOKEN), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -209,7 +228,7 @@ export async function GET(
         if (data.booking_created) {
           var card = document.createElement('div');
           card.className = 'aria-booking-card';
-          card.innerHTML = '<strong>✅ Appointment confirmed!</strong><br>You will receive a confirmation shortly. See you soon!';
+          card.innerHTML = '<strong>✅ Appointment booked</strong><br>See you then!';
           msgContainer.appendChild(card);
           msgContainer.scrollTop = msgContainer.scrollHeight;
         }
@@ -248,12 +267,12 @@ export async function GET(
   });
 
   // ── Auto-open hint after 8 seconds (first visit only) ─────────────
-  if (!localStorage.getItem('aria_widget_seen')) {
+  if (!store('aria_widget_seen')) {
     setTimeout(function() {
       if (!isOpen) {
         badge.textContent = '1';
         badge.style.display = 'flex';
-        localStorage.setItem('aria_widget_seen', '1');
+        store('aria_widget_seen', '1');
       }
     }, 8000);
   }
@@ -262,7 +281,7 @@ export async function GET(
 
   return new Response(js, {
     headers: {
-      'Content-Type': 'application/javascript',
+      'Content-Type': 'application/javascript; charset=utf-8',
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
     }

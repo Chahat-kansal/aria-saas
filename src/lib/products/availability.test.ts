@@ -20,7 +20,7 @@ import { GET as menu } from '@/app/api/public/menu/[business_id]/route'
 const P1 = '11111111-1111-4111-8111-111111111111'
 const row = (o: Record<string, unknown> = {}) => ({ id: P1, business_id: 'b1', name: 'Flat White', price: 5, is_active: true, deleted_at: null, status: 'active', track_stock: false, track_inventory: false, ...o })
 const tap = (sold_out: boolean, id = P1) => PATCH(new Request('http://t', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ product_id: id, sold_out }) }) as never, {} as never) as Promise<Response>
-beforeEach(() => { h.db = memoryDb({ businesses: [{ id: 'b1', is_active: true }], pos_categories: [], pos_products: [row()] }); h.sale.mockReset() })
+beforeEach(() => { h.db = memoryDb({ businesses: [{ id: 'b1', is_active: true }], pos_categories: [], pos_products: [row()], pos_online_settings: [{ business_id: 'b1', enabled: true, accept_orders: true }] }); h.sale.mockReset() })
 
 describe('counted or not', () => {
   it.each([[{}, true], [{ track_stock: null }, true], [{ track_stock: false }, false], [{ track_inventory: false }, false], [{ track_stock: true, track_inventory: false }, false]])('%j → %s', (p, want) => expect(isStockTracked(p)).toBe(want))

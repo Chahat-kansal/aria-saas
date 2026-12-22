@@ -79,7 +79,7 @@ async function _POST(req: Request) {
     console.log(`[data-deletion] Processed Facebook deletion for user: ${userId}`);
 
     const confirmationCode = crypto.randomBytes(16).toString('hex');
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://aria-saas-fot6.vercel.app';
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site';
 
     // Facebook requires this exact response shape
     return NextResponse.json({
@@ -97,7 +97,7 @@ async function _GET(req: Request) {
   if ('error' in qp) return qp.error
   const searchParams = qp.params
   const code = searchParams.get('confirmation_code');
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://aria-saas-fot6.vercel.app';
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site';
 
   if (code) {
     return NextResponse.json({

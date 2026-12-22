@@ -100,13 +100,13 @@ export default function PrintPurchaseOrderPage() {
   }, [poId])
 
   if (loading) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif', background: '#f5f5f5' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: '#1a1a1a', fontFamily: 'Inter, sans-serif', background: '#f5f5f5' }}>
       <p style={{ color: '#666', fontSize: 14 }}>Loading purchase order…</p>
     </div>
   )
 
   if (error || !po) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: '#1a1a1a', fontFamily: 'Inter, sans-serif' }}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Could not load purchase order</p>
         <p style={{ fontSize: 13, color: '#888', marginBottom: 16 }}>{error ?? 'Order not found'}</p>
@@ -138,7 +138,7 @@ export default function PrintPurchaseOrderPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 32, paddingTop: 32 }}>
           <div>
             <h1 style={{ fontSize: 24, fontWeight: 700, color: '#2D5240', margin: '0 0 4px' }}>PURCHASE ORDER</h1>
-            <p style={{ margin: 0, color: '#888', fontSize: 13 }}>aria.com.au</p>
+            <p style={{ margin: 0, color: '#888', fontSize: 13 }}>ariaos.site</p>
           </div>
           <div style={{ textAlign: 'right' }}>
             <p style={{ margin: '0 0 2px', fontWeight: 600, fontSize: 16 }}>{po.po_number}</p>
@@ -223,7 +223,7 @@ export default function PrintPurchaseOrderPage() {
         {/* Footer */}
         <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 16, paddingBottom: 32, color: '#888', fontSize: 11 }}>
           <p style={{ margin: '0 0 2px' }}>Please confirm receipt of this order and advise expected delivery date.</p>
-          <p style={{ margin: 0 }}>Sent by Aria OS — aria.com.au</p>
+          <p style={{ margin: 0 }}>Sent by Aria OS — ariaos.site</p>
         </div>
       </div>
     </>

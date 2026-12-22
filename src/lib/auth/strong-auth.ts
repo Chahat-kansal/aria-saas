@@ -116,6 +116,7 @@ export function allowedStepUpMethods(e: { verifiedTotp: number; passkeys: number
 /** redirectTo values are only ever same-site paths — never an absolute URL (open-redirect guard). */
 export function safeRedirectPath(raw: string | null | undefined, fallback = '/dashboard'): string {
   const v = String(raw ?? '')
-  if (!v.startsWith('/') || v.startsWith('//') || v.startsWith('/\\')) return fallback
+  // EXTERNAL-1 — browsers drop tabs and newlines inside an address, so "/<tab>/other.com" leaves the site too.
+  if (!v.startsWith('/') || /[\u0000-\u001f\\]/.test(v) || v.startsWith('//')) return fallback
   return v
 }

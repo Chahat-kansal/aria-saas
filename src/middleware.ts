@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { countVerifiedFactors, decodeJwtPayload, sessionSatisfiesMfa } from '@/lib/auth/strong-auth'
+import { countVerifiedFactors, decodeJwtPayload, safeRedirectPath, sessionSatisfiesMfa } from '@/lib/auth/strong-auth'
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
@@ -315,7 +315,8 @@ export async function middleware(request: NextRequest) {
   if (isAuthPage) {
     const { data: { user } } = await makeSupabase().auth.getUser()
     if (user) {
-      const redirectTo = request.nextUrl.searchParams.get('redirectTo') || '/dashboard'
+      // EXTERNAL-1 — only a page of this site: a login link carrying another address sent a signed-in owner there.
+      const redirectTo = safeRedirectPath(request.nextUrl.searchParams.get('redirectTo'))
       return applySecurityHeaders(NextResponse.redirect(new URL(redirectTo, request.url)))
     }
     return applySecurityHeaders(response)

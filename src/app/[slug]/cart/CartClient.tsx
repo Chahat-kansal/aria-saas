@@ -26,7 +26,14 @@ interface PlaceOrderResponse {
   error?: string
 }
 
-export function CartClient({ slug }: { slug: string }) {
+export function CartClient({ slug, orderingEnabled = true, minOrder = 0, closedLabel = null, note = null }: {
+  slug: string
+  /** EXTERNAL-1 — off = the server refuses the order, so the page says so before the customer tries. */
+  orderingEnabled?: boolean
+  minOrder?: number
+  closedLabel?: string | null
+  note?: string | null
+}) {
   const [items, setItems] = useState<CartItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [placing, setPlacing] = useState(false)
@@ -82,7 +89,8 @@ export function CartClient({ slug }: { slug: string }) {
             product_id: i.product_id,
             product_name: i.product_name,
             quantity: i.quantity,
-            // unit_price omitted — server re-fetches from pos_products (prices are display-only client-side)
+            // What this page showed. Never used to charge: the server refuses if it would have to charge MORE.
+            unit_price: lineTotal({ ...i, quantity: 1 }),
             modifiers: (i.modifiers ?? []).map(m => ({ id: m.id, name: m.name })),
           })),
           fulfillment_type: 'pickup',
@@ -91,7 +99,7 @@ export function CartClient({ slug }: { slug: string }) {
       })
       if (res.status === 401) {
         // No valid session — send to onboarding (same behaviour as the old phone guard)
-        window.location.replace('/' + slug + '/onboarding')
+        window.location.replace('/' + slug + '/onboarding?next=' + encodeURIComponent('/' + slug + '/cart'))
         return
       }
       const data = await res.json() as PlaceOrderResponse
@@ -210,7 +218,7 @@ export function CartClient({ slug }: { slug: string }) {
                 <div style={{ display: 'inline-flex', alignItems: 'center', background: 'rgba(0,0,0,0.06)', borderRadius: 8, padding: '0 2px' }}>
                   <button
                     onClick={() => adjustQty(idx, -1)}
-                    style={{ width: 28, height: 28, border: 'none', background: 'none', fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, cursor: 'pointer' }}
+                    style={{ width: 44, height: 44, border: 'none', background: 'none', fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, cursor: 'pointer' }}
                   >
                     {'−'}
                   </button>
@@ -219,7 +227,7 @@ export function CartClient({ slug }: { slug: string }) {
                   </span>
                   <button
                     onClick={() => adjustQty(idx, 1)}
-                    style={{ width: 28, height: 28, border: 'none', background: 'none', fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, cursor: 'pointer' }}
+                    style={{ width: 44, height: 44, border: 'none', background: 'none', fontFamily: FB, fontSize: 16, fontWeight: 700, color: INK, cursor: 'pointer' }}
                   >
                     {'+'}
                   </button>
@@ -247,6 +255,11 @@ export function CartClient({ slug }: { slug: string }) {
           Pay at pickup · Order confirmed once placed
         </p>
 
+        {!orderingEnabled && <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: '0 0 14px' }}>Online ordering is off right now. Please order at the counter.</p>}
+        {orderingEnabled && subtotal < minOrder && <p style={{ fontFamily: FB, fontSize: 13, color: '#92400e', margin: '0 0 14px' }}>{'The minimum order is $' + minOrder.toFixed(2) + '. Add $' + (minOrder - subtotal).toFixed(2) + ' more.'}</p>}
+        {orderingEnabled && closedLabel && <p style={{ fontFamily: FB, fontSize: 13, color: '#92400e', margin: '0 0 14px' }}>{closedLabel + '. The venue will see your order when it opens.'}</p>}
+        {orderingEnabled && note && <p style={{ fontFamily: FB, fontSize: 13, color: INK, margin: '0 0 14px' }}>{note}</p>}
+
         {orderError && (
           <div style={{ background: 'rgba(220,38,38,0.08)', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
             <p style={{ fontFamily: FB, fontSize: 13, color: '#dc2626', margin: 0 }}>{orderError}</p>
@@ -255,10 +268,10 @@ export function CartClient({ slug }: { slug: string }) {
 
         <button
           onClick={() => void placeOrder()}
-          disabled={placing}
+          disabled={placing || !orderingEnabled || subtotal < minOrder}
           style={{
             width: '100%', height: 52, borderRadius: 14,
-            background: placing ? 'rgba(0,0,0,0.12)' : ACCENT,
+            background: placing || !orderingEnabled || subtotal < minOrder ? 'rgba(0,0,0,0.12)' : ACCENT,
             color: placing ? INK_MUTED : ACCENT_TEXT,
             border: 'none',
             fontFamily: FB, fontSize: 16, fontWeight: 700,

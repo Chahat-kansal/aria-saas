@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { customerPageMetadata } from '@/lib/public/metadata'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { HubClient, type HubBusiness, type CxCustomer } from './HubClient'
@@ -16,6 +17,13 @@ const RESERVED = new Set([
   'signup', 'staff', 'terms', 'track', 'visa', 'vs', 'in-store', 'data-deletion',
   'forgot-password', 'goodbye', 'install-chat', 'sitemap.xml', 'robots.txt', 'favicon.ico',
 ])
+
+/** The prep time the owner set for online orders; null when none is set (the page then makes no promise). */
+async function venueReadyMinutes(businessId: string): Promise<number | null> {
+  const { data, error: readErr } = await supabaseAdmin.from('pos_online_settings').select('prep_time_minutes').eq('business_id', businessId).maybeSingle()
+  if (readErr) console.error('[hub] read failed:', readErr.message)
+  return Number(data?.prep_time_minutes) > 0 ? Number(data?.prep_time_minutes) : null
+}
 
 /** Direct DB read — avoids an HTTP round-trip to own API */
 async function fetchBizForMeta(slug: string) {
@@ -36,22 +44,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = locality ? (biz.name as string) + ' — ' + locality : (biz.name as string)
   const bio = biz.community_bio as string | null
   const description = bio ? bio.slice(0, 160) : ('Visit ' + (biz.name as string) + (locality ? ' in ' + locality : '') + ' — order, book, and earn loyalty points online.')
-  const canonicalUrl = 'https://www.ariaos.site/' + (biz.slug as string ?? slug)
-  const logoUrl = biz.logo_url as string | null
-
-  return {
-    title,
-    description,
-    alternates: { canonical: canonicalUrl },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      url: canonicalUrl,
-      ...(logoUrl ? { images: [{ url: logoUrl }] } : {}),
-    },
-    twitter: { card: 'summary', title, description },
-  }
+  return customerPageMetadata({ title, description, path: '/' + ((biz.slug as string) ?? slug), image: biz.logo_url as string | null, siteName: biz.name as string })
 }
 
 export default async function CustomerHubPage({ params }: { params: { slug: string } }) {
@@ -59,11 +52,11 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   if (!slug || RESERVED.has(slug)) notFound()
 
   let { data: biz } = await supabaseAdmin.from('businesses')
-    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, booking_link_slug, google_review_link, google_business_url')
+    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url')
     .eq('slug', slug).eq('is_active', true).maybeSingle()
   if (!biz) {
     const { data: byName } = await supabaseAdmin.from('businesses')
-      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, booking_link_slug, google_review_link, google_business_url')
+      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url')
       .ilike('name', slug).eq('is_active', true).maybeSingle()
     biz = byName
   }
@@ -132,7 +125,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     logoUrl: (biz.logo_url as string | null) ?? null,
     verified: !!biz.community_verified,
     features,
-    bookingSlug: (biz.booking_link_slug as string | null) ?? null,
+    // The card showed whenever a link name was saved, also with bookings switched off, and led nowhere.
+    bookingSlug: biz.bookings_enabled ? ((biz.booking_link_slug as string | null) || (biz.slug as string)) : null,
     website: (biz.website as string | null) ?? null,
     reviewUrl,
     products,
@@ -141,14 +135,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     latestPost,
   }
 
-  // Fire-and-forget hub visit tracking
-  void supabaseAdmin.from('customer_hub_clicks').insert({
-    business_id: biz.id,
-    target: 'hub_view',
-    visitor_id: null,
-    referrer: null,
-    user_agent: null,
-  })
+  // The visit is counted by HubClient (/api/hub/click). A second count here was written but never sent.
 
   // Session-gated customer data for hero/pill
   const session = await getCxSessionServer(biz.id as string)
@@ -194,6 +181,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
           price: Number(first.unit_price ?? 0),
           image_url: first.image_url ?? null,
           product_id: first.product_id ?? null,
+          ready_minutes: await venueReadyMinutes(biz.id as string),
         }
       }
       initialCustomer = {

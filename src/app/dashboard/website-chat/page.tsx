@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
+import { domainList, normaliseDomain } from '@/lib/widget/domains';
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -97,6 +99,13 @@ export default function WebsiteChatPage() {
   const [config, setConfig] = useState<WidgetConfig>(DEFAULT_CONFIG);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveErr, setSaveErr] = useState('');
+  const [website, setWebsite] = useState<string | null>(null);
+  useEffect(() => {
+    if (!business?.id) return;
+    supabase.from('businesses').select('website').eq('id', business.id).maybeSingle()
+      .then(({ data }: { data: { website: string | null } | null }) => setWebsite(normaliseDomain(data?.website)));
+  }, [business?.id]);
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('setup');
@@ -172,6 +181,9 @@ export default function WebsiteChatPage() {
 
   async function save() {
     if (!business?.id) return;
+    const typed = (config.allowed_domain ?? '').trim();
+    const domains = domainList(typed);
+    if (typed && domains.length === 0) { setSaveErr('That website address does not look right. Use your own address, for example mycafe.com.au.'); setActiveSection('security'); return; }
     setSaving(true);
     const payload = {
       business_id: business.id,
@@ -187,7 +199,7 @@ export default function WebsiteChatPage() {
       escalation_phone: config.escalation_phone || null,
       escalation_email: config.escalation_email || null,
       show_talk_to_staff: config.show_talk_to_staff,
-      allowed_domain: config.allowed_domain || null,
+      allowed_domain: domains.join(', ') || null,
       assistant_role: config.assistant_role,
       tone: config.tone,
       answer_length: config.answer_length,
@@ -201,12 +213,21 @@ export default function WebsiteChatPage() {
       returns_policy: config.returns_policy || null,
       age_restricted_policy: config.age_restricted_policy || null,
       custom_rules: config.custom_rules || null,
+      // EXTERNAL-1 — these six were on the page but never in the save, so switching booking on did nothing.
+      appointments_enabled: config.appointments_enabled,
+      appointment_duration_mins: config.appointment_duration_mins,
+      appointment_lead_days: config.appointment_lead_days,
+      appointment_services: config.appointment_services || '',
+      notification_phone: config.notification_phone || '',
+      notification_email: config.notification_email || '',
       updated_at: new Date().toISOString(),
     };
 
-    await supabase
+    const { error } = await supabase
       .from('widget_configs')
       .upsert(payload, { onConflict: 'business_id' });
+    if (error) { setSaving(false); setSaveErr('Your changes were not saved. Please try again.'); return; }
+    setSaveErr('');
 
     await load();
     setSaving(false);
@@ -214,11 +235,12 @@ export default function WebsiteChatPage() {
     setTimeout(() => setSaved(false), 2000);
   }
 
+  // One embed code, shown and copied. The page used to show one script and copy another.
+  const embedCode = `<script src="${PUBLIC_ORIGIN}/api/public/widget/embed/${config.api_key}" defer></script>`;
+
   function copyEmbed() {
     if (!config.api_key) return;
-    const appUrl = typeof window !== 'undefined' ? window.location.origin : 'https://yourapp.com';
-    const code = `<script src="${appUrl}/api/public/widget/embed/${config.api_key}" defer></script>`;
-    navigator.clipboard.writeText(code);
+    navigator.clipboard.writeText(embedCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   }
@@ -233,7 +255,6 @@ export default function WebsiteChatPage() {
     setConfig(c => ({ ...c, faqs: c.faqs.filter((_, idx) => idx !== i) }));
   }
 
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   // Setup checklist items
   const checklist = [
@@ -243,7 +264,7 @@ export default function WebsiteChatPage() {
     { label: 'Opening hours added', done: shownHours.source !== 'none' },
     { label: 'FAQs added', done: config.faqs.length > 0 },
     { label: 'Escalation contact set', done: !!(config.escalation_phone || config.escalation_email) },
-    { label: 'Allowed domain set', done: !!config.allowed_domain },
+    { label: 'Website address set', done: !!config.allowed_domain || !!website },
     { label: 'Embed code added to website', done: !!config.api_key && config.enabled },
   ];
   const checklistDone = checklist.filter(c => c.done).length;
@@ -303,9 +324,14 @@ export default function WebsiteChatPage() {
                 </button>
               </div>
               <code className="text-[11px] text-[rgba(255,255,255,0.5)] break-all block">
-                {`<script src="${appUrl}/widget.js" data-key="${config.api_key}" defer></script>`}
+                {embedCode}
               </code>
               <p className="text-[11px] text-[rgba(255,255,255,0.5)] mt-2">Paste before the &lt;/body&gt; tag on your website.</p>
+              {!config.allowed_domain && !website && (
+                <button onClick={() => setActiveSection('security')} className="text-[12px] text-left mt-2 underline text-[#f59e0b]">
+                  The chat will not show yet: tell us your website address first.
+                </button>
+              )}
             </div>
           ) : (
             <div className="text-xs text-[rgba(255,255,255,0.5)] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-4 py-3">
@@ -610,12 +636,12 @@ export default function WebsiteChatPage() {
         {activeSection === 'security' && (
           <div className="space-y-4">
             <Panel title="Domain restriction">
-              <Field label="Allowed domain (optional)">
+              <Field label="Your website address">
                 <input value={config.allowed_domain ?? ''} onChange={e => setConfig(c => ({ ...c, allowed_domain: e.target.value }))}
-                  className={inputCls} placeholder="e.g. mybottleshop.com.au" />
+                  className={inputCls} placeholder={website ?? 'e.g. mybottleshop.com.au'} />
               </Field>
               <p className="text-xs text-[rgba(255,255,255,0.5)] mt-1">
-                If set, the widget will only respond to requests from this domain. Leave blank to allow all origins.
+                The chat only works on this website and its sub-sites. Add more than one with commas.{website ? ` Your business website, ${website}, is always included.` : ''}
               </p>
             </Panel>
             {config.api_key && (
@@ -694,6 +720,7 @@ Blowout"/>
 
         {/* Save button */}
         <div className="flex items-center gap-3 mt-6 pt-4 border-t border-[rgba(255,255,255,0.07)]">
+          {saveErr && <span role="alert" className="text-xs text-red-400 mr-3">{saveErr}</span>}
           <button onClick={save} disabled={saving}
             className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-[#178260] hover:bg-[#179968] text-white transition-colors disabled:opacity-50">
             {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save changes'}

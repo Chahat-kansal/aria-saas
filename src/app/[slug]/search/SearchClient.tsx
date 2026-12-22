@@ -67,7 +67,7 @@ export function SearchClient({ slug, products }: {
           <input
             ref={inputRef}
             autoFocus
-            type="search"
+            type="text" inputMode="search" enterKeyHint="search"
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Find a menu item…"
@@ -127,11 +127,10 @@ export function SearchClient({ slug, products }: {
                   boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
                 }}>
                   <div style={{
-                    width: 68, height: 68, flexShrink: 0, borderRadius: 12,
-                    background: product.image_url
-                      ? ('url(' + product.image_url + ') center/cover no-repeat #f0ede8')
-                      : '#f0ede8',
-                  }} />
+                    width: 68, height: 68, flexShrink: 0, borderRadius: 12, overflow: 'hidden', background: '#f0ede8',
+                  }}>
+                    {product.image_url && <img src={product.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />}
+                  </div>
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{

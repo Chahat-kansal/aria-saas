@@ -9,6 +9,8 @@ import { ArchetypeRenderer } from '@/components/ordering/archetypes/ArchetypeRen
 import { resolveRenderMode, COFFEE_DRINK_TYPES } from '@/components/order/productMode'
 import { ProductCustomiser, type BuildConfig } from '@/components/order/ProductCustomiser'
 import { StripePaymentModal } from '@/components/order/StripePaymentModal'
+import type { PublicOrdering } from '@/lib/ordering/public-ordering'
+import type { OpeningStatus } from '@/lib/public/opening-status'
 
 // ── Pipel ordering design system tokens ──────────────────────────────────────
 
@@ -122,8 +124,11 @@ interface Props {
   locationSubtitle?: string | null
   /** FIX-HYDRATION-1 — computed server-side so both renders emit the same string. */
   greeting: string
-  isOpenNow?: boolean
-  closesAt?: string | null
+  /** EXTERNAL-1 — open/closed from business_hours, in the venue's zone. */
+  opening?: OpeningStatus | null
+  /** EXTERNAL-1 — what this venue really offers: delivery, fee, minimum, PayID, points. */
+  ordering: PublicOrdering
+  menuKey?: string | null
   productModifiers?: Record<string, ModifierGroup[]>
 }
 
@@ -133,7 +138,7 @@ export default function MenuClient({
   businessId, slug: _slug, businessName, logoUrl: _logoUrl, orderingEnabled, menuUrl,
   sectionOrder: _sectionOrder, itemOverrides, templateId, brandKit, backgroundId,
   initialCategories, initialProducts,
-  locationSubtitle, isOpenNow, closesAt, productModifiers, greeting,
+  locationSubtitle, opening, ordering: venue, menuKey, productModifiers, greeting,
 }: Props) {
   // Keep theme for ArchetypeRenderer compatibility — override colors to Pipel
   const baseTheme = deriveTheme(templateId ?? 'editorial', brandKit ?? null, backgroundId ?? null)
@@ -189,8 +194,8 @@ export default function MenuClient({
   const [qrDataUrl,     setQrDataUrl]     = useState<string | null>(null)
   const [copied,        setCopied]        = useState(false)
   const [ordering,      setOrdering]      = useState(false)
-  const [orderDone,     setOrderDone]     = useState<{ order_number: string; estimated_ready_minutes: number; total: number } | null>(null)
-  const [checkoutForm,  setCheckoutForm]  = useState({ name: '', phone: '', email: '', fulfillment_type: 'pickup', special_instructions: '', payment_method: 'pay_on_pickup' })
+  const [orderDone,     setOrderDone]     = useState<{ order_number: string; estimated_ready_minutes: number; total: number; payment_method: string } | null>(null)
+  const [checkoutForm,  setCheckoutForm]  = useState({ name: '', phone: '', email: '', fulfillment_type: venue.pickup ? 'pickup' : 'delivery', address: '', special_instructions: '', payment_method: 'pay_on_pickup' })
   const [checkoutError, setCheckoutError] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
   const [stripeModal,   setStripeModal]   = useState<{ clientSecret: string; publishableKey: string; orderNumber: string; total: number } | null>(null)
@@ -252,6 +257,10 @@ export default function MenuClient({
   const hasUncat    = uncatProds.length > 0
   const cartCount   = cart.reduce((s, i) => s + i.qty, 0)
   const cartTotal   = cart.reduce((s, i) => s + i.unit_price * i.qty, 0)
+  const deliveryFee = checkoutForm.fulfillment_type === 'delivery' ? venue.deliveryFee : 0
+  const orderTotal  = cartTotal + deliveryFee
+  // The till's own sum (earnOnSale): whole points, rounded down. 0 = no points programme, say nothing.
+  const pointsFor   = (n: number) => Math.floor(venue.pointsPerDollar * n)
 
   // Search + dietary filter — applies across all categories
   const searchLow = searchQuery.toLowerCase().trim()
@@ -332,6 +341,9 @@ export default function MenuClient({
     if (!checkoutForm.name.trim() || !checkoutForm.phone.trim()) {
       setCheckoutError('Please enter your name and phone number'); return
     }
+    if (checkoutForm.fulfillment_type === 'delivery' && checkoutForm.address.trim().length < 5) {
+      setCheckoutError('Please enter your delivery address'); return
+    }
     setOrdering(true); setCheckoutError('')
     const res = await fetch('/api/public/place-order/' + businessId, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -342,6 +354,8 @@ export default function MenuClient({
         fulfillment_type: checkoutForm.fulfillment_type,
         special_instructions: checkoutForm.special_instructions || null,
         payment_method: checkoutForm.payment_method,
+        delivery_address: checkoutForm.fulfillment_type === 'delivery' ? checkoutForm.address.trim() : undefined,
+        menu_key: menuKey ?? undefined,
         source: 'web',
         items: cart.map(i => ({
           product_id: i.product.id, product_name: i.product.name,
@@ -391,12 +405,12 @@ export default function MenuClient({
 
     // Card payment — show Stripe modal to collect card details
     if (res.stripe_client_secret) {
-      setStripeModal({ clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, orderNumber: res.order_number, total: cartTotal })
+      setStripeModal({ clientSecret: res.stripe_client_secret, publishableKey: res.stripe_publishable_key, orderNumber: res.order_number, total: Number(res.total ?? orderTotal) })
       setOrdering(false)
       return
     }
 
-    setOrderDone({ order_number: res.order_number, estimated_ready_minutes: res.estimated_ready_minutes, total: cartTotal })
+    setOrderDone({ order_number: res.order_number, estimated_ready_minutes: res.estimated_ready_minutes, total: Number(res.total ?? orderTotal), payment_method: checkoutForm.payment_method })
     setCart([]); setShowCart(false); setShowCheckout(false); setOrdering(false)
   }
 
@@ -408,8 +422,16 @@ export default function MenuClient({
       try { sessionStorage.setItem('aria_last_order:' + _slug, orderNumber) } catch { /* private mode */ }
     }
     setStripeModal(null)
-    setOrderDone({ order_number: orderNumber, estimated_ready_minutes: 15, total: cartTotal })
+    setOrderDone({ order_number: orderNumber, estimated_ready_minutes: venue.readyMinutes, total: stripeModal?.total ?? orderTotal, payment_method: 'pay_online' })
     setCart([]); setShowCart(false); setShowCheckout(false)
+  }
+
+  // EXTERNAL-1 — Orders did nothing with an empty cart. It opens the order just placed, else the history.
+  function openOrders() {
+    if (cartCount > 0) { setShowCart(true); return }
+    let last = ''
+    try { last = sessionStorage.getItem('aria_last_order:' + _slug) ?? '' } catch { /* private mode */ }
+    window.location.href = last ? '/menu/' + _slug + '/order/' + encodeURIComponent(last) : '/' + _slug + '/history'
   }
 
   function copyLink() {
@@ -449,10 +471,10 @@ export default function MenuClient({
 
   // ── Order done screen ──
   if (orderDone) return (
-    <div style={{ minHeight: '100dvh', background: CANVAS, fontFamily: SANS, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: CANVAS, fontFamily: SANS, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
       <div style={{ width: 64, height: 64, borderRadius: '50%', background: LIME + '33', border: '2px solid ' + LIME, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, margin: '0 auto 20px' }}>✓</div>
       <h1 style={{ fontSize: 28, fontWeight: 400, fontStyle: 'italic', fontFamily: SERIF, color: INK, margin: '0 0 6px' }}>Order placed!</h1>
-      <p style={{ color: MUTED, fontSize: 14, margin: '0 0 24px' }}>Your order is being prepared. We'll have it ready soon.</p>
+      <p style={{ color: MUTED, fontSize: 14, margin: '0 0 24px' }}>{businessName} has your order. Follow it on the tracking page below.</p>
       <div style={{ background: WHITE, borderRadius: 24, padding: 24, marginBottom: 12, boxShadow: CARD_SHADOW, maxWidth: 320, width: '100%' }}>
         <p style={{ fontSize: 11, color: MUTED, margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>Order number</p>
         <p style={{ fontSize: 32, fontWeight: 900, color: INK, margin: '0 0 20px', letterSpacing: 2, fontFamily: SANS }}>{orderDone.order_number}</p>
@@ -462,11 +484,20 @@ export default function MenuClient({
             <p style={{ fontSize: 20, fontWeight: 900, color: INK, margin: 0 }}>{fmtPrice(orderDone.total)}</p>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <p style={{ fontSize: 11, color: MUTED, margin: '0 0 2px', fontWeight: 600 }}>Ready in approx.</p>
-            <p style={{ fontSize: 20, fontWeight: 900, color: LIME, margin: 0 }}>{orderDone.estimated_ready_minutes} min</p>
+            <p style={{ fontSize: 11, color: MUTED, margin: '0 0 2px', fontWeight: 600 }}>{opening?.state === 'closed' ? 'The venue is closed' : 'Ready in approx.'}</p>
+            <p style={{ fontSize: opening?.state === 'closed' ? 13 : 20, fontWeight: 900, color: INK, margin: 0 }}>{opening?.state === 'closed' ? opening.label : orderDone.estimated_ready_minutes + ' min'}</p>
           </div>
         </div>
       </div>
+      {orderDone.payment_method === 'pay_payid' && venue.payId && (
+        <div style={{ background: WHITE, borderRadius: 24, padding: '16px 20px', marginBottom: 12, boxShadow: CARD_SHADOW, maxWidth: 320, width: '100%', textAlign: 'left', fontSize: 14, color: INK, lineHeight: 1.6 }}>
+          <p style={{ margin: '0 0 6px', fontWeight: 800 }}>Pay by PayID</p>
+          <p style={{ margin: 0, wordBreak: 'break-all' }}>PayID: <strong>{venue.payId.id}</strong></p>
+          {venue.payId.name && <p style={{ margin: 0 }}>Name: <strong>{venue.payId.name}</strong></p>}
+          <p style={{ margin: 0 }}>Amount: <strong>{fmtPrice(orderDone.total)}</strong></p>
+          <p style={{ margin: 0 }}>Reference: <strong>{orderDone.order_number}</strong></p>
+        </div>
+      )}
       <a
         href={'/menu/' + _slug + '/order/' + orderDone.order_number}
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', maxWidth: 320, padding: '14px 0', borderRadius: 9999, border: '1.5px solid ' + BORDER, background: WHITE, color: INK, fontSize: 15, fontWeight: 700, textDecoration: 'none', marginBottom: 10, boxShadow: CARD_SHADOW }}
@@ -474,7 +505,7 @@ export default function MenuClient({
         Track your order →
       </a>
       <button
-        onClick={() => { setOrderDone(null); setCheckoutForm({ name: '', phone: '', email: '', fulfillment_type: 'pickup', special_instructions: '', payment_method: 'pay_on_pickup' }) }}
+        onClick={() => { setOrderDone(null); setCheckoutForm({ name: '', phone: '', email: '', fulfillment_type: venue.pickup ? 'pickup' : 'delivery', address: '', special_instructions: '', payment_method: 'pay_on_pickup' }) }}
         style={{ width: '100%', maxWidth: 320, padding: '15px 0', borderRadius: 9999, border: 'none', background: LIME, color: INK, fontSize: 15, fontWeight: 800, cursor: 'pointer', fontFamily: SANS }}
       >
         Back to menu
@@ -484,7 +515,7 @@ export default function MenuClient({
 
   // ── Main layout ──
   return (
-    <div style={{ minHeight: '100dvh', background: CANVAS, fontFamily: SANS, paddingBottom: 80 }}>
+    <div style={{ minHeight: '100dvh', color: INK, background: CANVAS, fontFamily: SANS, paddingBottom: 80 }}>
 
       {/* HEADER */}
       <div style={{ padding: '32px 20px 16px' }}>
@@ -497,11 +528,17 @@ export default function MenuClient({
                 {locationSubtitle}
               </div>
             )}
-            {isOpenNow && closesAt && (
+            {opening?.state === 'open' && opening.closesAt && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#dcfce7', color: '#16a34a', borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 700, marginTop: 6 }}>
                 <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#16a34a', display: 'inline-block', flexShrink: 0 }} />
-                {'OPEN · TILL ' + fmtTime(closesAt)}
+                {'OPEN · TILL ' + fmtTime(opening.closesAt)}
               </div>
+            )}
+            {opening?.state === 'closed' && (
+              <div style={{ display: 'inline-flex', background: '#fef3c7', color: '#92400e', borderRadius: 20, padding: '4px 12px', fontSize: 12, fontWeight: 700, marginTop: 6 }}>{opening.label}</div>
+            )}
+            {!orderingEnabled && (
+              <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>Menu only. Online ordering is off, please order with staff.</div>
             )}
           </div>
           <div style={{ width: 48, height: 48, borderRadius: '50%', border: '1.5px solid ' + BORDER, background: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0, boxShadow: CARD_SHADOW }}>
@@ -509,7 +546,7 @@ export default function MenuClient({
           </div>
         </div>
         <h1 style={{ fontSize: 52, fontWeight: 700, fontStyle: 'italic', fontFamily: SERIF, color: INK, margin: '4px 0 0', lineHeight: 1.05 }}>
-          Order
+          {orderingEnabled ? 'Order' : 'Menu'}
         </h1>
       </div>
 
@@ -713,10 +750,10 @@ export default function MenuClient({
       {/* BOTTOM NAV */}
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: WHITE, borderTop: '1px solid ' + BORDER, paddingTop: 8, paddingBottom: 'max(8px, env(safe-area-inset-bottom))', display: 'flex', zIndex: 150, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)' }}>
         {([
-          { label: 'Home',   Icon: HomeIcon, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), active: true  },
-          { label: 'Menu',   Icon: MenuIcon, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), active: false },
-          { label: 'Orders', Icon: BagIcon,  action: () => { if (cartCount > 0) setShowCart(true) },         active: false, badge: cartCount > 0 ? cartCount : 0 },
-          { label: 'Loyalty', Icon: StarIcon, action: () => {},                                               active: false },
+          { label: 'Home',   Icon: HomeIcon, action: () => { window.location.href = '/' + _slug }, active: false },
+          { label: 'Menu',   Icon: MenuIcon, action: () => window.scrollTo({ top: 0, behavior: 'smooth' }), active: true },
+          { label: 'Orders', Icon: BagIcon,  action: openOrders, active: false, badge: cartCount > 0 ? cartCount : 0 },
+          { label: 'Loyalty', Icon: StarIcon, action: () => { window.location.href = '/' + _slug + '/rewards' }, active: false },
         ] as const).map(item => (
           <button
             key={item.label}
@@ -847,9 +884,9 @@ export default function MenuClient({
                 background: 'rgba(250,250,250,0.94)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)',
                 borderTop: '1px solid ' + BORDER, padding: '12px 20px 28px',
               }}>
-                <div style={{ fontSize: 12, color: MUTED, textAlign: 'center', marginBottom: 8, fontFamily: SANS }}>
-                  {'Earns ' + Math.round(liveTotal) + ' loyalty points'}
-                </div>
+                {pointsFor(liveTotal) > 0 && <div style={{ fontSize: 12, color: MUTED, textAlign: 'center', marginBottom: 8, fontFamily: SANS }}>
+                  {'Earns ' + pointsFor(liveTotal) + ' loyalty points'}
+                </div>}
                 <button
                   onClick={() => { if (!modalError) { addToCartWithMods(productModal, modGroups, productNote); setProductModal(null) } }}
                   disabled={!!modalError}
@@ -924,8 +961,8 @@ export default function MenuClient({
               ))}
             </div>
 
-            {/* PayID card */}
-            <div style={{ margin: '0 20px 12px', background: WHITE, borderRadius: 20, border: '2px solid ' + LIME, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: CARD_SHADOW }}>
+            {/* PayID card — only when the owner has entered a PayID (it was shown to everyone, with no PayID behind it) */}
+            {venue.payId && <div style={{ margin: '0 20px 12px', background: WHITE, borderRadius: 20, border: '2px solid ' + LIME, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 12, boxShadow: CARD_SHADOW }}>
               <div style={{ width: 42, height: 42, borderRadius: '50%', background: LIME, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <span style={{ fontSize: 10, fontWeight: 900, color: INK, lineHeight: 1 }}>Pay<br/>ID</span>
               </div>
@@ -937,7 +974,7 @@ export default function MenuClient({
                   ? <>Pay with <strong>PayID</strong> — save 1.5%, no card surcharge</>
                   : <>Pay with <strong>PayID</strong> — the cheapest way to pay us</>}
               </div>
-            </div>
+            </div>}
 
             {/* Subtotal + loyalty + pickup */}
             <div style={{ margin: '0 20px 0', background: WHITE, borderRadius: 20, boxShadow: CARD_SHADOW, padding: '16px 16px 16px' }}>
@@ -945,13 +982,13 @@ export default function MenuClient({
                 <span>Subtotal</span>
                 <span style={{ fontWeight: 900 }}>{fmtPrice(cartTotal)}</span>
               </div>
-              <div style={{ background: LIME, borderRadius: 9999, padding: '11px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8 }}>
+              {pointsFor(cartTotal) > 0 && <div style={{ background: LIME, borderRadius: 9999, padding: '11px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8 }}>
                 <span style={{ fontSize: 14 }}>🏅</span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: INK, fontFamily: SANS }}>{'Earns ' + Math.round(cartTotal) + ' loyalty points'}</span>
-              </div>
+                <span style={{ fontSize: 13, fontWeight: 700, color: INK, fontFamily: SANS }}>{'Earns ' + pointsFor(cartTotal) + ' loyalty points'}</span>
+              </div>}
               <div style={{ border: '1.5px solid ' + BORDER, borderRadius: 9999, padding: '11px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                 <span style={{ fontSize: 14 }}>🕐</span>
-                <span style={{ fontSize: 13, color: INK, fontFamily: SANS }}>{'Pickup · ' + businessName}</span>
+                <span style={{ fontSize: 13, color: INK, fontFamily: SANS }}>{(venue.pickup ? 'Pickup' : 'Delivery') + ' · ' + businessName}</span>
               </div>
             </div>
 
@@ -982,13 +1019,21 @@ export default function MenuClient({
             <div style={{ marginBottom: 20 }}>
               <p style={{ fontSize: 11, fontWeight: 700, color: MUTED, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Order type</p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {(['pickup', 'delivery'] as const).map(type => (
+                {(['pickup', 'delivery'] as const).filter(type => venue[type]).map(type => (
                   <button key={type} onClick={() => setCheckoutForm(f => ({ ...f, fulfillment_type: type }))}
                     style={{ padding: '12px', borderRadius: 14, border: '2px solid ' + (checkoutForm.fulfillment_type === type ? LIME : BORDER), background: checkoutForm.fulfillment_type === type ? LIME + '18' : WHITE, cursor: 'pointer', fontSize: 13, fontWeight: 700, color: INK, fontFamily: SANS }}>
                     {type === 'pickup' ? '🏃 Pickup' : '🛵 Delivery'}
                   </button>
                 ))}
               </div>
+              {checkoutForm.fulfillment_type === 'delivery' && (
+                <div style={{ marginTop: 10 }}>
+                  <label htmlFor="menu-address" style={{ fontSize: 11, color: MUTED, display: 'block', marginBottom: 4, fontWeight: 600 }}>Delivery address *</label>
+                  <input id="menu-address" autoComplete="street-address" value={checkoutForm.address} onChange={e => setCheckoutForm(f => ({ ...f, address: e.target.value }))} placeholder="12 Smith St, Southbank"
+                    style={{ width: '100%', padding: '12px 14px', borderRadius: 14, border: '1.5px solid ' + BORDER, fontSize: 16, outline: 'none', boxSizing: 'border-box', fontFamily: SANS, color: INK, background: WHITE }} />
+                </div>
+              )}
+              {venue.note && <p style={{ fontSize: 13, color: INK, margin: '10px 0 0', lineHeight: 1.45 }}>{venue.note}</p>}
             </div>
 
             {/* Details */}
@@ -1030,10 +1075,10 @@ export default function MenuClient({
               <p style={{ fontSize: 11, fontWeight: 700, color: MUTED, marginBottom: 8, textTransform: 'uppercase' as const, letterSpacing: '0.07em' }}>Payment</p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {[
-                  { value: 'pay_on_pickup', label: '💵 Pay on pickup / delivery', sub: null },
+                  { value: 'pay_on_pickup', label: venue.delivery ? '💵 Pay on pickup / delivery' : '💵 Pay on pickup', sub: null },
                   { value: 'pay_online',    label: '💳 Pay now by card', sub: 'Secured by Stripe — your card details are encrypted' },
-                  { value: 'pay_payid',     label: '🏦 PayID / bank transfer', sub: 'Bank transfer details provided after ordering · Staff confirm when payment arrives' },
-                ].map(({ value, label, sub }) => (
+                  { value: 'pay_payid',     label: '🏦 PayID / bank transfer', sub: 'PayID shown after ordering · Staff confirm when payment arrives' },
+                ].filter(o => o.value !== 'pay_payid' || venue.payId).map(({ value, label, sub }) => (
                   <button key={value} onClick={() => setCheckoutForm(f => ({ ...f, payment_method: value }))}
                     style={{ padding: '12px 16px', borderRadius: 14, border: '2px solid ' + (checkoutForm.payment_method === value ? LIME : BORDER), background: checkoutForm.payment_method === value ? LIME + '18' : WHITE, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: INK, textAlign: 'left' as const, fontFamily: SANS }}>
                     <span style={{ display: 'block' }}>{label}</span>
@@ -1045,9 +1090,11 @@ export default function MenuClient({
 
             {/* Total row */}
             <div style={{ background: WHITE, borderRadius: 16, padding: '14px 16px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 800, color: INK, boxShadow: CARD_SHADOW }}>
-              <span>{'Total (' + cart.reduce((s, i) => s + i.qty, 0) + ' items)'}</span>
-              <span>{fmtPrice(cartTotal)}</span>
+              <span>{'Total (' + cart.reduce((s, i) => s + i.qty, 0) + ' items' + (deliveryFee > 0 ? ' + ' + fmtPrice(deliveryFee) + ' delivery' : '') + ')'}</span>
+              <span>{fmtPrice(orderTotal)}</span>
             </div>
+            {cartTotal < venue.minOrder && <p style={{ color: '#b45309', fontSize: 13, margin: '0 0 12px' }}>{'The minimum order is ' + fmtPrice(venue.minOrder) + '. Add ' + fmtPrice(venue.minOrder - cartTotal) + ' more.'}</p>}
+            {opening?.state === 'closed' && <p style={{ color: '#92400e', fontSize: 13, margin: '0 0 12px' }}>{opening.label + '. The venue will see your order when it opens.'}</p>}
 
             {checkoutError && <p style={{ color: '#ef4444', fontSize: 13, marginBottom: 12 }}>{checkoutError}</p>}
 
@@ -1078,10 +1125,10 @@ export default function MenuClient({
 
             <button
               onClick={placeOrder}
-              disabled={ordering}
+              disabled={ordering || cartTotal < venue.minOrder}
               style={{ width: '100%', padding: '16px 0', borderRadius: 9999, border: 'none', background: ordering ? BORDER : LIME, color: INK, fontSize: 16, fontWeight: 800, cursor: ordering ? 'not-allowed' : 'pointer', fontFamily: SANS }}
             >
-              {ordering ? 'Placing order…' : 'Place order · ' + fmtPrice(cartTotal)}
+              {ordering ? 'Placing order…' : 'Place order · ' + fmtPrice(orderTotal)}
             </button>
           </div>
         </div>

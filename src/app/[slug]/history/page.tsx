@@ -8,6 +8,8 @@ import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { HistoryClient } from './HistoryClient'
 
+export const metadata = { title: 'Your orders' }
+
 export default async function HistoryPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()

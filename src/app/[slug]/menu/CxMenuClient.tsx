@@ -79,14 +79,16 @@ function ProductRow({ product, slug, onAddCart }: {
         style={{
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           width: 88, height: 88, borderRadius: 14, flexShrink: 0, overflow: 'hidden',
-          background: product.image_url
-            ? ('url(' + product.image_url + ') center/cover no-repeat #222')
-            : '#222',
+          background: '#222',
           fontSize: 22, color: 'rgba(255,255,255,0.3)',
           textDecoration: 'none',
         }}
       >
-        {!product.image_url && '☕'}
+        {/* EXTERNAL-1 — an <img> loads as it comes near the screen; as a background every photo loaded at once
+            (74 items, about 13 MB, on a phone). Same crop. */}
+        {product.image_url
+          ? <img src={product.image_url} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          : '☕'}
       </a>
 
       {/* Text column — name, desc, then price + add row */}
@@ -319,7 +321,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products }: {
       {showFeatured && featured && (
         <>
           <a
-            href={'/menu/' + slug}
+            href={'/' + slug + '/item/' + featured.id}
             style={{
               display: 'block', margin: '16px 18px 0', borderRadius: 20,
               overflow: 'hidden', textDecoration: 'none', position: 'relative',

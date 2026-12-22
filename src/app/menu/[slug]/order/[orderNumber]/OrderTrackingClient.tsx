@@ -68,7 +68,7 @@ interface TrackItem {
   product_name?: string
   quantity?: number
   unit_price?: number
-  modifiers?: { name: string }[]
+  modifiers?: { name: string; price_cents?: number }[]
   config?: { mode?: string; removed?: { name: string }[] }
 }
 
@@ -88,6 +88,13 @@ interface Props {
   initialPickedUpAt: string | null
   /** S-ORD-CONFIRM — stripe_payment_status from the order ROW, so the first paint is already truthful. */
   initialPaymentStatus?: string | null
+  /** The venue's own prep time, shown until it sets a ready time for this order. */
+  readyMinutes: number
+  /** What this order really earns; 0 when the venue has no points programme. */
+  points: number
+  /** The venue's zone, so the server and the phone print the same time. */
+  timeZone: string
+  receiptUrl: string | null
 }
 
 // ── Food emoji helper ─────────────────────────────────────────────────────────
@@ -112,7 +119,7 @@ function itemEmoji(name?: string): string {
 export default function OrderTrackingClient({
   orderId, initialStatus, orderNumber, customerName, total,
   estimatedReadyAt: initialEta, items, fulfillmentType, notes, businessName, slug, initialPickedUpAt,
-  initialPaymentStatus,
+  initialPaymentStatus, readyMinutes, points: loyaltyPoints, createdAt, timeZone, receiptUrl,
 }: Props) {
   const [status, setStatus] = useState(initialStatus)
   // S-ORD-CONFIRM — 'succeeded' | 'pending' | null(cash). Drives the never-pay-twice banner.
@@ -239,7 +246,7 @@ export default function OrderTrackingClient({
 
   function fmtEta() {
     if (status === 'ready' || status === 'completed') return null
-    if (secsLeft === null) return '~15 min'
+    if (secsLeft === null) return '~' + readyMinutes + ' min'
     if (secsLeft <= 0) return 'any moment'
     const m = Math.floor(secsLeft / 60)
     const s = secsLeft % 60
@@ -247,11 +254,10 @@ export default function OrderTrackingClient({
   }
 
   function fmtTime(iso: string) {
-    return new Date(iso).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true })
+    return new Date(iso).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone })
   }
 
   const etaStr = fmtEta()
-  const loyaltyPoints = Math.round(total)
 
   return (
     <div style={{ minHeight: '100dvh', background: CANVAS, color: INK, fontFamily: SANS, paddingBottom: 40 }}>
@@ -316,7 +322,7 @@ export default function OrderTrackingClient({
             <div style={{ fontSize: 42, fontWeight: 900, lineHeight: 1.1, marginBottom: 0 }}>
               <span style={{ fontFamily: SERIF, fontStyle: 'italic', fontWeight: 700 }}>Ready </span>
               <span style={{ fontFamily: SANS, fontWeight: 500 }}>in </span>
-              <span style={{ color: LIME, fontFamily: SANS, fontWeight: 800 }}>{etaStr}</span>
+              <span style={{ color: INK, fontFamily: SANS, fontWeight: 800 }}>{etaStr}</span>
             </div>
             <div style={{ fontSize: 13, color: MUTED, marginTop: 6 }}>
               {'for ' + customerName + ' · ' + (fulfillmentType === 'delivery' ? 'Delivery' : 'Pickup')}
@@ -344,7 +350,7 @@ export default function OrderTrackingClient({
             const upcoming = currentStep < stepNum
 
             let timeLabel = ''
-            if (done && i === 0) timeLabel = fmtTime(initialEta ? new Date(new Date(initialEta).getTime() - 15 * 60000).toISOString() : new Date().toISOString())
+            if (done && i === 0) timeLabel = fmtTime(createdAt)
             else if (active) timeLabel = 'Now'
             else if (!upcoming && i === 2 && eta) timeLabel = 'Approx. ' + fmtTime(eta)
 
@@ -387,7 +393,7 @@ export default function OrderTrackingClient({
                     {step.label}
                   </div>
                   {timeLabel && (
-                    <div style={{ fontSize: 12, color: active ? LIME : MUTED, marginTop: 2, fontWeight: active ? 600 : 400 }}>
+                    <div style={{ fontSize: 12, color: active ? INK : MUTED, marginTop: 2, fontWeight: active ? 600 : 400 }}>
                       {timeLabel}
                     </div>
                   )}
@@ -411,7 +417,7 @@ export default function OrderTrackingClient({
                   {item.quantity && item.quantity > 1 ? item.quantity + ' × ' : ''}{item.product_name ?? 'Item'}
                 </div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: INK, whiteSpace: 'nowrap', marginLeft: 12 }}>
-                  {'$' + (Number(item.unit_price ?? 0) * (item.quantity ?? 1)).toFixed(2)}
+                  {'$' + ((Number(item.unit_price ?? 0) + (item.modifiers ?? []).reduce((s, m) => s + (Number(m.price_cents) || 0), 0) / 100) * (item.quantity ?? 1)).toFixed(2)}
                 </div>
               </div>
               {item.config?.removed && item.config.removed.length > 0 && (
@@ -451,18 +457,18 @@ export default function OrderTrackingClient({
         </div>
       </div>
 
-      {/* Loyalty pill */}
-      <div style={{ margin: '12px 20px 0', background: LIME, borderRadius: 9999, padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      {/* Loyalty pill — only when this order really earns points */}
+      {loyaltyPoints > 0 && !cancelled && <div style={{ margin: '12px 20px 0', background: LIME, borderRadius: 9999, padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <span style={{ fontSize: 16 }}>🏅</span>
         <span style={{ fontSize: 14, fontWeight: 700, color: INK, fontFamily: SANS }}>
           {"You'll earn " + loyaltyPoints + ' loyalty points on pickup'}
         </span>
-      </div>
+      </div>}
 
       {/* View receipt outlined pill */}
       <div style={{ margin: '12px 20px 0' }}>
         <a
-          href={'/menu/' + slug}
+          href={receiptUrl ?? '/menu/' + slug}
           style={{
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             padding: '14px 20px', borderRadius: 9999,
@@ -473,7 +479,7 @@ export default function OrderTrackingClient({
             boxShadow: '0 4px 16px rgba(0,0,0,.04)',
           }}
         >
-          View receipt
+          {receiptUrl ? 'View receipt' : 'Back to the menu'}
         </a>
       </div>
 

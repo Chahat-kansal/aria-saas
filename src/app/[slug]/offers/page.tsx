@@ -17,6 +17,8 @@ type Offer = {
   ends_at: string | null
 }
 
+export const metadata = { title: 'Offers' }
+
 export default async function OffersPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()

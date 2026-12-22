@@ -86,7 +86,7 @@ export default function PrintPage() {
   }, [html])
 
   if (loading) return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif', background: '#f5f5f5', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: '#1a1a1a', fontFamily: 'Inter, sans-serif', background: '#f5f5f5', gap: 16 }}>
       <div style={{ width: 48, height: 48, border: '4px solid #e5e5e5', borderTopColor: '#2D5240', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       <div style={{ textAlign: 'center' }}>
@@ -99,7 +99,7 @@ export default function PrintPage() {
   )
 
   if (error) return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', color: '#1a1a1a', fontFamily: 'Inter, sans-serif' }}>
       <div style={{ textAlign: 'center', maxWidth: 400 }}>
         <p style={{ fontSize: 20, marginBottom: 8 }}>⚠️</p>
         <p style={{ fontWeight: 600, marginBottom: 4 }}>Could not generate document</p>

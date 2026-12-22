@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { runLater } from '@/lib/db/run-later'
 import { notifyReady } from '@/lib/notify-ready'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -149,13 +150,13 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
           }
         }
       } catch (e) {
-        void supabaseAdmin.from('activity_log').insert({
+        runLater(supabaseAdmin.from('activity_log').insert({
           business_id: businessId,
           action_type: 'order_notify_error',
           description: '[order-notify] status=' + newStatus + ' err=' + String(e),
           metadata: { order_id: orderId, status: newStatus, error: String(e) },
           created_at: new Date().toISOString(),
-        })
+        }), 'online-orders')
       }
     })())
   }
@@ -179,23 +180,23 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
         const stripePI = (stripeOrd as { stripe_payment_intent_id?: string | null } | null)?.stripe_payment_intent_id
         const stripeStatus = (stripeOrd as { stripe_payment_status?: string | null } | null)?.stripe_payment_status
         if (stripePI && stripeStatus !== 'succeeded') {
-          void supabaseAdmin.from('activity_log').insert({
+          runLater(supabaseAdmin.from('activity_log').insert({
             business_id: fireBid, action_type: 'kds_fire_blocked_unpaid',
             description: '[online-orders] KDS fire blocked — payment not confirmed for order ' + ((stripeOrd as { order_number?: string } | null)?.order_number ?? ''),
             metadata: { order_id: fireOrderId, stripe_pi: stripePI, stripe_status: stripeStatus },
             created_at: new Date().toISOString(),
-          })
+          }), 'online-orders')
           return
         }
         await fireKdsForOrder(fireOrderId, fireBid)
       } catch (kdsErr) {
-        void supabaseAdmin.from('activity_log').insert({
+        runLater(supabaseAdmin.from('activity_log').insert({
           business_id: fireBid,
           action_type: 'online_kds_fire_error',
           description: '[online-orders] KDS fire failed: ' + (kdsErr as Error).message,
           metadata: { order_id: fireOrderId },
           created_at: new Date().toISOString(),
-        })
+        }), 'online-orders')
       }
     })())
   }
@@ -217,13 +218,13 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
         try {
           await earnOnSale({ businessId: earnBid, customerId: earnCustomerId, saleId: earnSaleId, totalAmount: earnTotal })
         } catch (e) {
-          void supabaseAdmin.from('activity_log').insert({
+          runLater(supabaseAdmin.from('activity_log').insert({
             business_id: earnBid,
             action_type: 'online_earn_error',
             description: '[online-orders] earnOnSale on pickup failed: ' + (e as Error).message,
             metadata: { order_id: earnOrderId, sale_id: earnSaleId },
             created_at: new Date().toISOString(),
-          })
+          }), 'online-orders')
         }
       })())
     }
@@ -253,12 +254,12 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
             }
           }
         } catch (e) {
-          void supabaseAdmin.from('activity_log').insert({
+          runLater(supabaseAdmin.from('activity_log').insert({
             business_id: earnBid, action_type: 'online_movement_fallback_error',
             description: '[online-orders] completed-path movement fallback failed: ' + (e as Error).message,
             metadata: { order_id: earnOrderId, sale_id: earnSaleId },
             created_at: new Date().toISOString(),
-          })
+          }), 'online-orders')
         }
       })())
     }

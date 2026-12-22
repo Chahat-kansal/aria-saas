@@ -8,6 +8,8 @@ import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { AccountClient } from './AccountClient'
 
+export const metadata = { title: 'Your account' }
+
 export default async function AccountPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug ?? '').toLowerCase()
   if (!slug) notFound()

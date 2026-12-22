@@ -1121,7 +1121,7 @@ export default function InventoryStaffApp() {
   ) : null
   const shell = (children: React.ReactNode) => (
     <div style={{ minHeight: '100dvh', background: '#cfd2cc', display: 'flex', justifyContent: 'center', fontFamily: BODY, color: P.ink }}>
-      <div style={{ width: '100%', maxWidth: 440, background: P.bg, minHeight: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', boxShadow: '0 0 60px rgba(20,30,20,.18)' }}>{offlineBanner}{children}{offlineToastEl}{undoTaskToast}</div>
+      <div style={{ width: '100%', maxWidth: 440, background: P.bg, color: P.ink, minHeight: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', boxShadow: '0 0 60px rgba(20,30,20,.18)' }}>{offlineBanner}{children}{offlineToastEl}{undoTaskToast}</div>
     </div>
   )
   const statusbar = <PipelStatusBar right={`${boot?.business.name ?? 'Sip'} · PWA`} />

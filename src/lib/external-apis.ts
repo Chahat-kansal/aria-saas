@@ -302,13 +302,17 @@ export async function suppressEmail(
   businessId: string | null,
   email: string,
   reason: 'unsubscribe' | 'manual' | 'bounce' | 'complaint' = 'manual',
-): Promise<void> {
+): Promise<boolean> {
   try {
     const { supabaseAdmin } = await import('@/lib/supabase-admin')
-    await supabaseAdmin.from('email_suppression')
+    // EXTERNAL-1 — the database's answer was ignored, so a refused write still told the person they were unsubscribed.
+    const { error } = await supabaseAdmin.from('email_suppression')
       .upsert({ business_id: businessId, email: email.toLowerCase().trim(), reason }, { onConflict: 'business_id,email' })
+    if (error) { console.error('[email] suppressEmail failed:', error.message); return false }
+    return true
   } catch (err) {
     console.error('[email] suppressEmail failed:', err instanceof Error ? err.message : String(err))
+    return false
   }
 }
 

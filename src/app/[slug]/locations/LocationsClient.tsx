@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { CxTabBar } from '../CxTabBar'
+import { formatAuTime } from '@/lib/trading-hours'
+import type { OpeningStatus } from '@/lib/public/opening-status'
 
 const BG = '#f3efe4'
 const INK = '#0a0a0a'
@@ -43,18 +45,18 @@ type Hours = { [day: string]: { open: string; close: string; closed?: boolean } 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function todayKey() {
-  const d = new Date().getDay()
-  return DAYS[d === 0 ? 6 : d - 1]
+// `dow` is the VENUE's weekday, worked out on the server; the phone's own clock can be in another state.
+function dayKey(dow: number) {
+  return DAYS[dow === 0 ? 6 : dow - 1]
 }
 
-function formatHours(opening_hours: unknown): string {
+function formatHours(opening_hours: unknown, today: OpeningStatus): string {
   if (!opening_hours || typeof opening_hours !== 'object') return 'Hours unavailable'
   const hours = opening_hours as Hours
-  const today = todayKey()
-  const slot = hours[today]
-  if (!slot || slot.closed) return 'Closed today'
-  return 'Today ' + slot.open + ' – ' + slot.close
+  if (today.state === 'unknown') return 'Hours unavailable'
+  if (today.state === 'closed') return today.label
+  const slot = hours[dayKey(today.today)]
+  return slot ? 'Open today ' + formatAuTime(slot.open) + ' – ' + formatAuTime(slot.close) : today.label
 }
 
 function staticMapUrlFor(outlet: Outlet): string | null {
@@ -87,7 +89,7 @@ function OutletMapThumb({ outlet }: { outlet: Outlet }) {
   )
 }
 
-function HoursTooltip({ opening_hours }: { opening_hours: unknown }) {
+function HoursTooltip({ opening_hours, today }: { opening_hours: unknown; today: OpeningStatus }) {
   if (!opening_hours || typeof opening_hours !== 'object') return null
   const hours = opening_hours as Hours
   return (
@@ -96,11 +98,11 @@ function HoursTooltip({ opening_hours }: { opening_hours: unknown }) {
         const slot = hours[d]
         return (
           <div key={d} style={{ display: 'flex', justifyContent: 'space-between', fontFamily: FB, fontSize: 12, color: INK_MUTED, marginBottom: 2 }}>
-            <span style={{ fontWeight: todayKey() === d ? 700 : 400, color: todayKey() === d ? INK : INK_MUTED }}>
+            <span style={{ fontWeight: dayKey(today.today) === d ? 700 : 400, color: dayKey(today.today) === d ? INK : INK_MUTED }}>
               {SHORT[i]}
             </span>
             <span>
-              {slot?.closed ? 'Closed' : slot ? (slot.open + ' – ' + slot.close) : 'Closed'}
+              {slot?.closed ? 'Closed' : slot ? (formatAuTime(slot.open) + ' – ' + formatAuTime(slot.close)) : 'Not set'}
             </span>
           </div>
         )
@@ -109,11 +111,12 @@ function HoursTooltip({ opening_hours }: { opening_hours: unknown }) {
   )
 }
 
-export function LocationsClient({ slug, bizName, outlets }: {
+export function LocationsClient({ slug, bizName, outlets, today }: {
   slug: string
   bizId: string
   bizName: string
   outlets: Outlet[]
+  today: OpeningStatus
 }) {
   const [activeId, setActiveId] = useState<string | null>(
     outlets.find(o => o.is_default)?.id ?? outlets[0]?.id ?? null
@@ -148,7 +151,7 @@ export function LocationsClient({ slug, bizName, outlets }: {
         {outlets.map(outlet => {
           const isActive = outlet.id === activeId
           const isExpanded = outlet.id === expanded
-          const hoursLabel = formatHours(outlet.opening_hours)
+          const hoursLabel = formatHours(outlet.opening_hours, today)
           return (
             <div
               key={outlet.id}
@@ -205,7 +208,7 @@ export function LocationsClient({ slug, bizName, outlets }: {
                       {outlet.phone}
                     </a>
                   )}
-                  {isExpanded && <HoursTooltip opening_hours={outlet.opening_hours} />}
+                  {isExpanded && <HoursTooltip opening_hours={outlet.opening_hours} today={today} />}
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>

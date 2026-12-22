@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { runLater } from '@/lib/db/run-later'
 import Stripe from 'stripe'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { waitUntil } from '@vercel/functions'
@@ -108,13 +109,13 @@ export async function POST(req: Request) {
     try {
       await fireKdsForOrder(orderId, bid)
     } catch (kdsErr) {
-      void supabaseAdmin.from('activity_log').insert({
+      runLater(supabaseAdmin.from('activity_log').insert({
         business_id: bid,
         action_type: 'stripe_webhook_kds_error',
         description: '[stripe-orders] KDS fire failed: ' + (kdsErr as Error).message,
         metadata: { order_id: orderId, stripe_event_id: eid, pi_id: pi.id },
         created_at: now,
-      })
+      }), 'stripe-orders')
     }
   })())
 
@@ -127,13 +128,13 @@ export async function POST(req: Request) {
     try {
       await linkOrAutoAttachCard(pi, bid, orderId, meta)
     } catch (linkErr) {
-      void supabaseAdmin.from('activity_log').insert({
+      runLater(supabaseAdmin.from('activity_log').insert({
         business_id: bid,
         action_type: 'loyalty_card_link_error',
         description: '[stripe-orders] card link/auto-attach failed: ' + (linkErr as Error).message,
         metadata: { order_id: orderId, stripe_event_id: eid, pi_id: pi.id },
         created_at: now,
-      })
+      }), 'stripe-orders')
     }
   })())
 

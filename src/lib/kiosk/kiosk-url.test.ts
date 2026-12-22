@@ -32,7 +32,7 @@ beforeEach(() => { delete process.env.KIOSK_SESSION_SECRET })
 
 describe('kioskEntryUrl', () => {
   it('carries the token, on the same /welcome?t= entry the Share page uses', () => {
-    expect(kioskEntryUrl(BIZ, LIVE)).toBe(`https://ariaos.site/in-store/${BIZ}/welcome?t=${LIVE}`)
+    expect(kioskEntryUrl(BIZ, LIVE)).toBe(`https://www.ariaos.site/in-store/${BIZ}/welcome?t=${LIVE}`) // EXTERNAL-1: the www address; the bare one only redirects
   })
   it('no token or no business → null (never the bare URL that lands on "Scan the QR in-store")', () => {
     expect(kioskEntryUrl(BIZ, null)).toBeNull()
@@ -48,7 +48,7 @@ describe('scanning the poster QR starts a session (the redeem chain, real route 
   const landing = readFileSync(join(process.cwd(), 'src/app/in-store/[business_id]/page.tsx'), 'utf8')
   it('the /welcome entry redeems ?t= through /api/public/instore/session', () => {
     expect(welcome).toContain("if (t) redirect(`/api/public/instore/session?biz=${encodeURIComponent(biz)}&t=${encodeURIComponent(t)}&next=welcome`)")
-    expect(landing).toContain('if (!hasValidKioskSession(biz)) return <ScanLanding />')
+    expect(landing).toContain('if (!hasValidKioskSession(biz)) return <ScanLanding old={')
   })
   it('poster URL → session route → validateToken accepts → signed kiosk cookie → kiosk', async () => {
     const scanned = new URL(kioskEntryUrl(BIZ, LIVE)!)
@@ -66,6 +66,7 @@ describe('scanning the poster QR starts a session (the redeem chain, real route 
     const { GET } = await import('@/app/api/public/instore/session/route')
     const res = await GET(new Request(`https://ariaos.site/api/public/instore/session?biz=${BIZ}&t=forged&next=welcome`), undefined as never)
     expect(res.headers.get('set-cookie')).toBeNull()
+    expect(res.headers.get('location')).toBe(`https://ariaos.site/in-store/${BIZ}?old=1`) // EXTERNAL-1: the page says the code is old
   })
   it('the bare URL the poster used to encode has no ?t= — nothing to redeem', () => {
     expect(new URL(`https://ariaos.site/in-store/${BIZ}`).searchParams.get('t')).toBeNull()

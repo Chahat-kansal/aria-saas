@@ -59,7 +59,7 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://ariaos.site'),
+  metadataBase: new URL('https://www.ariaos.site'),
   title: {
     template: '%s | Aria POS — AI for Australian Retail',
     default: 'Aria POS — AI for Australian Retail',
@@ -70,7 +70,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Aria POS — Square sells. Shopfront manages. Aria runs your shop.',
     description: 'The Australian POS with autonomous AI. Aria reorders stock, adjusts prices, and answers your questions in plain English. From $59/outlet/month.',
-    url: 'https://ariaos.site',
+    url: 'https://www.ariaos.site',
     siteName: 'Aria POS',
     images: [{ url: '/og-default.png', width: 1200, height: 630 }],
     locale: 'en_AU',
