@@ -83,3 +83,20 @@ Database work is small: app queries in pg_stat_statements are mostly a few ms. A
 4. `admit_pre` (Upstash) could go either way: that store's region was not checked.
 
 AI cost: no new or changed model call, +$0.0000/business/day.
+
+## GATES
+
+| gate | exit | note |
+|---|---|---|
+| vitest (whole suite) | 0 | 636 files, 5,677 tests |
+| eval:ask | 0 | floor held |
+| canon rail | 0 | |
+| eslint, changed files | 0 | |
+| **tsc, whole repo** | **134 — NOT PASSED** | ran out of memory every time (earlier direct runs: 137); never reached a verdict |
+| tsc, the 21 changed files + all they import | 0 | exported signatures did not change |
+
+**Before pushing: run a full `tsc` on the merged tree somewhere with more memory.** The commits were made before
+this gate, on the coordinator's instruction to commit finished phases.
+
+Mutation checks: 12 fixes reverted one at a time, all 12 went red (region, both resolvers, panel, spend gate,
+features, inbox, opener, tour, request sharing, sidebar wiring, clock write).
