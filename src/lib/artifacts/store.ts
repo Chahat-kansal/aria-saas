@@ -183,3 +183,23 @@ export async function listVersionFormats(businessId: string, artifactId: string,
   if (error) throw new Error('Could not list the files: ' + error.message)
   return (data ?? []).map(o => o.name.replace(/^artifact\./, '')).filter(isArtifactFormat)
 }
+
+/* ── FILES-1 — files of any type from the workshop, stored as `w-<name>` beside the fixed formats ── */
+
+const WORKSHOP_FILE = /^[a-z0-9][a-z0-9-]{0,48}\.[a-z0-9]{1,10}$/
+
+export async function listWorkshopFiles(businessId: string, artifactId: string, versionNo: number, db: Db = supabaseAdmin): Promise<string[]> {
+  const dir = artifactFilePath(businessId, artifactId, versionNo, 'x').replace(/\/x$/, '')
+  const { data, error } = await db.storage.from(ARTIFACT_BUCKET).list(dir, { limit: 50 })
+  if (error) throw new Error('Could not list the files: ' + error.message)
+  return (data ?? []).map(o => o.name).filter(n => n.startsWith('w-')).map(n => n.slice(2)).filter(n => WORKSHOP_FILE.test(n))
+}
+
+/** Always a download, never opened in place: these can be any type. Ownership is checked as for signArtifactFile. */
+export async function signWorkshopFile(businessId: string, artifactId: string, versionNo: number, name: string, db: Db = supabaseAdmin): Promise<string | null> {
+  if (!isUuid(businessId) || !isUuid(artifactId) || !WORKSHOP_FILE.test(name)) return null
+  if (!(await readVersion(businessId, artifactId, { no: versionNo }, db))) return null
+  const { data, error } = await db.storage.from(ARTIFACT_BUCKET).createSignedUrl(artifactFilePath(businessId, artifactId, versionNo, 'w-' + name), ARTIFACT_SIGNED_TTL_SECONDS, { download: name })
+  if (error) { if (/not.?found|does not exist/i.test(error.message)) return null; throw new Error('Could not sign the file link: ' + error.message) }
+  return data?.signedUrl ?? null
+}

@@ -5,6 +5,7 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { artifactCaller, NO_STORE } from '@/lib/artifacts/route-auth'
 import { editArtifact, refreshArtifact, revertArtifact } from '@/lib/artifacts/engine'
+import { changeWorkshop } from '@/lib/artifacts/workshop/run'
 import { rateLimit, tooManyRequests } from '@/lib/security/rate-limit'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -28,6 +29,10 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     let r
+    // FILES-1 — a workshop file is changed in the workshop.
+    const w = await changeWorkshop({ businessId: c.bid, userId: c.userId, artifactId, instruction: String(body?.instruction ?? '').trim().slice(0, 4000), versionId: typeof body?.versionId === 'string' ? body.versionId : typeof body?.fromVersionId === 'string' ? body.fromVersionId : null, ...(body?.action === 'refresh' || body?.action === 'revert' ? { action: body.action } : {}) })
+    if (w === 'not_found') return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE })
+    if (w) return NextResponse.json({ id: w.artifactId, version_id: w.versionId, version_no: w.versionNo, status: w.status, status_note: w.statusNote, title: w.title, formats: w.formats }, { headers: NO_STORE })
     if (body?.action === 'refresh') r = await refreshArtifact({ businessId: c.bid, userId: c.userId, artifactId })
     else if (body?.action === 'revert') {
       if (typeof body.versionId !== 'string') return NextResponse.json({ error: 'versionId required' }, { status: 400, headers: NO_STORE })

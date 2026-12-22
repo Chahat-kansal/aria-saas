@@ -4,6 +4,9 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
+/** FILES-1 — the old report maker saved its refusals as finished reports ("Request Outside System Scope", $0.00). They are kept, not shown. */
+const NOT_A_FILE = /^(request|task) outside\b|^unable to process\b/i
+
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
   if (active?.business_id) return active.business_id as string
@@ -38,13 +41,15 @@ export async function GET(req: Request) {
     return NextResponse.json({ deliverable: one ?? null }, { status: one ? 200 : 404 })
   }
 
-  const { data } = await supabaseAdmin
+  const { data, error: listErr } = await supabaseAdmin
     .from('aria_task_outputs')
-    .select('id, title, output_kind, status, created_at, render_html')
+    .select('id, title, output_kind, status, created_at, render_html, current_version_id, data_snapshot->>engine')
     .eq('business_id', bid)
-    .eq('status', 'ready')
+    // FILES-1 — 'partial' IS a finished file with a note, and was hidden here; the founder's only good report was one.
+    .in('status', ['ready', 'partial', 'generating'])
     .order('created_at', { ascending: false })
-    .limit(10)
+    .limit(60)
+  if (listErr) return NextResponse.json({ error: 'Could not read what Aria has made' }, { status: 500 })
 
-  return NextResponse.json({ deliverables: data ?? [] })
+  return NextResponse.json({ deliverables: (data ?? []).filter(d => !NOT_A_FILE.test(String(d.title ?? ''))).slice(0, 30) })
 }
