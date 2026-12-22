@@ -6,6 +6,7 @@ import { logger } from '@/lib/observability/logger'
 import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { fireKdsTickets } from '@/lib/pos/kds-fire'
+import { isStockTracked } from '@/lib/products/availability'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
 // downstream effect fires. Extracted from pos/sale/route.ts (the primary, most complete, most
@@ -230,6 +231,15 @@ async function computeTax(
   return { total: computedTaxTotal, breakdown: computedTaxBreakdown }
 }
 
+/** TILL-FIX-1 P3 — a write this recent may still be running; the retry is told to come back, not to repair it. */
+const STILL_WRITING_MS = 60_000
+const stillWriting = (sale: { created_at?: string | null }) => {
+  const at = sale.created_at ? new Date(sale.created_at).getTime() : NaN
+  return Number.isFinite(at) && Date.now() - at < STILL_WRITING_MS
+}
+/** A line rung up with "+ Item" or "+ Note" on the till has no product behind it: its id is `custom-…`. */
+const catalogueId = (id: string | null | undefined): string | null => (id && !id.startsWith('custom-') ? id : null)
+
 export async function createSale(
   supabase: ReturnType<typeof createServerSupabaseClient>,
   params: CreateSaleParams,
@@ -239,8 +249,29 @@ export async function createSale(
 
   // Idempotency: if the client supplied a key and we've already processed it, replay the existing sale.
   if (params.idempotencyKey) {
-    const { data: existing } = await supabase.from('pos_sales')
+    const { data: found } = await supabase.from('pos_sales')
       .select('*').eq('business_id', businessId).eq('idempotency_key', params.idempotencyKey).maybeSingle()
+    let existing = found
+    if (existing && !(existing.status === 'voided' && String(existing.notes ?? '').startsWith('system:'))) {
+      // TILL-FIX-1 P3 — a first attempt that died before its items were written left a sale with
+      // nothing in it. Answering "saved" with that would lose the sale. Too recent = it may still be
+      // running: say so, the till asks again. Otherwise it is voided like any failed item write below,
+      // and the sale is made afresh.
+      const { count: existingItems, error: itemCountErr } = await supabase.from('pos_sale_items')
+        .select('id', { count: 'exact', head: true }).eq('sale_id', String(existing.id))
+      if (!itemCountErr && existingItems === 0) {
+        if (stillWriting(existing)) return { sale: null, error: 'This sale is still being saved.', status: 409, voided: false }
+        const { error: voidErr } = await supabase.from('pos_sales')
+          .update({ status: 'voided', notes: 'system:items_insert_failed', idempotency_key: null }).eq('id', existing.id)
+        if (voidErr) return { sale: null, error: voidErr.message, status: 500, voided: false }
+        existing = null
+      }
+    } else if (existing) {
+      // An attempt this function voided itself. It is not the sale: free the key and make the sale.
+      const { error: keyErr } = await supabase.from('pos_sales').update({ idempotency_key: null }).eq('id', existing.id)
+      if (keyErr) return { sale: null, error: keyErr.message, status: 500, voided: false }
+      existing = null
+    }
     if (existing) {
       // POS-INTEGRITY-1 §2.4 — THE RETRY-PATH GUARD.
       //
@@ -261,6 +292,7 @@ export async function createSale(
         .select('id', { count: 'exact', head: true }).eq('sale_id', String(existing.id))
 
       if ((existingLines ?? 0) === 0) {
+        if (stillWriting(existing)) return { sale: null, error: 'This sale is still being saved.', status: 409, voided: false }
         const repairRows = buildPaymentRows(params, String(existing.id), businessId)
         if (repairRows.length) {
           const { error: repairErr } = await supabase.from('pos_sale_payments').insert(repairRows)
@@ -277,17 +309,22 @@ export async function createSale(
     }
   }
 
-  const productIds = items.map(i => i.product_id)
-  const { data: dbProducts } = await supabase.from('pos_products')
-    .select('id, name, track_stock, stock_quantity, is_active, tax_code_id').in('id', productIds).eq('business_id', businessId)
+  // TILL-FIX-1 P3 — one `custom-…` id in this list made the whole query fail, so every sale with a
+  // "+ Item" line was refused. Those lines are stored by name and price, with no product.
+  const productIds = items.map(i => catalogueId(i.product_id)).filter((id): id is string => id !== null)
+  const { data: dbProducts } = productIds.length === 0 && items.length > 0
+    ? { data: [] as Array<{ id: string; name: string; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null; is_active: boolean | null; tax_code_id: string | null }> }
+    : await supabase.from('pos_products')
+      .select('id, name, track_stock, track_inventory, stock_quantity, is_active, tax_code_id').in('id', productIds).eq('business_id', businessId)
   if (!dbProducts) return { sale: null, error: 'Failed to fetch products', status: 500, voided: false }
   const productMap = Object.fromEntries(dbProducts.map(p => [p.id, p]))
   const productTaxCodeMap: Record<string, string | null | undefined> = Object.fromEntries(dbProducts.map(p => [p.id, p.tax_code_id]))
   for (const item of items) {
+    if (!catalogueId(item.product_id)) continue
     const p = productMap[item.product_id]
     if (!p) return { sale: null, error: `Product not found: ${item.product_id}`, status: 400, voided: false }
     if (!p.is_active) return { sale: null, error: `Product inactive: ${p.name}`, status: 400, voided: false }
-    if (p.track_stock && p.stock_quantity != null && p.stock_quantity < item.quantity) {
+    if (isStockTracked(p) && p.stock_quantity != null && p.stock_quantity < item.quantity) {
       return { sale: null, error: `Insufficient stock for: ${p.name}`, status: 400, voided: false }
     }
   }
@@ -321,7 +358,9 @@ export async function createSale(
     // item NOR its underlying product has any tax_code_id at all (computeTax() above now checks
     // both) — a genuinely tax-code-unconfigured product, not the common case of a per-line
     // tax_code_id simply not being stamped on this specific sale.
-    tax_amount: +(computedTaxTotal || Number(params.taxAmount) || Math.round(Number(params.subtotal) * 0.1 * 100) / 100).toFixed(2),
+    // TILL-FIX-1 P2 — a bill a reward brought to $0 carries no tax; the fallback would have invented some.
+    tax_amount: Number(params.totalAmount) === 0 && Number(params.discountAmount) > 0 ? 0
+      : +(computedTaxTotal || Number(params.taxAmount) || Math.round(Number(params.subtotal) * 0.1 * 100) / 100).toFixed(2),
     tax_breakdown: computedTaxBreakdown,
     discount_amount: +Number(params.discountAmount ?? 0).toFixed(2),
     pos_user_id: params.posUserId ?? null,
@@ -357,13 +396,20 @@ export async function createSale(
   if (params.directDepositRef) salePayload.direct_deposit_ref = params.directDepositRef
 
   const { data: sale, error: saleErr } = await supabase.from('pos_sales').insert(salePayload).select().single()
+  if (saleErr?.code === '23505' && params.idempotencyKey) {
+    // The same sale is being written by another request right now. The next try finds it.
+    return { sale: null, error: 'This sale is still being saved.', status: 409, voided: false }
+  }
   if (saleErr || !sale) {
     logger.error('createSale failed', { businessId, error: saleErr?.message })
     return { sale: null, error: saleErr?.message ?? 'Failed to create sale', status: 500, voided: false }
   }
 
-  if (params.appliedDiscounts?.length) {
-    const redemptionRows = params.appliedDiscounts.map(d => ({
+  // promotion_id is a uuid here. A loyalty reward's id is not one ('loyalty-redeem-…') and used to fail
+  // the whole insert, taking the real promotions with it. The points ledger records the reward.
+  const promotionsUsed = (params.appliedDiscounts ?? []).filter(d => !String(d.promotion_id).startsWith('loyalty-redeem-'))
+  if (promotionsUsed.length) {
+    const redemptionRows = promotionsUsed.map(d => ({
       business_id: businessId, promotion_id: d.promotion_id, sale_id: sale.id,
       customer_id: params.customerId ?? null, pos_user_id: params.posUserId ?? null,
       amount_off: Number(d.amount_off) || 0, code_used: d.code ?? null,
@@ -375,7 +421,7 @@ export async function createSale(
 
   const saleItems = items.map(i => ({
     sale_id: sale.id, business_id: businessId,
-    product_id: i.product_id, product_name: i.product_name, product_sku: i.product_sku ?? null,
+    product_id: catalogueId(i.product_id), product_name: i.product_name, product_sku: i.product_sku ?? null,
     quantity: i.quantity, unit_price: +Number(i.unit_price).toFixed(2),
     discount_percent: i.discount_percent ?? 0, tax_rate: i.tax_rate ?? 10, tax_code_id: i.tax_code_id ?? null,
     line_total: +Number(i.line_total).toFixed(2), modifiers: i.modifiers ?? [], item_notes: i.item_notes ?? null,
@@ -395,7 +441,7 @@ export async function createSale(
   // this shared service now gets the same guarantee.
   const { error: itemsErr } = await supabase.from('pos_sale_items').insert(saleItems)
   if (itemsErr) {
-    await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:items_insert_failed' }).eq('id', sale.id)
+    await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:items_insert_failed', idempotency_key: null }).eq('id', sale.id)
     logger.error('createSale items insert failed — sale voided', { businessId, saleId: sale.id, error: itemsErr.message })
     return { sale: null, error: itemsErr.message, status: 500, voided: true }
   }
@@ -415,7 +461,7 @@ export async function createSale(
   if (paymentRows.length) {
     const { error: paymentsErr } = await supabase.from('pos_sale_payments').insert(paymentRows)
     if (paymentsErr) {
-      await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed' }).eq('id', sale.id)
+      await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed', idempotency_key: null }).eq('id', sale.id)
       logger.error('createSale payment insert failed — sale voided', { businessId, saleId: sale.id, error: paymentsErr.message })
       return { sale: null, error: paymentsErr.message, status: 500, voided: true }
     }
@@ -436,7 +482,7 @@ export async function createSale(
   const stockOps: Array<Promise<void>> = []
   for (const i of items) {
     const p = productMap[i.product_id]
-    if (!p?.track_stock) continue
+    if (!p || !isStockTracked(p)) continue
     stockOps.push((async () => {
       // SECURITY-P5 Tier 2 — supabaseAdmin (not the caller's session role) keeps this RPC callable
       // after EXECUTE is revoked from anon/authenticated at the DB level; businessId/i.product_id
@@ -511,6 +557,7 @@ export async function createSale(
         })
       }
       for (const item of items) {
+        if (!catalogueId(item.product_id)) continue
         const { data: recipe } = await supabase.from('recipes')
           .select('id, serves, recipe_ingredients(product_id, quantity)')
           .eq('business_id', businessId).eq('product_id', item.product_id).eq('is_active', true).maybeSingle()
@@ -566,9 +613,10 @@ export async function createSale(
       data: { sale_id: sale.id, total: totalAmount ?? 0, method: paymentMethod, item_count: items.length, hour: new Date().getHours() },
     }).catch(() => {})
     for (const item of items) {
-      supabase.from('pos_products').select('name, stock_quantity, low_stock_threshold').eq('id', item.product_id).maybeSingle()
+      if (!catalogueId(item.product_id)) continue
+      supabase.from('pos_products').select('name, stock_quantity, low_stock_threshold, track_stock, track_inventory').eq('id', item.product_id).maybeSingle()
         .then(({ data: p }) => {
-          if (p && p.stock_quantity != null && p.low_stock_threshold != null && p.stock_quantity <= p.low_stock_threshold) {
+          if (p && isStockTracked(p) && p.stock_quantity != null && p.low_stock_threshold != null && p.stock_quantity <= p.low_stock_threshold) {
             ariaObserve({
               business_id: businessId, category: 'inventory', event_type: 'low_stock_detected', triggered_by: 'sale',
               data: { product_name: p.name, current_stock: p.stock_quantity, reorder_level: p.low_stock_threshold },
