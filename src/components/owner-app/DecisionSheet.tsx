@@ -52,6 +52,8 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
       const json = await res.json()
       if (res.status === 428) { setShowStepup(true); setBusy(false); return }
       if (!res.ok) { setError(json.error ?? 'Something went wrong'); setBusy(false); return }
+      // STEAL-1 P2 — approved but not carried out: say so instead of closing as if it had been.
+      if (json.reward_window_result?.ok === false) { setError(json.reward_window_result.message); setBusy(false); return }
       onResolved(json.decision)
     } catch {
       setError('Network error — try again')

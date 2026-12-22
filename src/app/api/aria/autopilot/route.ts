@@ -14,6 +14,7 @@ import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { readOutcomeFields } from '@/lib/aria/autopilot-outcome'
 import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
+import { REWARD_WINDOW_KIND, runApprovedRewardWindow } from '@/lib/loyalty/reward-calendar-store'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 
@@ -201,6 +202,14 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
       const r = await executeApprovedConnectorCall(bid, id, userId ?? null).catch((e: Error) => { console.error('[autopilot] connector execute failed:', e.message); return null });
       const connector_result = r ? (r.status === "ok" ? { status: "done", data: r.data } : { status: r.status, message: r.message }) : { status: "error", message: "Approved, but Aria could not reach the service. Nothing was sent." };
       return NextResponse.json({ action: flipped, connector_result });
+    }
+    // STEAL-1 P2 — a reward window follows the same rule: approve once while pending, then it runs.
+    if (kind === REWARD_WINDOW_KIND) {
+      if (status === "executed") return NextResponse.json({ error: "Approve it instead — Aria carries it out and records the result." }, { status: 409 });
+      const { data: flipped, error: fErr } = await supabase.from("aria_autopilot_actions").update(update).eq("id", id).eq("business_id", bid).eq("status", "pending").gt("expires_at", new Date().toISOString()).select().maybeSingle();
+      if (fErr) return NextResponse.json({ error: fErr.message }, { status: 500 });
+      if (!flipped) return NextResponse.json({ error: "not_waiting" }, { status: 409 });
+      return NextResponse.json({ action: flipped, reward_window_result: await runApprovedRewardWindow(bid, id) });
     }
   }
 

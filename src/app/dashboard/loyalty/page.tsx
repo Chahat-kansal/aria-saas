@@ -7,6 +7,7 @@ import { TiersTab, ReferralsTab, RewardRulesTab, RevenueForecastCard, BrandingSe
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
+import { RewardCalendarPanel } from '@/components/loyalty/RewardCalendarPanel'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 type Config = { program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string; birthday_reward_text: string | null; winback_after_days: number; winback_reward_text: string | null; points_expiry_days: number; referral_bonus_points: number; referee_bonus_points: number; tier_silver_points: number; tier_gold_points: number; tier_platinum_points: number; enrol_page_slug: string | null; public_enrol_enabled?: boolean; birthday_enabled?: boolean; birthday_reward_points?: number; winback_enabled?: boolean; winback_reward_points?: number }
@@ -131,6 +132,7 @@ export default function LoyaltyPage() {
 
       {tab === 'tiers' && <TiersTab />}
       {tab === 'referrals' && <ReferralsTab />}
+      {tab === 'rewards' && <RewardCalendarPanel slug={(business as { slug?: string | null } | null)?.slug ?? null} />}
       {tab === 'rewards' && <RewardRulesTab />}
       {tab === 'offers' && <OffersTab />}
 
