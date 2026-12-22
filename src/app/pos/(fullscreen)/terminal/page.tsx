@@ -1,7 +1,7 @@
 // force-recompile:1779337019
 'use client'
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost';
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useCallback, useRef, useMemo } from 'react';
 import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 import type { OrderType } from '@/components/pos/OrderTypeSelector';
 import type { CustomerDetails } from '@/components/pos/CustomerCaptureModal';
@@ -62,6 +62,9 @@ import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
+// M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
+import { useTerminalStore } from '@/lib/pos/terminal-store/use-terminal-store';
+import { terminalActions } from '@/lib/pos/terminal-store/actions';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface Product {
@@ -166,8 +169,10 @@ type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'p
    TERMINAL
 ═══════════════════════════════════════════════════════════════════ */
 export default function TerminalPage() {
+  // M22 POS-STORE — every `posStore.slice(...)` below is the useState it replaced: same name, type, initial.
+  const posStore = useTerminalStore();
   /* ── Data ─────────────────────────────────────────────────────── */
-  const [products,       setProducts]       = useState<Product[]>([]);
+  const [products,       setProducts]       = posStore.slice<Product[]>('products', []);
   // O(1) barcode/SKU lookup — rebuilt whenever products list changes
   const barcodeMap = useMemo(() => {
     const m = new Map<string, Product>();
@@ -183,34 +188,29 @@ export default function TerminalPage() {
   // loaded alongside modifierCache above. Lets the tap handler open the sheet with
   // real data on the same tick as the tap, zero network.
   const modifierGroupsCache = useRef<Record<string, PrefetchedModifierGroup[]>>({});
-  const [parkedSales,    setParkedSales]    = useState<ParkedSale[]>([]);
-  const [loading,        setLoading]        = useState(true);
-  const [businessId,     setBusinessId]     = useState<string | null>(null);
-  const [businessName,   setBusinessName]   = useState<string>('AriaPOS');
-  const [lowStockItems,  setLowStockItems]  = useState<Product[]>([]);
-  const [lowStockDismissed, setLowStockDismissed] = useState(false);
-  const [recentSales,    setRecentSales]    = useState<RecentSale[]>([]);
-  const [showMobileBanner, setShowMobileBanner] = useState(false);
+  const [parkedSales,    setParkedSales]    = posStore.slice<ParkedSale[]>('parkedSales', []);
+  const [loading,        setLoading]        = posStore.slice('loading', true);
+  const [businessId,     setBusinessId]     = posStore.slice<string | null>('businessId', null);
+  const [businessName,   setBusinessName]   = posStore.slice<string>('businessName', 'AriaPOS');
+  const [lowStockItems,  setLowStockItems]  = posStore.slice<Product[]>('lowStockItems', []);
+  const [lowStockDismissed, setLowStockDismissed] = posStore.slice('lowStockDismissed', false);
+  const [recentSales,    setRecentSales]    = posStore.slice<RecentSale[]>('recentSales', []);
+  const [showMobileBanner, setShowMobileBanner] = posStore.slice('showMobileBanner', false);
   const { showToast, ToastContainer } = useToast();
 
   /* ── Clock In/Out ─────────────────────────────────────────────── */
-  const [showClockModal,  setShowClockModal]  = useState(false);
-  const [clockPin,        setClockPin]        = useState('');
-  const [clockMode,       setClockMode]       = useState<'in' | 'out'>('in');
-  const [clockResult,     setClockResult]     = useState<string | null>(null);
-  const [clockLoading,    setClockLoading]    = useState(false);
+  const [showClockModal,  setShowClockModal]  = posStore.slice('showClockModal', false);
+  const [clockPin,        setClockPin]        = posStore.slice('clockPin', '');
+  const [clockMode,       setClockMode]       = posStore.slice<'in' | 'out'>('clockMode', 'in');
+  const [clockResult,     setClockResult]     = posStore.slice<string | null>('clockResult', null);
+  const [clockLoading,    setClockLoading]    = posStore.slice('clockLoading', false);
 
   const submitClock = async () => {
     if (!clockPin.trim() || clockLoading) return;
     setClockLoading(true);
     setClockResult(null);
     try {
-      const endpoint = clockMode === 'in' ? '/api/staff/timesheets/clock-in' : '/api/staff/timesheets/clock-out';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: clockPin }),
-      });
+      const res = await terminalActions.clock(clockMode, { pin: clockPin });
       const data = await res.json() as { ok?: boolean; message?: string; error?: string };
       setClockResult(data.message ?? data.error ?? 'Done');
       setClockPin('');
@@ -222,7 +222,7 @@ export default function TerminalPage() {
   };
 
   /* ── Cart ─────────────────────────────────────────────────────── */
-  const [cart,           setCart]           = useState<CartItem[]>([]);
+  const [cart,           setCart]           = posStore.slice<CartItem[]>('cart', []);
   /**
    * POS-INTEGRITY-1 §2.3 — this cart's identity, minted ONCE and reused for every attempt at
    * paying it. It is the `clientSaleRef` half of the sale's idempotency key.
@@ -232,14 +232,14 @@ export default function TerminalPage() {
    * pay attempt, and it is cleared ONLY by clearSale() when the cart is finished with.
    */
   const saleRef = useRef<string | null>(null);
-  const [scanGoOpen,     setScanGoOpen]     = useState(false);
+  const [scanGoOpen,     setScanGoOpen]     = posStore.slice('scanGoOpen', false);
 
   // Multi-business killer feature: INSTANT in-place re-skin on business switch.
   // No window.location.reload() — we clear the cart, wipe all venue-scoped
   // state, refetch this venue's products and re-skin the terminal. The API
   // is already scoped to user_active_business, so the new fetch returns ONLY
   // the switched-to venue's catalogue.
-  const [switchingBusiness, setSwitchingBusiness] = useState(false);
+  const [switchingBusiness, setSwitchingBusiness] = posStore.slice('switchingBusiness', false);
   useEffect(() => {
     async function handleBusinessChange() {
       setSwitchingBusiness(true);
@@ -257,7 +257,7 @@ export default function TerminalPage() {
       }
       try {
         // Refetch — API resolves the NEW active business server-side
-        const prod = await fetch('/api/pos/products').then(r => r.json());
+        const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
         if (prod.business_type)  setBusinessType(prod.business_type);
@@ -267,7 +267,7 @@ export default function TerminalPage() {
         setLowStockItems(prods.filter(p => p.track_stock && p.stock_quantity <= (p.low_stock_threshold ?? 5) && p.is_active));
         if (prods.length > 0) {
           const ids = prods.map(p => p.id).join(',');
-          fetch('/api/pos/product-modifier-groups/bulk?product_ids=' + ids)
+          terminalActions.loadModifierGroups(ids)
             .then(r => r.ok ? r.json() : { cache: {}, modifierGroups: {} })
             .then((d: { cache?: Record<string, { hasModifiers: boolean; hasVariants: boolean }>; modifierGroups?: Record<string, PrefetchedModifierGroup[]> }) => {
               if (d.cache) modifierCache.current = d.cache;
@@ -285,115 +285,115 @@ export default function TerminalPage() {
     window.addEventListener('aria:business-changed', handleBusinessChange)
     return () => window.removeEventListener('aria:business-changed', handleBusinessChange)
   }, [])
-  const [selectedItem,   setSelectedItem]   = useState<string | null>(null);
-  const [customer,       setCustomer]       = useState<Customer | null>(null);
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [customerResults, setCustomerResults] = useState<Customer[]>([]);
-  const [displaySuggestion, setDisplaySuggestion] = useState<{ id: string; offer_text: string; discount_pct: number } | null>(null);
-  const [suggestionLoading, setSuggestionLoading] = useState(false);
-  const [lastAddedId,    setLastAddedId]    = useState<string | null>(null);
-  const [agentUpsellProduct, setAgentUpsellProduct] = useState<Product | null>(null);
-  const [discountMode,   setDiscountMode]   = useState<'pct' | 'amt' | null>(null);
-  const [discountVal,    setDiscountVal]    = useState('');
+  const [selectedItem,   setSelectedItem]   = posStore.slice<string | null>('selectedItem', null);
+  const [customer,       setCustomer]       = posStore.slice<Customer | null>('customer', null);
+  const [customerSearch, setCustomerSearch] = posStore.slice('customerSearch', '');
+  const [customerResults, setCustomerResults] = posStore.slice<Customer[]>('customerResults', []);
+  const [displaySuggestion, setDisplaySuggestion] = posStore.slice<{ id: string; offer_text: string; discount_pct: number } | null>('displaySuggestion', null);
+  const [suggestionLoading, setSuggestionLoading] = posStore.slice('suggestionLoading', false);
+  const [lastAddedId,    setLastAddedId]    = posStore.slice<string | null>('lastAddedId', null);
+  const [agentUpsellProduct, setAgentUpsellProduct] = posStore.slice<Product | null>('agentUpsellProduct', null);
+  const [discountMode,   setDiscountMode]   = posStore.slice<'pct' | 'amt' | null>('discountMode', null);
+  const [discountVal,    setDiscountVal]    = posStore.slice('discountVal', '');
 
   /* ── Commission / sale attribution ───────────────────────────── */
-  const [servedBy,       setServedBy]       = useState<string>('');
-  const [posUserId,      setPosUserId]      = useState<string | null>(null);
+  const [servedBy,       setServedBy]       = posStore.slice<string>('servedBy', '');
+  const [posUserId,      setPosUserId]      = posStore.slice<string | null>('posUserId', null);
 
   /* ── Payment ──────────────────────────────────────────────────── */
-  const [payMethod,      setPayMethod]      = useState<PayMethod>('card');
+  const [payMethod,      setPayMethod]      = posStore.slice<PayMethod>('payMethod', 'card');
   // EOD markdown — active rule if current time is past trigger
-  const [eodMarkdown, setEodMarkdown] = useState<{ discount_pct: number; name: string; category_id: string|null } | null>(null);
+  const [eodMarkdown, setEodMarkdown] = posStore.slice<{ discount_pct: number; name: string; category_id: string|null } | null>('eodMarkdown', null);
 
   // Surcharge rules — loaded once on mount, applied to total based on payment method
-  const [surchargeRules, setSurchargeRules] = useState<Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }>>([]);
+  const [surchargeRules, setSurchargeRules] = posStore.slice<Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }>>('surchargeRules', []);
   // Pharmacist consultation prompt (pharmacy schedule drugs)
-  const [pharmPrompt,    setPharmPrompt]    = useState<{ product: Product } | null>(null);
-  const [pharmConfirmed, setPharmConfirmed] = useState(false);
+  const [pharmPrompt,    setPharmPrompt]    = posStore.slice<{ product: Product } | null>('pharmPrompt', null);
+  const [pharmConfirmed, setPharmConfirmed] = posStore.slice('pharmConfirmed', false);
 
   // Serial number prompt
-  const [serialPrompt,   setSerialPrompt]   = useState<{ product: Product; label?: string } | null>(null);
-  const [serialInput,    setSerialInput]    = useState('');
-  const [cashTendered,   setCashTendered]   = useState('');
-  const [splitCash,      setSplitCash]      = useState('');
-  const [processing,     setProcessing]     = useState(false);
-  const [showReceipt,    setShowReceipt]    = useState<any>(null);
-  const [giftCardCode,        setGiftCardCode]        = useState('');
-  const [giftCardBalance,     setGiftCardBalance]     = useState<number | null>(null);
-  const [giftCardChecking,    setGiftCardChecking]    = useState(false);
-  const [giftCardError,       setGiftCardError]       = useState('');
-  const [directDepositRef,    setDirectDepositRef]    = useState('');
-  const [directDepositName,   setDirectDepositName]   = useState('');
+  const [serialPrompt,   setSerialPrompt]   = posStore.slice<{ product: Product; label?: string } | null>('serialPrompt', null);
+  const [serialInput,    setSerialInput]    = posStore.slice('serialInput', '');
+  const [cashTendered,   setCashTendered]   = posStore.slice('cashTendered', '');
+  const [splitCash,      setSplitCash]      = posStore.slice('splitCash', '');
+  const [processing,     setProcessing]     = posStore.slice('processing', false);
+  const [showReceipt,    setShowReceipt]    = posStore.slice<any>('showReceipt', null);
+  const [giftCardCode,        setGiftCardCode]        = posStore.slice('giftCardCode', '');
+  const [giftCardBalance,     setGiftCardBalance]     = posStore.slice<number | null>('giftCardBalance', null);
+  const [giftCardChecking,    setGiftCardChecking]    = posStore.slice('giftCardChecking', false);
+  const [giftCardError,       setGiftCardError]       = posStore.slice('giftCardError', '');
+  const [directDepositRef,    setDirectDepositRef]    = posStore.slice('directDepositRef', '');
+  const [directDepositName,   setDirectDepositName]   = posStore.slice('directDepositName', '');
 
   /* ── Register ─────────────────────────────────────────────────── */
-  const [registerSession,   setRegisterSession]   = useState<RegisterSession | null>(null);
-  const [registerLoading,   setRegisterLoading]   = useState(true);
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [openingFloat,      setOpeningFloat]      = useState('200');
-  const [openingRegister,   setOpeningRegister]   = useState(false);
-  const [closingRegister,   setClosingRegister]   = useState(false);
-  const [showCloseModal,    setShowCloseModal]    = useState(false);
-  const [closingFloat,      setClosingFloat]      = useState('');
-  const [registerError,     setRegisterError]     = useState<string | null>(null);
+  const [registerSession,   setRegisterSession]   = posStore.slice<RegisterSession | null>('registerSession', null);
+  const [registerLoading,   setRegisterLoading]   = posStore.slice('registerLoading', true);
+  const [showRegisterModal, setShowRegisterModal] = posStore.slice('showRegisterModal', false);
+  const [openingFloat,      setOpeningFloat]      = posStore.slice('openingFloat', '200');
+  const [openingRegister,   setOpeningRegister]   = posStore.slice('openingRegister', false);
+  const [closingRegister,   setClosingRegister]   = posStore.slice('closingRegister', false);
+  const [showCloseModal,    setShowCloseModal]    = posStore.slice('showCloseModal', false);
+  const [closingFloat,      setClosingFloat]      = posStore.slice('closingFloat', '');
+  const [registerError,     setRegisterError]     = posStore.slice<string | null>('registerError', null);
 
   /* ── Variants/modifiers ───────────────────────────────────────── */
-  const [variantModal,     setVariantModal]     = useState<VariantModalState | null>(null);
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
-  const [selectedMods,     setSelectedMods]     = useState<Record<string, boolean>>({});
-  const [variantQty,       setVariantQty]       = useState(1);
-  const [variantLoading,   setVariantLoading]   = useState(false);
-  const [simplePriceModal, setSimplePriceModal] = useState<{ product: Product; variants: SimpleVariant[] } | null>(null);
+  const [variantModal,     setVariantModal]     = posStore.slice<VariantModalState | null>('variantModal', null);
+  const [selectedVariants, setSelectedVariants] = posStore.slice<Record<string, string>>('selectedVariants', {});
+  const [selectedMods,     setSelectedMods]     = posStore.slice<Record<string, boolean>>('selectedMods', {});
+  const [variantQty,       setVariantQty]       = posStore.slice('variantQty', 1);
+  const [variantLoading,   setVariantLoading]   = posStore.slice('variantLoading', false);
+  const [simplePriceModal, setSimplePriceModal] = posStore.slice<{ product: Product; variants: SimpleVariant[] } | null>('simplePriceModal', null);
 
   /* ── UI ───────────────────────────────────────────────────────── */
-  const [showOutletDropdown, setShowOutletDropdown] = useState(false);
-  const [search,           setSearch]           = useState('');
-  const [activeCategory,   setActiveCategory]   = useState<string | null>(null);
-  const [showParked,       setShowParked]       = useState(false);
-  const [mobileTab,        setMobileTab]        = useState<'products' | 'cart' | 'aria'>('products');
+  const [showOutletDropdown, setShowOutletDropdown] = posStore.slice('showOutletDropdown', false);
+  const [search,           setSearch]           = posStore.slice('search', '');
+  const [activeCategory,   setActiveCategory]   = posStore.slice<string | null>('activeCategory', null);
+  const [showParked,       setShowParked]       = posStore.slice('showParked', false);
+  const [mobileTab,        setMobileTab]        = posStore.slice<'products' | 'cart' | 'aria'>('mobileTab', 'products');
 
   /* ── Product grid layout prefs ────────────────────────────────── */
-  const [productGridOrder, setProductGridOrder] = useState<Record<string, string[]> | null>(null);
-  const [gridCustomising,  setGridCustomising]  = useState(false);
+  const [productGridOrder, setProductGridOrder] = posStore.slice<Record<string, string[]> | null>('productGridOrder', null);
+  const [gridCustomising,  setGridCustomising]  = posStore.slice('gridCustomising', false);
 
   /* ── Aria chat ────────────────────────────────────────────────── */
-  const [ariaOpen,       setAriaOpen]       = useState(false);
-  const [chatInput,      setChatInput]      = useState('');
-  const [chatMessages,   setChatMessages]   = useState<AriaChatMsg[]>([]);
+  const [ariaOpen,       setAriaOpen]       = posStore.slice('ariaOpen', false);
+  const [chatInput,      setChatInput]      = posStore.slice('chatInput', '');
+  const [chatMessages,   setChatMessages]   = posStore.slice<AriaChatMsg[]>('chatMessages', []);
   // Weight-based pricing modal
-  const [weightModal, setWeightModal] = useState<{ product: Product } | null>(null);
-  const [weightInput, setWeightInput] = useState('');
-  const [chatLoading,    setChatLoading]    = useState(false);
+  const [weightModal, setWeightModal] = posStore.slice<{ product: Product } | null>('weightModal', null);
+  const [weightInput, setWeightInput] = posStore.slice('weightInput', '');
+  const [chatLoading,    setChatLoading]    = posStore.slice('chatLoading', false);
 
   /* ── Missed sale ──────────────────────────────────────────────── */
-  const [showMissedModal, setShowMissedModal] = useState(false);
-  const [missedName,      setMissedName]      = useState('');
-  const [missedQty,       setMissedQty]       = useState('1');
-  const [missedNote,      setMissedNote]      = useState('');
-  const [savingMissed,    setSavingMissed]    = useState(false);
+  const [showMissedModal, setShowMissedModal] = posStore.slice('showMissedModal', false);
+  const [missedName,      setMissedName]      = posStore.slice('missedName', '');
+  const [missedQty,       setMissedQty]       = posStore.slice('missedQty', '1');
+  const [missedNote,      setMissedNote]      = posStore.slice('missedNote', '');
+  const [savingMissed,    setSavingMissed]    = posStore.slice('savingMissed', false);
 
   /* ── Age verification ──────────────────────────────────────────── */
-  const [ageVerified,    setAgeVerified]    = useState(false);
-  const [showAgeModal,   setShowAgeModal]   = useState(false);
+  const [ageVerified,    setAgeVerified]    = posStore.slice('ageVerified', false);
+  const [showAgeModal,   setShowAgeModal]   = posStore.slice('showAgeModal', false);
 
   /* ── SCAM-FIX-1 P2 — "coached by a scammer" pause (local check, no network wait) ── */
-  const [showScamPause,      setShowScamPause]      = useState(false);
-  const [giftCardWarnAmount, setGiftCardWarnAmount] = useState<number>(DEFAULT_GIFT_CARD_WARN_AMOUNT);
+  const [showScamPause,      setShowScamPause]      = posStore.slice('showScamPause', false);
+  const [giftCardWarnAmount, setGiftCardWarnAmount] = posStore.slice<number>('giftCardWarnAmount', DEFAULT_GIFT_CARD_WARN_AMOUNT);
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
-    fetch('/api/pos/enterprise-policies')
+    terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
   /* ── Product suggestions (/api/aria/pos-suggestions) ───────────── */
-  const [suggestions,        setSuggestions]        = useState<Array<{ id: string; name: string; price: number }>>([]);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestions,        setSuggestions]        = posStore.slice<Array<{ id: string; name: string; price: number }>>('suggestions', []);
+  const [suggestionsLoading, setSuggestionsLoading] = posStore.slice('suggestionsLoading', false);
 
   /* ── Barcode external lookup (/api/products/barcode-lookup) ────── */
-  const [barcodeLookupHit,  setBarcodeLookupHit]  = useState<GlobalProductHit | null>(null);
-  const [barcodeScanning,   setBarcodeScanning]   = useState(false);
+  const [barcodeLookupHit,  setBarcodeLookupHit]  = posStore.slice<GlobalProductHit | null>('barcodeLookupHit', null);
+  const [barcodeScanning,   setBarcodeScanning]   = posStore.slice('barcodeScanning', false);
 
   /* ── ARIA-ATTACH-CUSTOMER-1 — scan a customer's loyalty code at the till ──────────────────────
      The last sale carrying a customer_id was 5 June; every loyalty engine hangs off customerId and
@@ -404,127 +404,127 @@ export default function TerminalPage() {
      for every product — and ZERO screen interactions. Stated as 1, not rounded to 0.
      Nothing new server-side: /api/pos/loyalty/scan-lookup already accepts a 10-digit short_code,
      and /[slug]/scan already renders it. This wires up a loop that was already closed at both ends. */
-  const [customerScan, setCustomerScan] = useState<
+  const [customerScan, setCustomerScan] = posStore.slice<
     | { kind: 'looking' }
     | { kind: 'not_found'; code: string }
     | { kind: 'replace'; incoming: Customer; current: Customer }
     | null
-  >(null);
+  >('customerScan', null);
   // Read inside the wedge handler so the latest attachment is visible WITHOUT adding `customer` to
   // that effect's deps — re-subscribing a global keydown listener on every customer change is the
   // kind of churn that drops a keystroke mid-scan.
   const customerRef = useRef<Customer | null>(null);
 
   /* ── Quick access panel ───────────────────────────────────────── */
-  const [showQuickPanel,   setShowQuickPanel]   = useState(false);
+  const [showQuickPanel,   setShowQuickPanel]   = posStore.slice('showQuickPanel', false);
 
   /* ── Expiry tracking ──────────────────────────────────────────── */
-  const [expiryPrompt, setExpiryPrompt] = useState<{
+  const [expiryPrompt, setExpiryPrompt] = posStore.slice<{
     product_id: string; product_name: string;
     existing_batch: { id: string; expiry_date: string; quantity_remaining: number } | null;
     mode: 'confirm_existing' | 'ask_new' | 'ask_track';
     pending_date: string;
-  } | null>(null);
+  } | null>('expiryPrompt', null);
 
   /* ── Custom item / Note ───────────────────────────────────────── */
-  const [showCustomItem,   setShowCustomItem]   = useState(false);
-  const [customItemForm,   setCustomItemForm]   = useState({ desc: '', price: '', qty: '1', taxable: true, isNote: false });
+  const [showCustomItem,   setShowCustomItem]   = posStore.slice('showCustomItem', false);
+  const [customItemForm,   setCustomItemForm]   = posStore.slice('customItemForm', { desc: '', price: '', qty: '1', taxable: true, isNote: false });
 
   /* ── Bundle choice modal (agent bundle deal) ────────────────── */
-  const [bundleModal, setBundleModal] = useState<{ product: Product; bundleProduct: Product; bundlePrice: number } | null>(null);
+  const [bundleModal, setBundleModal] = posStore.slice<{ product: Product; bundleProduct: Product; bundlePrice: number } | null>('bundleModal', null);
 
   /* ── Price check mode ─────────────────────────────────────────── */
-  const [priceCheckMode,   setPriceCheckMode]   = useState(false);
-  const [priceCheckProd,   setPriceCheckProd]   = useState<Product | null>(null);
+  const [priceCheckMode,   setPriceCheckMode]   = posStore.slice('priceCheckMode', false);
+  const [priceCheckProd,   setPriceCheckProd]   = posStore.slice<Product | null>('priceCheckProd', null);
 
   /* ── Refund ───────────────────────────────────────────────────── */
-  const [showRefundModal,  setShowRefundModal]  = useState(false);
-  const [refundSearch,     setRefundSearch]     = useState('');
-  const [refundResults,    setRefundResults]    = useState<any[]>([]);
-  const [refundSale,       setRefundSale]       = useState<any>(null);
-  const [refundItems,      setRefundItems]      = useState<Record<string, boolean>>({});
-  const [processingRefund, setProcessingRefund] = useState(false);
+  const [showRefundModal,  setShowRefundModal]  = posStore.slice('showRefundModal', false);
+  const [refundSearch,     setRefundSearch]     = posStore.slice('refundSearch', '');
+  const [refundResults,    setRefundResults]    = posStore.slice<any[]>('refundResults', []);
+  const [refundSale,       setRefundSale]       = posStore.slice<any>('refundSale', null);
+  const [refundItems,      setRefundItems]      = posStore.slice<Record<string, boolean>>('refundItems', {});
+  const [processingRefund, setProcessingRefund] = posStore.slice('processingRefund', false);
 
   /* ── Cashier switch ───────────────────────────────────────────── */
-  const [showCashierModal, setShowCashierModal] = useState(false);
-  const [cashierName,      setCashierName]      = useState('');
-  const [switchingCashier, setSwitchingCashier] = useState(false);
+  const [showCashierModal, setShowCashierModal] = posStore.slice('showCashierModal', false);
+  const [cashierName,      setCashierName]      = posStore.slice('cashierName', '');
+  const [switchingCashier, setSwitchingCashier] = posStore.slice('switchingCashier', false);
 
   /* ── Receipt reprint ──────────────────────────────────────────── */
-  const [reprintSale,      setReprintSale]      = useState<any>(null);
+  const [reprintSale,      setReprintSale]      = posStore.slice<any>('reprintSale', null);
 
   /* ── Default receipt template (from Canva editor) ─────────────── */
-  const [receiptTemplate, setReceiptTemplate] = useState<ReceiptTemplate | null>(null);
-  const [posSettings, setPosSettings] = useState<ReceiptSettings | undefined>(undefined);
+  const [receiptTemplate, setReceiptTemplate] = posStore.slice<ReceiptTemplate | null>('receiptTemplate', null);
+  const [posSettings, setPosSettings] = posStore.slice<ReceiptSettings | undefined>('posSettings', undefined);
 
   /* ── Terminal view state ────────────────────────────────────────── */
-  const [terminalView,     setTerminalView]     = useState<'pos' | 'checkout' | 'confirm'>('pos');
-  const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [terminalView,     setTerminalView]     = posStore.slice<'pos' | 'checkout' | 'confirm'>('terminalView', 'pos');
+  const [showReceiptModal, setShowReceiptModal] = posStore.slice('showReceiptModal', false);
 
   /* ── Context menu ─────────────────────────────────────────────── */
-  const [contextMenu,      setContextMenu]      = useState<{ product: Product; x: number; y: number } | null>(null);
+  const [contextMenu,      setContextMenu]      = posStore.slice<{ product: Product; x: number; y: number } | null>('contextMenu', null);
 
   // Layout system — additive
-  const [currentLayout, setLayout] = useState<TerminalLayout>('grid');
-  const [recentProductIds, setRecentProductIds] = useState<string[]>([]);
-  const [businessType, setBusinessType] = useState<string>('liquor');
-  const [terminalLayoutOverride, setTerminalLayoutOverride] = useState<TerminalLayout | null>(null);
-  const [showCafeSetup, setShowCafeSetup] = useState(false);
+  const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
+  const [recentProductIds, setRecentProductIds] = posStore.slice<string[]>('recentProductIds', []);
+  const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'liquor');
+  const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
+  const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
   // Cafe modifier modal (Sprint A) — additive, cafe-only
-  const [modifierModalProduct,  setModifierModalProduct]  = useState<Product | null>(null);
+  const [modifierModalProduct,  setModifierModalProduct]  = posStore.slice<Product | null>('modifierModalProduct', null);
   // Sandwich/food builder (Sprint C) — additive, cafe-only
-  const [sandwichBuilderProduct, setSandwichBuilderProduct] = useState<Product | null>(null);
+  const [sandwichBuilderProduct, setSandwichBuilderProduct] = posStore.slice<Product | null>('sandwichBuilderProduct', null);
   // Order context (Sprint D) — additive, cafe-only
-  const [orderType,            setOrderType]            = useState<OrderType>('takeaway');
-  const [showCustomerCapture,  setShowCustomerCapture]  = useState(false);
-  const [showFloorPlan,        setShowFloorPlan]        = useState(false);
-  const [customerDetails,      setCustomerDetails]      = useState<CustomerDetails | null>(null);
-  const [selectedTable,        setSelectedTable]        = useState<{ id: string; name: string } | null>(null);
-  const [floorPlanEditMode,    setFloorPlanEditMode]    = useState(false);
+  const [orderType,            setOrderType]            = posStore.slice<OrderType>('orderType', 'takeaway');
+  const [showCustomerCapture,  setShowCustomerCapture]  = posStore.slice('showCustomerCapture', false);
+  const [showFloorPlan,        setShowFloorPlan]        = posStore.slice('showFloorPlan', false);
+  const [customerDetails,      setCustomerDetails]      = posStore.slice<CustomerDetails | null>('customerDetails', null);
+  const [selectedTable,        setSelectedTable]        = posStore.slice<{ id: string; name: string } | null>('selectedTable', null);
+  const [floorPlanEditMode,    setFloorPlanEditMode]    = posStore.slice('floorPlanEditMode', false);
 
   // Sprint H — cart customisation (modifier picker, price override, line menu)
-  const [modifierPicker, setModifierPicker] = useState<null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }>(null);
-  const [priceOverride, setPriceOverride] = useState<null | { index: number; line: CartItem }>(null);
-  const [editNotesState, setEditNotesState] = useState<null | { index: number; line: CartItem }>(null);
-  const [canOverridePrice, setCanOverridePrice] = useState(false);
+  const [modifierPicker, setModifierPicker] = posStore.slice<null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }>('modifierPicker', null);
+  const [priceOverride, setPriceOverride] = posStore.slice<null | { index: number; line: CartItem }>('priceOverride', null);
+  const [editNotesState, setEditNotesState] = posStore.slice<null | { index: number; line: CartItem }>('editNotesState', null);
+  const [canOverridePrice, setCanOverridePrice] = posStore.slice('canOverridePrice', false);
   useEffect(() => {
-    fetch('/api/pos/users/me-permissions')
+    terminalActions.loadMyPermissions()
       .then(r => r.json())
       .then(d => setCanOverridePrice(!!d.permissions?.can_override_price))
       .catch(() => {});
   }, []);
 
   // Outlet awareness — additive
-  const [activeOutletId, setActiveOutletId] = useState<string | null>(null);
-  const [outlets, setOutlets] = useState<any[]>([]);
+  const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
+  const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
 
   // Bill splitting
-  const [showSplitModal,   setShowSplitModal]   = useState(false);
-  const [splitSaleId,      setSplitSaleId]      = useState<string | null>(null);
+  const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
+  const [splitSaleId,      setSplitSaleId]      = posStore.slice<string | null>('splitSaleId', null);
 
   // KDS tracker — cafe-only
-  const [showKdsTracker,   setShowKdsTracker]   = useState(false);
-  const [kdsReadyOrders,   setKdsReadyOrders]   = useState<string[]>([]);
+  const [showKdsTracker,   setShowKdsTracker]   = posStore.slice('showKdsTracker', false);
+  const [kdsReadyOrders,   setKdsReadyOrders]   = posStore.slice<string[]>('kdsReadyOrders', []);
 
   // Online orders bell — Sprint J, cafe-only
-  const [pendingOnlineOrders, setPendingOnlineOrders] = useState<Array<{ id: string; order_number: string; customer_name: string; total: number }>>([])
-  const [showOnlineBell,      setShowOnlineBell]      = useState(false)
+  const [pendingOnlineOrders, setPendingOnlineOrders] = posStore.slice<Array<{ id: string; order_number: string; customer_name: string; total: number }>>('pendingOnlineOrders', [])
+  const [showOnlineBell,      setShowOnlineBell]      = posStore.slice('showOnlineBell', false)
 
   // Loyalty — all business types with loyalty configured
-  const [loyaltyConfig, setLoyaltyConfig] = useState<{ program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string } | null>(null);
-  const [redeemActive,  setRedeemActive]  = useState(false);
-  const [pendingRedemption, setPendingRedemption] = useState<PendingRedemption | null>(null);
+  const [loyaltyConfig, setLoyaltyConfig] = posStore.slice<{ program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string } | null>('loyaltyConfig', null);
+  const [redeemActive,  setRedeemActive]  = posStore.slice('redeemActive', false);
+  const [pendingRedemption, setPendingRedemption] = posStore.slice<PendingRedemption | null>('pendingRedemption', null);
 
   // Discounts & promotions — Sprint I, cafe-only
-  const [appliedDiscounts, setAppliedDiscounts] = useState<AppliedDiscount[]>([])
-  const [manualDiscountAmt, setManualDiscountAmt] = useState(0)
+  const [appliedDiscounts, setAppliedDiscounts] = posStore.slice<AppliedDiscount[]>('appliedDiscounts', [])
+  const [manualDiscountAmt, setManualDiscountAmt] = posStore.slice('manualDiscountAmt', 0)
 
   // Training mode — additive
-  const [trainingMode, setTrainingMode] = useState(false);
-  const [trainingOffTimer, setTrainingOffTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [trainingMode, setTrainingMode] = posStore.slice('trainingMode', false);
+  const [trainingOffTimer, setTrainingOffTimer] = posStore.slice<ReturnType<typeof setTimeout> | null>('trainingOffTimer', null);
 
   // Keyboard shortcuts help modal — additive
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showShortcutsModal, setShowShortcutsModal] = posStore.slice('showShortcutsModal', false);
 
   function toggleTrainingMode() {
     const newVal = !trainingMode;
@@ -538,11 +538,11 @@ export default function TerminalPage() {
   }
 
   // Layby modal state — additive
-  const [showLaybyModal, setShowLaybyModal] = useState(false);
-  const [laybyDeposit, setLaybyDeposit] = useState('');
-  const [laybyDueDate, setLaybyDueDate] = useState('');
-  const [laybyNotes, setLaybyNotes] = useState('');
-  const [laybyLoading, setLaybyLoading] = useState(false);
+  const [showLaybyModal, setShowLaybyModal] = posStore.slice('showLaybyModal', false);
+  const [laybyDeposit, setLaybyDeposit] = posStore.slice('laybyDeposit', '');
+  const [laybyDueDate, setLaybyDueDate] = posStore.slice('laybyDueDate', '');
+  const [laybyNotes, setLaybyNotes] = posStore.slice('laybyNotes', '');
+  const [laybyLoading, setLaybyLoading] = posStore.slice('laybyLoading', false);
 
   const searchRef   = useRef<HTMLInputElement>(null);
   const chatEndRef  = useRef<HTMLDivElement>(null);
@@ -606,7 +606,7 @@ export default function TerminalPage() {
         }, (payload: any) => {
           const effectiveFrom = payload.new?.effective_date as string | undefined;
           if (effectiveFrom && effectiveFrom <= today) {
-            fetch('/api/pos/products').then(r => r.json()).then(d => {
+            terminalActions.loadProducts().then(r => r.json()).then(d => {
               if (d.products) setProducts(d.products);
             }).catch(() => {});
           }
@@ -620,7 +620,7 @@ export default function TerminalPage() {
   /* ── Register load ────────────────────────────────────────────── */
   const loadRegister = useCallback(async () => {
     setRegisterLoading(true);
-    try { const r = await fetch('/api/pos/sessions'); if (r.ok) { const d = await r.json(); setRegisterSession(d.openSession ?? null); } }
+    try { const r = await terminalActions.loadRegister(); if (r.ok) { const d = await r.json(); setRegisterSession(d.openSession ?? null); } }
     catch { /* silent */ }
     setRegisterLoading(false);
   }, []);
@@ -634,10 +634,10 @@ export default function TerminalPage() {
 
     const t0Prods = performance.now();
     Promise.all([
-      fetch('/api/pos/products').then(r => r.json()),
-      fetch('/api/pos/park').then(r => r.json()),
-      fetch('/api/pos/receipt-templates').then(r => r.json()).catch(() => ({ templates: [] })),
-      fetch('/api/pos/settings').then(r => r.json()).catch(() => ({ settings: null })),
+      terminalActions.loadProducts().then(r => r.json()),
+      terminalActions.loadParked().then(r => r.json()),
+      terminalActions.loadReceiptTemplates().then(r => r.json()).catch(() => ({ templates: [] })),
+      terminalActions.loadSettings().then(r => r.json()).catch(() => ({ settings: null })),
     ]).then(([prod, park, tmplData, settingsData]) => {
       if (settingsData?.settings) setPosSettings(settingsData.settings);
       console.log('[POS perf] products:', (performance.now() - t0Prods).toFixed(2), 'ms');
@@ -653,7 +653,7 @@ export default function TerminalPage() {
       // Pre-load modifier data in bulk — eliminates per-tap API round trips
       if (prods.length > 0) {
         const ids = prods.map(p => p.id).join(',')
-        fetch(`/api/pos/product-modifier-groups/bulk?product_ids=${ids}`)
+        terminalActions.loadModifierGroups(ids)
           .then(r => r.ok ? r.json() : { cache: {}, modifierGroups: {} })
           .then((d: { cache?: Record<string, { hasModifiers: boolean; hasVariants: boolean }>; modifierGroups?: Record<string, PrefetchedModifierGroup[]> }) => {
             if (d.cache) modifierCache.current = d.cache;
@@ -669,7 +669,7 @@ export default function TerminalPage() {
       }
 
       // Load loyalty config for ALL business types (not just cafe)
-      fetch('/api/pos/loyalty/config').then(r => r.json()).then(d => {
+      terminalActions.loadLoyaltyConfig().then(r => r.json()).then(d => {
         if (d.config && d.config.program_type !== 'off') setLoyaltyConfig(d.config);
       }).catch(() => {});
 
@@ -688,7 +688,7 @@ export default function TerminalPage() {
         // Poll for pending online orders every 30s — Sprint J
         const pollOnlineOrders = async () => {
           try {
-            const res = await fetch('/api/pos/online-orders?status=pending&limit=10');
+            const res = await terminalActions.loadPendingOnlineOrders();
             if (res.ok) {
               const d = await res.json();
               const newOrders = d.orders ?? [];
@@ -734,7 +734,7 @@ export default function TerminalPage() {
   useEffect(() => {
     if (!businessId) return;
     function checkEod() {
-      fetch('/api/pos/eod-markdown')
+      terminalActions.loadEodMarkdown()
         .then(r => r.json())
         .then((d: { rules?: Array<{ trigger_time:string; discount_pct:number; name:string; is_active:boolean; days_of_week:number[]|null; category_id:string|null }> }) => {
           const now = new Date();
@@ -751,7 +751,7 @@ export default function TerminalPage() {
         })
         .catch(() => null);
     }
-    const surchargeFetch = fetch('/api/pos/surcharge-rules')
+    const surchargeFetch = terminalActions.loadSurchargeRules()
       .then(r => r.json())
       .then((d: { rules?: Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }> }) => {
         // M14 phase 5 — from 1 October the card networks are expected to forbid surcharging under
@@ -814,11 +814,7 @@ export default function TerminalPage() {
       const queue = readQueue()
       const sendable = syncableSales(queue)
       if (sendable.length === 0) return
-      fetch('/api/pos/sync-offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sales: sendable, business_id: businessId }),
-      }).then(r => {
+      terminalActions.syncOfflineSales({ sales: sendable, business_id: businessId }).then(r => {
         if (!r.ok && r.status !== 207) return null
         return r.json()
       }).then((d: { synced?: string[]; failed?: Array<{ ref: string; reason: string }> } | null) => {
@@ -858,7 +854,7 @@ export default function TerminalPage() {
     let cancelled = false;
 
     const reread = () => {
-      fetch('/api/pos/settings')
+      terminalActions.loadSettings()
         .then(r => r.json())
         .then(d => { if (!cancelled && d?.settings) setPosSettings(d.settings); })
         .catch(() => { /* non-fatal: the till must not care that a backdrop setting is stale */ });
@@ -947,7 +943,7 @@ export default function TerminalPage() {
   const globalProductLookup = useCallback((code: string, wasCustomerShaped: boolean) => {
     setBarcodeLookupHit(null);
     setBarcodeScanning(true);
-    fetch(`/api/products/barcode-lookup?barcode=${encodeURIComponent(code)}`)
+    terminalActions.lookupBarcode(code)
       .then(r => r.json())
       .then(d => {
         if (d.found && d.product) { setBarcodeLookupHit(d.product as GlobalProductHit); return; }
@@ -968,10 +964,7 @@ export default function TerminalPage() {
     let data: Record<string, unknown> | null = null;
     try {
       console.log('[SCAN-DIAG v3] about to fetch scan-lookup');       // TEMPORARY
-      const r = await fetch('/api/pos/loyalty/scan-lookup', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
-      });
+      const r = await terminalActions.lookupLoyaltyCode({ code });
       data = await r.json() as Record<string, unknown>;
       console.log('[SCAN-DIAG v3] scan-lookup replied', JSON.stringify(data));   // TEMPORARY
     } catch (e) { console.log('[SCAN-DIAG v3] scan-lookup THREW', (e as Error).message); }
@@ -1099,9 +1092,9 @@ export default function TerminalPage() {
   }, [products, variantModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Hardware scanner hook — enabled when a dedicated USB/HID scanner is registered
-  const [hasDedicatedScanner, setHasDedicatedScanner] = useState(false);
+  const [hasDedicatedScanner, setHasDedicatedScanner] = posStore.slice('hasDedicatedScanner', false);
   useEffect(() => {
-    fetch('/api/pos/hardware-devices')
+    terminalActions.loadHardwareDevices()
       .then(r => r.json())
       .then(d => {
         const scanners = (d.devices ?? []).filter((dev: { device_type: string; is_active: boolean }) => dev.device_type === 'barcode_scanner' && dev.is_active);
@@ -1129,7 +1122,7 @@ export default function TerminalPage() {
   /* ── Customer search ──────────────────────────────────────────── */
   const searchCustomers = useCallback(async (q: string) => {
     if (q.length < 2) { setCustomerResults([]); return; }
-    const r = await fetch(`/api/pos/customers?q=${encodeURIComponent(q)}${businessId ? '&business_id=' + businessId : ''}`);
+    const r = await terminalActions.searchCustomers(q, businessId);
     const d = await r.json();
     setCustomerResults(d.customers || []);
   }, []);
@@ -1152,10 +1145,7 @@ export default function TerminalPage() {
     const timer = setTimeout(async () => {
       setSuggestionsLoading(true);
       try {
-        const res = await fetch('/api/aria/pos-suggestions', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cart_item_ids: cart.map(i => i.product.id) }),
-        });
+        const res = await terminalActions.suggestProducts({ cart_item_ids: cart.map(i => i.product.id) });
         if (res.ok) {
           const d = await res.json();
           setSuggestions((d.suggestions ?? []).slice(0, 3));
@@ -1168,7 +1158,7 @@ export default function TerminalPage() {
 
   /* ─── Layout preferences — load on mount ─────────────────────── */
   useEffect(() => {
-    fetch('/api/pos/layout-preferences').then(r => r.ok ? r.json() : null).then(d => {
+    terminalActions.loadLayoutPreferences().then(r => r.ok ? r.json() : null).then(d => {
       if (d?.product_grid_order) setProductGridOrder(d.product_grid_order)
     }).catch(() => {})
   }, []);
@@ -1392,7 +1382,7 @@ export default function TerminalPage() {
   async function getProductBatches(productId: string): Promise<Array<{ id: string; expiry_date: string; quantity_remaining: number }>> {
     if (!businessId) return []
     try {
-      const res = await fetch(`/api/pos/product-batches?product_id=${productId}&business_id=${businessId}`)
+      const res = await terminalActions.loadProductBatches(productId, businessId)
       const data = await res.json()
       return data.batches ?? []
     } catch { return [] }
@@ -1456,7 +1446,7 @@ export default function TerminalPage() {
     if (businessType === 'cafe') {
       // Fall through to modifier modal if groups attached
       try {
-        const modRes = await fetch(`/api/pos/products/${p.id}/modifiers`)
+        const modRes = await terminalActions.loadProductModifiers(p.id)
         if (modRes.ok) {
           const modData = await modRes.json()
           if ((modData.data ?? []).length > 0) {
@@ -1468,7 +1458,7 @@ export default function TerminalPage() {
     }
     setVariantLoading(true);
     try {
-      const res = await fetch(`/api/pos/variants?product_id=${p.id}`);
+      const res = await terminalActions.loadVariants(p.id);
       if (res.ok) {
         const d = await res.json();
         const rawVariants: any[] = d.variants ?? [];
@@ -1541,10 +1531,7 @@ export default function TerminalPage() {
     setChatMessages(m => [...m, { role: 'user', content: msg, ts: Date.now() }]);
     setChatLoading(true);
     try {
-      const res = await fetch('/api/aria/pos-chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, business_id: businessId }),
-      });
+      const res = await terminalActions.askAria({ message: msg, business_id: businessId });
       const data = await res.json();
       setChatMessages(m => [...m, { role: 'assistant', content: data.message || '', structured: data, ts: Date.now() }]);
     } catch {
@@ -1595,7 +1582,7 @@ export default function TerminalPage() {
   async function searchRefundSales(q: string) {
     if (q.length < 2) { setRefundResults([]); return; }
     try {
-      const res = await fetch(`/api/pos/sales?q=${encodeURIComponent(q)}&limit=10`);
+      const res = await terminalActions.searchSales(q);
       const d = await res.json();
       setRefundResults(d.sales ?? []);
     } catch { setRefundResults([]); }
@@ -1614,9 +1601,7 @@ export default function TerminalPage() {
       const saleDiscount = Number(refundSale.discount_amount) || 0;
       const proratedDiscount = saleSubtotal > 0 ? Math.round(saleDiscount * (grossRefund / saleSubtotal) * 100) / 100 : 0;
       const refundTotal = Math.max(0, Math.round((grossRefund - proratedDiscount) * 100) / 100);
-      await fetch('/api/pos/sale', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await terminalActions.sendRefund({
           items: selectedItems.map((i: any) => ({
             product_id: i.product_id, product_name: i.product_name,
             quantity: -Math.abs(i.quantity), unit_price: i.unit_price,
@@ -1629,8 +1614,7 @@ export default function TerminalPage() {
           session_id: registerSession?.id ?? null,
           original_sale_id: refundSale.id,
           notes: `Refund for sale ${refundSale.sale_number ?? refundSale.id}`,
-        }),
-      });
+        });
       setShowRefundModal(false);
       setRefundSale(null); setRefundItems({}); setRefundSearch(''); setRefundResults([]);
       alert(`Refund of A$${refundTotal.toFixed(2)} processed.`);
@@ -1643,10 +1627,7 @@ export default function TerminalPage() {
     if (!cashierName.trim() || !registerSession) return;
     setSwitchingCashier(true);
     try {
-      await fetch('/api/pos/sessions', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: registerSession.id, cashier_name: cashierName.trim() }),
-      });
+      await terminalActions.switchCashier({ session_id: registerSession.id, cashier_name: cashierName.trim() });
       setRegisterSession({ ...registerSession, opened_by: cashierName.trim() });
       setShowCashierModal(false); setCashierName('');
     } catch { /* silent */ }
@@ -1657,9 +1638,8 @@ export default function TerminalPage() {
   async function parkSale() {
     if (!cart.length) return;
     const label = prompt('Label for parked sale (optional):') ?? undefined;
-    await fetch('/api/pos/park', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, items: cart, customer_id: customer?.id ?? null, subtotal: +subtotal.toFixed(2), total: +total.toFixed(2) }) });
-    const r = await fetch('/api/pos/park').then(r => r.json());
+    await terminalActions.parkSale({ label, items: cart, customer_id: customer?.id ?? null, subtotal: +subtotal.toFixed(2), total: +total.toFixed(2) });
+    const r = await terminalActions.loadParked().then(r => r.json());
     setParkedSales(r.parked_sales || []);
     clearSale();
   }
@@ -1671,9 +1651,7 @@ export default function TerminalPage() {
     setLaybyLoading(true);
     const depositAmt = parseFloat(laybyDeposit) || total * 0.2;
     const dueDefault = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
-    await fetch('/api/pos/laybys', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    await terminalActions.createLayby({
         customer_id: customer.id,
         deposit_cents: Math.round(depositAmt * 100),
         paid_cents: Math.round(depositAmt * 100),
@@ -1682,8 +1660,7 @@ export default function TerminalPage() {
         notes: laybyNotes || null,
         items: cart.map(i => ({ product_id: i.product.id, product_name: i.label ?? i.product.name, qty: i.qty, unit_price: i.unitPrice })),
         status: 'active',
-      }),
-    }).catch(() => {});
+      }).catch(() => {});
     setLaybyLoading(false);
     setShowLaybyModal(false);
     setLaybyDeposit('');
@@ -1693,8 +1670,8 @@ export default function TerminalPage() {
   }
   async function restoreParked(p: ParkedSale) {
     setCart(p.items);
-    await fetch(`/api/pos/park?id=${p.id}`, { method: 'DELETE' });
-    const r = await fetch('/api/pos/park').then(r => r.json());
+    await terminalActions.deleteParked(p.id);
+    const r = await terminalActions.loadParked().then(r => r.json());
     setParkedSales(r.parked_sales || []);
     setShowParked(false);
   }
@@ -1703,8 +1680,7 @@ export default function TerminalPage() {
   async function openRegister() {
     setOpeningRegister(true); setRegisterError(null);
     try {
-      const res = await fetch('/api/pos/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId }) });
+      const res = await terminalActions.openRegister({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId });
       const d = await res.json();
       if (!res.ok) { setRegisterError(d.error ?? 'Failed to open register'); setOpeningRegister(false); return; }
       await loadRegister(); setShowRegisterModal(false);
@@ -1715,8 +1691,7 @@ export default function TerminalPage() {
     if (!registerSession) return;
     setClosingRegister(true); setRegisterError(null);
     try {
-      const res = await fetch('/api/pos/sessions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 }) });
+      const res = await terminalActions.closeRegister({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 });
       if (!res.ok) { const d = await res.json(); setRegisterError(d.error ?? 'Failed to close register'); setClosingRegister(false); return; }
       await loadRegister(); setShowCloseModal(false); setClosingFloat('');
     } catch { setRegisterError('Failed to close register — check connection'); }
@@ -1730,7 +1705,7 @@ export default function TerminalPage() {
     setGiftCardError('');
     setGiftCardBalance(null);
     try {
-      const res = await fetch(`/api/pos/payments/gift-card?code=${encodeURIComponent(giftCardCode.trim())}`);
+      const res = await terminalActions.checkGiftCard(giftCardCode.trim());
       const d = await res.json();
       if (d.valid && d.card) {
         setGiftCardBalance(d.card.balance);
@@ -1910,7 +1885,7 @@ export default function TerminalPage() {
     // Background sync — API call after UI is already shown
     ;(async () => {
       try {
-        const r = await fetch('/api/pos/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: saleBody });
+        const r = await terminalActions.sendSale(saleBody);
         const d = await r.json();
         console.log('[POS perf] sale:', (performance.now() - t0Sale).toFixed(2), 'ms');
         if (d.error || !d.sale) return;
@@ -1924,13 +1899,10 @@ export default function TerminalPage() {
         // /api/pos/sale now makes itself (KDS-FIX-1); fireKdsTickets is idempotent so this is
         // safe as a redundant trigger, not the sole one. Item identity is resolved server-side
         // from sale_id now, never trusted from the client — no items field needed here.
-        fetch('/api/pos/kds/auto-fire', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        terminalActions.fireKitchenTicket({
             sale_id: d.sale.id, outlet_id: capturedOutletId ?? null,
             table_label: capturedCustomerDetails?.name ?? null,
-          }),
-        }).catch(() => {});
+          }).catch(() => {});
         // SECURITY-CRITICAL-2 item 1 — the four money-moving calls below (loyalty earn, loyalty
         // redeem, store-credit spend, split-payment records) used to be fire-and-forget with only
         // a `.catch(() => {})` network-error guard: an HTTP error response (4xx/5xx) is not a
@@ -1948,34 +1920,28 @@ export default function TerminalPage() {
         // Loyalty earn
         if (customerSnapshot?.id && capturedBusinessId) {
           try {
-            const er = await fetch('/api/loyalty/earn', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ sale_id: d.sale.id, customer_id: customerSnapshot.id, business_id: capturedBusinessId, sale_total: capturedTotal }),
-            });
+            const er = await terminalActions.earnLoyalty({ sale_id: d.sale.id, customer_id: customerSnapshot.id, business_id: capturedBusinessId, sale_total: capturedTotal });
             if (!er.ok) moneyMoveFailures.push(`Loyalty points were NOT credited for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. Credit manually if needed.`);
           } catch { moneyMoveFailures.push(`Loyalty points were NOT credited for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. Credit manually if needed.`); }
         }
         // Loyalty redemption — deducted ONLY after sale confirmed (void-safe: no sale_id = no deduction)
         if (capturedPendingRedemption && customerSnapshot?.id) {
           try {
-            const rr = await fetch('/api/pos/loyalty/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
+            const rr = await terminalActions.redeemLoyalty({
                 customer_id: customerSnapshot.id,
                 sale_id: d.sale.id,
                 type: 'redeem',
                 points_delta: capturedPendingRedemption.points_delta,
                 stamps_delta: capturedPendingRedemption.stamps_delta,
                 reward_redeemed: capturedPendingRedemption.reward_redeemed,
-              }),
-            });
+              });
             if (!rr.ok) moneyMoveFailures.push(`Reward redemption was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. They can redeem it again unless corrected manually.`);
           } catch { moneyMoveFailures.push(`Reward redemption was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. They can redeem it again unless corrected manually.`); }
         }
         // Preload (store credit) spend — deduct after sale committed so we have the sale_id
         if (capturedPayMethod === 'preload' && customerSnapshot?.id) {
           try {
-            const pr = await fetch('/api/loyalty/preload/spend', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ customer_id: customerSnapshot.id, amount: capturedTotal, sale_id: d.sale.id }),
-            });
+            const pr = await terminalActions.spendPreload({ customer_id: customerSnapshot.id, amount: capturedTotal, sale_id: d.sale.id });
             if (!pr.ok) moneyMoveFailures.push(`Store credit was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}, $${capturedTotal.toFixed(2)}. Correct their balance manually.`);
           } catch { moneyMoveFailures.push(`Store credit was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}, $${capturedTotal.toFixed(2)}. Correct their balance manually.`); }
         }
@@ -2005,17 +1971,14 @@ export default function TerminalPage() {
         }
         // Commission (non-blocking)
         if (capturedServedBy && capturedBusinessId) {
-          fetch('/api/pos/commission-rules?business_id=' + capturedBusinessId).then(r => r.json()).then(async data => {
+          terminalActions.loadCommissionRules(capturedBusinessId).then(r => r.json()).then(async data => {
             const rules = data.rules ?? [];
             const activeRule = rules[0];
             if (!activeRule) return;
             const saleCents = Math.round(capturedTotal * 100);
             if (saleCents < (activeRule.min_sale_cents ?? 0)) return;
             const commissionCents = Math.round(saleCents * (activeRule.rate / 100));
-            await fetch('/api/pos/commissions', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ business_id: capturedBusinessId, sale_id: d.sale.id, pos_user_name: capturedServedBy, rule_id: activeRule.id, sale_total_cents: saleCents, commission_rate: activeRule.rate, commission_cents: commissionCents }),
-            }).catch(() => null);
+            await terminalActions.recordCommission({ business_id: capturedBusinessId, sale_id: d.sale.id, pos_user_name: capturedServedBy, rule_id: activeRule.id, sale_total_cents: saleCents, commission_rate: activeRule.rate, commission_cents: commissionCents }).catch(() => null);
           }).catch(() => null);
         }
         // INVENTORY-DECREMENT-FIX-1 — this block used to fire a second, unawaited client-side
@@ -2174,7 +2137,7 @@ export default function TerminalPage() {
                     const productName = expiryPrompt.product_name
                     setExpiryPrompt(null)
                     try {
-                      const r = await fetch(`/api/pos/product-batches/${batchId}/decrement`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qty: 1 }) })
+                      const r = await terminalActions.decrementBatch(batchId, { qty: 1 })
                       if (!r.ok) {
                         console.error('[batch-decrement] failed:', r.status)
                         showToast(`Batch quantity was NOT updated for ${productName} — correct it manually in Inventory > Batches.`, 'error')
@@ -2213,7 +2176,7 @@ export default function TerminalPage() {
                 <div style={{ display: 'flex', gap: 10 }}>
                   <button onClick={async () => {
                     try {
-                      await fetch('/api/pos/product-batches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, product_id: expiryPrompt.product_id, expiry_date: expiryPrompt.pending_date, quantity_received: 1, quantity_remaining: 0, expiry_tracked: true, source: 'pos_sale' }) })
+                      await terminalActions.addProductBatch({ business_id: businessId, product_id: expiryPrompt.product_id, expiry_date: expiryPrompt.pending_date, quantity_received: 1, quantity_remaining: 0, expiry_tracked: true, source: 'pos_sale' })
                     } catch (e) { console.error('[non-fatal]', e) }
                     setExpiryPrompt(null)
                   }} style={{ flex: 1, padding: '10px 0', borderRadius: 10, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Yes, Track It</button>
@@ -2623,11 +2586,7 @@ export default function TerminalPage() {
                     return;
                   }
                   try {
-                    await fetch('/api/pos/email-receipt', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ sale_id: showReceipt.id, email: customer.email }),
-                    });
+                    await terminalActions.emailReceipt({ sale_id: showReceipt.id, email: customer.email });
                     alert(`Receipt sent to ${customer.email}`);
                   } catch { alert('Failed to send email'); }
                 }}
@@ -2974,11 +2933,7 @@ export default function TerminalPage() {
                             if (c.id && businessId) {
                               setSuggestionLoading(true);
                               setDisplaySuggestion(null);
-                              fetch('/api/pos/display-suggestions', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ customer_id: c.id, cart_items: cart.map((i: any) => ({ name: i.name, price: i.price })) }),
-                              }).then(r => r.json()).then((d: any) => {
+                              terminalActions.suggestForDisplay({ customer_id: c.id, cart_items: cart.map((i: any) => ({ name: i.name, price: i.price })) }).then(r => r.json()).then((d: any) => {
                                 setDisplaySuggestion(d.suggestion ?? null);
                                 setSuggestionLoading(false);
                               }).catch(() => setSuggestionLoading(false));
@@ -3158,11 +3113,7 @@ export default function TerminalPage() {
                 const prevOrder = productGridOrder;
                 const newMap = { ...(productGridOrder ?? {}), [activeCategoryId]: newIds };
                 setProductGridOrder(newMap);
-                fetch('/api/pos/layout-preferences', {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ product_grid_order: { [activeCategoryId]: newIds } }),
-                }).then(undefined, () => {
+                terminalActions.saveProductGridOrder({ product_grid_order: { [activeCategoryId]: newIds } }).then(undefined, () => {
                   setProductGridOrder(prevOrder);
                   console.warn('[POS] Failed to save product order');
                 });
@@ -3176,20 +3127,12 @@ export default function TerminalPage() {
                   delete next[activeCategoryId];
                   return Object.keys(next).length ? next : null;
                 });
-                fetch('/api/pos/layout-preferences', {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ product_grid_order: { [activeCategoryId]: null } }),
-                }).then(undefined, () => console.warn('[POS] Failed to reset product order'));
+                terminalActions.saveProductGridOrder({ product_grid_order: { [activeCategoryId]: null } }).then(undefined, () => console.warn('[POS] Failed to reset product order'));
               };
 
               const handleResetAllOrders = () => {
                 setProductGridOrder(null);
-                fetch('/api/pos/layout-preferences', {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ product_grid_order: null }),
-                }).then(undefined, () => console.warn('[POS] Failed to reset all product orders'));
+                terminalActions.saveProductGridOrder({ product_grid_order: null }).then(undefined, () => console.warn('[POS] Failed to reset all product orders'));
               };
 
               return (
@@ -3593,7 +3536,7 @@ export default function TerminalPage() {
                 </div>
                 <button
                   onClick={async () => {
-                    await fetch(`/api/pos/online-orders/${o.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'confirmed' }) })
+                    await terminalActions.setOnlineOrderStatus(o.id, { status: 'confirmed' })
                     setPendingOnlineOrders(prev => prev.filter(x => x.id !== o.id))
                   }}
                   style={{ padding: '5px 10px', borderRadius: 7, border: 'none', background: 'var(--violet)', color: '#0f1a26', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
@@ -3678,8 +3621,8 @@ export default function TerminalPage() {
                   <p className="text-[10px] font-semibold mb-1.5" style={{ color: '#7FB897', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Aria suggestion</p>
                   <p className="text-xs mb-2" style={{ color: '#e8ede7' }}>{displaySuggestion.offer_text} ({displaySuggestion.discount_pct}% off)</p>
                   <div className="flex gap-2">
-                    <button onClick={() => { fetch('/api/pos/display-suggestions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: displaySuggestion.id, decision: 'approved' }) }).catch(() => {}); if (typeof BroadcastChannel !== 'undefined') { const bc = new BroadcastChannel('aria-pos-display'); bc.postMessage({ type: 'display_suggestion', offer_text: displaySuggestion.offer_text, discount_pct: displaySuggestion.discount_pct, customer_name: customer ? customer.name : '' }); bc.close(); } setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg font-semibold" style={{ background: 'rgba(127,184,151,0.2)', border: '1px solid rgba(127,184,151,0.4)', color: '#7FB897', cursor: 'pointer', fontFamily: 'inherit' }}>Show on display</button>
-                    <button onClick={() => { fetch('/api/pos/display-suggestions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: displaySuggestion.id, decision: 'rejected' }) }).catch(() => {}); setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontFamily: 'inherit', background: 'none' }}>Skip</button>
+                    <button onClick={() => { terminalActions.decideDisplaySuggestion({ id: displaySuggestion.id, decision: 'approved' }).catch(() => {}); if (typeof BroadcastChannel !== 'undefined') { const bc = new BroadcastChannel('aria-pos-display'); bc.postMessage({ type: 'display_suggestion', offer_text: displaySuggestion.offer_text, discount_pct: displaySuggestion.discount_pct, customer_name: customer ? customer.name : '' }); bc.close(); } setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg font-semibold" style={{ background: 'rgba(127,184,151,0.2)', border: '1px solid rgba(127,184,151,0.4)', color: '#7FB897', cursor: 'pointer', fontFamily: 'inherit' }}>Show on display</button>
+                    <button onClick={() => { terminalActions.decideDisplaySuggestion({ id: displaySuggestion.id, decision: 'rejected' }).catch(() => {}); setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontFamily: 'inherit', background: 'none' }}>Skip</button>
                   </div>
                 </div>
               ) : null}
@@ -4102,11 +4045,8 @@ export default function TerminalPage() {
                   if (!businessId || !missedName.trim()) return;
                   setSavingMissed(true);
                   try {
-                    await fetch('/api/pos/missed-demand', {
-                      method: 'POST', headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ business_id: businessId, product_name: missedName.trim(),
-                        estimated_quantity_wanted: parseInt(missedQty) || 1, customer_note: missedNote || undefined, logged_by: 'pos_terminal' }),
-                    });
+                    await terminalActions.recordMissedDemand({ business_id: businessId, product_name: missedName.trim(),
+                        estimated_quantity_wanted: parseInt(missedQty) || 1, customer_note: missedNote || undefined, logged_by: 'pos_terminal' });
                     setShowMissedModal(false);
                     setMissedName(''); setMissedQty('1'); setMissedNote('');
                   } finally { setSavingMissed(false); }
@@ -4527,8 +4467,7 @@ export default function TerminalPage() {
               { label: 'Edit price', action: async () => {
                 const newPrice = prompt(`New price for ${contextMenu.product.name}:`, contextMenu.product.price.toFixed(2));
                 if (newPrice && !isNaN(parseFloat(newPrice))) {
-                  await fetch('/api/pos/products', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id: contextMenu.product.id, price: parseFloat(newPrice) }) });
+                  await terminalActions.setProductPrice({ id: contextMenu.product.id, price: parseFloat(newPrice) });
                   setProducts(ps => ps.map(p => p.id === contextMenu.product.id ? { ...p, price: parseFloat(newPrice!) } : p));
                 }
                 setContextMenu(null);
@@ -4663,17 +4602,13 @@ export default function TerminalPage() {
               ...l,
               unitPrice: newPrice,
             } : l));
-            fetch('/api/pos/cart-line-actions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
+            terminalActions.recordPriceOverride({
                 product_id: priceOverride.line.product.id,
                 product_name: priceOverride.line.label ?? priceOverride.line.product.name,
                 original_unit_price: Number((priceOverride.line as unknown as Record<string, unknown>).original_unit_price ?? priceOverride.line.unitPrice) || 0,
                 new_unit_price: newPrice,
                 reason,
-              }),
-            }).catch(() => {});
+              }).catch(() => {});
             setPriceOverride(null);
           }}
         />
@@ -4791,7 +4726,7 @@ export default function TerminalPage() {
             if (p) addToCartDirect(p, it.qty);
           }
           try {
-            await fetch('/api/pos/scan-and-go/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, id_confirmed: idConfirmed }) });
+            await terminalActions.completeScanAndGo({ token, id_confirmed: idConfirmed });
           } catch (e) { console.error('[non-fatal]', e) }
         }}
       />

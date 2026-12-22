@@ -1,0 +1,900 @@
+{
+ "source": "src/app/pos/(fullscreen)/terminal/page.tsx @ main 456226f (pre-M22)",
+ "count": 149,
+ "decls": [
+  {
+   "name": "products",
+   "setter": "setProducts",
+   "typeArg": "Product[]",
+   "init": "[]"
+  },
+  {
+   "name": "parkedSales",
+   "setter": "setParkedSales",
+   "typeArg": "ParkedSale[]",
+   "init": "[]"
+  },
+  {
+   "name": "loading",
+   "setter": "setLoading",
+   "typeArg": null,
+   "init": "true"
+  },
+  {
+   "name": "businessId",
+   "setter": "setBusinessId",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "businessName",
+   "setter": "setBusinessName",
+   "typeArg": "string",
+   "init": "'AriaPOS'"
+  },
+  {
+   "name": "lowStockItems",
+   "setter": "setLowStockItems",
+   "typeArg": "Product[]",
+   "init": "[]"
+  },
+  {
+   "name": "lowStockDismissed",
+   "setter": "setLowStockDismissed",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "recentSales",
+   "setter": "setRecentSales",
+   "typeArg": "RecentSale[]",
+   "init": "[]"
+  },
+  {
+   "name": "showMobileBanner",
+   "setter": "setShowMobileBanner",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showClockModal",
+   "setter": "setShowClockModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "clockPin",
+   "setter": "setClockPin",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "clockMode",
+   "setter": "setClockMode",
+   "typeArg": "'in' | 'out'",
+   "init": "'in'"
+  },
+  {
+   "name": "clockResult",
+   "setter": "setClockResult",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "clockLoading",
+   "setter": "setClockLoading",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "cart",
+   "setter": "setCart",
+   "typeArg": "CartItem[]",
+   "init": "[]"
+  },
+  {
+   "name": "scanGoOpen",
+   "setter": "setScanGoOpen",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "switchingBusiness",
+   "setter": "setSwitchingBusiness",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "selectedItem",
+   "setter": "setSelectedItem",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "customer",
+   "setter": "setCustomer",
+   "typeArg": "Customer | null",
+   "init": "null"
+  },
+  {
+   "name": "customerSearch",
+   "setter": "setCustomerSearch",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "customerResults",
+   "setter": "setCustomerResults",
+   "typeArg": "Customer[]",
+   "init": "[]"
+  },
+  {
+   "name": "displaySuggestion",
+   "setter": "setDisplaySuggestion",
+   "typeArg": "{ id: string; offer_text: string; discount_pct: number } | null",
+   "init": "null"
+  },
+  {
+   "name": "suggestionLoading",
+   "setter": "setSuggestionLoading",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "lastAddedId",
+   "setter": "setLastAddedId",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "agentUpsellProduct",
+   "setter": "setAgentUpsellProduct",
+   "typeArg": "Product | null",
+   "init": "null"
+  },
+  {
+   "name": "discountMode",
+   "setter": "setDiscountMode",
+   "typeArg": "'pct' | 'amt' | null",
+   "init": "null"
+  },
+  {
+   "name": "discountVal",
+   "setter": "setDiscountVal",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "servedBy",
+   "setter": "setServedBy",
+   "typeArg": "string",
+   "init": "''"
+  },
+  {
+   "name": "posUserId",
+   "setter": "setPosUserId",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "payMethod",
+   "setter": "setPayMethod",
+   "typeArg": "PayMethod",
+   "init": "'card'"
+  },
+  {
+   "name": "eodMarkdown",
+   "setter": "setEodMarkdown",
+   "typeArg": "{ discount_pct: number; name: string; category_id: string|null } | null",
+   "init": "null"
+  },
+  {
+   "name": "surchargeRules",
+   "setter": "setSurchargeRules",
+   "typeArg": "Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }>",
+   "init": "[]"
+  },
+  {
+   "name": "pharmPrompt",
+   "setter": "setPharmPrompt",
+   "typeArg": "{ product: Product } | null",
+   "init": "null"
+  },
+  {
+   "name": "pharmConfirmed",
+   "setter": "setPharmConfirmed",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "serialPrompt",
+   "setter": "setSerialPrompt",
+   "typeArg": "{ product: Product; label?: string } | null",
+   "init": "null"
+  },
+  {
+   "name": "serialInput",
+   "setter": "setSerialInput",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "cashTendered",
+   "setter": "setCashTendered",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "splitCash",
+   "setter": "setSplitCash",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "processing",
+   "setter": "setProcessing",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showReceipt",
+   "setter": "setShowReceipt",
+   "typeArg": "any",
+   "init": "null"
+  },
+  {
+   "name": "giftCardCode",
+   "setter": "setGiftCardCode",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "giftCardBalance",
+   "setter": "setGiftCardBalance",
+   "typeArg": "number | null",
+   "init": "null"
+  },
+  {
+   "name": "giftCardChecking",
+   "setter": "setGiftCardChecking",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "giftCardError",
+   "setter": "setGiftCardError",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "directDepositRef",
+   "setter": "setDirectDepositRef",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "directDepositName",
+   "setter": "setDirectDepositName",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "registerSession",
+   "setter": "setRegisterSession",
+   "typeArg": "RegisterSession | null",
+   "init": "null"
+  },
+  {
+   "name": "registerLoading",
+   "setter": "setRegisterLoading",
+   "typeArg": null,
+   "init": "true"
+  },
+  {
+   "name": "showRegisterModal",
+   "setter": "setShowRegisterModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "openingFloat",
+   "setter": "setOpeningFloat",
+   "typeArg": null,
+   "init": "'200'"
+  },
+  {
+   "name": "openingRegister",
+   "setter": "setOpeningRegister",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "closingRegister",
+   "setter": "setClosingRegister",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showCloseModal",
+   "setter": "setShowCloseModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "closingFloat",
+   "setter": "setClosingFloat",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "registerError",
+   "setter": "setRegisterError",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "variantModal",
+   "setter": "setVariantModal",
+   "typeArg": "VariantModalState | null",
+   "init": "null"
+  },
+  {
+   "name": "selectedVariants",
+   "setter": "setSelectedVariants",
+   "typeArg": "Record<string, string>",
+   "init": "{}"
+  },
+  {
+   "name": "selectedMods",
+   "setter": "setSelectedMods",
+   "typeArg": "Record<string, boolean>",
+   "init": "{}"
+  },
+  {
+   "name": "variantQty",
+   "setter": "setVariantQty",
+   "typeArg": null,
+   "init": "1"
+  },
+  {
+   "name": "variantLoading",
+   "setter": "setVariantLoading",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "simplePriceModal",
+   "setter": "setSimplePriceModal",
+   "typeArg": "{ product: Product; variants: SimpleVariant[] } | null",
+   "init": "null"
+  },
+  {
+   "name": "showOutletDropdown",
+   "setter": "setShowOutletDropdown",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "search",
+   "setter": "setSearch",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "activeCategory",
+   "setter": "setActiveCategory",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "showParked",
+   "setter": "setShowParked",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "mobileTab",
+   "setter": "setMobileTab",
+   "typeArg": "'products' | 'cart' | 'aria'",
+   "init": "'products'"
+  },
+  {
+   "name": "productGridOrder",
+   "setter": "setProductGridOrder",
+   "typeArg": "Record<string, string[]> | null",
+   "init": "null"
+  },
+  {
+   "name": "gridCustomising",
+   "setter": "setGridCustomising",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "ariaOpen",
+   "setter": "setAriaOpen",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "chatInput",
+   "setter": "setChatInput",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "chatMessages",
+   "setter": "setChatMessages",
+   "typeArg": "AriaChatMsg[]",
+   "init": "[]"
+  },
+  {
+   "name": "weightModal",
+   "setter": "setWeightModal",
+   "typeArg": "{ product: Product } | null",
+   "init": "null"
+  },
+  {
+   "name": "weightInput",
+   "setter": "setWeightInput",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "chatLoading",
+   "setter": "setChatLoading",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showMissedModal",
+   "setter": "setShowMissedModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "missedName",
+   "setter": "setMissedName",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "missedQty",
+   "setter": "setMissedQty",
+   "typeArg": null,
+   "init": "'1'"
+  },
+  {
+   "name": "missedNote",
+   "setter": "setMissedNote",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "savingMissed",
+   "setter": "setSavingMissed",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "ageVerified",
+   "setter": "setAgeVerified",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showAgeModal",
+   "setter": "setShowAgeModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showScamPause",
+   "setter": "setShowScamPause",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "giftCardWarnAmount",
+   "setter": "setGiftCardWarnAmount",
+   "typeArg": "number",
+   "init": "DEFAULT_GIFT_CARD_WARN_AMOUNT"
+  },
+  {
+   "name": "suggestions",
+   "setter": "setSuggestions",
+   "typeArg": "Array<{ id: string; name: string; price: number }>",
+   "init": "[]"
+  },
+  {
+   "name": "suggestionsLoading",
+   "setter": "setSuggestionsLoading",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "barcodeLookupHit",
+   "setter": "setBarcodeLookupHit",
+   "typeArg": "GlobalProductHit | null",
+   "init": "null"
+  },
+  {
+   "name": "barcodeScanning",
+   "setter": "setBarcodeScanning",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "customerScan",
+   "setter": "setCustomerScan",
+   "typeArg": "| { kind: 'looking' } | { kind: 'not_found'; code: string } | { kind: 'replace'; incoming: Customer; current: Customer } | null",
+   "init": "null"
+  },
+  {
+   "name": "showQuickPanel",
+   "setter": "setShowQuickPanel",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "expiryPrompt",
+   "setter": "setExpiryPrompt",
+   "typeArg": "{ product_id: string; product_name: string; existing_batch: { id: string; expiry_date: string; quantity_remaining: number } | null; mode: 'confirm_existing' | 'ask_new' | 'ask_track'; pending_date: string; } | null",
+   "init": "null"
+  },
+  {
+   "name": "showCustomItem",
+   "setter": "setShowCustomItem",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "customItemForm",
+   "setter": "setCustomItemForm",
+   "typeArg": null,
+   "init": "{ desc: '', price: '', qty: '1', taxable: true, isNote: false }"
+  },
+  {
+   "name": "bundleModal",
+   "setter": "setBundleModal",
+   "typeArg": "{ product: Product; bundleProduct: Product; bundlePrice: number } | null",
+   "init": "null"
+  },
+  {
+   "name": "priceCheckMode",
+   "setter": "setPriceCheckMode",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "priceCheckProd",
+   "setter": "setPriceCheckProd",
+   "typeArg": "Product | null",
+   "init": "null"
+  },
+  {
+   "name": "showRefundModal",
+   "setter": "setShowRefundModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "refundSearch",
+   "setter": "setRefundSearch",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "refundResults",
+   "setter": "setRefundResults",
+   "typeArg": "any[]",
+   "init": "[]"
+  },
+  {
+   "name": "refundSale",
+   "setter": "setRefundSale",
+   "typeArg": "any",
+   "init": "null"
+  },
+  {
+   "name": "refundItems",
+   "setter": "setRefundItems",
+   "typeArg": "Record<string, boolean>",
+   "init": "{}"
+  },
+  {
+   "name": "processingRefund",
+   "setter": "setProcessingRefund",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showCashierModal",
+   "setter": "setShowCashierModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "cashierName",
+   "setter": "setCashierName",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "switchingCashier",
+   "setter": "setSwitchingCashier",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "reprintSale",
+   "setter": "setReprintSale",
+   "typeArg": "any",
+   "init": "null"
+  },
+  {
+   "name": "receiptTemplate",
+   "setter": "setReceiptTemplate",
+   "typeArg": "ReceiptTemplate | null",
+   "init": "null"
+  },
+  {
+   "name": "posSettings",
+   "setter": "setPosSettings",
+   "typeArg": "ReceiptSettings | undefined",
+   "init": "undefined"
+  },
+  {
+   "name": "terminalView",
+   "setter": "setTerminalView",
+   "typeArg": "'pos' | 'checkout' | 'confirm'",
+   "init": "'pos'"
+  },
+  {
+   "name": "showReceiptModal",
+   "setter": "setShowReceiptModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "contextMenu",
+   "setter": "setContextMenu",
+   "typeArg": "{ product: Product; x: number; y: number } | null",
+   "init": "null"
+  },
+  {
+   "name": "currentLayout",
+   "setter": "setLayout",
+   "typeArg": "TerminalLayout",
+   "init": "'grid'"
+  },
+  {
+   "name": "recentProductIds",
+   "setter": "setRecentProductIds",
+   "typeArg": "string[]",
+   "init": "[]"
+  },
+  {
+   "name": "businessType",
+   "setter": "setBusinessType",
+   "typeArg": "string",
+   "init": "'liquor'"
+  },
+  {
+   "name": "terminalLayoutOverride",
+   "setter": "setTerminalLayoutOverride",
+   "typeArg": "TerminalLayout | null",
+   "init": "null"
+  },
+  {
+   "name": "showCafeSetup",
+   "setter": "setShowCafeSetup",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "modifierModalProduct",
+   "setter": "setModifierModalProduct",
+   "typeArg": "Product | null",
+   "init": "null"
+  },
+  {
+   "name": "sandwichBuilderProduct",
+   "setter": "setSandwichBuilderProduct",
+   "typeArg": "Product | null",
+   "init": "null"
+  },
+  {
+   "name": "orderType",
+   "setter": "setOrderType",
+   "typeArg": "OrderType",
+   "init": "'takeaway'"
+  },
+  {
+   "name": "showCustomerCapture",
+   "setter": "setShowCustomerCapture",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showFloorPlan",
+   "setter": "setShowFloorPlan",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "customerDetails",
+   "setter": "setCustomerDetails",
+   "typeArg": "CustomerDetails | null",
+   "init": "null"
+  },
+  {
+   "name": "selectedTable",
+   "setter": "setSelectedTable",
+   "typeArg": "{ id: string; name: string } | null",
+   "init": "null"
+  },
+  {
+   "name": "floorPlanEditMode",
+   "setter": "setFloorPlanEditMode",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "modifierPicker",
+   "setter": "setModifierPicker",
+   "typeArg": "null | { product: Product; prefetchedGroups?: PrefetchedModifierGroup[] }",
+   "init": "null"
+  },
+  {
+   "name": "priceOverride",
+   "setter": "setPriceOverride",
+   "typeArg": "null | { index: number; line: CartItem }",
+   "init": "null"
+  },
+  {
+   "name": "editNotesState",
+   "setter": "setEditNotesState",
+   "typeArg": "null | { index: number; line: CartItem }",
+   "init": "null"
+  },
+  {
+   "name": "canOverridePrice",
+   "setter": "setCanOverridePrice",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "activeOutletId",
+   "setter": "setActiveOutletId",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "outlets",
+   "setter": "setOutlets",
+   "typeArg": "any[]",
+   "init": "[]"
+  },
+  {
+   "name": "showSplitModal",
+   "setter": "setShowSplitModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "splitSaleId",
+   "setter": "setSplitSaleId",
+   "typeArg": "string | null",
+   "init": "null"
+  },
+  {
+   "name": "showKdsTracker",
+   "setter": "setShowKdsTracker",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "kdsReadyOrders",
+   "setter": "setKdsReadyOrders",
+   "typeArg": "string[]",
+   "init": "[]"
+  },
+  {
+   "name": "pendingOnlineOrders",
+   "setter": "setPendingOnlineOrders",
+   "typeArg": "Array<{ id: string; order_number: string; customer_name: string; total: number }>",
+   "init": "[]"
+  },
+  {
+   "name": "showOnlineBell",
+   "setter": "setShowOnlineBell",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "loyaltyConfig",
+   "setter": "setLoyaltyConfig",
+   "typeArg": "{ program_type: string; points_per_dollar: number; point_value_cents: number; stamps_to_reward: number; stamp_reward_text: string } | null",
+   "init": "null"
+  },
+  {
+   "name": "redeemActive",
+   "setter": "setRedeemActive",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "pendingRedemption",
+   "setter": "setPendingRedemption",
+   "typeArg": "PendingRedemption | null",
+   "init": "null"
+  },
+  {
+   "name": "appliedDiscounts",
+   "setter": "setAppliedDiscounts",
+   "typeArg": "AppliedDiscount[]",
+   "init": "[]"
+  },
+  {
+   "name": "manualDiscountAmt",
+   "setter": "setManualDiscountAmt",
+   "typeArg": null,
+   "init": "0"
+  },
+  {
+   "name": "trainingMode",
+   "setter": "setTrainingMode",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "trainingOffTimer",
+   "setter": "setTrainingOffTimer",
+   "typeArg": "ReturnType<typeof setTimeout> | null",
+   "init": "null"
+  },
+  {
+   "name": "showShortcutsModal",
+   "setter": "setShowShortcutsModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "showLaybyModal",
+   "setter": "setShowLaybyModal",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "laybyDeposit",
+   "setter": "setLaybyDeposit",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "laybyDueDate",
+   "setter": "setLaybyDueDate",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "laybyNotes",
+   "setter": "setLaybyNotes",
+   "typeArg": null,
+   "init": "''"
+  },
+  {
+   "name": "laybyLoading",
+   "setter": "setLaybyLoading",
+   "typeArg": null,
+   "init": "false"
+  },
+  {
+   "name": "hasDedicatedScanner",
+   "setter": "setHasDedicatedScanner",
+   "typeArg": null,
+   "init": "false"
+  }
+ ]
+}
