@@ -6,12 +6,19 @@ import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { validateBody } from '@/lib/api/validate'
 import { loadExtras, saveExtras } from '@/lib/loyalty/extras-settings'
+import { findBookingExtra } from '@/lib/booking/booking-extra-store'
 
 // STEAL-1 — the owner's switches: join credit (P1) and the booking extra (P3).
 const ExtrasBody = z.object({ join_credit: z.boolean().optional(), booking_boost: z.boolean().optional() }).strict()
 
-async function _GET(_req: Request, _ctx: unknown, { businessId }: BusinessContext) {
-  return NextResponse.json({ extras: await loadExtras(businessId) })
+/** What guests would be shown, so the owner can judge it before switching it on. */
+const PREVIEWS = [{ party: 2, time: '09:00' }, { party: 6, time: '12:00' }]
+
+async function _GET(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
+  const extras = await loadExtras(businessId)
+  if (new URL(req.url).searchParams.get('preview') !== 'booking') return NextResponse.json({ extras })
+  const booking_preview = await Promise.all(PREVIEWS.map(async p => ({ ...p, extra: await findBookingExtra(businessId, p.time, p.party, true) })))
+  return NextResponse.json({ extras, booking_preview })
 }
 
 async function _PATCH(req: Request, _ctx: unknown, { businessId }: BusinessContext) {
