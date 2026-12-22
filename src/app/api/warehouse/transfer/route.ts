@@ -25,17 +25,18 @@ async function _POST(req: Request) {
   if (locErr) return NextResponse.json({ error: 'The move was not saved: ' + locErr.message }, { status: 500 });
 
   // Log movement
-  const { data: prod } = await supabase.from('pos_products').select('stock_quantity').eq('id', item_id).eq('business_id', business_id).maybeSingle();
-  const { error: moveErr } = await supabase.from('stock_movements').insert({
+  const { data: prod, error: prodErr } = await supabase.from('pos_products').select('stock_quantity').eq('id', item_id).eq('business_id', business_id).maybeSingle();
+  // With no count read, the line is left out rather than saying the shelf holds 0.
+  const { error: moveErr } = prod == null ? { error: prodErr ?? { message: 'product not found' } } : await supabase.from('stock_movements').insert({
     business_id, item_id,
     movement_type: 'transfer',
     quantity_added: 0,
-    new_stock: Number(prod?.stock_quantity ?? 0), // NOT NULL — a move between shelves leaves the total as it is
+    new_stock: Number(prod.stock_quantity ?? 0), // NOT NULL — a move between shelves leaves the total as it is
     notes: notes ?? `Transfer to location ${to_location_id}${from_location_id ? ` from ${from_location_id}` : ''}`,
   });
   if (moveErr) console.error('[warehouse/transfer] movement not logged:', moveErr.message);
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, movement_logged: !moveErr });
 }
 
 async function _GET(req: Request) {

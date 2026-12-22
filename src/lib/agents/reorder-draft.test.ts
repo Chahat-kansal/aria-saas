@@ -21,7 +21,7 @@ import { approveLinkedDraft, supplierIdForDb, UNASSIGNED_SUPPLIER } from './reor
 const seed = () => {
   const at = new Date(Date.now() - 86400000).toISOString()
   return schemaDb({
-    pos_products: [{ id: 'milk', business_id: 'A', name: 'Milk', stock_quantity: 1, is_active: true, track_stock: true, supplier_id: 'sup', case_quantity: 6, cost_price: 2 }],
+    pos_products: [{ id: 'milk', business_id: 'A', name: 'Milk', stock_quantity: 1, is_active: true, track_stock: true, supplier_id: 'sup', cost_price: 2 }],
     pos_suppliers: [{ id: 'sup', business_id: 'A', name: 'Dairy Co', email: 'orders@dairy.test' }],
     pos_sales: [{ id: 's1', business_id: 'A', status: 'completed', created_at: at }],
     pos_sale_items: [{ sale_id: 's1', product_id: 'milk', product_name: 'Milk', quantity: 60, created_at: at }],

@@ -53,6 +53,16 @@ describe('B22 — writing off expired stock records the waste', () => {
     expect(await call(EXPIRY, { action: 'write_off', product_id: 'milk', write_off_qty: 4 })).toMatchObject({ status: 200, new_qty: 6 })
     expect(h.db.tables.pos_waste_log[0]).toMatchObject({ business_id: 'A', product_name: 'Milk', quantity: 4, cost_cents: 600 })
   })
+  it('no recorded cost → unknown, never $0', async () => {
+    h.db.tables.pos_products[0].cost_price = null
+    await call(EXPIRY, { action: 'write_off', product_id: 'milk', write_off_qty: 4 })
+    expect(h.db.tables.pos_waste_log[0].cost_cents).toBeNull()
+  })
+  it('a price from a purchase order beats the catalogue estimate', async () => {
+    h.db.tables.pos_purchase_order_lines = [{ id: 'l', business_id: 'A', product_id: 'milk', confirmed_price: 2, created_at: '2026-12-01T00:00:00Z' }]
+    await call(EXPIRY, { action: 'write_off', product_id: 'milk', write_off_qty: 4 })
+    expect(h.db.tables.pos_waste_log[0].cost_cents).toBe(800)
+  })
   it('waste refused → an error, and the stock is untouched', async () => {
     h.db.fail['pos_waste_log:insert'] = 'refused'
     expect((await call(EXPIRY, { action: 'write_off', product_id: 'milk', write_off_qty: 4 })).status).toBe(500)

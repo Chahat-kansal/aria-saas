@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveCostBatch, type ResolvedCost } from '@/lib/inventory/resolve-cost'
 import { bookingStatus } from '@/lib/bookings/no-show'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -291,14 +292,11 @@ async function _POST(req: Request): Promise<Response> {
           .gte('created_at', `${thirtyDaysAgo}T00:00:00`),
       ]);
 
-      // stock_movements carries no cost, so each adjustment is valued at the product's current cost price.
+      // stock_movements carries no cost, so each adjustment is valued at what the product costs now
+      // (lib/inventory/resolve-cost: a recorded delivery or order price before the catalogue estimate).
       const adjustedIds = [...new Set((movementsRes.data ?? []).filter(m => m.movement_type === 'adjustment').map(m => String(m.item_id)))].filter(id => /^[0-9a-f-]{36}$/i.test(id));
-      const { data: costRows, error: costErr } = adjustedIds.length
-        ? await supabase.from('pos_products').select('id, cost_price').eq('business_id', business_id).in('id', adjustedIds.slice(0, 500))
-        : { data: [], error: null };
-      if (costErr) console.error('[page-insight/variance] costs read failed:', costErr.message);
-      const costOf = new Map((costRows ?? []).map(c => [String(c.id), c.cost_price as number | null]));
-      const movements = (movementsRes.data ?? []).map(m => ({ ...m, cost_price: costOf.get(String(m.item_id)) ?? null }));
+      const costOf = adjustedIds.length ? await resolveCostBatch(supabase, business_id, null) : new Map<string, ResolvedCost>();
+      const movements = (movementsRes.data ?? []).map(m => ({ ...m, cost_price: costOf.get(String(m.item_id))?.cost ?? null }));
       const sales = salesRes.data ?? [];
       const totalSales = sales.reduce(
         (s: number, x: { total_amount: number | null }) => s + (x.total_amount ?? 0),
@@ -503,13 +501,13 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'orders') {
       const { data: pos } = await supabase.from('pos_purchase_orders')
-        .select('id, status, total_amount:total, created_at, supplier_id')
+        .select('id, status, total, created_at, supplier_id')
         .eq('business_id', business_id).gte('created_at', thirtyDaysAgo);
       const list = pos ?? [];
       // FIX-ROUND-3A P6 (audit row 46) — with 0 purchase orders the model filled the gap with "connect
       // supplier orders in Settings", an option that does not exist. Nothing to read → say so.
       if (list.length === 0) return NextResponse.json({ insight: null, no_data: true, link: '/dashboard/orders' } satisfies PageInsightResult);
-      const totals = list.map((p: { total_amount: number | null }) => Number(p.total_amount ?? 0));
+      const totals = list.map((p: { total: number | null }) => Number(p.total ?? 0));
       const avg = totals.length > 0 ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
       const big = totals.filter(t => avg > 0 && t > avg * 2).length;
       const open = list.filter((p: { status: string | null }) => p.status === 'sent' || p.status === 'draft').length;
@@ -542,7 +540,7 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'suppliers') {
       const { data: pos } = await supabase.from('pos_purchase_orders')
-        .select('id, supplier_id, created_at, expected_at:expected_date, received_at, total_amount:total, pos_suppliers(name)')
+        .select('id, supplier_id, created_at, expected_at:expected_date, received_at, pos_suppliers(name)')
         .eq('business_id', business_id).gte('created_at', sixtyDaysAgo).limit(500);
       type Row = { supplier_id: string | null; created_at: string; expected_at: string | null; received_at: string | null; pos_suppliers: { name: string | null } | null };
       const per: Record<string, { name: string; orders: number; late: number; total_cents: number }> = {};

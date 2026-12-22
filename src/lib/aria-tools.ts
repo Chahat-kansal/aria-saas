@@ -1573,7 +1573,8 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
         : period === 'week'
         ? businessNow(bTz, new Date(Date.now() - 7 * 86400000)).date
         : bToday.slice(0, 7) + '-01'
-      const { data: bRows } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status,cancellation_reason').eq('business_id', businessId).gte('booking_date', fromDate)
+      const { data: bRows, error: bErr } = await supabaseAdmin.from('bookings').select('booking_date,booking_time,party_size,status,cancellation_reason').eq('business_id', businessId).gte('booking_date', fromDate)
+      if (bErr) return { error: 'The bookings could not be read, so no count is given: ' + bErr.message }
       const rows = bRows ?? []
       const total = rows.length
       const noShows = rows.filter(r => bookingStatus(r) === 'no_show').length

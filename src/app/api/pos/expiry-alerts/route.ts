@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -94,16 +95,17 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (!action || !product_id) return NextResponse.json({ error: 'action and product_id required' }, { status: 400 })
 
   // Verify ownership via RLS (use user's supabase client), now also explicitly scoped by business_id
-  const { data: prod } = await supabase.from('pos_products').select('id, price, stock_quantity, name, cost_price').eq('id', product_id).eq('business_id', bid).maybeSingle()
+  const { data: prod, error: prodErr } = await supabase.from('pos_products').select('id, price, stock_quantity, name').eq('id', product_id).eq('business_id', bid).maybeSingle()
+  if (prodErr) return NextResponse.json({ error: 'Could not read the product: ' + prodErr.message }, { status: 500 })
   if (!prod) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
   // BROKEN-WRITES-1 (B22) — pos_waste_log needs business_id, product_name and quantity. The insert named two
   // columns that do not exist, so stock went down and no waste was ever recorded.
   const logWaste = async (quantity: number, reason: string): Promise<string | null> => {
-    const cost = Number(prod.cost_price)
+    const { cost } = await resolveCostFor(supabase, bid, product_id, null)
     const { error } = await supabaseAdmin.from('pos_waste_log').insert({
       business_id: bid, product_id, product_name: prod.name ?? 'Item', quantity, reason,
-      cost_cents: cost > 0 ? Math.round(cost * quantity * 100) : null, // no cost on file = unknown, not free
+      cost_cents: cost != null && cost > 0 ? Math.round(cost * quantity * 100) : null, // no cost on file = unknown, not free
       recorded_at: new Date().toISOString(),
     })
     if (error) console.error('[expiry-alerts] waste not recorded:', error.message)

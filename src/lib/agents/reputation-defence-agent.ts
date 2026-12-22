@@ -214,7 +214,8 @@ export class ReputationDefenceAgent extends BaseAgent {
       try {
         const { data: biz } = await supabaseAdmin.from('businesses').select('user_id,name').eq('id', business_id).maybeSingle()
         if (biz?.user_id) {
-          const { data: profile } = await supabaseAdmin.from('staff_members').select('phone:mobile').eq('user_id', biz.user_id).maybeSingle()
+          const { data: profile, error: profileErr } = await supabaseAdmin.from('staff_members').select('phone:mobile').eq('user_id', biz.user_id).maybeSingle()
+          if (profileErr) console.error('[reputation] owner phone read failed:', profileErr.message)
           if (profile?.phone) {
             // AUD-1: ClickSend SMS helper (Twilio npm pkg dropped); no-op if SMS unconfigured.
             await sendSMS(

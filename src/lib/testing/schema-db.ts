@@ -50,6 +50,7 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
     let single: 'one' | 'maybe' | null = null
     let countOnly = false
     let limit = Infinity
+    let offset = 0
     let bad: Result | null = t ? null : err('42P01', `relation "public.${table}" does not exist`)
     const tests: Array<(r: Row) => boolean> = []
 
@@ -90,7 +91,7 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
         if (op === 'delete') db.tables[table] = rows.filter(r => !out.includes(r))
       }
       if (op !== 'select' && !returning) return { data: null, error: null }
-      const list = out.slice(0, limit).map(r => ({ ...r }))
+      const list = out.slice(offset, offset + limit).map(r => ({ ...r }))
       if (countOnly) return { data: null, error: null, count: out.length }
       if (single) {
         if (list.length > 1 || (single === 'one' && list.length === 0)) return err('PGRST116', `JSON object requested, ${list.length} rows returned`)
@@ -128,7 +129,7 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
       contains: (c: string, v: unknown[]) => cmp(c, x => v.every(i => (x as unknown[] | null)?.includes(i))),
       order: (c: string) => { col(c); return q },
       limit: (n: number) => { limit = n; return q },
-      range: (a: number, b: number) => { limit = b - a + 1; return q },
+      range: (a: number, b: number) => { offset = a; limit = b - a + 1; return q },
       single: () => { single = 'one'; return q },
       maybeSingle: () => { single = 'maybe'; return q },
       then: (ok: (r: Result) => unknown, no?: (e: unknown) => unknown) => Promise.resolve().then(run).then(ok, no),

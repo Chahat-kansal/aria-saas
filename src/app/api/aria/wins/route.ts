@@ -70,9 +70,10 @@ export async function GET(req: NextRequest) {
 
   // 4. Waste the prep agent prevented (waste_log)
   try {
-    const { data: preds } = await supabase.from('waste_log')
+    const { data: preds, error: predsErr } = await supabase.from('waste_log')
       .select('total_waste_value')
       .eq('business_id', businessId).eq('prevented_by_agent', true).gte('created_at', weekAgo)
+    if (predsErr) console.error('[aria/wins] waste read failed:', predsErr.message)
     const saved = (preds ?? []).reduce((s, r) => s + (Number(r.total_waste_value) || 0), 0)
     if (saved > 0)
       wins.push({ icon: '🥐', label: 'Waste saved', value: `A$${saved.toFixed(0)}`, color: '#34d399' })

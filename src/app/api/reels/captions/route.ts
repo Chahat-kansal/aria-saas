@@ -34,8 +34,9 @@ async function _POST(req: Request) {
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   // Ownership check
-  const { data: biz } = await supabase.from('businesses').select('id, name, category:industry')
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id, name, category:industry')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: 'Could not read the business: ' + bizErr.message }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   // Pull light POS context to make captions relevant
