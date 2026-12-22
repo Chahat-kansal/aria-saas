@@ -32,5 +32,5 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
     const wall = localWallClock(s.clock_in, tz), who = s.staff_member_id ? staff.get(s.staff_member_id) : undefined
     return checkSheet(s, shiftForClockIn(published, s.staff_member_id, wall), team.publishedWeeks.has(mondayOf(wall.slice(0, 10))), who?.employment_type ?? null, pay, now, who?.pay_rate_cents ?? null)
   }))
-  return { sheets, roster_published: team.publishedWeeks.size > 0, team, pay }
+  return { sheets, roster_published: team.publishedWeeks.has(mondayOf(from)), team, pay }
 }

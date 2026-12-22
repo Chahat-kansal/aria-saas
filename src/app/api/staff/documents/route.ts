@@ -94,5 +94,22 @@ async function _DELETE(req: Request) {
   return NextResponse.json({ ok: true });
 }
 
+// TEAM-1 — the owner says they have seen the real certificate.
+const CheckBody = z.object({ id: zId }).passthrough()
+async function _PATCH(req: Request) {
+  const supabase = createServerSupabaseClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = await validateBody(req, CheckBody);
+  if ('error' in parsed) return parsed.error;
+  const id = String(parsed.data.id);
+  const { data: doc, error: docErr } = await supabase.from('staff_documents').select('id, staff_id').eq('id', id).maybeSingle();
+  if (docErr) return NextResponse.json({ error: docErr.message }, { status: 500 });
+  if (!doc || !(await verifyStaffOwnership(supabase, user.id, doc.staff_id))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const { error: e } = await supabase.from('staff_documents').update({ is_verified: true, verified_by: user.id, verified_at: new Date().toISOString() }).eq('id', id);
+  return e ? NextResponse.json({ error: e.message }, { status: 500 }) : NextResponse.json({ ok: true });
+}
+
+export const PATCH = withErrorCapture('staff/documents', _PATCH)
 export const POST = withErrorCapture('staff/documents', _POST)
 export const DELETE = withErrorCapture('staff/documents', _DELETE)

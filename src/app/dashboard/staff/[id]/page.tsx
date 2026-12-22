@@ -6,6 +6,7 @@ import Link from 'next/link'
 import type { StaffMember, StaffPayRate } from '@/types/staff'
 import { useStepUp } from '@/components/security/useStepUp'
 import { formatAuDate } from '@/lib/date-au'
+import { StaffPapers } from '@/components/staff/StaffPapers'
 import { JoinCreditPanel } from '@/components/loyalty/JoinCreditPanel'
 
 type Tab = 'overview' | 'visa' | 'pay' | 'bank' | 'skills' | 'documents' | 'leave'
@@ -488,28 +489,7 @@ export default function StaffProfilePage() {
       )}
 
       {/* Documents */}
-      {tab === 'documents' && (
-        <div>
-          {!(member.staff_documents ?? []).length
-            ? <p className="text-sm" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>No documents uploaded.</p>
-            : <div className="space-y-2">
-                {(member.staff_documents ?? []).map(d => (
-                  <div key={d.id} className="flex justify-between items-center p-3 rounded-lg"
-                    style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
-                    <div>
-                      <div className="font-medium text-sm">{d.document_name}</div>
-                      <div className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
-                        {d.document_type}
-                        {d.expiry_date && <> · <ExpiryBadge date={d.expiry_date} label="doc" /></>}
-                        {d.is_verified && ' · ✓ verified'}
-                      </div>
-                    </div>
-                    {d.file_url && <a href={d.file_url} target="_blank" rel="noopener noreferrer" className="text-xs hover:underline" style={{ color: '#7FB897' }}>View</a>}
-                  </div>
-                ))}
-              </div>}
-        </div>
-      )}
+      {tab === 'documents' && <StaffPapers staffId={member.id} docs={member.staff_documents ?? []} onChanged={load} />}
 
       {/* Leave */}
       {tab === 'leave' && (

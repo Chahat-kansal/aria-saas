@@ -2,6 +2,7 @@
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ShiftEntry, RosterSummary } from '@/lib/staff/roster'
+import { publishedWords } from '@/lib/staff/published-words'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { shiftWeek, venueMonday, weekDatesFrom } from '@/lib/staff/schedule-week'
 import { clashesWithAvailability, moveShiftTime, naiveWall, shiftWeekday, templateShifts, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
@@ -70,7 +71,7 @@ export default function RosterPage() {
 
   const weekDays = weekDatesFrom(weekStart)
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000) }
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), Math.max(3000, msg.length * 70)) }
 
   // Load roster + staff when week changes
   const loadWeek = useCallback(async () => {
@@ -229,7 +230,7 @@ export default function RosterPage() {
   }
 
   const handlePublish = async () => {
-    if (!confirm(`Publish this roster and notify ${Object.keys(summary.by_staff).length} staff by email/SMS?`)) return
+    if (!confirm(`Publish this roster? Anyone whose shift is new or changed is told by email and SMS.`)) return
     setIsPublishing(true)
     try {
       const res = await fetch('/api/staff/roster/publish', {
@@ -237,11 +238,11 @@ export default function RosterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ week_start: weekStart, shifts }),
       })
-      const data = await res.json() as { notified?: number; error?: string }
+      const data = await res.json() as { notified?: number; unchanged?: number; unreached?: string[]; removed?: Array<{ name: string; day: string }>; error?: string }
       // ROSTER-ONE — a refused publish said "Published! 0 staff notified."
       if (!res.ok) { showToast(data.error ?? 'Publish failed'); setIsPublishing(false); return }
       recordPriceEdit('publish', shifts)
-      showToast(`Published! ${data.notified ?? 0} staff notified.`)
+      showToast(publishedWords(data))
       setIsDirty(false)
     } catch { showToast('Publish failed') }
     setIsPublishing(false)

@@ -46,7 +46,9 @@ export async function whoCanCover(businessId: string, id: string): Promise<{ gap
   const { data, error } = await supabaseAdmin.from('staff_members').select('id,first_name,last_name,preferred_name,mobile,staff_member_skills(staff_skills(name))').eq('business_id', businessId).eq('status', 'active').order('first_name').limit(100)
   if (error) throw new Error('staff_members read failed: ' + error.message)
   const team = ((data ?? []) as unknown as Array<Record<string, unknown>>).filter(m => m.id !== g.from?.id)
-  const cost = await costFor(businessId, g, team.map(m => String(m.id)))
+  // The person who was on is priced the same way as everyone else, so "costs more" compares like with like.
+  const cost = await costFor(businessId, g, [...team.map(m => String(m.id)), ...(g.from ? [g.from.id] : [])])
+  if (g.from) g.from.cost_cents = cost.get(g.from.id) ?? null
   const long = (Date.parse(g.end.slice(0, 16) + 'Z') - Date.parse(g.start.slice(0, 16) + 'Z')) / 3600_000 - g.break_minutes / 60
   const want = (g.role ?? '').trim().toLowerCase()
   return {

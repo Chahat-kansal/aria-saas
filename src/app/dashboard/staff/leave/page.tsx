@@ -2,6 +2,7 @@
 import { formatAuDate } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
+import { LeaveBalances } from '@/components/staff/LeaveBalances'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueToday } from '@/lib/staff/schedule-week'
 
@@ -13,12 +14,6 @@ interface LeaveRequest {
   start_date: string; end_date: string; days_taken: number; status: string
   notes: string | null; created_at: string; approved_at?: string | null
   staff_members?: { first_name: string; last_name: string }
-}
-
-interface LeaveBalance {
-  staff_member_id: string; leave_type: string; opening_balance_days: number
-  accrued_days: number; taken_days: number; adjusted_days: number
-  staff_name?: string
 }
 
 const LEAVE_TYPES: Record<string, string> = { annual: 'Annual leave', sick: 'Sick leave', personal: 'Personal leave', parental: 'Parental leave', other: 'Other' }
@@ -38,7 +33,6 @@ export default function LeavePage() {
   const { business } = useBusinessContext()
   const venueTz = (business as unknown as { timezone?: string | null } | null)?.timezone ?? null
   const [leave, setLeave] = useState<LeaveRequest[]>([])
-  const [balances, setBalances] = useState<LeaveBalance[]>([])
   const [staffList, setStaffList] = useState<Array<{ id: string; first_name: string; last_name: string; employment_type: string }>>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('pending')
@@ -62,15 +56,6 @@ export default function LeavePage() {
   }, [filter])
 
   useEffect(() => { load() }, [load])
-
-  const loadBalances = useCallback(async () => {
-    if (!bid) return
-    const r = await fetch(`/api/staff/leave/balances?business_id=${bid}`)
-    const d = await r.json()
-    setBalances(d.balances ?? [])
-  }, [bid])
-
-  useEffect(() => { if (tab === 'balances' && bid) loadBalances() }, [tab, bid, loadBalances])
 
   const action = async (id: string, status: 'approved' | 'declined') => {
     setActioning(id)
@@ -222,46 +207,7 @@ export default function LeavePage() {
       )}
 
       {/* BALANCES TAB */}
-      {tab === 'balances' && (
-        <div>
-          <p style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>Leave entitlements for the current financial year. Annual leave accrues at 4 weeks/year, sick leave at 10 days/year (Fair Work Act).</p>
-          {balances.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px 0' }}>
-              <p style={{ color: C.muted, fontSize: 14 }}>No leave balances yet.</p>
-              <p style={{ color: C.muted, fontSize: 12, marginTop: 8 }}>Balances are tracked once staff members are added and leave is submitted.</p>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {balances.map((b, i) => {
-                const remaining = (b.opening_balance_days + b.accrued_days + b.adjusted_days) - b.taken_days
-                const pct = Math.min(100, b.taken_days / Math.max(1, b.opening_balance_days + b.accrued_days) * 100)
-                return (
-                  <div key={i} style={{ background: C.card, borderRadius: 12, padding: '14px 18px', border: `1px solid ${C.border}` }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                      <div>
-                        <p style={{ fontWeight: 600, fontSize: 14 }}>{b.staff_name ?? 'Staff member'}</p>
-                        <p style={{ fontSize: 12, color: C.muted }}>{LEAVE_TYPES[b.leave_type] ?? b.leave_type}</p>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <p style={{ fontSize: 20, fontWeight: 700, color: remaining >= 0 ? C.green : C.red }}>{remaining.toFixed(1)} days</p>
-                        <p style={{ fontSize: 11, color: C.muted }}>remaining</p>
-                      </div>
-                    </div>
-                    <div style={{ height: 4, background: 'rgba(255,255,255,0.06)', borderRadius: 2, marginBottom: 8 }}>
-                      <div style={{ height: 4, background: pct > 80 ? C.red : pct > 50 ? C.amber : C.green, borderRadius: 2, width: `${pct}%` }} />
-                    </div>
-                    <div style={{ display: 'flex', gap: 16, fontSize: 12, color: C.muted }}>
-                      <span>Opening: {b.opening_balance_days}d</span>
-                      <span>Accrued: {b.accrued_days}d</span>
-                      <span>Taken: {b.taken_days}d</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      {tab === 'balances' && <LeaveBalances businessId={bid || business?.id || ''} />}
 
       {/* CALENDAR TAB */}
       {tab === 'calendar' && (

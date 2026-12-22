@@ -1,6 +1,7 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
+import { TimesheetReview } from '@/components/staff/TimesheetReview'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { venueMonday } from '@/lib/staff/schedule-week'
 import { addDaysYmd } from '@/lib/date-au'
@@ -14,6 +15,7 @@ interface Timesheet {
   clock_in: string; clock_out: string | null; break_minutes: number
   break_type: string; hours_worked: number | null; pay_rate_cents: number
   total_pay_cents: number; is_overtime: boolean; overtime_cents: number
+  award_pay_cents?: number | null; issues?: number
   notes: string | null; approved: boolean; approved_by: string | null; status: string
 }
 
@@ -37,6 +39,9 @@ export default function TimesheetsPage() {
   const [form, setForm] = useState({ staff_member_id: '', clock_in_date: '', clock_in_time: '09:00', clock_out_time: '17:00', break_minutes: 30, break_type: 'unpaid', notes: '' })
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [stamp, setStamp] = useState(0)
+  // TEAM-1 — "Check" on the Staff page opens the week that needs it.
+  useEffect(() => { const w = new URLSearchParams(window.location.search).get('week'); if (w && /^\d{4}-\d{2}-\d{2}$/.test(w)) setWeekStart(w) }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -46,7 +51,7 @@ export default function TimesheetsPage() {
       const j = await r.json()
       setTimesheets(j.timesheets ?? []); setFailed(false)
     } catch { setTimesheets([]); setFailed(true) }
-    setLoading(false)
+    setLoading(false); setStamp(s => s + 1)
   }, [weekStart])
 
   useEffect(() => { load() }, [load])
@@ -64,6 +69,8 @@ export default function TimesheetsPage() {
   }
 
   const approveAll = async () => {
+    const waiting = timesheets.filter(t => !t.approved && t.clock_out), odd = waiting.filter(t => t.issues).length
+    if (odd && !confirm(`Approve all ${waiting.length}? ${odd} of them ${odd > 1 ? 'have' : 'has'} something to look at, listed above.`)) return
     setApprovingAll(true)
     for (const t of timesheets.filter(t => !t.approved && t.clock_out)) {
       await saveFetch(`/api/staff/timesheets/${t.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved: true }) })
@@ -99,7 +106,8 @@ export default function TimesheetsPage() {
   const nextWeek = () => { const d = new Date(weekStart + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 7); setWeekStart(d.toISOString().slice(0, 10)) }
 
   const totalHours = timesheets.reduce((s, t) => s + (Number(t.hours_worked) || 0), 0)
-  const totalPay = timesheets.reduce((s, t) => s + (t.total_pay_cents || 0), 0)
+  const totalPay = timesheets.reduce((s, t) => s + (t.award_pay_cents ?? 0), 0)
+  const noRate = timesheets.filter(t => t.clock_out && t.award_pay_cents == null).length
   const activeCount = timesheets.filter(t => !t.clock_out).length
   const pendingCount = timesheets.filter(t => !t.approved && t.clock_out).length
   const overtimeCount = timesheets.filter(t => t.is_overtime).length
@@ -108,7 +116,7 @@ export default function TimesheetsPage() {
     const key = t.staff_name || 'Unknown'
     if (!acc[key]) acc[key] = { hours: 0, pay: 0, sheets: [] }
     acc[key].hours += Number(t.hours_worked) || 0
-    acc[key].pay += t.total_pay_cents || 0
+    acc[key].pay += t.award_pay_cents ?? 0
     acc[key].sheets.push(t)
     return acc
   }, {} as Record<string, { hours: number; pay: number; sheets: Timesheet[] }>)
@@ -143,17 +151,19 @@ export default function TimesheetsPage() {
       <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(5,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
         {[
           { label: 'Total hours', value: fmtHours(totalHours), color: C.green },
-          { label: 'Labour cost', value: `$${(totalPay / 100).toFixed(2)}`, color: C.text },
+          { label: noRate ? `Labour cost, without ${noRate} shift${noRate > 1 ? 's' : ''} that have no rate` : 'Labour cost at award rates', value: `$${(totalPay / 100).toFixed(2)}`, color: C.text },
           { label: 'Active now', value: String(activeCount), color: '#60a5fa' },
           { label: 'Pending approval', value: String(pendingCount), color: pendingCount > 0 ? C.amber : C.muted },
           { label: 'Overtime shifts', value: String(overtimeCount), color: overtimeCount > 0 ? C.red : C.muted },
         ].map(({ label, value, color }) => (
           <div key={label} style={{ background: C.card, borderRadius: 12, padding: '12px 14px' }}>
-            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color }}>{value}</div>
+            <div style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: "italic", color }}>{failed ? "—" : value}</div>
             <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{label}</div>
           </div>
         ))}
       </div>
+
+      <TimesheetReview weekStart={weekStart} stamp={stamp} onChanged={() => void load()} />
 
       {/* Manual entry form */}
       {showAddForm && (
@@ -240,7 +250,7 @@ export default function TimesheetsPage() {
                           {t.break_minutes}m <span style={{ fontSize: 10, color: t.break_type === 'paid' ? C.green : C.muted }}>({t.break_type ?? 'unpaid'})</span>
                         </td>
                         <td data-label="Hours" style={{ padding: '10px 14px', fontWeight: 600, color: t.is_overtime ? C.red : C.text }}>{hours > 0 ? fmtHours(hours) : '—'}</td>
-                        <td data-label="Pay" style={{ padding: '10px 14px', color: C.green }}>{isActive ? '—' : t.total_pay_cents ? `$${(t.total_pay_cents / 100).toFixed(2)}` : 'No pay rate'}</td>
+                        <td data-label="Pay" style={{ padding: '10px 14px', color: C.green }}>{isActive ? '—' : t.award_pay_cents != null ? `$${(t.award_pay_cents / 100).toFixed(2)}` : 'No pay rate'}</td>
                         <td data-label="Status" style={{ padding: '10px 14px' }}>
                           {t.approved ? (
                             <span style={{ fontSize: 11, color: C.green }}>✓ Approved</span>

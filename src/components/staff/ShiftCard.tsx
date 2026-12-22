@@ -25,7 +25,8 @@ export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
         <span className="absolute top-0.5 right-4 text-[9px] opacity-60">✨</span>
       )}
       <div className="font-medium truncate" style={{ color }}>
-        {String(shift.staff_name ?? '').split(' ')[0] || 'Staff'}
+        {/* TEAM-1 — their own answer */}
+        {shift.declined_at ? <span title={shift.decline_reason ?? undefined} style={{ color: '#F6A5A0' }}>✗ can&apos;t: </span> : shift.confirmed_by_staff ? '✓ ' : ''}{String(shift.staff_name ?? '').split(' ')[0] || 'Staff'}
       </div>
       {!compact && (
         <>

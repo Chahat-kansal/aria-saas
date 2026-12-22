@@ -24,6 +24,7 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
   const [breakMins, setBreakMins] = useState(String(initialShift?.break_minutes ?? 30))
   const [areaId, setAreaId] = useState(initialShift?.area_id ?? '')
   const [notes, setNotes] = useState(initialShift?.notes ?? '')
+  const [jobs, setJobs] = useState((initialShift?.tasks ?? []).map(t => t.title).join('\n'))
 
   const startMs = new Date(`${day}T${startTime}`).getTime()
   const endMs = new Date(`${day}T${endTime}`).getTime()
@@ -46,6 +47,8 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
       end_time: `${day}T${endTime}:00`,
       break_minutes: Number(breakMins) || 0,
       notes: notes || null,
+      // TEAM-1 — a job keeps its id when its words are unchanged, so one already ticked stays ticked.
+      tasks: jobs.split('\n').map(t => t.trim()).filter(Boolean).slice(0, 15).map(title => initialShift?.tasks?.find(t => t.title === title) ?? { id: crypto.randomUUID(), title, done_at: null }),
       ai_generated: false,
       confirmed_by_staff: false,
       status: 'scheduled',
@@ -102,6 +105,11 @@ export default function ShiftModal({ initialShift, day, staff, areas, onSave, on
             <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.5)' }}>Notes</label>
             <input type="text" value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. Opening duties" className={INP} style={INP_STYLE} />
           </div>
+          <div>
+            <label className="text-xs mb-1 block" style={{ color: 'rgba(255,255,255,0.6)' }} htmlFor="shift-jobs">Jobs for this shift, one per line</label>
+            <textarea id="shift-jobs" value={jobs} onChange={e => setJobs(e.target.value)} rows={3} placeholder={'Check fridge temps\nRestock cups'} className={INP} style={INP_STYLE} />
+          </div>
+          {initialShift?.declined_at && <p className="text-sm" style={{ color: '#F6A5A0' }}>Can&apos;t work this shift{initialShift.decline_reason ? `: ${initialShift.decline_reason}` : ''}.</p>}
         </div>
 
         <div className="flex gap-2 pt-1">

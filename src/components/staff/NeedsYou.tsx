@@ -1,0 +1,150 @@
+'use client'
+/**
+ * TEAM-1 — what the team needs from the owner, worst first, each with its one tap. If nothing does, it is one line.
+ * Every action here is the owner's own; nothing is sent to anyone. "Text" opens the phone's own messages with a draft.
+ */
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import Link from 'next/link'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { normaliseAuMobile, smsHref } from '@/lib/phone/device-actions'
+import type { Attention } from '@/lib/staff/attention'
+import type { Candidate, Gap } from '@/lib/staff/cover'
+
+const C = { card: 'var(--bg-surface, #16211b)', up: 'var(--bg-elevated, #1f2c25)', text: 'var(--text-primary, #E8EDE7)', muted: 'var(--text-secondary, #A8B5A8)', line: 'var(--divider, rgba(232,237,231,.1))', green: '#9AD0B2', deep: '#2D5240', red: '#F6A5A0', amber: '#F2C078' }
+const btn = (main = false): CSSProperties => ({ minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap', background: main ? C.deep : 'transparent', color: main ? '#fff' : C.text, border: main ? '1px solid ' + C.deep : '1px solid rgba(232,237,231,.24)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' })
+const field: CSSProperties = { width: '100%', minHeight: 46, borderRadius: 10, border: '1px solid rgba(232,237,231,.2)', background: C.up, color: C.text, padding: '8px 12px', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box' }
+const hm = (s: string) => s.slice(11, 16)
+const day = (s: string) => new Date(s.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const span = (a: string, b: string) => `${day(a)} ${hm(a)}–${hm(b)}`
+const usd = (c: number) => '$' + (Math.abs(c) / 100).toFixed(0)
+const change = (c: number) => (Math.abs(c) < 50 ? 'Costs the same' : c > 0 ? `Costs ${usd(c)} more` : `Saves ${usd(c)}`)
+
+function Row({ tone, children, act }: { tone?: string; children: ReactNode; act?: ReactNode }) {
+  return <li style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', padding: '12px 0', borderTop: '1px solid ' + C.line }}><div style={{ flex: '1 1 210px', minWidth: 0, fontSize: 14.5, lineHeight: 1.45, color: tone ?? C.text }}>{children}</div>{act && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{act}</div>}</li>
+}
+const Small = ({ children }: { children: ReactNode }) => <span style={{ display: 'block', color: C.muted, fontSize: 13.5 }}>{children}</span>
+
+export function NeedsYou({ venue }: { venue: string }) {
+  const [d, setD] = useState<Attention | null>(null), [failed, setFailed] = useState(false), [gap, setGap] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [all, setAll] = useState(false)
+  const load = useCallback(async () => {
+    try { const r = await fetch('/api/staff/attention'); if (!r.ok) throw new Error(); setD(await r.json() as Attention); setFailed(false) } catch { setFailed(true) }
+  }, [])
+  useEffect(() => { void load() }, [load])
+  const closeGap = useCallback(() => setGap(null), []), closeAdd = useCallback(() => setAdding(false), [])
+  const write = async (key: string, url: string, method: 'PATCH' | 'DELETE', body: unknown, ok: string) => {
+    setBusy(key); setSaid('')
+    const r = await saveFetch(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    if (r.ok) { const j = await r.clone().json().catch(() => ({})) as { published?: boolean | null }; setSaid(j.published === false ? ok + ' That week is still a draft, so staff see it when you publish.' : ok) }
+    await load(); setBusy('')
+  }
+  const box: CSSProperties = { background: C.card, border: '1px solid ' + C.line, borderRadius: 14, padding: '14px 16px', marginBottom: 16, color: C.text }
+  if (failed && !d) return <section style={box}><p style={{ margin: 0, fontSize: 14.5 }}>Could not check what the team needs. <button type="button" onClick={() => void load()} style={btn()}>Try again</button></p></section>
+  if (!d) return <section aria-busy="true" style={{ ...box, height: 64 }} />
+  const l = d.labour
+  const rows: ReactNode[] = [
+    ...d.late_now.map((x, i) => <Row key={'l' + i} tone={C.red}><b>{x.name}</b> was due at {hm(x.start)} and has not clocked in ({x.minutes} min).</Row>),
+    ...d.cant_work.map(x => <Row key={x.shift_id} act={<button type="button" style={btn(true)} onClick={() => setGap(x.shift_id)}>Find cover</button>}><b>{x.name} can&apos;t work</b> {span(x.start, x.end)}{x.reason ? <Small>“{x.reason}”</Small> : null}</Row>),
+    ...d.requests.map(x => <Row key={x.id} act={<><button type="button" disabled={!!busy} style={btn(true)} onClick={() => void write(x.id, `/api/staff/swap/${x.id}`, 'PATCH', { status: 'approved' }, 'Approved. The roster is updated.')}>{busy === x.id ? 'Saving…' : 'Approve'}</button><button type="button" disabled={!!busy} style={btn()} onClick={() => void write('n' + x.id, `/api/staff/swap/${x.id}`, 'PATCH', { status: 'declined' }, 'Declined. The roster stays as it was.')}>Decline</button></>}>{x.words}<Small>{x.cost_known ? (x.words.includes('open shift') ? `Costs ${usd(x.cost_change_cents ?? 0)}` : change(x.cost_change_cents ?? 0)) : 'Cost unknown: a pay rate is missing'}{x.message ? `. “${x.message}”` : ''}</Small></Row>),
+    ...d.open.map(o => <Row key={o.id} act={<><button type="button" style={btn(true)} onClick={() => setGap(o.id)}>Fill it</button><button type="button" disabled={!!busy} style={btn()} onClick={() => void write(o.id, `/api/staff/open-shifts?id=${o.id}`, 'DELETE', null, 'Open shift removed.')}>Remove</button></>}><b>Nobody on</b> {span(o.start, o.end)}{o.role ? `, ${o.role}` : ''}<Small>{o.asked ? `${o.asked} asked for it, above` : 'Offered in the app to everyone free'}</Small></Row>),
+    ...d.leave.map(x => <Row key={x.id} act={<Link href="/dashboard/staff/leave" style={btn()}>Decide</Link>}><b>{x.name}</b> asked for {x.type.replace(/_/g, ' ')} leave, {day(x.from)}{x.to !== x.from ? ` to ${day(x.to)}` : ''}<Small>{x.shifts_affected ? `${x.shifts_affected} rostered shift${x.shifts_affected > 1 ? 's' : ''} would need cover` : 'No rostered shifts affected'}</Small></Row>),
+    ...d.papers.map((x, i) => <Row key={'p' + i} tone={x.expired ? C.red : undefined} act={<Link href={`/dashboard/staff/${x.staff_id}`} style={btn()}>Open</Link>}><b>{x.name}</b>: {x.what} {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.next_shift ? <Small>Next on {day(x.next_shift)} {hm(x.next_shift)}</Small> : null}</Row>),
+    ...(d.not_confirmed.length ? [<Row key="nc" act={<Link href="/dashboard/staff/messages" style={btn()}>Message</Link>}><b>Not confirmed yet</b> for the next two days<Small>{d.not_confirmed.slice(0, 5).map(x => `${x.name} ${day(x.start)} ${hm(x.start)}`).join(', ')}{d.not_confirmed.length > 5 ? ` and ${d.not_confirmed.length - 5} more` : ''}</Small></Row>] : []),
+    ...(d.sheets.look + d.sheets.clean ? [<Row key="ts" act={<Link href={`/dashboard/staff/timesheets?week=${d.sheets.weeks[0]}`} style={btn(true)}>Check</Link>}><b>Timesheets</b><Small>{[d.sheets.look ? `${d.sheets.look} need a look` : '', d.sheets.clean ? `${d.sheets.clean} clean, ready to approve in one tap` : ''].filter(Boolean).join(', ')}</Small></Row>] : []),
+  ]
+  const shown = all ? rows : rows.slice(0, 5)
+  return (
+    <section aria-label="What the team needs from you" style={box}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{rows.length ? 'Needs you' : 'Nothing about the team needs you'}</h2>
+        <button type="button" style={btn()} onClick={() => setAdding(true)}>+ Open shift</button>
+      </div>
+      {said && <p role="status" style={{ margin: '8px 0 0', fontSize: 14, color: C.green }}>{said}</p>}
+      {rows.length > 0 && <ul style={{ listStyle: 'none', margin: '10px 0 0', padding: 0 }}>{shown}</ul>}
+      {rows.length > 5 && <button type="button" onClick={() => setAll(v => !v)} style={{ ...btn(), width: '100%', marginTop: 4 }}>{all ? 'Show fewer' : `Show ${rows.length - 5} more`}</button>}
+      <p style={{ margin: '12px 0 0', paddingTop: 12, borderTop: '1px solid ' + C.line, fontSize: 14, lineHeight: 1.5, color: C.muted }}>
+        <b style={{ color: C.text }}>Wages this week: {l.hours ? `$${(l.worked_cents / 100).toFixed(0)}` : 'none yet'}</b>
+        {l.hours ? ` for ${l.hours} h worked` : ''}{l.sales > 0 ? `, sales $${l.sales.toFixed(0)}` : ', no sales recorded'}{l.pct !== null ? <>. That is <b style={{ color: C.text }}>{l.pct}%</b> of sales.</> : l.unknown_pay ? `. ${l.unknown_pay} shift${l.unknown_pay > 1 ? 's have' : ' has'} no pay rate, so the share of sales is unknown.` : '.'}
+        {d.on_now.length ? ` On now: ${d.on_now.map(x => `${x.name} since ${x.since}`).join(', ')}.` : ''}{d.with_colleague ? ` ${d.with_colleague} swap${d.with_colleague > 1 ? 's' : ''} waiting on a colleague.` : ''}
+      </p>
+      {gap && <CoverSheet id={gap} venue={venue} onClose={closeGap} onChanged={load} />}
+      {adding && <OpenShiftSheet today={d.today} onClose={closeAdd} onDone={msg => { setAdding(false); setSaid(msg); void load() }} />}
+    </section>
+  )
+}
+
+export function OwnerSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [onClose])
+  return (
+    <div onClick={e => { if (e.target === e.currentTarget) onClose() }} style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+      <div role="dialog" aria-modal="true" aria-label={title} style={{ background: '#16211b', color: C.text, width: '100%', maxWidth: 560, maxHeight: '88vh', overflowY: 'auto', borderRadius: '20px 20px 0 0', border: '1px solid ' + C.line, padding: '16px 16px calc(20px + env(safe-area-inset-bottom))' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{title}</h2><button type="button" onClick={onClose} aria-label="Close" style={{ ...btn(), width: 44, padding: 0 }}>✕</button></div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function CoverSheet({ id, venue, onClose, onChanged }: { id: string; venue: string; onClose: () => void; onChanged: () => Promise<void> }) {
+  const [d, setD] = useState<{ gap: Gap; people: Candidate[] } | null | 'failed'>(null), [busy, setBusy] = useState(''), [done, setDone] = useState<{ p: Candidate | null; published: boolean } | null>(null)
+  useEffect(() => { fetch(`/api/staff/cover?shift_id=${encodeURIComponent(id)}`).then(r => (r.ok ? r.json() : Promise.reject(new Error()))).then(setD).catch(() => setD('failed')) }, [id])
+  if (d === null) return <OwnerSheet title="Who is free" onClose={onClose}><p style={{ color: C.muted }}>Checking the roster, leave and availability…</p></OwnerSheet>
+  if (d === 'failed') return <OwnerSheet title="Who is free" onClose={onClose}><p>That could not be checked. Close this and try again.</p></OwnerSheet>
+  const g = d.gap, free = d.people.filter(p => !p.busy), rest = d.people.filter(p => p.busy)
+  const act = async (key: string, body: Record<string, unknown>, p: Candidate | null) => {
+    setBusy(key)
+    const r = await saveFetch('/api/staff/cover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shift_id: id, ...body }) })
+    setBusy('')
+    if (r.ok) { const j = await r.clone().json().catch(() => ({})) as { published?: boolean }; setDone({ p, published: j.published !== false }); void onChanged() }
+  }
+  if (done) {
+    const phone = normaliseAuMobile(done.p?.mobile), text = done.p ? `Hi ${done.p.first}, I've put you on ${span(g.start, g.end)}. Can you open the app and confirm? ${venue}` : ''
+    return (
+      <OwnerSheet title={done.p ? `${done.p.first} is on` : 'Offered to the team'} onClose={onClose}>
+        <p style={{ fontSize: 15, lineHeight: 1.5 }}>{done.p ? `${done.p.name} has ${span(g.start, g.end)}. ${done.published ? 'It is in their app to confirm.' : 'That week is a draft, so they see it when you publish.'} Aria has not messaged them.` : 'Everyone who is free sees it in the app. You choose from the ones who ask.'}</p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{phone && <a href={smsHref(phone, text)} style={{ ...btn(true), flex: 1 }}>Text {done.p!.first}</a>}<button type="button" style={{ ...btn(!phone), flex: 1 }} onClick={onClose}>Done</button></div>
+      </OwnerSheet>
+    )
+  }
+  return (
+    <OwnerSheet title={span(g.start, g.end)} onClose={onClose}>
+      <p style={{ margin: '4px 0 0', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>{[g.role, g.from ? `${g.from.name} was on${g.from.cost_cents ? ` (${usd(g.from.cost_cents)})` : ''}` : null].filter(Boolean).join('. ')}. Costs are for this exact shift at award rates.</p>
+      <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
+        {free.map(p => (
+          <Row key={p.id} act={<button type="button" disabled={!!busy} style={btn(true)} onClick={() => void act(p.id, { action: 'assign', staff_id: p.id }, p)}>{busy === p.id ? 'Saving…' : 'Put on'}</button>}>
+            <b>{p.name}</b> {p.cost_cents !== null ? usd(p.cost_cents) : 'cost unknown'}{p.cost_cents !== null && g.from?.cost_cents ? <span style={{ color: C.muted }}>, {change(p.cost_cents - g.from.cost_cents).toLowerCase()}</span> : null}
+            <Small>{[`${p.hours_week} h already this week`, p.over_38 ? 'would go over 38' : '', p.has_skill === false ? `no ${g.role} skill recorded` : '', p.cost_cents === null ? 'no pay rate on file' : ''].filter(Boolean).join(', ')}</Small>
+          </Row>
+        ))}
+      </ul>
+      {!free.length && <p style={{ fontSize: 15 }}>Nobody is free then.</p>}
+      {g.kind === 'shift' && <button type="button" disabled={!!busy} style={{ ...btn(), width: '100%', marginTop: 8 }} onClick={() => void act('open', { action: 'open' }, null)}>{busy === 'open' ? 'Saving…' : 'Take it off the roster and offer it to everyone free'}</button>}
+      {rest.length > 0 && <p style={{ fontSize: 13.5, color: C.muted, lineHeight: 1.5, marginTop: 14 }}>Not free: {rest.map(p => `${p.name} (${p.busy})`).join(', ')}.</p>}
+    </OwnerSheet>
+  )
+}
+
+function OpenShiftSheet({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: (said: string) => void }) {
+  const [f, setF] = useState({ date: '', start: '09:00', end: '15:00', break_minutes: '30', role: '', people: '1' }), [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF(v => ({ ...v, [k]: e.target.value }))
+  const L = ({ t, children }: { t: string; children: ReactNode }) => <label style={{ display: 'block', fontSize: 14, color: C.muted }}><span style={{ display: 'block', margin: '0 0 5px' }}>{t}</span>{children}</label>
+  const save = async () => {
+    setBusy(true)
+    const r = await saveFetch('/api/staff/open-shifts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) })
+    setBusy(false)
+    if (r.ok) onDone('Open shift added. Everyone free sees it in the app.')
+  }
+  return (
+    <OwnerSheet title="Open shift" onClose={onClose}>
+      <p style={{ margin: '4px 0 14px', fontSize: 14, color: C.muted, lineHeight: 1.45 }}>Staff who are free can ask for it. You approve who gets it.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}>
+        <div style={{ gridColumn: '1 / -1' }}>{L({ t: 'Day', children: <input type="date" min={today} value={f.date} onChange={set('date')} style={field} /> })}</div>
+        {L({ t: 'Start', children: <input type="time" value={f.start} onChange={set('start')} style={field} /> })}
+        {L({ t: 'Finish', children: <input type="time" value={f.end} onChange={set('end')} style={field} /> })}
+        {L({ t: 'Break (minutes)', children: <input inputMode="numeric" value={f.break_minutes} onChange={set('break_minutes')} style={field} /> })}
+        {L({ t: 'How many people', children: <input inputMode="numeric" value={f.people} onChange={set('people')} style={field} /> })}
+        <div style={{ gridColumn: '1 / -1' }}>{L({ t: 'Role (optional)', children: <input value={f.role} onChange={set('role')} maxLength={60} placeholder="Barista" style={field} /> })}</div>
+      </div>
+      <button type="button" disabled={!f.date || busy} onClick={() => void save()} style={{ ...btn(true), width: '100%', marginTop: 16, opacity: !f.date || busy ? 0.55 : 1 }}>{busy ? 'Saving…' : 'Offer it'}</button>
+    </OwnerSheet>
+  )
+}
