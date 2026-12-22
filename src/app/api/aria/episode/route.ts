@@ -1,0 +1,37 @@
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+
+import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { todayAEST } from '@/lib/date-au'
+import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
+import { belowPar } from '@/lib/aria/watchers/parse'
+import { listApprovals } from '@/lib/aria/approvals'
+import { episodeLines } from '@/lib/aria/episode/script'
+
+/** GAPS-1 (#42) — GET → { date, lines } — today's minute, written in code from the business's own records. $0. */
+const minus = (ymd: string, days: number) => new Date(Date.parse(ymd + 'T00:00:00Z') - days * 86_400_000).toISOString().slice(0, 10)
+const dayName = (ymd: string) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })
+
+async function _GET(_req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
+  const tz = await resolveBusinessTimezone(bid)
+  const today = todayAEST(tz), y = minus(today, 1)
+  const tryRead = <T,>(what: string, p: Promise<T>): Promise<T | null> => p.catch(e => { console.error('[episode] ' + what + ' unread:', (e as Error).message); return null })
+  const takings = (d: string) => getRevenueSnapshot(bid, d, tz).then(s => ({ revenue: s.revenue, sales: s.transaction_count }))
+  const [yesterday, lastWeek, waiting, stock, books, biz] = await Promise.all([
+    tryRead('yesterday', takings(y)), tryRead('last week', takings(minus(y, 7))), tryRead('waiting', listApprovals(bid)),
+    supabaseAdmin.from('pos_products').select('name, stock_quantity, reorder_point, low_stock_threshold').eq('business_id', bid).eq('is_active', true).or('track_stock.is.null,track_stock.eq.true').limit(2000),
+    supabaseAdmin.from('bookings').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('booking_date', today).neq('status', 'cancelled'),
+    supabaseAdmin.from('businesses').select('owner_name').eq('id', bid).maybeSingle(),
+  ])
+  for (const [w, r] of [['stock', stock], ['bookings', books], ['name', biz]] as const) if (r.error) console.error('[episode] ' + w + ' unread:', r.error.message)
+  const low = stock.error ? null : ((stock.data ?? []) as Array<{ name: string | null; stock_quantity: number | null; reorder_point: number | null; low_stock_threshold: number | null }>).filter(p => belowPar(p) === true)
+  return NextResponse.json({ date: today, lines: episodeLines({
+    name: String(biz.data?.owner_name ?? '').trim().split(/\s+/)[0] || null, dayName: dayName(today), yesterdayName: dayName(y), yesterday, lastWeek,
+    low: low && { count: low.length, names: low.map(p => p.name ?? '').filter(Boolean).slice(0, 2) }, bookings: books.error ? null : books.count ?? 0,
+    waiting: waiting && { total: waiting.total, first: waiting.items[0]?.title ?? null },
+  }) })
+}
+export const GET = withBusinessContext('aria/episode', _GET)

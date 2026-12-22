@@ -1,4 +1,7 @@
 'use client'
+import AnswerMarkdown from '@/components/ask-aria-ax/AnswerMarkdown'
+import StagedActionCard from '@/components/aria/StagedActionCard'
+import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useOwnerBusiness } from '../OwnerBusinessContext'
@@ -9,6 +12,7 @@ interface Turn {
   role: 'user' | 'assistant'
   content: string
   actions?: ChatAction[]
+  proposal?: ActionProposal | null
   error?: boolean
 }
 
@@ -35,6 +39,7 @@ export default function OwnerAriaChatPage() {
   const [thinking, setThinking] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [creatingJob, setCreatingJob] = useState(false)
+  const [openSrc, setOpenSrc] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -65,7 +70,7 @@ export default function OwnerAriaChatPage() {
         setTurns(prev => [...prev, { role: 'assistant', content: 'I couldn\'t get to your data just then. Tap to try again.', error: true }])
       } else {
         if (json.conversation_id) setConversationId(json.conversation_id)
-        setTurns(prev => [...prev, { role: 'assistant', content: json.response || 'I don\'t have that in your data.', actions: json.actions ?? [] }])
+        setTurns(prev => [...prev, { role: 'assistant', content: json.response || 'I don\'t have that in your data.', actions: json.actions ?? [], proposal: proposalFrom(json.action) }])
       }
     } catch {
       setTurns(prev => [...prev, { role: 'assistant', content: 'I couldn\'t get to your data just then. Tap to try again.', error: true }])
@@ -121,10 +126,12 @@ export default function OwnerAriaChatPage() {
                 color: t.role === 'user' ? '#fff' : INK,
                 border: t.role === 'user' ? 'none' : '1px solid ' + (t.error ? '#f0c4c4' : BORDER),
                 borderRadius: 16, padding: '12px 16px', fontSize: 14, lineHeight: 1.55,
-                whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+                whiteSpace: t.role === 'user' || t.error ? 'pre-wrap' : 'normal', wordBreak: 'break-word',
               }}>
-                {t.content}
+                {/* GAPS-1 (N1) — headings, lists, tables and links, not their raw symbols. */}
+                {t.role === 'user' || t.error ? t.content : <div className="owner-md"><AnswerMarkdown text={t.content} idPrefix={'o' + i} openSrc={openSrc} onToggleSrc={setOpenSrc} /></div>}
               </div>
+              {t.proposal && <StagedActionCard proposal={t.proposal} conversationId={conversationId} active={i === turns.map(x => !!x.proposal).lastIndexOf(true)} disabled={thinking} sendTurn={m => void send(m)} prefill={setInput} />}
               {t.error && (
                 <button onClick={() => send(turns[i - 1]?.content ?? '')}
                   style={{ marginTop: 6, background: 'transparent', border: 'none', color: INK, fontSize: 13, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer', padding: 0 }}>
@@ -189,6 +196,7 @@ export default function OwnerAriaChatPage() {
       <div style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUBTEXT, marginTop: 8, textAlign: 'center', letterSpacing: '0.03em' }}>
         ARIA ANSWERS AND PROPOSES — MONEY AND PUBLISHING STAY GATED IN DECISIONS
       </div>
+      <style>{'.owner-md>*:first-child{margin-top:0}.owner-md>*:last-child{margin-bottom:0}.owner-md p,.owner-md ul,.owner-md ol{margin:0 0 10px}.owner-md ul,.owner-md ol{padding-left:18px}.owner-md h4,.owner-md h5{margin:12px 0 4px;font-size:15px}.owner-md a{color:inherit}.owner-md .ax-tablewrap{overflow-x:auto}.owner-md table{border-collapse:collapse;font-size:13px}.owner-md td,.owner-md th{padding:6px 10px 6px 0;text-align:left;border-bottom:1px solid #e5e5e5}.owner-md .src{display:none}.owner-md .src.on{display:block;font-size:12px}'}</style>
       <style>{'@keyframes owner-rise { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:translateY(0) } }'}</style>
     </div>
   )

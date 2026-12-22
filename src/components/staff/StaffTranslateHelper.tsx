@@ -1,4 +1,6 @@
 'use client'
+import DictateInto from '@/components/voice/DictateInto'
+import { speakIn } from '@/lib/voice/speak-in'
 import { useState } from 'react'
 import { VOICE_LANGUAGES } from '@/lib/voice/languages'
 
@@ -15,7 +17,7 @@ export default function StaffTranslateHelper({ text, staffMemberId, onUse }: {
 }) {
   const [language, setLanguage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<{ translation: string; label: string } | null>(null)
+  const [result, setResult] = useState<{ translation: string; label: string; language: string } | null>(null)
   const [note, setNote] = useState<string | null>(null)
 
   const run = async () => {
@@ -26,10 +28,10 @@ export default function StaffTranslateHelper({ text, staffMemberId, onUse }: {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, staff_member_id: staffMemberId || null, language: language || null }),
       })
-      const j = await r.json().catch(() => ({})) as { translation?: string; language_label?: string; error?: string; unchanged?: boolean }
+      const j = await r.json().catch(() => ({})) as { translation?: string; language_label?: string; language?: string; error?: string; unchanged?: boolean }
       if (!r.ok || !j.translation) { setNote(j.error ?? 'The translation could not be made.'); return }
       if (j.unchanged) { setNote('That language is English — nothing to translate.'); return }
-      setResult({ translation: j.translation, label: j.language_label ?? '' })
+      setResult({ translation: j.translation, label: j.language_label ?? '', language: j.language ?? '' })
     } catch { setNote('The translation could not be made — check your connection.') } finally { setBusy(false) }
   }
 
@@ -37,6 +39,7 @@ export default function StaffTranslateHelper({ text, staffMemberId, onUse }: {
   return (
     <div className="space-y-2">
       <div className="flex gap-2 flex-wrap items-center">
+        <DictateInto value={text} onChange={onUse} label="Say the message" />
         <select aria-label="Translate into" value={language} onChange={e => setLanguage(e.target.value)} className="px-3 py-2 rounded-lg text-sm" style={field}>
           <option value="" style={{ background: '#1a2420' }}>{staffMemberId ? 'Their saved language' : 'Choose a language…'}</option>
           {VOICE_LANGUAGES.filter(l => l.code !== 'en-AU').map(l => <option key={l.code} value={l.code} style={{ background: '#1a2420' }}>{l.label}</option>)}
@@ -49,7 +52,10 @@ export default function StaffTranslateHelper({ text, staffMemberId, onUse }: {
       {result && (
         <div className="rounded-lg p-3 text-sm space-y-2" style={{ background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.25)' }}>
           <div className="text-xs" style={{ opacity: 0.7 }}>{result.label} — check it reads right before you send. Nothing has been sent.</div>
-          <div style={{ whiteSpace: 'pre-wrap' }}>{result.translation}</div>
+          <div style={{ whiteSpace: 'pre-wrap' }} lang={result.language}>{result.translation}</div>
+          {/* GAPS-1 (M5) — say it aloud to them, in their language. */}
+          <button type="button" className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ ...field, color: '#7FB897', marginRight: 8 }}
+            onClick={async () => { setNote(null); if (!(await speakIn(result.translation, result.language))) setNote('This phone has no ' + result.label + ' voice. Add one in its speech settings, or connect a voice in Settings.') }}>🔊 Say it</button>
           <button type="button" onClick={() => { onUse(text.trimEnd() + '\n\n— ' + result.label + ' —\n' + result.translation); setResult(null) }}
             className="px-3 py-2 rounded-lg text-sm font-semibold" style={{ ...field, color: '#7FB897' }}>Add to message</button>
         </div>

@@ -74,3 +74,23 @@ SUMMARY_PLACEHOLDER
 - The scam check is linked from the menu, the scan result and Ask.
 - Mutation: details compared with themselves → red; any approved card accepted → red; GST guard off → red.
 - Fixed here: commit 10 left one research wiring test looking for the old call name.
+
+### 12 — the remaining rows
+- **C1, C10, C11, Q4** Documents open full screen on a phone and beside the chat on a computer. Tap any words, type the new ones or say what to change: it goes through the existing edit route as a new version (so it costs an edit call and takes up to a minute). Arrow keys page through. The frame cannot run scripts.
+- **B3** "How I worked it out" under a live answer: what was read, repeats and time. Reopened chats do not have it.
+- **F5** Research reads up to three connected apps through the broker, only read tools the owner allows without asking. No app connected → no step.
+- **M5** Staff translation can be dictated and said aloud in the other language; if no voice speaks it, it says so. **M7** Dictation on void reason, kitchen instructions and order notes.
+- **N1** The phone chat formats answers and shows the approve / Send card. **N6** Web search uses the venue's suburb, state and time zone from Settings (empty for all 6 businesses today).
+- **#42** "Play today's minute" on the owner app's Today and on Waiting on you. Written in code ($0), read by the connected or the device's own voice.
+- **#43** A question asked on three different days in five weeks becomes one welcome suggestion: a weekly job, or a small tool.
+- Mutation: day count → red; connected-app filter off → red; scripts allowed in the frame → 2 red.
+
+## Parked, and why
+- **A15, A18** per-chat memory switch and chat tags: need columns, `ddl-pack/17`. Not shown until they can be saved.
+- **#38** You vs cafes your size: needs real product costs and other venues' data (a founder decision).
+- **P8** invoice PDFs private: links already sent to customers would change. Customer-facing.
+- **P6** keep-periods: the purge deletes data and is off by env.
+- **N3** a real widget needs a native app. **M6** translated screens: a project of its own. **N4** interviews: no interview store. **E6** sandbox maths needs `ARIA_SANDBOX=1`.
+- **I3, #2** wait on `ddl-pack/14_parity10_tool_permissions.sql`.
+- **P5, K2, K4, #8** belong to BROKEN-WRITES-1.
+- No new `eval:ask` tasks were added; behaviour is covered by unit tests.

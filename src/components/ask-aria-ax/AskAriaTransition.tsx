@@ -1,4 +1,6 @@
 'use client'
+import HowWorked from './HowWorked'
+import type { Work } from '@/lib/aria/how-worked'
 import CatchInput from '@/components/catch/CatchInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAriaStream } from './useAriaStream'
@@ -159,6 +161,8 @@ interface Turn {
    * this answer was never stored, so it shows no thumbs.
    */
   messageTs?: string
+  /** GAPS-1 (B3) — what this answer read and how long it took. Live turns only. */
+  work?: Work | null
 }
 
 /** PARITY-2A P3 — a stored earlier version (history route `earlier_versions`) → a renderable alt. */
@@ -484,6 +488,7 @@ export default function AskAriaTransition() {
     // snaps back first; what is shown then matches what the server's thread actually holds.
     setTurns(prev => [...prev.map(t => (t.showAlt != null ? { ...t, showAlt: null } : t)), { role: 'user', text: shownAs ?? userTextWithAttachments(msg, files.map(f => f.name)) }, { role: 'aria', text: '', streaming: true }])
 
+    const askedAt = Date.now() // GAPS-1 (B3)
     const result = await send({
       message: msg,
       conversation_id: threadId,
@@ -520,6 +525,7 @@ export default function AskAriaTransition() {
           downloads: normaliseDownloads(result?.downloads),
           deliverable: normaliseDeliverable(result?.deliverable),
           skill: (result?.tool_calls ?? [])[0]?.name ?? null,
+          work: result && !result.incomplete ? { secs: (Date.now() - askedAt) / 1000, tools: result.tool_calls ?? [], council: Boolean(result.used_council), figures: 0 } : null,
           blocks: (result?.blocks as AskBlock[] | null | undefined) ?? null,
           usedCouncil: Boolean(result?.used_council),
           // S1 phase 1 — a stopped turn keeps its partial text and says it is partial.
@@ -1865,6 +1871,7 @@ export default function AskAriaTransition() {
                             {advisorShortfallNote(t.advisorsLost.length)}
                           </div>
                         )}
+                        {!t.streaming && t.text && <HowWorked work={t.work} />}
                         {/* Migrated from the old surface's MessageActions: copy, and re-ask. */}
                         {!t.streaming && t.text && (
                           <div className="ax-msgacts">

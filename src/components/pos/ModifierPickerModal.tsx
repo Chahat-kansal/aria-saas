@@ -1,4 +1,5 @@
 'use client'
+import DictateInto from '@/components/voice/DictateInto'
 import { useState, useEffect, useCallback } from 'react'
 import type { ModifierGroup, ModifierSelection } from '@/lib/pos/modifier-engine'
 import { validateSelections, computeLineUnitPrice, defaultSelections } from '@/lib/pos/modifier-engine'
@@ -171,7 +172,7 @@ export default function ModifierPickerModal({ productId, productName, basePrice,
               )
             })}
             <div>
-              <label className="block text-xs mb-1 text-[rgba(232,237,232,0.7)]">Special instructions (kitchen)</label>
+              <label className="block text-xs mb-1 text-[rgba(232,237,232,0.7)]">Special instructions (kitchen) <DictateInto value={notes} onChange={setNotes} label="Say the instructions" /></label>
               <textarea
                 value={notes}
                 onChange={e => setNotes(e.target.value)}

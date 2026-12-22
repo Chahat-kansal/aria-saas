@@ -735,3 +735,11 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 :root{--ax-line:rgba(16,24,40,.12);--ax-go:#2D5240;--ax-go-ink:#fff;--ax-bad:#B42318}
 .ax-field{background:#fff;color:#101828;border:1px solid rgba(16,24,40,.16)}
 .ax-surface{--voice-note-bg:#101828;--voice-note-ink:#fff}
+/* GAPS-1 (B3) — how the answer was worked out. */
+.ax-how{margin-top:8px;font-size:12.5px;color:var(--ink2);line-height:1.55}
+.ax-how summary{cursor:pointer;display:inline-flex;align-items:center;min-height:32px;list-style:none}
+.ax-how summary::-webkit-details-marker{display:none}
+.ax-how summary::after{content:'›';margin-left:6px;transition:transform .18s var(--ease)}
+.ax-how[open] summary::after{transform:rotate(90deg)}
+.ax-how ul{margin:0 0 4px;padding-left:18px}
+@media (max-width:640px){.ax-how summary{min-height:44px}}

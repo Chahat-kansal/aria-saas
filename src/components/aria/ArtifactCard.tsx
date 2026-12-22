@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lockPreviewHtml } from '@/lib/artifacts/preview'
+import DocPane from './DocPane'
 import { SharePanel } from './SharePanel'
 import { ToolAppFrame } from './ToolAppFrame'
 import { LiveNumbersView } from './LiveNumbersView'
@@ -55,6 +56,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   const [instruction, setInstruction] = useState('')
   const [msg, setMsg] = useState('')
   const [videoBusy, setVideoBusy] = useState(false)
+  const [open, setOpen] = useState(false) // GAPS-1 (C1) — the full-screen / side pane
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
@@ -156,6 +158,11 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
           style={{ height: interactive ? 520 : 600, border: 'none', background: '#FBFAF6' }}
         />
       )}
+      {/* GAPS-1 (C1, C10, C11) — room to read it, and tap-to-change. Not for pages that run scripts. */}
+      {a?.html && !isOld && !interactive && !['reel', 'tool_app', 'live_numbers', 'board'].includes(a.layout ?? '') && a.status !== 'generating' && (
+        <div className="px-4 pt-3"><button type="button" onClick={() => setOpen(true)} className="px-4 rounded-xl text-sm font-semibold" style={{ minHeight: 44, background: C.forest, color: '#fff' }}>Open and edit</button></div>
+      )}
+      {open && a?.html && <DocPane title={a.title} html={a.html} busy={busy === 'edit'} message={msg} onClose={() => setOpen(false)} onEdit={i => post({ instruction: i }, 'edit')} />}
       {isOld && <div className="px-4 py-4 text-xs" style={{ color: C.muted }}>Viewing an older version — download it below, or restore it as a new version.</div>}
 
       {a && a.status !== 'generating' && (

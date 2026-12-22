@@ -14,7 +14,7 @@ export default function DictateInto({ value, onChange, disabled, label = 'Dictat
   label?: string
 }) {
   return (
-    <span aria-label={label} title={label} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44 }}>
+    <span aria-label={label} title={label} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44, ['--voice-ink' as string]: 'currentColor', ['--voice-bg' as string]: 'transparent', ['--voice-line' as string]: 'transparent' }}>
       <VoiceInput onTranscript={t => onChange(appendDictation(value, t))} disabled={disabled} />
     </span>
   )

@@ -56,7 +56,33 @@ export const gatewayResearchModel: ResearchModelCall = async (req) => {
   return { ok: r.ok && !!r.raw, raw: r.raw ?? '', cost_cents: Number(r.cost_cents) || 0 }
 }
 
+/**
+ * GAPS-1 (F5) — up to three connected READ tools that fit the question, run through the broker (its permissions,
+ * audit and scrubbing apply). Only tools the owner lets run without asking, and only ones whose input is a plain
+ * search or nothing: a tool that needs an id is skipped, never guessed at.
+ */
+export async function connectedAppFacts(businessId: string, question: string): Promise<Array<{ app: string; text: string }>> {
+  const { businessHasConnectors, availableConnectorTools, rankTools } = await import('@/lib/connectors/ask-tools')
+  if (!(await businessHasConnectors(businessId))) return []
+  const { brokerCall } = await import('@/lib/connectors/broker')
+  const { keywords } = await import('@/lib/aria/goals/goal-files')
+  const picks = rankTools((await availableConnectorTools(businessId)).filter(t => t.access === 'read' && t.mode === 'always'), question, 6)
+    .flatMap(t => {
+      const need = t.input_schema.required ?? []
+      const q = need.find(k => /^(query|q|search)$/.test(k))
+      return need.length === 0 ? [{ t, input: {} }] : need.length === 1 && q ? [{ t, input: { [q]: keywords(question).slice(0, 5).join(' ') } }] : []
+    }).slice(0, 3)
+  const got = await Promise.all(picks.map(async ({ t, input }) => {
+    const r = await brokerCall({ businessId, tool: t.name, input, via: 'ask', userId: null })
+    const data = (r as { status?: string; data?: unknown })
+    if (data.status !== 'ok' || data.data == null) return null
+    const text = JSON.stringify(data.data).slice(0, 3_000)
+    return text.length > 4 ? { app: t.service, text } : null
+  }))
+  return got.filter((x): x is { app: string; text: string } => x !== null)
+}
+
 export async function liveResearchDeps(): Promise<ResearchDeps> {
   const { runWebSearch, runWebFetch } = await import('@/lib/aria/search')
-  return { store: supabaseResearchStore, search: runWebSearch, fetchPage: runWebFetch, model: gatewayResearchModel }
+  return { store: supabaseResearchStore, search: runWebSearch, fetchPage: runWebFetch, model: gatewayResearchModel, connected: connectedAppFacts }
 }

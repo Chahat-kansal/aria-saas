@@ -121,6 +121,8 @@ async function _POST(req: Request) {
     conversation_id: payload.conversation_id ?? null,
     blocks: payload.blocks ?? undefined,
     healed: payload.healed ?? undefined,
+    // GAPS-1 (N1) — a staged action, so the phone chat can show its card instead of "choose how to proceed".
+    action: payload.action ?? undefined,
     degraded_provider: payload.degraded_provider ?? undefined,
     actions,
   })
