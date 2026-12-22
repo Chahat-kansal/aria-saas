@@ -10,7 +10,7 @@ export async function GET(
   { params }: { params: { api_key: string } }
 ) {
   const apiKey = params.api_key
-  if (!apiKey) return new Response('// missing api_key', { headers: { 'Content-Type': 'application/javascript' } })
+  if (!apiKey) return new Response('// missing api_key', { headers: { 'Content-Type': 'application/javascript; charset=utf-8' } })
 
   // Verify api_key is valid and widget is enabled; also fetch chat_token for the emitted JS
   const { data: config } = await supabaseAdmin
@@ -22,7 +22,7 @@ export async function GET(
 
   if (!config) {
     return new Response('// Widget not found or disabled', {
-      headers: { 'Content-Type': 'application/javascript' }
+      headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
     })
   }
 
@@ -280,7 +280,7 @@ export async function GET(
 
   return new Response(js, {
     headers: {
-      'Content-Type': 'application/javascript',
+      'Content-Type': 'application/javascript; charset=utf-8',
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
     }
