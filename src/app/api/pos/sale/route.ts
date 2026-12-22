@@ -232,7 +232,8 @@ async function _POST(req: Request) {
   }
 
   logger.info('pos/sale completed', { route: 'pos/sale', businessId: business.id, saleId: result.sale?.id, total: verifiedTotalAmount })
-  return NextResponse.json({ sale: result.sale });
+  // The receipt has to mark the taxable items on a mixed bill; only the server knows them.
+  return NextResponse.json({ sale: result.taxFreeLines && result.sale ? { ...result.sale, tax_free_lines: result.taxFreeLines } : result.sale });
 }
 
 export const POST = withErrorCapture('pos/sale', _POST)

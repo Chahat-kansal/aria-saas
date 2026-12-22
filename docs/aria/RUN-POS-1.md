@@ -77,3 +77,22 @@ a loop, the same answer `refund-limits.ts` gave to the same false alarm. No bypa
 
 Proof: `venue-clock.test.ts` 18, with both daylight-saving nights and Perth. Mutations red: UTC clock, old original price, UTC date.
 A timed price for a whole category still has no screen and is not applied.
+
+## 6. One correct tax invoice
+One builder (`lib/pos/invoice.ts`) behind the screen receipt, the shop's own design, the browser print, the thermal printer, the
+email and the customer's link.
+| must be there | before | now |
+|---|---|---|
+| the words "Tax invoice" | missing on three; printed even without an ABN on one | on all, only with an ABN, GST registration and GST in the sale; else "Receipt" or "Refund" |
+| ABN | read from receipt settings only, which most shops leave empty | receipt settings, else the business profile |
+| which items are taxable | never | marked * on a mixed bill |
+| GST | 1/11 of the total on the thermal printer | the saved figure; none shown if the business is not registered |
+| discount | left out of most | shown |
+| buyer at $1,000 or more | not asked | asked for a name or ABN after the sale; it never holds the sale up |
+Also: a GST-free line is saved as 0% (it was saved as 10%); a receipt that was not emailed says so; typed text cannot become HTML.
+Proof: `invoice.test.ts` 8 checks every receipt for the same words. Mutations red: title without ABN, no mark, typed HTML, GST-free line.
+Two of them stayed green at first: the test was matching the footnote's star, and nothing read the saved line. Both tests were tightened.
+
+## 7. The card screen
+"TAP TO PAY" and "Payment approved" are gone: the till does not charge cards. It now says to take the payment on the shop's own card
+machine and confirm it there, then "Sale complete". Same on the customer display.

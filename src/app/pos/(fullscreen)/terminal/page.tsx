@@ -65,6 +65,8 @@ import { useToast } from '@/components/pos/Toast';
 import { docketLabel, servesFood } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 import { addUp } from '@/lib/pos/sale-lines';
+import BuyerDetails from '@/components/pos/BuyerDetails';
+import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
 import GiftCardRest from '@/components/pos/GiftCardRest';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -680,7 +682,7 @@ export default function TerminalPage() {
       terminalActions.loadReceiptTemplates().then(r => r.json()).catch(() => ({ templates: [] })),
       terminalActions.loadSettings().then(r => r.json()).catch(() => ({ settings: null })),
     ]).then(([prod, park, tmplData, settingsData]) => {
-      if (settingsData?.settings) setPosSettings(settingsData.settings);
+      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller });
       console.log('[POS perf] products:', (performance.now() - t0Prods).toFixed(2), 'ms');
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
@@ -897,7 +899,7 @@ export default function TerminalPage() {
     const reread = () => {
       terminalActions.loadSettings()
         .then(r => r.json())
-        .then(d => { if (!cancelled && d?.settings) setPosSettings(d.settings); })
+        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller }); })
         .catch(() => { /* non-fatal: the till must not care that a backdrop setting is stale */ });
     };
 
@@ -2505,14 +2507,14 @@ export default function TerminalPage() {
                         </div>
                       </div>
                       <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.04em' }}>A${roundedTotal.toFixed(2)}</div>
-                      <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--violet)', letterSpacing: '0.08em' }}>TAP TO PAY</div>
+                      <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--violet)', letterSpacing: '0.08em' }}>ON YOUR CARD MACHINE</div>
                       {/* Indicator dots */}
                       <div style={{ display: 'flex', gap: 5 }}>
                         {[0, 1, 2].map(i => <div key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: i === 1 ? 'var(--violet)' : 'rgba(0,106,255,0.15)', boxShadow: i === 1 ? '0 0 6px #006AFF' : 'none' }} />)}
                       </div>
                     </div>
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)', textAlign: 'center' }}>Tap, insert or swipe card</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.5, maxWidth: 300, color: 'var(--text-secondary)', textAlign: 'center' }}>Enter this amount on your card machine and take the payment there. This till does not charge the card. When it has gone through, confirm it here.</div>
                   {/* Confirm Payment */}
                   <button onClick={() => { processSale(); }} disabled={processing}
                     style={{ height: 52, padding: '0 36px', borderRadius: 14, border: 'none', background: '#006AFF', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: processing ? 'not-allowed' : 'pointer', boxShadow: '0 2px 8px rgba(0,106,255,0.35)', transition: 'all 200ms', opacity: processing ? 0.6 : 1, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2689,7 +2691,7 @@ export default function TerminalPage() {
             {/* Title */}
             <div style={{ textAlign: 'center', animation: 'fade-up 0.4s 0.1s cubic-bezier(0.16,1,0.3,1) both' }}>
               <div style={{ fontSize: 38, fontWeight: 900, color: showReceipt.is_training ? '#F59E0B' : 'var(--text-primary)', letterSpacing: '-0.04em', lineHeight: 1 }}>
-                {showReceipt.is_training ? '🎓 Training sale' : 'Payment approved'}
+                {showReceipt.is_training ? '🎓 Training sale' : 'Sale complete'}
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {showReceipt.is_training
@@ -2732,7 +2734,7 @@ export default function TerminalPage() {
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 onClick={async () => {
-                  const used = await printReceiptWithTemplate(showReceipt, businessName ?? '');
+                  const used = await printReceiptWithTemplate(showReceipt, businessName ?? '', posSettings?.seller);
                   if (!used) setShowReceiptModal(true);
                 }}
                 title="Print via browser / receipt template"
@@ -2742,22 +2744,19 @@ export default function TerminalPage() {
               <button
                 onClick={async () => {
                   if (!showReceipt) return;
-                  const items = (showReceipt.cartSnapshot ?? []).map((i: any) => ({
-                    name: i.label ?? i.product?.name ?? 'Item',
-                    qty: i.qty,
-                    price: i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100),
-                  }));
-                  const total = showReceipt.total_amount ?? 0;
-                  const tax = total - total / 1.1;
+                  const inv = buildInvoice({ seller: posSettings?.seller ?? { name: businessName ?? '', abn: null, gst_registered: null }, sale: showReceipt, lines: cartLines(showReceipt.cartSnapshot, showReceipt.tax_free_lines), buyer: showReceipt.customerSnapshot?.name });
                   const r = await printESCPOS({
-                    businessName: businessName ?? 'Aria POS',
+                    businessName: inv.seller.name || businessName || 'Aria POS',
+                    businessAddress: inv.seller.address ?? undefined, businessPhone: inv.seller.phone ?? undefined, businessAbn: inv.abn ?? undefined,
+                    title: inv.title, buyer: inv.buyer ?? undefined, taxNote: inv.mixed ? TAXABLE_NOTE : undefined, hideTax: !inv.gstLabel,
                     receiptNumber: showReceipt.sale_number ?? showReceipt.id?.slice(-6) ?? '000',
                     date: showReceipt.created_at ? new Date(showReceipt.created_at).toLocaleString('en-AU') : new Date().toLocaleString('en-AU'),
                     cashier: showReceipt.served_by ?? undefined,
-                    items,
-                    subtotal: total - tax,
-                    tax,
-                    total,
+                    items: inv.lines.map(l => ({ name: l.name + mark(inv, l), qty: l.qty, price: l.total })),
+                    discount: inv.discount || undefined,
+                    subtotal: inv.total - inv.gst,
+                    tax: inv.gst,
+                    total: inv.total,
                     paymentMethod: showReceipt.payment_method ?? 'card',
                     amountTendered: showReceipt.cash_tendered ?? undefined,
                     change: showReceipt.change_given ?? undefined,
@@ -2791,6 +2790,7 @@ export default function TerminalPage() {
                 📧 Email
               </button>
             </div>
+            {!showReceipt.is_training && <BuyerDetails sale={showReceipt} seller={posSettings?.seller} onSaved={name => setShowReceipt((p: any) => p ? { ...p, customer_name: name } : p)} />}
             {/* New Sale button */}
             <button onClick={() => { setShowReceipt(null); setTerminalView('pos'); setShowReceiptModal(false); if (window.innerWidth < 768) setMobileTab('products'); }}
               style={{ height: 52, padding: '0 40px', borderRadius: 14, border: 'none', background: '#006AFF', color: '#FFFFFF', fontFamily: 'inherit', fontSize: 14, fontWeight: 900, cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,106,255,0.35)', transition: 'all 220ms', display: 'flex', alignItems: 'center', gap: 8, animation: 'fade-up 0.4s 0.3s cubic-bezier(0.16,1,0.3,1) both' }}

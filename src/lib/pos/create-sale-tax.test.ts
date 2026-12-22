@@ -35,6 +35,10 @@ describe('GST on a sale', () => {
     expect(await tax([line('milk', 11), line('plain', 11)])).toBe(1)
     expect(await tax([line('coffee', 11), line('bread', 11), line('custom-1', 22, { tax_rate: 0 })])).toBe(1)
   })
+  it('each saved line says whether it is taxable, and the till is told', async () => {
+    await tax([line('milk', 11), line('coffee', 11), line('bread', 11), line('plain', 11)])
+    expect(h.db.tables.pos_sale_items.map(i => i.tax_rate)).toEqual([0, 10, 0, 10])
+  })
   it('a tax-exempt customer pays none', async () => { expect(await tax([line('coffee', 11)], { customerId: 'c1' })).toBe(0) })
   it('an ordinary sale keeps the till\'s own figure', async () => { expect(await tax([line('plain', 5)], { taxAmount: 0.45 })).toBe(0.45) })
 })

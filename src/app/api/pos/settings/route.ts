@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { readSeller } from '@/lib/pos/seller';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -59,7 +60,8 @@ async function _GET() {
     if (addr?.formatted) settings.business_address = addr.formatted;
   }
 
-  return NextResponse.json({ settings });
+  // POS-1 — who the receipt is from: the ABN lived in the business profile and the receipt never looked there.
+  return NextResponse.json({ settings, seller: await readSeller(supabase, bid) });
 }
 
 async function _POST(req: Request) {

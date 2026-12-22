@@ -85,9 +85,16 @@ const setItem = w.Storage.prototype.setItem, removeItem = w.Storage.prototype.re
 w.Storage.prototype.setItem = function (k, v) { log.push(`store ${k}=${v}`); setItem.call(this, k, v); };
 w.Storage.prototype.removeItem = function (k) { log.push(`unstore ${k}`); removeItem.call(this, k); };
 let setAside = 0;
+/** Words changed on purpose: old → new. Both sides are read with the new ones, so everything around them is still compared. */
+const REWORDED = [
+  // POS-1 7 — the till never charges a card; its screen said it did.
+  ['>TAP TO PAY<', '>ON YOUR CARD MACHINE<'], ['>Payment approved<', '>Sale complete<'],
+  [/<div style="font-size: 12px; color: var\(--text-tertiary\); text-align: center;">Tap, insert or swipe card<\/div>/g, '<div style="font-size: 13px; line-height: 1.5; max-width: 300px; color: var(--text-secondary); text-align: center;">Enter this amount on your card machine and take the payment there. This till does not charge the card. When it has gone through, confirm it here.</div>'],
+];
 function known(l) {
   if (/^(un)?store aria_pos_unsaved_sale:/.test(l)) { setAside++; return null; }
   let t = l.replace(/ data-product-id="[^"]*"/g, '');
+  for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
   if (t.includes('data-added=')) {
     const box = w.document.createElement('template');
     const head = t.startsWith('html ') ? 'html ' : ''; box.innerHTML = t.slice(head.length);

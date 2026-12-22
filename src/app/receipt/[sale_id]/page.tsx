@@ -11,6 +11,7 @@ interface SaleData {
   items: Array<{ product_name: string; quantity: number; unit_price: number; discount_percent: number; line_total: number; modifiers?: Array<{ name?: string }> | null }>
   payments: Array<{ payment_method: string; amount: number; reference: string | null }>
   business: { name: string; abn: string | null; phone: string | null; email: string | null; address: string | null; timezone?: string | null } | null
+  invoice?: { title: string; abn: string | null; gst: number; gst_label: string | null; mixed: boolean; taxable: boolean[]; note: string; buyer: string | null } | null
 }
 
 // The stored words are for the till ('card', 'gift_card'); a customer reads these.
@@ -50,7 +51,7 @@ export default function ReceiptPortalPage() {
     </div>
   )
 
-  const { sale, items, payments, business } = data
+  const { sale, items, payments, business, invoice } = data
   const date = new Date(sale.created_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: business?.timezone || 'Australia/Melbourne' })
   const refund = sale.status === 'refunded' || Number(sale.total_amount) < 0
   const unpaid = ['pending', 'draft', 'open', 'partial_paid'].includes(sale.status ?? '')
@@ -61,7 +62,7 @@ export default function ReceiptPortalPage() {
         {/* Header */}
         <div style={{ background: '#1A1A1A', padding: '24px 24px 20px', textAlign: 'center' }}>
           <div style={{ fontSize: 24, fontWeight: 800, color: '#FFFFFF', marginBottom: 4 }}>{business?.name ?? 'Receipt'}</div>
-          {business?.abn && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>ABN {business.abn}</div>}
+          {(invoice?.abn ?? business?.abn) && <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>ABN {invoice?.abn ?? business?.abn}</div>}
           {business?.address && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{business.address}</div>}
           {business?.phone && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{business.phone}</div>}
         </div>
@@ -70,7 +71,7 @@ export default function ReceiptPortalPage() {
           {/* Sale info */}
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #EBEBEB' }}>
             <div>
-              <div style={{ fontSize: 11, color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Receipt</div>
+              <div style={{ fontSize: 11, color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{invoice?.title ?? 'Receipt'}</div>
               <div style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1A' }}>#{sale.sale_number}</div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -84,7 +85,7 @@ export default function ReceiptPortalPage() {
             {items.map((item, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '8px 0', borderBottom: i < items.length - 1 ? '1px solid #F0F0F0' : 'none' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, color: '#1A1A1A' }}>{item.product_name}</div>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: '#1A1A1A' }}>{item.product_name}{invoice?.mixed && invoice.taxable[i] ? ' *' : ''}</div>
                   {!!item.modifiers?.length && <div style={{ fontSize: 12, color: '#6B6B6B' }}>{item.modifiers.map(m => m?.name).filter(Boolean).join(', ')}</div>}
                   <div style={{ fontSize: 11, color: '#999' }}>
                     {item.quantity} x {money(item.unit_price)}
@@ -104,15 +105,18 @@ export default function ReceiptPortalPage() {
                 <span style={{ fontSize: 12, color: '#00B140', fontWeight: 600 }}>-{money(sale.discount_amount)}</span>
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, color: '#6B6B6B' }}>GST (inc.)</span>
-              <span style={{ fontSize: 12, color: '#6B6B6B' }}>{money(sale.tax_amount)}</span>
-            </div>
+            {(!invoice || invoice.gst_label) && <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+              <span style={{ fontSize: 12, color: '#6B6B6B' }}>{invoice?.gst_label ?? 'GST (inc.)'}</span>
+              <span style={{ fontSize: 12, color: '#6B6B6B' }}>{money(invoice?.gst ?? sale.tax_amount)}</span>
+            </div>}
             <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 8, borderTop: '1px solid #EBEBEB' }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: '#1A1A1A' }}>Total</span>
               <span style={{ fontSize: 18, fontWeight: 800, color: '#1A1A1A' }}>{money(sale.total_amount)}</span>
             </div>
           </div>
+
+          {invoice?.buyer && <p style={{ fontSize: 12, color: '#3f3f3f', margin: '0 0 8px' }}>Sold to: {invoice.buyer}</p>}
+          {invoice?.mixed && <p style={{ fontSize: 12, color: '#6B6B6B', margin: '0 0 12px' }}>{invoice.note}</p>}
 
           {/* Payment */}
           <div style={{ textAlign: 'center', paddingTop: 4, borderTop: '1px solid #EBEBEB' }}>

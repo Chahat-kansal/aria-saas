@@ -129,6 +129,8 @@ export interface CreateSaleResult {
   error: string | null
   status: number
   voided: boolean
+  /** Which of the items (by position) had no GST in them. Absent on a replay of a sale already saved. */
+  taxFreeLines?: number[]
 }
 
 /**
@@ -215,7 +217,7 @@ async function computeTax(
   productTaxCodeMap: Record<string, string | null | undefined>,
   discountAmount: number,
   gstFree: Set<string>,
-): Promise<{ total: number; breakdown: unknown[] }> {
+): Promise<{ total: number; breakdown: unknown[]; /** same order as items: this line has no GST in it */ free: boolean[] }> {
   // POS-1 — tax is worked out on what each line was SOLD for: its own discount and its share of the
   // sale's discount come off first. It used to be the full shelf price, so a discounted sale reported
   // more GST than was collected.
@@ -225,10 +227,11 @@ async function computeTax(
   const rateOf = (i: CreateSaleItem) => (gstFree.has(i.product_id) ? 0 : i.tax_rate == null ? 10 : Number(i.tax_rate) || 0)
   // A line without a tax code is taxed at its own rate (10% inside the price, or 0 for GST-free).
   const uncoded = addUp(items, (i, n) => codeOf(i) ? 0 : net[n] - net[n] / (1 + rateOf(i) / 100))
-  const flat = { total: +uncoded.toFixed(2), breakdown: [] as unknown[] }
+  const byRate = items.map(i => rateOf(i) === 0)
+  const flat = { total: +uncoded.toFixed(2), breakdown: [] as unknown[], free: byRate }
   const anyCode = items.some(codeOf)
   // Nothing special on this bill: the till's own figure stands, as before.
-  if (!anyCode && items.every(i => rateOf(i) === 10) && taxAmount) return { total: taxAmount, breakdown: [] }
+  if (!anyCode && items.every(i => rateOf(i) === 10) && taxAmount) return { total: taxAmount, breakdown: [], free: byRate }
   if (!anyCode) return flat
   try {
     const [taxCodesRes, outletOvRes, holidaysRes, customerRes] = await Promise.all([
@@ -253,11 +256,17 @@ async function computeTax(
     const result = computeSaleTax(taxLines.filter(l => l.tax_code_id && known.has(l.tax_code_id)), taxCodesRes.data ?? [], (outletOvRes.data ?? []) as Parameters<typeof computeSaleTax>[2], (holidaysRes.data ?? []) as Parameters<typeof computeSaleTax>[3], customerRes.data ?? null, new Date())
     // A line whose code was switched off is treated like one without a code, not as tax-free.
     const lost = addUp(items, (i, n) => { const c = codeOf(i); return !c || known.has(c) ? 0 : net[n] - net[n] / (1 + rateOf(i) / 100) })
-    return { total: +(result.total_tax + flat.total + lost).toFixed(2), breakdown: result.tax_breakdown }
+    // Asked of $100 of each line, so a line that was given away still says whether it is taxable.
+    const free = items.map((i, n) => {
+      const code = codeOf(i)
+      if (!code || !known.has(code)) return byRate[n]
+      return computeSaleTax([{ ...taxLines[n], line_subtotal: 100 }], taxCodesRes.data ?? [], (outletOvRes.data ?? []) as Parameters<typeof computeSaleTax>[2], (holidaysRes.data ?? []) as Parameters<typeof computeSaleTax>[3], customerRes.data ?? null, new Date()).total_tax === 0
+    })
+    return { total: +(result.total_tax + flat.total + lost).toFixed(2), breakdown: result.tax_breakdown, free }
   } catch (e) {
     logger.error('createSale tax codes unread — flat rate used', { businessId, error: (e as Error).message })
     const all = addUp(items, (i, n) => net[n] - net[n] / (1 + rateOf(i) / 100))
-    return { total: +all.toFixed(2), breakdown: [] }
+    return { total: +all.toFixed(2), breakdown: [], free: byRate }
   }
 }
 
@@ -394,7 +403,7 @@ export async function createSale(
   const { count } = await supabase.from('pos_sales').select('id', { count: 'exact', head: true }).eq('business_id', businessId)
   const saleNumber = `POS-${String((count ?? 0) + 1).padStart(4, '0')}`
 
-  const { total: computedTaxTotal, breakdown: computedTaxBreakdown } = await computeTax(
+  const { total: computedTaxTotal, breakdown: computedTaxBreakdown, free: taxFree } = await computeTax(
     supabase, businessId, params.outletId, params.customerId, items, params.taxAmount ?? 0, productTaxCodeMap, Number(params.discountAmount) || 0, new Set(dbProducts.filter(p => p.gst_exempt).map(p => p.id)),
   )
 
@@ -503,11 +512,12 @@ export async function createSale(
     catch (e) { console.error('[createSale] promotion redemptions insert (non-fatal):', e) }
   }
 
-  const saleItems = items.map(i => ({
+  // POS-1 — a GST-free line used to be saved as 10%, so nothing later could tell which items were taxable.
+  const saleItems = items.map((i, n) => ({
     sale_id: sale.id, business_id: businessId,
     product_id: catalogueId(i.product_id), product_name: i.product_name, product_sku: i.product_sku ?? null,
     quantity: i.quantity, unit_price: +Number(i.unit_price).toFixed(2),
-    discount_percent: i.discount_percent ?? 0, tax_rate: i.tax_rate ?? 10, tax_code_id: i.tax_code_id ?? null,
+    discount_percent: i.discount_percent ?? 0, tax_rate: taxFree[n] ? 0 : i.tax_rate ?? 10, tax_code_id: i.tax_code_id ?? null,
     line_total: +Number(i.line_total).toFixed(2), modifiers: i.modifiers ?? [], item_notes: i.item_notes ?? null,
     price_overridden: !!i.price_overridden,
     original_unit_price: i.original_unit_price != null ? (Number(i.original_unit_price) || 0) : null,
@@ -741,5 +751,5 @@ export async function createSale(
   }).catch(() => {})
 
   logger.info('createSale completed', { businessId, saleId: sale.id, total: totalAmount })
-  return { sale, error: null, status: 200, voided: false }
+  return { sale, error: null, status: 200, voided: false, taxFreeLines: taxFree.flatMap((f, n) => f ? [n] : []) }
 }
