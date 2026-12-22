@@ -17,13 +17,27 @@ export async function resolveOwnerBusinessId(
   supabase: ReturnType<typeof createServerSupabaseClient>,
   userId: string,
 ): Promise<string | null> {
-  const { data: active } = await supabase
-    .from('user_active_business')
-    .select('business_id')
-    .eq('user_id', userId)
-    .maybeSingle()
+  // SPEED-1 — the active row and the owner's oldest business are read TOGETHER. For an owner whose
+  // active business IS their oldest (every single-business owner) that one round trip is the whole
+  // answer: the oldest row is already "owned by this user and active". Only a different active row
+  // needs the ownership check, which is unchanged.
+  const [{ data: active }, { data: oldest }] = await Promise.all([
+    supabase
+      .from('user_active_business')
+      .select('business_id')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    supabase
+      .from('businesses')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+  ])
 
-  if (active?.business_id) {
+  if (active?.business_id && active.business_id !== oldest?.id) {
     const { data: valid } = await supabase
       .from('businesses')
       .select('id')
@@ -34,13 +48,5 @@ export async function resolveOwnerBusinessId(
     if (valid?.id) return valid.id as string
   }
 
-  const { data } = await supabase
-    .from('businesses')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('is_active', true)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle()
-  return data?.id ?? null
+  return (oldest?.id as string | undefined) ?? null
 }

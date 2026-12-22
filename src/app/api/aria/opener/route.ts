@@ -15,15 +15,16 @@ import { pickShiftOpener, type OpenerFacts } from '@/lib/aria/opener/shift-opene
  * Business-scoped; reads only. A fact that fails to read is null, so nothing is built on it.
  */
 async function _GET(_req: Request, _ctx: unknown, { businessId: bid }: BusinessContext) {
-  const tz = await resolveBusinessTimezone(bid)
   const now = new Date()
-  const clock = venueClock(tz, now)
   const since = new Date(now.getTime() - 7 * 86_400_000).toISOString()
-  const [prods, dec, biz] = await Promise.all([
+  // SPEED-1 — the venue's zone is read beside the facts; none of these three reads needs it.
+  const [tz, prods, dec, biz] = await Promise.all([
+    resolveBusinessTimezone(bid),
     supabaseAdmin.from('pos_products').select('stock_quantity, reorder_point, low_stock_threshold').eq('business_id', bid).eq('is_active', true).or('track_stock.is.null,track_stock.eq.true').limit(2000),
     supabaseAdmin.from('aria_autopilot_actions').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'pending').gte('created_at', since),
     supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle(),
   ])
+  const clock = venueClock(tz, now)
   if (prods.error) console.error('[aria/opener] stock read failed (unknown):', prods.error.message)
   if (dec.error) console.error('[aria/opener] decisions count failed (unknown):', dec.error.message)
   if (biz.error) console.error('[aria/opener] business read failed:', biz.error.message)

@@ -1,4 +1,5 @@
 'use client';
+import { shareRequest } from '@/lib/api/share-request'
 import { revenueAxisTick } from '@/lib/aria/fix-round-4a-data'
 import { pulseFromSeries } from '@/lib/pos/daily-series';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
@@ -169,7 +170,8 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         fetch('/api/pos/reports?days=15').then(r => r.json()).catch(() => ({ daily: null, today: null })),
         fetch('/api/pos/products').then(r => r.json()).catch(() => ({ products: null })),
         fetch('/api/aria/profit-analysis', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id }) }).then(r => r.json()).catch(() => ({ leaks: [] })),
-        fetch(`/api/aria/badge-counts?business_id=${business.id}`).then(r => r.json()).catch(() => ({})),
+        // SPEED-1 — the sidebar asks for the same counts at the same moment; one request answers both.
+        shareRequest(`badge-counts:${business.id}`, () => fetch(`/api/aria/badge-counts?business_id=${business.id}`).then(r => r.json())).catch(() => ({})),
       ]);
 
       const pulse = Array.isArray(seriesRes.daily) && typeof seriesRes.today === 'string'

@@ -74,13 +74,11 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
   const [allBusinesses, setAllBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchAllBusinesses = useCallback(async (): Promise<Business[]> => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return [];
+  const fetchBusinessesOf = useCallback(async (userId: string): Promise<Business[]> => {
     const { data, error } = await supabase
       .from('businesses')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .or('is_active.eq.true,is_active.is.null')
       .order('created_at', { ascending: true });
     if (error) {
@@ -90,19 +88,30 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     return data || [];
   }, []);
 
+  const fetchAllBusinesses = useCallback(async (): Promise<Business[]> => {
+    const { data: { user } } = await supabase.auth.getUser();
+    return user ? fetchBusinessesOf(user.id) : [];
+  }, [fetchBusinessesOf]);
+
   const loadBusinesses = useCallback(async () => {
     setLoading(true);
     try {
-      const businesses = await fetchAllBusinesses();
+      // SPEED-1 — the whole dashboard waits for this. It was four calls in a row (user, businesses, the
+      // same user again, active business); the user is read once and the other two go together.
+      const { data: { user } } = await supabase.auth.getUser();
+      const [businesses, active] = await Promise.all([
+        user ? fetchBusinessesOf(user.id) : Promise.resolve<Business[]>([]),
+        user
+          ? supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
+          : Promise.resolve(null),
+      ]);
       setAllBusinesses(businesses);
       if (businesses.length === 0) { setBusiness(null); setLoading(false); return; }
 
       // ── Reconcile: DB is source of truth ──
-      const { data: { user } } = await supabase.auth.getUser();
       let activeId: string | null = null;
       if (user) {
-        const { data: dbActive } = await supabase
-          .from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle();
+        const dbActive = active?.data;
         if (dbActive?.business_id && businesses.some(b => b.id === dbActive.business_id)) {
           activeId = dbActive.business_id;
         }
@@ -130,7 +139,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [fetchAllBusinesses]);
+  }, [fetchBusinessesOf]);
 
   useEffect(() => {
     loadBusinesses();

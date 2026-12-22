@@ -1,4 +1,5 @@
 'use client';
+import { shareRequest } from '@/lib/api/share-request'
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveIndustryConfig } from '@/lib/industry-config';
@@ -235,9 +236,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     if (!business?.id) return;
     const bid = business.id;
     Promise.all([
-      fetch(`/api/aria/badge-counts?business_id=${bid}`).then(r => r.json()).catch(() => ({})),
-      fetch(`/api/aria/business-health-quick?business_id=${bid}`).then(r => r.json()).catch(() => null),
-      fetch(`/api/dashboard/inbox?filter=unread`).then(r => r.json()).catch(() => null),
+      // SPEED-1 — this component is mounted twice (desktop + phone drawer); the two copies share one request.
+      shareRequest(`badge-counts:${bid}`, () => fetch(`/api/aria/badge-counts?business_id=${bid}`).then(r => r.json())).catch(() => ({})),
+      shareRequest(`health-quick:${bid}`, () => fetch(`/api/aria/business-health-quick?business_id=${bid}`).then(r => r.json())).catch(() => null),
+      shareRequest(`inbox-unread:${bid}`, () => fetch(`/api/dashboard/inbox?filter=unread`).then(r => r.json())).catch(() => null),
     ]).then(([badges, h, inbox]) => {
       const merged = { ...(badges ?? {}) };
       if (inbox && typeof inbox.unread_count === 'number') merged.inbox = inbox.unread_count;
@@ -252,7 +254,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   // the plan-tier hasFlag() map since it's a real per-business preference.
   useEffect(() => {
     if (!business?.id) return;
-    fetch('/api/features/disabled').then(r => r.json()).then(d => {
+    shareRequest(`features-disabled:${business.id}`, () => fetch('/api/features/disabled').then(r => r.json())).then(d => {
       if (Array.isArray(d.disabled)) setDisabledFeatures(new Set(d.disabled as string[]));
     }).catch(() => {});
   }, [business?.id]);

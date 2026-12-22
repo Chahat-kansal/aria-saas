@@ -1,4 +1,5 @@
 'use client'
+import { shareRequest, forgetRunning } from '@/lib/api/share-request'
 import React, { useEffect, useState, useCallback } from 'react'
 import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Link from 'next/link'
@@ -45,6 +46,14 @@ function useVenueTz(): string | null {
 }
 const q = (w: { from: string; to: string }) => `from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}`
 
+// SPEED-1 — the ON SHIFT strip and the clock widget both show today's sessions and poll on the same 30 s
+// beat, so they share one request. A clock-in/out calls forgetRunning first, so neither joins an older read.
+const TODAY_SHEETS = 'staff-today-sheets:'
+const todaySheets = (day: string, tz: string | null) => {
+  const url = `/api/pos/timesheets?${q(venueDayWindow(day, day, tz))}`
+  return shareRequest(TODAY_SHEETS + url, () => apiFetch<{ sessions?: TS[] }>(url))
+}
+
 function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   return <div style={{ width: size, height: size, borderRadius: '50%', background: avatarBg(name), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size * 0.36, fontWeight: 700, color: '#fff', flexShrink: 0 }}>{ini(name)}</div>
 }
@@ -54,7 +63,7 @@ function LiveWidget({ bid }: { bid: string }) {
   const tz = useVenueTz()
   useEffect(() => {
     if (!bid) return
-    const load = () => { const t = venueToday(tz); apiFetch<{ sessions?: TS[] }>(`/api/pos/timesheets?${q(venueDayWindow(t, t, tz))}`).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
+    const load = () => { const t = venueToday(tz); todaySheets(t, tz).then(d => setActive((d.sessions ?? []).filter((s: TS) => !s.clock_out))).catch(() => {}) }
     // STAFF-FIX-2 — the ON SHIFT strip polled every 2 minutes and never heard about a clock-in on the same
     // page, so it said "No staff currently clocked in" beside someone who just clocked in. It now refreshes
     // the moment the clock widget changes anything, and every 30 s.
@@ -96,7 +105,7 @@ function ClockWidget({ bid }: { bid: string }) {
   const load = useCallback(async () => {
     if (!bid || !name.trim()) return
     const today = venueToday(tz)
-    const r = await fetch(`/api/pos/timesheets?${q(venueDayWindow(today, today, tz))}`).then(r => r.json()).catch(() => ({ sessions: [] }))
+    const r = await todaySheets(today, tz).catch(() => ({ sessions: [] as TS[] }))
     const mine = ((r.sessions ?? []) as TS[]).filter(s => (s.staff_name ?? '').toLowerCase() === name.trim().toLowerCase())
     const open = mine.find(s => !s.clock_out)
     setActive(open ? { id: open.id, clock_in: open.clock_in } : null)
@@ -116,7 +125,7 @@ function ClockWidget({ bid }: { bid: string }) {
     const d = await r.json().catch(() => ({}))
     if (!r.ok) setMsg(d.error ?? 'Could not clock in')
     else { setMsg('Clocked in'); setTimeout(() => setMsg(''), 1800) }
-    setWorking(false); load()
+    setWorking(false); forgetRunning(TODAY_SHEETS); load()
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
   }
   async function clockOut() {
@@ -126,7 +135,7 @@ function ClockWidget({ bid }: { bid: string }) {
     const d = await r.json().catch(() => ({}))
     if (!r.ok) setMsg(d.error ?? 'Could not clock out')
     else { setMsg('Clocked out'); setTimeout(() => setMsg(''), 1800) }
-    setWorking(false); load()
+    setWorking(false); forgetRunning(TODAY_SHEETS); load()
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('aria:clock-changed'))
   }
 

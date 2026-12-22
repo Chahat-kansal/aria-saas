@@ -14,7 +14,13 @@ async function _GET() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
+  // SPEED-1 — the flag rows do not depend on which business this is, so they are read beside it.
+  const [{ data: active }, { data: flags }] = await Promise.all([
+    supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle(),
+    supabaseAdmin.from('feature_flags')
+      .select('flag_key, disabled_for_business_ids')
+      .like('flag_key', 'nav_%'),
+  ])
   let businessId = active?.business_id as string | undefined
   if (!businessId) {
     const { data: biz } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true)
@@ -22,10 +28,6 @@ async function _GET() {
     businessId = biz?.id
   }
   if (!businessId) return NextResponse.json({ disabled: [] })
-
-  const { data: flags } = await supabaseAdmin.from('feature_flags')
-    .select('flag_key, disabled_for_business_ids')
-    .like('flag_key', 'nav_%')
 
   const disabled = (flags ?? [])
     .filter(f => ((f.disabled_for_business_ids as string[] | null) ?? []).includes(businessId as string))
