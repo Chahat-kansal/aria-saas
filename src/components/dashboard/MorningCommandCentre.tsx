@@ -313,7 +313,7 @@ export function MorningCommandCentre() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#1D9E75] text-xs font-bold text-white">A</span>
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#178260] text-xs font-bold text-white">A</span>
               <span className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#5ee0b1]">AI Co-owner</span>
               <span className="h-1.5 w-1.5 rounded-full bg-[#1D9E75] animate-pulse" />
             </div>
@@ -331,7 +331,7 @@ export function MorningCommandCentre() {
             >
               {loading ? '…' : '↺'} Refresh
             </button>
-            <Link href="/dashboard/ask-aria" className="inline-flex items-center gap-2 rounded-xl bg-[#1D9E75] px-3 py-2 text-xs font-semibold text-white hover:bg-[#188765]">
+            <Link href="/dashboard/ask-aria" className="inline-flex items-center gap-2 rounded-xl bg-[#178260] px-3 py-2 text-xs font-semibold text-white hover:bg-[#188765]">
               Ask Aria
               <ChevronRight className="h-3.5 w-3.5" />
             </Link>
@@ -357,7 +357,7 @@ export function MorningCommandCentre() {
                 )}
               </div>
               {live?.data_status?.last_sale_at && (
-                <p className="text-[10px] text-white/30">Last sale: {new Date(live.data_status.last_sale_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</p>
+                <p className="text-[10px] text-white/50">Last sale: {new Date(live.data_status.last_sale_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}</p>
               )}
             </div>
 
@@ -372,30 +372,30 @@ export function MorningCommandCentre() {
                 {live.live_summary && (
                 <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
                   <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-                    <p className="text-[10px] uppercase tracking-[.12em] text-white/35">Today&apos;s revenue</p>
+                    <p className="text-[10px] uppercase tracking-[.12em] text-white/55">Today&apos;s revenue</p>
                     <p className="mt-1 text-xl font-semibold text-white">A${((live.live_summary.today_revenue_cents ?? 0) / 100).toFixed(0)}</p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-                    <p className="text-[10px] uppercase tracking-[.12em] text-white/35">Transactions</p>
+                    <p className="text-[10px] uppercase tracking-[.12em] text-white/55">Transactions</p>
                     <p className="mt-1 text-xl font-semibold text-white">{live.live_summary.today_transaction_count ?? 0}</p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-                    <p className="text-[10px] uppercase tracking-[.12em] text-white/35">vs Yesterday</p>
+                    <p className="text-[10px] uppercase tracking-[.12em] text-white/55">vs Yesterday</p>
                     {live.live_summary.today_vs_yesterday_pct != null ? (
                       <p className={`mt-1 flex items-center gap-1 text-xl font-semibold ${live.live_summary.today_vs_yesterday_pct >= 0 ? 'text-[#8ff1c9]' : 'text-red-300'}`}>
                         {live.live_summary.today_vs_yesterday_pct >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
                         {live.live_summary.today_vs_yesterday_pct > 0 ? '+' : ''}{live.live_summary.today_vs_yesterday_pct}%
                       </p>
-                    ) : <p className="mt-1 text-sm text-white/35">No prior data</p>}
+                    ) : <p className="mt-1 text-sm text-white/55">No prior data</p>}
                   </div>
                   <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-                    <p className="text-[10px] uppercase tracking-[.12em] text-white/35">vs Last week</p>
+                    <p className="text-[10px] uppercase tracking-[.12em] text-white/55">vs Last week</p>
                     {live.live_summary.today_vs_last_week_pct != null ? (
                       <p className={`mt-1 flex items-center gap-1 text-xl font-semibold ${live.live_summary.today_vs_last_week_pct >= 0 ? 'text-[#8ff1c9]' : 'text-red-300'}`}>
                         {live.live_summary.today_vs_last_week_pct >= 0 ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
                         {live.live_summary.today_vs_last_week_pct > 0 ? '+' : ''}{live.live_summary.today_vs_last_week_pct}%
                       </p>
-                    ) : <p className="mt-1 text-sm text-white/35">No prior data</p>}
+                    ) : <p className="mt-1 text-sm text-white/55">No prior data</p>}
                   </div>
                 </div>
                 )}
@@ -410,7 +410,7 @@ export function MorningCommandCentre() {
                       }`}>
                         <AlertTriangle className={`mt-0.5 h-3.5 w-3.5 flex-shrink-0 ${
                           alert.severity === 'critical' ? 'text-red-400' :
-                          alert.severity === 'warning' ? 'text-amber-400' : 'text-white/40'
+                          alert.severity === 'warning' ? 'text-amber-400' : 'text-white/55'
                         }`} />
                         <div>
                           <p className="text-xs font-semibold text-white">{alert.title}</p>
@@ -430,11 +430,11 @@ export function MorningCommandCentre() {
 
                 {live.live_summary && (live.live_summary.top_products_today ?? []).length > 0 && (
                   <div className="mt-3">
-                    <p className="mb-2 text-[10px] uppercase tracking-[.12em] text-white/30">Top sellers today</p>
+                    <p className="mb-2 text-[10px] uppercase tracking-[.12em] text-white/50">Top sellers today</p>
                     <div className="flex flex-wrap gap-2">
                       {live.live_summary.top_products_today.slice(0, 5).map(p => (
                         <span key={p.name} className="rounded-full border border-white/10 bg-black/20 px-3 py-1 text-xs text-white/60">
-                          {p.name} <span className="text-white/30">×{p.qty}</span>
+                          {p.name} <span className="text-white/50">×{p.qty}</span>
                         </span>
                       ))}
                     </div>
@@ -448,20 +448,20 @@ export function MorningCommandCentre() {
         <Panel>
           <SectionTitle icon={<Database className="h-4 w-4" />} title="Data Status" />
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <StatusPill label="POS connected" connected={status.has_pos_connection} />
-            <StatusPill label="Sales data" connected={status.has_sales_data} />
-            <StatusPill label="Products" connected={status.has_product_data} />
-            <StatusPill label="Inventory" connected={status.has_inventory_data} />
-            <StatusPill label="Supplier costs" connected={status.has_supplier_data} />
-            <StatusPill label="Customers" connected={status.has_customer_data} />
-            <StatusPill label="Staff" connected={status.has_staff_data} />
-            <StatusPill label="Uploaded data" connected={status.has_uploaded_data} />
+            <StatusPill label="POS connected" connected={status.has_pos_connection} checking={loading} />
+            <StatusPill label="Sales data" connected={status.has_sales_data} checking={loading} />
+            <StatusPill label="Products" connected={status.has_product_data} checking={loading} />
+            <StatusPill label="Inventory" connected={status.has_inventory_data} checking={loading} />
+            <StatusPill label="Supplier costs" connected={status.has_supplier_data} checking={loading} />
+            <StatusPill label="Customers" connected={status.has_customer_data} checking={loading} />
+            <StatusPill label="Staff" connected={status.has_staff_data} checking={loading} />
+            <StatusPill label="Uploaded data" connected={status.has_uploaded_data} checking={loading} />
             <div className="rounded-xl border border-white/10 bg-black/20 p-3 sm:col-span-2 lg:col-span-4">
-              <p className="text-[10px] uppercase tracking-[.12em] text-white/35">Last sync/import</p>
+              <p className="text-[10px] uppercase tracking-[.12em] text-white/55">Last sync/import</p>
               <p className="mt-1 text-xs font-medium text-white/65">{loading ? 'Checking...' : dateLabel(status.last_sync_at)}</p>
             </div>
           </div>
-          {!hasAnyData && (
+          {!loading && !hasAnyData && (
             <div className="mt-4 rounded-xl border border-amber-300/20 bg-amber-500/10 p-4">
               <p className="text-sm font-medium text-amber-100">Aria is ready, but live business data is not connected yet.</p>
               <p className="mt-1 text-xs leading-relaxed text-amber-100/70">
@@ -469,13 +469,13 @@ export function MorningCommandCentre() {
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {business?.pos_enabled !== false && (
-                  <Link href="/pos" className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D9E75] px-3 py-2 text-xs font-semibold text-white hover:bg-[#188765]">Open Aria POS</Link>
+                  <Link href="/pos" className="inline-flex items-center gap-1.5 rounded-xl bg-[#178260] px-3 py-2 text-xs font-semibold text-white hover:bg-[#188765]">Open Aria POS</Link>
                 )}
                 <OnboardingLink href="/dashboard/integrations" label="Connect existing POS" />
                 {business?.pos_enabled !== false && (
                   <OnboardingLink href="/pos/products" label="Add products" />
                 )}
-                <Link href="/dashboard/import-data" className="text-xs text-white/35 hover:text-white/60 underline px-1">Import historical data</Link>
+                <Link href="/dashboard/import-data" className="text-xs text-white/55 hover:text-white/60 underline px-1">Import historical data</Link>
               </div>
             </div>
           )}
@@ -487,10 +487,10 @@ export function MorningCommandCentre() {
             {typeof data.business_health_score === 'number' ? (
               <div>
                 <p className="text-5xl font-semibold text-white">{data.business_health_score}</p>
-                <p className="mt-2 text-sm text-white/45">Calculated from connected business records.</p>
+                <p className="mt-2 text-sm text-white/55">Calculated from connected business records.</p>
               </div>
             ) : (
-              <EmptyMessage text="Connect sales, product and inventory data to calculate business health." />
+              <EmptyMessage text={loading ? CHECKING : "Connect sales, product and inventory data to calculate business health."} />
             )}
           </Panel>
 
@@ -505,12 +505,12 @@ export function MorningCommandCentre() {
                       <span className={`text-[10px] font-semibold uppercase ${severityClass[observation.severity]}`}>{observation.severity}</span>
                     </div>
                     <p className="mt-2 text-xs leading-relaxed text-white/50">{observation.what_happened}</p>
-                    <p className="mt-2 text-xs leading-relaxed text-white/35">{observation.what_it_means}</p>
+                    <p className="mt-2 text-xs leading-relaxed text-white/55">{observation.what_it_means}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <EmptyMessage text={status.missing_required_data.length ? `Start using Aria POS to generate live intelligence. Missing: ${status.missing_required_data.join(', ')}.` : 'No urgent changes found in connected records.'} />
+              <EmptyMessage text={loading ? CHECKING : status.missing_required_data.length ? `Start using Aria POS to generate live intelligence. Missing: ${status.missing_required_data.join(', ')}.` : 'No urgent changes found in connected records.'} />
             )}
           </Panel>
         </div>
@@ -539,7 +539,7 @@ export function MorningCommandCentre() {
                         </div>
                         {action.evidence.length > 0 && (
                           <div className="mt-3 rounded-lg bg-black/20 px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-[.12em] text-white/30">Evidence used</p>
+                            <p className="text-[10px] uppercase tracking-[.12em] text-white/50">Evidence used</p>
                             <ul className="mt-1 space-y-1 text-[11px] text-white/50">
                               {action.evidence.slice(0, 4).map(item => <li key={item}>{item}</li>)}
                             </ul>
@@ -558,7 +558,7 @@ export function MorningCommandCentre() {
               })}
             </div>
           ) : (
-            <EmptyMessage text="No recommendations yet. Start using Aria POS to generate live intelligence." />
+            <EmptyMessage text={loading ? CHECKING : "No recommendations yet. Start using Aria POS to generate live intelligence."} />
           )}
         </Panel>
 
@@ -578,14 +578,14 @@ export function MorningCommandCentre() {
             <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-4">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#8ff1c9]">Aria explains</p>
-                <button onClick={() => setWhy(null)} className="text-white/35 hover:text-white"><X className="h-4 w-4" /></button>
+                <button onClick={() => setWhy(null)} className="text-white/55 hover:text-white"><X className="h-4 w-4" /></button>
               </div>
               {whyLoading ? (
-                <p className="text-sm text-white/45">Checking the evidence...</p>
+                <p className="text-sm text-white/55">Checking the evidence...</p>
               ) : (
                 <>
                   <p className="text-sm leading-relaxed text-white/65">{markdownToPlainLines(String(why?.summary ?? ''))}</p>
-                  {why?.missing_data?.length ? <p className="mt-2 text-xs text-white/35">Missing data: {why.missing_data.join(', ')}</p> : null}
+                  {why?.missing_data?.length ? <p className="mt-2 text-xs text-white/55">Missing data: {why.missing_data.join(', ')}</p> : null}
                 </>
               )}
             </div>
@@ -599,9 +599,9 @@ export function MorningCommandCentre() {
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold text-white">Edit recommendation</p>
-                <p className="mt-1 text-xs text-white/40">This saves your edited version as an owner-reviewed action.</p>
+                <p className="mt-1 text-xs text-white/55">This saves your edited version as an owner-reviewed action.</p>
               </div>
-              <button onClick={() => setEditing(null)} className="text-white/35 hover:text-white"><X className="h-4 w-4" /></button>
+              <button onClick={() => setEditing(null)} className="text-white/55 hover:text-white"><X className="h-4 w-4" /></button>
             </div>
             <textarea
               value={editing.recommendation}
@@ -615,7 +615,7 @@ export function MorningCommandCentre() {
                   persist(editing, 'edited');
                   setEditing(null);
                 }}
-                className="rounded-xl bg-[#1D9E75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#188765]"
+                className="rounded-xl bg-[#178260] px-4 py-2 text-xs font-semibold text-white hover:bg-[#188765]"
               >
                 Save edit
               </button>
@@ -640,12 +640,15 @@ function Panel({ children }: { children: React.ReactNode }) {
   return <div className="rounded-2xl border border-white/10 bg-white/[0.025] p-4">{children}</div>;
 }
 
-function StatusPill({ label, connected }: { label: string; connected: boolean }) {
+const CHECKING = 'Checking your records…'
+
+// PHONE-PASS — while the check is still running it said "Not connected" for everything, which reads as a fault.
+function StatusPill({ label, connected, checking }: { label: string; connected: boolean; checking?: boolean }) {
   return (
     <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-      <p className="text-[10px] uppercase tracking-[.12em] text-white/35">{label}</p>
-      <p className={`mt-1 text-xs font-semibold ${connected ? 'text-[#8ff1c9]' : 'text-white/35'}`}>
-        {connected ? 'Connected' : 'Not connected'}
+      <p className="text-[10px] uppercase tracking-[.12em] text-white/55">{label}</p>
+      <p className={`mt-1 text-xs font-semibold ${connected ? 'text-[#8ff1c9]' : 'text-white/55'}`}>
+        {connected ? 'Connected' : checking ? 'Checking…' : 'Not connected'}
       </p>
     </div>
   );
@@ -656,7 +659,7 @@ function EmptyMessage({ text }: { text: string }) {
     <div className="rounded-xl border border-white/10 bg-black/20 p-4">
       <div className="flex gap-3">
         <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-300" />
-        <p className="text-sm leading-relaxed text-white/45">{text}</p>
+        <p className="text-sm leading-relaxed text-white/55">{text}</p>
       </div>
     </div>
   );
@@ -665,7 +668,7 @@ function EmptyMessage({ text }: { text: string }) {
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
     <p className="rounded-lg bg-black/20 px-3 py-2 text-[11px] leading-relaxed text-white/55">
-      <span className="block text-white/30">{label}</span>
+      <span className="block text-white/50">{label}</span>
       {value || 'Not available'}
     </p>
   );

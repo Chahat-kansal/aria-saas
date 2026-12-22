@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -39,7 +40,7 @@ const surface = 'rgba(255,255,255,0.04)'
 const border = '1px solid rgba(255,255,255,0.08)'
 
 const statusColor: Record<string, string> = {
-  draft: 'rgba(255,255,255,0.3)',
+  draft: 'rgba(255,255,255,0.5)',
   reviewed: '#F59E0B',
   lodged: '#7FB897',
   amended: '#8B5CF6',
@@ -49,7 +50,7 @@ const treatmentColor: Record<string, string> = {
   taxable: 'rgba(255,255,255,0.6)',
   gst_free: 'rgba(127,184,151,0.8)',
   input_taxed: 'rgba(245,158,11,0.8)',
-  out_of_scope: 'rgba(255,255,255,0.3)',
+  out_of_scope: 'rgba(255,255,255,0.5)',
 }
 
 export default function BasPage() {
@@ -101,21 +102,22 @@ export default function BasPage() {
 
   const generateDraft = async () => {
     setGeneratingDraft(true)
-    await fetch('/api/agents/bas/draft', { method: 'POST' })
+    const saved = (await saveFetch('/api/agents/bas/draft', { method: 'POST' })).ok
     setGeneratingDraft(false)
+    if (!saved) return
     void loadData()
   }
 
   const updateDraftStatus = async (id: string, status: string) => {
     setUpdatingId(id)
-    await fetch('/api/agents/bas/draft/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    await saveFetch('/api/agents/bas/draft/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
     setUpdatingId(null)
     void loadData()
   }
 
   const runClassification = async () => {
     setClassifying(true)
-    const res = await fetch('/api/agents/bas/classify-products', { method: 'POST' })
+    const res = await saveFetch('/api/agents/bas/classify-products', { method: 'POST' })
     if (res.ok) { const d = await res.json() as typeof classifyResult; setClassifyResult(d) }
     setClassifying(false)
     void loadData()
@@ -123,7 +125,7 @@ export default function BasPage() {
 
   const markSuperPaid = async (id: string, amount: number) => {
     setUpdatingId(id)
-    await fetch('/api/agents/bas/super?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'paid', payment_amount: amount }) })
+    await saveFetch('/api/agents/bas/super?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'paid', payment_amount: amount }) })
     setUpdatingId(null)
     void loadData()
   }
@@ -140,20 +142,20 @@ export default function BasPage() {
       {/* Header */}
       <div style={{ marginBottom: 28 }}>
         <h1 style={{ color: '#fff', fontSize: 22, fontWeight: 700, margin: 0 }}>Tax &amp; BAS Compliance</h1>
-        <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, margin: '6px 0 0' }}>Business Activity Statement · Super obligations · Product GST classification</p>
+        <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, margin: '6px 0 0' }}>Business Activity Statement · Super obligations · Product GST classification</p>
       </div>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 0 }}>
         {(['current','history','classification','super','settings'] as TabId[]).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 16px', borderRadius: '8px 8px 0 0', border: 'none', background: tab === t ? 'rgba(45,82,64,0.4)' : 'transparent', color: tab === t ? '#7FB897' : 'rgba(255,255,255,0.4)', fontSize: 13, fontWeight: tab === t ? 600 : 400, cursor: 'pointer', textTransform: 'capitalize' }}>
+          <button key={t} onClick={() => setTab(t)} style={{ padding: '8px 16px', borderRadius: '8px 8px 0 0', border: 'none', background: tab === t ? 'rgba(45,82,64,0.4)' : 'transparent', color: tab === t ? '#7FB897' : 'rgba(255,255,255,0.55)', fontSize: 13, fontWeight: tab === t ? 600 : 400, cursor: 'pointer', textTransform: 'capitalize' }}>
             {t === 'current' ? 'Current Quarter' : t === 'classification' ? 'Product Classification' : t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>
 
       {loading ? (
-        <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 60 }}>Loading BAS data...</div>
+        <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 60 }}>Loading BAS data...</div>
       ) : (
         <>
           {/* ── Current Quarter ── */}
@@ -168,11 +170,11 @@ export default function BasPage() {
                       : 'No BAS draft for the current quarter yet.'}
                   </p>
                   {latestOlderDraft && (
-                    <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: 12, marginBottom: 20 }}>
+                    <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, marginBottom: 20 }}>
                       Your most recent draft is for {latestOlderDraft.quarter} — it is under History.
                     </p>
                   )}
-                  <button onClick={generateDraft} disabled={generatingDraft} style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+                  <button onClick={generateDraft} disabled={generatingDraft} style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
                     {generatingDraft ? 'Generating...' : 'Generate BAS Draft'}
                   </button>
                 </div>
@@ -182,7 +184,7 @@ export default function BasPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
                     <div>
                       <h2 style={{ color: '#fff', fontSize: 18, fontWeight: 700, margin: 0 }}>{currentDraft.quarter}</h2>
-                      <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, margin: '4px 0 0' }}>
+                      <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, margin: '4px 0 0' }}>
                         {auDate(currentDraft.period_start)} to {auDate(currentDraft.period_end)} · Due {auDate(currentDraft.due_date)}
                       </p>
                       {draftFacts?.pageLabel && (
@@ -208,7 +210,7 @@ export default function BasPage() {
                   )}
 
                   {/* BAS Fields */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 24 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 20, marginBottom: 24 }}>
                     <div style={{ background: surface, border, borderRadius: 14, padding: 20 }}>
                       <h4 style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11, fontWeight: 700, margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: 1 }}>GST on Sales</h4>
                       {[
@@ -265,16 +267,16 @@ export default function BasPage() {
                       <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 36, color: '#7FB897', marginBottom: 6 }}>
                         ${Number(currentDraft.total_payable).toFixed(2)}
                       </div>
-                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Due {auDate(currentDraft.due_date)}</div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Due {auDate(currentDraft.due_date)}</div>
                     </div>
                   </div>
 
                   {/* Handover summary */}
                   {currentDraft.handover_summary && (
                     <div style={{ background: 'rgba(255,255,255,0.03)', border, borderRadius: 12, padding: 16, marginBottom: 20 }}>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Accountant Summary</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Accountant Summary</div>
                       {draftFacts?.status === 'in_progress' && (
-                        <p style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12, margin: '0 0 8px' }}>Written from quarter-to-date figures — they will change until the quarter ends. Tap Regenerate for a fresh summary.</p>
+                        <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '0 0 8px' }}>Written from quarter-to-date figures — they will change until the quarter ends. Tap Regenerate for a fresh summary.</p>
                       )}
                       {/* FIX-HONESTY-1 — the summary is model text and arrived as raw markdown ("## BAS Handover
                           Notes", "**Period:**", "---", ">"). Shown as plain lines, never as syntax. */}
@@ -304,13 +306,13 @@ export default function BasPage() {
           {tab === 'history' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {drafts.length === 0 ? (
-                <div style={{ color: 'rgba(255,255,255,0.3)', textAlign: 'center', padding: 40 }}>No BAS history yet</div>
+                <div style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', padding: 40 }}>No BAS history yet</div>
               ) : drafts.map(d => (
                 <div key={d.id} style={{ background: surface, border, borderRadius: 12, padding: '14px 20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <span style={{ fontSize: 14, fontWeight: 600, color: '#fff' }}>{d.quarter}</span>
-                      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginLeft: 12 }}>{auDate(d.period_start)} to {auDate(d.period_end)}</span>
+                      <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginLeft: 12 }}>{auDate(d.period_start)} to {auDate(d.period_end)}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
                       <span style={{ fontSize: 13, color: '#7FB897' }}>Net GST: ${Number(d.net_gst).toFixed(0)}</span>
@@ -334,7 +336,7 @@ export default function BasPage() {
                     Needs Review ({classifications.filter(c => !c.ai_confidence || c.ai_confidence < 0.7).length})
                   </button>
                 </div>
-                <button onClick={runClassification} disabled={classifying} style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                <button onClick={runClassification} disabled={classifying} style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
                   {classifying ? 'Running AI classification...' : 'Run AI classification'}
                 </button>
               </div>
@@ -346,22 +348,22 @@ export default function BasPage() {
               )}
 
               <div className="m-table-scroll" style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 520 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 520 }}>
                   {['Product', 'Treatment', 'Confidence', 'Source'].map(h => (
-                    <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
+                    <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
                   ))}
                 </div>
                 {filteredClassifications.slice(0, 50).map(c => (
-                  <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 0, minWidth: 520, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', background: (!c.ai_confidence || c.ai_confidence < 0.7) ? 'rgba(239,68,68,0.04)' : undefined }}>
+                  <div key={c.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 0, minWidth: 520, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', background: (!c.ai_confidence || c.ai_confidence < 0.7) ? 'rgba(239,68,68,0.04)' : undefined }}>
                     <div>
                       <div style={{ fontSize: 13, color: '#fff' }}>{c.pos_products?.name ?? c.product_id}</div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>{c.pos_products?.category ?? ''}</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{c.pos_products?.category ?? ''}</div>
                     </div>
                     <div style={{ fontSize: 12, color: treatmentColor[c.gst_treatment] ?? 'rgba(255,255,255,0.5)', fontWeight: 600 }}>{c.gst_treatment}</div>
                     <div style={{ fontSize: 12, color: c.ai_confidence && c.ai_confidence >= 0.7 ? '#7FB897' : '#F59E0B' }}>
                       {c.ai_confidence ? Math.round(c.ai_confidence * 100) + '%' : 'Manual'}
                     </div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'capitalize' }}>{c.classification_source.replace('_', ' ')}</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'capitalize' }}>{c.classification_source.replace('_', ' ')}</div>
                   </div>
                 ))}
               </div>
@@ -379,18 +381,18 @@ export default function BasPage() {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontSize: 22, color: '#7FB897' }}>
-                  ${totalSuperOwed.toFixed(0)} <span style={{ fontSize: 14, fontStyle: 'normal', color: 'rgba(255,255,255,0.4)' }}>total owed</span>
+                  ${totalSuperOwed.toFixed(0)} <span style={{ fontSize: 14, fontStyle: 'normal', color: 'rgba(255,255,255,0.55)' }}>total owed</span>
                 </div>
               </div>
 
               <div className="m-table-scroll" style={{ background: surface, border, borderRadius: 14, overflow: 'hidden' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 600 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 0, padding: '10px 16px', borderBottom: border, minWidth: 600 }}>
                   {['Staff', 'Quarter', 'Earnings', 'Super owed', 'Due date', 'Status'].map(h => (
-                    <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
+                    <div key={h} style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>
                   ))}
                 </div>
                 {superObligations.slice(0, 30).map(s => (
-                  <div key={s.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1fr', gap: 0, minWidth: 600, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', alignItems: 'center' }}>
+                  <div key={s.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 0, minWidth: 600, padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.04)', alignItems: 'center' }}>
                     <div style={{ fontSize: 13, color: '#fff' }}>{s.staff_name}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{s.quarter}</div>
                     <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>${Number(s.ordinary_time_earnings).toFixed(0)}</div>

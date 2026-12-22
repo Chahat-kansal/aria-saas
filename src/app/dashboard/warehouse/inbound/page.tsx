@@ -123,7 +123,7 @@ export default function InboundPage() {
           </button>
         )}
         {flowState !== 'list' && flowState !== 'complete' && (
-          <button onClick={resetFlow} className="text-xs px-3 py-2 rounded-xl" style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.1)' }}>
+          <button onClick={resetFlow} className="text-xs px-3 py-2 rounded-xl" style={{ color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.1)' }}>
             Cancel
           </button>
         )}
@@ -220,7 +220,7 @@ export default function InboundPage() {
             </div>
           </div>
           <div className="flex justify-between mt-6">
-            <button onClick={() => setFlowState('step1')} className="px-4 py-2.5 rounded-xl text-sm" style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.1)' }}>← Back</button>
+            <button onClick={() => setFlowState('step1')} className="px-4 py-2.5 rounded-xl text-sm" style={{ color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.1)' }}>← Back</button>
             <button onClick={() => setFlowState('step3')} className="px-5 py-2.5 rounded-xl text-sm font-medium text-white" style={{ background: '#1D9E75' }}>Next →</button>
           </div>
         </div>
@@ -306,7 +306,7 @@ export default function InboundPage() {
               {discrepancies > 0 && <span className="ml-2 text-amber-400">⚠ {discrepancies} discrepancies</span>}
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setFlowState('step2')} className="px-4 py-2 rounded-xl text-sm" style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.1)' }}>← Back</button>
+              <button onClick={() => setFlowState('step2')} className="px-4 py-2 rounded-xl text-sm" style={{ color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.1)' }}>← Back</button>
               <button onClick={handleConfirm} disabled={submitting || lines.every(l => !l.item_id)} className="px-5 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ background: '#1D9E75' }}>
                 {submitting ? 'Confirming…' : 'Confirm Receiving'}
               </button>

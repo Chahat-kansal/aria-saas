@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
@@ -40,7 +41,7 @@ const C = {
   borderActive: 'rgba(127,184,151,0.18)',
   text: '#fff',
   muted: 'rgba(255,255,255,0.6)',
-  tertiary: 'rgba(255,255,255,0.35)',
+  tertiary: 'rgba(255,255,255,0.55)',
   danger: '#f87171',
   warning: '#fbbf24',
   info: '#85b7eb',
@@ -151,20 +152,22 @@ export default function WholesalePage() {
   async function handleSendInvoice(orderId: string) {
     setActionLoading('send-' + orderId)
     setOpenMenu(null)
-    await fetch('/api/wholesale/orders/' + orderId + '/send', { method: 'POST' })
+    const saved = (await saveFetch('/api/wholesale/orders/' + orderId + '/send', { method: 'POST' })).ok
     setActionLoading(null)
+    if (!saved) return
     fetchOrders()
   }
 
   async function handleMarkPaid(orderId: string) {
     setActionLoading('paid-' + orderId)
     setOpenMenu(null)
-    await fetch('/api/wholesale/orders/' + orderId, {
+    const saved = (await saveFetch('/api/wholesale/orders/' + orderId, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'paid' }),
-    })
+    })).ok
     setActionLoading(null)
+    if (!saved) return
     fetchOrders()
   }
 
@@ -255,7 +258,7 @@ export default function WholesalePage() {
           ) : ordersError ? (
             <div role="alert" style={{ padding: 24, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, flex: 1, minWidth: 200 }}>{ordersError} Your orders are not shown because they could not be read — not because there are none.</span>
-              <button onClick={() => fetchOrders()} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+              <button onClick={() => fetchOrders()} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
             </div>
           ) : orders.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '48px 24px', color: C.muted }}>

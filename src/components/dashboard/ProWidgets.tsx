@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useCountUp } from '@/lib/anim/use-count-up'
@@ -7,7 +8,7 @@ import { weatherPlaceLabel } from '@/lib/aria/all-clear-verdict'
 
 const G = '#1D9E75'
 const CARD: React.CSSProperties = { padding: '16px 20px', borderRadius: 14, border: '1px solid rgba(255,255,255,0.07)', background: '#13131a' }
-const LABEL: React.CSSProperties = { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.3)', marginBottom: 10 } as const
+const LABEL: React.CSSProperties = { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.5)', marginBottom: 10 } as const
 
 // ─── 1. Live Revenue Ticker ───────────────────────────────────────────────────
 export function LiveRevenueTicker({ businessId }: { businessId: string }) {
@@ -69,14 +70,14 @@ export function LiveRevenueTicker({ businessId }: { businessId: string }) {
   return (
     <div style={{ ...CARD, border: `1px solid ${flash ? G : 'rgba(255,255,255,0.07)'}`, background: flash ? 'rgba(29,158,117,0.1)' : '#13131a', transition: 'all 0.4s ease' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-        <span style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.4)' }}>Live revenue today</span>
+        <span style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'rgba(255,255,255,0.55)' }}>Live revenue today</span>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: G, display: 'inline-block', animation: 'pulse 2s infinite' }} />
       </div>
       <div style={{ fontSize: 28, fontWeight: 700, color: flash ? G : '#fff', transition: 'color 0.4s', lineHeight: 1 }}>
-        A${revenueDisplay.toFixed(0)}
+        A${Math.round(revenueDisplay).toLocaleString('en-AU')}
       </div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 6 }}>
-        {count} transaction{count !== 1 ? 's' : ''}{count > 0 ? ` · avg A$${avg.toFixed(0)}` : ''}
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 6 }}>
+        {count} transaction{count !== 1 ? 's' : ''}{count > 0 ? ` · avg A$${Math.round(avg).toLocaleString('en-AU')}` : ''}
       </div>
     </div>
   )
@@ -107,8 +108,8 @@ export function ThreeWayRevenue({ businessId }: { businessId: string }) {
     const display = useCountUp(value)
     return (
       <div style={{ flex: 1, minWidth: 140, padding: '14px 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.03)' }}>
-        <div style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', marginBottom: 8 }}>{label}</div>
-        <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', lineHeight: 1 }}>A${display.toFixed(0)}</div>
+        <div style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>{label}</div>
+        <div style={{ fontSize: 22, fontWeight: 700, color: '#fff', lineHeight: 1 }}>A${Math.round(display).toLocaleString('en-AU')}</div>
         {p !== null && (
           <div style={{ fontSize: 11, marginTop: 6, color: p >= 0 ? G : '#f87171' }}>
             {p >= 0 ? '↑' : '↓'} {Math.abs(p)}% vs {compareLabel}
@@ -162,7 +163,7 @@ export function HourlyHeatmap({ businessId }: { businessId: string }) {
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
         {['12am', '6am', '12pm', '6pm', '11pm'].map(l => (
-          <span key={l} style={{ fontSize: 9, color: 'rgba(255,255,255,0.2)' }}>{l}</span>
+          <span key={l} style={{ fontSize: 9, color: 'rgba(255,255,255,0.5)' }}>{l}</span>
         ))}
       </div>
     </div>
@@ -177,8 +178,10 @@ export function StaffOnShift({ businessId }: { businessId: string }) {
   const [loading, setLoading] = useState(true)
 
   const reload = useCallback(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    fetch(`/api/pos/timesheets?from=${today}`)
+    // A clock-in from the last 20 hours: 'from today' was the UTC day, so a 7 am start was missing until about 11 am,
+    // and an overnight shift dropped off at midnight.
+    const from = new Date(Date.now() - 20 * 3600_000).toISOString()
+    fetch(`/api/pos/timesheets?from=${encodeURIComponent(from)}`)
       .then(r => r.json())
       .then((d: { sessions?: Shift[] }) => setStaff((d.sessions ?? []).filter((s: Shift) => !s.clock_out)))
       .catch(() => {})
@@ -223,12 +226,12 @@ export function StaffOnShift({ businessId }: { businessId: string }) {
       `}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <p style={{ ...LABEL, marginBottom: 0 }}>Staff on shift</p>
-        <span style={{ fontSize: 11, color: staff.length > 0 ? G : 'rgba(255,255,255,0.3)' }}>{staff.length} clocked in</span>
+        <span style={{ fontSize: 11, color: staff.length > 0 ? G : 'rgba(255,255,255,0.5)' }}>{staff.length} clocked in</span>
       </div>
       {loading ? (
         <div style={{ height: 32, background: 'rgba(255,255,255,0.06)', borderRadius: 8 }} />
       ) : staff.length === 0 ? (
-        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>No staff clocked in</p>
+        <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No staff clocked in</p>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
           {staff.map((s, i) => (
@@ -239,7 +242,7 @@ export function StaffOnShift({ businessId }: { businessId: string }) {
               </div>
               <div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>{s.staff_name}</div>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)' }}>{elapsed(s.clock_in)}</div>
+                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>{elapsed(s.clock_in)}</div>
               </div>
             </div>
           ))}
@@ -270,11 +273,11 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
   const dismiss = async (id: string) => {
     setDismissing(prev => new Set([...prev, id]))
     try {
-      await fetch(`/api/aria/actions/${id}`, {
+      if (!(await saveFetch(`/api/aria/actions/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'ignored' }),
-      })
+      })).ok) return
       setActions(prev => prev.filter(a => a.id !== id))
     } finally {
       setDismissing(prev => { const s = new Set(prev); s.delete(id); return s })
@@ -300,9 +303,9 @@ export function AIActionStrip({ businessId }: { businessId: string }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
               <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>{catIcon[a.category] ?? '💡'} {a.title}</span>
               <button onClick={() => dismiss(a.id)} disabled={dismissing.has(a.id)}
-                style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1, flexShrink: 0 }}>✕</button>
+                style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1, flexShrink: 0 }}>✕</button>
             </div>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', lineHeight: 1.5, marginBottom: 10 }}>{markdownToPlainLines(String(a.recommendation ?? ''))}</p>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', lineHeight: 1.5, marginBottom: 10 }}>{markdownToPlainLines(String(a.recommendation ?? ''))}</p>
             <a href={`/dashboard/ask-aria?q=${encodeURIComponent(a.title)}`}
               style={{ fontSize: 11, fontWeight: 700, color: G, textDecoration: 'none' }}>Fix with Aria →</a>
           </div>
@@ -361,7 +364,7 @@ export function WeatherWidget({ lat, lng, place, timezone }: { lat?: number | nu
             {`${Number(w.rain) || 0}% chance of rain`}
           </div>
           {!hasCoords && (
-            <a href="/dashboard/settings" style={{ fontSize: 10, marginTop: 4, display: 'inline-block', color: 'rgba(255,255,255,0.45)' }}>
+            <a href="/dashboard/settings" style={{ fontSize: 10, marginTop: 4, display: 'inline-block', color: 'rgba(255,255,255,0.55)' }}>
               Add your address in Settings for your own forecast →
             </a>
           )}

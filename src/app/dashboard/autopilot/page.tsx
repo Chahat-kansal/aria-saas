@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -67,7 +68,7 @@ export default function AutopilotPage() {
   }
 
   async function updateAction(id: string, status: string) {
-    const res = await fetch('/api/aria/autopilot?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    const res = await saveFetch('/api/aria/autopilot?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
     const d = await res.json()
     if (d.action) { setActions(prev => prev.filter(a => a.id !== id)); if (status === 'approved') { await load() } }
   }
@@ -134,7 +135,7 @@ export default function AutopilotPage() {
       </div>
 
       {/* Stats row */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 1, borderBottom: '1px solid ' + C.border, background: C.border }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 1, borderBottom: '1px solid ' + C.border, background: C.border }}>
         {[
           { label: 'Pending', value: stats.pending, color: C.amber },
           { label: 'Approved', value: stats.approved, color: C.green },

@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { AriaSays } from '@/components/dashboard/AriaSays';
@@ -77,18 +78,20 @@ export default function OrdersPage() {
       target_stock: productOverrides[p.id]?.target_stock ? parseInt(productOverrides[p.id].target_stock) : null,
       reorder_notes: productOverrides[p.id]?.reorder_notes || null,
     }));
-    await fetch('/api/aria/reorder-settings', {
+    const saved = (await saveFetch('/api/aria/reorder-settings', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ settings, product_overrides }),
-    });
-    setSettingsSaving(false); setSettingsSaved(true);
+    })).ok
+    setSettingsSaving(false)
+    if (!saved) return
+    setSettingsSaved(true);
     setTimeout(() => setSettingsSaved(false), 2500);
   }
 
   async function generate() {
     if (!bid) return;
     setGenerating(true);
-    const res = await fetch('/api/aria/weekly-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) });
+    const res = await saveFetch('/api/aria/weekly-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) });
     const d = await res.json();
     if (d.draft) {
       setActiveDraft(d.draft);
@@ -103,7 +106,7 @@ export default function OrdersPage() {
   async function approve() {
     if (!bid || !activeDraft) return;
     setApproving(true);
-    const res = await fetch('/api/aria/weekly-order/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft_id: activeDraft.id, business_id: bid, items: editItems }) });
+    const res = await saveFetch('/api/aria/weekly-order/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft_id: activeDraft.id, business_id: bid, items: editItems }) });
     const d = await res.json();
     if (d.draft) { setActiveDraft(d.draft); setDrafts(prev => prev.map(dr => dr.id === d.draft.id ? d.draft : dr)); }
     setApproving(false);
@@ -111,7 +114,7 @@ export default function OrdersPage() {
 
   async function discard() {
     if (!bid || !activeDraft) return;
-    await fetch(`/api/aria/weekly-order/${activeDraft.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, status: 'cancelled' }) });
+    if (!(await saveFetch(`/api/aria/weekly-order/${activeDraft.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, status: 'cancelled' }) })).ok) return
     setActiveDraft(null); setEditItems([]);
     setDrafts(prev => prev.filter(dr => dr.id !== activeDraft.id));
   }

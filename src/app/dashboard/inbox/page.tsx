@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { sentimentLabel } from '@/lib/aria/fix-round-4a-data'
 import { useState, useEffect, useCallback } from 'react'
 
@@ -88,7 +89,7 @@ export default function InboxPage() {
     if (!selected || selected.source !== 'marketplace_chat' || !reply.trim()) return
     setSending(true)
     try {
-      const r = await fetch('/api/community/owner/chats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: selected.id, text: reply.trim() }) }).then(x => x.json())
+      const r = await saveFetch('/api/community/owner/chats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: selected.id, text: reply.trim() }) }).then(x => x.json())
       if (r.blocked) { alert(r.reason ?? 'Message blocked'); }
       else { setReply(''); const d = await fetch(`/api/dashboard/inbox?source=marketplace_chat&id=${selected.id}`).then(x => x.json()); setDetail(d.detail ?? null) }
     } catch (e) { console.warn('[non-fatal]', e) }

@@ -1,5 +1,6 @@
 'use client'
 
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -53,7 +54,7 @@ export default function HypothesesPage() {
     try {
       const body: Record<string, unknown> = { status }
       if (status === 'rejected') body.rejection_reason = 'Dismissed by owner from hypotheses board'
-      const res = await fetch('/api/aria/hypotheses/' + id, {
+      const res = await saveFetch('/api/aria/hypotheses/' + id, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
       if (res.ok) setItems(prev => prev.map(h => h.id === id ? { ...h, status } : h))
@@ -85,7 +86,7 @@ export default function HypothesesPage() {
       </p>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 20, alignItems: 'center' }}>
-        <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12 }}>Sort by</span>
+        <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>Sort by</span>
         {(['confidence', 'impact', 'category'] as SortKey[]).map(k => (
           <button key={k} onClick={() => setSort(k)} style={{
             padding: '5px 12px', borderRadius: 8, fontSize: 12, cursor: 'pointer', textTransform: 'capitalize',
@@ -109,7 +110,7 @@ export default function HypothesesPage() {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontSize: 11, textTransform: 'capitalize', color: 'rgba(255,255,255,0.6)', background: 'rgba(255,255,255,0.06)', padding: '3px 9px', borderRadius: 999 }}>{h.category}</span>
                 <span style={{ fontSize: 11, color: RISK_COLOR[h.risk_level] ?? '#999', border: `1px solid ${RISK_COLOR[h.risk_level] ?? '#999'}55`, padding: '3px 9px', borderRadius: 999 }}>{h.risk_level} risk</span>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>{Math.round(Number(h.confidence) * 100)}% confidence</span>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{Math.round(Number(h.confidence) * 100)}% confidence</span>
                 {h.predicted_impact_label && (
                   <span style={{ marginLeft: 'auto', fontSize: 13, fontWeight: 600, color: '#7FB897' }}>{h.predicted_impact_label}</span>
                 )}
@@ -129,7 +130,7 @@ export default function HypothesesPage() {
                 }}>Dismiss</button>
                 <button onClick={() => setExpanded(p => ({ ...p, [h.id]: !p[h.id] }))} style={{
                   marginLeft: 'auto', padding: '7px 12px', borderRadius: 8, border: 'none', background: 'transparent',
-                  color: 'rgba(255,255,255,0.4)', fontSize: 12, cursor: 'pointer',
+                  color: 'rgba(255,255,255,0.55)', fontSize: 12, cursor: 'pointer',
                 }}>{expanded[h.id] ? 'Hide' : 'Details'}</button>
               </div>
             </div>
@@ -143,7 +144,7 @@ export default function HypothesesPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {decided.slice(0, 8).map(h => (
               <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'rgba(255,255,255,0.5)', padding: '8px 12px', background: 'rgba(255,255,255,0.02)', borderRadius: 8 }}>
-                <span style={{ color: h.status === 'accepted' ? '#7FB897' : 'rgba(255,255,255,0.35)' }}>{h.status === 'accepted' ? '✓ Accepted' : '✕ Dismissed'}</span>
+                <span style={{ color: h.status === 'accepted' ? '#7FB897' : 'rgba(255,255,255,0.55)' }}>{h.status === 'accepted' ? '✓ Accepted' : '✕ Dismissed'}</span>
                 <span style={{ color: 'rgba(255,255,255,0.7)' }}>{h.title}</span>
                 {h.outcome_verdict && <span style={{ marginLeft: 'auto', fontSize: 11 }}>outcome: {h.outcome_verdict}</span>}
               </div>

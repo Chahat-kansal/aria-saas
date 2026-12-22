@@ -58,7 +58,7 @@ export function BestTimesHeatmap({
 
   if (loading) {
     return (
-      <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13, padding: 24, textAlign: 'center' }}>
+      <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, padding: 24, textAlign: 'center' }}>
         Loading engagement data…
       </div>
     )
@@ -71,7 +71,7 @@ export function BestTimesHeatmap({
         <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, margin: '0 0 6px' }}>
           Post more to unlock your personal best times.
         </p>
-        <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12, margin: 0 }}>
+        <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, margin: 0 }}>
           Using industry defaults for now. Come back after 10+ published posts.
         </p>
       </div>
@@ -80,7 +80,7 @@ export function BestTimesHeatmap({
 
   return (
     <div style={{ position: 'relative' }}>
-      <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '0 0 12px' }}>
+      <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '0 0 12px' }}>
         Engagement heatmap — darker = higher average engagement. Click any cell to schedule.
       </p>
 
@@ -91,7 +91,7 @@ export function BestTimesHeatmap({
               <td style={{ width: 32 }} />
               {HOURS.filter((_, i) => i % 2 === 0).map((h, idx) => (
                 <th key={h} colSpan={2}
-                  style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)', fontWeight: 400, textAlign: 'center', paddingBottom: 4, width: 20 }}>
+                  style={{ fontSize: 9, color: 'rgba(255,255,255,0.5)', fontWeight: 400, textAlign: 'center', paddingBottom: 4, width: 20 }}>
                   {idx % 3 === 0 ? h : ''}
                 </th>
               ))}
@@ -100,7 +100,7 @@ export function BestTimesHeatmap({
           <tbody>
             {DAYS.map((day, dow) => (
               <tr key={day}>
-                <td style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', paddingRight: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                <td style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', paddingRight: 6, textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {day}
                 </td>
                 {Array.from({ length: 24 }, (_, hour) => {
@@ -143,11 +143,11 @@ export function BestTimesHeatmap({
 
       {/* Legend */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
-        <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>Low</span>
+        <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>Low</span>
         {[10, 30, 50, 70, 90].map(s => (
           <div key={s} style={{ width: 14, height: 14, borderRadius: 2, background: sageAlpha(s) }} />
         ))}
-        <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)' }}>High</span>
+        <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)' }}>High</span>
       </div>
     </div>
   )

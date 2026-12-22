@@ -149,7 +149,7 @@ export default function CustomerProfilePage() {
           {saveMsg && <span className="text-xs" style={{ color: saveMsg === 'Saved' ? '#7FB897' : '#ef4444' }}>{saveMsg}</span>}
           {showWinbackButton && (
             <button onClick={() => setShowWinback(true)} className="px-4 py-1.5 text-sm rounded-lg font-medium"
-              style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#ef4444' }}>
+              style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#F87171' }}>
               Send winback
             </button>
           )}
@@ -233,7 +233,7 @@ export default function CustomerProfilePage() {
               <input value={editTag} onChange={e => setEditTag(e.target.value)} onKeyDown={e => e.key === 'Enter' && addTag()}
                 placeholder="Add tag…" className="flex-1 px-2 py-1 rounded text-xs"
                 style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.2)', color: 'var(--text-primary)' }} />
-              <button onClick={addTag} className="px-3 py-1 text-xs rounded" style={{ background: '#2D5240', color: '#7FB897' }}>Add</button>
+              <button onClick={addTag} className="px-3 py-1 text-xs rounded" style={{ background: '#2D5240', color: '#9AD0B2' }}>Add</button>
             </div>
           </div>
 
@@ -315,7 +315,7 @@ export default function CustomerProfilePage() {
             {wbResult && <p className="text-xs" style={{ color: wbResult === 'SMS sent!' ? '#7FB897' : '#ef4444' }}>{wbResult}</p>}
             <div className="flex gap-2 justify-end">
               <button onClick={() => setShowWinback(false)} className="px-4 py-2 text-xs rounded-lg" style={{ border: '1px solid var(--divider)', color: 'var(--text-secondary)' }}>Cancel</button>
-              <button onClick={sendWinback} disabled={wbSending} className="px-4 py-2 text-xs rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897' }}>
+              <button onClick={sendWinback} disabled={wbSending} className="px-4 py-2 text-xs rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2' }}>
                 {wbSending ? 'Sending…' : 'Send SMS'}
               </button>
             </div>

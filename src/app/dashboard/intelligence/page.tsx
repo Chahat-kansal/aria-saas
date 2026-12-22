@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import Link from 'next/link'
@@ -29,7 +30,7 @@ const PRIORITY: Record<string, { label: string; color: string; rank: number }> =
   critical: { label: 'Critical', color: '#ef4444', rank: 0 },
   high:     { label: 'High',     color: '#f59e0b', rank: 1 },
   medium:   { label: 'Medium',   color: '#fbbf24', rank: 2 },
-  info:     { label: 'Low',      color: '#6b7280', rank: 3 },
+  info:     { label: 'Low',      color: '#9CA3AF', rank: 3 },
 }
 
 function priorityFor(e: IntelligenceEvent): 'critical' | 'high' | 'medium' | 'info' {
@@ -63,7 +64,7 @@ function getActionLabel(eventType: string): string {
   return 'Fix this →'
 }
 
-const C = { bg: '#0d0d14', surface: '#13131a', border: 'rgba(255,255,255,0.06)', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)', green: '#7FB897', violet: '#7FB897' }
+const C = { bg: '#0d0d14', surface: '#13131a', border: 'rgba(255,255,255,0.06)', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)', green: '#7FB897', violet: '#7FB897' }
 
 export default function IntelligencePage() {
   const { business } = useBusinessContext()
@@ -135,7 +136,7 @@ export default function IntelligencePage() {
     setClearingAll(true)
     try {
       await Promise.all(unread.map(e =>
-        fetch('/api/intelligence-events', {
+        saveFetch('/api/intelligence-events', {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: e.id, business_id: business.id, acknowledged: true }),
         }).catch(() => {})
@@ -151,17 +152,17 @@ export default function IntelligencePage() {
     if (!business?.id) return
     setAcking(id)
     try {
-      await fetch('/api/intelligence-events', {
+      if (!(await saveFetch('/api/intelligence-events', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, business_id: business.id, acknowledged: resolved }),
-      })
+      })).ok) return
       setEvents(prev => prev.map(e => e.id === id ? { ...e, acknowledged: resolved } : e))
       if (selected?.id === id) setSelected(null)
     } finally { setAcking(null) }
   }
 
   async function updateHypothesis(id: string, status: string) {
-    await fetch('/api/aria/hypotheses?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    if (!(await saveFetch('/api/aria/hypotheses?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })).ok) return
     setHypotheses(hs => hs.map(h => h.id === id ? { ...h, status } : h))
   }
 
@@ -169,12 +170,12 @@ export default function IntelligencePage() {
     if (!business?.id) return
     setVerdictFiring(prev => ({ ...prev, [h.id]: true }))
     try {
-      await fetch('/api/aria/hypotheses/' + h.id + '/outcome', {
+      await saveFetch('/api/aria/hypotheses/' + h.id + '/outcome', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ verdict }),
       }).catch(() => null)
       setHypotheses(hs => hs.map(item => item.id === h.id ? { ...item, outcome_verdict: verdict, status: 'closed' } : item))
-      fetch('/api/aria/autopilot-actions', {
+      saveFetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'intelligence_action_taken', payload: { event_type: 'hypothesis_verdict', verdict } }),
       }).catch(() => null)
@@ -190,7 +191,7 @@ export default function IntelligencePage() {
     setActionFiring(prev => ({ ...prev, [e.id]: true }))
     try {
       if (/low_stock|reorder/i.test(e.event_type)) {
-        await fetch('/api/pos/purchase-orders', {
+        await saveFetch('/api/pos/purchase-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, product_id: (e.data as { product_id?: string } | null)?.product_id }),
         }).catch(() => null)
@@ -198,13 +199,13 @@ export default function IntelligencePage() {
         const productId = (e.data as { product_id?: string } | null)?.product_id
         const suggestedPrice = (e.data as { suggested_price?: number } | null)?.suggested_price
         if (productId && suggestedPrice) {
-          await fetch('/api/pos/products/' + productId, {
+          await saveFetch('/api/pos/products/' + productId, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ price: suggestedPrice }),
           }).catch(() => null)
         }
       } else if (/dead_stock/i.test(e.event_type)) {
-        await fetch('/api/pos/promotions', {
+        await saveFetch('/api/pos/promotions', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, discount_pct: 20, product_id: (e.data as { product_id?: string } | null)?.product_id }),
         }).catch(() => null)
@@ -213,7 +214,7 @@ export default function IntelligencePage() {
         setActionFiring(prev => ({ ...prev, [e.id]: false }))
         return
       } else if (/churn_risk|lapsed_customer/i.test(e.event_type)) {
-        await fetch('/api/aria/winback', {
+        await saveFetch('/api/aria/winback', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, customer_ids: (e.data as { customer_ids?: string[] } | null)?.customer_ids ?? [] }),
         }).catch(() => null)
@@ -238,7 +239,7 @@ export default function IntelligencePage() {
       await acknowledge(e.id, true)
       setToast('Done')
       setTimeout(() => setToast(''), 2500)
-      fetch('/api/aria/autopilot-actions', {
+      saveFetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'intelligence_action_taken', payload: { event_type: e.event_type } }),
       }).catch(() => null)
@@ -359,7 +360,7 @@ export default function IntelligencePage() {
                               {h.confidence != null && <span style={{ fontSize: 10, color: C.dim }}>{Math.round(Number(h.confidence) * 100)}% confidence</span>}
                               <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
                                 <button onClick={() => updateHypothesis(h.id, 'accepted')} style={{ fontSize: 10, padding: '3px 10px', borderRadius: 6, border: 'none', background: 'rgba(127,184,151,0.15)', color: C.green, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Confirm</button>
-                                <button onClick={() => updateHypothesis(h.id, 'rejected')} style={{ fontSize: 10, padding: '3px 10px', borderRadius: 6, border: 'none', background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Reject</button>
+                                <button onClick={() => updateHypothesis(h.id, 'rejected')} style={{ fontSize: 10, padding: '3px 10px', borderRadius: 6, border: 'none', background: 'rgba(239,68,68,0.1)', color: '#F87171', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Reject</button>
                               </div>
                             </div>
                             {showVerdict && (
@@ -371,7 +372,7 @@ export default function IntelligencePage() {
                                     ✓ Yes, worked
                                   </button>
                                   <button onClick={() => submitVerdict(h, 'failed')} disabled={verdictFiring[h.id]}
-                                    style={{ fontSize: 10, padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(239,68,68,0.12)', color: '#ef4444', fontWeight: 700, cursor: verdictFiring[h.id] ? 'default' : 'pointer', fontFamily: 'inherit', opacity: verdictFiring[h.id] ? 0.5 : 1 }}>
+                                    style={{ fontSize: 10, padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(239,68,68,0.12)', color: '#F87171', fontWeight: 700, cursor: verdictFiring[h.id] ? 'default' : 'pointer', fontFamily: 'inherit', opacity: verdictFiring[h.id] ? 0.5 : 1 }}>
                                     ✗ Didn&apos;t work
                                   </button>
                                   <button onClick={() => submitVerdict(h, 'inconclusive')} disabled={verdictFiring[h.id]}
@@ -420,7 +421,7 @@ export default function IntelligencePage() {
           {/* Footer stats */}
           {stats && (
             <div style={{ marginTop: 30, padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
-              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 14 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 14, marginBottom: 14 }}>
                 <div>
                   <p style={{ fontSize: 10, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Resolution rate</p>
                   {/* FIX-HONESTY-1 — 0 of 0 is not a 0% resolution rate; it is no rate. */}

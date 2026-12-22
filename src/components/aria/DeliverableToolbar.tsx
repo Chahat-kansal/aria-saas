@@ -14,7 +14,7 @@ import type { TurnDeliverable } from '@/lib/aria/turn-outputs'
 const PALETTE = {
   dark: {
     border: 'rgba(127,184,151,0.12)', borderMd: 'rgba(127,184,151,0.22)', sage: '#7FB897', forest: '#2D5240',
-    textPri: '#f0f0f5', textSec: 'rgba(255,255,255,0.55)', textMut: 'rgba(255,255,255,0.3)', red: '#E24B4A',
+    textPri: '#f0f0f5', textSec: 'rgba(255,255,255,0.55)', textMut: 'rgba(255,255,255,0.5)', red: '#E24B4A',
     btnBg: 'rgba(255,255,255,0.04)', activeBg: 'rgba(127,184,151,0.1)', panelBg: 'rgba(255,255,255,0.02)',
     schedBg: 'rgba(255,255,255,0.03)', inputBg: 'rgba(255,255,255,0.05)',
   },

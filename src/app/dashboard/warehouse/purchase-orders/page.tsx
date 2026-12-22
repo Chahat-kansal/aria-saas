@@ -116,7 +116,7 @@ export default function PurchaseOrdersPage() {
       <div className="flex gap-2 mb-4 flex-wrap">
         {['all', 'draft', 'sent', 'confirmed', 'partial', 'received', 'cancelled'].map(s => (
           <button key={s} onClick={() => setStatusFilter(s)} className="px-3 py-1.5 rounded-xl text-xs capitalize"
-            style={statusFilter === s ? { background: '#1D9E75', color: '#fff' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.4)' }}>{s}</button>
+            style={statusFilter === s ? { background: '#1D9E75', color: '#fff' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.55)' }}>{s}</button>
         ))}
       </div>
 

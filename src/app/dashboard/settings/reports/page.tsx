@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { describeUtcCron, WEEKLY_REPORT_UTC_CRON, SCHEDULED_REPORTS_UTC_CRON } from '@/lib/cron/describe-schedule'
@@ -50,7 +51,7 @@ export default function ScheduledReportsPage() {
   const [reportEmail, setReportEmail] = useState<string | null>(null)
 
   const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: 'var(--bg-input,rgba(255,255,255,0.05))', border: '1px solid var(--divider,rgba(255,255,255,0.1))', borderRadius: 8, padding: '9px 12px', fontSize: 13, color: 'var(--text-primary,#fff)', outline: 'none', fontFamily: 'inherit' }
-  const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' }
+  const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' }
 
   // FIX-MOBILE-2 — RULE 7: a failed read was turned into `{}` and shown as "No scheduled reports yet"
   // (and a hung request kept "Loading…" up). Now loadJson + a visible error with Retry.
@@ -81,7 +82,7 @@ export default function ScheduledReportsPage() {
 
   async function saveKpis() {
     setKpiSaving(true)
-    await fetch('/api/settings/reports-kpi', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kpis: selectedKpis }) }).catch(() => {})
+    await saveFetch('/api/settings/reports-kpi', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kpis: selectedKpis }) }).catch(() => {})
     setKpiSaving(false); setKpiSaved(true)
     setTimeout(() => setKpiSaved(false), 1800)
   }
@@ -104,7 +105,7 @@ export default function ScheduledReportsPage() {
       pages_allowed: form.pages_allowed,
       include_share_link: form.include_share_link,
     }
-    const res = await fetch('/api/scheduled-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const res = await saveFetch('/api/scheduled-reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     const d = await res.json()
     if (res.ok && d.id) {
       setShowForm(false)
@@ -115,12 +116,12 @@ export default function ScheduledReportsPage() {
   }
 
   async function toggleActive(id: string, is_active: boolean) {
-    await fetch(`/api/scheduled-reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active }) })
+    if (!(await saveFetch(`/api/scheduled-reports/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active }) })).ok) return
     setReports(rs => rs.map(r => r.id === id ? { ...r, is_active } : r))
   }
 
   async function remove(id: string) {
-    await fetch(`/api/scheduled-reports/${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/scheduled-reports/${id}`, { method: 'DELETE' })).ok) return
     setReports(rs => rs.filter(r => r.id !== id))
   }
 
@@ -149,7 +150,7 @@ export default function ScheduledReportsPage() {
           <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Weekly Report KPIs</h2>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>
             Choose which metrics appear in your Monday morning weekly report email.
-            {reportEmail && <span style={{ color: 'rgba(255,255,255,0.35)', marginLeft: 6 }}>Sending to: {reportEmail}</span>}
+            {reportEmail && <span style={{ color: 'rgba(255,255,255,0.55)', marginLeft: 6 }}>Sending to: {reportEmail}</span>}
           </p>
           {/* FIX-HONESTY-1 — was "Cron: every Monday at 10 PM AEST (0 22 * * 0)": raw cron, and wrong.
               The job runs from the 22:00 UTC dispatcher on UTC Sunday (cron/dispatch/h22, onUTCDay(0)),
@@ -169,7 +170,7 @@ export default function ScheduledReportsPage() {
                   <span style={{ width: 14, height: 14, borderRadius: 3, border: `2px solid ${active ? '#7FB897' : 'rgba(255,255,255,0.2)'}`, background: active ? '#7FB897' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 9, color: '#fff', flexShrink: 0 }}>{active ? '✓' : ''}</span>
                   <span style={{ fontSize: 12, fontWeight: 700, color: active ? '#7FB897' : 'rgba(255,255,255,0.8)' }}>{kpi.label}</span>
                 </div>
-                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', margin: 0, paddingLeft: 22 }}>{kpi.desc}</p>
+                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: 0, paddingLeft: 22 }}>{kpi.desc}</p>
               </button>
             )
           })}
@@ -198,7 +199,7 @@ export default function ScheduledReportsPage() {
         <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: '20px 24px', marginBottom: 24 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 18 }}>New scheduled report</h3>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14, marginBottom: 14 }}>
             <div style={{ gridColumn: '1 / -1' }}>
               <label style={lbl}>Report label *</label>
               <input style={inp} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="e.g. Monthly Cash Flow for Accountant" />
@@ -234,7 +235,7 @@ export default function ScheduledReportsPage() {
               <select style={inp} value={form.hour_aest} onChange={e => setForm(f => ({ ...f, hour_aest: Number(e.target.value) }))}>
                 {HOURS.map(h => <option key={h} value={h}>{h === 0 ? '12:00 AM' : h < 12 ? `${h}:00 AM` : h === 12 ? '12:00 PM' : `${h - 12}:00 PM`}</option>)}
               </select>
-              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>Reports are sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
+              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>Reports are sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
             </div>
           </div>
 
@@ -255,7 +256,7 @@ export default function ScheduledReportsPage() {
           <div style={{ marginBottom: 14 }}>
             <label style={lbl}>Recipients *</label>
             {form.recipients.map((r, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 8 }}>
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) auto', gap: 8, marginBottom: 8 }}>
                 <input style={inp} placeholder="Name" value={r.name} onChange={e => updateRecipient(i, 'name', e.target.value)} />
                 <input style={inp} type="email" placeholder="Email *" value={r.email} onChange={e => updateRecipient(i, 'email', e.target.value)} />
                 {form.recipients.length > 1 && <button onClick={() => removeRecipient(i)} style={{ padding: '0 10px', borderRadius: 7, border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.05)', color: '#F87171', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>×</button>}
@@ -281,15 +282,15 @@ export default function ScheduledReportsPage() {
       )}
 
       {loading ? (
-        <div style={{ color: 'rgba(255,255,255,0.4)', padding: '40px 0', textAlign: 'center' }}>Loading…</div>
+        <div style={{ color: 'rgba(255,255,255,0.55)', padding: '40px 0', textAlign: 'center' }}>Loading…</div>
       ) : loadError ? (
         <div role="alert" style={{ padding: '16px 18px', borderRadius: 12, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: '#fca5a5', flex: 1, minWidth: 200 }}>Couldn’t load your scheduled reports: {loadError}</span>
-          <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+          <button onClick={() => load()} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       ) : reports.length === 0 ? (
         // FIX-ROUND-3B — `m-fab-clear`: on a phone the floating 🧠/A buttons covered this line; room below lets it scroll clear.
-        <div className="m-fab-clear" style={{ color: 'rgba(255,255,255,0.4)', padding: '60px 0', textAlign: 'center' }}>
+        <div className="m-fab-clear" style={{ color: 'rgba(255,255,255,0.55)', padding: '60px 0', textAlign: 'center' }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>📅</div>
           <p>No scheduled reports yet. Create one to automatically email PDF reports.</p>
         </div>
@@ -301,15 +302,15 @@ export default function ScheduledReportsPage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     <span style={{ fontSize: 14, fontWeight: 700 }}>{report.label}</span>
-                    {!report.is_active && <span style={{ fontSize: 10, padding: '1px 7px', borderRadius: 99, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.3)' }}>Paused</span>}
+                    {!report.is_active && <span style={{ fontSize: 10, padding: '1px 7px', borderRadius: 99, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.5)' }}>Paused</span>}
                   </div>
                   <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', margin: '0 0 4px' }}>
                     {report.frequency === 'weekly' ? `Weekly · ${DAY_NAMES[report.day_of_week ?? 1]}` : report.frequency === 'monthly' ? `Monthly · ${report.day_of_month}th` : 'Daily'} at {report.hour_aest}:00 AEST
                   </p>
-                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', margin: '0 0 4px' }}>
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '0 0 4px' }}>
                     To: {report.recipients.map(r => r.name ? `${r.name} <${r.email}>` : r.email).join(', ')}
                   </p>
-                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', margin: 0 }}>
                     Next: {nextSendLabel(report.next_send_at)}
                     {report.last_sent_at ? ` · Last sent ${new Date(report.last_sent_at).toLocaleDateString('en-AU')}` : ''}
                   </p>

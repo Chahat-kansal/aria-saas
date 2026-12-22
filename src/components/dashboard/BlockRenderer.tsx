@@ -345,7 +345,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
           {block.title}
         </div>
         <div style={{ padding: '10px 14px 14px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, paddingBottom: 6, borderBottom: '0.5px solid rgba(255,255,255,0.06)', marginBottom: 4 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 8, paddingBottom: 6, borderBottom: '0.5px solid rgba(255,255,255,0.06)', marginBottom: 4 }}>
             <div style={{ fontSize: 9, color: blockInk(0.25), textTransform: 'uppercase', letterSpacing: '0.05em' }} />
             <div style={{ fontSize: 9, fontWeight: 600, color: G, textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>{block.left_label}</div>
             <div style={{ fontSize: 9, color: blockInk(0.3), textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>{block.right_label}</div>
@@ -354,7 +354,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
             const delta = row.right > 0 ? ((row.left - row.right) / row.right) * 100 : null
             const deltaColor = delta == null ? blockInk(0.3) : delta >= 0 ? G : Math.abs(delta) <= 20 ? A : R
             return (
-              <div key={ri} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: '8px 0', borderBottom: ri < (block.rows?.length ?? 0) - 1 ? '0.5px solid rgba(255,255,255,0.05)' : 'none', alignItems: 'baseline' }}>
+              <div className="m-stat-row" key={ri} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 8, padding: '8px 0', borderBottom: ri < (block.rows?.length ?? 0) - 1 ? '0.5px solid rgba(255,255,255,0.05)' : 'none', alignItems: 'baseline' }}>
                 <div style={{ fontSize: 12, color: blockInk(0.65) }}>{row.metric}</div>
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ fontSize: 16, fontWeight: 700, color: blockInk(0.95), fontFamily: 'var(--font-display, Cormorant), Georgia, serif', fontStyle: 'italic' }}>
@@ -456,7 +456,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
 
   if (block.type === 'bento_grid') {
     return (
-      <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: 6, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+      <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: 6, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 5 }}>
         {block.items.map((item, i) => (
           <div key={i} style={{
             background: i === 0 ? '#2D5240' : i % 3 === 1 ? 'rgba(127,184,151,0.2)' : 'rgba(255,255,255,0.06)',

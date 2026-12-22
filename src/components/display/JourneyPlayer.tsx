@@ -254,7 +254,7 @@ export default function JourneyPlayer({
             position: 'absolute', left: 28, bottom: 24,
             fontFamily: 'ui-sans-serif, system-ui, sans-serif',
             fontSize: 13, letterSpacing: '0.28em', textTransform: 'uppercase',
-            color: 'rgba(255,255,255,0.42)', textShadow: '0 1px 12px rgba(0,0,0,0.55)',
+            color: 'rgba(255,255,255,0.55)', textShadow: '0 1px 12px rgba(0,0,0,0.55)',
             pointerEvents: 'none',
           }}
         >

@@ -94,7 +94,7 @@ function MetricCardsView({ data }: { data: Record<string, unknown> }) {
       {cards.map((c, i) => (
         <div key={i} className="rounded-lg p-3"
           style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(127,184,151,0.12)', opacity: show ? 1 : 0, transition: "opacity 500ms " + (i * 80) + "ms" }}>
-          <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.4)' }}>{c.label}</p>
+          <p className="text-xs mb-1" style={{ color: 'rgba(255,255,255,0.55)' }}>{c.label}</p>
           <p className="text-xl font-medium" style={{ fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic', color: '#e5e7eb' }}>{c.value}</p>
           {typeof c.trend === 'number' && (
             <p className="text-xs mt-0.5" style={{ color: c.trend >= 0 ? '#7FB897' : '#f87171' }}>
@@ -178,7 +178,7 @@ function ActionCardView({ data }: { data: Record<string, unknown> }) {
         <button
           onClick={() => { if (typeof window !== 'undefined') { const fn = (window as unknown as Record<string, unknown>).ariaSendPrompt; if (typeof fn === 'function') fn(action.prompt) } }}
           className="mt-1 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-          style={{ background: '#2D5240', color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)' }}>
+          style={{ background: '#2D5240', color: '#9AD0B2', border: '1px solid rgba(127,184,151,0.3)' }}>
           {action.label} →
         </button>
       )}
@@ -242,7 +242,7 @@ function DataRecordView({ data }: { data: Record<string, unknown> }) {
           )}
           <div style={{ flex: 1 }}>
             {name     && <div style={{ fontSize: 15, fontWeight: 500, color: '#e5e7eb', marginBottom: 2 }}>{name}</div>}
-            {subtitle && <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>{subtitle}</div>}
+            {subtitle && <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{subtitle}</div>}
           </div>
           {badge && (
             <span style={{ fontSize: 11, fontWeight: 500, padding: '3px 10px', borderRadius: 20, background: bc.bg, color: bc.text }}>
@@ -261,7 +261,7 @@ function DataRecordView({ data }: { data: Record<string, unknown> }) {
             <tbody>
               {section.rows.map((row, ri) => (
                 <tr key={ri} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                  <td style={{ padding: '5px 0', color: 'rgba(255,255,255,0.4)', width: '40%', verticalAlign: 'top' }}>{row.label}</td>
+                  <td style={{ padding: '5px 0', color: 'rgba(255,255,255,0.55)', width: '40%', verticalAlign: 'top' }}>{row.label}</td>
                   <td style={{ padding: '5px 0', color: row.highlight ? '#7FB897' : '#e5e7eb', fontWeight: row.highlight ? 500 : 400, textAlign: 'right' }}>{row.value}</td>
                 </tr>
               ))}
@@ -274,9 +274,9 @@ function DataRecordView({ data }: { data: Record<string, unknown> }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(" + Math.min(metrics.length, 4) + ", 1fr)", gap: 8, marginTop: 14, paddingTop: 14, borderTop: "1px solid rgba(127,184,151,0.12)" }}>
           {metrics.map((m, i) => (
             <div key={i} style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 8, padding: '8px 10px', border: '1px solid rgba(127,184,151,0.1)' }}>
-              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 2 }}>{m.label}</div>
+              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginBottom: 2 }}>{m.label}</div>
               <div style={{ fontSize: 16, fontWeight: 500, color: '#e5e7eb', fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{m.value}</div>
-              {m.sub && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', marginTop: 1 }}>{m.sub}</div>}
+              {m.sub && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginTop: 1 }}>{m.sub}</div>}
             </div>
           ))}
         </div>

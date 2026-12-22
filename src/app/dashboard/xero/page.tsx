@@ -1,4 +1,6 @@
 'use client'
+import { formatAuDate, addDaysYmd, businessToday } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { describeUtcCron, XERO_AUTO_SYNC_UTC_CRON } from '@/lib/cron/describe-schedule'
@@ -53,7 +55,7 @@ export default function XeroPage() {
   const { business } = useBusinessContext()
   const [status, setStatus] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [syncDate, setSyncDate] = useState(new Date(Date.now() - 86400000).toISOString().split('T')[0])
+  const [syncDate, setSyncDate] = useState(() => addDaysYmd(businessToday(business?.timezone), -1))
   const [preparing, setPreparing] = useState(false)
   const [approving, setApproving] = useState<string | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -113,11 +115,11 @@ export default function XeroPage() {
     if (!business?.id) return
     setTogglingAuto(true)
     try {
-      await fetch('/api/integrations/xero/auto-sync', {
+      if (!(await saveFetch('/api/integrations/xero/auto-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, enabled: val }),
-      })
+      })).ok) return
       setStatus(prev => prev ? { ...prev, auto_sync: val } : prev)
     } catch (e) { console.warn('[non-fatal]', e) }
     setTogglingAuto(false)
@@ -126,7 +128,7 @@ export default function XeroPage() {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://www.ariaos.site'
 
   if (loading) return (
-    <div style={{ padding: '24px 28px', color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>Loading Xero status…</div>
+    <div style={{ padding: '24px 28px', color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>Loading Xero status…</div>
   )
 
   return (
@@ -145,7 +147,7 @@ export default function XeroPage() {
           <div style={{ fontSize: 14, fontWeight: 700, color: status?.connected ? '#22C55E' : 'var(--text-secondary, #A8B5A8)' }}>
             {status?.connected ? 'Connected to Xero' : 'Not connected'}
           </div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>
             {status?.connected
               ? (status.token_expired ? 'Token expired — reconnect below' : 'Connected ' + (status.connected_at ? timeAgo(status.connected_at) : ''))
               : 'Connect to start syncing sales to your Xero account'}
@@ -192,7 +194,7 @@ export default function XeroPage() {
               </button>
             </div>
 
-            {error && <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 8, fontSize: 13, color: '#EF4444' }}>{error}</div>}
+            {error && <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 8, fontSize: 13, color: '#F87171' }}>{error}</div>}
             {successMsg && <div style={{ marginTop: 12, padding: '10px 14px', background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)', borderRadius: 8, fontSize: 13, color: '#22C55E' }}>{successMsg}</div>}
 
             {/* Preview panel */}
@@ -200,8 +202,8 @@ export default function XeroPage() {
               <div style={{ marginTop: 16, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, overflow: 'hidden' }}>
                 <div style={{ padding: '14px 18px', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Preview — {preview.date}</div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{preview.payload.sales_count} sales · {fmt(preview.payload.total_revenue)} total · {fmt(preview.payload.total_tax)} GST</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>Preview — {formatAuDate(preview.date) || preview.date}</div>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>{preview.payload.sales_count} sales · {fmt(preview.payload.total_revenue)} total · {fmt(preview.payload.total_tax)} GST</div>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button onClick={() => setPreview(null)}
@@ -219,7 +221,7 @@ export default function XeroPage() {
                     <thead>
                       <tr>
                         {['Description', 'Account', 'Amount', 'Type'].map(h => (
-                          <th key={h} style={{ padding: '6px 10px', textAlign: 'left', color: 'rgba(255,255,255,0.35)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{h}</th>
+                          <th key={h} style={{ padding: '6px 10px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -249,21 +251,21 @@ export default function XeroPage() {
               <h2 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Sync history</h2>
             </div>
             {(status?.previews ?? []).length === 0 ? (
-              <div style={{ padding: '40px 22px', textAlign: 'center', color: 'rgba(255,255,255,0.35)', fontSize: 13 }}>No syncs yet. Use "Preview sync" above to push your first day.</div>
+              <div style={{ padding: '40px 22px', textAlign: 'center', color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>No syncs yet. Use "Preview sync" above to push your first day.</div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                       {['Date', 'Sales', 'Revenue', 'GST', 'Status', 'Journal ID'].map(h => (
-                        <th key={h} style={{ padding: '10px 16px', textAlign: 'left', color: 'rgba(255,255,255,0.35)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
+                        <th key={h} style={{ padding: '10px 16px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {(status?.previews ?? []).map(p => (
                       <tr key={p.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                        <td style={{ padding: '11px 16px', color: 'var(--text-primary)', fontWeight: 500 }}>{p.date}</td>
+                        <td style={{ padding: '11px 16px', color: 'var(--text-primary)', fontWeight: 500 }}>{formatAuDate(p.date) || p.date}</td>
                         <td style={{ padding: '11px 16px', color: 'rgba(255,255,255,0.6)' }}>{p.payload?.sales_count ?? '—'}</td>
                         <td style={{ padding: '11px 16px', color: 'rgba(255,255,255,0.8)', fontFamily: 'monospace' }}>{p.payload ? fmt(p.payload.total_revenue) : '—'}</td>
                         <td style={{ padding: '11px 16px', color: 'rgba(255,255,255,0.6)', fontFamily: 'monospace' }}>{p.payload ? fmt(p.payload.total_tax) : '—'}</td>
@@ -272,7 +274,7 @@ export default function XeroPage() {
                             {p.status}
                           </span>
                         </td>
-                        <td style={{ padding: '11px 16px', color: 'rgba(255,255,255,0.35)', fontFamily: 'monospace', fontSize: 11 }}>
+                        <td style={{ padding: '11px 16px', color: 'rgba(255,255,255,0.55)', fontFamily: 'monospace', fontSize: 11 }}>
                           {p.xero_journal_id ? p.xero_journal_id.slice(0, 12) + '…' : '—'}
                         </td>
                       </tr>

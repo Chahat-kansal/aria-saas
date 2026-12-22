@@ -36,7 +36,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
       background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12,
       padding: 20, marginBottom: 20,
     }}>
-      <h2 style={{ fontSize: 14, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6b7280', margin: '0 0 16px' }}>{title}</h2>
+      <h2 style={{ fontSize: 14, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#9CA3AF', margin: '0 0 16px' }}>{title}</h2>
       {children}
     </div>
   )
@@ -143,7 +143,7 @@ export default function SystemHealthPage() {
       {/* Dependencies */}
       <Card title="Dependencies">
         {checks ? (
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12 }}>
             {([
               ['Supabase', checks.supabase],
               ['Anthropic API Key', checks.anthropic],
@@ -158,7 +158,7 @@ export default function SystemHealthPage() {
                 <StatusDot ok={c.ok} />
                 <div>
                   <p style={{ fontSize: 13, fontWeight: 600, margin: 0, color: '#1f2937' }}>{name}</p>
-                  <p style={{ fontSize: 11, color: '#6b7280', margin: '2px 0 0' }}>
+                  <p style={{ fontSize: 11, color: '#9CA3AF', margin: '2px 0 0' }}>
                     {c.ok ? (c.ms > 0 ? c.ms + 'ms' : 'OK') : (c.note ?? 'Unavailable')}
                   </p>
                 </div>
@@ -173,7 +173,7 @@ export default function SystemHealthPage() {
       {/* Integration status */}
       <Card title="Integration Connections">
         {Object.keys(integrations).length > 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
             {Object.entries(integrations).map(([name, int]) => {
               const i = int as Integration
               if (!i) return null
@@ -187,7 +187,7 @@ export default function SystemHealthPage() {
                   <StatusDot ok={!!i.connected} />
                   <div>
                     <p style={{ fontSize: 13, fontWeight: 600, margin: 0, color: '#1f2937', textTransform: 'capitalize' }}>{name}</p>
-                    <p style={{ fontSize: 11, color: '#6b7280', margin: '2px 0 0' }}>
+                    <p style={{ fontSize: 11, color: '#9CA3AF', margin: '2px 0 0' }}>
                       {i.connected
                         ? 'Connected · last sync ' + fmtAge(i.last_synced_at)
                         : 'Not connected'}
@@ -210,7 +210,7 @@ export default function SystemHealthPage() {
             <thead>
               <tr style={{ borderBottom: '1px solid #f3f4f6' }}>
                 {['Cron', 'Status', 'Duration', 'Rows', 'Started'].map(h => (
-                  <th key={h} style={{ textAlign: 'left', padding: '4px 8px', color: '#6b7280', fontWeight: 600 }}>{h}</th>
+                  <th key={h} style={{ textAlign: 'left', padding: '4px 8px', color: '#9CA3AF', fontWeight: 600 }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -225,9 +225,9 @@ export default function SystemHealthPage() {
                       color: r.status === 'completed' ? '#15803d' : r.status === 'failed' ? '#b91c1c' : '#a16207',
                     }}>{r.status}</span>
                   </td>
-                  <td style={{ padding: '6px 8px', color: '#6b7280' }}>{fmtDur(r.duration_ms)}</td>
-                  <td style={{ padding: '6px 8px', color: '#6b7280' }}>{r.rows_affected ?? '—'}</td>
-                  <td style={{ padding: '6px 8px', color: '#6b7280' }}>{fmtAge(r.started_at)}</td>
+                  <td style={{ padding: '6px 8px', color: '#9CA3AF' }}>{fmtDur(r.duration_ms)}</td>
+                  <td style={{ padding: '6px 8px', color: '#9CA3AF' }}>{r.rows_affected ?? '—'}</td>
+                  <td style={{ padding: '6px 8px', color: '#9CA3AF' }}>{fmtAge(r.started_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -242,7 +242,7 @@ export default function SystemHealthPage() {
 
       {/* Rate limiting */}
       <Card title="Rate Limiting">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 12 }}>
           {[
             { tier: 'AI routes', limit: '20/hour per IP' },
             { tier: 'Messaging routes', limit: '10/hour per IP' },
@@ -251,7 +251,7 @@ export default function SystemHealthPage() {
           ].map(({ tier, limit }) => (
             <div key={tier} style={{ padding: '10px 14px', borderRadius: 8, background: '#f9fafb', border: '1px solid #e5e7eb' }}>
               <p style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>{tier}</p>
-              <p style={{ fontSize: 11, color: '#6b7280', margin: '2px 0 0' }}>{limit} · via Upstash Redis</p>
+              <p style={{ fontSize: 11, color: '#9CA3AF', margin: '2px 0 0' }}>{limit} · via Upstash Redis</p>
             </div>
           ))}
         </div>

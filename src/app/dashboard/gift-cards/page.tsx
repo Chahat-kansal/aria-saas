@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -36,9 +37,9 @@ function fmtDate(s: string | null) {
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 20px' }}>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>{label}</div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>{label}</div>
       <div style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{sub}</div>}
+      {sub && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>{sub}</div>}
     </div>
   )
 }
@@ -179,7 +180,7 @@ export default function GiftCardsPage() {
 
   async function handleVoid(id: string) {
     if (!confirm('Void this gift card? This cannot be undone.')) return
-    const res = await fetch('/api/gift-cards/' + id, {
+    const res = await saveFetch('/api/gift-cards/' + id, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'void', reason: 'Voided by staff' }),
@@ -207,7 +208,7 @@ export default function GiftCardsPage() {
   const TAB_STYLE = (active: boolean) => ({
     padding: '8px 18px', borderRadius: 8, border: 'none',
     background: active ? 'rgba(127,184,151,0.18)' : 'transparent',
-    color: active ? '#7FB897' : 'rgba(255,255,255,0.45)',
+    color: active ? '#7FB897' : 'rgba(255,255,255,0.55)',
     fontSize: 13, fontWeight: active ? 700 : 500,
     cursor: 'pointer', fontFamily: 'inherit',
   } as React.CSSProperties)
@@ -223,7 +224,7 @@ export default function GiftCardsPage() {
       <div style={{ maxWidth: 960, margin: '0 auto' }}>
         <div style={{ marginBottom: 24 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Gift Cards</h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', margin: '4px 0 0' }}>Issue, redeem, and manage gift cards for {business?.name}</p>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: '4px 0 0' }}>Issue, redeem, and manage gift cards for {business?.name}</p>
         </div>
 
         <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: 'rgba(255,255,255,0.04)', padding: 4, borderRadius: 10, width: 'fit-content' }}>
@@ -238,7 +239,7 @@ export default function GiftCardsPage() {
         {tab === 'overview' && (
           <div>
             {stats && (
-              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+              <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
                 <StatCard label="Active cards" value={String(stats.active_count)} />
                 <StatCard label="Total liability" value={fmt(stats.total_liability)} sub="outstanding balance" />
                 <StatCard label="Redeemed this month" value={fmt(stats.redeemed_this_month)} />
@@ -267,11 +268,11 @@ export default function GiftCardsPage() {
             </div>
 
             {loading ? (
-              <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13, padding: 32, textAlign: 'center' }}>Loading…</div>
+              <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, padding: 32, textAlign: 'center' }}>Loading…</div>
             ) : cards.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 48 }}>
                 <div style={{ fontSize: 32, marginBottom: 8 }}>🎁</div>
-                <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)' }}>No gift cards yet. Issue your first one!</div>
+                <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)' }}>No gift cards yet. Issue your first one!</div>
               </div>
             ) : (
               <div style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, overflow: 'hidden' }}>
@@ -279,7 +280,7 @@ export default function GiftCardsPage() {
                   <thead>
                     <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
                       {['Code', 'Balance', 'Initial', 'Recipient', 'Issued', 'Expires', 'Status', ''].map(h => (
-                        <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                        <th key={h} style={{ padding: '10px 14px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -319,11 +320,11 @@ export default function GiftCardsPage() {
                             <tr key={c.id + '-tx'}>
                               <td colSpan={8} style={{ padding: 0, background: 'rgba(0,0,0,0.2)' }}>
                                 <div style={{ padding: '12px 24px' }}>
-                                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', marginBottom: 8 }}>Transaction history</div>
+                                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', marginBottom: 8 }}>Transaction history</div>
                                   {txLoading === c.id ? (
-                                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Loading…</div>
+                                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Loading…</div>
                                   ) : (transactions[c.id] ?? []).length === 0 ? (
-                                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No transactions</div>
+                                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No transactions</div>
                                   ) : (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                                       {(transactions[c.id] ?? []).map(tx => (
@@ -332,9 +333,9 @@ export default function GiftCardsPage() {
                                           <span style={{ color: tx.type === 'redeem' || tx.type === 'void' || tx.type === 'expire' ? '#ef4444' : '#22c55e', fontWeight: 600, width: 70 }}>
                                             {tx.type === 'redeem' || tx.type === 'void' || tx.type === 'expire' ? '-' : '+'}{fmt(Number(tx.amount))}
                                           </span>
-                                          <span style={{ color: 'rgba(255,255,255,0.4)' }}>→ {fmt(Number(tx.balance_after))}</span>
-                                          {tx.note && <span style={{ color: 'rgba(255,255,255,0.35)' }}>{tx.note}</span>}
-                                          <span style={{ color: 'rgba(255,255,255,0.3)', marginLeft: 'auto' }}>{fmtDate(tx.created_at)}</span>
+                                          <span style={{ color: 'rgba(255,255,255,0.55)' }}>→ {fmt(Number(tx.balance_after))}</span>
+                                          {tx.note && <span style={{ color: 'rgba(255,255,255,0.55)' }}>{tx.note}</span>}
+                                          <span style={{ color: 'rgba(255,255,255,0.5)', marginLeft: 'auto' }}>{fmtDate(tx.created_at)}</span>
                                         </div>
                                       ))}
                                     </div>
@@ -436,20 +437,20 @@ export default function GiftCardsPage() {
                     <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 18, fontWeight: 800, color: '#7FB897', marginBottom: 4 }}>{lookupResult.code}</div>
                     {lookupResult.recipient_name && <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>Recipient: {lookupResult.recipient_name}</div>}
                   </div>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: lookupResult.status === 'active' ? '#22c55e' : '#6b7280', background: (lookupResult.status === 'active' ? '#22c55e' : '#6b7280') + '18', padding: '3px 10px', borderRadius: 4 }}>{lookupResult.status}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: lookupResult.status === 'active' ? '#22c55e' : '#9CA3AF', background: (lookupResult.status === 'active' ? '#22c55e' : '#6b7280') + '18', padding: '3px 10px', borderRadius: 4 }}>{lookupResult.status}</span>
                 </div>
 
                 <div style={{ display: 'flex', gap: 24, marginBottom: 20 }}>
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 2 }}>Balance</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 2 }}>Balance</div>
                     <div style={{ fontSize: 28, fontWeight: 800 }}>{fmt(Number(lookupResult.balance))}</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 2 }}>Original</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 2 }}>Original</div>
                     <div style={{ fontSize: 16, fontWeight: 600, color: 'rgba(255,255,255,0.6)' }}>{fmt(Number(lookupResult.initial_balance))}</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 2 }}>Expires</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 2 }}>Expires</div>
                     <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.6)' }}>{fmtDate(lookupResult.expires_at)}</div>
                   </div>
                 </div>
@@ -466,7 +467,7 @@ export default function GiftCardsPage() {
                       <button
                         onClick={() => handleAction('redeem')}
                         disabled={actionLoading}
-                        style={{ padding: '10px 16px', borderRadius: 8, border: 'none', background: 'rgba(239,68,68,0.15)', color: '#ef4444', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        style={{ padding: '10px 16px', borderRadius: 8, border: 'none', background: 'rgba(239,68,68,0.15)', color: '#F87171', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                         Redeem
                       </button>
                       <button
@@ -491,7 +492,7 @@ export default function GiftCardsPage() {
             <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: 24 }}>
               <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 20 }}>Gift card settings</div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 16, marginBottom: 16 }}>
                 <div>
                   <label style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 6 }}>Code prefix</label>
                   <input style={INPUT_STYLE} placeholder="GC" value={settings.prefix} onChange={e => setSettings(s => ({ ...s, prefix: e.target.value.toUpperCase().slice(0, 8) }))} />

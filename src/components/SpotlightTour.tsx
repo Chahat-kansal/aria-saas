@@ -243,7 +243,7 @@ export function SpotlightTour() {
           }}>
             aria
           </span>
-          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)' }}>· step {stepNum} of {TOUR_STEPS.length}</span>
+          <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>· step {stepNum} of {TOUR_STEPS.length}</span>
         </div>
         <h3 style={{ fontSize: 14, fontWeight: 700, color: '#E8EDE7', margin: '0 0 6px' }}>{currentStepDef.title}</h3>
         <p style={{ fontSize: 12.5, lineHeight: 1.5, color: 'rgba(232,237,231,0.8)', margin: '0 0 14px' }}>{narration}</p>
@@ -287,7 +287,7 @@ export function SpotlightTour() {
             <div>
               <p style={{ fontSize: 10, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>I handle automatically</p>
               {tourData.automations.length === 0 ? (
-                <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.4)' }}>Turn on loyalty and briefings above to see this fill in.</p>
+                <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.55)' }}>Turn on loyalty and briefings above to see this fill in.</p>
               ) : (
                 <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 5 }}>
                   {tourData.automations.map(a => (
@@ -340,13 +340,13 @@ export function SpotlightTour() {
           )}
         </div>
         <div style={{ display: 'flex', gap: 14, justifyContent: 'flex-end' }}>
-          <button onClick={skipStep} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: 11, cursor: 'pointer', padding: 0 }}>
+          <button onClick={skipStep} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', fontSize: 11, cursor: 'pointer', padding: 0 }}>
             Skip this step
           </button>
-          <button onClick={remindLater} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: 11, cursor: 'pointer', padding: 0 }}>
+          <button onClick={remindLater} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', fontSize: 11, cursor: 'pointer', padding: 0 }}>
             Remind me later
           </button>
-          <button onClick={skip} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: 11, cursor: 'pointer', padding: 0 }}>
+          <button onClick={skip} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', fontSize: 11, cursor: 'pointer', padding: 0 }}>
             Skip tour
           </button>
         </div>

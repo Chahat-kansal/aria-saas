@@ -74,7 +74,7 @@ export function SchedulePDFButton({ compact = false }: { compact?: boolean }) {
         title="Schedule PDF report"
         style={{
           display: 'flex', alignItems: 'center', gap: 6,
-          padding: compact ? '5px 8px' : '6px 12px',
+          padding: compact ? '5px 8px' : '6px 12px', minWidth: compact ? 44 : undefined, minHeight: compact ? 44 : undefined, justifyContent: 'center',
           borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)',
           background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.55)',
           fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
@@ -98,7 +98,7 @@ export function SchedulePDFButton({ compact = false }: { compact?: boolean }) {
           <div style={{ background: '#1a1f2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 16, padding: '28px 28px 24px', width: '100%', maxWidth: 460, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <h2 style={{ fontSize: 16, fontWeight: 700, color: '#F5F3EC', margin: 0 }}>Schedule PDF Report</h2>
-              <button onClick={() => setOpen(false)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 20, lineHeight: 1, padding: '2px 6px' }}>×</button>
+              <button onClick={() => setOpen(false)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 20, lineHeight: 1, padding: '2px 6px' }}>×</button>
             </div>
 
             {done ? (
@@ -150,7 +150,7 @@ export function SchedulePDFButton({ compact = false }: { compact?: boolean }) {
                     ))}
                   </select>
                   {/* FIX-SWEEP-B — the sender runs once a day (20:00 UTC dispatcher); the hour is the earliest it can go. */}
-                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>Sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>Sent once a day ({(describeUtcCron(SCHEDULED_REPORTS_UTC_CRON, (business as unknown as { timezone?: string | null } | null)?.timezone ?? null)?.text ?? 'daily').replace(/^Every day at /, '')}), on the first run after this time.</p>
                 </div>
 
                 <div>
@@ -166,7 +166,7 @@ export function SchedulePDFButton({ compact = false }: { compact?: boolean }) {
                         <input placeholder="Name" value={r.name} onChange={e => updateRecipient(i, 'name', e.target.value)} style={{ flex: '0 0 120px', padding: '8px 10px', borderRadius: 7, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)', color: '#F5F3EC', fontSize: 12, fontFamily: 'inherit', outline: 'none' }} />
                         <input placeholder="Email" type="email" value={r.email} onChange={e => updateRecipient(i, 'email', e.target.value)} style={{ flex: 1, padding: '8px 10px', borderRadius: 7, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)', color: '#F5F3EC', fontSize: 12, fontFamily: 'inherit', outline: 'none' }} />
                         {recipients.length > 1 && (
-                          <button onClick={() => removeRecipient(i)} style={{ padding: '0 8px', background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontSize: 16 }}>×</button>
+                          <button onClick={() => removeRecipient(i)} style={{ padding: '0 8px', background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)', cursor: 'pointer', fontSize: 16 }}>×</button>
                         )}
                       </div>
                     ))}

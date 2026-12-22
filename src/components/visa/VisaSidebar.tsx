@@ -34,14 +34,14 @@ export function VisaSidebar({ alertCount, pendingApps }: Props) {
           style={{ background: 'linear-gradient(135deg,#7F77DD,#5f57c0)' }}>V</div>
         <div>
           <div className="text-sm font-semibold text-white leading-none">VisaAI</div>
-          <div className="text-[10px] text-[rgba(255,255,255,.3)] mt-0.5">Migration Agent</div>
+          <div className="text-[10px] text-[rgba(255,255,255,0.5)] mt-0.5">Migration Agent</div>
         </div>
       </div>
 
       <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4">
         {NAV.map(({ group, items }) => (
           <div key={group}>
-            <p className="text-[9px] text-[rgba(255,255,255,.25)] uppercase tracking-widest px-2 mb-1.5">{group}</p>
+            <p className="text-[9px] text-[rgba(255,255,255,0.5)] uppercase tracking-widest px-2 mb-1.5">{group}</p>
             <div className="space-y-0.5">
               {items.map((item) => {
                 const active = (item as any).exact
@@ -55,7 +55,7 @@ export function VisaSidebar({ alertCount, pendingApps }: Props) {
                     className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-all border
                       ${active
                         ? 'bg-[rgba(127,119,221,.15)] text-[#c4c0f7] border-[rgba(127,119,221,.3)]'
-                        : 'text-[rgba(255,255,255,.45)] hover:bg-white/5 hover:text-[rgba(255,255,255,.8)] border-transparent'
+                        : 'text-[rgba(255,255,255,0.55)] hover:bg-white/5 hover:text-[rgba(255,255,255,.8)] border-transparent'
                       }`}>
                     <span className="w-4 text-sm leading-none text-center flex-shrink-0">{item.icon}</span>
                     <span className="flex-1">{item.label}</span>
@@ -73,7 +73,7 @@ export function VisaSidebar({ alertCount, pendingApps }: Props) {
       </nav>
 
       <div className="px-3 pb-4 border-t border-white/5 pt-3">
-        <Link href="/dashboard" className="text-xs text-[rgba(255,255,255,.3)] hover:text-white transition-colors flex items-center gap-1.5">
+        <Link href="/dashboard" className="text-xs text-[rgba(255,255,255,0.5)] hover:text-white transition-colors flex items-center gap-1.5">
           ← Back to Aria OS
         </Link>
       </div>

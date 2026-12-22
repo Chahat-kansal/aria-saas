@@ -106,7 +106,7 @@ export default function VariancePage() {
           scales: {
             x: {
               ticks: {
-                color: 'rgba(255,255,255,0.4)',
+                color: 'rgba(255,255,255,0.55)',
                 font: { size: 10 },
                 callback: (v: number) => '$' + Math.abs(v),
               },
@@ -142,7 +142,7 @@ export default function VariancePage() {
       <div className="flex items-start justify-between mb-6 flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-white mb-1">Variance &amp; Shrinkage</h1>
-          <p style={{ color: '#6b7280' }}>Gap between expected and actual stock. Top 15 worst items in chart.</p>
+          <p style={{ color: '#9CA3AF' }}>Gap between expected and actual stock. Top 15 worst items in chart.</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {(['chart', 'table'] as const).map(v => (
@@ -152,7 +152,7 @@ export default function VariancePage() {
               className="text-xs px-3 py-2 rounded-xl transition-colors capitalize"
               style={{
                 background: view === v ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.04)',
-                color: view === v ? '#7FB897' : 'rgba(255,255,255,0.4)',
+                color: view === v ? '#7FB897' : 'rgba(255,255,255,0.55)',
                 border: view === v ? '1px solid rgba(127,184,151,0.3)' : '1px solid rgba(255,255,255,0.08)',
               }}
             >
@@ -163,7 +163,7 @@ export default function VariancePage() {
             <button
               onClick={() => downloadCSV(items)}
               className="text-xs px-3 py-2 rounded-xl transition-colors"
-              style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.08)' }}
+              style={{ color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}
             >
               Export CSV
             </button>
@@ -201,7 +201,7 @@ export default function VariancePage() {
               nothing to compare, and (see RUN-FIX-HONESTY-1) the current variance calculation cannot
               find a gap without a stock count to compare against. Say what is actually known. */}
           <p className="text-white font-semibold mb-1">No variance to show yet</p>
-          <p className="text-sm" style={{ color: '#6b7280' }}>
+          <p className="text-sm" style={{ color: '#9CA3AF' }}>
             Variance compares what you counted on the shelf with what sales and deliveries say should be there.
             Aria needs a stock count to compare against before it can tell you whether your stock is accurate.
           </p>
@@ -219,7 +219,7 @@ export default function VariancePage() {
                 border: totalShrinkage > 0 ? '1px solid rgba(239,68,68,0.2)' : '1px solid rgba(255,255,255,0.07)',
               }}
             >
-              <p className="text-xs mb-1" style={{ color: '#6b7280' }}>Total shrinkage</p>
+              <p className="text-xs mb-1" style={{ color: '#9CA3AF' }}>Total shrinkage</p>
               <p
                 className="text-2xl font-semibold"
                 style={{ color: totalShrinkage > 0 ? '#ef4444' : '#fff' }}
@@ -231,14 +231,14 @@ export default function VariancePage() {
               className="rounded-xl p-4"
               style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}
             >
-              <p className="text-xs mb-1" style={{ color: '#6b7280' }}>Items with loss</p>
+              <p className="text-xs mb-1" style={{ color: '#9CA3AF' }}>Items with loss</p>
               <p className="text-2xl font-semibold text-red-400">{lossItems.length}</p>
             </div>
             <div
               className="rounded-xl p-4"
               style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}
             >
-              <p className="text-xs mb-1" style={{ color: '#6b7280' }}>Items with surplus</p>
+              <p className="text-xs mb-1" style={{ color: '#9CA3AF' }}>Items with surplus</p>
               <p className="text-2xl font-semibold text-emerald-400">{surplusItems.length}</p>
             </div>
           </div>
@@ -269,7 +269,7 @@ export default function VariancePage() {
                       <th
                         key={h}
                         className="px-3 py-3 text-left text-xs font-medium"
-                        style={{ color: '#6b7280' }}
+                        style={{ color: '#9CA3AF' }}
                       >
                         {h}
                       </th>
@@ -303,7 +303,7 @@ export default function VariancePage() {
                             {isLoss ? '-' : '+'}A${(item.variance_value_cents / 100).toFixed(2)}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-xs" style={{ color: '#6b7280' }}>
+                        <td className="px-3 py-3 text-xs" style={{ color: '#9CA3AF' }}>
                           {insight ? truncate(insight.insight, 50) : '-'}
                         </td>
                       </tr>
@@ -328,7 +328,7 @@ export default function VariancePage() {
             )
           })()}
 
-          <p className="text-xs mt-3" style={{ color: 'rgba(255,255,255,0.2)' }}>
+          <p className="text-xs mt-3" style={{ color: 'rgba(255,255,255,0.5)' }}>
             Based on stock movements and sales in the last 30 days.
           </p>
         </>

@@ -1,4 +1,5 @@
 'use client';
+import { formatAuDate } from '@/lib/date-au'
 import { useCallback, useEffect, useState } from 'react';
 import { AriaIntelligencePanel } from '@/components/dashboard/AriaIntelligencePanel';
 import DeliveryAlertWidget from '@/components/dashboard/DeliveryAlertWidget';
@@ -43,7 +44,7 @@ const URGENCY = {
   critical: { bg: 'bg-red-500/15 text-red-400 border border-red-500/20', label: 'Critical' },
   high: { bg: 'bg-amber-400/15 text-amber-400 border border-amber-400/20', label: 'High' },
   medium: { bg: 'bg-blue-500/15 text-blue-400 border border-blue-500/20', label: 'Medium' },
-  low: { bg: 'bg-[rgba(255,255,255,0.06)] text-[rgba(255,255,255,0.4)]', label: 'Low' },
+  low: { bg: 'bg-[rgba(255,255,255,0.06)] text-[rgba(255,255,255,0.55)]', label: 'Low' },
 };
 
 const DEFAULT_SETTINGS: ReorderSettings = { min_daily_sales: 0, min_stock_threshold: 999, order_weeks_cover: 4 };
@@ -121,9 +122,9 @@ export default function ReorderPage() {
       <div className="flex items-start justify-between mb-4">
         <div>
           <h1 className="text-2xl font-semibold text-white mb-1">Smart Reorder</h1>
-          <p style={{ color: '#6b7280' }}>Forecast based on sales velocity, stock levels and AU calendar signals.</p>
+          <p style={{ color: '#9CA3AF' }}>Forecast based on sales velocity, stock levels and AU calendar signals.</p>
           {forecast?.generated_at && (
-            <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.25)' }}>
+            <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>
               {forecast.cached ? 'Cached · ' : ''}Last updated: {new Date(forecast.generated_at).toLocaleString('en-AU', { timeZone: (business as { timezone?: string | null } | null)?.timezone ?? 'Australia/Melbourne', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
             </p>
           )}
@@ -158,7 +159,7 @@ export default function ReorderPage() {
                 />
                 <span className="text-xs whitespace-nowrap" style={{ color: '#6b7280' }}>/day</span>
               </div>
-              <p className="text-xs mt-1" style={{ color: '#4b5563' }}>Skip products selling less than this</p>
+              <p className="text-xs mt-1" style={{ color: '#9CA3AF' }}>Skip products selling less than this</p>
             </div>
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: '#9ca3af' }}>Stock threshold to trigger</label>
@@ -170,9 +171,9 @@ export default function ReorderPage() {
                   className="w-full rounded-lg px-3 py-2 text-sm text-white"
                   style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}
                 />
-                <span className="text-xs" style={{ color: '#6b7280' }}>units</span>
+                <span className="text-xs" style={{ color: '#9CA3AF' }}>units</span>
               </div>
-              <p className="text-xs mt-1" style={{ color: '#4b5563' }}>Only include if stock ≤ this</p>
+              <p className="text-xs mt-1" style={{ color: '#9CA3AF' }}>Only include if stock ≤ this</p>
             </div>
             <div>
               <label className="block text-xs font-medium mb-1.5" style={{ color: '#9ca3af' }}>Order weeks to cover</label>
@@ -183,9 +184,9 @@ export default function ReorderPage() {
                   className="w-full rounded-lg px-3 py-2 text-sm text-white"
                   style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}
                 />
-                <span className="text-xs" style={{ color: '#6b7280' }}>wks</span>
+                <span className="text-xs" style={{ color: '#9CA3AF' }}>wks</span>
               </div>
-              <p className="text-xs mt-1" style={{ color: '#4b5563' }}>Order enough stock for this long</p>
+              <p className="text-xs mt-1" style={{ color: '#9CA3AF' }}>Order enough stock for this long</p>
             </div>
           </div>
         </div>
@@ -197,13 +198,13 @@ export default function ReorderPage() {
       {forecast?.no_data && (
         <div className="rounded-xl p-12 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
           <p className="font-semibold text-white mb-1">Not enough data yet</p>
-          <p className="text-sm mb-2" style={{ color: '#6b7280' }}>{forecast.no_data_message}</p>
+          <p className="text-sm mb-2" style={{ color: '#9CA3AF' }}>{forecast.no_data_message}</p>
           <a href="/pos/products" className="inline-block mt-2 text-sm font-semibold" style={{ color: '#7FB897' }}>Add products →</a>
         </div>
       )}
       {loading && !forecast && (
         <div>
-          <p className="text-sm mb-4" style={{ color: '#6b7280' }}>Aria is analysing your sales velocity...</p>
+          <p className="text-sm mb-4" style={{ color: '#9CA3AF' }}>Aria is analysing your sales velocity...</p>
           <Skeleton />
         </div>
       )}
@@ -230,7 +231,7 @@ export default function ReorderPage() {
             <div className="mb-5">
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-semibold text-[rgba(255,255,255,0.5)] uppercase tracking-wider">Aria suggestions</p>
-                <span className="text-[10px] text-[rgba(255,255,255,0.25)]">From last forecast run</span>
+                <span className="text-[10px] text-[rgba(255,255,255,0.5)]">From last forecast run</span>
               </div>
               <DeliveryAlertWidget businessId={business.id} />
             </div>
@@ -253,7 +254,7 @@ export default function ReorderPage() {
               {/* FIX-HONESTY-1 — was "All items have sufficient stock". An empty list only means no
                   product matched the forecast's rules; it is not a stock check. */}
               <p className="text-white font-semibold mb-1">No reorder suggestions right now</p>
-              <p className="text-sm" style={{ color: '#6b7280' }}>
+              <p className="text-sm" style={{ color: '#9CA3AF' }}>
                 Aria suggests orders for products that have a reorder point, or that are down to 5 or fewer. None match right now.
                 Make sure your products have stock levels and reorder points set.
               </p>
@@ -264,17 +265,17 @@ export default function ReorderPage() {
               <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                 <h2 className="text-sm font-semibold text-white">
                   {visibleItems.length} item{visibleItems.length !== 1 ? 's' : ''} in order
-                  {removed.size > 0 && <span className="text-xs font-normal ml-2" style={{ color: '#6b7280' }}>({removed.size} removed)</span>}
+                  {removed.size > 0 && <span className="text-xs font-normal ml-2" style={{ color: '#9CA3AF' }}>({removed.size} removed)</span>}
                 </h2>
                 <div className="flex items-center gap-2">
                   <button onClick={() => downloadCSV(visibleItems, qtyOverrides)}
                     className="text-xs px-3 py-1.5 rounded-lg"
-                    style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    style={{ color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
                     Download CSV
                   </button>
                   <button onClick={() => window.print()}
                     className="text-xs px-3 py-1.5 rounded-lg"
-                    style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    style={{ color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.08)' }}>
                     Print
                   </button>
                 </div>
@@ -285,7 +286,7 @@ export default function ReorderPage() {
                   <thead>
                     <tr style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                       {['Product', 'Stock', 'Daily Sales', 'Days Left', 'Order Qty', 'Order By', 'Urgency', ''].map(h => (
-                        <th key={h} className="px-3 py-3 text-left text-xs font-medium" style={{ color: '#6b7280' }}>{h}</th>
+                        <th key={h} className="px-3 py-3 text-left text-xs font-medium" style={{ color: '#9CA3AF' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -308,7 +309,7 @@ export default function ReorderPage() {
                               style={{ background: 'rgba(255,255,255,0.06)', border: qtyOverrides[item.item_id] !== undefined ? '1px solid rgba(127,184,151,0.4)' : '1px solid rgba(255,255,255,0.08)' }}
                             />
                           </td>
-                          <td className="px-3 py-3 text-xs" style={{ color: '#9ca3af' }}>{item.recommended_order_date}</td>
+                          <td className="px-3 py-3 text-xs" style={{ color: '#9ca3af' }}>{formatAuDate(item.recommended_order_date) || item.recommended_order_date}</td>
                           <td className="px-3 py-3">
                             <span className={`text-xs px-2 py-0.5 rounded-full ${urgency.bg}`}>{urgency.label}</span>
                           </td>

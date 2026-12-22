@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 
@@ -70,7 +71,7 @@ export default function BillingPage() {
     }
     setActionLoading('portal'); setErrMsg('')
     try {
-      const res = await fetch('/api/billing/portal', { method: 'POST', credentials: 'include' })
+      const res = await saveFetch('/api/billing/portal', { method: 'POST', credentials: 'include' })
       const d = await res.json()
       if (d.url) { window.location.href = d.url; return }
       setErrMsg(d.message || 'Could not open billing portal')

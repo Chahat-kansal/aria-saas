@@ -30,16 +30,16 @@ export default function ActionPreviewCard({ action, onConfirm, onCancel, loading
       </div>
 
       <div className="space-y-1">
-        <p className="text-[10px] uppercase tracking-wider font-medium" style={{ color: 'rgba(255,255,255,0.4)' }}>What will happen</p>
+        <p className="text-[10px] uppercase tracking-wider font-medium" style={{ color: 'rgba(255,255,255,0.55)' }}>What will happen</p>
         {action.preview.map((line, i) => (
           <div key={i} className="flex gap-2 text-sm">
-            <span style={{ color: 'rgba(255,255,255,0.3)' }}>•</span>
+            <span style={{ color: 'rgba(255,255,255,0.5)' }}>•</span>
             <span className="text-white">{line}</span>
           </div>
         ))}
       </div>
 
-      <div className="flex items-center justify-between text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
+      <div className="flex items-center justify-between text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>
         <span>{action.affected_count} item{action.affected_count !== 1 ? 's' : ''} affected</span>
         {action.estimated_impact && <span>{action.estimated_impact}</span>}
         {action.reversible && <span style={{ color: '#22c55e' }}>Reversible within 1 hour</span>}
@@ -87,7 +87,7 @@ export default function ActionPreviewCard({ action, onConfirm, onCancel, loading
         </button>
       </div>
 
-      <p className="text-[10px] text-center" style={{ color: 'rgba(255,255,255,0.25)' }}>
+      <p className="text-[10px] text-center" style={{ color: 'rgba(255,255,255,0.5)' }}>
         {proposePlan ? 'This action requires manual review — save it to execute when ready' : 'Or type "yes" / "confirm" to proceed · "no" / "cancel" to abort'}
       </p>
     </div>

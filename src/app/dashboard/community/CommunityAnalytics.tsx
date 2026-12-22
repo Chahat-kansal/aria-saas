@@ -75,7 +75,7 @@ export function CommunityAnalytics({ data, c, font }: { data: CommunityAnalytics
       </div>
 
       {/* Stats row — 3 cards */}
-      <div className="community-analytics-stats m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div className="community-analytics-stats m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 16 }}>
         <div style={cardStyle}>
           <p style={{ fontSize: 10, fontWeight: 700, color: c.dim, textTransform: 'uppercase', letterSpacing: '0.08em', margin: 0 }}>followers</p>
           <p style={{ fontSize: 26, fontWeight: 700, color: c.text, margin: '6px 0 0', letterSpacing: '-0.02em' }}>{data.followers_total.toLocaleString()}</p>

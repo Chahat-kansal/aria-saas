@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -58,7 +59,7 @@ function AgingReport({ customers, onEmailAll }: { customers: Array<{ id: string;
           </button>
         )}
       </div>
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10 }}>
         {[
           { label: '0–30 days', items: b30, color: '#22C55E' },
           { label: '31–60 days', items: b60, color: '#F59E0B' },
@@ -140,7 +141,7 @@ export default function CustomerTabsPage() {
     setAdjusting(true)
     const cents = Math.round(Math.abs(amountDollars) * 100) * (isCharge ? 1 : -1)
     try {
-      await fetch('/api/pos/customers/' + customerId + '/balance', {
+      if (!(await saveFetch('/api/pos/customers/' + customerId + '/balance', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -148,7 +149,7 @@ export default function CustomerTabsPage() {
           adjustment_cents: cents,
           note: adjustNote || (isCharge ? 'Tab charge' : 'Payment received'),
         }),
-      })
+      })).ok) return
       setSelected(prev => prev ? { ...prev, current_balance_cents: (prev.current_balance_cents ?? 0) + cents } : null)
       setCustomers(prev => prev.map(c => c.id === customerId
         ? { ...c, current_balance_cents: (c.current_balance_cents ?? 0) + cents }
@@ -183,7 +184,7 @@ export default function CustomerTabsPage() {
     })
     if (!overdue.length || !business?.id) return
     await Promise.allSettled(overdue.map(c =>
-      fetch('/api/pos/customers/' + c.id + '/statement', {
+      saveFetch('/api/pos/customers/' + c.id + '/statement', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business?.id }),
@@ -211,7 +212,7 @@ export default function CustomerTabsPage() {
       </div>
 
       {/* Summary KPIs */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Total owing', value: fmtCents(totalOwing), color: totalOwing > 0 ? C.amber : C.green },
           { label: 'Total credit limit', value: fmtCents(totalCredit), color: C.muted },
@@ -224,7 +225,7 @@ export default function CustomerTabsPage() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 360px' : '1fr', gap: 20 }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: selected ? '1fr 360px' : 'minmax(0,1fr)', gap: 20 }}>
         {/* Aria debt intelligence */}
         {ariaDebtInsight && (
           <div style={{ background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '14px 18px', marginBottom: 16 }}>
@@ -239,13 +240,13 @@ export default function CustomerTabsPage() {
         <AgingReport customers={customers} onEmailAll={emailAllOverdue} />
         {/* Customer list */}
         <div>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
             <input
               type="text"
               placeholder="Search customers..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              style={{ flex: 1, padding: '8px 12px', borderRadius: 8, border: '1px solid ' + C.border, background: 'rgba(255,255,255,0.05)', color: C.text, fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
+              style={{ flex: '1 1 180px', padding: '8px 12px', borderRadius: 8, border: '1px solid ' + C.border, background: 'rgba(255,255,255,0.05)', color: C.text, fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
             />
             {(['all', 'owing', 'overLimit'] as const).map(f => (
               <button key={f} onClick={() => setFilter(f)}
@@ -316,7 +317,7 @@ export default function CustomerTabsPage() {
               <button onClick={() => setSelected(null)} style={{ background: 'transparent', border: 'none', color: C.dim, cursor: 'pointer', fontSize: 16 }}>×</button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10, marginBottom: 18 }}>
               {[
                 { label: 'Current balance', value: fmtCents(Math.abs(selected.current_balance_cents ?? 0)), color: (selected.current_balance_cents ?? 0) > 0 ? C.amber : C.green },
                 { label: 'Credit limit', value: fmtCents(selected.credit_limit_cents ?? 0), color: C.muted },
@@ -345,7 +346,7 @@ export default function CustomerTabsPage() {
               onChange={e => setAdjustNote(e.target.value)}
               style={{ width: '100%', padding: '8px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid ' + C.border, borderRadius: 8, color: C.text, fontSize: 13, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', marginBottom: 10 }}
             />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8, marginBottom: 16 }}>
               <button
                 onClick={() => adjustBalance(selected.id, parseFloat(adjustAmount || '0'), true)}
                 disabled={adjusting || !adjustAmount}

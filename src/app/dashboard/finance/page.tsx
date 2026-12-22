@@ -52,13 +52,13 @@ export default function FinancePage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
         <div>
           <h1 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0 }}>Finance</h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>P&amp;L, cash-flow forecast, reconciliation and expense anomalies — from your real POS data.</p>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>P&amp;L, cash-flow forecast, reconciliation and expense anomalies — from your real POS data.</p>
         </div>
         <button onClick={refresh} disabled={busy} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: G, color: '#0c130f', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Refreshing…' : '↻ Refresh forecast & recon'}</button>
       </div>
 
       {err && <div style={{ ...card, borderColor: `${RED}55`, color: RED, fontSize: 13, marginBottom: 16 }}>{err}</div>}
-      {loading ? <div style={{ color: 'rgba(255,255,255,0.35)', padding: 40, textAlign: 'center' }}>Loading…</div> : (
+      {loading ? <div style={{ color: 'rgba(255,255,255,0.55)', padding: 40, textAlign: 'center' }}>Loading…</div> : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* P&L */}
           <div style={card}>
@@ -67,7 +67,7 @@ export default function FinancePage() {
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
                 {/* FIX-ROUND-3B — shows dd/mm/yyyy on any browser locale; value stays ISO */}
                 <AuDateInput aria-label="From date" value={from} onChange={e => setFrom(e.target.value)} style={dateInp} />
-                <span style={{ color: 'rgba(255,255,255,0.3)' }}>→</span>
+                <span style={{ color: 'rgba(255,255,255,0.5)' }}>→</span>
                 <AuDateInput aria-label="To date" value={to} onChange={e => setTo(e.target.value)} style={dateInp} />
               </div>
             </div>
@@ -85,13 +85,13 @@ export default function FinancePage() {
                 <PnlLine label="Net profit" value={money(p.net_profit)} sub={`${pct(p.net_margin_pct)} margin`} big accent={p.net_profit >= 0 ? G : RED} />
               </div>
             )}
-            <p style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.3)', marginTop: 12 }}>Worked out live from your completed sales, staff timesheets and the expenses you have entered. Aria&apos;s own AI usage is under <a href="/dashboard/settings/ai-usage" style={{ color: 'rgba(127,184,151,0.8)' }}>Settings › AI usage</a> and is not part of this P&amp;L.</p>
+            <p style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.5)', marginTop: 12 }}>Worked out live from your completed sales, staff timesheets and the expenses you have entered. Aria&apos;s own AI usage is under <a href="/dashboard/settings/ai-usage" style={{ color: 'rgba(127,184,151,0.8)' }}>Settings › AI usage</a> and is not part of this P&amp;L.</p>
           </div>
 
           {/* Cash flow forecast */}
           <div style={card}>
-            <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Cash-flow forecast {f && <span style={{ fontSize: 12, fontStyle: 'normal', color: 'rgba(255,255,255,0.4)', fontFamily: 'inherit' }}>· week of {formatAuDate(String(f.forecast_week ?? '').slice(0, 10)) || f.forecast_week}</span>}</h2>
-            {!f ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No forecast yet — hit “Refresh” to generate one from your trends.</p> : !forecastHasData(f) ? (
+            <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Cash-flow forecast {f && <span style={{ fontSize: 12, fontStyle: 'normal', color: 'rgba(255,255,255,0.55)', fontFamily: 'inherit' }}>· week of {formatAuDate(String(f.forecast_week ?? '').slice(0, 10)) || f.forecast_week}</span>}</h2>
+            {!f ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>No forecast yet — hit “Refresh” to generate one from your trends.</p> : !forecastHasData(f) ? (
               <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 1.6 }}>
                 Not enough data yet. The forecast is built from the last four weeks of completed sales, timesheets and expenses, and there are none — so there is no risk verdict to give.{' '}
                 <a href="/pos/terminal" style={{ color: G }}>Ring up a sale</a> or <a href="/dashboard/cash-flow" style={{ color: G }}>add your costs</a>, then hit “Refresh”.
@@ -119,10 +119,10 @@ export default function FinancePage() {
           {/* Reconciliation */}
           <div style={card}>
             <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Daily POS reconciliation</h2>
-            {recons.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No reconciliation rows yet — hit “Refresh”.</p> : (
+            {recons.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>No reconciliation rows yet — hit “Refresh”.</p> : (
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                  <thead><tr style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'left' }}>
+                  <thead><tr style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'left' }}>
                     {['Date', 'Sales', 'Cash', 'Card', 'Other', 'Variance', 'Status'].map(h => <th key={h} style={{ padding: '4px 8px', fontWeight: 600 }}>{h}</th>)}
                   </tr></thead>
                   <tbody>
@@ -146,7 +146,7 @@ export default function FinancePage() {
           {/* Expense anomalies (alongside profit leaks) */}
           <div style={card}>
             <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: '0 0 12px' }}>Expense anomalies</h2>
-            {anomalies.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>{anomaliesEmptyMessage((p?.cogs ?? 0) + (p?.operating_expenses ?? 0))}</p> : (
+            {anomalies.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>{anomaliesEmptyMessage((p?.cogs ?? 0) + (p?.operating_expenses ?? 0))}</p> : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {anomalies.map((a, i) => {
                   const causes = Array.isArray(a.possible_causes) ? a.possible_causes : a.possible_causes ? [String(a.possible_causes)] : []
@@ -156,7 +156,7 @@ export default function FinancePage() {
                         <span style={{ fontSize: 13.5, fontWeight: 600 }}>{a.expense_description}</span>
                         <span style={{ fontSize: 12.5, color: AMBER }}>{money(a.amount)}{a.deviation_pct != null ? ` · +${a.deviation_pct}%` : ''}</span>
                       </div>
-                      <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.45)', marginTop: 3 }}>
+                      <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.55)', marginTop: 3 }}>
                         {a.expense_category} · expected {money(a.expected_range_low)}–{money(a.expected_range_high)}
                         {causes.length > 0 && <span> · {causes.slice(0, 3).join(', ')}</span>}
                       </div>
@@ -179,7 +179,7 @@ function PnlLine({ label, value, sub, big, accent }: { label: string; value: str
     <div style={{ background: 'rgba(255,255,255,0.02)', borderRadius: 9, padding: '10px 12px' }}>
       <div style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: big ? 26 : 20, fontWeight: 600, color: accent ?? '#e8ede7', lineHeight: 1 }}>{value}</div>
       <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 5 }}>{label}</div>
-      {sub && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', marginTop: 1 }}>{sub}</div>}
+      {sub && <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginTop: 1 }}>{sub}</div>}
     </div>
   )
 }

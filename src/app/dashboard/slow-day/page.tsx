@@ -109,7 +109,7 @@ export default function SlowDayPage() {
           plugins: { legend: { display: false } },
           scales: {
             x: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 11 } }, grid: { display: false } },
-            y: { ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 10 }, callback: (v: number) => '$' + Math.round(v) }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: 'rgba(255,255,255,0.55)', font: { size: 10 }, callback: (v: number) => '$' + Math.round(v) }, grid: { color: 'rgba(255,255,255,0.05)' } },
           }
         }
       })
@@ -176,10 +176,10 @@ export default function SlowDayPage() {
         <>
 
           <div style={{ position: 'relative', height: 200, background: 'rgba(255,255,255,0.03)', borderRadius: 12, border: '1px solid rgba(255,255,255,0.07)', padding: '16px', marginBottom: 20 }}>
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Average revenue by day</p>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Average revenue by day</p>
             <canvas ref={chartRef} role="img" aria-label="Bar chart of average revenue by day of week" />
           </div>
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
             {[
               { label: 'Slowest day', value: worstDay?.day ?? '—', sub: worstDay ? 'A$' + Math.round(worstDay.avg_revenue) + ' avg' : '', color: C.red },
               { label: 'Busiest day', value: bestDay?.day ?? '—', sub: bestDay ? 'A$' + Math.round(bestDay.avg_revenue) + ' avg' : '', color: C.green },

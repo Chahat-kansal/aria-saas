@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { TruthBadge } from '@/components/ui'
 import { COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
@@ -25,7 +26,7 @@ interface Payload { stock_value: Valuation; missing_costs: Missing[]; cost_quali
 const C = {
   forest: '#2D5240', green: '#7FB897', gold: '#C9A37A', amber: '#BA7517', red: '#E24B4A',
   surface: 'rgba(255,255,255,0.03)', surface2: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.08)',
-  text: '#E8EDE7', dim: 'rgba(255,255,255,0.45)', muted: 'rgba(255,255,255,0.25)',
+  text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)',
 }
 const DISPLAY = "'Cormorant', Georgia, serif"
 const money = (n: number) => `A$${(Number(n) || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -71,7 +72,7 @@ export default function InventoryValuePanel() {
     if (!(val > 0)) return
     setSavingId(productId)
     try {
-      await fetch('/api/pos/inventory/cost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: productId, cost_price: val }) })
+      if (!(await saveFetch('/api/pos/inventory/cost', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: productId, cost_price: val }) })).ok) return
       await load()
       setCostInputs(s => { const n = { ...s }; delete n[productId]; return n })
     } finally { setSavingId(null) }
@@ -251,7 +252,7 @@ export default function InventoryValuePanel() {
             const shown = mode === 'cost' ? r.value_at_cost : r.value_at_retail
             const barPct = Math.round(((Number(shown) || 0) / maxVal) * 100)
             return (
-              <div key={r.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) 0.9fr 0.8fr 0.7fr', gap: 10, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
+              <div key={r.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.7fr) minmax(0,0.9fr) minmax(0,0.8fr) minmax(0,0.7fr)', gap: 10, alignItems: 'center', padding: '10px 16px', borderTop: '1px solid ' + C.border, background: i % 2 ? C.surface : 'transparent' }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { supabase } from '@/lib/supabase'
@@ -108,7 +109,7 @@ function SiteHealthTab({ businessId }: { businessId: string }) {
     }
   }
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading…</p>
 
   // Group issues by type → severity + affected page count.
   const groups = new Map<string, { severity: string; title: string; detail: string; pages: Set<string> }>()
@@ -152,12 +153,12 @@ function SiteHealthTab({ businessId }: { businessId: string }) {
           <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 28, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
               <RingChart score={audit.health_score} />
-              <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Health</span>
+              <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Health</span>
             </div>
             {([['Critical', crit, '#ef4444'], ['Warnings', warn, '#f59e0b'], ['Info', info, '#9ca3af'], ['Pages', audit.pages_crawled, '#fff'], ['Fixed', audit.issues_fixed, '#7FB897'], ['Last crawl', lastCrawl, '#fff']] as [string, string | number, string][]).map(([label, value, col]) => (
               <div key={label} style={statCell}>
                 <div style={{ fontSize: 24, fontWeight: 800, color: col, lineHeight: 1 }}>{value}</div>
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
               </div>
             ))}
           </div>
@@ -166,7 +167,7 @@ function SiteHealthTab({ businessId }: { businessId: string }) {
             Top issues
           </div>
           {topIssues.length === 0 ? (
-            <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>No open issues — great work!</p>
+            <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>No open issues — great work!</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {topIssues.map((g, idx) => (
@@ -174,7 +175,7 @@ function SiteHealthTab({ businessId }: { businessId: string }) {
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: SEV_COLOR[g.severity] ?? '#6b7280', flexShrink: 0, marginTop: 6 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{g.title}</div>
-                    <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, marginTop: 2 }}>{g.detail}</div>
+                    <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, marginTop: 2 }}>{g.detail}</div>
                   </div>
                   <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', background: 'rgba(255,255,255,0.06)', padding: '3px 10px', borderRadius: 20, flexShrink: 0, whiteSpace: 'nowrap' }}>
                     {g.pages.size} page{g.pages.size > 1 ? 's' : ''}
@@ -190,8 +191,8 @@ function SiteHealthTab({ businessId }: { businessId: string }) {
               <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: '16px 12px 8px', border: '1px solid rgba(255,255,255,0.07)' }}>
                 <ResponsiveContainer width="100%" height={120}>
                   <LineChart data={history}>
-                    <XAxis dataKey="date" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }} />
-                    <YAxis domain={[0, 100]} tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }} width={28} />
+                    <XAxis dataKey="date" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 11 }} />
+                    <YAxis domain={[0, 100]} tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 11 }} width={28} />
                     <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontSize: 12 }} />
                     <Line type="monotone" dataKey="score" stroke="#7FB897" strokeWidth={2} dot={{ fill: '#7FB897', r: 3 }} />
                   </LineChart>
@@ -226,7 +227,7 @@ function LocalSeoTab({ businessId }: { businessId: string }) {
   async function scanNow() {
     setScanning(true)
     try {
-      const res = await fetch('/api/seo/local-scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId }) })
+      const res = await saveFetch('/api/seo/local-scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId }) })
       const d = await res.json().catch(() => ({}))
       if (d.issues) setScanIssues(d.issues as string[])
       if (d.opportunities) setScanOpportunities(d.opportunities as string[])
@@ -236,7 +237,7 @@ function LocalSeoTab({ businessId }: { businessId: string }) {
     setScanning(false)
   }
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading...</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading...</p>
 
   const score = Math.max(0, Math.min(100, local?.gbp_completeness ?? 0))
   const checklist: Array<{ item: string; ok: boolean }> = Array.isArray(local?.checklist) ? (local!.checklist as Array<{ item: string; ok: boolean }>) : []
@@ -244,7 +245,7 @@ function LocalSeoTab({ businessId }: { businessId: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button onClick={scanNow} disabled={scanning} style={{ padding: '7px 18px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: scanning ? 0.6 : 1 }}>
+        <button onClick={scanNow} disabled={scanning} style={{ padding: '7px 18px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: scanning ? 0.6 : 1 }}>
           {scanning ? 'Scanning...' : 'Scan now'}
         </button>
       </div>
@@ -252,7 +253,7 @@ function LocalSeoTab({ businessId }: { businessId: string }) {
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
           <RingChart score={score} />
-          <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Local score</span>
+          <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Local score</span>
         </div>
         {([
           ['GBP claimed', local?.gbp_listed ? '✓' : '✗', local?.gbp_listed ? '#7FB897' : '#ef4444'],
@@ -261,13 +262,13 @@ function LocalSeoTab({ businessId }: { businessId: string }) {
         ] as [string, string, string][]).map(([label, value, col]) => (
           <div key={label} style={statCell}>
             <div style={{ fontSize: 22, fontWeight: 800, color: col, lineHeight: 1 }}>{value}</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
           </div>
         ))}
       </div>
 
       {checklist.length === 0 ? (
-        <p style={{ textAlign: 'center', padding: 30, color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>Click &quot;Scan now&quot; to check your Google Business Profile health.</p>
+        <p style={{ textAlign: 'center', padding: 30, color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>Click &quot;Scan now&quot; to check your Google Business Profile health.</p>
       ) : (
         <div style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: '20px 24px' }}>
           <div style={{ color: '#fff', fontSize: 14, fontWeight: 600, marginBottom: 14 }}>GBP checklist</div>
@@ -313,7 +314,7 @@ function LocalSeoTab({ businessId }: { businessId: string }) {
       )}
 
       {scanScore !== null && (
-        <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', textAlign: 'center' }}>
+        <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>
           Aria local SEO score: <strong style={{ color: scanScore >= 70 ? '#7FB897' : scanScore >= 40 ? '#f59e0b' : '#ef4444' }}>{scanScore}/100</strong>
         </div>
       )}
@@ -387,7 +388,7 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
   async function removeKeyword(id: string) {
     setRemoving(id)
     try {
-      await fetch(`/api/seo/keywords/${id}`, { method: 'DELETE' })
+      if (!(await saveFetch(`/api/seo/keywords/${id}`, { method: 'DELETE' })).ok) return
       setKeywords(prev => prev.filter(k => k.id !== id))
       if (expandedId === id) setExpandedId(null)
     } catch (e) { console.warn('[non-fatal]', e) }
@@ -408,13 +409,13 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
     try {
       const body: Record<string, string> = { business_id: businessId }
       if (seedInput.trim()) body.seed_keyword = seedInput.trim()
-      const res = await fetch('/api/seo/keyword-suggestions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json())
+      const res = await saveFetch('/api/seo/keyword-suggestions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json())
       if (Array.isArray(res.suggestions)) setAiSuggestions(res.suggestions)
     } catch (e) { console.warn('[non-fatal]', e) }
     setLoadingSuggestions(false)
   }
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading…</p>
 
   const suggestions = (INDUSTRY_KEYWORDS[businessIndustry ?? 'default'] ?? INDUSTRY_KEYWORDS.default)
     .map(s => businessName ? `${businessName} ${s}` : s)
@@ -443,15 +444,15 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
           placeholder="AI suggestions seed (optional)"
           style={{ flex: 1, minWidth: 140, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: '7px 12px', color: '#fff', fontSize: 12, fontFamily: 'inherit', outline: 'none' }} />
         <button onClick={fetchSuggestions} disabled={loadingSuggestions}
-          style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: loadingSuggestions ? 'default' : 'pointer', fontFamily: 'inherit', opacity: loadingSuggestions ? 0.6 : 1, flexShrink: 0 }}>
+          style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: loadingSuggestions ? 'default' : 'pointer', fontFamily: 'inherit', opacity: loadingSuggestions ? 0.6 : 1, flexShrink: 0 }}>
           {loadingSuggestions ? 'Generating…' : 'Get AI suggestions'}
         </button>
       </div>
 
       {keywords.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 40 }}>
-          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 14, marginBottom: 16 }}>No keywords tracked yet.</p>
-          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 16 }}>Try tracking these for {businessName ?? 'your business'}:</p>
+          <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 14, marginBottom: 16 }}>No keywords tracked yet.</p>
+          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 16 }}>Try tracking these for {businessName ?? 'your business'}:</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
             {suggestions.map(s => (
               <button key={s} onClick={() => setAddInput(s)}
@@ -467,7 +468,7 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
                 {['Keyword', 'Rank', 'Change', 'Volume', 'Last checked', ''].map(h => (
-                  <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{h}</th>
+                  <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -480,22 +481,22 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
                   <>
                     <tr key={kw.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', cursor: 'pointer' }} onClick={() => expandHistory(kw.id)}>
                       <td style={{ padding: '12px 14px', color: '#fff', fontWeight: 500 }}>{kw.keyword}</td>
-                      <td style={{ padding: '12px 14px', color: kw.current_rank != null ? '#fff' : 'rgba(255,255,255,0.3)' }}>
+                      <td style={{ padding: '12px 14px', color: kw.current_rank != null ? '#fff' : 'rgba(255,255,255,0.5)' }}>
                         {kw.current_rank != null ? `#${kw.current_rank}` : '—'}
                       </td>
                       <td style={{ padding: '12px 14px' }}>
-                        {rankDiff === null ? <span style={{ color: 'rgba(255,255,255,0.3)' }}>—</span>
+                        {rankDiff === null ? <span style={{ color: 'rgba(255,255,255,0.5)' }}>—</span>
                           : rankDiff > 0 ? <span style={{ color: '#7FB897' }}>▲{rankDiff}</span>
                           : rankDiff < 0 ? <span style={{ color: '#ef4444' }}>▼{Math.abs(rankDiff)}</span>
-                          : <span style={{ color: 'rgba(255,255,255,0.3)' }}>–</span>}
+                          : <span style={{ color: 'rgba(255,255,255,0.5)' }}>–</span>}
                       </td>
                       <td style={{ padding: '12px 14px', color: 'rgba(255,255,255,0.6)' }}>{kw.search_volume ?? '—'}</td>
-                      <td style={{ padding: '12px 14px', color: 'rgba(255,255,255,0.4)', fontSize: 12 }}>
+                      <td style={{ padding: '12px 14px', color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>
                         {kw.last_checked_at ? new Date(kw.last_checked_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : '—'}
                       </td>
                       <td style={{ padding: '12px 14px' }}>
                         <button onClick={e => { e.stopPropagation(); removeKeyword(kw.id) }} disabled={removing === kw.id}
-                          style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#ef4444', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit', opacity: removing === kw.id ? 0.5 : 1 }}>
+                          style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.3)', background: 'transparent', color: '#F87171', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit', opacity: removing === kw.id ? 0.5 : 1 }}>
                           {removing === kw.id ? '…' : '✕'}
                         </button>
                       </td>
@@ -504,15 +505,15 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
                       <tr key={kw.id + '-hist'}>
                         <td colSpan={6} style={{ padding: '0 14px 14px', background: 'rgba(0,0,0,0.12)' }}>
                           {!hist ? (
-                            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', padding: '10px 0' }}>Loading history…</p>
+                            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', padding: '10px 0' }}>Loading history…</p>
                           ) : hist.length < 2 ? (
-                            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', padding: '10px 0' }}>Not enough history yet — check back after a few daily rank checks.</p>
+                            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', padding: '10px 0' }}>Not enough history yet — check back after a few daily rank checks.</p>
                           ) : (
                             <div style={{ paddingTop: 10 }}>
                               <ResponsiveContainer width="100%" height={100}>
                                 <LineChart data={hist}>
-                                  <XAxis dataKey="date" tick={{ fill: 'rgba(255,255,255,0.35)', fontSize: 10 }} />
-                                  <YAxis reversed domain={['dataMin - 2', 'dataMax + 2']} tick={{ fill: 'rgba(255,255,255,0.35)', fontSize: 10 }} width={28} />
+                                  <XAxis dataKey="date" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 10 }} />
+                                  <YAxis reversed domain={['dataMin - 2', 'dataMax + 2']} tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 10 }} width={28} />
                                   <Tooltip contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: '#fff', fontSize: 11 }} formatter={(v) => [`#${v}`, 'Rank']} />
                                   <Line type="monotone" dataKey="rank" stroke="#7FB897" strokeWidth={2} dot={{ fill: '#7FB897', r: 3 }} />
                                 </LineChart>
@@ -538,7 +539,7 @@ function KeywordsTab({ businessId, businessName, businessIndustry }: { businessI
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', background: 'rgba(255,255,255,0.04)', borderRadius: 10 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>{s.keyword}</div>
-                  <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, marginTop: 2 }}>{s.reason}</div>
+                  <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, marginTop: 2 }}>{s.reason}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
                   <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, background: 'rgba(255,255,255,0.06)', color: s.difficulty === 'low' ? '#7FB897' : s.difficulty === 'high' ? '#ef4444' : '#f59e0b' }}>{s.difficulty}</span>
@@ -578,7 +579,7 @@ function IssuesTab({ businessId }: { businessId: string }) {
     load()
   }, [businessId])
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading…</p>
 
   const counts = { all: issues.length, critical: issues.filter(i => i.severity === 'critical').length, warning: issues.filter(i => i.severity === 'warning').length, info: issues.filter(i => i.severity === 'info').length }
   const filtered = issues
@@ -604,7 +605,7 @@ function IssuesTab({ businessId }: { businessId: string }) {
         ))}
       </div>
       {filtered.length === 0 ? (
-        <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>No issues match this filter.</p>
+        <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>No issues match this filter.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {filtered.slice(0, 50).map(i => (
@@ -612,14 +613,14 @@ function IssuesTab({ businessId }: { businessId: string }) {
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: SEV_COLOR[i.severity] ?? '#6b7280', flexShrink: 0, marginTop: 5 }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{i.title}</div>
-                <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.page_url}</div>
+                <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.page_url}</div>
               </div>
-              <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: i.state === 'verified' ? 'rgba(127,184,151,0.15)' : i.state === 'applied' ? 'rgba(245,158,11,0.1)' : 'rgba(255,255,255,0.06)', color: i.state === 'verified' ? '#7FB897' : i.state === 'applied' ? '#f59e0b' : 'rgba(255,255,255,0.4)', flexShrink: 0 }}>
+              <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: i.state === 'verified' ? 'rgba(127,184,151,0.15)' : i.state === 'applied' ? 'rgba(245,158,11,0.1)' : 'rgba(255,255,255,0.06)', color: i.state === 'verified' ? '#7FB897' : i.state === 'applied' ? '#f59e0b' : 'rgba(255,255,255,0.55)', flexShrink: 0 }}>
                 {i.state}
               </span>
             </div>
           ))}
-          {filtered.length > 50 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: '8px 0' }}>Showing 50 of {filtered.length} issues</p>}
+          {filtered.length > 50 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: '8px 0' }}>Showing 50 of {filtered.length} issues</p>}
         </div>
       )}
     </div>
@@ -654,7 +655,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
 
   async function markFixed(id: string) {
     setFixingId(id)
-    try { await fetch(`/api/seo/issues/${id}`, { method: 'PATCH' }); setIssues(prev => prev.filter(i => i.id !== id)) }
+    try { if (!(await saveFetch(`/api/seo/issues/${id}`, { method: 'PATCH' })).ok) return setIssues(prev => prev.filter(i => i.id !== id)) }
     catch { /* ignore */ }
     setFixingId(null)
   }
@@ -662,7 +663,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
   async function generateFix(id: string) {
     setGeneratingId(id)
     try {
-      const d = await fetch('/api/seo/generate-fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ issue_id: id }) }).then(r => r.json())
+      const d = await saveFetch('/api/seo/generate-fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ issue_id: id }) }).then(r => r.json())
       if (d.suggested_fix) setIssues(prev => prev.map(i => i.id === id ? { ...i, suggested_fix: d.suggested_fix, ai_fix_text: d.suggested_fix } : i))
     } catch (e) { console.warn('[non-fatal]', e) }
     setGeneratingId(null)
@@ -677,12 +678,12 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
       setBulkProgress(`Applying ${idx + 1} of ${targets.length}…`)
       const fixText = (issue.ai_fix_text || issue.suggested_fix) as string
       try {
-        const res = await fetch('/api/seo/apply-fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ issue_id: issue.id, fix_value: fixText }) }).then(r => r.json())
+        const res = await saveFetch('/api/seo/apply-fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ issue_id: issue.id, fix_value: fixText }) }).then(r => r.json())
         if (res.success) setIssues(prev => prev.map(i => i.id === issue.id ? { ...i, state: res.state, applied_at: new Date().toISOString() } : i))
       } catch { /* continue */ }
     }
     setBulkProgress('Done! Triggering new audit…')
-    try { await fetch('/api/seo/crawl', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId }) }) } catch (e) { console.warn('[non-fatal]', e) }
+    try { await saveFetch('/api/seo/crawl', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId }) }) } catch (e) { console.warn('[non-fatal]', e) }
     setBulkFixing(false)
     setBulkProgress('')
     setAllFixed(true)
@@ -691,7 +692,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
   async function applyFix(id: string, fixText: string) {
     setApplying(true)
     try {
-      const res = await fetch('/api/seo/apply-fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ issue_id: id, fix_value: fixText }) }).then(r => r.json())
+      const res = await saveFetch('/api/seo/apply-fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ issue_id: id, fix_value: fixText }) }).then(r => r.json())
       if (res.success) {
         setIssues(prev => prev.map(i => i.id === id ? { ...i, state: res.state, applied_at: new Date().toISOString() } : i))
         setApplyModal(null)
@@ -700,13 +701,13 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
     setApplying(false)
   }
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading…</p>
 
   if (allFixed) return (
     <div style={{ textAlign: 'center', padding: 60 }}>
       <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
       <p style={{ color: '#7FB897', fontSize: 20, fontWeight: 700, marginBottom: 8 }}>All critical fixes applied!</p>
-      <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>A new audit has been queued — check back in a few minutes to see your improved score.</p>
+      <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13 }}>A new audit has been queued — check back in a few minutes to see your improved score.</p>
       <button onClick={() => setAllFixed(false)} style={{ marginTop: 20, padding: '8px 20px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.4)', background: 'transparent', color: '#7FB897', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}>View remaining issues</button>
     </div>
   )
@@ -714,7 +715,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
   if (issues.length === 0) return (
     <div style={{ textAlign: 'center', padding: 60 }}>
       <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 14, marginBottom: 6 }}>No critical or warning issues to fix.</p>
-      <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12 }}>Run an audit from the Overview tab to generate AI fixes.</p>
+      <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>Run an audit from the Overview tab to generate AI fixes.</p>
     </div>
   )
 
@@ -728,7 +729,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
             <p style={{ color: '#fff', fontSize: 14, fontWeight: 700, margin: '0 0 12px' }}>Apply fix — review &amp; edit</p>
             <textarea value={applyModal.fixText} onChange={e => setApplyModal(m => m ? { ...m, fixText: e.target.value } : null)} rows={6}
               style={{ width: '100%', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '10px 12px', color: '#7FB897', fontSize: 12, fontFamily: 'monospace', resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
-            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', margin: '6px 0 16px' }}>Edit the fix above, then click Apply to mark this issue as applied.</p>
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', margin: '6px 0 16px' }}>Edit the fix above, then click Apply to mark this issue as applied.</p>
             <div style={{ display: 'flex', gap: 10 }}>
               <button onClick={() => applyFix(applyModal.id, applyModal.fixText)} disabled={applying}
                 style={{ flex: 1, padding: 10, borderRadius: 10, border: 'none', background: '#7FB897', color: '#0E1411', fontSize: 13, fontWeight: 700, cursor: applying ? 'default' : 'pointer', fontFamily: 'inherit', opacity: applying ? 0.6 : 1 }}>
@@ -751,7 +752,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
               {bulkProgress && <span style={{ display: 'block', fontSize: 12, color: '#7FB897', marginTop: 2 }}>{bulkProgress}</span>}
             </div>
             <button onClick={bulkFixCritical} disabled={bulkFixing}
-              style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#ef4444', color: '#fff', fontSize: 12, fontWeight: 700, cursor: bulkFixing ? 'default' : 'pointer', fontFamily: 'inherit', opacity: bulkFixing ? 0.6 : 1, flexShrink: 0 }}>
+              style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', fontSize: 12, fontWeight: 700, cursor: bulkFixing ? 'default' : 'pointer', fontFamily: 'inherit', opacity: bulkFixing ? 0.6 : 1, flexShrink: 0 }}>
               {bulkFixing ? 'Fixing…' : 'Fix all critical issues'}
             </button>
           </div>
@@ -770,7 +771,7 @@ function AiOptimizerTab({ businessId }: { businessId: string }) {
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: SEV_COLOR[issue.severity] ?? '#6b7280', flexShrink: 0, marginTop: 6 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{issue.title}</div>
-                  <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{issue.page_url}</div>
+                  <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{issue.page_url}</div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
                   {isApplied ? (
@@ -854,12 +855,12 @@ function TechnicalTab({ businessId, websiteUrl }: { businessId: string; websiteU
           style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: '#7FB897', color: '#0E1411', fontSize: 13, fontWeight: 700, cursor: running ? 'default' : 'pointer', fontFamily: 'inherit', opacity: running ? 0.6 : 1 }}>
           {running ? 'Auditing…' : score !== null ? 'Re-run audit' : 'Run technical audit'}
         </button>
-        {checkedAt && <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>Checked {new Date(checkedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
+        {checkedAt && <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Checked {new Date(checkedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
       </div>
       {error && <p style={{ fontSize: 13, color: '#F87171', marginBottom: 16 }}>✗ {error}</p>}
       {score === null && !error && !running && (
         <div style={{ textAlign: 'center', padding: 60 }}>
-          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>Click &quot;Run technical audit&quot; to check HTTPS, mobile, sitemap, robots.txt, links and titles.</p>
+          <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>Click &quot;Run technical audit&quot; to check HTTPS, mobile, sitemap, robots.txt, links and titles.</p>
         </div>
       )}
       {score !== null && (
@@ -867,12 +868,12 @@ function TechnicalTab({ businessId, websiteUrl }: { businessId: string; websiteU
           <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 24, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
               <RingChart score={score} />
-              <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Tech score</span>
+              <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Tech score</span>
             </div>
             {([['Passed', passed.length, '#7FB897'], ['Failed', failed.length, '#ef4444'], ['Warnings', warnings.length, '#f59e0b']] as [string, number, string][]).map(([label, val, c]) => (
               <div key={label} style={statCell}>
                 <div style={{ fontSize: 24, fontWeight: 800, color: c, lineHeight: 1 }}>{val}</div>
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
               </div>
             ))}
           </div>
@@ -912,14 +913,14 @@ function TechnicalTab({ businessId, websiteUrl }: { businessId: string; websiteU
           )}
           {passed.length > 0 && (
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.4)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Passing</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.55)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Passing</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {passed.map(c => (
                   <div key={c.id} style={{ display: 'flex', gap: 12, padding: '10px 16px', background: 'rgba(127,184,151,0.04)', borderRadius: 10, border: '1px solid rgba(127,184,151,0.12)' }}>
                     <span style={{ color: col, fontSize: 13, flexShrink: 0, marginTop: 1 }}>✓</span>
                     <div style={{ flex: 1 }}>
                       <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, fontWeight: 500 }}>{c.label}</span>
-                      <span style={{ color: 'rgba(255,255,255,0.35)', fontSize: 12, marginLeft: 8 }}>{c.detail}</span>
+                      <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, marginLeft: 8 }}>{c.detail}</span>
                     </div>
                   </div>
                 ))}
@@ -955,12 +956,12 @@ function FixHistoryTab({ businessId }: { businessId: string }) {
     load()
   }, [businessId])
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading…</p>
 
   if (fixes.length === 0) return (
     <div style={{ textAlign: 'center', padding: 60 }}>
-      <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>No fixes applied yet.</p>
-      <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12, marginTop: 8 }}>When you apply a fix from the Fix tab, it will appear here with the content used.</p>
+      <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>No fixes applied yet.</p>
+      <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 8 }}>When you apply a fix from the Fix tab, it will appear here with the content used.</p>
     </div>
   )
 
@@ -987,11 +988,11 @@ function FixHistoryTab({ businessId }: { businessId: string }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: fix.fix_applied ? 12 : 0 }}>
             <div>
               <div style={{ color: '#fff', fontSize: 13, fontWeight: 600 }}>{ISSUE_LABELS[fix.issue_type] ?? fix.issue_type.replace(/_/g, ' ')}</div>
-              <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, marginTop: 3 }}>
+              <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, marginTop: 3 }}>
                 Applied {new Date(fix.applied_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
               </div>
             </div>
-            <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: fix.state === 'verified' ? 'rgba(127,184,151,0.15)' : fix.state === 'applied' ? 'rgba(245,158,11,0.1)' : 'rgba(255,255,255,0.06)', color: fix.state === 'verified' ? '#7FB897' : fix.state === 'applied' ? '#f59e0b' : 'rgba(255,255,255,0.4)', flexShrink: 0 }}>
+            <span style={{ fontSize: 11, padding: '3px 10px', borderRadius: 20, background: fix.state === 'verified' ? 'rgba(127,184,151,0.15)' : fix.state === 'applied' ? 'rgba(245,158,11,0.1)' : 'rgba(255,255,255,0.06)', color: fix.state === 'verified' ? '#7FB897' : fix.state === 'applied' ? '#f59e0b' : 'rgba(255,255,255,0.55)', flexShrink: 0 }}>
               {fix.state}
             </span>
           </div>
@@ -1037,7 +1038,7 @@ function CompetitorsTab({ businessId }: { businessId: string }) {
     setSubmitting(false)
   }
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Loading…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Loading…</p>
 
   return (
     <div>
@@ -1052,9 +1053,9 @@ function CompetitorsTab({ businessId }: { businessId: string }) {
         </button>
       </div>
       {submitError && <p style={{ fontSize: 12, color: '#F87171', marginBottom: 14 }}>✗ {submitError}</p>}
-      {!submitError && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 20 }}>Crawl takes ~30 seconds. Aria compares their keywords and SEO signals to yours.</p>}
+      {!submitError && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>Crawl takes ~30 seconds. Aria compares their keywords and SEO signals to yours.</p>}
       {analyses.length === 0 ? (
-        <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>No competitor analyses yet. Paste a competitor URL above to start.</p>
+        <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>No competitor analyses yet. Paste a competitor URL above to start.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {analyses.map(a => {
@@ -1068,12 +1069,12 @@ function CompetitorsTab({ businessId }: { businessId: string }) {
               <div key={a.id} style={{ padding: '20px 22px', background: 'rgba(255,255,255,0.04)', borderRadius: 14, border: '1px solid rgba(255,255,255,0.08)' }}>
                 <div style={{ marginBottom: 12 }}>
                   <div style={{ color: '#fff', fontSize: 14, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(an.competitor_hostname as string | undefined) ?? a.competitor_url}</div>
-                  <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11, marginTop: 2 }}>{pages} page{pages !== 1 ? 's' : ''} crawled · {date}</div>
+                  <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, marginTop: 2 }}>{pages} page{pages !== 1 ? 's' : ''} crawled · {date}</div>
                 </div>
                 {aiComp && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', lineHeight: 1.65, margin: '0 0 14px', padding: '12px 14px', background: 'rgba(127,184,151,0.06)', borderRadius: 10, borderLeft: '3px solid #7FB897' }}>{aiComp}</p>}
                 {gaps.length > 0 && (
                   <div style={{ marginBottom: 10 }}>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Keyword gaps — they rank, you don&apos;t</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Keyword gaps — they rank, you don&apos;t</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {gaps.slice(0, 12).map(g => <span key={g} style={{ padding: '4px 12px', borderRadius: 20, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', color: '#fca5a5', fontSize: 12 }}>{g}</span>)}
                     </div>
@@ -1081,7 +1082,7 @@ function CompetitorsTab({ businessId }: { businessId: string }) {
                 )}
                 {shared.length > 0 && (
                   <div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Shared keywords</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Shared keywords</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {shared.slice(0, 8).map(g => <span key={g} style={{ padding: '4px 12px', borderRadius: 20, background: 'rgba(127,184,151,0.08)', border: '1px solid rgba(127,184,151,0.2)', color: '#7FB897', fontSize: 12 }}>{g}</span>)}
                     </div>
@@ -1118,9 +1119,9 @@ function RecommendationsTab({ businessId }: { businessId: string }) {
     load()
   }, [businessId])
 
-  if (loading) return <p style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: 40 }}>Aria is analysing your SEO data…</p>
+  if (loading) return <p style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: 40 }}>Aria is analysing your SEO data…</p>
   if (error) return <p style={{ color: '#F87171', textAlign: 'center', padding: 40 }}>{error}</p>
-  if (recs.length === 0) return <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>Run an audit first to generate recommendations.</p>
+  if (recs.length === 0) return <p style={{ textAlign: 'center', padding: 40, color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>Run an audit first to generate recommendations.</p>
 
   const impactCol: Record<string, string> = { high: '#7FB897', medium: '#f59e0b', low: '#9ca3af' }
   const effortCol: Record<string, string> = { low: '#7FB897', medium: '#f59e0b', high: '#ef4444' }
@@ -1137,7 +1138,7 @@ function RecommendationsTab({ businessId }: { businessId: string }) {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,0.06)', color: impactCol[r.impact] ?? '#9ca3af' }}>{r.impact} impact</span>
               <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,0.06)', color: effortCol[r.effort] ?? '#9ca3af' }}>{r.effort} effort</span>
-              <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)' }}>{r.category}</span>
+              <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.55)' }}>{r.category}</span>
             </div>
           </div>
         </div>
@@ -1170,7 +1171,7 @@ function SmallPillarBar({ label, score, onClick }: { label: string; score: numbe
         </svg>
         <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 800, color: col }}>{score}</span>
       </div>
-      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'center' }}>{label}</span>
+      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'center' }}>{label}</span>
     </div>
   )
 }
@@ -1222,7 +1223,7 @@ function SeoPillarsStrip({ businessId, onTabChange }: { businessId: string; onTa
           <text x={48} y={46} textAnchor="middle" fill="#fff" fontSize={22} fontWeight={800}>{overall}</text>
           <text x={48} y={60} textAnchor="middle" fill={overallCol} fontSize={9} fontWeight={600}>GRADER</text>
         </svg>
-        <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Aria SEO</span>
+        <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Aria SEO</span>
       </div>
 
       {/* Pillar circles */}
@@ -1340,7 +1341,7 @@ export default function SeoPage() {
       <div style={{ maxWidth: 900, margin: '0 auto' }}>
         <AriaSays businessId={business?.id ?? null} page="seo" />
         <h1 style={{ fontSize: 28, fontWeight: 700, color: '#fff', marginBottom: 6, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>SEO</h1>
-        <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', marginBottom: 24 }}>Analyse your site, track rankings, and copy AI-generated fixes directly into your CMS.</p>
+        <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)', marginBottom: 24 }}>Analyse your site, track rankings, and copy AI-generated fixes directly into your CMS.</p>
 
         {/* Website connection panel */}
         {!isConnected ? (
@@ -1376,7 +1377,7 @@ export default function SeoPage() {
                   </button>
                 </div>
                 {connectError && <p style={{ fontSize: 12, color: '#F87171', marginTop: 6 }}>✗ {connectError}</p>}
-                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 8 }}>
+                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 8 }}>
                   Aria never writes to your website. Read-only crawl, same as Google.
                 </p>
               </div>
@@ -1388,7 +1389,7 @@ export default function SeoPage() {
             <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Tracking <strong style={{ color: '#7FB897' }}>{hostname}</strong></span>
             {crawlTriggered && <span style={{ fontSize: 12, color: '#7FB897', marginLeft: 4 }}>— crawl queued ✓</span>}
             <button onClick={() => { setUrlInput(websiteUrl); setWebsiteUrl(''); setPreview(null) }}
-              style={{ marginLeft: 'auto', fontSize: 11, color: 'rgba(255,255,255,0.35)', background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '2px 6px', borderRadius: 4 }}>
+              style={{ marginLeft: 'auto', fontSize: 11, color: 'rgba(255,255,255,0.55)', background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '2px 6px', borderRadius: 4 }}>
               Change URL
             </button>
           </div>
@@ -1401,7 +1402,7 @@ export default function SeoPage() {
             <div style={{ display: 'flex', gap: 4, marginBottom: 28, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               {TABS.map(t => (
                 <button key={t.id} onClick={() => setTab(t.id)}
-                  style={{ padding: '8px 18px', borderRadius: '8px 8px 0 0', border: 'none', background: tab === t.id ? 'rgba(127,184,151,0.12)' : 'transparent', color: tab === t.id ? '#7FB897' : 'rgba(255,255,255,0.4)', fontSize: 13, fontWeight: tab === t.id ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit', borderBottom: tab === t.id ? '2px solid #7FB897' : '2px solid transparent' }}>
+                  style={{ padding: '8px 18px', borderRadius: '8px 8px 0 0', border: 'none', background: tab === t.id ? 'rgba(127,184,151,0.12)' : 'transparent', color: tab === t.id ? '#7FB897' : 'rgba(255,255,255,0.55)', fontSize: 13, fontWeight: tab === t.id ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit', borderBottom: tab === t.id ? '2px solid #7FB897' : '2px solid transparent' }}>
                   {t.label}
                 </button>
               ))}

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { scheduleCalendarPost, normaliseCalendarPost } from './schedule-post'
@@ -83,7 +84,7 @@ export default function SocialCalendarPage() {
     if (!business?.id) return
     setGenerating(true)
     try {
-      const res = await fetch('/api/social/generate', {
+      const res = await saveFetch('/api/social/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, platform: newPostPlatform, type: 'promotional' }),
@@ -143,7 +144,7 @@ export default function SocialCalendarPage() {
       {showScheduler && (
         <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 14, padding: '20px', marginBottom: 20 }}>
           <p style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 14 }}>Schedule New Post</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 200px', gap: 10, marginBottom: 10 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 200px', gap: 10, marginBottom: 10 }}>
             <select value={newPostPlatform} onChange={e => setNewPostPlatform(e.target.value)}
               style={{ padding: '9px 12px', background: 'rgba(255,255,255,0.06)', border: '1px solid ' + C.border, borderRadius: 8, color: C.text, fontSize: 13, fontFamily: 'inherit' }}>
               {Object.keys(PLATFORM_COLORS).map(p => (
@@ -174,7 +175,7 @@ export default function SocialCalendarPage() {
       )}
 
       {view === 'calendar' && (
-        <div style={{ display: 'grid', gridTemplateColumns: selectedDay ? '1fr 320px' : '1fr', gap: 20 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: selectedDay ? '1fr 320px' : 'minmax(0,1fr)', gap: 20 }}>
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 14, overflow: 'hidden' }}>
             {/* Month nav */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid ' + C.border }}>
@@ -189,13 +190,13 @@ export default function SocialCalendarPage() {
               </button>
             </div>
             {/* Day headers */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', borderBottom: '1px solid ' + C.border }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', borderBottom: '1px solid ' + C.border }}>
               {DAYS_SHORT.map(d => (
                 <div key={d} style={{ padding: '8px', textAlign: 'center', fontSize: 11, fontWeight: 600, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{d}</div>
               ))}
             </div>
             {/* Calendar grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))' }}>
               {Array.from({ length: firstDay }).map((_, i) => (
                 <div key={'empty-' + i} style={{ minHeight: 80, borderRight: '1px solid ' + C.border, borderBottom: '1px solid ' + C.border, background: 'rgba(255,255,255,0.01)' }} />
               ))}

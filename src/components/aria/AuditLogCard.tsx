@@ -57,10 +57,10 @@ export default function AuditLogCard() {
   }
 
   if (loading) {
-    return <p className="text-xs p-3" style={{ color: 'rgba(255,255,255,0.3)' }}>Loading audit log…</p>
+    return <p className="text-xs p-3" style={{ color: 'rgba(255,255,255,0.5)' }}>Loading audit log…</p>
   }
   if (!log.length) {
-    return <p className="text-xs p-3" style={{ color: 'rgba(255,255,255,0.3)' }}>No actions yet.</p>
+    return <p className="text-xs p-3" style={{ color: 'rgba(255,255,255,0.5)' }}>No actions yet.</p>
   }
 
   return (
@@ -80,12 +80,12 @@ export default function AuditLogCard() {
               <span className="text-xs font-medium text-white capitalize">
                 {entry.action_type.replace(/_/g, ' ')}
               </span>
-              <span className="text-[10px] flex-shrink-0" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              <span className="text-[10px] flex-shrink-0" style={{ color: 'rgba(255,255,255,0.5)' }}>
                 {new Date(entry.executed_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
             {entry.message_excerpt && (
-              <p className="text-[11px] mt-0.5 italic truncate" style={{ color: 'rgba(255,255,255,0.35)' }}>
+              <p className="text-[11px] mt-0.5 italic truncate" style={{ color: 'rgba(255,255,255,0.55)' }}>
                 "{entry.message_excerpt}"
               </p>
             )}
@@ -99,7 +99,7 @@ export default function AuditLogCard() {
               })
               if (d.changes.length === 0) {
                 return (
-                  <p className="text-[11px] mt-1" style={{ color: 'rgba(255,255,255,0.3)' }}>
+                  <p className="text-[11px] mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>
                     {d.status === 'unrecorded' ? 'No record of what this changed.' : d.headline}
                   </p>
                 )
@@ -121,7 +121,7 @@ export default function AuditLogCard() {
               )
             })()}
             <div className="flex justify-between items-center mt-1">
-              <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
                 {entry.entity_ids.length} item{entry.entity_ids.length !== 1 ? 's' : ''}
                 {entry.rolled_back_at ? ' — rolled back' : ''}
               </span>

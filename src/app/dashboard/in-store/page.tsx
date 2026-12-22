@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import QRCode from 'qrcode'
 import { kioskEntryUrl } from '@/lib/kiosk/kiosk-url'
@@ -33,7 +34,7 @@ interface Insights {
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
-  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
+  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.5)',
   green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444', violet: '#7FB897',
 }
 
@@ -101,11 +102,11 @@ export default function InStoreDashboardPage() {
     setSaving(true)
     setSaveMsg('')
     try {
-      await fetch('/api/instore/config', {
+      if (!(await saveFetch('/api/instore/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),
-      })
+      })).ok) return
       setSaveMsg('Saved')
       setTimeout(() => setSaveMsg(''), 2000)
     } catch (e: unknown) {
@@ -179,7 +180,7 @@ export default function InStoreDashboardPage() {
       )}
 
       {/* ── Two-column: config + QR ──────────────────────────────── */}
-      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 28 }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 20, marginBottom: 28 }}>
         {/* Config */}
         <section style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: 20 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 16px' }}>Kiosk settings</h2>
@@ -276,7 +277,7 @@ export default function InStoreDashboardPage() {
             </div>
           )}
 
-          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 20 }}>
             <div>
               <p style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 10px' }}>Most asked</p>
               {insights.top_asked.length === 0 ? (

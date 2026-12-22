@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
@@ -57,7 +58,7 @@ export default function LoyaltyPage() {
 
   async function save() {
     setSaving(true)
-    await fetch('/api/pos/loyalty/config', {
+    await saveFetch('/api/pos/loyalty/config', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(config),
     }).catch(() => {})
@@ -112,7 +113,7 @@ export default function LoyaltyPage() {
           {['points','both'].includes(config.program_type) && (
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '20px 22px' }}>
               <h2 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 14px' }}>Points Settings</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14 }}>
                 <div>
                   <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 5 }}>Points per dollar spent</label>
                   <input type="number" min={0.1} max={100} step={0.1} style={inp}
@@ -138,7 +139,7 @@ export default function LoyaltyPage() {
           {['stamps','both'].includes(config.program_type) && (
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '20px 22px' }}>
               <h2 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 14px' }}>Stamp Card</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14 }}>
                 <div>
                   <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 5 }}>Stamps to earn reward</label>
                   <input type="number" min={1} max={50} style={inp}

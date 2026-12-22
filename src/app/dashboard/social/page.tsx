@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
 import SocialConnections from '@/components/dashboard/social/SocialConnections';
@@ -123,7 +124,7 @@ export default function SocialPage() {
   async function enableReels() {
     if (!bid) return
     setReelsLoading(true)
-    const res = await fetch('/api/social/reels-addon', {
+    const res = await saveFetch('/api/social/reels-addon', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: bid, enable: true }),
     })
@@ -336,7 +337,7 @@ export default function SocialPage() {
   }, [bid, activeTab])
 
   async function markInboxRead(id: string) {
-    await fetch(`/api/social/inbox?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_read: true }) })
+    if (!(await saveFetch(`/api/social/inbox?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_read: true }) })).ok) return
     setInboxItems(items => items.map(m => m.id === id ? { ...m, is_read: true } : m))
   }
 
@@ -345,7 +346,7 @@ export default function SocialPage() {
     if (asset_type === 'hashtag_set' && !libHashtags.trim()) return
     setSavingLibAsset(true)
     const content = asset_type === 'caption' ? libCaption.trim() : libHashtags.trim()
-    const res = await fetch('/api/social/library', {
+    const res = await saveFetch('/api/social/library', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ asset_type, name: content.slice(0, 40), content }),
     }).then(r => r.json()).catch(() => ({}))
@@ -379,7 +380,7 @@ export default function SocialPage() {
       const form = new FormData();
       form.append('file', file);
       form.append('business_id', bid);
-      await fetch('/api/social/media', { method: 'POST', body: form });
+      await saveFetch('/api/social/media', { method: 'POST', body: form });
     }
     await loadMedia();
     setUploadingMedia(false);
@@ -387,7 +388,7 @@ export default function SocialPage() {
 
   async function deleteMedia(id: string) {
     if (!confirm('Remove this photo from your library?')) return;
-    await fetch(`/api/social/media?id=${id}`, { method: 'DELETE' });
+    if (!(await saveFetch(`/api/social/media?id=${id}`, { method: 'DELETE' })).ok) return
     setMediaLibrary(prev => prev.filter(m => m.id !== id));
   }
 
@@ -450,14 +451,14 @@ export default function SocialPage() {
     const updates: any = { post_id: postId, business_id: bid };
     if (editingId === postId) { updates.edited_caption = editCaption; updates.edited_hashtags = editHashtags.split(',').map(h => h.trim()).filter(Boolean); }
     if (imageUrl) updates.image_url = imageUrl;
-    await fetch('/api/social/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) });
+    if (!(await saveFetch('/api/social/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) })).ok) return
     setPosts(prev => prev.map(p => p.id === postId ? { ...p, status: 'approved', image_url: imageUrl ?? p.image_url } : p));
     setEditingId(null);
   }
 
   async function skip(postId: string) {
     if (!bid) return;
-    await fetch(`/api/social/approve?post_id=${postId}&business_id=${bid}`, { method: 'DELETE' });
+    if (!(await saveFetch(`/api/social/approve?post_id=${postId}&business_id=${bid}`, { method: 'DELETE' })).ok) return
     setPosts(prev => prev.filter(p => p.id !== postId));
   }
 
@@ -482,7 +483,7 @@ export default function SocialPage() {
           const post = posts.find(p => p.id === postId);
           if (post) {
             try {
-              await fetch('/api/community/owner/cross-post', {
+              await saveFetch('/api/community/owner/cross-post', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -520,13 +521,13 @@ export default function SocialPage() {
   async function savePrefs() {
     if (!bid) return;
     setPrefsSaving(true);
-    await fetch('/api/social/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, ...prefs }) });
+    await saveFetch('/api/social/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, ...prefs }) });
     setPrefsSaving(false);
   }
 
   async function generateImage(postId: string, prompt: string | null, searchQuery: string | null) {
     setImgGenerating(p => ({ ...p, [postId]: true }));
-    const res = await fetch('/api/social/generate-image', {
+    const res = await saveFetch('/api/social/generate-image', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt, search_query: searchQuery, post_id: postId, business_id: bid }),
     });
@@ -780,7 +781,7 @@ export default function SocialPage() {
               {reelsLoading ? 'Enabling…' : 'Enable Reels'}
             </button>
             <button onClick={() => setReelsBannerDismissed(true)}
-              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
+              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: 'rgba(255,255,255,0.55)', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
               Dismiss
             </button>
           </div>
@@ -866,7 +867,7 @@ export default function SocialPage() {
           </div>
 
           {/* Saved captions + hashtag sets */}
-          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 20 }}>
             <div style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12 }}>
               <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>📝 Caption templates</p>
               <textarea value={libCaption} onChange={e => setLibCaption(e.target.value)} rows={2} placeholder="Save a reusable caption…"
@@ -978,7 +979,7 @@ export default function SocialPage() {
               </button>
             </div>
 
-            <div className="m-stack" style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+            <div className="m-stack" style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10 }}>
               {[
                 { icon: '📸', title: 'Uses your photos', desc: mediaLibrary.length > 0 ? `${mediaLibrary.length} photos in library` : 'Upload photos for best results' },
                 { icon: '📊', title: 'Based on your sales', desc: 'Posts about your top products' },
@@ -1133,7 +1134,7 @@ export default function SocialPage() {
                   )}
                   {communityStats.top_posts.length > 0 && (
                     <div>
-                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Top posts</div>
+                      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>Top posts</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                         {communityStats.top_posts.map(p => (
                           <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'rgba(255,255,255,0.04)', borderRadius: 8 }}>
@@ -1163,7 +1164,7 @@ export default function SocialPage() {
                     ))}
                   </div>
                   {socialIntelligence.best_day && (
-                    <div style={{ marginTop: 10, fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>
+                    <div style={{ marginTop: 10, fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
                       Best time to post: {socialIntelligence.best_day}{socialIntelligence.best_hour !== null ? ' at ' + socialIntelligence.best_hour + ':00' : ''}
                     </div>
                   )}
@@ -1254,7 +1255,7 @@ export default function SocialPage() {
                 padding: '7px 16px', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600,
                 border: 'none', fontFamily: 'inherit',
                 background: socialTab === t ? 'rgba(127,184,151,0.15)' : 'rgba(255,255,255,0.04)',
-                color: socialTab === t ? '#7FB897' : 'rgba(255,255,255,0.4)',
+                color: socialTab === t ? '#7FB897' : 'rgba(255,255,255,0.55)',
               }}>
               {/* FIX-SWEEP-B — was "📅 Calendar", the same name as the main Calendar tab (the month planner). */}
               {t === 'calendar' ? '🗓 Week view' : '⏰ Best Times'}
@@ -1297,7 +1298,7 @@ export default function SocialPage() {
             </div>
             {reviewStats && (
               <div style={{ display: 'flex', gap: 16, marginTop: 10 }}>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
                   📩 {reviewStats.sent} review requests sent
                 </span>
                 <span style={{ fontSize: 11, color: '#7FB897' }}>
@@ -1353,7 +1354,7 @@ export default function SocialPage() {
         ) : postsError ? (
           <div role="alert" style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 16, padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: C.muted, flex: 1, minWidth: 200 }}>{postsError} Your posts are not shown because they could not be read — not because there are none.</span>
-            <button onClick={() => { if (bid) loadAll(bid); else window.location.reload(); }} style={{ padding: '8px 16px', borderRadius: 8, border: ('1px solid ' + C.border), background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
+            <button onClick={() => { if (bid) loadAll(bid); else window.location.reload(); }} style={{ padding: '8px 16px', borderRadius: 8, border: ('1px solid ' + C.border), background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Retry</button>
           </div>
         ) : draftPosts.length === 0 ? (
           <div style={{ background: C.card, border: ('1px solid ' + C.border), borderRadius: 16, padding: '40px 24px', textAlign: 'center' }}>
@@ -1415,9 +1416,9 @@ export default function SocialPage() {
                   {imageGridId === post.id && (
                     <div style={{ background: 'rgba(0,0,0,0.3)', borderRadius: 12, padding: 12, marginBottom: 12 }}>
                       {loadingImages ? <p style={{ fontSize: 12, color: C.dim, textAlign: 'center' }}>Loading images…</p> : (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6 }}>
+                        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 6 }}>
                           {images.map(img => (
-                            <div key={img.id} onClick={async () => { setImageGridId(null); const r = await fetch('/api/social/approve', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ post_id: post.id, business_id: bid, image_url: img.url, image_credit: img.photographer }) }); const d = await r.json(); if (d.post) setPosts(prev => prev.map(p => p.id === post.id ? { ...p, image_url: img.url, image_credit: img.photographer } : p)); }}
+                            <div key={img.id} onClick={async () => { setImageGridId(null); const r = await saveFetch('/api/social/approve', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ post_id: post.id, business_id: bid, image_url: img.url, image_credit: img.photographer }) }); const d = await r.json(); if (d.post) setPosts(prev => prev.map(p => p.id === post.id ? { ...p, image_url: img.url, image_credit: img.photographer } : p)); }}
                               style={{ cursor: 'pointer', borderRadius: 8, overflow: 'hidden', aspectRatio: '1', position: 'relative' }}>
                               <img src={img.thumb || img.small} alt={img.photographer} style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { (e.target as HTMLImageElement).src = img.url }} />
                               <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'rgba(0,0,0,0.6)', padding: '2px 4px' }}>
@@ -1518,7 +1519,7 @@ export default function SocialPage() {
                         <video src={post.video_url} controls muted
                           style={{ width: '100%', maxHeight: 200, borderRadius: 10, background: '#000', display: 'block' }} />
                         {post.reel_cost_aud && (
-                          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+                          <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>
                             {'🎬 A$' + Number(post.reel_cost_aud).toFixed(2) + ' · added to ' + new Date().toLocaleString('en-AU', {month:'long'}) + ' bill'}
                           </p>
                         )}
@@ -1666,7 +1667,7 @@ export default function SocialPage() {
                 ))}
               </div>
             </div>
-            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14 }}>
               <div>
                 <label style={S}>Business Tagline</label>
                 <input value={prefs.business_tagline || ''} onChange={e => setPrefs(p => ({ ...p, business_tagline: e.target.value }))} placeholder="e.g. Melbourne's best local bottle shop" style={iS} />
@@ -1717,7 +1718,7 @@ export default function SocialPage() {
               <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>A${reelBillingThisMonth.total_cost_aud.toFixed(2)} generated</p>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Added to your monthly Aria invoice</p>
+              <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Added to your monthly Aria invoice</p>
             </div>
           </div>
         ) : (
@@ -1733,7 +1734,7 @@ export default function SocialPage() {
             style={{ padding: '12px 28px', borderRadius: 12, border: 'none', background: '#7FB897', color: '#0f1117', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>
             Open Reel Studio →
           </a>
-          <span style={{ marginLeft: 14, fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>
+          <span style={{ marginLeft: 14, fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
             Estimated A${calcReelCostDisplay(15)} per 15s Reel
           </span>
         </div>
@@ -1840,7 +1841,7 @@ export default function SocialPage() {
                 <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, margin: '0 auto 16px' }}>🎬</div>
                 <div style={{ fontSize: 16, fontWeight: 700, color: '#fff', marginBottom: 8 }}>Enable AI Reels</div>
                 <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginBottom: 8, lineHeight: 1.6 }}>Create short video content for your business using AI.</p>
-                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', marginBottom: 24 }}>$0.56–$1.12 AUD per Reel · Billed monthly · Cancel any time</p>
+                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 24 }}>$0.56–$1.12 AUD per Reel · Billed monthly · Cancel any time</p>
                 <button onClick={enableReels} disabled={reelsLoading}
                   style={{ padding: '13px 32px', borderRadius: 12, border: 'none', background: '#F59E0B', color: '#0f1117', fontSize: 14, fontWeight: 800, cursor: reelsLoading ? 'wait' : 'pointer', fontFamily: 'inherit' }}>
                   {reelsLoading ? 'Enabling…' : 'Enable AI Reels'}
@@ -1851,15 +1852,15 @@ export default function SocialPage() {
 
                 {/* Mode selector */}
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Generation mode</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Generation mode</div>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
                     {([['auto', '✦', 'Auto'], ['image', '⬡', 'From image'], ['text', '◈', 'Text only']] as const).map(([v, icon, label]) => (
                       <button key={v} onClick={() => setReelMode(v)}
                         style={{
                           padding: '11px 6px', borderRadius: 12, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
                           background: reelMode === v ? 'rgba(245,158,11,0.15)' : 'rgba(255,255,255,0.04)',
                           boxShadow: reelMode === v ? 'inset 0 0 0 1.5px rgba(245,158,11,0.5)' : 'inset 0 0 0 1px rgba(255,255,255,0.07)',
-                          color: reelMode === v ? '#F59E0B' : 'rgba(255,255,255,0.45)',
+                          color: reelMode === v ? '#F59E0B' : 'rgba(255,255,255,0.55)',
                           transition: 'all 150ms ease',
                         }}>
                         <div style={{ fontSize: 16, marginBottom: 3 }}>{icon}</div>
@@ -1872,7 +1873,7 @@ export default function SocialPage() {
                 {/* Image upload — shown when mode=image OR always as optional */}
                 {(reelMode === 'image' || reelMode === 'auto') && (
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>
                       {reelMode === 'image' ? 'Source image (required)' : 'Start frame (optional)'}
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1934,7 +1935,7 @@ export default function SocialPage() {
                 {/* AI Influencer */}
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                       AI Influencer <span style={{ color: '#7FB897', fontSize: 9, fontWeight: 800, padding: '1px 5px', borderRadius: 99, background: 'rgba(127,184,151,0.12)', marginLeft: 4 }}>INCLUDED</span>
                     </div>
                     {selectedInfluencerId && (
@@ -1948,7 +1949,7 @@ export default function SocialPage() {
                       <img src={selectedInfluencerUrl!} alt="influencer" style={{ width: 52, height: 68, objectFit: 'cover', borderRadius: 10, flexShrink: 0 }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>{influencerLibrary.find(i => i.id === selectedInfluencerId)?.name}</div>
-                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 2, lineHeight: 1.5 }}>{influencerLibrary.find(i => i.id === selectedInfluencerId)?.description}</div>
+                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2, lineHeight: 1.5 }}>{influencerLibrary.find(i => i.id === selectedInfluencerId)?.description}</div>
                         <button onClick={() => setShowInfluencerPicker(true)} style={{ fontSize: 11, color: '#7FB897', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', marginTop: 6, padding: 0, fontWeight: 600 }}>Change influencer →</button>
                       </div>
                     </div>
@@ -1960,7 +1961,7 @@ export default function SocialPage() {
                       </div>
                       <div style={{ textAlign: 'left' }}>
                         <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>Add AI Influencer</div>
-                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 2 }}>Optional · Animates a person into your Reel</div>
+                        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>Optional · Animates a person into your Reel</div>
                       </div>
                     </button>
                   )}
@@ -1973,18 +1974,18 @@ export default function SocialPage() {
                         <button onClick={() => setShowInfluencerPicker(false)}
                           style={{ width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.6)', fontSize: 18, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'inherit' }}>×</button>
                       </div>
-                      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', marginBottom: 16, lineHeight: 1.6 }}>Their photo becomes the start frame. Aria animates them visiting your business.</p>
+                      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginBottom: 16, lineHeight: 1.6 }}>Their photo becomes the start frame. Aria animates them visiting your business.</p>
 
                       <div onClick={() => { setSelectedInfluencerId(null); setSelectedInfluencerUrl(null); setShowInfluencerPicker(false) }}
                         style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 12, marginBottom: 14, cursor: 'pointer', border: '1.5px solid ' + (!selectedInfluencerId ? 'rgba(127,184,151,0.5)' : 'rgba(255,255,255,0.07)'), background: !selectedInfluencerId ? 'rgba(127,184,151,0.06)' : 'transparent' }}>
                         <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, flexShrink: 0 }}>🚫</div>
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>No influencer</div>
-                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>Animate your product or scene only</div>
+                          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>Animate your product or scene only</div>
                         </div>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
                         {influencerLibrary.map(inf => (
                           <div key={inf.id} onClick={() => { setSelectedInfluencerId(inf.id); setSelectedInfluencerUrl(inf.image_url); setShowInfluencerPicker(false) }}
                             style={{ borderRadius: 14, overflow: 'hidden', cursor: 'pointer', border: '2px solid ' + (selectedInfluencerId === inf.id ? '#7FB897' : 'rgba(255,255,255,0.07)'), background: selectedInfluencerId === inf.id ? 'rgba(127,184,151,0.06)' : 'rgba(255,255,255,0.02)', transition: 'border-color 150ms' }}>
@@ -1995,7 +1996,7 @@ export default function SocialPage() {
                             </div>
                             <div style={{ padding: '10px 12px' }}>
                               <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{inf.name}</div>
-                              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginTop: 2, lineHeight: 1.5 }}>{inf.description?.slice(0, 55)}</div>
+                              <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginTop: 2, lineHeight: 1.5 }}>{inf.description?.slice(0, 55)}</div>
                               <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', marginTop: 6 }}>
                                 {inf.industry_tags?.slice(0, 2).map(t => (<span key={t} style={{ fontSize: 9, padding: '1px 6px', borderRadius: 99, background: 'rgba(127,184,151,0.1)', color: '#7FB897', fontWeight: 700, textTransform: 'capitalize' }}>{t}</span>))}
                               </div>
@@ -2009,8 +2010,8 @@ export default function SocialPage() {
 
                 {/* Style presets */}
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Vibe</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Vibe</div>
+                  <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8 }}>
                     {([['lifestyle','☀️','Lifestyle'],['product_showcase','📦','Product'],['behind_scenes','🎥','BTS'],['flash_sale','⚡','Flash sale'],['testimonial','💬','Testimonial'],['day_in_life','🌅','Day in life']] as const).map(([v, icon, l]) => (
                       <button key={v} onClick={() => setReelStyle(v)}
                         style={{ padding: '9px 4px', borderRadius: 10, border: 'none', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', background: reelStyle === v ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.04)', boxShadow: reelStyle === v ? 'inset 0 0 0 1.5px rgba(245,158,11,0.45)' : 'inset 0 0 0 1px rgba(255,255,255,0.06)', transition: 'all 150ms' }}>
@@ -2023,20 +2024,20 @@ export default function SocialPage() {
 
                 {/* Scene prompt */}
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Scene / concept <span style={{ color: 'rgba(255,255,255,0.2)', textTransform: 'none', fontWeight: 400 }}>optional</span></div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Scene / concept <span style={{ color: 'rgba(255,255,255,0.5)', textTransform: 'none', fontWeight: 400 }}>optional</span></div>
                   <textarea value={reelCustomPrompt} onChange={e => setReelCustomPrompt(e.target.value)} rows={3}
                     placeholder={selectedInfluencerId ? (influencerLibrary.find(i => i.id === selectedInfluencerId)?.name ?? 'Influencer') + ' walks into your café, looks around, smiles warmly at the camera — cozy morning light' : reelMode === 'image' ? 'e.g. Camera slowly zooms into the coffee cup as steam rises, warm morning light' : 'e.g. Busy Melbourne café at morning rush, barista making flat white, cosy warm atmosphere'}
                     style={{ width: '100%', padding: '12px 14px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', color: '#fff', fontSize: 13, fontFamily: 'inherit', resize: 'none', outline: 'none', lineHeight: 1.6, boxSizing: 'border-box' }} />
                 </div>
 
                 {/* Duration + music row */}
-                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 }}>
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Duration</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Duration</div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {([5, 10, 15] as const).map(d => (
                         <button key={d} onClick={() => { setReelDuration(d); setReelDurationCustom('') }}
-                          style={{ flex: '1 1 28%', minWidth: 44, padding: '9px 4px', borderRadius: 10, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 12, background: reelDuration === d && !reelDurationCustom ? 'rgba(245,158,11,0.15)' : 'rgba(255,255,255,0.04)', boxShadow: reelDuration === d && !reelDurationCustom ? 'inset 0 0 0 1.5px rgba(245,158,11,0.5)' : 'inset 0 0 0 1px rgba(255,255,255,0.07)', color: reelDuration === d && !reelDurationCustom ? '#F59E0B' : 'rgba(255,255,255,0.4)', transition: 'all 150ms' }}>
+                          style={{ flex: '1 1 28%', minWidth: 44, padding: '9px 4px', borderRadius: 10, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700, fontSize: 12, background: reelDuration === d && !reelDurationCustom ? 'rgba(245,158,11,0.15)' : 'rgba(255,255,255,0.04)', boxShadow: reelDuration === d && !reelDurationCustom ? 'inset 0 0 0 1.5px rgba(245,158,11,0.5)' : 'inset 0 0 0 1px rgba(255,255,255,0.07)', color: reelDuration === d && !reelDurationCustom ? '#F59E0B' : 'rgba(255,255,255,0.55)', transition: 'all 150ms' }}>
                           {d}s
                         </button>
                       ))}
@@ -2048,12 +2049,12 @@ export default function SocialPage() {
                         onChange={e => { setReelDurationCustom(e.target.value); if (e.target.value) setReelDuration(Number(e.target.value)) }}
                         style={{ flex: 1, padding: '8px 10px', borderRadius: 9, background: 'rgba(255,255,255,0.04)', border: reelDurationCustom ? '1.5px solid rgba(245,158,11,0.5)' : '1px solid rgba(255,255,255,0.09)', color: reelDurationCustom ? '#F59E0B' : '#fff', fontSize: 12, fontFamily: 'inherit', outline: 'none' }}
                       />
-                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.2)', whiteSpace: 'nowrap' }}>s (max 10)</span>
+                      <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap' }}>s (max 10)</span>
                     </div>
-                    <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.2)', marginTop: 5 }}>Up to 15s · Higgsfield Seedance / Wan 2.7 · 9:16</div>
+                    <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginTop: 5 }}>Up to 15s · Higgsfield Seedance / Wan 2.7 · 9:16</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Music</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 10 }}>Music</div>
                     <select value={reelBgMusic} onChange={e => setReelBgMusic(e.target.value)}
                       style={{ width: '100%', padding: '10px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', color: '#fff', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}>
                       <option value="none">None</option>
@@ -2068,8 +2069,8 @@ export default function SocialPage() {
                 {/* Cost + CTA */}
                 <div style={{ background: 'rgba(245,158,11,0.05)', border: '1px solid rgba(245,158,11,0.15)', borderRadius: 14, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div>
-                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>Estimated cost</div>
-                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', marginTop: 2 }}>Charged to your monthly Aria invoice</div>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>Estimated cost</div>
+                    <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>Charged to your monthly Aria invoice</div>
                   </div>
                   <div style={{ fontSize: 20, fontWeight: 800, color: '#F59E0B' }}>${calcReelCostDisplay(reelDuration)} AUD</div>
                 </div>

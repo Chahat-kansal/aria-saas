@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { usePageRecord } from '@/lib/ui/page-record'
 import CatchInput from '@/components/catch/CatchInput'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -6,7 +7,7 @@ import { reportBrowserExport } from '@/lib/security/export-beacon'
 import Papa from 'papaparse'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
-import { SEGMENT_COLORS } from '@/lib/customer-segments'
+import { SEGMENT_TEXT_ON_DARK, SEGMENT_COLORS } from '@/lib/customer-segments'
 import { calcRFM, TIER_COLOR, type RfmTier } from '@/lib/rfm'
 import { AriaSays, invalidateAriaInsight } from '@/components/dashboard/AriaSays'
 
@@ -33,7 +34,7 @@ const INP: React.CSSProperties = {
 const BTN = (v: 'primary' | 'ghost' | 'danger'): React.CSSProperties => ({
   fontSize: 12, padding: '7px 14px', borderRadius: 8, cursor: 'pointer', fontWeight: 600,
   background: v === 'primary' ? C.darkGreen : v === 'danger' ? 'rgba(239,68,68,0.1)' : 'transparent',
-  color: v === 'primary' ? C.green : v === 'danger' ? '#ef4444' : C.muted,
+  color: v === 'primary' ? '#9AD0B2' : v === 'danger' ? '#ef4444' : C.muted,
   border: v === 'ghost' ? '1px solid ' + C.border : v === 'danger' ? '1px solid rgba(239,68,68,0.3)' : 'none',
 })
 
@@ -61,7 +62,7 @@ const CSV_FIELDS = ['name', 'email', 'phone', 'company', 'address', 'city', 'pos
 
 function SegBadge({ seg }: { seg: string | null }) {
   const s = SEGMENT_COLORS[seg ?? 'unscored'] ?? SEGMENT_COLORS.unscored
-  return <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: s.bg, color: s.text, fontWeight: 600 }}>{s.label}</span>
+  return <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: s.bg, color: SEGMENT_TEXT_ON_DARK[seg ?? 'unscored'] ?? SEGMENT_TEXT_ON_DARK.unscored, fontWeight: 600 }}>{s.label}</span>
 }
 function tv(c: Customer) { return Number(c.total_spent ?? c.total_spend ?? 0) }
 function daysSince(d: string | null) { return d ? Math.floor((Date.now() - new Date(d).getTime()) / 86400000) : 999 }
@@ -153,16 +154,20 @@ export default function CustomersPage() {
   const saveForm = async () => {
     if (!bid || !form.name?.trim()) return
     setFormSaving(true)
+    let saved: Response
     if (formMode === 'add') {
-      await fetch('/api/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, ...form }) })
+      saved = await saveFetch('/api/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, ...form }) })
     } else if (selected) {
-      const res = await fetch('/api/customers/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
-      if (res.ok) { const d = await res.json(); setSelected(d.customer) }
-    }
-    setFormMode(null); setFormSaving(false); load(); invalidateAriaInsight(bid, 'customers')
+      saved = await saveFetch('/api/customers/' + selected.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) })
+      if (saved.ok) { const d = await saved.json(); setSelected(d.customer) }
+    } else { setFormSaving(false); return }
+    setFormSaving(false)
+    if (!saved.ok) return // the form stays open with what was typed; the reason is on screen
+    setFormMode(null); load(); invalidateAriaInsight(bid, 'customers')
   }
   const archiveCustomer = async (id: string) => {
-    await fetch('/api/customers/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: true }) })
+    const r = await saveFetch('/api/customers/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived: true }) })
+    if (!r.ok) return
     setSelected(null); load(); invalidateAriaInsight(bid, 'customers')
   }
   const handleFile = (file: File) => {
@@ -171,7 +176,7 @@ export default function CustomersPage() {
       complete: async (res) => {
         const headers = res.meta.fields ?? []
         setCsvHeaders(headers); setCsvRows(res.data); setImportLoading(true)
-        const r = await fetch('/api/customers/import-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ businessId: bid, fileName: file.name, headers, sampleRows: res.data.slice(0, 20) }) })
+        const r = await saveFetch('/api/customers/import-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ businessId: bid, fileName: file.name, headers, sampleRows: res.data.slice(0, 20) }) })
         const d = await r.json()
         setImportJobId(d.jobId ?? ''); setMapping(d.mapping ?? {}); setImportLoading(false); setImportStep(2)
       },
@@ -180,14 +185,14 @@ export default function CustomersPage() {
   }
   const runImport = async () => {
     setImportLoading(true)
-    const r = await fetch('/api/customers/import-run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: importJobId, businessId: bid, mapping, rows: csvRows }) })
+    const r = await saveFetch('/api/customers/import-run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: importJobId, businessId: bid, mapping, rows: csvRows }) })
     const d = await r.json()
     setImportResult(d); setImportLoading(false); setImportStep(3); load(); invalidateAriaInsight(bid, 'customers')
   }
   const summarise = async () => {
     if (!selected || !bid) return
     setSummaryLoading(true)
-    const r = await fetch('/api/customers/' + selected.id + '/summarise', { method: 'POST' })
+    const r = await saveFetch('/api/customers/' + selected.id + '/summarise', { method: 'POST' })
     const d = await r.json()
     if (d.summary) setSelected(s => s ? { ...s, ai_summary: d.summary } : s)
     setSummaryLoading(false)
@@ -205,27 +210,39 @@ export default function CustomersPage() {
     reportBrowserExport({ businessId: bid, kind: 'customers', rowCount: rows.length, source: 'Customers CSV download' })
   }
   const markLapsed = async () => {
-    await Promise.all([...checkedIds].map(id => fetch('/api/customers/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_segment: 'hibernating' }) })))
+    await Promise.all([...checkedIds].map(id => saveFetch('/api/customers/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_segment: 'hibernating' }) })))
     setCheckedIds(new Set()); load(); invalidateAriaInsight(bid, 'customers')
+  }
+  // PHONE-PASS — "Tag segment" had no action at all. It adds one tag to every ticked customer and keeps their others.
+  const tagSelected = async () => {
+    const tag = window.prompt('Tag to add to ' + checkedIds.size + ' customer' + (checkedIds.size === 1 ? '' : 's'))?.trim()
+    if (!tag) return
+    const chosen = customers.filter(c => checkedIds.has(c.id) && !(c.tags ?? []).includes(tag))
+    const done = await Promise.all(chosen.map(c => saveFetch('/api/customers/' + c.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: [...(c.tags ?? []), tag] }) })))
+    if (done.every(r => r.ok)) setCheckedIds(new Set())
+    load()
   }
   const sendWinback = async (id: string) => {
     setWinbackLoading(id)
-    await fetch('/api/customers/' + id + '/winback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+    const r = await saveFetch('/api/customers/' + id + '/winback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+    const d = await r.json().catch(() => ({})) as { ok?: boolean; sms_sent?: boolean; email_sent?: boolean }
     setWinbackLoading(null)
+    // The route answers 200 even when nothing could be delivered, so the button looked the same either way.
+    if (r.ok) alert(d.ok ? 'Winback sent by ' + [d.sms_sent && 'text', d.email_sent && 'email'].filter(Boolean).join(' and ') + '.' : 'Nothing was sent: this customer has no phone or email that works, or texting and email are not connected yet.')
     fetch('/api/aria/briefing?businessId=' + bid + '&fresh=true').catch(() => {})
   }
   const bulkWinback = async () => {
     if (!checkedIds.size) return
     setBulkWinbackLoading(true)
-    const r = await fetch('/api/customers/bulk-winback', {
+    const r = await saveFetch('/api/customers/bulk-winback', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ customer_ids: [...checkedIds] }),
     })
-    const d = await r.json() as { sent?: number; failed?: number }
+    const d = await r.json().catch(() => ({})) as { sent?: number; failed?: number }
     setBulkWinbackLoading(false)
-    setCheckedIds(new Set())
     if (r.ok) {
+      setCheckedIds(new Set())
       alert(`Winback sent to ${d.sent ?? 0} customers${d.failed ? '. ' + d.failed + ' failed.' : '.'}`)
       fetch('/api/aria/briefing?businessId=' + bid + '&fresh=true').catch(() => {})
     }
@@ -233,8 +250,10 @@ export default function CustomersPage() {
   const recalcSegments = async () => {
     if (!bid) return
     setRecalcLoading(true)
-    await fetch('/api/customers/segment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) })
-    setRecalcLoading(false); load()
+    const saved = (await saveFetch('/api/customers/segment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid }) })).ok
+    setRecalcLoading(false)
+    if (!saved) return
+    load()
   }
 
   const filteredBase = customers.filter(c => matchSegTab(c, activeSegment))
@@ -262,7 +281,7 @@ export default function CustomersPage() {
                 <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>Review column mapping — correct any mismatches before importing.</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
                   {csvHeaders.map(h => (
-                    <div key={h} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, alignItems: 'center' }}>
+                    <div key={h} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 8, alignItems: 'center' }}>
                       <span style={{ fontSize: 13, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h}</span>
                       <select value={mapping[h] ?? 'ignore'} onChange={e => setMapping(m => ({ ...m, [h]: e.target.value }))} style={{ ...INP, padding: '6px 10px' }}>
                         {CSV_FIELDS.map(f => <option key={f} value={f} style={{ background: '#1a2420' }}>{f}</option>)}
@@ -328,13 +347,13 @@ export default function CustomersPage() {
 
         <div style={{ display: 'flex', gap: 4, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
           {SEG_TABS.map(t => (
-            <button key={t.key} onClick={() => setActiveSegment(t.key)} style={{ fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer', fontWeight: 600, background: activeSegment === t.key ? C.darkGreen : 'transparent', color: activeSegment === t.key ? C.green : C.muted, border: '1px solid ' + (activeSegment === t.key ? C.green + '44' : C.border) }}>
+            <button key={t.key} onClick={() => setActiveSegment(t.key)} style={{ fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer', fontWeight: 600, background: activeSegment === t.key ? C.darkGreen : 'transparent', color: activeSegment === t.key ? '#9AD0B2' : C.muted, border: '1px solid ' + (activeSegment === t.key ? C.green + '44' : C.border) }}>
               {t.label} <span style={{ opacity: 0.6 }}>{segCounts[t.key]}</span>
             </button>
           ))}
           <button onClick={() => setSortByRfm(v => !v)}
             title="Sort by RFM score (Recency × Frequency × Monetary)"
-            style={{ marginLeft: 'auto', fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer', fontWeight: 600, background: sortByRfm ? C.darkGreen : 'transparent', color: sortByRfm ? C.green : C.muted, border: '1px solid ' + (sortByRfm ? C.green + '44' : C.border) }}>
+            style={{ marginLeft: 'auto', fontSize: 12, padding: '5px 12px', borderRadius: 20, cursor: 'pointer', fontWeight: 600, background: sortByRfm ? C.darkGreen : 'transparent', color: sortByRfm ? '#9AD0B2' : C.muted, border: '1px solid ' + (sortByRfm ? C.green + '44' : C.border) }}>
             {sortByRfm ? '✓ Sorted by RFM' : 'Sort by RFM'}
           </button>
         </div>
@@ -353,9 +372,9 @@ export default function CustomersPage() {
               const arrow = d <= 30 ? '↑' : d >= 90 ? '↓' : ''
               const rfm = calcRFM(tv(c), c.visit_count ?? 0, c.last_visit)
               return (
-                <div key={c.id} style={{ background: selected?.id === c.id ? 'rgba(127,184,151,0.08)' : C.card, borderRadius: 12, padding: '10px 16px', border: '1px solid ' + (selected?.id === c.id ? C.green + '44' : C.border), display: 'grid', gridTemplateColumns: '28px 1fr auto', gap: 10, alignItems: 'center' }}>
+                <div key={c.id} style={{ background: selected?.id === c.id ? 'rgba(127,184,151,0.08)' : C.card, borderRadius: 12, padding: '10px 16px', border: '1px solid ' + (selected?.id === c.id ? C.green + '44' : C.border), display: 'grid', gridTemplateColumns: '28px minmax(0,1fr) auto', gap: 10, alignItems: 'center' }}>
                   <input type="checkbox" checked={checkedIds.has(c.id)} onClick={e => { e.stopPropagation(); toggleCheck(c.id) }} onChange={() => {}} style={{ cursor: 'pointer', accentColor: C.green }} />
-                  <div onClick={() => setSelected(c)} style={{ cursor: 'pointer' }}>
+                  <div onClick={() => setSelected(c)} style={{ cursor: 'pointer', minWidth: 0, overflowWrap: 'anywhere' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</span>
                       <SegBadge seg={c.customer_segment} />
@@ -383,7 +402,7 @@ export default function CustomersPage() {
             <span style={{ fontSize: 12, color: C.muted }}>{checkedIds.size} selected</span>
             <button onClick={exportCSV} style={BTN('ghost')}>Export CSV</button>
             <button onClick={bulkWinback} disabled={bulkWinbackLoading} style={BTN('ghost')} aria-label="Send AI winback to selected customers">{bulkWinbackLoading ? 'Sending…' : 'Send winback'}</button>
-            <button style={BTN('ghost')}>Tag segment</button>
+            <button onClick={tagSelected} style={BTN('ghost')}>Tag segment</button>
             <button onClick={markLapsed} style={BTN('danger')}>Mark lapsed</button>
             <button onClick={() => setCheckedIds(new Set())} style={{ ...BTN('ghost'), marginLeft: 'auto' }}>Clear</button>
           </div>
@@ -395,8 +414,8 @@ export default function CustomersPage() {
             <p style={{ fontSize: 12, color: C.muted, marginBottom: 16 }}>% of acquired customers still active at 30 / 60 / 90 days</p>
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={cohortData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                <XAxis dataKey="month" tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
+                <XAxis dataKey="month" tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: 'rgba(255,255,255,0.55)', fontSize: 11 }} axisLine={false} tickLine={false} unit="%" />
                 <Tooltip contentStyle={{ background: '#1a1a24', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, fontSize: 12 }} formatter={(v) => `${String(v ?? '')}%`} />
                 <Bar dataKey="30d" fill="#7FB897" radius={[3, 3, 0, 0]} />
                 <Bar dataKey="60d" fill="#4a8a6a" radius={[3, 3, 0, 0]} />
@@ -420,7 +439,7 @@ export default function CustomersPage() {
             <div><h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: 'var(--font-fraunces, Fraunces), serif', fontStyle: 'italic' }}>{selected.name}</h2><SegBadge seg={selected.customer_segment} /></div>
             <button onClick={() => setSelected(null)} style={{ background: 'transparent', border: 'none', color: C.muted, fontSize: 22, cursor: 'pointer' }}>×</button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 16 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 8, marginBottom: 16 }}>
             {[{ label: 'LTV', value: '$' + tv(selected).toLocaleString('en-AU', { maximumFractionDigits: 0 }) }, { label: 'Visits', value: String(selected.visit_count ?? 0) }, { label: 'Points', value: String(selected.loyalty_points ?? 0) }].map(({ label, value }) => (
               <div key={label} style={{ background: C.elevated, borderRadius: 10, padding: '10px 12px', textAlign: 'center' }}>
                 <div style={{ fontSize: 16, fontWeight: 700, color: C.green }}>{value}</div>
@@ -437,7 +456,7 @@ export default function CustomersPage() {
           <div style={{ marginBottom: 16, padding: 14, background: 'rgba(127,184,151,0.06)', borderRadius: 10, border: '1px solid rgba(127,184,151,0.2)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <p style={{ fontSize: 12, color: C.green, fontWeight: 600 }}>Aria Intel</p>
-              <button onClick={summarise} disabled={summaryLoading} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer', opacity: summaryLoading ? 0.6 : 1 }}>{summaryLoading ? 'Thinking…' : selected.ai_summary ? 'Refresh' : 'Summarise'}</button>
+              <button onClick={summarise} disabled={summaryLoading} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', opacity: summaryLoading ? 0.6 : 1 }}>{summaryLoading ? 'Thinking…' : selected.ai_summary ? 'Refresh' : 'Summarise'}</button>
             </div>
             {aiIntelLoading && <p style={{ fontSize: 12, color: C.muted }}>Loading intel…</p>}
             {!aiIntelLoading && (aiIntel?.summary ?? selected.ai_summary)

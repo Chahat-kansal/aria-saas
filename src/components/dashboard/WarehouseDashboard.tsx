@@ -66,7 +66,7 @@ export function WarehouseDashboard({ business }: { business: Business }) {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-white">{greeting()}, {firstName}</h1>
-          <p style={{ color: '#6b7280' }}>{dateStr} · {business.name}</p>
+          <p style={{ color: '#9CA3AF' }}>{dateStr} · {business.name}</p>
         </div>
         <Link href="/dashboard/ask-aria" className="px-4 py-2 rounded-xl text-sm font-medium text-white" style={{ background: '#1D9E75' }}>
           Ask Aria →
@@ -82,9 +82,9 @@ export function WarehouseDashboard({ business }: { business: Business }) {
           { label: 'Lots expiring ≤30 days', value: loading ? '…' : String(kpis?.expiring_lots_count ?? 0), sub: kpis ? `${fmt(kpis.expiring_lots_value_cents)} at risk` : '…', color: (kpis?.expiring_lots_count ?? 0) > 0 ? '#ef4444' : '#1D9E75' },
         ].map(k => (
           <div key={k.label} className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
-            <p className="text-xs mb-1" style={{ color: '#6b7280' }}>{k.label}</p>
+            <p className="text-xs mb-1" style={{ color: '#9CA3AF' }}>{k.label}</p>
             <p className="text-2xl font-semibold" style={{ color: k.color }}>{k.value}</p>
-            <p className="text-xs mt-1" style={{ color: '#4b5563' }}>{k.sub}</p>
+            <p className="text-xs mt-1" style={{ color: '#9CA3AF' }}>{k.sub}</p>
           </div>
         ))}
       </div>
@@ -99,12 +99,12 @@ export function WarehouseDashboard({ business }: { business: Business }) {
           </div>
           <div style={{ background: '#0d0d14' }}>
             {grns.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm" style={{ color: '#4b5563' }}>No goods received today</p>
+              <p className="px-5 py-8 text-center text-sm" style={{ color: '#9CA3AF' }}>No goods received today</p>
             ) : grns.map(g => (
               <div key={g.id} className="px-5 py-3 flex items-center justify-between" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                 <div>
                   <p className="text-sm font-medium text-white">{g.grn_number}</p>
-                  <p className="text-xs mt-0.5" style={{ color: '#6b7280' }}>{g.supplier_name ?? 'Unknown supplier'} · {new Date(g.received_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                  <p className="text-xs mt-0.5" style={{ color: '#9CA3AF' }}>{g.supplier_name ?? 'Unknown supplier'} · {new Date(g.received_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
                 <span className={`text-xs px-2 py-0.5 rounded-full ${g.status === 'confirmed' ? 'bg-green-900/30 text-green-400' : g.status === 'discrepancy' ? 'bg-red-900/30 text-red-400' : 'bg-[rgba(255,255,255,0.06)] text-gray-400'}`}>
                   {g.status}
@@ -118,13 +118,13 @@ export function WarehouseDashboard({ business }: { business: Business }) {
         <div className="rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
           <div className="px-5 py-4 flex items-center justify-between" style={{ background: '#13131a', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
             <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-[#1D9E75] flex items-center justify-center text-[9px] font-bold text-white">A</span>
+              <span className="w-5 h-5 rounded-full bg-[#178260] flex items-center justify-center text-[9px] font-bold text-white">A</span>
               <h2 className="font-medium text-white">Aria&apos;s daily brief</h2>
             </div>
           </div>
           <div className="p-4 space-y-3" style={{ background: '#0d0d14' }}>
             {recs.length === 0 ? (
-              <p className="text-sm text-center py-4" style={{ color: '#4b5563' }}>Generating insights…</p>
+              <p className="text-sm text-center py-4" style={{ color: '#9CA3AF' }}>Generating insights…</p>
             ) : recs.map(r => (
               <div key={r.id} className="flex gap-3 p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
                 <div className="w-2 h-2 rounded-full mt-1.5 flex-shrink-0" style={{ background: PRIORITY_COLOR[r.priority] ?? '#6b7280' }} />
@@ -148,7 +148,7 @@ export function WarehouseDashboard({ business }: { business: Business }) {
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                 {['Product', 'Lot #', 'Qty Remaining', 'Expiry Date', 'Days Left', 'Action'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-medium" style={{ color: '#6b7280' }}>{h}</th>
+                  <th key={h} className="px-4 py-3 text-left text-xs font-medium" style={{ color: '#9CA3AF' }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -180,7 +180,7 @@ export function WarehouseDashboard({ business }: { business: Business }) {
       {expiring.length === 0 && !loading && (
         <div className="rounded-xl p-6 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
           <p className="text-white font-medium">No lots expiring in the next 60 days 🎉</p>
-          <p className="text-xs mt-1" style={{ color: '#6b7280' }}>Your stock is in great shape.</p>
+          <p className="text-xs mt-1" style={{ color: '#9CA3AF' }}>Your stock is in great shape.</p>
         </div>
       )}
     </div>

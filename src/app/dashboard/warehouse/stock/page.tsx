@@ -172,7 +172,7 @@ export default function StockPage() {
           ] as const).map(([val, label]) => (
             <button key={val} onClick={() => setFilter(val)}
               className="px-3 py-2 rounded-xl text-xs transition-colors"
-              style={filter === val ? { background: '#1D9E75', color: '#fff' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.4)' }}>
+              style={filter === val ? { background: '#1D9E75', color: '#fff' } : { background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.55)' }}>
               {label}
             </button>
           ))}

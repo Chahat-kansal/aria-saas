@@ -53,7 +53,7 @@ export default function WinbackNewPage() {
           Sent to {result.sent_count} of {result.recipients_count} eligible customers.
         </p>
         <button onClick={() => router.push('/dashboard/customers')} className="px-4 py-2 rounded-lg text-sm"
-          style={{ background: '#2D5240', color: '#7FB897' }}>Back to customers</button>
+          style={{ background: '#2D5240', color: '#9AD0B2' }}>Back to customers</button>
       </div>
     )
   }
@@ -66,9 +66,9 @@ export default function WinbackNewPage() {
       <div className="flex gap-2 items-center">
         {STEPS.map((s, i) => (
           <div key={i} className="flex items-center gap-2">
-            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${i <= step ? 'bg-[#2D5240] text-[#7FB897]' : 'bg-white/10 text-white/40'}`}>{i + 1}</div>
+            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium ${i <= step ? 'bg-[#2D5240] text-[#7FB897]' : 'bg-white/10 text-white/55'}`}>{i + 1}</div>
             <span className="text-sm" style={{ color: i === step ? 'var(--text-primary)' : 'var(--text-secondary, #A8B5A8)' }}>{s}</span>
-            {i < STEPS.length - 1 && <span className="text-white/20 mx-1">→</span>}
+            {i < STEPS.length - 1 && <span className="text-white/50 mx-1">→</span>}
           </div>
         ))}
       </div>
@@ -89,7 +89,7 @@ export default function WinbackNewPage() {
               )
             })}
           </div>
-          <button onClick={() => setStep(1)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>
+          <button onClick={() => setStep(1)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#9AD0B2' }}>
             Next →
           </button>
         </div>
@@ -113,7 +113,7 @@ export default function WinbackNewPage() {
           </div>
           <div className="flex gap-4">
             <button onClick={() => setStep(0)} className="px-4 py-2 rounded-lg text-sm" style={{ border: '1px solid var(--divider)', color: 'var(--text-secondary)' }}>← Back</button>
-            <button onClick={() => setStep(2)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#7FB897' }}>Review →</button>
+            <button onClick={() => setStep(2)} className="px-4 py-2 rounded-lg text-sm font-medium" style={{ background: '#2D5240', color: '#9AD0B2' }}>Review →</button>
           </div>
         </div>
       )}
@@ -134,7 +134,7 @@ export default function WinbackNewPage() {
           {error && <p className="text-xs" style={{ color: '#ef4444' }}>{error}</p>}
           <div className="flex gap-4">
             <button onClick={() => setStep(1)} className="px-4 py-2 rounded-lg text-sm" style={{ border: '1px solid var(--divider)', color: 'var(--text-secondary)' }}>← Back</button>
-            <button onClick={launch} disabled={launching} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897' }}>
+            <button onClick={launch} disabled={launching} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2' }}>
               {launching ? 'Launching…' : sendNow ? 'Send now' : 'Schedule'}
             </button>
           </div>

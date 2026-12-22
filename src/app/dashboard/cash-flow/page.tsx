@@ -234,8 +234,8 @@ export default function CashFlowPage() {
           responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 9 }, maxRotation: 45, autoSkip: true, maxTicksLimit: 14 }, grid: { color: 'rgba(255,255,255,0.04)' } },
-            y: { ticks: { color: 'rgba(255,255,255,0.3)', font: { size: 9 }, callback: (v: number) => '$' + Math.round(v / 1000) + 'k' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            x: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 9 }, maxRotation: 45, autoSkip: true, maxTicksLimit: 14 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { ticks: { color: 'rgba(255,255,255,0.5)', font: { size: 9 }, callback: (v: number) => '$' + Math.round(v / 1000) + 'k' }, grid: { color: 'rgba(255,255,255,0.04)' } },
             y2: { position: 'right', ticks: { color: '#F59E0B', font: { size: 9 }, callback: (v: number) => '$' + Math.round(v / 1000) + 'k' }, grid: { drawOnChartArea: false } },
           },
         },
@@ -437,14 +437,14 @@ export default function CashFlowPage() {
             })()}
           </p>
           {cashCommentary && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', lineHeight: 1.55, margin: 0 }}>{cashCommentary}</p>}
-          {salesCount !== 0 && <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>
+          {salesCount !== 0 && <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>
             <span>Daily net: <strong style={{ color: dailyBurn < 0 ? '#ef4444' : '#7FB897' }}>${dailyBurn.toFixed(2)}/day</strong></span>
             {lowestPoint !== null && <span>Lowest point: <strong style={{ color: lowestPoint < 0 ? '#ef4444' : 'rgba(255,255,255,0.7)' }}>${lowestPoint.toFixed(0)}</strong></span>}
           </div>}
         </div>
       )}
 
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 24 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, marginBottom: 24 }}>
         {[
           { label: 'Last 7 days actual', value: fmt(totalActualRevenue), color: C.green },
           // FIX-HONESTY-1 — with no sales there is no forecast: "—", not a projected A$0.
@@ -519,7 +519,7 @@ export default function CashFlowPage() {
       <div style={{ marginTop: 20 }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: 'rgba(255,255,255,0.8)', marginBottom: 12 }}>Supplier payment timing</div>
         {pendingPOs.length === 0 ? (
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', padding: '20px 0' }}>No pending supplier invoices to optimise.</p>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', padding: '20px 0' }}>No pending supplier invoices to optimise.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {pendingPOs.slice(0, 5).map(po => {
@@ -536,10 +536,10 @@ export default function CashFlowPage() {
                   {optimalDay && daysDeferred > 0 ? (
                     <div style={{ fontSize: 12, color: '#7FB897', textAlign: 'right' }}>
                       <div style={{ fontWeight: 600 }}>Pay {new Date(optimalDay.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</div>
-                      <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11 }}>Save {daysDeferred}d cash float</div>
+                      <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>Save {daysDeferred}d cash float</div>
                     </div>
                   ) : (
-                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>Pay now</span>
+                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>Pay now</span>
                   )}
                 </div>
               )

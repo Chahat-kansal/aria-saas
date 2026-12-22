@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusiness } from '@/components/providers/BusinessProvider'
 import { publicMenuUrl } from '@/lib/ui/public-menu-url'
@@ -69,7 +70,7 @@ export default function OnlineOrderingPage() {
   void tick
 
   async function updateOrder(id: string, status: string, extra?: Record<string, unknown>) {
-    const res = await fetch('/api/pos/online-orders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, ...extra }) })
+    const res = await saveFetch('/api/pos/online-orders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, ...extra }) })
     const d = await res.json() as { order?: OnlineOrder }
     if (d.order) {
       setOrders(prev => prev.map(o => o.id === id ? { ...o, ...d.order } : o))
@@ -80,9 +81,10 @@ export default function OnlineOrderingPage() {
   async function saveSettings() {
     if (!outlet) return
     setSaving(true)
-    await fetch(`/api/pos/outlets?id=${outlet.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })
-    setOutlet(o => o ? { ...o, ...settings } : o)
+    const saved = (await saveFetch(`/api/pos/outlets?id=${outlet.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) })).ok
     setSaving(false)
+    if (!saved) return
+    setOutlet(o => o ? { ...o, ...settings } : o)
   }
 
   const pending = orders.filter(o => o.status === 'pending')
@@ -106,7 +108,7 @@ export default function OnlineOrderingPage() {
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Online Orders</h1>
           <div style={{ display: 'flex', gap: 8 }}>
             {(['queue','settings'] as const).map(t => (
-              <button key={t} onClick={() => setTab(t)} style={{ padding: '6px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? C.green : C.muted }}>
+              <button key={t} onClick={() => setTab(t)} style={{ padding: '6px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
                 {t === 'queue' ? `Queue${pending.length > 0 ? ` (${pending.length} new)` : ''}` : 'Settings'}
               </button>
             ))}
@@ -139,7 +141,7 @@ export default function OnlineOrderingPage() {
               <div style={{ marginTop: 12, background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <a href={menuUrl} target="_blank" rel="noopener" style={{ fontSize: 13, color: C.green, wordBreak: 'break-all', textDecoration: 'underline' }}>{menuUrl}</a>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button onClick={copyMenuUrl} style={{ fontSize: 12, padding: '8px 14px', borderRadius: 7, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer' }}>{copied ? '✓ Copied' : 'Copy link'}</button>
+                  <button onClick={copyMenuUrl} style={{ fontSize: 12, padding: '8px 14px', borderRadius: 7, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer' }}>{copied ? '✓ Copied' : 'Copy link'}</button>
                   <button onClick={() => setTab('settings')} style={{ fontSize: 12, padding: '8px 14px', borderRadius: 7, background: 'transparent', color: C.muted, border: `1px solid ${C.border}`, cursor: 'pointer' }}>QR code &amp; settings</button>
                 </div>
               </div>
@@ -175,7 +177,7 @@ export default function OnlineOrderingPage() {
                 <textarea value={settings.online_ordering_note ?? ''} onChange={e => setSettings(s => ({ ...s, online_ordering_note: e.target.value }))} rows={2}
                   style={{ width: '100%', background: 'rgba(255,255,255,0.04)', border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 14, resize: 'vertical', boxSizing: 'border-box' }} />
               </div>
-              <button onClick={saveSettings} disabled={saving} style={{ alignSelf: 'flex-start', background: C.darkGreen, color: C.green, border: 'none', borderRadius: 8, padding: '10px 20px', fontWeight: 600, cursor: 'pointer' }}>
+              <button onClick={saveSettings} disabled={saving} style={{ alignSelf: 'flex-start', background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 8, padding: '10px 20px', fontWeight: 600, cursor: 'pointer' }}>
                 {saving ? 'Saving…' : 'Save settings'}
               </button>
             </div>
@@ -184,7 +186,7 @@ export default function OnlineOrderingPage() {
               <img src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(menuUrl)}&bgcolor=ffffff&color=0f1a26`} alt="QR" style={{ width: 180, height: 180, borderRadius: 10 }} />
               <p style={{ fontSize: 12, color: C.muted, wordBreak: 'break-all', textAlign: 'center' }}>{menuUrl}</p>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => navigator.clipboard.writeText(menuUrl)} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 7, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer' }}>Copy link</button>
+                <button onClick={() => navigator.clipboard.writeText(menuUrl)} style={{ fontSize: 12, padding: '6px 14px', borderRadius: 7, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer' }}>Copy link</button>
                 <a href={menuUrl} target="_blank" rel="noopener" style={{ fontSize: 12, padding: '6px 14px', borderRadius: 7, color: C.muted, border: `1px solid ${C.border}`, textDecoration: 'none' }}>Preview ↗</a>
               </div>
             </div>
@@ -234,7 +236,7 @@ export default function OnlineOrderingPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {selected.status === 'pending' && (
               <>
-                <button onClick={() => updateOrder(selected.id, 'accepted')} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, fontSize: 15, cursor: 'pointer' }}>✓ Accept order</button>
+                <button onClick={() => updateOrder(selected.id, 'accepted')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, fontSize: 15, cursor: 'pointer' }}>✓ Accept order</button>
                 <button onClick={() => { const r = prompt('Rejection reason (optional):'); updateOrder(selected.id, 'rejected', { rejection_reason: r || 'Unable to fulfil' }) }} style={{ background: 'rgba(239,68,68,0.1)', color: C.red, border: `1px solid rgba(239,68,68,0.3)`, borderRadius: 10, padding: '10px 0', fontWeight: 600, cursor: 'pointer' }}>✕ Reject</button>
               </>
             )}
@@ -242,7 +244,7 @@ export default function OnlineOrderingPage() {
               <button onClick={() => updateOrder(selected.id, 'preparing')} style={{ background: 'rgba(167,139,250,0.15)', color: '#a78bfa', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Start preparing</button>
             )}
             {selected.status === 'preparing' && (
-              <button onClick={() => updateOrder(selected.id, 'ready')} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Mark ready for {selected.fulfillment_type === 'delivery' ? 'pickup' : 'collection'}</button>
+              <button onClick={() => updateOrder(selected.id, 'ready')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Mark ready for {selected.fulfillment_type === 'delivery' ? 'pickup' : 'collection'}</button>
             )}
             {selected.status === 'ready' && (
               <button onClick={() => updateOrder(selected.id, 'completed')} style={{ background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Complete order</button>

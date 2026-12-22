@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 
@@ -27,7 +28,7 @@ export default function DailySummaryCard() {
         setTopProducts(d.top_products?.slice(0, 3) ?? [])
 
         // Load AI narrative
-        const nr = await fetch('/api/aria/daily-narrative', {
+        const nr = await saveFetch('/api/aria/daily-narrative', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ summary: d }),

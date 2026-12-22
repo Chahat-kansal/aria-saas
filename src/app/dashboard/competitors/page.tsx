@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -71,10 +72,10 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
   async function matchPrice(product: MarketResult, newPrice: number) {
     setMatchingId(product.product_id)
     try {
-      await fetch(`/api/pos/products`, {
+      if (!(await saveFetch(`/api/pos/products`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: product.product_id, price: newPrice }),
-      })
+      })).ok) return
       setResults(prev => prev.map(r => r.product_id === product.product_id ? { ...r, your_price_dollars: newPrice, is_overpriced: false, price_gap_cents: Math.round((newPrice - r.market_avg_dollars) * 100) } : r))
     } catch (e) { console.warn('[non-fatal]', e) }
     setMatchingId(null)
@@ -89,7 +90,7 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
     <div style={{ flex: 1, minWidth: 120, padding: '16px 18px', background: 'rgba(255,255,255,0.04)', border: `1px solid ${accent}33`, borderRadius: 12 }}>
       <div style={{ fontSize: 28, fontWeight: 800, color: accent, lineHeight: 1 }}>{count}</div>
       <div style={{ fontSize: 13, fontWeight: 600, color: '#fff', marginTop: 4 }}>{label}</div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{sub}</div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>{sub}</div>
     </div>
   )
 
@@ -105,10 +106,10 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
           style={{ padding: '9px 20px', borderRadius: 9, border: 'none', background: scanning || polling ? 'rgba(127,184,151,0.3)' : '#7FB897', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: scanning || polling ? 0.7 : 1 }}>
           {scanning || polling ? '🔍 Scanning…' : '🔍 Run market price scan'}
         </button>
-        <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>{lastScanned}</span>
+        <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{lastScanned}</span>
         {scan?.status === 'running' && <span style={{ fontSize: 12, color: '#7FB897' }}>Scanned {scan.products_scanned} products so far…</span>}
       </div>
-      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', marginBottom: 20 }}>
+      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginBottom: 20 }}>
         Scans your top 20 active products against major Australian retailers. Takes 2–4 minutes.
       </p>
 
@@ -122,7 +123,7 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
         </div>
       )}
 
-      {error && <div style={{ marginBottom: 16, padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, fontSize: 13, color: '#EF4444' }}>{error}</div>}
+      {error && <div style={{ marginBottom: 16, padding: '10px 14px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, fontSize: 13, color: '#F87171' }}>{error}</div>}
 
       {results.length > 0 && scan && (
         <div style={{ padding: '12px 16px', background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)', borderRadius: 10, marginBottom: 20, fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.55 }}>
@@ -150,7 +151,7 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
                 <thead>
                   <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
                     {['Product', 'Your price', 'Market low', 'Market avg', 'Gap', 'Status', 'Action'].map(h => (
-                      <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
+                      <th key={h} style={{ padding: '10px 14px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -161,21 +162,21 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
                       <td style={{ padding: '12px 14px', color: '#fff', fontFamily: 'monospace' }}>{formatDollars(r.your_price_dollars)}</td>
                       <td style={{ padding: '12px 14px', color: 'rgba(255,255,255,0.7)', fontFamily: 'monospace' }}>{formatDollars(r.market_low_dollars)}</td>
                       <td style={{ padding: '12px 14px', color: 'rgba(255,255,255,0.7)', fontFamily: 'monospace' }}>{formatDollars(r.market_avg_dollars)}</td>
-                      <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: r.price_gap_cents > 0 ? '#EF4444' : r.price_gap_cents < 0 ? '#7FB897' : 'rgba(255,255,255,0.4)' }}>
+                      <td style={{ padding: '12px 14px', fontFamily: 'monospace', color: r.price_gap_cents > 0 ? '#EF4444' : r.price_gap_cents < 0 ? '#7FB897' : 'rgba(255,255,255,0.55)' }}>
                         {formatGap(r.price_gap_cents)}
                         {r.price_gap_pct !== 0 && <span style={{ fontSize: 10, opacity: 0.7, marginLeft: 4 }}>({r.price_gap_pct > 0 ? '+' : ''}{Number(r.price_gap_pct).toFixed(1)}%)</span>}
                       </td>
                       <td style={{ padding: '12px 14px' }}>
                         {r.is_overpriced ? <span style={{ fontSize: 12, fontWeight: 700, color: '#EF4444' }}>🔴 Overpriced</span>
                           : r.is_underpriced ? <span style={{ fontSize: 12, fontWeight: 700, color: '#7FB897' }}>🟢 Underpriced</span>
-                          : <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>⚪ In range</span>}
+                          : <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>⚪ In range</span>}
                       </td>
                       <td style={{ padding: '12px 14px' }}>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           {r.is_overpriced && (
                             <button onClick={() => setConfirmMatch({ product: r, newPrice: r.market_low_dollars })}
                               disabled={matchingId === r.product_id}
-                              style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(239,68,68,0.15)', color: '#EF4444', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                              style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(239,68,68,0.15)', color: '#F87171', fontSize: 11, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                               Match price
                             </button>
                           )}
@@ -216,7 +217,7 @@ function MarketPricesTab({ businessId }: { businessId: string }) {
       )}
 
       {!scanning && !polling && results.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '60px 0', color: 'rgba(255,255,255,0.4)', fontSize: 14 }}>
+        <div style={{ textAlign: 'center', padding: '60px 0', color: 'rgba(255,255,255,0.55)', fontSize: 14 }}>
           <div style={{ fontSize: 32, marginBottom: 12 }}>💰</div>
           <p style={{ marginBottom: 6 }}>No market price data yet.</p>
           <p style={{ fontSize: 12 }}>Run a scan to compare your prices against Australian retailers.</p>
@@ -270,7 +271,7 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
     if (!product.trim()) return
     setSearching(true)
     try {
-      const res = await fetch('/api/aria/competitors', {
+      const res = await saveFetch('/api/aria/competitors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'price_check', product, competitors: competitorNames }),
@@ -302,9 +303,9 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
         <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
-              <th style={{ padding: '8px 12px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Competitor</th>
-              <th style={{ padding: '8px 12px', textAlign: 'right', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Price</th>
-              <th style={{ padding: '8px 12px', textAlign: 'left', color: 'rgba(255,255,255,0.4)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Notes</th>
+              <th style={{ padding: '8px 12px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Competitor</th>
+              <th style={{ padding: '8px 12px', textAlign: 'right', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Price</th>
+              <th style={{ padding: '8px 12px', textAlign: 'left', color: 'rgba(255,255,255,0.55)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Notes</th>
             </tr>
           </thead>
           <tbody>
@@ -312,7 +313,7 @@ function PriceComparisonTable({ competitorNames }: { competitorNames: string[] }
               <tr key={name} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
                 <td style={{ padding: '10px 12px', color: '#fff', fontWeight: 500 }}>{name}</td>
                 <td style={{ padding: '10px 12px', textAlign: 'right', color: '#22C55E', fontWeight: 700 }}>{price}</td>
-                <td style={{ padding: '10px 12px', color: 'rgba(255,255,255,0.4)', fontSize: 11 }}>—</td>
+                <td style={{ padding: '10px 12px', color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>—</td>
               </tr>
             ))}
           </tbody>
@@ -332,7 +333,7 @@ function alertIcon(type: string | null) {
   if (type === 'rating_change') return { icon: '⭐', color: '#F59E0B' }
   if (type === 'review_spike') return { icon: '📈', color: '#3B82F6' }
   if (type === 'promotion') return { icon: '📢', color: '#A855F7' }
-  return { icon: '📡', color: '#6B7280' }
+  return { icon: '📡', color: '#9CA3AF' }
 }
 
 export default function CompetitorsPage() {
@@ -386,7 +387,7 @@ export default function CompetitorsPage() {
   async function loadOpportunities() {
     if (!business?.id) return
     setOppsLoading(true)
-    const res = await fetch('/api/aria/competitor-opportunities', {
+    const res = await saveFetch('/api/aria/competitor-opportunities', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}), // MS13: tenant resolved server-side
     }).then(r => r.json()).catch(() => ({ opportunities: [] }))
@@ -395,7 +396,7 @@ export default function CompetitorsPage() {
   }
 
   async function markAlertRead(id: string) {
-    await fetch(`/api/aria/competitor-alerts?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_read: true }) })
+    if (!(await saveFetch(`/api/aria/competitor-alerts?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_read: true }) })).ok) return
     setAlertRows(rows => rows.map(r => r.id === id ? { ...r, is_read: true, read: true } : r))
   }
 
@@ -403,10 +404,10 @@ export default function CompetitorsPage() {
     if (!newCompetitor.trim() || !business?.id) return
     setAddingWatch(true)
     try {
-      await fetch('/api/aria/competitor-watches', {
+      if (!(await saveFetch('/api/aria/competitor-watches', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, competitor_name: newCompetitor.trim() }),
-      })
+      })).ok) return
       setWatches(w => [...w, { id: Date.now().toString(), competitor_name: newCompetitor.trim(), competitor_url: null, is_active: true }])
       setNewCompetitor('')
     } catch (e) { console.warn('[non-fatal]', e) }
@@ -414,7 +415,7 @@ export default function CompetitorsPage() {
   }
 
   async function removeWatch(id: string) {
-    await fetch(`/api/aria/competitor-watches?id=${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/aria/competitor-watches?id=${id}`, { method: 'DELETE' })).ok) return
     setWatches(w => w.filter(x => x.id !== id))
   }
 
@@ -497,12 +498,12 @@ export default function CompetitorsPage() {
       {/* Daily competitive brief — always visible at top */}
       <div style={{ marginBottom: 18, padding: '14px 18px', borderRadius: 12, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)' }}>
         <p style={{ fontSize: 10, fontWeight: 700, color: '#7FB897', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>✦ Yesterday's competitive landscape</p>
-        {briefLoading ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>Aria is thinking…</p>
+        {briefLoading ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>Aria is thinking…</p>
           : <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.55 }}>{brief || 'No data yet — Aria starts monitoring once you add competitor watches.'}</p>}
       </div>
 
       {error && (
-        <div style={{ marginBottom: 16, padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, fontSize: 13, color: '#EF4444' }}>
+        <div style={{ marginBottom: 16, padding: '12px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, fontSize: 13, color: '#F87171' }}>
           {error}
         </div>
       )}
@@ -560,7 +561,7 @@ export default function CompetitorsPage() {
                 <>
                   <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                     {Object.entries(typeBreakdown).map(([type, count]) => (
-                      <span key={type} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 99, background: (TYPE_COLORS[type] ?? '#6B7280') + '20', color: TYPE_COLORS[type] ?? '#6B7280', fontWeight: 600 }}>
+                      <span key={type} style={{ fontSize: 11, padding: '4px 10px', borderRadius: 99, background: (TYPE_COLORS[type] ?? '#6B7280') + '20', color: TYPE_COLORS[type] ?? '#9CA3AF', fontWeight: 600 }}>
                         {TYPE_ICONS[type] ?? '📡'} {type} ({count})
                       </span>
                     ))}
@@ -576,7 +577,7 @@ export default function CompetitorsPage() {
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{ fontSize: 18 }}>{TYPE_ICONS[a.alert_type] ?? '📡'}</span>
-                            <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: (TYPE_COLORS[a.alert_type] ?? '#6B7280') + '20', color: TYPE_COLORS[a.alert_type] ?? '#6B7280' }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: (TYPE_COLORS[a.alert_type] ?? '#6B7280') + '20', color: TYPE_COLORS[a.alert_type] ?? '#9CA3AF' }}>
                               {a.alert_type}
                             </span>
                           </div>
@@ -640,7 +641,7 @@ export default function CompetitorsPage() {
       {activeTab === 'alerts' && (
         <div style={{ background: 'var(--bg-surface)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, padding: '14px 18px' }}>
           {alertRows.length === 0 ? (
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', textAlign: 'center', padding: '24px 0' }}>No competitor alerts yet — Aria will surface them as it detects changes.</p>
+            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: '24px 0' }}>No competitor alerts yet — Aria will surface them as it detects changes.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {alertRows.map(a => {
@@ -651,7 +652,7 @@ export default function CompetitorsPage() {
                     <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.color, marginTop: 6, flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.9)', marginBottom: 2 }}>{meta.icon} {a.message}</p>
-                      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>{timeAgo(a.created_at)}{a.competitor_name ? ` · ${a.competitor_name}` : ''}</p>
+                      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{timeAgo(a.created_at)}{a.competitor_name ? ` · ${a.competitor_name}` : ''}</p>
                     </div>
                     {!isRead && (
                       <button onClick={() => markAlertRead(a.id)}
@@ -682,8 +683,8 @@ export default function CompetitorsPage() {
             return (
               <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
                 <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', flex: 1 }}>{name}</span>
-                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', fontFamily: 'monospace' }}>{min.toFixed(1)} → {max.toFixed(1)}</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: delta > 0 ? '#7FB897' : delta < 0 ? '#F87171' : 'rgba(255,255,255,0.4)', fontFamily: 'monospace', minWidth: 50, textAlign: 'right' }}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}★</span>
+                <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', fontFamily: 'monospace' }}>{min.toFixed(1)} → {max.toFixed(1)}</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: delta > 0 ? '#7FB897' : delta < 0 ? '#F87171' : 'rgba(255,255,255,0.55)', fontFamily: 'monospace', minWidth: 50, textAlign: 'right' }}>{delta > 0 ? '+' : ''}{delta.toFixed(1)}★</span>
               </div>
             )
           })}
@@ -712,12 +713,12 @@ export default function CompetitorsPage() {
             {watches.map(w => (
               <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderRadius: 99, background: 'rgba(127,184,151,0.1)', border: '1px solid rgba(127,184,151,0.25)' }}>
                 <span style={{ fontSize: 12, color: '#7FB897' }}>👁 {w.competitor_name}</span>
-                <button onClick={() => removeWatch(w.id)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}>×</button>
+                <button onClick={() => removeWatch(w.id)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}>×</button>
               </div>
             ))}
           </div>
         )}
-        {watches.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>No competitors being watched yet. Add one above.</p>}
+        {watches.length === 0 && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>No competitors being watched yet. Add one above.</p>}
       </div>
       )}
     </div>

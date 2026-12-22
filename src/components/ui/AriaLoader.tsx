@@ -20,7 +20,7 @@ export function AriaLoader({ message = 'Aria is thinking…', size = 'md' }: Ari
           />
         ))}
       </div>
-      <span className={`${textSize} text-[rgba(255,255,255,0.4)]`}>{message}</span>
+      <span className={`${textSize} text-[rgba(255,255,255,0.55)]`}>{message}</span>
       <style jsx>{`
         @keyframes ariapulse {
           0%, 60%, 100% { opacity: 0.3; transform: scale(0.8); }

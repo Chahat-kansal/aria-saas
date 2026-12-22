@@ -88,7 +88,7 @@ export default function QuarantinePage() {
       {loading ? (
         <div className="text-center py-12 text-gray-500 text-sm">Loading…</div>
       ) : items.length === 0 ? (
-        <div className="text-center py-16" style={{ color: 'rgba(255,255,255,0.3)' }}>
+        <div className="text-center py-16" style={{ color: 'rgba(255,255,255,0.5)' }}>
           <p className="text-2xl mb-2">✓</p>
           <p className="text-sm">No items in quarantine</p>
         </div>

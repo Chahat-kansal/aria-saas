@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 
@@ -66,12 +67,12 @@ export default function SharingSettingsPage() {
   }
 
   async function deactivate(id: string) {
-    await fetch(`/api/share-links/${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/share-links/${id}`, { method: 'DELETE' })).ok) return
     setLinks(ls => ls.map(l => l.id === id ? { ...l, is_active: false } : l))
   }
 
   async function toggleActive(id: string, is_active: boolean) {
-    await fetch(`/api/share-links/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active }) })
+    if (!(await saveFetch(`/api/share-links/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active }) })).ok) return
     setLinks(ls => ls.map(l => l.id === id ? { ...l, is_active } : l))
   }
 
@@ -80,7 +81,7 @@ export default function SharingSettingsPage() {
   }
 
   const inp: React.CSSProperties = { width: '100%', boxSizing: 'border-box', background: 'var(--bg-input,rgba(255,255,255,0.05))', border: '1px solid var(--divider,rgba(255,255,255,0.1))', borderRadius: 8, padding: '9px 12px', fontSize: 13, color: 'var(--text-primary,#fff)', outline: 'none', fontFamily: 'inherit' }
-  const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' }
+  const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.06em' }
 
   return (
     <div style={{ padding: '28px 32px', maxWidth: 800 }}>
@@ -103,7 +104,7 @@ export default function SharingSettingsPage() {
       {showForm && (
         <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: '20px 24px', marginBottom: 24 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 18 }}>New share link</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14, marginBottom: 14 }}>
             <div>
               <label style={lbl}>Label *</label>
               <input style={inp} value={newLink.label} onChange={e => setNewLink(l => ({ ...l, label: e.target.value }))} placeholder="e.g. My accountant — BAS review" />
@@ -148,9 +149,9 @@ export default function SharingSettingsPage() {
       )}
 
       {loading ? (
-        <div style={{ color: 'rgba(255,255,255,0.4)', padding: '40px 0', textAlign: 'center' }}>Loading…</div>
+        <div style={{ color: 'rgba(255,255,255,0.55)', padding: '40px 0', textAlign: 'center' }}>Loading…</div>
       ) : links.length === 0 ? (
-        <div style={{ color: 'rgba(255,255,255,0.4)', padding: '60px 0', textAlign: 'center' }}>
+        <div style={{ color: 'rgba(255,255,255,0.55)', padding: '60px 0', textAlign: 'center' }}>
           <div style={{ fontSize: 32, marginBottom: 10 }}>🔗</div>
           <p>No share links yet. Create one to share your dashboard with your accountant or partners.</p>
         </div>
@@ -162,13 +163,13 @@ export default function SharingSettingsPage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     <span style={{ fontSize: 14, fontWeight: 700 }}>{link.label}</span>
-                    {!link.is_active && <span style={{ fontSize: 10, padding: '1px 7px', borderRadius: 99, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.3)' }}>Inactive</span>}
+                    {!link.is_active && <span style={{ fontSize: 10, padding: '1px 7px', borderRadius: 99, background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.5)' }}>Inactive</span>}
                   </div>
                   {link.recipient_name && <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', margin: '0 0 4px' }}>For: {link.recipient_name}{link.recipient_email ? ` · ${link.recipient_email}` : ''}</p>}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
                     {link.pages_allowed.map(p => <span key={p} style={{ fontSize: 10, padding: '2px 8px', borderRadius: 99, background: 'rgba(127,184,151,0.08)', color: 'rgba(127,184,151,0.7)' }}>{p}</span>)}
                   </div>
-                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+                  <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', margin: 0 }}>
                     {link.access_count} access{link.access_count !== 1 ? 'es' : ''}{link.last_accessed_at ? ` · Last ${timeAgo(link.last_accessed_at)}` : ''}
                     {link.expires_at ? ` · Expires ${new Date(link.expires_at).toLocaleDateString('en-AU')}` : ' · No expiry'}
                   </p>

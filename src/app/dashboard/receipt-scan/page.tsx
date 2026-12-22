@@ -1,4 +1,6 @@
 'use client';
+import { formatAuDate } from '@/lib/date-au'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
@@ -174,7 +176,7 @@ export default function ReceiptScanPage() {
       return;
     }
 
-    const res = await fetch('/api/aria/receipt-scan/confirm', {
+    const res = await saveFetch('/api/aria/receipt-scan/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: business.id, updates: payload }),
@@ -248,7 +250,7 @@ export default function ReceiptScanPage() {
             {PROGRESS_STEPS.map((step, i) => (
               <div key={step} className="flex items-center gap-2">
                 <div className={`w-2 h-2 rounded-full transition-colors ${i <= progressStep ? 'bg-[#1D9E75]' : 'bg-[rgba(255,255,255,0.1)]'}`} />
-                <span className="text-xs" style={{ color: i <= progressStep ? '#1D9E75' : 'rgba(255,255,255,0.3)' }}>{step}</span>
+                <span className="text-xs" style={{ color: i <= progressStep ? '#1D9E75' : 'rgba(255,255,255,0.5)' }}>{step}</span>
                 {i < PROGRESS_STEPS.length - 1 && <div className="w-6 h-px bg-[rgba(255,255,255,0.1)]" />}
               </div>
             ))}
@@ -264,7 +266,7 @@ export default function ReceiptScanPage() {
               <p className="text-white font-semibold">Found {scanResult.line_count} item{scanResult.line_count !== 1 ? 's' : ''} on invoice</p>
               <div className="flex items-center gap-3 mt-1 text-xs" style={{ color: '#9ca3af' }}>
                 {scanResult.supplier_name && <span>📦 {scanResult.supplier_name}</span>}
-                {scanResult.invoice_date && <span>📅 {scanResult.invoice_date}</span>}
+                {scanResult.invoice_date && <span>📅 {formatAuDate(scanResult.invoice_date) || scanResult.invoice_date}</span>}
                 {scanResult.invoice_total_aud && <span className="text-white font-medium">Total: A${scanResult.invoice_total_aud.toFixed(2)}</span>}
               </div>
             </div>

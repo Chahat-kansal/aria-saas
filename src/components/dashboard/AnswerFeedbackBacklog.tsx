@@ -56,7 +56,7 @@ export function AnswerFeedbackBacklog() {
       ) : err ? (
         <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, color: 'var(--text-secondary)', flex: 1, minWidth: 180 }}>{err}</span>
-          <button onClick={() => setAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--divider)', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+          <button onClick={() => setAttempt(a => a + 1)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--divider)', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       ) : !data || data.items.length === 0 ? (
         <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No answers marked 👎 yet. Use 👍 / 👎 under any answer in Ask Aria.</p>

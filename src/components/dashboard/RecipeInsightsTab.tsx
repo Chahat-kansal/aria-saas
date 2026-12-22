@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 
@@ -55,7 +56,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
 
   async function run() {
     setLoading(true);
-    const r = await fetch('/api/aria/menu-optimisation', {
+    const r = await saveFetch('/api/aria/menu-optimisation', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}), // MS13: tenant resolved server-side
@@ -75,7 +76,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
         <div className="flex items-center gap-2 mb-3">
           <span style={{ fontSize: 16 }}>🗑</span>
           <h3 className="text-white font-semibold text-sm">This week&apos;s waste impact</h3>
-          <span className="text-xs ml-auto" style={{ color: '#4b5563' }}>last 7 days</span>
+          <span className="text-xs ml-auto" style={{ color: '#9CA3AF' }}>last 7 days</span>
         </div>
 
         {wasteLoading ? (
@@ -83,7 +84,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
             {[1, 2].map(i => <div key={i} className="h-5 rounded animate-pulse" style={{ background: 'rgba(255,255,255,0.06)' }} />)}
           </div>
         ) : !wasteImpact ? (
-          <p className="text-xs" style={{ color: '#6b7280' }}>Could not load waste data.</p>
+          <p className="text-xs" style={{ color: '#9CA3AF' }}>Could not load waste data.</p>
         ) : (
           <>
             {/* Summary row */}
@@ -117,7 +118,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
             {/* Top wasteful recipes */}
             {wasteImpact.top_waste.length > 0 && (
               <div className="mb-4">
-                <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.35)' }}>Most wasteful recipes</p>
+                <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Most wasteful recipes</p>
                 <div className="space-y-1.5">
                   {wasteImpact.top_waste.map(w => (
                     <div key={w.id} className="flex items-center justify-between">
@@ -132,14 +133,14 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
             {/* Per-recipe effective margin vs base */}
             {wasteImpact.effective_margins.length > 0 && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.35)' }}>Effective margin (incl. waste)</p>
+                <p className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Effective margin (incl. waste)</p>
                 <div className="space-y-1.5">
                   {wasteImpact.effective_margins.map(r => (
                     <div key={r.id} className="flex items-center justify-between">
                       <span className="text-xs" style={{ color: '#d1d5db' }}>{r.name}</span>
                       <div className="flex items-center gap-2 text-xs">
                         {r.base_margin_pct != null && (
-                          <span style={{ color: '#6b7280' }}>base {r.base_margin_pct}%</span>
+                          <span style={{ color: '#9CA3AF' }}>base {r.base_margin_pct}%</span>
                         )}
                         {r.eff_margin_pct != null && (
                           <span className="font-semibold" style={{ color: MARGIN_COLOR(r.eff_margin_pct) }}>
@@ -154,7 +155,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
             )}
 
             {wasteImpact.waste_cost_total === 0 && wasteImpact.revenue_total === 0 && (
-              <p className="text-xs" style={{ color: '#6b7280' }}>No waste logs or linked product sales found this week. Log waste via the Waste button on any recipe.</p>
+              <p className="text-xs" style={{ color: '#9CA3AF' }}>No waste logs or linked product sales found this week. Log waste via the Waste button on any recipe.</p>
             )}
           </>
         )}
@@ -165,7 +166,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-white font-semibold mb-0.5">✦ Menu optimisation</h3>
-            <p className="text-xs" style={{ color: '#6b7280' }}>Aria classifies your menu by margin and sales velocity</p>
+            <p className="text-xs" style={{ color: '#9CA3AF' }}>Aria classifies your menu by margin and sales velocity</p>
           </div>
           <button onClick={run} disabled={loading}
             className="px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40"
@@ -197,7 +198,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
                 );
               })}
             </div>
-            <div className="flex justify-between text-xs mt-2" style={{ color: '#6b7280' }}>
+            <div className="flex justify-between text-xs mt-2" style={{ color: '#9CA3AF' }}>
               <span>0% margin</span><span>60% (threshold)</span><span>100%</span>
             </div>
           </div>
@@ -210,7 +211,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
               return (
                 <div key={q} className="rounded-xl p-4" style={{ background: '#13131a', border: `1px solid ${m.color}33` }}>
                   <p className="text-sm font-medium mb-2" style={{ color: m.color }}>{m.emoji} {m.label} ({items.length})</p>
-                  {items.length === 0 ? <p className="text-xs" style={{ color: '#4b5563' }}>None yet</p> : (
+                  {items.length === 0 ? <p className="text-xs" style={{ color: '#9CA3AF' }}>None yet</p> : (
                     <div className="space-y-1">
                       {items.map(a => (
                         <div key={a.id} className="flex justify-between text-xs">

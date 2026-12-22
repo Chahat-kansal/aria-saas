@@ -9,7 +9,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantStyles: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'bg-[#1D9E75] text-white hover:bg-[#18896a]',
+  primary: 'bg-[#178260] text-white hover:bg-[#18896a]',
   secondary: 'bg-[rgba(255,255,255,0.06)] text-[#e5e7eb] border border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.1)]',
   ghost: 'text-[#9ca3af] hover:text-white hover:bg-[rgba(255,255,255,0.04)]',
   danger: 'bg-[rgba(239,68,68,0.15)] text-[#ef4444] hover:bg-[rgba(239,68,68,0.25)]',
@@ -46,7 +46,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       {label && <label className="text-sm font-medium text-[#d1d5db]">{label}</label>}
       <input
         ref={ref}
-        className={`px-4 py-2.5 rounded-xl text-sm text-white outline-none transition-all bg-[rgba(255,255,255,0.06)] border ${error ? 'border-red-500' : 'border-[rgba(255,255,255,0.1)]'} focus:border-[#1D9E75] placeholder:text-[#6b7280] ${className}`}
+        className={`px-4 py-2.5 rounded-xl text-sm text-white outline-none transition-all bg-[rgba(255,255,255,0.06)] border ${error ? 'border-red-500' : 'border-[rgba(255,255,255,0.1)]'} focus:border-[#1D9E75] placeholder:text-[#9CA3AF] ${className}`}
         {...props}
       />
       {error && <p className="text-xs text-red-400">{error}</p>}
@@ -99,8 +99,8 @@ export function Badge({ variant = 'default', className = '', children }: { varia
 export type TruthGrounding = 'verified' | 'derived' | 'estimated';
 
 const TRUTH_CONFIG: Record<TruthGrounding, { dot: string; label: string | null; textColor: string; title: string }> = {
-  verified: { dot: '#7FB897', label: null, textColor: 'rgba(255,255,255,0.35)', title: 'Verified — a real figure from your data, no assumptions' },
-  derived: { dot: '#8AA9C9', label: null, textColor: 'rgba(255,255,255,0.35)', title: 'Calculated from real, verified figures' },
+  verified: { dot: '#7FB897', label: null, textColor: 'rgba(255,255,255,0.55)', title: 'Verified — a real figure from your data, no assumptions' },
+  derived: { dot: '#8AA9C9', label: null, textColor: 'rgba(255,255,255,0.55)', title: 'Calculated from real, verified figures' },
   estimated: { dot: '#E8A33D', label: 'estimate', textColor: '#E8A33D', title: 'Estimated — a forecast or projection, not a confirmed figure' },
 };
 

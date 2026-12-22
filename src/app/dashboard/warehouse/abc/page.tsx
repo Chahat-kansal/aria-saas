@@ -91,11 +91,11 @@ export default function ABCPage() {
                     <span className="text-xs font-medium px-2 py-0.5 rounded-full" style={{ background: s.bg, color: s.text }}>
                       Class {cls}
                     </span>
-                    <span className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>{count} products</span>
+                    <span className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>{count} products</span>
                   </div>
                   <p className="text-2xl font-bold" style={{ color: s.text }}>{pct}%</p>
-                  <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>of total revenue</p>
-                  <p className="text-[10px] mt-1" style={{ color: 'rgba(255,255,255,0.3)' }}>{s.label}</p>
+                  <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>of total revenue</p>
+                  <p className="text-[10px] mt-1" style={{ color: 'rgba(255,255,255,0.5)' }}>{s.label}</p>
                 </div>
               );
             })}
@@ -105,7 +105,7 @@ export default function ABCPage() {
         {/* Visual distribution bar */}
         {summary && (
           <div className="rounded-xl p-4 border" style={{ background: 'rgba(255,255,255,0.03)', borderColor: 'rgba(255,255,255,0.08)' }}>
-            <p className="text-xs mb-3" style={{ color: 'rgba(255,255,255,0.4)' }}>Revenue distribution</p>
+            <p className="text-xs mb-3" style={{ color: 'rgba(255,255,255,0.55)' }}>Revenue distribution</p>
             <div className="flex rounded-full overflow-hidden h-4">
               <div style={{ width: `${summary.a_revenue_pct}%`, background: '#1D9E75' }} />
               <div style={{ width: `${summary.b_revenue_pct}%`, background: '#fbbf24' }} />
@@ -147,13 +147,13 @@ export default function ABCPage() {
             <div className="w-6 h-6 rounded-full border-2 border-[#1D9E75] border-t-transparent animate-spin" />
           </div>
         ) : noData ? (
-          <div className="text-center py-16" style={{ color: 'rgba(255,255,255,0.3)' }}>
+          <div className="text-center py-16" style={{ color: 'rgba(255,255,255,0.5)' }}>
             <p className="text-lg mb-2">No sales data yet</p>
             <p className="text-sm">Record some sales to generate ABC analysis.</p>
           </div>
         ) : (
           <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
-            <div className="grid text-xs px-4 py-2.5 font-medium" style={{ gridTemplateColumns: '1fr 80px 100px 80px 60px', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.4)' }}>
+            <div className="grid text-xs px-4 py-2.5 font-medium" style={{ gridTemplateColumns: '1fr 80px 100px 80px 60px', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.55)' }}>
               <span>Product</span>
               <span className="text-right">Revenue</span>
               <span className="text-right">% of total</span>
@@ -168,7 +168,7 @@ export default function ABCPage() {
                   style={{ gridTemplateColumns: '1fr 80px 100px 80px 60px', borderColor: 'rgba(255,255,255,0.05)', background: idx % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
                   <div className="min-w-0">
                     <p className="text-white truncate">{item.name}</p>
-                    {item.category && <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>{item.category}</p>}
+                    {item.category && <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.5)' }}>{item.category}</p>}
                   </div>
                   <p className="text-right" style={{ color: '#e5e7eb' }}>A${(item.revenue_cents / 100).toFixed(0)}</p>
                   <div className="flex items-center justify-end gap-1.5">

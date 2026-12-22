@@ -9,7 +9,7 @@ interface MemoryItem { id: string; kind: string | null; content: string | null; 
 interface RecentCall { agent_key: string | null; model_id: string | null; input_tokens: number | null; output_tokens: number | null; created_at: string }
 interface Status { brain_status: BrainStatus; ai_usage: AiUsage; autopilot_actions: AutopilotAction[]; memory: MemoryItem[]; recent_calls: RecentCall[] }
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', blue: '#60a5fa', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.2)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', amber: '#f59e0b', violet: '#7FB897', blue: '#60a5fa', red: '#ef4444', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 
 function timeAgo(iso: string | null) {
   if (!iso) return 'never'
@@ -54,7 +54,7 @@ export default function AriaDashboardPage() {
       {/* Brain status */}
       <div style={{ marginBottom: 18, padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
         <p style={{ fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Brain status</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10 }}>
           {[
             { label: 'Daily briefing', ts: status?.brain_status.daily_briefing_at },
             { label: 'Intelligence signals', ts: null, badge: `${status?.brain_status.intelligence_signals ?? 0} active` },
@@ -75,7 +75,7 @@ export default function AriaDashboardPage() {
       {/* AI usage this month */}
       <div style={{ marginBottom: 18, padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
         <p style={{ fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>AI usage · this month</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: 14 }}>
           {[
             { label: 'Total calls', value: status?.ai_usage.total_calls ?? 0, color: C.violet },
             { label: 'Tokens', value: (status?.ai_usage.total_tokens ?? 0).toLocaleString('en-AU'), color: C.blue },
@@ -103,7 +103,7 @@ export default function AriaDashboardPage() {
       </div>
 
       {/* Autopilot + Memory */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12, marginBottom: 18 }}>
         <div style={{ padding: 18, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border }}>
           <p style={{ fontSize: 11, fontWeight: 700, color: C.dim, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>Autopilot · this week</p>
           {(!status?.autopilot_actions || status.autopilot_actions.length === 0) ? <p style={{ fontSize: 12, color: C.dim }}>No autonomous actions yet.</p> : (

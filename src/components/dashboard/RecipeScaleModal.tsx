@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState } from 'react';
 
 interface Ingredient { ingredient_name: string; quantity: number; unit: string; }
@@ -14,7 +15,7 @@ export default function RecipeScaleModal({ recipe, businessId, onClose }: { reci
 
   async function run() {
     setLoading(true);
-    const res = await fetch('/api/aria/recipe-scale', {
+    const res = await saveFetch('/api/aria/recipe-scale', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -37,7 +38,7 @@ export default function RecipeScaleModal({ recipe, businessId, onClose }: { reci
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-white font-semibold">✦ Scale recipe</h3>
-            <p className="text-xs" style={{ color: '#6b7280' }}>{recipe.name} — current: {recipe.serves}</p>
+            <p className="text-xs" style={{ color: '#9CA3AF' }}>{recipe.name} — current: {recipe.serves}</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-lg">×</button>
         </div>

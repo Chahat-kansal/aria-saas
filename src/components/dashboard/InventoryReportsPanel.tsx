@@ -1,10 +1,11 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 
 // INV-REPORTS — owner-side reports panel for the dashboard inventory page. Library (export PDF), period
 // toggle, and auto-email scheduling onto the existing scheduled_pdf_reports rail. All data is live.
 
-const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', red: '#ef4444', amber: '#f59e0b', text: '#E8EDE7', dim: 'rgba(255,255,255,0.4)', muted: 'rgba(255,255,255,0.25)' }
+const C = { surface: 'rgba(255,255,255,0.03)', border: 'rgba(255,255,255,0.07)', green: '#7FB897', red: '#ef4444', amber: '#f59e0b', text: '#E8EDE7', dim: 'rgba(255,255,255,0.55)', muted: 'rgba(255,255,255,0.5)' }
 interface LibItem { type: string; title: string; blurb: string }
 interface Schedule { id: string; label: string; page_path: string; frequency: string; day_of_week: number | null; send_hour_aest: number | null; recipients: Array<{ name?: string; email: string }>; is_active: boolean; next_send_at: string | null }
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -45,7 +46,7 @@ export default function InventoryReportsPanel() {
     setSaving(false)
   }
   async function unschedule(id: string) {
-    await fetch(`/api/inventory/reports?id=${id}`, { method: 'DELETE' }).catch(() => {})
+    await saveFetch(`/api/inventory/reports?id=${id}`, { method: 'DELETE' }).catch(() => {})
     load()
   }
 
@@ -62,7 +63,7 @@ export default function InventoryReportsPanel() {
           {(['daily', 'weekly'] as const).map(p => <button key={p} onClick={() => setPeriod(p)} style={{ padding: '5px 12px', borderRadius: 7, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, background: period === p ? C.green : 'transparent', color: period === p ? '#0E1812' : C.dim }}>{p === 'daily' ? 'Daily' : 'Weekly'}</button>)}
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 22 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10, marginBottom: 22 }}>
         {lib.map(item => (
           <button key={item.type} onClick={() => exportPdf(item.type)} style={{ textAlign: 'left', background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', cursor: 'pointer', fontFamily: 'inherit', color: C.text }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><b style={{ fontSize: 13, fontWeight: 600 }}>{item.title}</b><span style={{ fontSize: 10, fontWeight: 700, color: C.green }}>PDF ↓</span></div>

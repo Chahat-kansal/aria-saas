@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -106,7 +107,7 @@ export default function CommunityProfileDashboard() {
 
   async function deleteHighlight(id: string) {
     setHighlights(h => h.filter(x => x.id !== id))
-    await fetch('/api/community/owner/highlights?id=' + id, { method: 'DELETE' }).catch(() => {})
+    await saveFetch('/api/community/owner/highlights?id=' + id, { method: 'DELETE' }).catch(() => {})
   }
 
   useEffect(() => { load() }, [load])

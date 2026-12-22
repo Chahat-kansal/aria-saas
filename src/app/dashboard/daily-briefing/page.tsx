@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { useBusiness } from '@/components/providers/BusinessProvider'
@@ -121,10 +122,10 @@ function Skel({ w = '100%', h = 18 }: { w?: string; h?: number }) {
 function MetricCard({ label, value, sub, trend, loading }: { label: string; value: string; sub?: string; trend?: 'up' | 'down' | null; loading?: boolean }) {
   return (
     <div style={{ flex: 1, minWidth: 150, background: CARD, border: BORDER, borderRadius: BR, padding: '18px 20px' }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>{label}</div>
+      <div style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>{label}</div>
       {loading ? <Skel h={28} /> : <div style={{ fontSize: 24, fontWeight: 700, color: '#fff', lineHeight: 1 }}>{value}</div>}
       {sub && !loading && (
-        <div style={{ fontSize: 12, marginTop: 6, color: trend === 'up' ? G : trend === 'down' ? '#f87171' : 'rgba(255,255,255,0.4)' }}>{sub}</div>
+        <div style={{ fontSize: 12, marginTop: 6, color: trend === 'up' ? G : trend === 'down' ? '#f87171' : 'rgba(255,255,255,0.55)' }}>{sub}</div>
       )}
     </div>
   )
@@ -209,12 +210,12 @@ export default function DailyBriefingPage() {
     try {
       const actionType = (rec as { action_type?: string }).action_type
       if (actionType === 'reorder' || rec.action_label?.toLowerCase().includes('reorder')) {
-        await fetch('/api/pos/purchase-orders', {
+        await saveFetch('/api/pos/purchase-orders', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, notes: 'Auto from briefing: ' + rec.title }),
         }).catch(() => null)
       } else if (actionType === 'winback' || rec.action_label?.toLowerCase().includes('winback')) {
-        await fetch('/api/aria/winback', {
+        await saveFetch('/api/aria/winback', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ business_id: business.id, customer_ids: [] }),
         }).catch(() => null)
@@ -228,7 +229,7 @@ export default function DailyBriefingPage() {
         router.push((rec as unknown as { action_href: string }).action_href)
         setActionFiring(prev => ({ ...prev, [key]: false })); return
       }
-      fetch('/api/aria/autopilot-actions', {
+      saveFetch('/api/aria/autopilot-actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ business_id: business.id, action_type: 'briefing_rec_actioned', payload: { title: rec.title } }),
       }).catch(() => null)
@@ -383,7 +384,7 @@ export default function DailyBriefingPage() {
             <h1 style={{ fontFamily: "var(--font-fraunces, Fraunces), Georgia, serif", fontStyle: 'italic', fontSize: 28, fontWeight: 700, margin: 0 }}>
               {greeting}{firstName ? `, ${firstName}` : ''}.
             </h1>
-            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
+            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>
               {historyView ? `Viewing briefing for ${fmtDate(historyView.date)}` : todayStr}
             </div>
           </div>
@@ -423,12 +424,12 @@ export default function DailyBriefingPage() {
               {bullets.map((b, i) => <li key={i} style={{ fontSize: 14, lineHeight: 1.65, color: 'rgba(255,255,255,0.85)' }}>{b}</li>)}
             </ul>
           ) : (
-            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.4)', margin: 0 }}>
+            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)', margin: 0 }}>
               {briefing?.no_data ? briefing.no_data_message : 'No briefing data yet — check back tomorrow.'}
             </p>
           )}
           {briefing?.generated_at && !loading && (
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.22)', marginTop: 12 }}>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 12 }}>
               Generated {new Date(briefing.generated_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
               {briefing.cached ? ' · cached' : ''}
             </div>
@@ -449,8 +450,8 @@ export default function DailyBriefingPage() {
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 4 }}>{dayName}</div>
                     <div style={{ fontSize: 20, marginBottom: 4 }}>{icon}</div>
                     <div style={{ fontSize: 12, fontWeight: 600, color: '#fff' }}>{Math.round(w.maxTemp)}°</div>
-                    <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>{w.description}</div>
-                    <div style={{ fontSize: 9, color: w.demand_impact.startsWith('+') ? '#7FB897' : w.demand_impact.startsWith('-') ? '#ef4444' : 'rgba(255,255,255,0.3)', marginTop: 3, fontWeight: 600 }}>{w.demand_impact}</div>
+                    <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>{w.description}</div>
+                    <div style={{ fontSize: 9, color: w.demand_impact.startsWith('+') ? '#7FB897' : w.demand_impact.startsWith('-') ? '#ef4444' : 'rgba(255,255,255,0.5)', marginTop: 3, fontWeight: 600 }}>{w.demand_impact}</div>
                   </div>
                 )
               })}
@@ -490,8 +491,8 @@ export default function DailyBriefingPage() {
               <div style={{ height: '100%', width: `${progressPct}%`, background: `linear-gradient(90deg,${DG},${G})`, borderRadius: 99 }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>A$0</span>
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>Previous: {fmtCurrency(snap.revenue_prev_7_days_aud)}</span>
+              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>A$0</span>
+              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>Previous: {fmtCurrency(snap.revenue_prev_7_days_aud)}</span>
             </div>
           </div>
         )}
@@ -501,8 +502,8 @@ export default function DailyBriefingPage() {
           <div style={{ marginBottom: 28 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
               <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#ef4444', boxShadow: '0 0 6px #ef4444' }} />
-              <h2 style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: 0 }}>Morning Loss Radar</h2>
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.2)' }}>— top money leaks detected from live data</span>
+              <h2 style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: 0 }}>Morning Loss Radar</h2>
+              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>— top money leaks detected from live data</span>
             </div>
 
             {/* Preview card overlay */}
@@ -510,17 +511,17 @@ export default function DailyBriefingPage() {
               <div style={{ background: 'rgba(15,15,25,0.96)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: BR, padding: '20px 22px', marginBottom: 14 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: '#fff', marginBottom: 8 }}>{radarPreview.plan.title}</div>
                 <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 14, lineHeight: 1.6 }}>{markdownToPlainLines(String(radarPreview.plan.recommendation ?? ''))}</div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>What this will do</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8 }}>What this will do</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 14 }}>
                   {radarPreview.plan.preview_lines.map((line, i) => (
                     <div key={i} style={{ display: 'flex', gap: 8, fontSize: 13, color: '#fff' }}>
-                      <span style={{ color: 'rgba(255,255,255,0.3)', flexShrink: 0 }}>•</span>
+                      <span style={{ color: 'rgba(255,255,255,0.5)', flexShrink: 0 }}>•</span>
                       <span>{line}</span>
                     </div>
                   ))}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>{radarPreview.plan.affected_count > 0 ? radarPreview.plan.affected_count + ' affected' : ''}</span>
+                  <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{radarPreview.plan.affected_count > 0 ? radarPreview.plan.affected_count + ' affected' : ''}</span>
                   <span style={{ fontSize: 12, color: '#7FB897' }}>{radarPreview.plan.estimated_impact}</span>
                   {radarPreview.plan.reversible && <span style={{ fontSize: 11, color: '#22c55e' }}>Reversible within 1 hour</span>}
                 </div>
@@ -539,7 +540,7 @@ export default function DailyBriefingPage() {
                     Cancel
                   </button>
                 </div>
-                <p style={{ fontSize: 10, textAlign: 'center', color: 'rgba(255,255,255,0.22)', margin: '10px 0 0' }}>
+                <p style={{ fontSize: 10, textAlign: 'center', color: 'rgba(255,255,255,0.5)', margin: '10px 0 0' }}>
                   Nothing executes until you confirm above
                 </p>
               </div>
@@ -587,18 +588,18 @@ export default function DailyBriefingPage() {
         {/* Predictions */}
         {!historyView && (weather.length > 0 || holidays.length > 0) && (
           <div style={{ marginBottom: 28 }}>
-            <h2 style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 14px' }}>Upcoming Conditions</h2>
+            <h2 style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 14px' }}>Upcoming Conditions</h2>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               {weather.slice(0, 3).map((w, i) => (
                 <div key={i} style={{ flex: 1, minWidth: 130, background: CARD, border: BORDER, borderRadius: BR, padding: '16px 18px' }}>
-                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 6 }}>{i === 0 ? 'Tomorrow' : i === 1 ? 'In 2 days' : fmtDate(w.date)}</div>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>{i === 0 ? 'Tomorrow' : i === 1 ? 'In 2 days' : fmtDate(w.date)}</div>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>{w.weather}</div>
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>{w.temp_max}°C</div>
+                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>{w.temp_max}°C</div>
                 </div>
               ))}
               {holidays.map((h, i) => (
                 <div key={i} style={{ flex: 1, minWidth: 160, background: CARD, border: BORDER, borderRadius: BR, padding: '16px 18px' }}>
-                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginBottom: 6 }}>
+                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginBottom: 6 }}>
                     {h.days_away === 0 ? 'Today' : h.days_away === 1 ? 'Tomorrow' : `In ${h.days_away} days`}
                   </div>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>🎉 {h.name}</div>
@@ -611,7 +612,7 @@ export default function DailyBriefingPage() {
         {/* Action items */}
         {recs.length > 0 && (
           <div style={{ marginBottom: 28 }}>
-            <h2 style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 14px' }}>Action Items</h2>
+            <h2 style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '0 0 14px' }}>Action Items</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {recs.map(r => (
                 <div key={r.id} style={{ background: CARD, border: BORDER, borderRadius: BR, padding: '18px 22px' }}>
@@ -620,14 +621,14 @@ export default function DailyBriefingPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                         <span style={{ fontSize: 14 }}>{catIcon(r.category)}</span>
                         <span style={{ fontSize: 11, fontWeight: 700, color: prioColor(r.priority), textTransform: 'uppercase', letterSpacing: '0.05em' }}>{r.priority}</span>
-                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.28)' }}>{r.category}</span>
+                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{r.category}</span>
                       </div>
                       <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>{stripMarkdownToPlainText(r.title)}</div>
                       <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 1.6 }}>{stripMarkdownToPlainText(r.description)}</div>
                       {r.metric && (
                         <div style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: '4px 10px' }}>
                           <span style={{ fontSize: 15, fontWeight: 700, color: r.trend === 'up' ? G : r.trend === 'down' ? '#f87171' : '#fff' }}>{r.metric}</span>
-                          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)' }}>{r.metric_label}</span>
+                          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{r.metric_label}</span>
                           {r.trend === 'up' && <span style={{ color: G, fontSize: 11 }}>▲</span>}
                           {r.trend === 'down' && <span style={{ color: '#f87171', fontSize: 11 }}>▼</span>}
                         </div>
@@ -645,7 +646,7 @@ export default function DailyBriefingPage() {
                         Ask Aria
                       </a>
                       <button onClick={() => setDismissed(d => new Set([...d, r.id]))}
-                        style={{ padding: '7px 10px', borderRadius: 10, background: 'transparent', border: BORDER, color: 'rgba(255,255,255,0.3)', fontSize: 13, cursor: 'pointer' }}>
+                        style={{ padding: '7px 10px', borderRadius: 10, background: 'transparent', border: BORDER, color: 'rgba(255,255,255,0.5)', fontSize: 13, cursor: 'pointer' }}>
                         ✕
                       </button>
                     </div>
@@ -661,13 +662,13 @@ export default function DailyBriefingPage() {
           <div style={{ textAlign: 'center', padding: '48px 24px', background: CARD, border: BORDER, borderRadius: BR }}>
             <div style={{ fontSize: 40, marginBottom: 14 }}>📊</div>
             <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>No data yet</div>
-            <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)' }}>{briefing.no_data_message}</div>
+            <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.55)' }}>{briefing.no_data_message}</div>
           </div>
         )}
       </div>
 
       {actionToast && (
-        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', padding: '10px 18px', borderRadius: 10, background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, zIndex: 60 }}>
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', padding: '10px 18px', borderRadius: 10, background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, zIndex: 60 }}>
           ✓ {actionToast}
         </div>
       )}
@@ -689,14 +690,14 @@ export default function DailyBriefingPage() {
 
       {/* History sidebar */}
       <div className="m-pad" style={{ width: 210, borderLeft: BORDER, padding: '32px 14px', flexShrink: 0, overflowY: 'auto' }}>
-        <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.28)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>History</div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 14 }}>History</div>
         {history.length === 0 ? (
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.28)', lineHeight: 1.6 }}>No previous briefings.</div>
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', lineHeight: 1.6 }}>No previous briefings.</div>
         ) : history.map(h => (
           <button key={h.id} onClick={() => setHistoryView(prev => prev?.id === h.id ? null : h)}
             style={{ width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 10, border: historyView?.id === h.id ? `1px solid ${G}55` : BORDER, background: historyView?.id === h.id ? `${G}12` : CARD, cursor: 'pointer', marginBottom: 8, display: 'block', fontFamily: 'inherit' }}>
             <div style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>{fmtDate(h.date)}</div>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.32)', marginTop: 3 }}>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 3 }}>
               {h.content ? 'Daily briefing' : '—'}
             </div>
           </button>

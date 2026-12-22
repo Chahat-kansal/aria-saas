@@ -46,7 +46,7 @@ export function AriaEmptyState({ icon, title, description, ctaLabel, ctaHref, se
         </button>
       )}
       {secondary && (
-        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', marginTop: 2 }}>{secondary}</div>
+        <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>{secondary}</div>
       )}
     </div>
   )

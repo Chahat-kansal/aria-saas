@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { BookingCard } from './BookingCard'
@@ -27,7 +28,7 @@ function weekStart(d: Date) { const r = new Date(d); r.setDate(r.getDate() - ((r
 function monthStart(d: Date) { return new Date(d.getFullYear(), d.getMonth(), 1) }
 
 const iStyle: React.CSSProperties = { background: 'rgba(255,255,255,0.05)', border: '1px solid ' + C.border, borderRadius: 8, padding: '8px 12px', color: C.text, fontSize: 13, width: '100%', boxSizing: 'border-box' }
-const btnPrimary: React.CSSProperties = { background: C.darkGreen, color: C.green, border: 'none', borderRadius: 8, padding: '8px 18px', cursor: 'pointer', fontSize: 13, fontWeight: 600, minHeight: 36 }
+const btnPrimary: React.CSSProperties = { background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 8, padding: '8px 18px', cursor: 'pointer', fontSize: 13, fontWeight: 600, minHeight: 36 }
 
 export default function BookingsPage() {
   // FIX-ROUND-6 P2 — "today" is the VENUE's (businesses.timezone; Melbourne until the row loads).
@@ -132,7 +133,7 @@ export default function BookingsPage() {
 
   async function toggleBookings(next: boolean) {
     setBookingsToggling(true)
-    const res = await fetch('/api/pos/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bookings_enabled: next }) }).catch(() => null)
+    const res = await saveFetch('/api/pos/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bookings_enabled: next }) }).catch(() => null)
     const d = await res?.json().catch(() => ({}))
     if (d?.business) {
       setBookingsEnabled(!!d.business.bookings_enabled)
@@ -159,7 +160,7 @@ export default function BookingsPage() {
 
   async function saveTableMode(mode: 'auto' | 'area' | 'table') {
     setTableModeSaving(true)
-    const res = await fetch('/api/pos/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_table_mode: mode }) }).catch(() => null)
+    const res = await saveFetch('/api/pos/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_table_mode: mode }) }).catch(() => null)
     const d = await res?.json().catch(() => ({}))
     if (d?.business) setTableMode(d.business.booking_table_mode ?? mode)
     setTableModeSaving(false)
@@ -168,7 +169,7 @@ export default function BookingsPage() {
   async function addBooking() {
     if (!form.customer_name || !form.booking_date) return
     setSaving(true)
-    const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, party_size: Number(form.party_size), service_id: form.service_id || null }) })
+    const res = await saveFetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, business_id: bid, party_size: Number(form.party_size), service_id: form.service_id || null }) })
     const d = await res.json()
     if (d.booking) { setBookings(p => [{ ...d.booking, booking_date: d.booking.booking_date?.slice(0, 10) }, ...p]); setShowAdd(false); setForm({ customer_name: '', customer_email: '', customer_phone: '', booking_date: venueToday(venueTz), booking_time: '12:00', party_size: 2, service_id: '', notes: '' }) }
     setSaving(false)
@@ -194,7 +195,7 @@ export default function BookingsPage() {
   async function saveSlug() {
     if (!slugInput.trim()) return
     setSlugSaving(true)
-    const res = await fetch('/api/pos/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_link_slug: slugInput }) })
+    const res = await saveFetch('/api/pos/business', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ booking_link_slug: slugInput }) })
     const d = await res.json()
     if (d.business) setBizSlug(slugInput)
     setSlugSaving(false)
@@ -215,11 +216,11 @@ export default function BookingsPage() {
     setSavingService(true)
     const payload = { ...svcForm, price: parseFloat(svcForm.price) || null }
     if (editingServiceId) {
-      const res = await fetch('/api/bookings/services', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: editingServiceId, ...payload }) })
+      const res = await saveFetch('/api/bookings/services', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: editingServiceId, ...payload }) })
       const d = await res.json()
       if (d.service) { setServices(p => p.map(s => s.id === editingServiceId ? d.service : s)); resetSvcForm() }
     } else {
-      const res = await fetch('/api/bookings/services', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, business_id: bid }) })
+      const res = await saveFetch('/api/bookings/services', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, business_id: bid }) })
       const d = await res.json()
       if (d.service) { setServices(p => [...p, d.service]); resetSvcForm() }
     }
@@ -228,7 +229,7 @@ export default function BookingsPage() {
 
   async function archiveService(id: string) {
     setArchivingId(id)
-    const res = await fetch('/api/bookings/services', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, is_active: false }) })
+    const res = await saveFetch('/api/bookings/services', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, is_active: false }) })
     const d = await res.json()
     if (d.service) setServices(p => p.filter(s => s.id !== id))
     setArchivingId(null)
@@ -237,7 +238,7 @@ export default function BookingsPage() {
   async function saveAvailability() {
     setAvailSaving(true)
     for (const a of availability) {
-      await fetch('/api/bookings/availability-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, ...a }) }).catch(() => {})
+      await saveFetch('/api/bookings/availability-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: bid, ...a }) }).catch(() => {})
     }
     setAvailSaving(false)
   }
@@ -309,7 +310,7 @@ export default function BookingsPage() {
       )}
 
       {/* Stats */}
-      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
         {[
           { label: "Today's bookings", value: todayBookings.length, color: C.green },
           { label: 'Upcoming confirmed', value: upcomingCount, color: C.blue },
@@ -349,7 +350,7 @@ export default function BookingsPage() {
       {showAdd && (
         <div style={{ background: C.card, borderRadius: 14, padding: 20, marginBottom: 20, border: '1px solid ' + C.border }}>
           <p style={{ fontWeight: 700, marginBottom: 14 }}>New booking</p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Customer name *</label><input value={form.customer_name} onChange={e => setForm(p => ({ ...p, customer_name: e.target.value }))} style={iStyle} placeholder="Jane Smith" /></div>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Phone (SMS reminders)</label><input value={form.customer_phone} onChange={e => setForm(p => ({ ...p, customer_phone: e.target.value }))} style={iStyle} placeholder="0412 345 678" /></div>
             <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Email</label><input value={form.customer_email} onChange={e => setForm(p => ({ ...p, customer_email: e.target.value }))} style={iStyle} placeholder="jane@email.com" /></div>
@@ -387,7 +388,7 @@ export default function BookingsPage() {
             {/* View toggle */}
             <div style={{ display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid ' + C.border }}>
               {(['week', 'month'] as const).map(v => (
-                <button key={v} onClick={() => setCalView(v)} style={{ padding: '5px 14px', background: calView === v ? C.darkGreen : 'transparent', color: calView === v ? C.green : C.muted, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>{v.charAt(0).toUpperCase() + v.slice(1)}</button>
+                <button key={v} onClick={() => setCalView(v)} style={{ padding: '5px 14px', background: calView === v ? C.darkGreen : 'transparent', color: calView === v ? '#9AD0B2' : C.muted, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>{v.charAt(0).toUpperCase() + v.slice(1)}</button>
               ))}
             </div>
             {calView === 'week' && (
@@ -411,7 +412,7 @@ export default function BookingsPage() {
           {/* Week grid */}
           {calView === 'week' && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 6 }}>
                 {weekDays.map(day => {
                   const ds = dateStr(day)
                   const dayBookings = bookings.filter(b => b.booking_date === ds && b.status !== 'cancelled')
@@ -446,10 +447,10 @@ export default function BookingsPage() {
           {/* Month grid */}
           {calView === 'month' && (
             <div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4, marginBottom: 4 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4, marginBottom: 4 }}>
                 {DAY_NAMES.map(d => <div key={d} style={{ fontSize: 10, color: C.muted, textAlign: 'center', padding: '4px 0', fontWeight: 600 }}>{d}</div>)}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4 }}>
                 {monthDays.map((day, i) => {
                   if (!day) return <div key={i} />
                   const ds = dateStr(day)
@@ -525,7 +526,7 @@ export default function BookingsPage() {
           {/* Add / edit service form */}
           <div style={{ background: C.card, borderRadius: 14, padding: 20, border: '1px solid ' + C.border }}>
             <p style={{ fontWeight: 700, marginBottom: 14 }}>{editingServiceId ? 'Edit service' : 'Add service'}</p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
               <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Service name *</label><input value={svcForm.name} onChange={e => setSvcForm(p => ({ ...p, name: e.target.value }))} style={iStyle} placeholder="e.g. Table reservation" /></div>
               <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Duration (min)</label><input type="number" value={svcForm.duration_minutes} onChange={e => setSvcForm(p => ({ ...p, duration_minutes: parseInt(e.target.value) || 60 }))} style={iStyle} /></div>
               <div><label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Price ($)</label><input value={svcForm.price} onChange={e => setSvcForm(p => ({ ...p, price: e.target.value }))} style={iStyle} placeholder="Leave blank if free" /></div>
@@ -586,7 +587,7 @@ export default function BookingsPage() {
       {tab === 'tables' && (
         <div>
           <p style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>How should guests pick a seat?</p>
-          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 16 }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: 16 }}>
             {([
               ['auto', 'Just a time', 'We seat them — no table choice shown online.'],
               ['area', 'By area', 'Guests pick a section (e.g. Patio, Window) — we seat them within it.'],

@@ -69,7 +69,7 @@ export default function AriaFilesPage() {
       {err && (
         <div role="alert" className="rounded-xl p-4 text-sm flex gap-3 items-center m-wrap" style={{ background: 'rgba(248,113,113,0.06)', border: '1px solid rgba(248,113,113,0.3)' }}>
           <span style={{ flex: 1, minWidth: 180 }}>{err}</span>
-          <button onClick={load} style={{ ...btn, background: '#2D5240', color: '#7FB897' }}>Retry</button>
+          <button onClick={load} style={{ ...btn, background: '#2D5240', color: '#9AD0B2' }}>Retry</button>
         </div>
       )}
       {!files && !err && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading…</p>}

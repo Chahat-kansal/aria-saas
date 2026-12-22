@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -47,12 +48,12 @@ export function OffersTab() {
   }
 
   async function toggleActive(o: Offer) {
-    const res = await fetch('/api/loyalty/offers', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: o.id, active: !o.active }) }).then(r => r.json()).catch(() => ({}))
+    const res = await saveFetch('/api/loyalty/offers', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: o.id, active: !o.active }) }).then(r => r.json()).catch(() => ({}))
     if (res.offer) setOffers(list => list.map(x => x.id === o.id ? res.offer : x))
   }
 
   async function remove(id: string) {
-    await fetch(`/api/loyalty/offers?id=${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/loyalty/offers?id=${id}`, { method: 'DELETE' })).ok) return
     setOffers(list => list.filter(x => x.id !== id))
   }
 
@@ -66,17 +67,17 @@ export function OffersTab() {
       </div>
 
       {offers.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No offers yet — create your first below.</p>
+        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>No offers yet — create your first below.</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
           {offers.map(o => (
             <div key={o.id} style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', opacity: o.active ? 1 : 0.55 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <p style={{ fontSize: 13, fontWeight: 700 }}>{o.title}</p>
-                <span style={{ fontSize: 10, color: o.active ? '#7FB897' : 'rgba(255,255,255,0.4)' }}>{o.active ? 'Active' : 'Hidden'}</span>
+                <span style={{ fontSize: 10, color: o.active ? '#7FB897' : 'rgba(255,255,255,0.55)' }}>{o.active ? 'Active' : 'Hidden'}</span>
               </div>
               {o.description && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{o.description}</p>}
-              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 6 }}>{OFFER_TYPES.find(t => t.key === o.offer_type)?.label ?? o.offer_type}{o.point_cost != null ? ` · ${o.point_cost} pts` : ''}{o.ends_at ? ` · ends ${new Date(o.ends_at).toLocaleDateString('en-AU')}` : ''}</p>
+              <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 6 }}>{OFFER_TYPES.find(t => t.key === o.offer_type)?.label ?? o.offer_type}{o.point_cost != null ? ` · ${o.point_cost} pts` : ''}{o.ends_at ? ` · ends ${new Date(o.ends_at).toLocaleDateString('en-AU')}` : ''}</p>
               <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
                 <button onClick={() => toggleActive(o)} style={{ fontSize: 11, color: '#7FB897', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>{o.active ? 'Deactivate' : 'Activate'}</button>
                 <button onClick={() => remove(o.id)} style={{ fontSize: 11, color: '#EF4444', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Delete</button>
@@ -91,7 +92,7 @@ export function OffersTab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <input style={inp} placeholder="Title (e.g. Double points weekend)" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
           <textarea style={{ ...inp, minHeight: 50, resize: 'vertical' }} placeholder="Description" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 0.8fr 1fr', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1fr) minmax(0,0.8fr) minmax(0,1fr)', gap: 6 }}>
             <input style={inp} placeholder="Image URL (https://, optional)" value={form.image_url} onChange={e => setForm(f => ({ ...f, image_url: e.target.value }))} />
             <select style={inp} value={form.offer_type} onChange={e => setForm(f => ({ ...f, offer_type: e.target.value }))}>
               {OFFER_TYPES.map(t => <option key={t.key} value={t.key} style={{ color: '#000' }}>{t.label}</option>)}
@@ -131,7 +132,7 @@ export function TiersTab() {
   async function add() {
     if (!form.tier_name.trim()) return
     setSaving(true)
-    const res = await fetch('/api/loyalty/tiers', {
+    const res = await saveFetch('/api/loyalty/tiers', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...form, tier_order: Number(form.tier_order), min_spend: Number(form.min_spend), points_multiplier: Number(form.points_multiplier), perks: form.perks || null }),
     }).then(r => r.json()).catch(() => ({}))
@@ -140,7 +141,7 @@ export function TiersTab() {
   }
 
   async function remove(id: string) {
-    await fetch(`/api/loyalty/tiers?id=${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/loyalty/tiers?id=${id}`, { method: 'DELETE' })).ok) return
     setTiers(t => t.filter(x => x.id !== id))
   }
 
@@ -153,7 +154,7 @@ export function TiersTab() {
         <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>Set spend thresholds and point multipliers. Customers are auto-promoted as they cross thresholds.</p>
       </div>
       {tiers.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No tiers yet — add Bronze / Silver / Gold to start.</p>
+        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>No tiers yet — add Bronze / Silver / Gold to start.</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
           {tiers.map(t => (
@@ -171,7 +172,7 @@ export function TiersTab() {
       )}
       <div style={{ padding: 14, borderRadius: 12, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 8 }}>Add tier</p>
-        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.7fr 1fr 1fr 0.6fr auto', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,0.7fr) minmax(0,1fr) minmax(0,1fr) minmax(0,0.6fr) auto', gap: 6 }}>
           <input style={inp} placeholder="Bronze / Silver / Gold" value={form.tier_name} onChange={e => setForm(f => ({ ...f, tier_name: e.target.value }))} />
           <input style={inp} type="number" min={1} placeholder="Order" value={form.tier_order} onChange={e => setForm(f => ({ ...f, tier_order: Number(e.target.value) }))} />
           <input style={inp} type="number" min={0} placeholder="Min spend $" value={form.min_spend} onChange={e => setForm(f => ({ ...f, min_spend: Number(e.target.value) }))} />
@@ -220,7 +221,7 @@ export function ReferralsTab() {
       <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <p style={{ fontSize: 13, fontWeight: 600 }}>🤝 Refer-a-friend</p>
-          <button onClick={saveCfg} disabled={saving} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
+          <button onClick={saveCfg} disabled={saving} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
         <button type="button" onClick={() => setCfg(c => ({ ...c, enabled: !c.enabled }))}
           style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: 10, background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.2)', color: 'var(--text-primary)', cursor: 'pointer', marginBottom: 12 }}>
@@ -245,12 +246,12 @@ export function ReferralsTab() {
             </div>
           </div>
         </div>
-        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 10 }}>Points are paid only on the friend&apos;s first real purchase — never on signup alone (anti-abuse).</p>
+        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 10 }}>Points are paid only on the friend&apos;s first real purchase — never on signup alone (anti-abuse).</p>
         {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
       </div>
       <div style={{ padding: 14, borderRadius: 12, background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.2)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>🏆 Top referrers</p>
-        {leaderboard.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No referrals yet.</p> : (
+        {leaderboard.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No referrals yet.</p> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {leaderboard.map((l, i) => (
               <div key={l.customer_id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 12 }}>
@@ -262,8 +263,8 @@ export function ReferralsTab() {
         )}
       </div>
       <div>
-        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Recent referrals</p>
-        {referrals.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>None yet.</p> : (
+        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Recent referrals</p>
+        {referrals.length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>None yet.</p> : (
           <div style={{ borderRadius: 10, border: '1px solid rgba(255,255,255,0.05)', overflow: 'hidden' }}>
             {referrals.slice(0, 20).map(r => (
               <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', borderBottom: '1px solid rgba(255,255,255,0.04)', fontSize: 12 }}>
@@ -301,7 +302,7 @@ export function RewardRulesTab() {
 
   async function runScan() {
     setScanning(true); setScanMsg('')
-    const r = await fetch('/api/loyalty/fraud', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'scan' }) }).then(r => r.json()).catch(() => ({}))
+    const r = await saveFetch('/api/loyalty/fraud', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'scan' }) }).then(r => r.json()).catch(() => ({}))
     setScanning(false)
     if (r.flags) setFlags(r.flags)
     setScanMsg(r.created != null ? (r.created > 0 ? `${r.created} new flag${r.created === 1 ? '' : 's'}` : 'No new issues found') : 'Scan failed')
@@ -309,7 +310,7 @@ export function RewardRulesTab() {
   }
   async function resolveFlag(id?: string) {
     if (!id) return
-    await fetch('/api/loyalty/fraud', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id }) })
+    if (!(await saveFetch('/api/loyalty/fraud', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resolve', id }) })).ok) return
     setFlags(fs => fs.map(f => f.id === id ? { ...f, resolved: true } : f))
   }
 
@@ -320,15 +321,15 @@ export function RewardRulesTab() {
     const body: Record<string, unknown> = { rule_type: trigForm.rule_type, points_value: points, is_active: true }
     if (trigForm.rule_type === 'category_purchase') body.config = { category: trigForm.category.trim() }
     else body.threshold_value = Number(trigForm.threshold_value) || 0
-    const res = await fetch('/api/loyalty/reward-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({}))
+    const res = await saveFetch('/api/loyalty/reward-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({}))
     if (res.rule) { setRules(rs => [...rs, res.rule]); setTrigForm({ rule_type: 'spend_threshold', threshold_value: '', category: '', points_value: '50' }) }
   }
   async function removeTrigger(id: string) {
-    await fetch(`/api/loyalty/reward-rules?id=${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/loyalty/reward-rules?id=${id}`, { method: 'DELETE' })).ok) return
     setRules(rs => rs.filter(r => r.id !== id))
   }
   async function toggleTrigger(r: Rule) {
-    await fetch(`/api/loyalty/reward-rules?id=${r.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !r.is_active }) })
+    if (!(await saveFetch(`/api/loyalty/reward-rules?id=${r.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ is_active: !r.is_active }) })).ok) return
     setRules(rs => rs.map(x => x.id === r.id ? { ...x, is_active: !x.is_active } : x))
   }
   function triggerDesc(r: Rule): string {
@@ -340,10 +341,10 @@ export function RewardRulesTab() {
 
   async function upsert(type: string, points_value: number, is_active: boolean, existing?: Rule) {
     if (existing) {
-      await fetch(`/api/loyalty/reward-rules?id=${existing.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points_value, is_active }) })
+      if (!(await saveFetch(`/api/loyalty/reward-rules?id=${existing.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ points_value, is_active }) })).ok) return
       setRules(rs => rs.map(r => r.id === existing.id ? { ...r, points_value, is_active } : r))
     } else {
-      const res = await fetch('/api/loyalty/reward-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rule_type: type, points_value, is_active }) }).then(r => r.json())
+      const res = await saveFetch('/api/loyalty/reward-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rule_type: type, points_value, is_active }) }).then(r => r.json())
       if (res.rule) setRules(rs => [...rs, res.rule])
     }
   }
@@ -363,7 +364,7 @@ export function RewardRulesTab() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <input type="number" min={0} defaultValue={r?.points_value ?? 25} onBlur={e => upsert(rt.key, Number(e.target.value), r?.is_active ?? true, r)}
                   style={{ width: 70, padding: '5px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 12 }} />
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>pts</span>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>pts</span>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
                   <input type="checkbox" checked={r?.is_active ?? false} onChange={e => upsert(rt.key, r?.points_value ?? 25, e.target.checked, r)} />
                   Active
@@ -416,11 +417,11 @@ export function RewardRulesTab() {
           <h3 style={{ fontSize: 14, fontWeight: 600 }}>⚠️ Fraud flags</h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {scanMsg && <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>{scanMsg}</span>}
-            <button onClick={runScan} disabled={scanning} style={{ padding: '5px 12px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 11, fontWeight: 700, cursor: 'pointer', opacity: scanning ? 0.5 : 1 }}>{scanning ? 'Scanning…' : 'Run scan'}</button>
+            <button onClick={runScan} disabled={scanning} style={{ padding: '5px 12px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 11, fontWeight: 700, cursor: 'pointer', opacity: scanning ? 0.5 : 1 }}>{scanning ? 'Scanning…' : 'Run scan'}</button>
           </div>
         </div>
-        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 8 }}>Advisory only — flags are for your review and never block a member automatically.</p>
-        {flags.filter(f => !f.resolved).length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>No open flags.</p> : (
+        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>Advisory only — flags are for your review and never block a member automatically.</p>
+        {flags.filter(f => !f.resolved).length === 0 ? <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>No open flags.</p> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {flags.filter(f => !f.resolved).map((f, i) => (
               <div key={f.id ?? i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 8, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', fontSize: 12 }}>
@@ -444,7 +445,7 @@ export function RevenueForecastCard() {
 
   async function run() {
     setLoading(true)
-    const r = await fetch('/api/loyalty/revenue-forecast', { method: 'POST' }).then(r => r.json()).catch(() => null)
+    const r = await saveFetch('/api/loyalty/revenue-forecast', { method: 'POST' }).then(r => r.json()).catch(() => null)
     setData(r)
     setLoading(false)
   }
@@ -457,16 +458,16 @@ export function RevenueForecastCard() {
           <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>How much your loyalty members are worth</p>
         </div>
         <button onClick={run} disabled={loading}
-          style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}>
+          style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: loading ? 0.5 : 1 }}>
           {loading ? 'Analysing…' : data ? 'Refresh' : 'Run AI forecast'}
         </button>
       </div>
       {data?.summary && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 10 }}>
-          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>Members</p><p style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{data.summary.loyalty_members}</p></div>
-          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>Avg loyalty spend</p><p style={{ fontSize: 16, fontWeight: 700, color: '#7FB897' }}>A${data.summary.avg_loyalty_spend.toFixed(0)}</p></div>
-          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>Avg non-loyalty</p><p style={{ fontSize: 16, fontWeight: 700, color: '#A78BFA' }}>A${data.summary.avg_non_loyalty_spend.toFixed(0)}</p></div>
-          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>Multiplier</p><p style={{ fontSize: 16, fontWeight: 700, color: '#F59E0B' }}>{data.summary.spend_multiplier}×</p></div>
+        <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 8, marginBottom: 10 }}>
+          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>Members</p><p style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{data.summary.loyalty_members}</p></div>
+          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>Avg loyalty spend</p><p style={{ fontSize: 16, fontWeight: 700, color: '#7FB897' }}>A${data.summary.avg_loyalty_spend.toFixed(0)}</p></div>
+          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>Avg non-loyalty</p><p style={{ fontSize: 16, fontWeight: 700, color: '#A78BFA' }}>A${data.summary.avg_non_loyalty_spend.toFixed(0)}</p></div>
+          <div><p style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>Multiplier</p><p style={{ fontSize: 16, fontWeight: 700, color: '#F59E0B' }}>{data.summary.spend_multiplier}×</p></div>
         </div>
       )}
       {data?.insight && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.85)', lineHeight: 1.55 }}>{markdownToPlainLines(String(data.insight ?? ''))}</p>}
@@ -483,7 +484,7 @@ export function BrandingSection() {
   }, [])
 
   async function save() {
-    await fetch('/api/loyalty/branding', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(branding) })
+    if (!(await saveFetch('/api/loyalty/branding', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(branding) })).ok) return
     setSavedMsg('Saved')
     setTimeout(() => setSavedMsg(''), 1800)
   }
@@ -494,9 +495,9 @@ export function BrandingSection() {
     <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
         <p style={{ fontSize: 13, fontWeight: 600 }}>🎨 Program branding</p>
-        <button onClick={save} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Save</button>
+        <button onClick={save} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Save</button>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.7fr', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,0.7fr)', gap: 8 }}>
         <div>
           <label style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', display: 'block', marginBottom: 4 }}>Program name</label>
           <input style={inp} value={branding.loyalty_program_name} onChange={e => setBranding(b => ({ ...b, loyalty_program_name: e.target.value }))} placeholder="Aria Rewards" />
@@ -541,7 +542,7 @@ export function MemberPricingSection() {
     <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <p style={{ fontSize: 13, fontWeight: 600 }}>🏷️ Member pricing</p>
-        <button onClick={save} disabled={saving} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={save} disabled={saving} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
       </div>
       <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>Loyalty members get this discount automatically when added to a sale at the till.</p>
       <button type="button" onClick={() => setEnabled(v => !v)}
@@ -558,7 +559,7 @@ export function MemberPricingSection() {
           style={{ width: 120, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 13, fontFamily: 'inherit' }} />
         <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>% off every sale</span>
       </div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 8 }}>Won&apos;t stack with another promotion — the customer gets whichever is set, never both.</p>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 8 }}>Won&apos;t stack with another promotion — the customer gets whichever is set, never both.</p>
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
     </div>
   )
@@ -592,7 +593,7 @@ export function WhatsAppSection() {
         </span>
         <span style={{ fontSize: 13, fontWeight: 600 }}>{enabled ? 'On — members can use WhatsApp' : 'Off — WhatsApp disabled'}</span>
       </button>
-      <p style={{ fontSize: 11, color: providerOk ? '#7FB897' : 'rgba(255,255,255,0.4)', marginTop: 8 }}>
+      <p style={{ fontSize: 11, color: providerOk ? '#7FB897' : 'rgba(255,255,255,0.55)', marginTop: 8 }}>
         {providerOk ? '✓ WhatsApp provider connected' : 'Provider not connected yet — members can opt in, but sends activate once a WhatsApp provider is configured.'}
       </p>
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
@@ -627,7 +628,7 @@ export function PreloadSection() {
     <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <p style={{ fontSize: 13, fontWeight: 600 }}>💳 Preload balance</p>
-        <button onClick={save} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Save</button>
+        <button onClick={save} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Save</button>
       </div>
       <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>Let members top up a balance and pay from it in store (Starbucks-style). Loads are taken securely via Stripe.</p>
       <button type="button" onClick={() => setCfg(c => ({ ...c, enabled: !c.enabled }))}
@@ -649,7 +650,7 @@ export function PreloadSection() {
           <input type="number" min={0} value={cfg.bonus_amount} onChange={e => setCfg(c => ({ ...c, bonus_amount: Math.max(0, Number(e.target.value) || 0) }))} style={{ ...inp, width: 110 }} />
         </div>
       </div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 10 }}>e.g. load $50, get $5 free. Money is kept separate from points — every load/spend is on an append-only ledger.</p>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 10 }}>e.g. load $50, get $5 free. Money is kept separate from points — every load/spend is on an append-only ledger.</p>
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
     </div>
   )
@@ -680,11 +681,11 @@ export function TierPerksSection() {
     setTimeout(() => setMsg(''), 2000)
   }
   async function toggle(p: TierPerk) {
-    await fetch('/api/loyalty/tier-perks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier: p.tier, perk_type: p.perk_type, perk_value: p.perk_value, is_active: !p.is_active }) })
+    if (!(await saveFetch('/api/loyalty/tier-perks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tier: p.tier, perk_type: p.perk_type, perk_value: p.perk_value, is_active: !p.is_active }) })).ok) return
     setPerks(ps => ps.map(x => x.id === p.id ? { ...x, is_active: !x.is_active } : x))
   }
   async function remove(id: string) {
-    await fetch(`/api/loyalty/tier-perks?id=${id}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/loyalty/tier-perks?id=${id}`, { method: 'DELETE' })).ok) return
     setPerks(ps => ps.filter(x => x.id !== id))
   }
   function desc(p: TierPerk): string {
@@ -728,7 +729,7 @@ export function TierPerksSection() {
             <input type="number" min={1} step={0.5} value={form.perk_value} onChange={e => setForm(f => ({ ...f, perk_value: e.target.value }))} style={{ ...sel, width: 70 }} />
           </div>
         )}
-        <button onClick={add} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Add perk</button>
+        <button onClick={add} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Add perk</button>
         {msg && <span style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444' }}>{msg === 'Saved' ? '✓ Saved' : msg}</span>}
       </div>
     </div>
@@ -761,7 +762,7 @@ export function ChallengesSection() {
     <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
         <p style={{ fontSize: 13, fontWeight: 600 }}>🎯 Personalised challenges</p>
-        <button onClick={save} disabled={saving} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={save} disabled={saving} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
       </div>
       <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 12 }}>AI sets each member a goal from what they actually buy (e.g. &ldquo;Buy 2 more flat whites this week&rdquo;). Completing it credits bonus points automatically — through your normal loyalty ledger.</p>
       <button type="button" onClick={() => setEnabled(v => !v)}
@@ -778,7 +779,7 @@ export function ChallengesSection() {
           style={{ width: 120, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 13, fontFamily: 'inherit' }} />
         <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>points each</span>
       </div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 8 }}>Every goal is grounded in real purchases — no invented products. Progress only counts real in-store sales.</p>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 8 }}>Every goal is grounded in real purchases — no invented products. Progress only counts real in-store sales.</p>
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
     </div>
   )
@@ -861,7 +862,7 @@ export function CommunityLevelsSection() {
             {pending.awards_pending} level-ups across {pending.identity_count} members would be issued on the first run — too many to auto-issue. Review before approving.
           </p>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => resolveBackfill('approve')} disabled={queueBusy} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Approve &amp; issue</button>
+            <button onClick={() => resolveBackfill('approve')} disabled={queueBusy} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Approve &amp; issue</button>
             <button onClick={() => resolveBackfill('reject')} disabled={queueBusy} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Dismiss</button>
           </div>
         </div>
@@ -884,7 +885,7 @@ export function CommunityLevelsSection() {
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <button onClick={addRow} disabled={thresholds.length >= 10} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.3)', background: 'transparent', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+ Add level</button>
-        <button onClick={save} disabled={saving || !thresholds.length} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={save} disabled={saving || !thresholds.length} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
         {msg && <span style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444' }}>{msg === 'Saved' ? '✓ Saved' : msg}</span>}
       </div>
       {warning && <p style={{ fontSize: 11, color: '#E8C66B', marginTop: 8 }}>⚠️ {warning}</p>}
@@ -937,7 +938,7 @@ export function CommunityLeaderboardRewardsSection() {
           </div>
         ))}
       </div>
-      <button onClick={save} disabled={saving} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#7FB897', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
+      <button onClick={save} disabled={saving} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#2D5240', color: '#9AD0B2', fontSize: 12, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.5 : 1 }}>{saving ? 'Saving…' : 'Save'}</button>
       {msg && <span style={{ fontSize: 11, marginLeft: 10, color: msg === 'Saved' ? '#7FB897' : '#EF4444' }}>{msg === 'Saved' ? '✓ Saved' : msg}</span>}
     </div>
   )
