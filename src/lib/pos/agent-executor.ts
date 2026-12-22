@@ -1,4 +1,6 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { publishStoredWeek } from '@/lib/staff/roster-store'
 
 type Supabase = ReturnType<typeof createServerSupabaseClient>
 
@@ -123,12 +125,10 @@ async function executeSchedule(
     week_start: string
   }
 
-  await supabase
-    .from('pos_rosters')
-    .update({ published: true, published_at: new Date().toISOString() })
-    .eq('business_id', bid)
-    .eq('outlet_id', outlet_id)
-    .eq('week_start', week_start)
+  // ROSTER-ONE — was an unchecked update of `published` alone: it reported success when nothing was written,
+  // left status 'draft', and could publish hourly rows staff cannot open.
+  const done = await publishStoredWeek(supabase, bid, week_start, outlet_id, await resolveBusinessTimezone(bid))
+  if (!done.ok) return { ok: false, message: done.error }
 
   return {
     ok: true,

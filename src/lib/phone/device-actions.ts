@@ -9,6 +9,7 @@
  *
  * Pure and dependency-free so the eval can run every branch.
  */
+import { shiftInstant, usableShifts } from '@/lib/staff/roster-shape'
 
 /* ── ICS (RFC 5545) ─────────────────────────────────────────────────────────────────────────── */
 
@@ -180,6 +181,17 @@ export function shiftsFromHourBlocks(
     const last = Math.max(...v.hours)
     return { staffMemberId: id, name: v.name, startIso: toIso(day, first), endIso: last + 1 <= 23 ? toIso(day, last + 1) : null }
   })
+}
+
+/**
+ * ROSTER-ONE — published rosters in the shape the roster grid and generator write (start_time / end_time).
+ * loadPhoneActions read only the old hour blocks, so nobody on a real roster could ever show as late.
+ */
+export function shiftsFromRoster(raw: unknown, day: string, timezone: string): ScheduledShift[] {
+  return usableShifts(raw, timezone).shifts.filter(s => s.start_time.slice(0, 10) === day).map(s => ({
+    staffMemberId: s.staff_member_id, name: s.staff_name,
+    startIso: shiftInstant(s.start_time, timezone).toISOString(), endIso: shiftInstant(s.end_time, timezone).toISOString(),
+  }))
 }
 
 /* ── takings vs typical ─────────────────────────────────────────────────────────────────────── */

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { usableShifts } from '@/lib/staff/roster-shape'
 import * as Sentry from '@sentry/nextjs';
 import { parseLLMJsonOr } from '@/lib/ai-json';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -120,9 +121,17 @@ async function _POST(req: Request) {
   // Optional roster signal — graceful skip if table absent or no data
   let rosterData: { week_starting?: string; shifts?: unknown } | null = null
   try {
-    const { data: rd } = await supabaseAdmin.from('pos_roster_templates')
-      .select('week_starting,shifts').eq('business_id', business_id)
-      .gte('week_starting', weekStart).order('week_starting', { ascending: false }).limit(1).maybeSingle()
+    // ROSTER-ONE — generated rosters are in pos_rosters now; pos_roster_templates is only read when a
+    // business has nothing newer. Both come out as { date }, which is all the signal below reads.
+    const [{ data: live }, { data: old }] = await Promise.all([
+      supabaseAdmin.from('pos_rosters').select('week_start,shifts').eq('business_id', business_id)
+        .gte('week_start', weekStart).order('week_start', { ascending: false }).limit(10),
+      supabaseAdmin.from('pos_roster_templates').select('week_starting,shifts').eq('business_id', business_id)
+        .gte('week_starting', weekStart).order('week_starting', { ascending: false }).limit(1).maybeSingle(),
+    ])
+    const dated = (r: { shifts: unknown }) => usableShifts(r.shifts).shifts.map(s => ({ date: s.start_time.slice(0, 10) }))
+    const newest = (live ?? []).map(r => ({ week_starting: r.week_start as string, shifts: dated(r) })).find(r => r.shifts.length > 0)
+    const rd = newest ?? old
     rosterData = rd
   } catch { /* non-fatal — roster table may not exist for this business */ }
 

@@ -36,27 +36,25 @@ async function _POST(req: Request) {
   }
 
   const supabase = createServerSupabaseClient()
-  const { data: roster } = await supabase.from('pos_rosters')
+  // ROSTER-ONE — two outlets can each have a roster for the week; .maybeSingle() errored on that and
+  // answered "Roster not found". Only a published one can be confirmed, as only those are shown.
+  const { data: rosters, error: readErr } = await supabase.from('pos_rosters')
     .select('id,shifts').eq('business_id', identity.business_id)
-    .eq('week_start', weekStart).maybeSingle()
+    .eq('week_start', weekStart).eq('published', true)
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 })
+  if (!rosters?.length) return NextResponse.json({ error: 'Roster not found' }, { status: 404 })
 
-  if (!roster) return NextResponse.json({ error: 'Roster not found' }, { status: 404 })
-
-  const shifts = Array.isArray(roster.shifts) ? roster.shifts : []
-  let updated = false
-  const newShifts = shifts.map((s: Record<string, unknown>) => {
-    if (String(s.id) === shiftId && String(s.staff_member_id) === identity.staff_member_id) {
-      updated = true
-      return { ...s, confirmed_by_staff: true }
-    }
-    return s
-  })
-
-  if (!updated) return NextResponse.json({ error: 'Shift not found or not yours' }, { status: 404 })
+  const isMine = (s: Record<string, unknown> | null) => !!s && String(s.id) === shiftId && String(s.staff_member_id) === identity.staff_member_id
+  const roster = rosters.find(r => Array.isArray(r.shifts) && (r.shifts as Record<string, unknown>[]).some(isMine))
+  if (!roster) return NextResponse.json({ error: 'Shift not found or not yours' }, { status: 404 })
+  const newShifts = (roster.shifts as Record<string, unknown>[]).map(s => (isMine(s) ? { ...s, confirmed_by_staff: true } : s))
 
   // LIVE-REPAIR-4 C3 — a confirmation that was not saved must not answer ok:true.
-  const { error: confirmErr } = await supabase.from('pos_rosters').update({ shifts: newShifts }).eq('id', String((roster as { id: string }).id))
+  const { data: confirmed, error: confirmErr } = await supabase.from('pos_rosters').update({ shifts: newShifts }).eq('id', String(roster.id)).select('id')
   if (confirmErr) return NextResponse.json({ error: confirmErr.message }, { status: 500 })
+  // ROSTER-ONE — live RLS lets staff read pos_rosters but not update it, so this write matches no row and
+  // returns no error. It answered ok:true for a confirmation nobody would ever see (parked: RUN-ROSTER-ONE).
+  if (!confirmed?.length) return NextResponse.json({ error: 'Your confirmation could not be saved. Tell your manager you can work this shift.' }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 
