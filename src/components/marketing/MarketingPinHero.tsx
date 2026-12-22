@@ -12,7 +12,7 @@ interface Props {
 }
 
 const THEMES = {
-  dark: { bg: '#0a0a0f', text: '#fff', dim: 'rgba(255,255,255,0.6)', muted: 'rgba(255,255,255,0.35)', accent: '#7FB897', accentDark: '#2D5240' },
+  dark: { bg: '#0a0a0f', text: '#fff', dim: 'rgba(255,255,255,0.6)', muted: 'rgba(255,255,255,0.55)', accent: '#7FB897', accentDark: '#2D5240' },
   deep: { bg: '#030510', text: 'rgba(220,240,255,0.95)', dim: 'rgba(130,160,200,0.7)', muted: 'rgba(130,160,200,0.45)', accent: '#8B5CF6', accentDark: '#5b3fc0' },
 } as const
 

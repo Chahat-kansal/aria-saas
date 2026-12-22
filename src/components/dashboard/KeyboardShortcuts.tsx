@@ -148,7 +148,7 @@ export function KeyboardShortcuts() {
         </div>
         {scopes.map(scope => (
           <section key={scope} className="px-5 py-3" aria-label={scope}>
-            <h3 className="text-[10px] font-semibold text-[rgba(255,255,255,0.4)] uppercase tracking-wider mb-2">{scope}</h3>
+            <h3 className="text-[10px] font-semibold text-[rgba(255,255,255,0.55)] uppercase tracking-wider mb-2">{scope}</h3>
             <dl className="space-y-1.5">
               {SHORTCUTS.filter(s => s.scope === scope).map(s => (
                 <div key={s.label} className="flex items-center justify-between gap-4">
@@ -168,7 +168,7 @@ export function KeyboardShortcuts() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <p id="aria-motion-label" className="text-sm text-[rgba(255,255,255,0.85)]">Reduce motion</p>
-              <p className="text-[11px] text-[rgba(255,255,255,0.4)]">Stops animations and hides Aria’s 3D avatar on this device. Saves battery on a phone.</p>
+              <p className="text-[11px] text-[rgba(255,255,255,0.55)]">Stops animations and hides Aria’s 3D avatar on this device. Saves battery on a phone.</p>
             </div>
             <button
               role="switch"
@@ -183,7 +183,7 @@ export function KeyboardShortcuts() {
             </button>
           </div>
         </section>
-        <p className="px-5 pb-4 pt-1 text-[11px] text-[rgba(255,255,255,0.35)]">
+        <p className="px-5 pb-4 pt-1 text-[11px] text-[rgba(255,255,255,0.55)]">
           “g d” means press g, then d. Single-key shortcuts are off while you are typing in a box.
         </p>
       </div>

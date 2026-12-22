@@ -133,7 +133,7 @@ export default function AuditLogPage() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-xl font-semibold text-white mb-1">Audit Log</h1>
-            <p className="text-sm text-[rgba(255,255,255,0.4)]">
+            <p className="text-sm text-[rgba(255,255,255,0.55)]">
               {/* FIX-HONESTY-1 — said "Required by MARA Code of Conduct": that is the code for registered
                   migration agents, nothing to do with a café or shop, and "all data access" overstated
                   what is recorded. */}
@@ -152,7 +152,7 @@ export default function AuditLogPage() {
         {/* SCAM-4 — readable activity */}
         <div className="mb-10">
           <h2 className="text-sm font-semibold text-white mb-1">Who did what</h2>
-          <p className="text-[12px] text-[rgba(255,255,255,0.4)] mb-4">
+          <p className="text-[12px] text-[rgba(255,255,255,0.55)] mb-4">
             Sign-ins, exports, changes and alerts on your account — newest first. Anything unusual is marked. If you don&apos;t recognise something, go to{' '}
             <a href="/profile" className="underline text-[rgba(255,255,255,0.7)] hover:text-white">Account security</a>.
           </p>
@@ -178,7 +178,7 @@ export default function AuditLogPage() {
           ) : feedError ? (
             <div className="text-[12px] text-red-400 py-4">{feedError}</div>
           ) : feed.length === 0 ? (
-            <div className="text-center py-8 text-[rgba(255,255,255,0.3)] text-sm">Nothing recorded yet for this filter.</div>
+            <div className="text-center py-8 text-[rgba(255,255,255,0.5)] text-sm">Nothing recorded yet for this filter.</div>
           ) : (
             <ul className="bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)] rounded-2xl divide-y divide-[rgba(255,255,255,0.04)]">
               {feed.map(item => (
@@ -189,9 +189,9 @@ export default function AuditLogPage() {
                       <span className="font-semibold text-white">{item.who}</span> · {item.what}
                       {item.flagged && <span className="ml-2 inline-block whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full text-red-400 bg-red-400/10">Check this</span>}
                     </p>
-                    {item.where && <p className="text-[11px] text-[rgba(255,255,255,0.35)] mt-0.5">{item.where}</p>}
+                    {item.where && <p className="text-[11px] text-[rgba(255,255,255,0.55)] mt-0.5">{item.where}</p>}
                   </div>
-                  <span className="text-[11px] text-[rgba(255,255,255,0.35)] whitespace-nowrap">
+                  <span className="text-[11px] text-[rgba(255,255,255,0.55)] whitespace-nowrap">
                     {new Date(item.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </li>
@@ -224,7 +224,7 @@ export default function AuditLogPage() {
           {(filterAction || filterDate) && (
             <button
               onClick={() => { setFilterAction(''); setFilterDate(''); }}
-              className="text-[12px] text-[rgba(255,255,255,0.4)] hover:text-white transition-colors px-2"
+              className="text-[12px] text-[rgba(255,255,255,0.55)] hover:text-white transition-colors px-2"
             >
               Clear
             </button>
@@ -237,7 +237,7 @@ export default function AuditLogPage() {
             <div className="w-6 h-6 rounded-full border-2 border-[#1D9E75] border-t-transparent animate-spin" />
           </div>
         ) : logs.length === 0 ? (
-          <div className="text-center py-16 text-[rgba(255,255,255,0.3)] text-sm">
+          <div className="text-center py-16 text-[rgba(255,255,255,0.5)] text-sm">
             No audit events found.
           </div>
         ) : (
@@ -248,7 +248,7 @@ export default function AuditLogPage() {
               <thead>
                 <tr className="border-b border-[rgba(255,255,255,0.05)]">
                   {['Timestamp', 'Action', 'Resource', 'Resource ID', 'IP Address'].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-[10px] font-semibold text-[rgba(255,255,255,0.3)] uppercase tracking-wider">
+                    <th key={h} className="text-left px-4 py-3 text-[10px] font-semibold text-[rgba(255,255,255,0.5)] uppercase tracking-wider">
                       {h}
                     </th>
                   ))}
@@ -256,7 +256,7 @@ export default function AuditLogPage() {
               </thead>
               <tbody>
                 {logs.map((log, i) => {
-                  const meta = ACTION_LABELS[log.action] ?? { label: log.action, color: 'text-[rgba(255,255,255,0.4)] bg-[rgba(255,255,255,0.05)]' };
+                  const meta = ACTION_LABELS[log.action] ?? { label: log.action, color: 'text-[rgba(255,255,255,0.55)] bg-[rgba(255,255,255,0.05)]' };
                   return (
                     <tr
                       key={log.id}
@@ -264,7 +264,7 @@ export default function AuditLogPage() {
                         i === logs.length - 1 ? 'border-0' : ''
                       }`}
                     >
-                      <td data-label="Timestamp" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.4)] whitespace-nowrap">
+                      <td data-label="Timestamp" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.55)] whitespace-nowrap">
                         {new Date(log.created_at).toLocaleString('en-AU', {
                           day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
                         })}
@@ -277,10 +277,10 @@ export default function AuditLogPage() {
                       <td data-label="Resource" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.5)] capitalize">
                         {log.resource_type.replace('_', ' ')}
                       </td>
-                      <td data-label="Resource ID" className="px-4 py-3 text-[10px] text-[rgba(255,255,255,0.3)] font-mono">
+                      <td data-label="Resource ID" className="px-4 py-3 text-[10px] text-[rgba(255,255,255,0.5)] font-mono">
                         {log.resource_id ? log.resource_id.slice(0, 8) + '…' : '—'}
                       </td>
-                      <td data-label="IP Address" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.3)]">
+                      <td data-label="IP Address" className="px-4 py-3 text-[11px] text-[rgba(255,255,255,0.5)]">
                         {log.ip_address ?? '—'}
                       </td>
                     </tr>

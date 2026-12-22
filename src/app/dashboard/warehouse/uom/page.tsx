@@ -103,7 +103,7 @@ export default function UOMPage() {
         <div className="flex gap-2">
           <button onClick={save} disabled={saving || !form.name || !form.conversion_factor}
             className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-40"
-            style={{ background: '#1D9E75', color: '#fff' }}>
+            style={{ background: '#178260', color: '#fff' }}>
             {saving ? 'Saving…' : editId ? 'Update' : 'Add UOM'}
           </button>
           {editId && (

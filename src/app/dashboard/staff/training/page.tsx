@@ -120,13 +120,13 @@ export default function TrainingBuilderPage() {
       {/* Sub-nav back to Team */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 18, flexWrap: 'wrap', alignItems: 'center' }}>
         <Link href="/dashboard/staff" style={ghost('rgba(255,255,255,0.4)')}>← Team</Link>
-        <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)' }}>/ Training</span>
+        <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>/ Training</span>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
         <div>
           <h1 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0, lineHeight: 1.1 }}>Training Academy</h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>Build courses, train your team, keep an internal record. Microlearning that sticks.</p>
+          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>Build courses, train your team, keep an internal record. Microlearning that sticks.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button onClick={() => setDraft({ tab: 'starter' })} style={ghost(GOLD)}>✦ Let Aria set you up</button>
@@ -149,7 +149,7 @@ export default function TrainingBuilderPage() {
         : view === 'overview'
           ? <OverviewDashboard onBuild={() => setView('courses')} onCreate={createCourse} onDraft={() => setDraft({ tab: 'starter' })} />
           : loading
-            ? <div style={{ color: 'rgba(255,255,255,0.35)', padding: 40, textAlign: 'center' }}>Loading…</div>
+            ? <div style={{ color: 'rgba(255,255,255,0.55)', padding: 40, textAlign: 'center' }}>Loading…</div>
             : courses.length === 0
               ? <EmptyState onCreate={createCourse} onDraft={() => setDraft({ tab: 'recipe' })} />
               : <CourseGrid courses={courses} skills={skills} onOpen={setEditingId} />}
@@ -157,7 +157,7 @@ export default function TrainingBuilderPage() {
       {draft && <AriaDraftModal initial={draft} onClose={() => setDraft(null)} onDone={async (openId) => { setDraft(null); await load(); setView('courses'); if (openId) setEditingId(openId) }} />}
 
       {/* TP-SEED — persistent honest line (presence not removable; text may be region-edited in settings). */}
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 28, lineHeight: 1.5, maxWidth: 720 }}>{HONEST_LINE}</p>
+      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 28, lineHeight: 1.5, maxWidth: 720 }}>{HONEST_LINE}</p>
     </div>
   )
 }
@@ -272,7 +272,7 @@ function CourseBuilder({ course, skills, staff, onClose, onChange }: { course: C
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <button onClick={onClose} style={ghost('rgba(255,255,255,0.4)')}>← All courses</button>
         <span style={{ ...pill(c.status === 'published' ? G : c.status === 'archived' ? 'rgba(255,255,255,0.35)' : AMBER) }}>{c.status}</span>
-        {saving && <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>saving…</span>}
+        {saving && <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>saving…</span>}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {c.status === 'published' && <button onClick={() => setShowAssign(true)} style={btn(GOLD)}>Assign{(course.enrolled_count ?? 0) > 0 ? ` · ${course.enrolled_count}` : ''}</button>}
           <button onClick={publish} style={btn(c.status === 'published' ? 'rgba(255,255,255,0.1)' : G, c.status === 'published' ? '#e8ede7' : '#0c130f')}>{c.status === 'published' ? 'Unpublish' : 'Publish'}</button>
@@ -339,13 +339,13 @@ function CourseBuilder({ course, skills, staff, onClose, onChange }: { course: C
       {/* Lessons */}
       <div style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: 0 }}>Lessons <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', fontStyle: 'normal', fontFamily: 'inherit' }}>· keep them short</span></h2>
+          <h2 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 22, fontWeight: 600, margin: 0 }}>Lessons <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', fontStyle: 'normal', fontFamily: 'inherit' }}>· keep them short</span></h2>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
           {LESSON_TYPES.map(t => <button key={t.id} onClick={() => addLesson(t.id)} disabled={busy} style={ghost(G)}>+ {t.label}</button>)}
         </div>
         {lessons.length === 0
-          ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', textAlign: 'center', padding: '18px 0' }}>No lessons yet — add one above. Mix videos, docs, a quiz and an acknowledge step.</p>
+          ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', textAlign: 'center', padding: '18px 0' }}>No lessons yet — add one above. Mix videos, docs, a quiz and an acknowledge step.</p>
           : <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {lessons.map((l, i) => <LessonRow key={l.id} lesson={l} idx={i} total={lessons.length} onMove={moveLesson} onChange={onChange} setMsg={setMsg} />)}
             </div>}
@@ -369,7 +369,7 @@ function LessonRow({ lesson, idx, total, onMove, onChange, setMsg }: { lesson: L
   return (
     <div style={{ border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, background: 'rgba(255,255,255,0.02)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
-        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', width: 18, textAlign: 'center' }}>{idx + 1}</span>
+        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)', width: 18, textAlign: 'center' }}>{idx + 1}</span>
         <span style={pill(accent)}>{typeLabel(lesson.type)}</span>
         <button onClick={() => setOpen(o => !o)} style={{ background: 'none', border: 'none', color: '#e8ede7', fontSize: 14, fontWeight: 600, cursor: 'pointer', flex: 1, textAlign: 'left', fontFamily: 'inherit' }}>{l.title || `Untitled ${typeLabel(lesson.type)}`}</button>
         <button onClick={() => onMove(idx, -1)} disabled={idx === 0} style={{ ...ghost('rgba(255,255,255,0.4)'), padding: '3px 9px', opacity: idx === 0 ? 0.3 : 1 }}>↑</button>
@@ -462,7 +462,7 @@ function QuestionRow({ q, onChange, setMsg }: { q: QuizQ; onChange: () => void; 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
         <span style={{ ...lbl, marginBottom: 0 }}>Points</span>
         <input style={{ ...inp, width: 70 }} type="number" value={state.points} onChange={e => setState({ ...state, points: Number(e.target.value) })} onBlur={() => state.points !== q.points && save({ points: state.points })} />
-        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>● green radio marks the correct answer</span>
+        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>● green radio marks the correct answer</span>
       </div>
     </div>
   )
@@ -521,17 +521,17 @@ function AssignPanel({ course, staff, onClose, onChange }: { course: Course; sta
         {mode === 'role'
           ? <div style={{ marginBottom: 14 }}>
               <label style={lbl}>Roles on this course: {roleTags.length ? roleTags.join(', ') : '— none set (edit course to add roles)'}</label>
-              <div style={{ fontSize: 13, color: roleMatched.length ? G : 'rgba(255,255,255,0.4)' }}>
+              <div style={{ fontSize: 13, color: roleMatched.length ? G : 'rgba(255,255,255,0.55)' }}>
                 {roleMatched.length
                   ? `${roleMatched.length} active staff match: ${roleMatched.map(staffName).join(', ')}`
                   : 'No active staff currently match these roles.'}
               </div>
             </div>
           : <div style={{ marginBottom: 14, maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {staff.length === 0 ? <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No active staff.</span> : staff.map(s => (
+              {staff.length === 0 ? <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>No active staff.</span> : staff.map(s => (
                 <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '5px 8px', borderRadius: 7, background: picked.has(s.id) ? 'rgba(127,184,151,0.1)' : 'transparent', cursor: 'pointer' }}>
                   <input type="checkbox" checked={picked.has(s.id)} onChange={e => setPicked(prev => { const n = new Set(prev); e.target.checked ? n.add(s.id) : n.delete(s.id); return n })} />
-                  {staffName(s)} <span style={{ color: 'rgba(255,255,255,0.35)', fontSize: 11 }}>{s.position}</span>
+                  {staffName(s)} <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>{s.position}</span>
                 </label>
               ))}
             </div>}
@@ -545,7 +545,7 @@ function AssignPanel({ course, staff, onClose, onChange }: { course: Course; sta
         <div style={{ marginTop: 18, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 14 }}>
           <label style={lbl}>Enrolled ({enrols.length})</label>
           {enrols.length === 0
-            ? <span style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.35)' }}>Nobody assigned yet.</span>
+            ? <span style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.55)' }}>Nobody assigned yet.</span>
             : <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {enrols.map(e => (
                   <div key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
@@ -612,7 +612,7 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
   useEffect(() => { api<DashData>('/api/training/dashboard').then(setD).catch(e => setErr((e as Error).message)) }, [])
 
   if (err) return <div style={{ ...card, borderColor: `${RED}55`, color: RED, fontSize: 13 }}>{err}</div>
-  if (!d) return <div style={{ color: 'rgba(255,255,255,0.35)', padding: 40, textAlign: 'center' }}>Loading dashboard…</div>
+  if (!d) return <div style={{ color: 'rgba(255,255,255,0.55)', padding: 40, textAlign: 'center' }}>Loading dashboard…</div>
 
   if (d.empty) {
     return (
@@ -658,7 +658,7 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {d.overdue.slice(0, 8).map(o => (
                   <div key={o.enrolment_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, gap: 8 }}>
-                    <span><b>{o.name}</b> <span style={{ color: 'rgba(255,255,255,0.4)' }}>· {o.course_title}</span></span>
+                    <span><b>{o.name}</b> <span style={{ color: 'rgba(255,255,255,0.55)' }}>· {o.course_title}</span></span>
                     <span style={{ color: RED, whiteSpace: 'nowrap' }}>{o.days_overdue}d late</span>
                   </div>
                 ))}
@@ -671,7 +671,7 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {d.expiring.slice(0, 8).map(c => (
                   <div key={c.cert_number} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, gap: 8 }}>
-                    <span><b>{c.staff_name}</b> <span style={{ color: 'rgba(255,255,255,0.4)' }}>· {c.course_title}</span></span>
+                    <span><b>{c.staff_name}</b> <span style={{ color: 'rgba(255,255,255,0.55)' }}>· {c.course_title}</span></span>
                     <span style={{ color: c.days_left < 0 ? RED : AMBER, whiteSpace: 'nowrap' }}>{c.days_left < 0 ? 'expired' : `${c.days_left}d`}</span>
                   </div>
                 ))}
@@ -685,7 +685,7 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
       <div style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Inspector-ready audit export</h3>
-          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', margin: '3px 0 0' }}>{d.audit.length} completion record{d.audit.length === 1 ? '' : 's'} — staff, course, status, score, cert number, dates.</p>
+          <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)', margin: '3px 0 0' }}>{d.audit.length} completion record{d.audit.length === 1 ? '' : 's'} — staff, course, status, score, cert number, dates.</p>
         </div>
         <button onClick={() => downloadCSV(d.audit as unknown as Record<string, unknown>[], auditCols, `training-audit-${new Date().toISOString().slice(0, 10)}`)} disabled={d.audit.length === 0} style={{ ...btn(GOLD), opacity: d.audit.length === 0 ? 0.4 : 1 }}>📤 Export audit CSV</button>
       </div>
@@ -694,19 +694,19 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
       {d.compliance.length > 0 && (
         <div style={{ ...card, borderColor: `${RED}44` }}>
           <h3 style={{ fontSize: 14, fontWeight: 700, color: RED, margin: '0 0 3px' }}>🔒 Required-training status</h3>
-          <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.4)', margin: '0 0 12px' }}>Staff assigned a required course who haven&apos;t completed it yet (or whose training record has lapsed). This shows who&apos;s up to date — it does not lock anyone out of the POS.</p>
+          <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.55)', margin: '0 0 12px' }}>Staff assigned a required course who haven&apos;t completed it yet (or whose training record has lapsed). This shows who&apos;s up to date — it does not lock anyone out of the POS.</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {d.compliance.map(c => (
               <div key={c.course_id}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                   <span style={{ fontSize: 13.5, fontWeight: 700 }}>{c.title}</span>
                   <span style={pill(RED)}>Required</span>
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>{c.non_compliant.length} of {c.total} not up to date</span>
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{c.non_compliant.length} of {c.total} not up to date</span>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {c.non_compliant.map((s, i) => (
                     <span key={i} style={{ fontSize: 12, padding: '4px 9px', borderRadius: 8, background: `${RED}12`, border: `1px solid ${RED}33`, color: '#e8ede7' }}>
-                      {s.name}{s.position ? <span style={{ color: 'rgba(255,255,255,0.4)' }}> · {s.position}</span> : null} <span style={{ color: RED }}>({s.reason})</span>
+                      {s.name}{s.position ? <span style={{ color: 'rgba(255,255,255,0.55)' }}> · {s.position}</span> : null} <span style={{ color: RED }}>({s.reason})</span>
                     </span>
                   ))}
                 </div>
@@ -722,13 +722,13 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <h3 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 20, fontWeight: 600, margin: 0 }}>{c.title}</h3>
             {c.is_mandatory && <span style={pill(RED)}>Required</span>}
-            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginLeft: 'auto' }}>{c.enrolments.length} enrolled</span>
+            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginLeft: 'auto' }}>{c.enrolments.length} enrolled</span>
           </div>
           {c.enrolments.length === 0
-            ? <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.35)' }}>Published but nobody assigned yet — assign from the Courses tab.</p>
+            ? <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.55)' }}>Published but nobody assigned yet — assign from the Courses tab.</p>
             : <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                  <thead><tr style={{ color: 'rgba(255,255,255,0.4)', textAlign: 'left' }}>
+                  <thead><tr style={{ color: 'rgba(255,255,255,0.55)', textAlign: 'left' }}>
                     <th style={{ padding: '4px 8px', fontWeight: 600 }}>Staff</th><th style={{ padding: '4px 8px', fontWeight: 600 }}>Role</th>
                     <th style={{ padding: '4px 8px', fontWeight: 600, minWidth: 90 }}>Progress</th><th style={{ padding: '4px 8px', fontWeight: 600 }}>Score</th>
                     <th style={{ padding: '4px 8px', fontWeight: 600 }}>Status</th><th style={{ padding: '4px 8px', fontWeight: 600 }}>Due</th>
@@ -738,7 +738,7 @@ function OverviewDashboard({ onBuild, onCreate, onDraft }: { onBuild: () => void
                       <tr key={e.enrolment_id} style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
                         <td style={{ padding: '7px 8px', fontWeight: 600 }}>{e.name}</td>
                         <td style={{ padding: '7px 8px', color: 'rgba(255,255,255,0.5)' }}>{e.position || '—'}</td>
-                        <td style={{ padding: '7px 8px' }}><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><ProgressBar pct={e.progress_pct} ok={e.certified} /><span style={{ color: 'rgba(255,255,255,0.4)', fontSize: 11 }}>{e.progress_pct}%</span></div></td>
+                        <td style={{ padding: '7px 8px' }}><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><ProgressBar pct={e.progress_pct} ok={e.certified} /><span style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11 }}>{e.progress_pct}%</span></div></td>
                         <td style={{ padding: '7px 8px' }}>{e.score != null ? `${e.score}%` : '—'}</td>
                         <td style={{ padding: '7px 8px' }}><span style={statusPill(e.certified ? 'certified' : e.status)}>{statusLabel(e)}</span></td>
                         <td style={{ padding: '7px 8px', color: e.status === 'overdue' ? RED : 'rgba(255,255,255,0.5)' }}>{fmtDate(e.due_at)}</td>
@@ -806,7 +806,7 @@ function AriaDraftModal({ initial, onClose, onDone }: { initial: { tab: 'starter
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={alcohol} onChange={e => setAlcohol(e.target.checked)} /> We serve alcohol (adds RSA)
             </label>
-            {!starter ? <div style={{ color: 'rgba(255,255,255,0.35)', padding: 16 }}>Loading…</div>
+            {!starter ? <div style={{ color: 'rgba(255,255,255,0.55)', padding: 16 }}>Loading…</div>
               : <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 320, overflowY: 'auto' }}>
                   {starter.map(c => (
                     <label key={c.key} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', padding: '9px 11px', borderRadius: 9, border: `1px solid ${picked.has(c.key) ? G + '55' : 'rgba(255,255,255,0.08)'}`, background: picked.has(c.key) ? 'rgba(127,184,151,0.08)' : 'transparent', cursor: c.already_exists ? 'default' : 'pointer', opacity: c.already_exists ? 0.5 : 1 }}>
@@ -819,7 +819,7 @@ function AriaDraftModal({ initial, onClose, onDone }: { initial: { tab: 'starter
                           {c.game_round && <span style={pill(GOLD)}>Game</span>}
                           {c.already_exists && <span style={{ fontSize: 10.5, color: G }}>✓ exists</span>}
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.45)', marginTop: 2, lineHeight: 1.4 }}>{c.description}</div>
+                        <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.55)', marginTop: 2, lineHeight: 1.4 }}>{c.description}</div>
                       </div>
                     </label>
                   ))}
@@ -831,8 +831,8 @@ function AriaDraftModal({ initial, onClose, onDone }: { initial: { tab: 'starter
         {tab === 'recipe' && (
           <div>
             <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.5)', marginBottom: 10 }}>Aria drafts a course from a recipe — method lesson, a knowledge quiz, and an allergen step if the recipe has allergens. You review and publish.</p>
-            {!recipes ? <div style={{ color: 'rgba(255,255,255,0.35)', padding: 16 }}>Loading recipes…</div>
-              : recipes.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>No recipes yet. Add recipes first, then Aria can draft from them.</p>
+            {!recipes ? <div style={{ color: 'rgba(255,255,255,0.55)', padding: 16 }}>Loading recipes…</div>
+              : recipes.length === 0 ? <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>No recipes yet. Add recipes first, then Aria can draft from them.</p>
                 : <select value={recipeId} onChange={e => setRecipeId(e.target.value)} style={inp}>
                     <option value="">Pick a recipe…</option>
                     {recipes.map(r => <option key={r.id} value={r.id}>{r.name}{r.allergens && r.allergens.length ? ` (allergens: ${r.allergens.join(', ')})` : ''}</option>)}

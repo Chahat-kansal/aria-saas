@@ -30,7 +30,7 @@ export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
       {!compact && (
         <>
           <div className="truncate" style={{ color: 'rgba(255,255,255,0.5)' }}>{start}–{end}</div>
-          <div style={{ color: 'rgba(255,255,255,0.4)' }}>{cost} · {(Number(shift.hours) || 0).toFixed(1)}h</div>
+          <div style={{ color: 'rgba(255,255,255,0.55)' }}>{cost} · {(Number(shift.hours) || 0).toFixed(1)}h</div>
         </>
       )}
       <button

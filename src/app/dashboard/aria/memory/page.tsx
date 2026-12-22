@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useRef } from 'react'
 import MemoryTools from '@/components/aria/MemoryTools'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
@@ -87,7 +88,7 @@ export default function AriaMemoryPage() {
     e.preventDefault()
     if (!formContent.trim()) return
     setSaving(true)
-    const res = await fetch('/api/aria/memory', {
+    const res = await saveFetch('/api/aria/memory', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content: formContent.trim(), kind: formKind, topic: formTopic || null, importance: 7 }),
@@ -159,7 +160,7 @@ export default function AriaMemoryPage() {
               style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Cancel</button>
             <button type="submit" disabled={saving || !formContent.trim()}
               className="text-xs px-3 py-1.5 rounded-lg font-medium transition-colors disabled:opacity-50"
-              style={{ background: '#2D5240', color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2', border: '1px solid rgba(127,184,151,0.3)' }}>
               {saving ? 'Saving…' : 'Save memory'}
             </button>
           </div>
@@ -187,7 +188,7 @@ export default function AriaMemoryPage() {
           return (
             <button key={k} onClick={() => setFilter(filter === k ? '' : k)}
               className="px-3 py-1 rounded-full text-xs font-medium transition-colors capitalize"
-              style={{ background: filter === k ? '#2D5240' : c.bg, color: filter === k ? '#7FB897' : c.text, border: `1px solid ${filter === k ? 'rgba(127,184,151,0.4)' : 'transparent'}` }}>
+              style={{ background: filter === k ? '#2D5240' : c.bg, color: filter === k ? '#9AD0B2' : c.text, border: `1px solid ${filter === k ? 'rgba(127,184,151,0.4)' : 'transparent'}` }}>
               {k} ({counts[k]})
             </button>
           )
@@ -230,7 +231,7 @@ export default function AriaMemoryPage() {
                         style={{ border: '1px solid var(--divider, rgba(232,237,231,0.12))', color: 'var(--text-primary, #E8EDE7)', outline: 'none' }} />
                       <div className="flex gap-2 justify-end">
                         <button type="button" onClick={() => setEditId(null)} className="text-xs px-3 py-1.5 rounded-lg" style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Cancel</button>
-                        <button type="submit" disabled={editText.trim().length < 5} className="text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#7FB897', border: '1px solid rgba(127,184,151,0.3)' }}>Save</button>
+                        <button type="submit" disabled={editText.trim().length < 5} className="text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2', border: '1px solid rgba(127,184,151,0.3)' }}>Save</button>
                       </div>
                     </form>
                   ) : (

@@ -1,7 +1,10 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { formatSlotDay, formatSlotTime } from '@/lib/social/smart-scheduler'
 import { loadJson } from '@/lib/ui/load-json'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { fromTypedTime, toTypedTime } from '@/lib/ui/venue-time'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
 
 const PLATFORM_COLORS: Record<string, string> = {
@@ -52,6 +55,7 @@ export function ContentCalendar({
 }) {
   // FIX-ROUND-4B — business-type wording (lib/industry/vertical-copy.ts); missing industry = retail.
   const vc = useVerticalCopy()
+  const { business } = useBusinessContext()
   const [posts,          setPosts]          = useState<SocialPost[]>([])
   const [loading,        setLoading]        = useState(true)
   const [generating,     setGenerating]     = useState(false)
@@ -123,7 +127,7 @@ export function ContentCalendar({
 
   const handleGenerate = async () => {
     setGenerating(true)
-    const res = await fetch('/api/aria/social-suggest', {
+    const res = await saveFetch('/api/aria/social-suggest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: businessId }),
@@ -135,14 +139,14 @@ export function ContentCalendar({
   const handleOwnerRequest = async () => {
     if (!requestText.trim()) return
     setSubmittingReq(true)
-    const res = await fetch('/api/social/owner-request', {
+    const res = await saveFetch('/api/social/owner-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         business_id:    businessId,
         request_text:   requestText,
         schedule_kind:  scheduleKind,
-        specific_date:  specificDate  || null,
+        specific_date:  fromTypedTime(specificDate, business?.timezone),
         recurrence_rule: recurrence   || null,
       }),
     })
@@ -156,52 +160,53 @@ export function ContentCalendar({
   }
 
   const handleApprove = async (postId: string) => {
-    await fetch('/api/social/posts', {
+    if (!(await saveFetch('/api/social/posts', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: postId, approval_status: 'approved' }),
-    })
+    })).ok) return
     await fetchPosts()
   }
 
   const handleBulkApprove = async () => {
     const pending = posts.filter(p => p.approval_status === 'pending')
-    await fetch('/api/social/posts/bulk-approve', {
+    if (!(await saveFetch('/api/social/posts/bulk-approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: businessId, post_ids: pending.map(p => p.id) }),
-    })
+    })).ok) return
     await fetchPosts()
   }
 
   const handlePublishNow = async (postId: string) => {
     setPublishing(postId)
-    await fetch(`/api/social/posts/${postId}/publish`, { method: 'POST' })
-    await fetchPosts()
+    const saved = (await saveFetch(`/api/social/posts/${postId}/publish`, { method: 'POST' })).ok
     setPublishing(null)
+    if (!saved) return
+    await fetchPosts()
   }
 
   const handleReschedule = async (postId: string, newTime: string) => {
-    await fetch('/api/social/posts', {
+    if (!(await saveFetch('/api/social/posts', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: postId, scheduled_for: newTime }),
-    })
+      body: JSON.stringify({ id: postId, scheduled_for: fromTypedTime(newTime, business?.timezone) }),
+    })).ok) return
     await fetchPosts()
   }
 
   const handleDelete = async (postId: string) => {
     if (!confirm('Delete this post?')) return
-    await fetch(`/api/social/posts?id=${postId}`, { method: 'DELETE' })
+    if (!(await saveFetch(`/api/social/posts?id=${postId}`, { method: 'DELETE' })).ok) return
     await fetchPosts()
   }
 
   const handleSaveEdit = async (postId: string) => {
-    await fetch('/api/social/posts', {
+    if (!(await saveFetch('/api/social/posts', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: postId, caption: editCaption }),
-    })
+    })).ok) return
     setEditingPost(null)
     await fetchPosts()
   }
@@ -303,7 +308,7 @@ export function ContentCalendar({
 
       {/* ── Week grid ──────────────────────────────────────── */}
       {loading ? (
-        <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: 13, textAlign: 'center', padding: 24 }}>
+        <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center', padding: 24 }}>
           Loading scheduled posts…
         </div>
       ) : loadError ? (
@@ -329,7 +334,7 @@ export function ContentCalendar({
                     {isToday ? '📍 Today' : formatSlotDay(day)}
                   </span>
                   {dayPosts.length === 0 && (
-                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.2)' }}>No posts scheduled</span>
+                    <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.5)' }}>No posts scheduled</span>
                   )}
                 </div>
                 {dayPosts.map(post => (
@@ -354,7 +359,7 @@ export function ContentCalendar({
       {/* ── Unscheduled drafts ─────────────────────────────── */}
       {unscheduledDrafts.length > 0 && (
         <div>
-          <p style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, margin: '0 0 8px', fontWeight: 500 }}>
+          <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, margin: '0 0 8px', fontWeight: 500 }}>
             DRAFTS — not yet scheduled
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -398,9 +403,10 @@ function PostCard({
   onReschedule: (t: string) => void
   onDelete: () => void
 }) {
+  const { business } = useBusinessContext()
   const [showReschedule, setShowReschedule] = useState(false)
   const [newTime, setNewTime] = useState(
-    post.scheduled_for ? new Date(post.scheduled_for).toISOString().slice(0, 16) : ''
+    toTypedTime(post.scheduled_for, business?.timezone)
   )
 
   const statusBadge   = STATUS_BADGES[post.status] ?? STATUS_BADGES.draft
@@ -436,7 +442,7 @@ function PostCard({
             </span>
           )}
           {post.scheduled_for && (
-            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.3)', marginLeft: 'auto' }}>
+            <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.5)', marginLeft: 'auto' }}>
               {formatSlotTime(new Date(post.scheduled_for))}
             </span>
           )}
@@ -451,7 +457,7 @@ function PostCard({
             <textarea value={editCaption} onChange={e => onEditCaptionChange(e.target.value)} rows={3}
               style={{ width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.3)', borderRadius: 6, padding: '6px 8px', color: '#fff', fontSize: 12, resize: 'none', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit' }} />
             <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-              <button onClick={onSaveEdit}   style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#fff', fontSize: 11, fontFamily: 'inherit' }}>Save</button>
+              <button onClick={onSaveEdit}   style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#0E1611', fontSize: 11, fontFamily: 'inherit' }}>Save</button>
               <button onClick={onCancelEdit} style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(255,255,255,0.06)', border: 'none', color: 'rgba(255,255,255,0.6)', fontSize: 11, fontFamily: 'inherit' }}>Cancel</button>
             </div>
           </div>
@@ -494,7 +500,7 @@ function PostCard({
             )}
             {post.approval_status === 'approved' && (
               <button onClick={onPublishNow} disabled={publishing}
-                style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#fff', fontSize: 11, fontFamily: 'inherit', opacity: publishing ? 0.7 : 1 }}>
+                style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#0E1611', fontSize: 11, fontFamily: 'inherit', opacity: publishing ? 0.7 : 1 }}>
                 {publishing ? 'Publishing...' : '🚀 Publish now'}
               </button>
             )}
@@ -507,7 +513,7 @@ function PostCard({
               📅 Reschedule
             </button>
             <button onClick={onDelete}
-              style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(239,68,68,0.08)', border: 'none', color: '#ef4444', fontSize: 11, marginLeft: 'auto', fontFamily: 'inherit' }}>
+              style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: 'rgba(239,68,68,0.08)', border: 'none', color: '#F87171', fontSize: 11, marginLeft: 'auto', fontFamily: 'inherit' }}>
               🗑
             </button>
           </div>
@@ -519,7 +525,7 @@ function PostCard({
             <input type="datetime-local" value={newTime} onChange={e => setNewTime(e.target.value)}
               style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 6, padding: '4px 8px', color: '#fff', fontSize: 11, outline: 'none' }} />
             <button onClick={() => { onReschedule(newTime); setShowReschedule(false) }}
-              style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#fff', fontSize: 11, fontFamily: 'inherit' }}>
+              style={{ padding: '4px 10px', borderRadius: 6, cursor: 'pointer', background: '#7FB897', border: 'none', color: '#0E1611', fontSize: 11, fontFamily: 'inherit' }}>
               Save
             </button>
           </div>

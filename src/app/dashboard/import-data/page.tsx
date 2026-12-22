@@ -132,16 +132,16 @@ export default function ImportDataPage() {
       <div className="mx-auto max-w-6xl space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <Link href="/dashboard" className="mb-3 inline-flex items-center gap-2 text-xs text-white/40 hover:text-white">
+            <Link href="/dashboard" className="mb-3 inline-flex items-center gap-2 text-xs text-white/55 hover:text-white">
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to dashboard
             </Link>
             <h1 className="text-2xl font-semibold text-white">Import historical data</h1>
-            <p className="mt-1 max-w-2xl text-sm text-white/45">
+            <p className="mt-1 max-w-2xl text-sm text-white/55">
               Import CSV files to migrate historical data from a previous POS system. For live intelligence, use Aria POS or connect your existing POS.
             </p>
           </div>
-          <Link href="/pos" className="inline-flex items-center justify-center rounded-xl bg-[#1D9E75] px-4 py-2 text-sm font-semibold text-white hover:bg-[#188765]">
+          <Link href="/pos" className="inline-flex items-center justify-center rounded-xl bg-[#178260] px-4 py-2 text-sm font-semibold text-white hover:bg-[#188765]">
             Open Aria POS
           </Link>
         </div>
@@ -157,7 +157,7 @@ export default function ImportDataPage() {
                   className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${uploadType === type.value ? 'border-[#1D9E75]/50 bg-[#1D9E75]/10' : 'border-white/10 bg-black/20 hover:bg-white/5'}`}
                 >
                   <p className="text-sm font-medium text-white">{type.label}</p>
-                  <p className="mt-1 text-[11px] text-white/35">{type.fields.join(' · ')}</p>
+                  <p className="mt-1 text-[11px] text-white/55">{type.fields.join(' · ')}</p>
                 </button>
               ))}
             </div>
@@ -175,7 +175,7 @@ export default function ImportDataPage() {
             >
               <UploadCloud className="mb-3 h-10 w-10 text-[#8ff1c9]" />
               <p className="text-base font-semibold text-white">Drop your {selectedType.label.toLowerCase()} here</p>
-              <p className="mt-1 text-sm text-white/40">or choose a CSV file from your computer</p>
+              <p className="mt-1 text-sm text-white/55">or choose a CSV file from your computer</p>
               <CatchInput label="Import CSV"
                 accept=".csv,text/csv"
                 className="hidden"
@@ -193,13 +193,13 @@ export default function ImportDataPage() {
                     <FileText className="h-5 w-5 text-[#8ff1c9]" />
                     <div>
                       <p className="text-sm font-semibold text-white">{fileName}</p>
-                      <p className="text-xs text-white/35">{rows.length} rows detected · {columns.length} columns found</p>
+                      <p className="text-xs text-white/55">{rows.length} rows detected · {columns.length} columns found</p>
                     </div>
                   </div>
                   <button
                     onClick={saveImport}
                     disabled={saving || !rows.length}
-                    className="rounded-xl bg-[#1D9E75] px-4 py-2 text-sm font-semibold text-white hover:bg-[#188765] disabled:cursor-wait disabled:opacity-50"
+                    className="rounded-xl bg-[#178260] px-4 py-2 text-sm font-semibold text-white hover:bg-[#188765] disabled:cursor-wait disabled:opacity-50"
                   >
                     {saving ? 'Importing...' : 'Save import'}
                   </button>
@@ -213,7 +213,7 @@ export default function ImportDataPage() {
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                   {columns.map(column => (
                     <label key={column} className="block">
-                      <span className="mb-1 block text-xs text-white/40">{column}</span>
+                      <span className="mb-1 block text-xs text-white/55">{column}</span>
                       <select
                         value={mapping[column] ?? 'Ignore column'}
                         onChange={event => setMapping(prev => ({ ...prev, [column]: event.target.value }))}
@@ -234,7 +234,7 @@ export default function ImportDataPage() {
                 </div>
                 <div className="overflow-x-auto">
                   <table className="min-w-full text-left text-xs">
-                    <thead className="bg-black/25 text-white/45">
+                    <thead className="bg-black/25 text-white/55">
                       <tr>{columns.map(column => <th key={column} className="whitespace-nowrap px-3 py-2 font-medium">{column}</th>)}</tr>
                     </thead>
                     <tbody>

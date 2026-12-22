@@ -1,4 +1,6 @@
 'use client'
+import { venueDay } from '@/lib/ui/venue-time'
+import { saveFetch } from '@/lib/api/save-fetch'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -15,13 +17,17 @@ interface StocktakeItem {
 
 interface Stocktake {
   id: string
-  name: string | null
+  notes: string | null
   status: string
-  created_at: string
+  started_at: string
   completed_at: string | null
-  item_count?: number
-  variance_count?: number
+  items_counted?: number | null
+  items_with_variance?: number | null
 }
+
+// PHONE-PASS — the columns pos_stock_takes really has. The page read created_at, name and item_count, which do not exist,
+// so every row said "Invalid Date".
+const STATUS_LABEL: Record<string, string> = { in_progress: 'In progress', committed: 'Finished', cancelled: 'Cancelled' }
 
 interface Product {
   id: string
@@ -53,6 +59,8 @@ export default function StocktakePage() {
   const [filterUncounted, setFilterUncounted] = useState(false)
   const [ariaInsight, setAriaInsight] = useState<{ insight: string; priority: string; classified?: Array<{ name: string; variance: number; classification: string; reason: string; action: string }> } | null>(null)
   const [ariaLoading, setAriaLoading] = useState(false)
+  /** An old stocktake opens to read; its counts can no longer change. */
+  const [finished, setFinished] = useState(false)
 
   const load = useCallback(async () => {
     if (!business?.id) return
@@ -77,7 +85,7 @@ export default function StocktakePage() {
       const products = prodData.products ?? []
 
       // Create stocktake session
-      const res = await fetch('/api/pos/stock-takes', {
+      const res = await saveFetch('/api/pos/stock-takes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -104,8 +112,10 @@ export default function StocktakePage() {
     if (!business?.id) return
     setLoading(true)
     try {
-      const res = await fetch('/api/pos/stock-takes/' + id + '?business_id=' + business.id)
+      const res = await saveFetch('/api/pos/stock-takes/' + id + '?business_id=' + business.id)
+      if (!res.ok) { setLoading(false); return }
       const d = await res.json()
+      setFinished(d.stock_take?.status !== 'in_progress')
       setActiveId(id)
       setItems(d.items ?? [])
       const initCounts: Record<string, string> = {}
@@ -121,13 +131,15 @@ export default function StocktakePage() {
   async function saveCount(itemId: string, qty: string) {
     if (!activeId || !business?.id) return
     const counted = parseInt(qty)
-    if (isNaN(counted)) return
+    if (isNaN(counted) || finished) return
+    // Saving the same number again would be recorded as a second count (recount_count), so only a change is sent.
+    if (items.find(i => i.id === itemId)?.counted_qty === counted) return
     try {
-      await fetch('/api/pos/stock-takes/' + activeId + '/items/' + itemId, {
+      if (!(await saveFetch('/api/pos/stock-takes/' + activeId + '/items/' + itemId, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ counted_qty: counted, business_id: business.id }),
-      })
+      })).ok) return
       setItems(prev => prev.map(i => i.id === itemId
         ? { ...i, counted_qty: counted, variance: counted - i.expected_qty }
         : i))
@@ -144,11 +156,14 @@ export default function StocktakePage() {
         .map(i => saveCount(i.id, counts[i.id]))
       await Promise.all(saveAll)
 
-      await fetch('/api/pos/stock-takes/' + activeId, {
+      const done = await saveFetch('/api/pos/stock-takes/' + activeId, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'completed', business_id: business.id }),
       })
+      if (!done.ok) { setSaving(false); return }
+      const r = await done.json().catch(() => ({})) as { variances?: number; reviews_raised?: number }
+      alert('Stocktake finished. ' + (r.variances ? r.variances + (r.variances === 1 ? ' product was different from the expected count.' : ' products were different from the expected count.') + (r.reviews_raised ? ' ' + r.reviews_raised + ' waiting for your review in Inventory.' : '') : 'Everything matched.'))
       setView('list')
       setActiveId(null)
       load()
@@ -249,7 +264,7 @@ export default function StocktakePage() {
                 style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid ' + C.border, background: 'rgba(255,255,255,0.05)', color: C.text, fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 200 }}
               />
               <button onClick={createStocktake} disabled={creating}
-                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: creating ? 0.6 : 1 }}>
+                style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: creating ? 0.6 : 1 }}>
                 {creating ? 'Creating...' : '+ Start stocktake'}
               </button>
             </div>
@@ -263,7 +278,7 @@ export default function StocktakePage() {
               <p style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>No stocktakes yet</p>
               <p style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>Start a stocktake to count all your products and find discrepancies.</p>
               <button onClick={createStocktake} disabled={creating}
-                style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                style={{ padding: '10px 24px', borderRadius: 10, border: 'none', background: '#178260', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 Start first stocktake
               </button>
             </div>
@@ -272,16 +287,16 @@ export default function StocktakePage() {
               {stocktakes.map(s => (
                 <div key={s.id} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 16, cursor: 'pointer' }}
                   onClick={() => openStocktake(s.id)}>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2 }}>{s.name ?? 'Stocktake'}</p>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2 }}>{s.notes?.trim() || 'Stocktake'}</p>
                     <p style={{ fontSize: 12, color: C.dim }}>
-                      {new Date(s.created_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      {s.item_count != null && ' · ' + s.item_count + ' items'}
-                      {s.variance_count != null && s.variance_count > 0 && ' · ' + s.variance_count + ' variances'}
+                      {venueDay(s.started_at, business?.timezone, { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {!!s.items_counted && ' · ' + s.items_counted + ' counted'}
+                      {!!s.items_with_variance && ' · ' + s.items_with_variance + (s.items_with_variance === 1 ? ' difference' : ' differences')}
                     </p>
                   </div>
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, background: s.status === 'completed' ? 'rgba(34,197,94,0.1)' : 'rgba(245,158,11,0.1)', color: s.status === 'completed' ? C.green : C.amber }}>
-                    {s.status}
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap', background: s.status === 'committed' ? 'rgba(34,197,94,0.1)' : 'rgba(245,158,11,0.1)', color: s.status === 'committed' ? C.green : C.amber }}>
+                    {STATUS_LABEL[s.status] ?? s.status}
                   </span>
                   <span style={{ fontSize: 13, color: C.muted }}>Open →</span>
                 </div>
@@ -332,10 +347,10 @@ export default function StocktakePage() {
                 style={{ fontSize: 12, color: C.muted, background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit', marginBottom: 6 }}>
                 ← Back to stocktakes
               </button>
-              <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 2 }}>Counting stock</h1>
+              <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 2 }}>{finished ? 'Finished stocktake' : 'Counting stock'}</h1>
               <p style={{ fontSize: 13, color: C.muted }}>{countedCount} of {items.length} products counted · {progress}% complete</p>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button onClick={downloadCSV}
                 style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid ' + C.border, background: 'transparent', color: C.muted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>
                 Export CSV
@@ -344,10 +359,10 @@ export default function StocktakePage() {
                 style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid rgba(127,184,151,0.4)', background: 'rgba(127,184,151,0.08)', color: '#7FB897', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
                 📄 PDF report
               </button>
-              <button onClick={completeStocktake} disabled={saving}
-                style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#1D9E75', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.6 : 1 }}>
+              {!finished && <button onClick={completeStocktake} disabled={saving}
+                style={{ padding: '8px 18px', borderRadius: 8, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Completing...' : 'Complete stocktake'}
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -381,11 +396,11 @@ export default function StocktakePage() {
 
           {/* Items table */}
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, overflow: 'hidden' }}>
-            <div className="m-table-scroll"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="m-stocktake" style={{ overflowX: 'auto' }}><table data-keep-table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid ' + C.border, background: 'rgba(255,255,255,0.02)' }}>
                   {['Product', 'Expected', 'Counted', 'Variance'].map(h => (
-                    <th key={h} style={{ padding: '10px 16px', textAlign: h === 'Product' ? 'left' : 'center', color: C.dim, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
+                    <th key={h} style={{ padding: '10px 8px', textAlign: h === 'Product' ? 'left' : 'center', color: C.dim, fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -397,12 +412,15 @@ export default function StocktakePage() {
                   const hasDiff = variance != null && variance !== 0
                   return (
                     <tr key={item.id} style={{ borderBottom: '1px solid ' + C.border, background: hasDiff ? (variance! < 0 ? 'rgba(239,68,68,0.03)' : 'rgba(34,197,94,0.03)') : 'transparent' }}>
-                      <td style={{ padding: '10px 16px', color: C.text, fontWeight: 500 }}>{item.product_name}</td>
-                      <td style={{ padding: '10px 16px', textAlign: 'center', color: C.muted }}>{item.expected_qty}</td>
-                      <td style={{ padding: '10px 16px', textAlign: 'center' }}>
+                      <td style={{ padding: '10px 8px', color: C.text, fontWeight: 500 }}>{item.product_name}</td>
+                      <td style={{ padding: '10px 8px', textAlign: 'center', color: C.muted }}>{item.expected_qty}</td>
+                      <td style={{ padding: '10px 8px', textAlign: 'center' }}>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min="0"
+                          disabled={finished}
+                          aria-label={'Counted ' + item.product_name}
                           value={counted}
                           onChange={e => setCounts(prev => ({ ...prev, [item.id]: e.target.value }))}
                           onBlur={e => saveCount(item.id, e.target.value)}
@@ -410,7 +428,7 @@ export default function StocktakePage() {
                           style={{ width: 70, padding: '4px 8px', borderRadius: 6, border: '1px solid ' + (counted !== '' ? (hasDiff ? (variance! < 0 ? 'rgba(239,68,68,0.5)' : 'rgba(34,197,94,0.5)') : 'rgba(34,197,94,0.4)') : C.border), background: 'rgba(255,255,255,0.05)', color: C.text, fontSize: 13, fontFamily: 'inherit', outline: 'none', textAlign: 'center' }}
                         />
                       </td>
-                      <td style={{ padding: '10px 16px', textAlign: 'center', fontWeight: 700, color: variance == null ? C.dim : variance === 0 ? C.green : variance < 0 ? C.red : C.amber }}>
+                      <td style={{ padding: '10px 8px', textAlign: 'center', fontWeight: 700, color: variance == null ? C.dim : variance === 0 ? C.green : variance < 0 ? C.red : C.amber }}>
                         {variance == null ? '—' : variance === 0 ? '✓' : (variance > 0 ? '+' : '') + variance}
                       </td>
                     </tr>

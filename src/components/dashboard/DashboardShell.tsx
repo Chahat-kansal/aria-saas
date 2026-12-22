@@ -1,4 +1,5 @@
 'use client';
+import PhoneTables from '@/components/ui/PhoneTables'
 import { useState, useEffect, useRef } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
 import { Sidebar } from '@/components/dashboard/Sidebar';
@@ -136,7 +137,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {/* Mobile top bar */}
         {!isAskAria && (
         <div
-          className="md:hidden flex-shrink-0 flex items-center gap-3 px-4"
+          className="md:hidden flex-shrink-0 flex items-center gap-2 px-3"
           style={{
             height: 52,
             background: '#13131a',
@@ -154,7 +155,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             aria-expanded={mobileOpen}
             aria-controls="aria-mobile-nav"
             className="flex items-center justify-center rounded-lg transition-colors"
-            style={{ width: 36, height: 36, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}
+            style={{ width: 44, height: 44, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}
           >
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} width={16} height={16} style={{ color: 'rgba(255,255,255,0.7)' }}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
@@ -171,7 +172,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_EVENT))}
             aria-label="Search pages and past threads"
             className="flex items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7FB897]"
-            style={{ width: 36, height: 36, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}
+            style={{ width: 44, height: 44, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}
           >
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} width={16} height={16} style={{ color: 'rgba(255,255,255,0.7)' }} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Z" />
@@ -183,7 +184,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             onClick={() => showAriaBriefing()}
             aria-label="Daily briefing"
             className="flex items-center gap-1.5 rounded-lg transition-colors"
-            style={{ padding: '6px 12px', background: 'rgba(29,158,117,0.1)', border: '1px solid rgba(29,158,117,0.25)', color: '#1D9E75', fontSize: 12, fontWeight: 600 }}
+            style={{ padding: '6px 12px', minHeight: 44, background: 'rgba(29,158,117,0.1)', border: '1px solid rgba(29,158,117,0.25)', color: '#2FB98C', fontSize: 12, fontWeight: 600 }}
           >
             <span style={{ width: 14, height: 14, borderRadius: '50%', background: '#1D9E75', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <span style={{ fontSize: 7, fontWeight: 700, color: '#fff' }}>A</span>
@@ -218,6 +219,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
         <AriaCommandBar />
+        {!isAskAria && <PhoneTables />}
         {/* PARITY-15A PHASE 2 — `?` opens the shortcut sheet; the keys it lists are handled here */}
         <KeyboardShortcuts />
       </div>

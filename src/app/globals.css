@@ -533,6 +533,53 @@ html.intro-pending body {
   body[data-fab-state="tucked"] .aria-fab-brain { transform: translateX(36px) !important; opacity: 0.85; }
   /* FIX-ROUND-4B Phase 3 — decoration that only makes sense on a wide screen (e.g. Staff's tab divider). */
   .m-hide-phone { display: none !important; }
+
+  /* PHONE-PASS (23 Dec 2026) — one rule for finger-sized controls instead of a fix per screen. Every button,
+     select and text field in the dashboard is at least 40px tall, and an icon-only button at least 40px wide.
+     Left alone: switches (their knob is positioned inside a fixed track) and anything marked `m-tap-ok`
+     (e.g. a 7-across calendar grid, where a wider cell would push the page sideways). */
+  #main-content :is(button, select, [role="tab"]):not([role="switch"], .m-tap-ok, [style*="position: relative"][style*="width: 3"], [style*="position: relative"][style*="width: 4"], .relative.rounded-full),
+  #main-content input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .m-tap-ok) { min-height: 40px; }
+  /* Icon buttons only: a min-width on a worded button lets a flex row squeeze it below its own words. */
+  #main-content button:is(:has(> svg:only-child), [aria-label]):not([role="switch"], .m-tap-ok, .relative.rounded-full) { min-width: 40px; }
+  /* A link styled as a button (padding and a background) follows the same rule. */
+  #main-content a[style*="padding"]:not(.m-tap-ok) { min-height: 40px; }
+  /* The row holding the page title and its buttons wraps. It never did, so the buttons kept their width and the title
+     was squeezed to a letter or two per line. The title keeps a readable width and the buttons take the next line. */
+  #main-content :is([style*="space-between"], .justify-between):is(:has(> h1), :has(> div > h1)) { flex-wrap: wrap !important; row-gap: 10px !important; }
+  #main-content :is([style*="space-between"], .justify-between) > div:has(> h1) { flex: 1 1 220px; min-width: 0; }
+  #main-content :is([style*="space-between"], .justify-between):is(:has(> h1), :has(> div > h1)) > div:not(:has(> h1)) { flex-wrap: wrap !important; flex-shrink: 1 !important; max-width: 100%; }
+  /* A card with an icon, words and buttons in one row: the buttons go under the words. */
+  .m-card-row { flex-wrap: wrap !important; row-gap: 10px !important; }
+  .m-card-row > .m-card-words { flex: 1 1 calc(100% - 56px) !important; min-width: 0 !important; }
+  .m-only-phone { display: block !important; }
+  /* A grid that names no columns gives its only column the width of its longest line. */
+  #main-content .grid:not([class*=" grid-cols-"], [class^="grid-cols-"]) { grid-template-columns: minmax(0, 1fr); }
+  /* A long word breaks instead of pushing its card, and headings never go below a readable column. */
+  #main-content :is(h1, h2, h3, p, li, td, dd) { overflow-wrap: break-word; }
+
+  /* PHONE-PASS — any table too wide for the phone, one card per row (lib/ui/phone-tables.ts decides, PhoneTables.tsx
+     marks it). A grid, not a flex row, so a cell holding two lines keeps them under each other beside its label. */
+  table[data-phone-cards] { min-width: 0 !important; width: 100% !important; }
+  table[data-phone-cards], table[data-phone-cards] > :is(tbody, tfoot), table[data-phone-cards] > :is(tbody, tfoot) > tr { display: block; }
+  table[data-phone-cards] > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table[data-phone-cards] > :is(tbody, tfoot) > tr { padding: 10px 0; border-bottom: 1px solid var(--divider, rgba(127,184,151,0.16)); }
+  table[data-phone-cards] > :is(tbody, tfoot) > tr > td {
+    display: grid; grid-template-columns: minmax(88px, max-content) minmax(0, 1fr); column-gap: 14px; align-items: center; justify-items: end;
+    width: auto !important; max-width: none !important; min-width: 0 !important; padding: 5px 14px !important;
+    text-align: right !important; white-space: normal !important; overflow-wrap: anywhere;
+  }
+  table[data-phone-cards] > :is(tbody, tfoot) > tr > td > * { grid-column: 2; max-width: 100%; }
+  table[data-phone-cards] > :is(tbody, tfoot) > tr > td[data-label]::before {
+    content: attr(data-label); grid-column: 1; grid-row: 1 / span 12; justify-self: start; text-align: left;
+    font-family: var(--font-inter, Inter), sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-tertiary, #8A988A);
+  }
+  /* The first column names the row, so it is the card's title: no label, on the left. */
+  table[data-phone-cards] > tbody > tr > td[data-label]:first-child { grid-template-columns: minmax(0, 1fr); justify-items: start; text-align: left !important; font-weight: 600; }
+  table[data-phone-cards] > tbody > tr > td[data-label]:first-child::before { display: none; }
+  table[data-phone-cards] > tbody > tr > td[data-label]:first-child > * { grid-column: 1; }
+  table[data-phone-cards] > :is(tbody, tfoot) > tr > td:empty { display: none; }
+  table[data-phone-cards] > :is(tbody, tfoot) > tr > td[colspan]:not([colspan="1"]) { display: block; text-align: center !important; }
   body[data-fab-state="hidden"] .aria-fab-talk,
   body[data-fab-state="hidden"] .aria-fab-brain {
     transform: translateX(72px) !important; opacity: 0 !important; pointer-events: none !important;
@@ -547,6 +594,9 @@ html.intro-pending body {
     transform: translateX(calc(100% + var(--m-dock-offset, 24px))) !important; opacity: 0 !important; pointer-events: none !important;
   }
 }
+
+/* PHONE-PASS — shown only by the phone block above. */
+@media (min-width: 641px) { .m-only-phone { display: none !important; } }
 
 /* FIX-ROUND-3B — `m-example-ph`: an input whose placeholder is an EXAMPLE, drawn faint and italic so it
    never reads as saved data (same treatment Settings uses — phone audit rows 22 and 55). All sizes. */

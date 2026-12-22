@@ -113,7 +113,7 @@ function IncidentGuide() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold text-white">I&apos;ve been scammed</h2>
-          <p className="text-[12px] text-[rgba(255,255,255,0.45)]">Step-by-step help, in the right order. Aria records when you did each step — useful when you dispute it with your bank.</p>
+          <p className="text-[12px] text-[rgba(255,255,255,0.55)]">Step-by-step help, in the right order. Aria records when you did each step — useful when you dispute it with your bank.</p>
         </div>
         {!open && (
           <button onClick={() => setOpen(true)} className="text-[13px] font-semibold px-4 py-2 rounded-xl text-white bg-red-500/80 hover:bg-red-500">Get help now</button>
@@ -174,10 +174,10 @@ function IncidentGuide() {
                         onChange={e => setRefs(r => ({ ...r, [s.id]: e.target.value }))}
                         maxLength={40}
                         placeholder="Reference number (optional)"
-                        className="mt-2 w-full sm:w-64 rounded-lg px-3 py-1.5 text-[12px] text-white bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] placeholder:text-[rgba(255,255,255,0.3)]"
+                        className="mt-2 w-full sm:w-64 rounded-lg px-3 py-1.5 text-[12px] text-white bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] placeholder:text-[rgba(255,255,255,0.5)]"
                       />
                     )}
-                    {d && d.reference && <div className="text-[11px] text-[rgba(255,255,255,0.45)] mt-1">{'Reference: ' + d.reference}</div>}
+                    {d && d.reference && <div className="text-[11px] text-[rgba(255,255,255,0.55)] mt-1">{'Reference: ' + d.reference}</div>}
                   </li>
                 )
               })}
@@ -189,7 +189,7 @@ function IncidentGuide() {
 
       {past && past.length > 0 && (
         <div className="mt-6">
-          <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.4)] mb-2">Your record</h3>
+          <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.55)] mb-2">Your record</h3>
           <ul className="space-y-2">
             {past.map(p => (
               <li key={p.incident_id} className="text-[12px] text-[rgba(255,255,255,0.6)]">
@@ -239,7 +239,7 @@ export default function ScamCheckPage() {
     <div className="flex-1 overflow-y-auto bg-[#0d0d14] min-h-screen">
       <div className="max-w-3xl mx-auto px-6 py-8">
         <h1 className="text-xl font-semibold text-white mb-1">Pause before you pay</h1>
-        <p className="text-sm text-[rgba(255,255,255,0.45)] mb-6">
+        <p className="text-sm text-[rgba(255,255,255,0.55)] mb-6">
           Got a message, link, call or invoice that wants money, a code or a login? Paste it here first.
           Aria checks it and tells you what to do. Nothing you paste is saved.
         </p>
@@ -266,10 +266,10 @@ export default function ScamCheckPage() {
           placeholder={current.placeholder}
           rows={kind === 'link' ? 2 : 7}
           maxLength={8000}
-          className="w-full rounded-2xl p-4 text-sm text-white bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[rgba(127,184,151,0.5)] placeholder:text-[rgba(255,255,255,0.3)]"
+          className="w-full rounded-2xl p-4 text-sm text-white bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] focus:outline-none focus:border-[rgba(127,184,151,0.5)] placeholder:text-[rgba(255,255,255,0.5)]"
         />
         <div className="flex items-center justify-between mt-3">
-          <span className="text-[11px] text-[rgba(255,255,255,0.3)]">Owner-only · checked once, not stored</span>
+          <span className="text-[11px] text-[rgba(255,255,255,0.5)]">Owner-only · checked once, not stored</span>
           <button
             onClick={runCheck}
             disabled={busy || !text.trim()}
@@ -291,12 +291,12 @@ export default function ScamCheckPage() {
 
             {result.signals.length > 0 && (
               <div className="mb-4">
-                <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.4)] mb-2">Why</h3>
+                <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.55)] mb-2">Why</h3>
                 <ul className="space-y-2">
                   {result.signals.map((s, i) => (
                     <li key={s.id + i} className="text-sm">
                       <span className="text-white">{s.label}</span>
-                      {s.source === 'ai' && <span className="text-[10px] ml-2 text-[rgba(255,255,255,0.35)]">spotted by Aria&apos;s AI</span>}
+                      {s.source === 'ai' && <span className="text-[10px] ml-2 text-[rgba(255,255,255,0.55)]">spotted by Aria&apos;s AI</span>}
                       <div className="text-[12px] text-[rgba(255,255,255,0.5)]">{s.why}</div>
                     </li>
                   ))}
@@ -313,7 +313,7 @@ export default function ScamCheckPage() {
               </ul>
             )}
 
-            <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.4)] mb-2">What to do</h3>
+            <h3 className="text-[12px] uppercase tracking-wide text-[rgba(255,255,255,0.55)] mb-2">What to do</h3>
             <ol className="space-y-2 list-decimal list-inside">
               {result.steps.map(s => (
                 <li key={s.id} className="text-sm text-[rgba(255,255,255,0.8)]">

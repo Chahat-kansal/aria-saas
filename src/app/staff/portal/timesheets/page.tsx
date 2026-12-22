@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { addDaysYmd } from '@/lib/date-au'
+import { venueHm, venueYmd } from '@/lib/ui/venue-time'
 
 interface Timesheet {
   id: string; clock_in: string; clock_out: string | null
@@ -21,17 +23,15 @@ const SHADOW    = '0 1px 2px rgba(45,82,64,.06), 0 8px 24px rgba(45,82,64,.06)'
 const DOW_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
 
 // ─── Week helpers ─────────────────────────────────────────────────────────
-function weekMonday(clockIn: string): string {
-  const d   = new Date(clockIn)
-  const day = d.getDay() || 7          // Mon=1 … Sun=7
-  const mon = new Date(d)
-  mon.setDate(d.getDate() - day + 1)
-  return mon.toISOString().slice(0, 10)
+// PHONE-PASS — weeks, days and times are the venue's. Staff used to read their 9 am start as 22:00 the day before.
+function weekMonday(clockIn: string, tz: string | null): string {
+  const ymd = venueYmd(clockIn, tz)
+  const day = new Date(ymd + 'T12:00:00Z').getUTCDay() || 7   // Mon=1 … Sun=7
+  return addDaysYmd(ymd, 1 - day)
 }
 
 function weekLabel(monDate: string): string {
-  const d = new Date(monDate)
-  return 'Week of ' + d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
+  return 'Week of ' + new Date(monDate + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
 
 // ─── Status chip + left-border ────────────────────────────────────────────
@@ -72,6 +72,7 @@ function SkeletonCard() {
 export default function StaffTimesheetsPage() {
   const [timesheets, setTimesheets] = useState<Timesheet[]>([])
   const [totalHours, setTotalHours] = useState(0)
+  const [tz, setTz] = useState<string | null>(null)
   const [loading,    setLoading]    = useState(true)
 
   // ── Data fetch — PRESERVED EXACTLY ───────────────────────────────────────
@@ -80,6 +81,7 @@ export default function StaffTimesheetsPage() {
       .then(r => r.json())
       .then((j: { timesheets?: Timesheet[]; totalHours?: number }) => {
         setTimesheets(j.timesheets ?? [])
+        setTz(j.timezone ?? null)
         setTotalHours(Number(j.totalHours) || 0)
         setLoading(false)
       })
@@ -102,7 +104,7 @@ export default function StaffTimesheetsPage() {
   )
 
   // Group by ISO week, most recent first
-  const weekKeys = Array.from(new Set(timesheets.map(t => weekMonday(t.clock_in)))).sort().reverse()
+  const weekKeys = Array.from(new Set(timesheets.map(t => weekMonday(t.clock_in, tz)))).sort().reverse()
 
   return (
     <div>
@@ -171,7 +173,7 @@ export default function StaffTimesheetsPage() {
       {timesheets.length > 0 && (
         <div>
           {weekKeys.map(week => {
-            const entries = timesheets.filter(t => weekMonday(t.clock_in) === week)
+            const entries = timesheets.filter(t => weekMonday(t.clock_in, tz) === week)
             return (
               <div key={week} style={{ marginBottom: 28 }}>
 
@@ -186,9 +188,9 @@ export default function StaffTimesheetsPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {entries.map(t => {
                     const st      = entryStyle(t)
-                    const date    = new Date(t.clock_in)
-                    const inTime  = t.clock_in.slice(11, 16)
-                    const outTime = t.clock_out ? t.clock_out.slice(11, 16) : null
+                    const date    = new Date(venueYmd(t.clock_in, tz) + 'T12:00:00')
+                    const inTime  = venueHm(t.clock_in, tz)
+                    const outTime = t.clock_out ? venueHm(t.clock_out, tz) : null
 
                     return (
                       <div key={t.id} style={{

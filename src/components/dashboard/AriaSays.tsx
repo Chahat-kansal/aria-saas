@@ -30,9 +30,9 @@ export function invalidateAriaInsight(businessId: string | null | undefined, pag
 }
 
 const COLORS: Record<Priority, { bg: string; border: string; text: string; dim: string }> = {
-  critical: { bg: 'rgba(239,68,68,0.06)', border: 'rgba(239,68,68,0.25)', text: '#F87171', dim: 'rgba(248,113,113,0.7)' },
-  warning:  { bg: 'rgba(245,158,11,0.06)', border: 'rgba(245,158,11,0.25)', text: '#F59E0B', dim: 'rgba(245,158,11,0.7)' },
-  info:     { bg: 'rgba(127,184,151,0.06)', border: 'rgba(127,184,151,0.25)', text: '#7FB897', dim: 'rgba(127,184,151,0.7)' },
+  critical: { bg: 'rgba(239,68,68,0.06)', border: 'rgba(239,68,68,0.25)', text: '#F87171', dim: 'rgba(248,113,113,0.9)' },
+  warning:  { bg: 'rgba(245,158,11,0.06)', border: 'rgba(245,158,11,0.25)', text: '#F59E0B', dim: 'rgba(245,158,11,0.9)' },
+  info:     { bg: 'rgba(127,184,151,0.06)', border: 'rgba(127,184,151,0.25)', text: '#7FB897', dim: 'rgba(127,184,151,0.9)' },
 }
 
 interface Props {

@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 
@@ -17,7 +18,7 @@ interface Suggestion {
 
 const C = {
   bg: '#0d0d14', card: '#13131a', border: 'rgba(255,255,255,0.07)',
-  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.3)',
+  text: '#e8ede7', muted: 'rgba(255,255,255,0.5)', dim: 'rgba(255,255,255,0.5)',
   green: '#7FB897', sage: '#2D5240', amber: '#F59E0B', red: '#EF4444',
 }
 
@@ -58,11 +59,11 @@ export default function DynamicPricingPage() {
   }
 
   async function action(id: string, act: 'approve' | 'reject') {
-    await fetch('/api/aria/dynamic-pricing', {
+    if (!(await saveFetch('/api/aria/dynamic-pricing', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, action: act }),
-    })
+    })).ok) return
     load()
   }
 
@@ -71,7 +72,7 @@ export default function DynamicPricingPage() {
     setApplyingAll(true)
     for (const s of pending) {
       try {
-        await fetch('/api/aria/dynamic-pricing', {
+        await saveFetch('/api/aria/dynamic-pricing', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: s.id, action: 'approve' }),
@@ -146,7 +147,7 @@ export default function DynamicPricingPage() {
               const pct = s.current_price > 0 ? (delta / s.current_price) * 100 : 0
               const up = delta > 0
               return (
-                <div key={s.id} style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.02)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: '2fr 1.5fr 2fr auto', gap: 14, alignItems: 'center' }}>
+                <div key={s.id} style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.02)', border: '1px solid ' + C.border, borderRadius: 10, display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1.5fr) minmax(0,2fr) auto', gap: 14, alignItems: 'center' }}>
                   <div>
                     <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{s.pos_products?.name ?? 'Product'}</p>
                     {s.pos_products?.stock_quantity != null && (

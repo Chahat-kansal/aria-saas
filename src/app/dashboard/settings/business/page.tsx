@@ -89,7 +89,7 @@ export default function BusinessHubSettingsPage() {
             {manualAddress ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <input style={inp} value={address.address} onChange={e => setAddress(a => ({ ...a, address: e.target.value }))} placeholder="Street address" />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
                   <input style={inp} value={address.city} onChange={e => setAddress(a => ({ ...a, city: e.target.value }))} placeholder="Suburb" />
                   <input style={inp} value={address.business_state} onChange={e => setAddress(a => ({ ...a, business_state: e.target.value }))} placeholder="State" />
                 </div>

@@ -14,7 +14,7 @@ function ConfidenceBar({ confidence }: { confidence: number }) {
   const color = confidence >= 0.8 ? '#7FB897' : confidence >= 0.5 ? '#8AA9C9' : '#E8A33D'
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-      <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.35)' }}>Confidence</span>
+      <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.55)' }}>Confidence</span>
       <div style={{ flex: '0 0 auto', width: 100, height: 4, borderRadius: 999, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${Math.round(confidence * 100)}%`, background: color, transition: 'width 300ms' }} />
       </div>
@@ -37,7 +37,7 @@ function TextList({ label, items, dot }: { label: string; items: string[]; dot: 
     <div style={{ marginBottom: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: dot, flexShrink: 0 }} />
-        <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.4)' }}>{label}</span>
+        <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.55)' }}>{label}</span>
       </div>
       <ul style={{ margin: 0, padding: '0 0 0 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {items.map((it, i) => <li key={i} style={{ fontSize: 12, color: 'rgba(255,255,255,0.65)', lineHeight: 1.5, listStyle: 'disc' }}>{it}</li>)}
@@ -56,7 +56,7 @@ export function AriaWhyPanel({ contract }: { contract: AriaIntelligenceContract 
     <div style={{ marginTop: 12 }}>
       <button
         onClick={() => setExpanded(v => !v)}
-        style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 11, color: 'rgba(255,255,255,0.4)', fontFamily: 'inherit' }}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 11, color: 'rgba(255,255,255,0.55)', fontFamily: 'inherit' }}
       >
         <span>{expanded ? 'Hide' : 'How Aria knows this'}</span>
         <span style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', fontSize: 9 }}>▼</span>
@@ -66,7 +66,7 @@ export function AriaWhyPanel({ contract }: { contract: AriaIntelligenceContract 
           <ConfidenceBar confidence={contract.confidence} />
           {contract.facts.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.4)', marginBottom: 6 }}>Facts</div>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.55)', marginBottom: 6 }}>Facts</div>
               <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {contract.facts.map((f, i) => <FigureRow key={i} label={f.label} value={f.value} grounding={f.provenance.grounding} />)}
               </ul>
@@ -74,7 +74,7 @@ export function AriaWhyPanel({ contract }: { contract: AriaIntelligenceContract 
           )}
           {contract.calculations.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.4)', marginBottom: 6 }}>Calculations</div>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.55)', marginBottom: 6 }}>Calculations</div>
               <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {contract.calculations.map((c, i) => <FigureRow key={i} label={c.label} value={c.value} grounding={c.provenance.grounding} />)}
               </ul>

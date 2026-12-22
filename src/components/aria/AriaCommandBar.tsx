@@ -316,7 +316,7 @@ export function AriaCommandBar() {
             onChange={e => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Ask Aria anything…"
-            className="flex-1 bg-transparent text-white text-base outline-none placeholder:text-[rgba(255,255,255,0.3)]"
+            className="flex-1 bg-transparent text-white text-base outline-none placeholder:text-[rgba(255,255,255,0.5)]"
             role="combobox"
             aria-label="Search pages, past threads, or ask Aria"
             aria-expanded={items.length > 0}
@@ -332,7 +332,7 @@ export function AriaCommandBar() {
               ))}
             </div>
           )}
-          <kbd className="text-[10px] text-[rgba(255,255,255,0.25)] border border-[rgba(255,255,255,0.1)] rounded px-1.5 py-0.5 flex-shrink-0 hidden sm:inline">ESC</kbd>
+          <kbd className="text-[10px] text-[rgba(255,255,255,0.5)] border border-[rgba(255,255,255,0.1)] rounded px-1.5 py-0.5 flex-shrink-0 hidden sm:inline">ESC</kbd>
           {/* PARITY-15A — a phone has no Escape key */}
           <button onClick={() => setOpen(false)} aria-label="Close search"
             className="sm:hidden text-[rgba(255,255,255,0.5)] text-sm px-2 py-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7FB897]">✕</button>
@@ -349,7 +349,7 @@ export function AriaCommandBar() {
         {/* Quick actions (no query) */}
         {!query && (
           <div className="p-3">
-            <p className="text-[10px] font-semibold text-[rgba(255,255,255,0.3)] uppercase tracking-wider px-2 mb-2">Quick actions</p>
+            <p className="text-[10px] font-semibold text-[rgba(255,255,255,0.5)] uppercase tracking-wider px-2 mb-2">Quick actions</p>
             <div className="space-y-0.5">
               {QUICK_ACTIONS.map(a => (
                 <button key={a.label} onClick={() => setQuery(a.label)}
@@ -400,9 +400,9 @@ export function AriaCommandBar() {
                   <span className="text-base flex-shrink-0" aria-hidden="true">{icon}</span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-white truncate">{label}</p>
-                    <p className="text-[11px] text-[rgba(255,255,255,0.4)] truncate">{sub}</p>
+                    <p className="text-[11px] text-[rgba(255,255,255,0.55)] truncate">{sub}</p>
                   </div>
-                  {isSelected && <kbd className="text-[10px] text-[rgba(255,255,255,0.3)] border border-[rgba(255,255,255,0.1)] rounded px-1.5 py-0.5 flex-shrink-0">↵</kbd>}
+                  {isSelected && <kbd className="text-[10px] text-[rgba(255,255,255,0.5)] border border-[rgba(255,255,255,0.1)] rounded px-1.5 py-0.5 flex-shrink-0">↵</kbd>}
                 </button>
               );
             })}
@@ -410,7 +410,7 @@ export function AriaCommandBar() {
         )}
 
         <div className="px-5 py-2.5 border-t border-[rgba(255,255,255,0.05)] flex items-center gap-4">
-          <span className="text-[10px] text-[rgba(255,255,255,0.2)]">↑↓ navigate · ↵ select · ESC close · ? shortcuts</span>
+          <span className="text-[10px] text-[rgba(255,255,255,0.5)]">↑↓ navigate · ↵ select · ESC close · ? shortcuts</span>
         </div>
       </div>
       <style jsx global>{`

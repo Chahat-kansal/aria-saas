@@ -141,7 +141,7 @@ export default function ImportProductsPage() {
           {file && (
             <button onClick={runImport} disabled={importing}
               className="w-full py-3 rounded-xl text-sm font-semibold disabled:opacity-50"
-              style={{ background: '#2D5240', color: '#7FB897' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2' }}>
               {importing ? progress || 'Importing…' : `Import "${file.name}"`}
             </button>
           )}
@@ -185,7 +185,7 @@ export default function ImportProductsPage() {
           <div className="flex gap-3">
             <Link href="/pos/products"
               className="flex-1 py-2 rounded-xl text-sm font-medium text-center"
-              style={{ background: '#2D5240', color: '#7FB897' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2' }}>
               View products →
             </Link>
             <button onClick={reset}

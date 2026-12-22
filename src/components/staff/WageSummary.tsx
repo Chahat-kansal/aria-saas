@@ -39,9 +39,9 @@ export default function WageSummary({ summary, weekDays }: Props) {
           const label = new Date(day + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short' })
           return (
             <div key={day} className="text-center">
-              <div style={{ color: 'rgba(255,255,255,0.4)' }}>{label}</div>
+              <div style={{ color: 'rgba(255,255,255,0.55)' }}>{label}</div>
               <div className="font-medium text-white">{d ? `$${(d.cost_cents / 100).toFixed(0)}` : '—'}</div>
-              <div className="text-[10px]" style={{ color: 'rgba(255,255,255,0.3)' }}>{d ? `${d.shift_count}sh` : ''}</div>
+              <div className="text-[10px]" style={{ color: 'rgba(255,255,255,0.5)' }}>{d ? `${d.shift_count}sh` : ''}</div>
             </div>
           )
         })}

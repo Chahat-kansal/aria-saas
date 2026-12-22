@@ -141,7 +141,7 @@ export default function PayrollPage() {
       </div>
 
       {/* YTD summary */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 20 }}>
+      <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 10, marginBottom: 20 }}>
         {[
           { label: 'Total gross (all runs)', value: $(totalGross), color: C.text },
           { label: 'Tax withheld (PAYG)', value: $(totalTax), color: C.amber },
@@ -157,7 +157,7 @@ export default function PayrollPage() {
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 20 }}>
         {(['runs', 'settings'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? C.green : C.muted }}>
+          <button key={t} onClick={() => setTab(t)} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: tab === t ? 600 : 400, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
             {t === 'runs' ? 'Payroll runs' : 'Staff bank details'}
           </button>
         ))}
@@ -178,7 +178,7 @@ export default function PayrollPage() {
                 <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>Period end</label>
                 <input type="date" value={periodEnd} onChange={e => setPeriodEnd(e.target.value)} style={INP} />
               </div>
-              <button onClick={create} disabled={creating} style={{ padding: '8px 20px', borderRadius: 8, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+              <button onClick={create} disabled={creating} style={{ padding: '8px 20px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
                 {creating ? 'Generating…' : '✦ Generate payroll run'}
               </button>
             </div>
@@ -200,7 +200,7 @@ export default function PayrollPage() {
                   <div key={run.id} style={{ background: C.card, borderRadius: 14, border: `1px solid ${C.border}`, overflow: 'hidden' }}>
                     {/* Run header */}
                     <div onClick={() => setExpanded(isExpanded ? null : run.id)}
-                      style={{ padding: '14px 18px', cursor: 'pointer', display: 'grid', gridTemplateColumns: '1fr auto auto auto auto', gap: 16, alignItems: 'center' }}>
+                      style={{ padding: '14px 18px', cursor: 'pointer', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto auto auto', gap: 16, alignItems: 'center' }}>
                       <div>
                         <p style={{ fontWeight: 700, fontSize: 14 }}>{new Date(run.period_start).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} – {new Date(run.period_end).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                         <p style={{ fontSize: 12, color: C.muted }}>{run.staff_count} staff · {new Date(run.created_at).toLocaleDateString('en-AU')}</p>
@@ -229,7 +229,7 @@ export default function PayrollPage() {
                         <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                           {run.status === 'draft' && (
                             <button onClick={() => approve(run.id)} disabled={approving === run.id}
-                              style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 12 }}>
+                              style={{ padding: '7px 16px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 12 }}>
                               {approving === run.id ? 'Approving…' : '✓ Approve payroll run'}
                             </button>
                           )}
@@ -367,7 +367,7 @@ export default function PayrollPage() {
                 return (
                   <div key={m.id} style={{ background: C.card, borderRadius: 12, padding: '14px 18px', border: `1px solid ${C.border}` }}>
                     <p style={{ fontWeight: 600, fontSize: 14, marginBottom: 12 }}>{m.first_name} {m.last_name}</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                       <div>
                         <label style={{ fontSize: 11, color: C.muted, display: 'block', marginBottom: 4 }}>BSB (e.g. 062-000)</label>
                         <input value={e.bsb} onChange={ev => setBankEdits(p => ({ ...p, [m.id]: { ...e, bsb: ev.target.value } }))} placeholder="062-000" style={{ ...INP, width: '100%' }} />
@@ -381,7 +381,7 @@ export default function PayrollPage() {
                         <input value={e.account_name} onChange={ev => setBankEdits(p => ({ ...p, [m.id]: { ...e, account_name: ev.target.value } }))} style={{ ...INP, width: '100%' }} />
                       </div>
                       <button onClick={() => saveStaffBanking(m.id)} disabled={savingStaff === m.id}
-                        style={{ padding: '8px 14px', borderRadius: 8, background: C.darkGreen, color: C.green, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
+                        style={{ padding: '8px 14px', borderRadius: 8, background: C.darkGreen, color: '#9AD0B2', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>
                         {savingStaff === m.id ? 'Saving…' : 'Save'}
                       </button>
                     </div>

@@ -16,7 +16,7 @@ interface LPN {
 
 const STATUS_COLOR: Record<string, string> = {
   active: 'bg-green-500/20 text-green-400',
-  empty: 'bg-white/10 text-white/40',
+  empty: 'bg-white/10 text-white/55',
   despatched: 'bg-blue-500/20 text-blue-400',
   quarantine: 'bg-amber-500/20 text-amber-400',
 };
@@ -75,16 +75,16 @@ export default function LpnPage() {
         <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-colors">New LPN</button>
       </div>
 
-      <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by LPN number…" className="w-full max-w-sm px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+      <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by LPN number…" className="w-full max-w-sm px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
 
       {showAdd && (
         <div className="rounded-xl p-5 space-y-4" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
           <h2 className="text-white font-semibold">New LPN</h2>
-          <input value={form.lpn_number} onChange={e => setForm(f => ({ ...f, lpn_number: e.target.value }))} placeholder="LPN number (e.g. PLT-00123)" className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+          <input value={form.lpn_number} onChange={e => setForm(f => ({ ...f, lpn_number: e.target.value }))} placeholder="LPN number (e.g. PLT-00123)" className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
           <select value={form.lpn_type} onChange={e => setForm(f => ({ ...f, lpn_type: e.target.value }))} className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white text-sm">
             {LPN_TYPES.map(t => <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
           </select>
-          <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes (optional)" rows={2} className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/30 text-sm" />
+          <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes (optional)" rows={2} className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white placeholder-white/50 text-sm" />
           <div className="flex gap-2">
             <button onClick={handleSave} disabled={saving} className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium disabled:opacity-50">{saving ? 'Saving…' : 'Create LPN'}</button>
             <button onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 text-sm">Cancel</button>
@@ -94,12 +94,12 @@ export default function LpnPage() {
 
       <div className="rounded-xl overflow-hidden" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
         {loading ? (
-          <p className="text-white/40 text-sm p-6">Loading…</p>
+          <p className="text-white/55 text-sm p-6">Loading…</p>
         ) : lpns.length === 0 ? (
-          <p className="text-white/40 text-sm p-6">No LPNs found.</p>
+          <p className="text-white/55 text-sm p-6">No LPNs found.</p>
         ) : (
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-white/5 text-white/40 text-xs uppercase tracking-wide">
+            <thead><tr className="border-b border-white/5 text-white/55 text-xs uppercase tracking-wide">
               <th className="text-left px-4 py-3">LPN #</th><th className="text-left px-4 py-3">Type</th><th className="text-left px-4 py-3">Location</th><th className="text-left px-4 py-3">Items</th><th className="text-left px-4 py-3">Weight</th><th className="text-left px-4 py-3">Status</th><th className="text-left px-4 py-3">Actions</th>
             </tr></thead>
             <tbody>

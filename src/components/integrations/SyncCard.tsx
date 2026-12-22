@@ -80,7 +80,7 @@ export function SyncCard({
           {onSync && (
             <button onClick={onSync} disabled={syncing}
               className="w-full py-2 rounded-lg text-sm font-medium disabled:opacity-50"
-              style={{ background: '#2D5240', color: '#7FB897' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2' }}>
               {syncing ? 'Syncing…' : 'Sync now'}
             </button>
           )}
@@ -91,7 +91,7 @@ export function SyncCard({
           {connectHref && (
             <a href={connectHref}
               className="block text-center py-2 rounded-lg text-sm font-medium"
-              style={{ background: '#2D5240', color: '#7FB897' }}>
+              style={{ background: '#2D5240', color: '#9AD0B2' }}>
               Connect {name} →
             </a>
           )}

@@ -18,7 +18,7 @@ export function AriaFreshness({ generatedAt, onRefresh, refreshing }: AriaFreshn
   if (!generatedAt) return null;
 
   return (
-    <p className="text-[11px] text-[rgba(255,255,255,0.25)] mt-1 flex items-center gap-1.5">
+    <p className="text-[11px] text-[rgba(255,255,255,0.5)] mt-1 flex items-center gap-1.5">
       <span className="w-1 h-1 rounded-full bg-[#1D9E75] inline-block" />
       Aria analysed this {timeAgo(generatedAt)}
       <span className="text-[rgba(255,255,255,0.15)]">·</span>

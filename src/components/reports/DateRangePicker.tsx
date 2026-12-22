@@ -57,7 +57,7 @@ function Calendar({ month, from, to, selecting, hoverDate, onSelect, onHover, on
           <button onClick={onNext} style={navBtn}>→</button>
         </div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 1, textAlign: 'center' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 1, textAlign: 'center' }}>
         {['M','T','W','T','F','S','S'].map((d,i) => (
           <div key={i} style={{ fontSize: 9, fontWeight: 700, color: 'var(--text-tertiary)', padding: '2px 0' }}>{d}</div>
         ))}

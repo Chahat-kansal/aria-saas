@@ -1,3 +1,4 @@
+import { DEFAULT_TZ, addDaysYmd, businessToday, toAESTStart } from '@/lib/date-au';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { redirect } from 'next/navigation';
 import { currentGreeting, venueHeading } from '@/lib/greeting';
@@ -76,8 +77,10 @@ export default async function DashboardPage() {
 async function RetailCafeDashboard({ business }: { business: any }) {
   const supabase = createServerSupabaseClient();
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  // PHONE-PASS — venue days. The UTC day had yesterday's takings and bookings showing as today's until about 11 am.
+  const today = businessToday(business.timezone);
+  const todayStart = toAESTStart(today, business.timezone);
+  const yesterdayStart = toAESTStart(addDaysYmd(today, -1), business.timezone);
 
   const [
     { data: activity },
@@ -95,8 +98,8 @@ async function RetailCafeDashboard({ business }: { business: any }) {
     supabase.from('competitor_alerts').select('*').eq('business_id', business.id).order('created_at', { ascending: false }).limit(5),
     supabase.from('customers').select('*').eq('business_id', business.id).in('churn_risk', ['medium', 'high']).limit(5),
     supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', `${today}T00:00:00`).eq('status', 'completed'),
-    supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', `${yesterday}T00:00:00`).lt('created_at', `${today}T00:00:00`).eq('status', 'completed'),
+    supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', todayStart).eq('status', 'completed'),
+    supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', yesterdayStart).lt('created_at', todayStart).eq('status', 'completed'),
     supabase.from('pos_products').select('id, name, stock_quantity, low_stock_threshold').eq('business_id', business.id).eq('track_stock', true).lte('stock_quantity', 5),
     // WIRE-2 — gift card liability for the overview KPI (owners forget this exists)
     supabase.from('pos_gift_cards').select('balance, voided_at').eq('business_id', business.id).eq('is_active', true),
@@ -227,8 +230,8 @@ async function VisaDashboard({ business }: { business: any }) {
                 {alerts.map((a: any) => (
                   <li key={a.id} className="border-b border-[rgba(255,255,255,0.04)] pb-3 last:border-0 last:pb-0">
                     <p className="text-xs text-[rgba(255,255,255,0.8)] font-medium leading-snug">{a.title}</p>
-                    <p className="text-[11px] text-[rgba(255,255,255,0.4)] mt-0.5 leading-snug line-clamp-2">{a.description}</p>
-                    <p className="text-[10px] text-[rgba(255,255,255,0.25)] mt-1">{new Date(a.detected_at).toLocaleDateString('en-AU')}</p>
+                    <p className="text-[11px] text-[rgba(255,255,255,0.55)] mt-0.5 leading-snug line-clamp-2">{a.description}</p>
+                    <p className="text-[10px] text-[rgba(255,255,255,0.5)] mt-1">{new Date(a.detected_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}</p>
                   </li>
                 ))}
               </ul>
@@ -248,7 +251,7 @@ async function VisaDashboard({ business }: { business: any }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.8)] truncate">{c.name}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">{c.visa_type ?? 'Visa application'}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.visa_type ?? 'Visa application'}</p>
                     </div>
                     <StatusPill status={c.status} />
                   </li>
@@ -269,8 +272,8 @@ async function VisaDashboard({ business }: { business: any }) {
                 {news.map((n: any) => (
                   <li key={n.id} className="border-b border-[rgba(255,255,255,0.04)] pb-3 last:border-0 last:pb-0">
                     <p className="text-xs text-[rgba(255,255,255,0.8)] font-medium leading-snug">{n.title}</p>
-                    <p className="text-[11px] text-[rgba(255,255,255,0.35)] mt-0.5">
-                      {n.published_at ? new Date(n.published_at).toLocaleDateString('en-AU') : ''}
+                    <p className="text-[11px] text-[rgba(255,255,255,0.55)] mt-0.5">
+                      {n.published_at ? new Date(n.published_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : ''}
                     </p>
                   </li>
                 ))}
@@ -288,10 +291,10 @@ async function VisaDashboard({ business }: { business: any }) {
                   <li key={v.id} className="flex items-center justify-between gap-2">
                     <div>
                       <p className="text-xs text-[rgba(255,255,255,0.8)]">{v.full_name ?? 'Client'}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.35)]">{v.visa_type ?? 'Visa'}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.55)]">{v.visa_type ?? 'Visa'}</p>
                     </div>
                     <span className="text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full flex-shrink-0">
-                      {v.visa_expiry ? new Date(v.visa_expiry).toLocaleDateString('en-AU') : 'Unknown'}
+                      {v.visa_expiry ? new Date(v.visa_expiry).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : 'Unknown'}
                     </span>
                   </li>
                 ))}
@@ -319,7 +322,7 @@ async function VisaDashboard({ business }: { business: any }) {
 ═══════════════════════════════════════════════════════════ */
 async function TradieProfessionalDashboard({ business }: { business: any }) {
   const supabase = createServerSupabaseClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessToday(business.timezone);
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
 
   const [
@@ -372,7 +375,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.8)] truncate">{b.customer_name ?? b.title ?? 'Job'}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">{b.service ?? b.description ?? ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{b.service ?? b.description ?? ''}</p>
                     </div>
                     {b.amount ? <span className="text-xs text-[#1D9E75] flex-shrink-0">${b.amount}</span> : null}
                   </li>
@@ -391,7 +394,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
                   <li key={q.id} className="flex items-center justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.8)] truncate">{q.customer_name ?? q.title ?? 'Quote'}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">Sent {q.created_at ? new Date(q.created_at).toLocaleDateString('en-AU') : ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">Sent {q.created_at ? new Date(q.created_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : ''}</p>
                     </div>
                     <span className="text-xs text-[rgba(255,255,255,0.6)] flex-shrink-0">${q.quote_amount ?? '—'}</span>
                   </li>
@@ -407,10 +410,10 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
           <ChurnRisk customers={churnCustomers} />
           <DarkCard title="Google rating">
             <div className="text-4xl font-medium text-white mb-1">{business.google_rating || '—'}</div>
-            <p className="text-[11px] text-[rgba(255,255,255,0.35)] mb-4">{business.google_review_count || 0} reviews</p>
+            <p className="text-[11px] text-[rgba(255,255,255,0.55)] mb-4">{business.google_review_count || 0} reviews</p>
             {[5,4,3,2,1].map(s => (
               <div key={s} className="flex items-center gap-2 mb-1.5">
-                <span className="text-[10px] text-[rgba(255,255,255,0.3)] w-3">{s}</span>
+                <span className="text-[10px] text-[rgba(255,255,255,0.5)] w-3">{s}</span>
                 <div className="flex-1 h-1.5 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden">
                   <div className="h-full bg-amber-400 rounded-full" style={{ width: s === Math.round(business.google_rating || 0) ? '60%' : '20%' }} />
                 </div>
@@ -431,7 +434,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
 ═══════════════════════════════════════════════════════════ */
 async function SalonGymDashboard({ business }: { business: any }) {
   const supabase = createServerSupabaseClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessToday(business.timezone);
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
   const in7Days = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -485,7 +488,7 @@ async function SalonGymDashboard({ business }: { business: any }) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.8)] truncate">{b.customer_name ?? b.title ?? 'Booking'}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">{b.service ?? b.description ?? ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{b.service ?? b.description ?? ''}</p>
                     </div>
                     <StatusPill status={b.status ?? 'confirmed'} />
                   </li>
@@ -505,13 +508,13 @@ async function SalonGymDashboard({ business }: { business: any }) {
                   const pct = Math.min(100, (count / 10) * 100);
                   return (
                     <div key={i} className="flex items-center gap-3">
-                      <span className="text-[10px] text-[rgba(255,255,255,0.4)] w-24 flex-shrink-0">
-                        {d.booking_date ? new Date(d.booking_date).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : `Day ${i + 1}`}
+                      <span className="text-[10px] text-[rgba(255,255,255,0.55)] w-24 flex-shrink-0">
+                        {d.booking_date ? new Date(d.booking_date).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ, weekday: 'short', day: 'numeric', month: 'short' }) : `Day ${i + 1}`}
                       </span>
                       <div className="flex-1 h-2 bg-[rgba(255,255,255,0.06)] rounded-full overflow-hidden">
                         <div className={`h-full rounded-full ${pct < 30 ? 'bg-red-400' : pct < 60 ? 'bg-amber-400' : 'bg-[#1D9E75]'}`} style={{ width: (pct + '%') }} />
                       </div>
-                      <span className="text-[10px] text-[rgba(255,255,255,0.3)] w-6 text-right">{count}</span>
+                      <span className="text-[10px] text-[rgba(255,255,255,0.5)] w-6 text-right">{count}</span>
                     </div>
                   );
                 })}
@@ -533,8 +536,8 @@ async function SalonGymDashboard({ business }: { business: any }) {
                     <div className="w-7 h-7 rounded-full bg-[rgba(255,255,255,0.06)] flex items-center justify-center text-[10px] text-[rgba(255,255,255,0.5)] flex-shrink-0">{c.name?.[0] ?? '?'}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.7)] truncate">{c.name}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">
-                        {c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU')}` : 'No visits recorded'}
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">
+                        {c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}` : 'No visits recorded'}
                       </p>
                     </div>
                   </li>
@@ -558,7 +561,7 @@ async function SalonGymDashboard({ business }: { business: any }) {
 ═══════════════════════════════════════════════════════════ */
 async function RealEstateDashboard({ business }: { business: any }) {
   const supabase = createServerSupabaseClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessToday(business.timezone);
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
   const startOfWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -610,7 +613,7 @@ async function RealEstateDashboard({ business }: { business: any }) {
                     <span className="text-[11px] text-[#1D9E75] w-10 flex-shrink-0">{b.time ?? '—'}</span>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.8)] truncate">{b.title ?? b.customer_name ?? 'Inspection'}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">{b.address ?? b.description ?? ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{b.address ?? b.description ?? ''}</p>
                     </div>
                   </li>
                 ))}
@@ -629,7 +632,7 @@ async function RealEstateDashboard({ business }: { business: any }) {
                     <div className="w-7 h-7 rounded-full bg-[rgba(255,255,255,0.06)] flex items-center justify-center text-[10px] text-[rgba(255,255,255,0.5)] flex-shrink-0">{c.name?.[0] ?? '?'}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs text-[rgba(255,255,255,0.7)] truncate">{c.name}</p>
-                      <p className="text-[10px] text-[rgba(255,255,255,0.3)]">{c.created_at ? new Date(c.created_at).toLocaleDateString('en-AU') : ''}</p>
+                      <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.created_at ? new Date(c.created_at).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ }) : ''}</p>
                     </div>
                   </li>
                 ))}
@@ -668,7 +671,7 @@ function DashHeader({ greeting, ownerName, subtitle }: { greeting: string; owner
     <div className="flex items-start justify-between">
       <div>
         <h1 className="text-xl font-medium text-white">{greeting}{ownerName ? ', ' + ownerName : ''}</h1>
-        <p className="text-xs text-[rgba(255,255,255,0.35)] mt-0.5">{subtitle}</p>
+        <p className="text-xs text-[rgba(255,255,255,0.55)] mt-0.5">{subtitle}</p>
       </div>
       <Link href="/dashboard/ask-aria"
         className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium text-white transition-opacity hover:opacity-90"
@@ -685,7 +688,7 @@ function DashHeader({ greeting, ownerName, subtitle }: { greeting: string; owner
 function StatCard({ label, value, change, gradient, border }: { label: string; value: string; change: string; gradient: string; border: string }) {
   return (
     <div className="rounded-xl p-4 border" style={{ background: gradient, borderColor: border }}>
-      <p className="text-[10px] uppercase tracking-[.1em] text-[rgba(255,255,255,0.4)] mb-2">{label}</p>
+      <p className="text-[10px] uppercase tracking-[.1em] text-[rgba(255,255,255,0.55)] mb-2">{label}</p>
       <p className="text-2xl font-medium text-white mb-1">{value}</p>
       <p className="text-[11px] text-[#1D9E75]">{change}</p>
     </div>
@@ -702,13 +705,13 @@ function DarkCard({ title, children, badge, badgeColor, actionHref, actionLabel 
                    badgeColor === 'purple' ? 'text-purple-400 bg-purple-500/20' :
                    badgeColor === 'blue' ? 'text-blue-400 bg-blue-500/20' :
                    badgeColor === 'pink' ? 'text-pink-400 bg-pink-500/20' :
-                   'text-[rgba(255,255,255,0.4)] bg-[rgba(255,255,255,0.05)]';
+                   'text-[rgba(255,255,255,0.55)] bg-[rgba(255,255,255,0.05)]';
   return (
     <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-2xl p-5">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm font-medium text-white">{title}</h2>
         {badge && <span className={`text-[10px] px-2 py-0.5 rounded-full border border-transparent ${badgeCls}`}>{badge}</span>}
-        {actionHref && <Link href={actionHref} className="text-[10px] text-[rgba(255,255,255,0.3)] hover:text-[rgba(255,255,255,0.6)]">{actionLabel}</Link>}
+        {actionHref && <Link href={actionHref} className="text-[10px] text-[rgba(255,255,255,0.5)] hover:text-[rgba(255,255,255,0.6)]">{actionLabel}</Link>}
       </div>
       {children}
     </div>
@@ -718,7 +721,7 @@ function DarkCard({ title, children, badge, badgeColor, actionHref, actionLabel 
 function EmptyState({ text, linkHref, linkLabel }: { text: string; linkHref?: string; linkLabel?: string }) {
   return (
     <div className="py-4 text-center">
-      <p className="text-xs text-[rgba(255,255,255,0.25)] mb-2">{text}</p>
+      <p className="text-xs text-[rgba(255,255,255,0.5)] mb-2">{text}</p>
       {linkHref && <Link href={linkHref} className="text-xs text-[#1D9E75] hover:underline">{linkLabel}</Link>}
     </div>
   );
@@ -729,7 +732,7 @@ function StatusPill({ status }: { status: string }) {
     active: 'text-[#1D9E75] bg-[rgba(29,158,117,0.15)]',
     pending: 'text-amber-400 bg-amber-500/10',
     confirmed: 'text-blue-400 bg-blue-500/10',
-    completed: 'text-[rgba(255,255,255,0.4)] bg-[rgba(255,255,255,0.05)]',
+    completed: 'text-[rgba(255,255,255,0.55)] bg-[rgba(255,255,255,0.05)]',
     expired: 'text-red-400 bg-red-500/10',
   };
   return <span className={`text-[9px] px-1.5 py-0.5 rounded-full capitalize flex-shrink-0 ${map[status] ?? map.pending}`}>{status}</span>;
@@ -748,8 +751,8 @@ function ActivityFeed({ activity }: { activity: any[] | null }) {
               <div className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5" style={{ background: colors[item.action_type] || colors.default }} />
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-[rgba(255,255,255,0.7)] leading-snug">{item.description}</p>
-                <p className="text-[10px] text-[rgba(255,255,255,0.25)] mt-0.5">
-                  {new Date(item.created_at).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}
+                <p className="text-[10px] text-[rgba(255,255,255,0.5)] mt-0.5">
+                  {new Date(item.created_at).toLocaleTimeString('en-AU', { timeZone: DEFAULT_TZ, hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
             </li>
@@ -783,7 +786,7 @@ function ProfitLeaks({ leaks, totalLeakSavings }: { leaks: any[] | null; totalLe
 }
 
 function CompetitorWatch({ competitors }: { competitors: any[] | null }) {
-  const sev: Record<string, string> = { high: 'text-red-400 bg-red-500/10', medium: 'text-amber-400 bg-amber-500/10', low: 'text-[rgba(255,255,255,0.4)] bg-[rgba(255,255,255,0.05)]' };
+  const sev: Record<string, string> = { high: 'text-red-400 bg-red-500/10', medium: 'text-amber-400 bg-amber-500/10', low: 'text-[rgba(255,255,255,0.55)] bg-[rgba(255,255,255,0.05)]' };
   return (
     <DarkCard title="Competitor watch">
       {!competitors?.length ? (
@@ -795,7 +798,7 @@ function CompetitorWatch({ competitors }: { competitors: any[] | null }) {
               <span className={`text-[9px] px-1.5 py-0.5 rounded-full uppercase tracking-wide flex-shrink-0 mt-0.5 ${sev[alert.severity] || sev.low}`}>{alert.severity}</span>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-medium text-[rgba(255,255,255,0.7)]">{alert.competitor_name}</p>
-                <p className="text-[10px] text-[rgba(255,255,255,0.35)] mt-0.5 leading-snug">{alert.description}</p>
+                <p className="text-[10px] text-[rgba(255,255,255,0.55)] mt-0.5 leading-snug">{alert.description}</p>
               </div>
             </li>
           ))}
@@ -806,7 +809,7 @@ function CompetitorWatch({ competitors }: { competitors: any[] | null }) {
 }
 
 function ChurnRisk({ customers }: { customers: any[] | null }) {
-  const map: Record<string, string> = { high: 'text-red-400 bg-red-500/10', medium: 'text-amber-400 bg-amber-500/10', low: 'text-[rgba(255,255,255,0.3)] bg-[rgba(255,255,255,0.05)]' };
+  const map: Record<string, string> = { high: 'text-red-400 bg-red-500/10', medium: 'text-amber-400 bg-amber-500/10', low: 'text-[rgba(255,255,255,0.5)] bg-[rgba(255,255,255,0.05)]' };
   return (
     <DarkCard title="Churn risk">
       {!customers?.length ? (
@@ -818,7 +821,7 @@ function ChurnRisk({ customers }: { customers: any[] | null }) {
               <div className="w-7 h-7 rounded-full bg-[rgba(255,255,255,0.06)] flex items-center justify-center text-[10px] text-[rgba(255,255,255,0.5)] flex-shrink-0">{c.name?.[0] ?? '?'}</div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-[rgba(255,255,255,0.7)] truncate">{c.name}</p>
-                <p className="text-[10px] text-[rgba(255,255,255,0.3)]">{c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU')}` : 'No visits recorded'}</p>
+                <p className="text-[10px] text-[rgba(255,255,255,0.5)]">{c.last_visit ? `Last visit ${new Date(c.last_visit).toLocaleDateString('en-AU', { timeZone: DEFAULT_TZ })}` : 'No visits recorded'}</p>
               </div>
               <span className={`text-[9px] px-1.5 py-0.5 rounded-full capitalize flex-shrink-0 ${map[c.churn_risk] || map.low}`}>{c.churn_risk}</span>
             </li>

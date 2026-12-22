@@ -730,7 +730,7 @@ export default function SuppliersPage() {
               <div><label className="text-xs mb-1 block" style={{ color: '#6b7280' }}>Minimum order (A$)</label><input type="number" min={0} step={0.01} value={form.minimum_order_cents} onChange={e => setForm(p => ({ ...p, minimum_order_cents: e.target.value }))} className={inputCls} placeholder="0.00" /></div>
             </div>
             <div className="flex gap-2 mt-5">
-              <button onClick={() => { setShowAdd(false); setEditingId(null) }} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)' }}>Cancel</button>
+              <button onClick={() => { setShowAdd(false); setEditingId(null) }} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)' }}>Cancel</button>
               <button onClick={saveSupplier} disabled={saving || !form.name.trim()} className="flex-1 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ background: '#1D9E75' }}>
                 {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add supplier'}
               </button>
@@ -763,7 +763,7 @@ export default function SuppliersPage() {
               This will delete {selectedSupplier?.name ?? 'this supplier'}. This cannot be undone.
             </p>
             <div className="flex gap-2">
-              <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)' }}>Cancel</button>
+              <button onClick={() => setShowDeleteConfirm(false)} className="flex-1 py-2 rounded-xl text-sm" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.55)' }}>Cancel</button>
               <button onClick={async () => {
                 await fetch('/api/warehouse/suppliers/' + selectedSupplierId, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business?.id }) })
                 setShowDeleteConfirm(false); setSelectedSupplierId(null); setActiveTab('overview'); load()

@@ -29,7 +29,7 @@ export function AriaError({ error = 'Unknown error', onRetry, context, onOpenCom
           <p className="text-sm font-medium text-white mb-0.5">
             Aria couldn&apos;t load {context ?? 'this'} right now.
           </p>
-          <p className="text-xs text-[rgba(255,255,255,0.45)] leading-relaxed">
+          <p className="text-xs text-[rgba(255,255,255,0.55)] leading-relaxed">
             {friendlyReason(error)}{' '}
             Try refreshing, or ask Aria in the command bar.
           </p>

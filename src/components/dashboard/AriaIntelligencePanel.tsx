@@ -67,11 +67,11 @@ export function AriaIntelligencePanel({ mode, title = 'Aria Intelligence' }: { m
         <p className="text-sm font-semibold text-white">{title}</p>
       </div>
       {loading ? (
-        <p className="text-sm text-white/45">Checking connected business records...</p>
+        <p className="text-sm text-white/55">Checking connected business records...</p>
       ) : missing.length > 0 || data?.error ? (
         <div>
           <p className="text-sm text-white/60">Not enough live data to generate intelligence yet.</p>
-          {missing.length > 0 && <p className="mt-1 text-xs text-white/35">Missing: {missing.join(', ')}.</p>}
+          {missing.length > 0 && <p className="mt-1 text-xs text-white/55">Missing: {missing.join(', ')}.</p>}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-3">
@@ -93,7 +93,7 @@ export function AriaIntelligencePanel({ mode, title = 'Aria Intelligence' }: { m
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-black/20 p-3">
-      <p className="text-[10px] uppercase tracking-[.12em] text-white/30">{label}</p>
+      <p className="text-[10px] uppercase tracking-[.12em] text-white/50">{label}</p>
       <p className="mt-1 text-xs leading-relaxed text-white/60">{value}</p>
     </div>
   );

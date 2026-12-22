@@ -11,7 +11,7 @@ export default function DashboardError({
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-6">
       <div className="text-4xl">⚠️</div>
       <h2 className="text-lg font-semibold text-white">Something went wrong</h2>
-      <p className="text-sm max-w-sm" style={{ color: 'rgba(255,255,255,0.45)' }}>
+      <p className="text-sm max-w-sm" style={{ color: 'rgba(255,255,255,0.55)' }}>
         Aria hit an unexpected error. Your data is safe.
       </p>
       <button

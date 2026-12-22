@@ -43,6 +43,8 @@ export interface Business {
   square_connected: boolean | null;
   pos_enabled: boolean | null;
   business_model: string | null;
+  /** IANA zone, e.g. Australia/Melbourne. Null means Melbourne (lib/date-au DEFAULT_TZ). */
+  timezone?: string | null;
 }
 
 interface BusinessContextType {

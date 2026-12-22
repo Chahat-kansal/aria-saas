@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -211,12 +212,12 @@ export default function AriaStudioPage() {
 
   const toggleFav = async (a:StudioAsset, e?:React.MouseEvent) => {
     e?.stopPropagation()
-    await fetch('/api/aria/studio',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id,favourite:!a.favourite})})
+    if (!(await saveFetch('/api/aria/studio',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id,favourite:!a.favourite})})).ok) return
     setAssets(p=>p.map(x=>x.id===a.id?{...x,favourite:!x.favourite}:x))
     if (selected?.id===a.id) setSel(p=>p?{...p,favourite:!p.favourite}:null)
   }
   const del = async (id:string) => {
-    await fetch('/api/aria/studio?id='+id,{method:'DELETE'})
+    if (!(await saveFetch('/api/aria/studio?id='+id,{method:'DELETE'})).ok) return
     setAssets(p=>p.filter(x=>x.id!==id)); if(selected?.id===id) setSel(null); showToast('Deleted')
   }
 
@@ -1038,7 +1039,7 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
   const uploadImage = async (file: File) => {
     setUploadingImg(true)
     const fd = new FormData(); fd.append('file', file); fd.append('folder', 'uploads')
-    const r = await fetch('/api/aria/studio/upload', { method: 'POST', body: fd }).then(x=>x.json()).catch(()=>null)
+    const r = await saveFetch('/api/aria/studio/upload', { method: 'POST', body: fd }).then(x=>x.json()).catch(()=>null)
     setUploadingImg(false)
     if (r?.url) { setImageUrl(r.url) }
   }

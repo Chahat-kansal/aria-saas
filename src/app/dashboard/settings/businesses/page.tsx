@@ -107,7 +107,7 @@ export default function BusinessesSettingsPage() {
       <div className="max-w-3xl mx-auto px-6 py-8">
         <div className="mb-8">
           <h1 className="text-xl font-semibold text-white mb-1">Manage Businesses</h1>
-          <p className="text-sm text-[rgba(255,255,255,0.4)]">
+          <p className="text-sm text-[rgba(255,255,255,0.55)]">
             All businesses on your account. Billing is managed per business through Stripe.
           </p>
         </div>
@@ -143,10 +143,10 @@ export default function BusinessesSettingsPage() {
                             autoFocus
                             onKeyDown={e => e.key === 'Enter' && rename(biz.id)}
                           />
-                          <button onClick={() => rename(biz.id)} disabled={saving} className="text-[11px] px-3 py-1.5 rounded-lg bg-[#1D9E75] text-white font-semibold disabled:opacity-50">
+                          <button onClick={() => rename(biz.id)} disabled={saving} className="text-[11px] px-3 py-1.5 rounded-lg bg-[#178260] text-white font-semibold disabled:opacity-50">
                             {saving ? '…' : 'Save'}
                           </button>
-                          <button onClick={() => setEditingId(null)} className="text-[11px] text-[rgba(255,255,255,0.4)] hover:text-white">
+                          <button onClick={() => setEditingId(null)} className="text-[11px] text-[rgba(255,255,255,0.55)] hover:text-white">
                             Cancel
                           </button>
                         </div>
@@ -174,9 +174,9 @@ export default function BusinessesSettingsPage() {
                             Trial ends {new Date(biz.trial_ends_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}
                           </span>
                         )}
-                        <span className="text-[10px] text-[rgba(255,255,255,0.25)] capitalize">{biz.industry}</span>
+                        <span className="text-[10px] text-[rgba(255,255,255,0.5)] capitalize">{biz.industry}</span>
                         {biz.abn && (
-                          <span className="text-[10px] text-[rgba(255,255,255,0.25)]">
+                          <span className="text-[10px] text-[rgba(255,255,255,0.5)]">
                             ABN {biz.abn.replace(/(\d{2})(\d{3})(\d{3})(\d{3})/, '$1 $2 $3 $4')}
                             {biz.abn_verified
                               ? <span className="ml-1 text-green-400">✓ Verified</span>
@@ -210,7 +210,7 @@ export default function BusinessesSettingsPage() {
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <button
                           onClick={() => { setEditingId(biz.id); setEditName(biz.name); }}
-                          className="text-[11px] text-[rgba(255,255,255,0.4)] hover:text-white transition-colors px-2 py-1 rounded-lg hover:bg-[rgba(255,255,255,0.05)]"
+                          className="text-[11px] text-[rgba(255,255,255,0.55)] hover:text-white transition-colors px-2 py-1 rounded-lg hover:bg-[rgba(255,255,255,0.05)]"
                         >
                           Rename
                         </button>
@@ -239,7 +239,7 @@ export default function BusinessesSettingsPage() {
                         </button>
                         <button
                           onClick={() => setConfirmDelete(null)}
-                          className="text-[11px] text-[rgba(255,255,255,0.4)] hover:text-white transition-colors px-3 py-1.5"
+                          className="text-[11px] text-[rgba(255,255,255,0.55)] hover:text-white transition-colors px-3 py-1.5"
                         >
                           Cancel
                         </button>
@@ -252,7 +252,7 @@ export default function BusinessesSettingsPage() {
 
             <button
               onClick={() => router.push('/onboarding/industry?new=true')}
-              className="w-full py-4 rounded-2xl border-2 border-dashed border-[rgba(255,255,255,0.1)] text-[12px] font-semibold text-[rgba(255,255,255,0.4)] hover:border-[rgba(255,255,255,0.2)] hover:text-white transition-all"
+              className="w-full py-4 rounded-2xl border-2 border-dashed border-[rgba(255,255,255,0.1)] text-[12px] font-semibold text-[rgba(255,255,255,0.55)] hover:border-[rgba(255,255,255,0.2)] hover:text-white transition-all"
             >
               + Add another business
             </button>

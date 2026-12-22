@@ -64,7 +64,7 @@ export default function RecipeProductionTab({ businessId, recipes }: { businessI
     return (
       <div className="rounded-xl p-8 text-center" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
         <p className="text-white font-medium mb-1">No linked recipes</p>
-        <p className="text-sm" style={{ color: '#6b7280' }}>Link a recipe to a POS product to see sales-based production planning.</p>
+        <p className="text-sm" style={{ color: '#9CA3AF' }}>Link a recipe to a POS product to see sales-based production planning.</p>
       </div>
     );
   }
@@ -72,7 +72,7 @@ export default function RecipeProductionTab({ businessId, recipes }: { businessI
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-xs" style={{ color: '#6b7280' }}>Based on the last 4 weeks of sales · adjust quantities and print</p>
+        <p className="text-xs" style={{ color: '#9CA3AF' }}>Based on the last 4 weeks of sales · adjust quantities and print</p>
         <button onClick={printSheet} className="px-3 py-1.5 rounded-xl text-xs font-medium" style={{ background: 'rgba(29,158,117,0.1)', color: '#1D9E75', border: '1px solid rgba(29,158,117,0.25)' }}>Print sheet</button>
       </div>
       {linked.map(r => {
@@ -83,10 +83,10 @@ export default function RecipeProductionTab({ businessId, recipes }: { businessI
             <div className="grid grid-cols-7 gap-2">
               {p.map(d => (
                 <div key={d.date} className="rounded-lg p-2 text-center" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                  <p className="text-xs mb-1" style={{ color: '#6b7280' }}>{d.dayName}</p>
+                  <p className="text-xs mb-1" style={{ color: '#9CA3AF' }}>{d.dayName}</p>
                   <input type="number" min={0} value={d.override} onChange={e => setOverride(r.id, d.date, Number(e.target.value))}
                     className="w-full text-center text-sm text-white outline-none rounded px-1 py-1 bg-transparent" />
-                  <p className="text-xs mt-1" style={{ color: '#4b5563' }}>~{d.suggested}</p>
+                  <p className="text-xs mt-1" style={{ color: '#9CA3AF' }}>~{d.suggested}</p>
                 </div>
               ))}
             </div>

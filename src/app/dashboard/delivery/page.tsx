@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -102,7 +103,7 @@ export default function DeliveryPage() {
   void tick
 
   async function updateOrder(id: string, status: string, extra?: Record<string, unknown>) {
-    const r = await fetch('/api/delivery/orders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, ...extra }) })
+    const r = await saveFetch('/api/delivery/orders', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, ...extra }) })
     const d = await r.json()
     if (d.order) {
       setOrders(prev => prev.map(o => o.id === id ? { ...o, ...d.order } : o))
@@ -117,7 +118,7 @@ export default function DeliveryPage() {
     const form = new FormData()
     form.append('file', file)
     form.append('platform', importPlatform)
-    const r = await fetch('/api/delivery/import-csv', { method: 'POST', body: form })
+    const r = await saveFetch('/api/delivery/import-csv', { method: 'POST', body: form })
     const d = await r.json()
     setImportResult(d)
     setImporting(false)
@@ -127,7 +128,7 @@ export default function DeliveryPage() {
   async function connect() {
     if (!connectForm.store_name) return
     setSaving(true)
-    const r = await fetch('/api/delivery/connections', {
+    const r = await saveFetch('/api/delivery/connections', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...connectForm, store_id: connectForm.store_name.toLowerCase().replace(/\s+/g, '_'), status: 'connected' }),
     })
@@ -137,7 +138,7 @@ export default function DeliveryPage() {
   }
 
   async function toggleAutoAccept(conn: Connection) {
-    const r = await fetch('/api/delivery/connections', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: conn.id, auto_accept: !conn.auto_accept }) })
+    const r = await saveFetch('/api/delivery/connections', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: conn.id, auto_accept: !conn.auto_accept }) })
     const d = await r.json()
     if (d.connection) setConns(prev => prev.map(c => c.id === conn.id ? { ...c, ...d.connection } : c))
   }
@@ -161,7 +162,7 @@ export default function DeliveryPage() {
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Delivery Platforms</h1>
           <div className="m-tab-scroll" style={{ display: 'flex', gap: 6 }}>
             {(['import', 'orders', 'analytics'] as const).map(t => (
-              <button key={t} onClick={() => setTab(t)} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? C.green : C.muted }}>
+              <button key={t} onClick={() => setTab(t)} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, background: tab === t ? C.darkGreen : 'transparent', color: tab === t ? '#9AD0B2' : C.muted }}>
                 {t === 'orders' ? `Orders${pending.length > 0 ? ` (${pending.length})` : ''}` : t.charAt(0).toUpperCase() + t.slice(1)}
               </button>
             ))}
@@ -214,7 +215,7 @@ export default function DeliveryPage() {
                 </label>
               </div>
 
-              <button onClick={handleImport} disabled={importing} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 10, padding: '12px 24px', fontWeight: 700, cursor: 'pointer', fontSize: 14, opacity: importing ? 0.7 : 1 }}>
+              <button onClick={handleImport} disabled={importing} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 24px', fontWeight: 700, cursor: 'pointer', fontSize: 14, opacity: importing ? 0.7 : 1 }}>
                 {importing ? 'Importing…' : '⬆ Import to Aria'}
               </button>
 
@@ -237,11 +238,11 @@ export default function DeliveryPage() {
               <div style={{ background: C.card, borderRadius: 14, padding: 20 }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>Commission rates</h3>
                 {connectedPlatforms.map(conn => (
-                  <div key={conn.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${C.border}` }}>
+                  <div key={conn.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: `1px solid ${C.border}` }}>
                     <span style={{ fontSize: 13 }}>{pInfo(conn.platform).emoji} {pInfo(conn.platform).label}{conn.store_name ? ` — ${conn.store_name}` : ''}</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                       <span style={{ fontSize: 13, color: C.amber, fontWeight: 600 }}>{conn.commission_rate}%</span>
-                      <label style={{ fontSize: 12, color: C.muted, display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                      <label style={{ fontSize: 12, color: C.muted, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', whiteSpace: 'nowrap', minHeight: 40 }}>
                         <input type="checkbox" checked={conn.auto_accept} onChange={() => toggleAutoAccept(conn)} />
                         Auto-accept
                       </label>
@@ -287,7 +288,7 @@ export default function DeliveryPage() {
             {analyticsLoading && <p style={{ color: C.muted }}>Loading analytics…</p>}
             {analytics && (
               <>
-                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
                   {[
                     { label: 'Total orders', value: String(analytics.summary.total_orders) },
                     { label: 'Gross revenue', value: `$${parseFloat(analytics.summary.total_revenue).toFixed(2)}` },
@@ -382,12 +383,12 @@ export default function DeliveryPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {selected.status === 'pending' && (
               <>
-                <button onClick={() => updateOrder(selected.id, 'accepted')} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>✓ Accept order</button>
+                <button onClick={() => updateOrder(selected.id, 'accepted')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>✓ Accept order</button>
                 <button onClick={() => updateOrder(selected.id, 'rejected', { rejection_reason: 'Unable to fulfil' })} style={{ background: 'rgba(239,68,68,0.1)', color: C.red, border: '1px solid rgba(239,68,68,0.3)', borderRadius: 10, padding: '10px 0', cursor: 'pointer' }}>✕ Reject</button>
               </>
             )}
             {selected.status === 'accepted' && <button onClick={() => updateOrder(selected.id, 'preparing')} style={{ background: 'rgba(167,139,250,0.15)', color: '#a78bfa', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Start preparing</button>}
-            {selected.status === 'preparing' && <button onClick={() => updateOrder(selected.id, 'ready')} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Mark ready</button>}
+            {selected.status === 'preparing' && <button onClick={() => updateOrder(selected.id, 'ready')} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Mark ready</button>}
             {selected.status === 'ready' && <button onClick={() => updateOrder(selected.id, 'picked_up')} style={{ background: 'rgba(127,184,151,0.1)', color: C.green, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer' }}>Picked up ✓</button>}
           </div>
         </div>
@@ -415,7 +416,7 @@ export default function DeliveryPage() {
               <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Your commission rate (%)</label>
               <input type="number" value={connectForm.commission_rate} onChange={e => setConnectForm(f => ({ ...f, commission_rate: parseFloat(e.target.value) || 30 }))} min="0" max="60" style={INP} />
             </div>
-            <button onClick={connect} disabled={saving || !connectForm.store_name} style={{ background: C.darkGreen, color: C.green, border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer', opacity: saving || !connectForm.store_name ? 0.5 : 1 }}>
+            <button onClick={connect} disabled={saving || !connectForm.store_name} style={{ background: C.darkGreen, color: '#9AD0B2', border: 'none', borderRadius: 10, padding: '12px 0', fontWeight: 700, cursor: 'pointer', opacity: saving || !connectForm.store_name ? 0.5 : 1 }}>
               {saving ? 'Saving…' : 'Add platform'}
             </button>
           </div>

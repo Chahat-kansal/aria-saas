@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -71,7 +72,7 @@ function CompetitorSection() {
   async function add() {
     if (!form.competitor_name.trim()) return
     setSaving(true)
-    await fetch('/api/aria/intelligence/watches', {
+    const saved = (await saveFetch('/api/aria/intelligence/watches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -79,17 +80,18 @@ function CompetitorSection() {
         competitor_url: form.competitor_url.trim() || null,
         products_to_watch: form.products_to_watch.split(',').map(s => s.trim()).filter(Boolean),
       }),
-    })
-    setForm({ competitor_name: '', competitor_url: '', products_to_watch: '' })
+    })).ok
     setSaving(false)
+    if (!saved) return
+    setForm({ competitor_name: '', competitor_url: '', products_to_watch: '' })
     load()
   }
 
   async function toggle(id: string, current: boolean) {
-    await fetch('/api/aria/intelligence/watches', {
+    if (!(await saveFetch('/api/aria/intelligence/watches', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, is_active: !current }),
-    })
+    })).ok) return
     load()
   }
 
@@ -155,7 +157,7 @@ function SchedulesSection() {
   async function add() {
     if (!form.name.trim() || !form.recipients.trim()) return
     setSaving(true)
-    await fetch('/api/aria/intelligence/schedules', {
+    const saved = (await saveFetch('/api/aria/intelligence/schedules', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -166,18 +168,19 @@ function SchedulesSection() {
         send_on_days: days,
         recipients: form.recipients.split(',').map(s => s.trim()).filter(Boolean),
       }),
-    })
+    })).ok
+    setSaving(false)
+    if (!saved) return
     setForm({ name: '', send_at_hour: '18', recipients: '' })
     setDays([1,2,3,4,5,6,7])
-    setSaving(false)
     load()
   }
 
   async function toggle(id: string, current: boolean) {
-    await fetch('/api/aria/intelligence/schedules', {
+    if (!(await saveFetch('/api/aria/intelligence/schedules', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, is_active: !current }),
-    })
+    })).ok) return
     load()
   }
 
@@ -265,7 +268,7 @@ function AlertsSection() {
     if (form.threshold) config.threshold = Number(form.threshold)
     if (form.period_hours) config.period_hours = Number(form.period_hours)
 
-    await fetch('/api/aria/intelligence/alerts', {
+    const saved = (await saveFetch('/api/aria/intelligence/alerts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -274,17 +277,18 @@ function AlertsSection() {
         condition_config: config,
         recipients: form.recipients.split(',').map(s => s.trim()).filter(Boolean),
       }),
-    })
-    setForm({ name: '', condition_type: 'stock_below', product_name: '', threshold: '10', period_hours: '24', recipients: '' })
+    })).ok
     setSaving(false)
+    if (!saved) return
+    setForm({ name: '', condition_type: 'stock_below', product_name: '', threshold: '10', period_hours: '24', recipients: '' })
     load()
   }
 
   async function toggle(id: string, current: boolean) {
-    await fetch('/api/aria/intelligence/alerts', {
+    if (!(await saveFetch('/api/aria/intelligence/alerts', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, is_active: !current }),
-    })
+    })).ok) return
     load()
   }
 

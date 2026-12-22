@@ -62,7 +62,7 @@ export default function RosterToolbar(props: Props) {
         </button>
         <button onClick={props.onPublish} disabled={props.shiftCount === 0 || props.isPublishing}
           className={BTN + ' disabled:opacity-40 font-medium'}
-          style={{ background: '#2D5240', color: '#7FB897' }}>
+          style={{ background: '#2D5240', color: '#9AD0B2' }}>
           {props.isPublishing ? 'Publishing…' : `Publish (${props.shiftCount} shifts)`}
         </button>
       </div>

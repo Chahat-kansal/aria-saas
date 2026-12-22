@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { computeHours } from '@/lib/staff/timesheets'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
@@ -42,7 +43,8 @@ async function _GET(req: Request) {
   }))
 
   const totalHours = timesheets.reduce((s: number, t: { hours_worked: number }) => s + t.hours_worked, 0)
-  return NextResponse.json({ timesheets, totalHours: +totalHours.toFixed(2) })
+  // The portal prints clock times on the venue's clock, so it needs the venue's zone.
+  return NextResponse.json({ timesheets, totalHours: +totalHours.toFixed(2), timezone: await resolveBusinessTimezone(identity.business_id) })
 }
 
 export const GET = withErrorCapture('staff/portal/timesheets', _GET)

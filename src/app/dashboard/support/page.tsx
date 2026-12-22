@@ -22,14 +22,14 @@ const STATUS_COLORS: Record<string, string> = {
   open: '#ef4444',
   in_progress: '#f59e0b',
   resolved: '#22c55e',
-  closed: 'rgba(255,255,255,0.3)',
+  closed: 'rgba(255,255,255,0.5)',
 }
 
 const PRIORITY_COLORS: Record<string, string> = {
   urgent: '#ef4444',
   high: '#f97316',
   normal: '#6b7280',
-  low: 'rgba(255,255,255,0.3)',
+  low: 'rgba(255,255,255,0.5)',
 }
 
 export default function SupportPage() {
@@ -107,7 +107,7 @@ export default function SupportPage() {
               ))}
             </div>
           ) : tickets.length === 0 ? (
-            <p className="p-5 text-sm" style={{ color: 'rgba(255,255,255,0.3)' }}>No tickets</p>
+            <p className="p-5 text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>No tickets</p>
           ) : tickets.map(t => (
             <button
               key={t.id}
@@ -120,13 +120,13 @@ export default function SupportPage() {
             >
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium text-white truncate">{t.subject}</p>
-                <span className="text-[10px] rounded-full px-2 py-0.5 flex-shrink-0 capitalize" style={{ background: `${STATUS_COLORS[t.status] ?? '#6b7280'}22`, color: STATUS_COLORS[t.status] ?? '#6b7280' }}>
+                <span className="text-[10px] rounded-full px-2 py-0.5 flex-shrink-0 capitalize" style={{ background: `${STATUS_COLORS[t.status] ?? '#6b7280'}22`, color: STATUS_COLORS[t.status] ?? '#9CA3AF' }}>
                   {t.status.replace('_',' ')}
                 </span>
               </div>
-              <p className="text-xs mt-0.5 truncate" style={{ color: 'rgba(255,255,255,0.4)' }}>{t.user_email}</p>
+              <p className="text-xs mt-0.5 truncate" style={{ color: 'rgba(255,255,255,0.55)' }}>{t.user_email}</p>
               <div className="flex items-center gap-2 mt-1">
-                <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.25)' }}>{new Date(t.created_at).toLocaleDateString()}</span>
+                <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.5)' }}>{new Date(t.created_at).toLocaleDateString()}</span>
                 {t.aria_attempted && <span className="text-[10px] text-[#7FB897]">Aria attempted</span>}
                 {t.source === 'aria' && <span className="text-[10px]" style={{ color: 'rgba(127,184,151,0.6)' }}>via Aria</span>}
               </div>
@@ -141,7 +141,7 @@ export default function SupportPage() {
           <div className="px-6 py-4 border-b flex items-start justify-between flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
             <div>
               <h2 className="font-semibold text-white">{selected.subject}</h2>
-              <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>
+              <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>
                 {selected.user_email} · {new Date(selected.created_at).toLocaleString()}
                 {selected.category && ` · ${selected.category}`}
               </p>
@@ -168,7 +168,7 @@ export default function SupportPage() {
           <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
             {/* User message */}
             <div>
-              <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Customer message</p>
+              <p className="text-xs font-medium mb-1.5" style={{ color: 'rgba(255,255,255,0.55)' }}>Customer message</p>
               <div className="rounded-xl px-4 py-3 text-sm whitespace-pre-wrap leading-relaxed" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
                 {selected.message}
               </div>
@@ -186,7 +186,7 @@ export default function SupportPage() {
 
             {/* Priority */}
             <div className="flex gap-3 items-center">
-              <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>Priority:</p>
+              <p className="text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>Priority:</p>
               {(['urgent','high','normal','low'] as const).map(p => (
                 <button
                   key={p}
@@ -195,7 +195,7 @@ export default function SupportPage() {
                   className="px-3 py-1 rounded-lg text-xs capitalize transition-opacity disabled:opacity-40"
                   style={{
                     background: selected.priority === p ? `${PRIORITY_COLORS[p]}22` : 'rgba(255,255,255,0.04)',
-                    color: selected.priority === p ? PRIORITY_COLORS[p] : 'rgba(255,255,255,0.4)',
+                    color: selected.priority === p ? PRIORITY_COLORS[p] : 'rgba(255,255,255,0.55)',
                     border: `1px solid ${selected.priority === p ? `${PRIORITY_COLORS[p]}44` : 'rgba(255,255,255,0.08)'}`,
                   }}
                 >
@@ -207,7 +207,7 @@ export default function SupportPage() {
 
           {/* Reply box */}
           <div className="px-6 py-4 border-t flex-shrink-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
-            <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>Admin reply (internal note)</p>
+            <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Admin reply (internal note)</p>
             <textarea
               value={reply}
               onChange={e => setReply(e.target.value)}
@@ -230,7 +230,7 @@ export default function SupportPage() {
         </div>
       ) : (
         <div className="flex-1 flex items-center justify-center">
-          <p className="text-sm" style={{ color: 'rgba(255,255,255,0.25)' }}>Select a ticket</p>
+          <p className="text-sm" style={{ color: 'rgba(255,255,255,0.5)' }}>Select a ticket</p>
         </div>
       )}
     </div>

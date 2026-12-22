@@ -87,7 +87,7 @@ const DEFAULT_CONFIG: WidgetConfig = {
   notification_email: '',
 };
 
-const inputCls = 'w-full bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-[rgba(29,158,117,0.5)] transition-colors placeholder:text-[rgba(255,255,255,0.25)]';
+const inputCls = 'w-full bg-[rgba(255,255,255,0.05)] border border-[rgba(255,255,255,0.08)] rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-[rgba(29,158,117,0.5)] transition-colors placeholder:text-[rgba(255,255,255,0.5)]';
 const textareaCls = `${inputCls} resize-none`;
 
 export default function WebsiteChatPage() {
@@ -264,13 +264,13 @@ export default function WebsiteChatPage() {
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold text-white mb-1">Website Chat Widget</h1>
-            <p className="text-sm text-[rgba(255,255,255,0.4)]">
+            <p className="text-sm text-[rgba(255,255,255,0.55)]">
               Embed an AI assistant on your website. It uses real business data to answer customer questions.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Link href="/dashboard/website-chat/conversations"
-              className="text-xs text-[rgba(255,255,255,0.4)] hover:text-white transition-colors border border-[rgba(255,255,255,0.1)] rounded-xl px-3 py-2">
+              className="text-xs text-[rgba(255,255,255,0.55)] hover:text-white transition-colors border border-[rgba(255,255,255,0.1)] rounded-xl px-3 py-2">
               Conversations →
             </Link>
           </div>
@@ -281,7 +281,7 @@ export default function WebsiteChatPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <div className="text-sm font-semibold text-white">Widget enabled</div>
-              <div className="text-xs text-[rgba(255,255,255,0.4)] mt-0.5">
+              <div className="text-xs text-[rgba(255,255,255,0.55)] mt-0.5">
                 {config.enabled ? '● Live on your website' : '○ Widget is disabled'}
               </div>
             </div>
@@ -298,17 +298,17 @@ export default function WebsiteChatPage() {
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold text-[#1D9E75]">Embed code</span>
                 <button onClick={copyEmbed}
-                  className="text-[11px] font-medium px-3 py-1 rounded-lg bg-[#1D9E75] text-white hover:bg-[#179968] transition-colors">
+                  className="text-[11px] font-medium px-3 py-1 rounded-lg bg-[#178260] text-white hover:bg-[#179968] transition-colors">
                   {copied ? '✓ Copied!' : 'Copy code'}
                 </button>
               </div>
               <code className="text-[11px] text-[rgba(255,255,255,0.5)] break-all block">
                 {`<script src="${appUrl}/widget.js" data-key="${config.api_key}" defer></script>`}
               </code>
-              <p className="text-[11px] text-[rgba(255,255,255,0.3)] mt-2">Paste before the &lt;/body&gt; tag on your website.</p>
+              <p className="text-[11px] text-[rgba(255,255,255,0.5)] mt-2">Paste before the &lt;/body&gt; tag on your website.</p>
             </div>
           ) : (
-            <div className="text-xs text-[rgba(255,255,255,0.3)] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-4 py-3">
+            <div className="text-xs text-[rgba(255,255,255,0.5)] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-4 py-3">
               Save your config to generate the embed code.
             </div>
           )}
@@ -318,7 +318,7 @@ export default function WebsiteChatPage() {
         <div className="bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.07)] rounded-2xl p-5 mb-5">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-white">Setup checklist</h3>
-            <span className="text-xs text-[rgba(255,255,255,0.4)]">{checklistDone}/{checklist.length} done</span>
+            <span className="text-xs text-[rgba(255,255,255,0.55)]">{checklistDone}/{checklist.length} done</span>
           </div>
           <div className="w-full bg-[rgba(255,255,255,0.06)] rounded-full h-1.5 mb-4">
             <div className="bg-[#1D9E75] h-1.5 rounded-full transition-all" style={{ width: String((checklistDone / checklist.length) * 100) + '%' }} />
@@ -326,10 +326,10 @@ export default function WebsiteChatPage() {
           <div className="grid grid-cols-2 gap-2">
             {checklist.map(item => (
               <div key={item.label} className="flex items-center gap-2">
-                <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] flex-shrink-0 ${item.done ? 'bg-[#1D9E75] text-white' : 'bg-[rgba(255,255,255,0.07)] text-[rgba(255,255,255,0.3)]'}`}>
+                <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] flex-shrink-0 ${item.done ? 'bg-[#178260] text-white' : 'bg-[rgba(255,255,255,0.07)] text-[rgba(255,255,255,0.5)]'}`}>
                   {item.done ? '✓' : '·'}
                 </span>
-                <span className={`text-[11px] ${item.done ? 'text-[rgba(255,255,255,0.6)]' : 'text-[rgba(255,255,255,0.3)]'}`}>{item.label}</span>
+                <span className={`text-[11px] ${item.done ? 'text-[rgba(255,255,255,0.6)]' : 'text-[rgba(255,255,255,0.5)]'}`}>{item.label}</span>
               </div>
             ))}
           </div>
@@ -339,7 +339,7 @@ export default function WebsiteChatPage() {
         <div className="flex gap-1 mb-5 overflow-x-auto pb-1">
           {SECTIONS.map(s => (
             <button key={s.id} onClick={() => setActiveSection(s.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${activeSection === s.id ? 'bg-[#1D9E75] text-white' : 'text-[rgba(255,255,255,0.4)] hover:text-white bg-[rgba(255,255,255,0.05)]'}`}>
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors ${activeSection === s.id ? 'bg-[#178260] text-white' : 'text-[rgba(255,255,255,0.55)] hover:text-white bg-[rgba(255,255,255,0.05)]'}`}>
               {s.label}
             </button>
           ))}
@@ -351,7 +351,7 @@ export default function WebsiteChatPage() {
             <div className="mb-4 p-4 rounded-2xl flex items-center justify-between gap-4" style={{ background: 'rgba(29,158,117,0.07)', border: '1px solid rgba(29,158,117,0.18)' }}>
               <div>
                 <p className="text-sm font-semibold text-white mb-0.5">Connect to your website</p>
-                <p className="text-xs text-[rgba(255,255,255,0.4)]">No code needed — choose your platform and connect in one tap.</p>
+                <p className="text-xs text-[rgba(255,255,255,0.55)]">No code needed — choose your platform and connect in one tap.</p>
               </div>
               <a href="/dashboard/website-chat/install" className="flex-shrink-0 px-4 py-2 rounded-xl text-sm font-semibold text-white no-underline" style={{ background: '#1D9E75', textDecoration: 'none' }}>
                 Connect →
@@ -381,7 +381,7 @@ export default function WebsiteChatPage() {
               </Panel>
 
               <Panel title="Opening hours">
-                <p className="text-xs text-[rgba(255,255,255,0.45)] mb-3">
+                <p className="text-xs text-[rgba(255,255,255,0.55)] mb-3">
                   {shownHours.source === 'trading_hours'
                     ? 'The assistant uses your trading hours from Settings.'
                     : shownHours.source === 'widget_legacy'
@@ -389,12 +389,12 @@ export default function WebsiteChatPage() {
                       : 'No hours set yet. Set your trading hours in Settings and the assistant will use them.'}
                 </p>
                 {tradingRows === null ? (
-                  <p className="text-xs text-[rgba(255,255,255,0.4)]">Loading…</p>
+                  <p className="text-xs text-[rgba(255,255,255,0.55)]">Loading…</p>
                 ) : shownHours.source !== 'none' ? (
                   <dl className="space-y-1.5">
                     {DAYS.filter(day => shownHours.hours[day]).concat(Object.keys(shownHours.hours).filter(k => !DAYS.includes(k))).map(day => (
                       <div key={day} className="flex items-center gap-3 text-xs">
-                        <dt className="text-[rgba(255,255,255,0.4)] w-24 flex-shrink-0">{day}</dt>
+                        <dt className="text-[rgba(255,255,255,0.55)] w-24 flex-shrink-0">{day}</dt>
                         <dd className="text-[rgba(255,255,255,0.85)]">{shownHours.hours[day]}</dd>
                       </div>
                     ))}
@@ -413,7 +413,7 @@ export default function WebsiteChatPage() {
                       <div className="flex items-start gap-2 mb-2">
                         <input value={faq.q} onChange={e => updateFaq(i, 'q', e.target.value)}
                           className={`${inputCls} flex-1 text-xs`} placeholder="Question…" />
-                        <button onClick={() => removeFaq(i)} className="text-[rgba(255,255,255,0.25)] hover:text-red-400 transition-colors mt-2">
+                        <button onClick={() => removeFaq(i)} className="text-[rgba(255,255,255,0.5)] hover:text-red-400 transition-colors mt-2">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-4 h-4">
                             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
                           </svg>
@@ -436,7 +436,7 @@ export default function WebsiteChatPage() {
         {activeSection === 'behaviour' && (
           <div className="space-y-4">
             <Panel title="Assistant role">
-              <p className="text-xs text-[rgba(255,255,255,0.4)] mb-3">How should the assistant primarily behave?</p>
+              <p className="text-xs text-[rgba(255,255,255,0.55)] mb-3">How should the assistant primarily behave?</p>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { value: 'sales', label: 'Sales assistant', desc: 'Focuses on products, prices, and buying decisions' },
@@ -447,7 +447,7 @@ export default function WebsiteChatPage() {
                   <button key={opt.value} onClick={() => setConfig(c => ({ ...c, assistant_role: opt.value }))}
                     className={`text-left p-3 rounded-xl border transition-colors ${config.assistant_role === opt.value ? 'border-[#1D9E75] bg-[rgba(29,158,117,0.1)]' : 'border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] hover:border-[rgba(255,255,255,0.15)]'}`}>
                     <p className={`text-xs font-semibold mb-0.5 ${config.assistant_role === opt.value ? 'text-[#1D9E75]' : 'text-white'}`}>{opt.label}</p>
-                    <p className="text-[10px] text-[rgba(255,255,255,0.35)]">{opt.desc}</p>
+                    <p className="text-[10px] text-[rgba(255,255,255,0.55)]">{opt.desc}</p>
                   </button>
                 ))}
               </div>
@@ -457,7 +457,7 @@ export default function WebsiteChatPage() {
               <div className="grid grid-cols-4 gap-2">
                 {['Friendly', 'Professional', 'Casual', 'Premium'].map(t => (
                   <button key={t} onClick={() => setConfig(c => ({ ...c, tone: t.toLowerCase() }))}
-                    className={`py-2 rounded-xl text-xs font-medium transition-colors ${config.tone === t.toLowerCase() ? 'bg-[#1D9E75] text-white' : 'bg-[rgba(255,255,255,0.05)] text-[rgba(255,255,255,0.5)] hover:text-white border border-[rgba(255,255,255,0.08)]'}`}>
+                    className={`py-2 rounded-xl text-xs font-medium transition-colors ${config.tone === t.toLowerCase() ? 'bg-[#178260] text-white' : 'bg-[rgba(255,255,255,0.05)] text-[rgba(255,255,255,0.5)] hover:text-white border border-[rgba(255,255,255,0.08)]'}`}>
                     {t}
                   </button>
                 ))}
@@ -474,7 +474,7 @@ export default function WebsiteChatPage() {
                   <button key={opt.value} onClick={() => setConfig(c => ({ ...c, answer_length: opt.value }))}
                     className={`p-3 rounded-xl border text-center transition-colors ${config.answer_length === opt.value ? 'border-[#1D9E75] bg-[rgba(29,158,117,0.1)]' : 'border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] hover:border-[rgba(255,255,255,0.15)]'}`}>
                     <p className={`text-xs font-semibold ${config.answer_length === opt.value ? 'text-[#1D9E75]' : 'text-white'}`}>{opt.label}</p>
-                    <p className="text-[10px] text-[rgba(255,255,255,0.35)] mt-0.5">{opt.desc}</p>
+                    <p className="text-[10px] text-[rgba(255,255,255,0.55)] mt-0.5">{opt.desc}</p>
                   </button>
                 ))}
               </div>
@@ -484,7 +484,7 @@ export default function WebsiteChatPage() {
               <textarea value={config.services} onChange={e => setConfig(c => ({ ...c, services: e.target.value }))}
                 rows={3} className={`${textareaCls} w-full`}
                 placeholder={vc.productListExample} />
-              <p className="text-[11px] text-[rgba(255,255,255,0.3)] mt-1">
+              <p className="text-[11px] text-[rgba(255,255,255,0.5)] mt-1">
                 Used for pricing and availability questions. Auto-populated from Aria POS when products are connected.
               </p>
             </Panel>
@@ -538,7 +538,7 @@ export default function WebsiteChatPage() {
         {activeSection === 'handoff' && (
           <div className="space-y-4">
             <Panel title="Human handoff">
-              <p className="text-xs text-[rgba(255,255,255,0.4)] mb-3">
+              <p className="text-xs text-[rgba(255,255,255,0.55)] mb-3">
                 Shown when the assistant can&apos;t help or the customer asks to speak to someone.
               </p>
               <Field label="Handoff message">
@@ -574,7 +574,7 @@ export default function WebsiteChatPage() {
         {activeSection === 'policies' && (
           <div className="space-y-4">
             <Panel title="Business policies">
-              <p className="text-xs text-[rgba(255,255,255,0.4)] mb-3">
+              <p className="text-xs text-[rgba(255,255,255,0.55)] mb-3">
                 The assistant uses these to answer policy questions. Leave blank if not applicable.
               </p>
               <Field label="Delivery policy">
@@ -614,13 +614,13 @@ export default function WebsiteChatPage() {
                 <input value={config.allowed_domain ?? ''} onChange={e => setConfig(c => ({ ...c, allowed_domain: e.target.value }))}
                   className={inputCls} placeholder="e.g. mybottleshop.com.au" />
               </Field>
-              <p className="text-xs text-[rgba(255,255,255,0.3)] mt-1">
+              <p className="text-xs text-[rgba(255,255,255,0.5)] mt-1">
                 If set, the widget will only respond to requests from this domain. Leave blank to allow all origins.
               </p>
             </Panel>
             {config.api_key && (
               <Panel title="API key">
-                <p className="text-xs text-[rgba(255,255,255,0.4)] mb-2">Your widget API key. Keep this private.</p>
+                <p className="text-xs text-[rgba(255,255,255,0.55)] mb-2">Your widget API key. Keep this private.</p>
                 <div className="font-mono text-xs text-[rgba(255,255,255,0.5)] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-4 py-3 break-all">
                   {config.api_key}
                 </div>
@@ -635,7 +635,7 @@ export default function WebsiteChatPage() {
     <div className="flex items-center justify-between">
       <div>
         <p className="text-sm font-medium text-white">Allow visitors to book appointments via chat</p>
-        <p className="text-xs text-[rgba(255,255,255,0.4)] mt-1">When enabled, Aria collects booking details and notifies you via SMS instantly.</p>
+        <p className="text-xs text-[rgba(255,255,255,0.55)] mt-1">When enabled, Aria collects booking details and notifies you via SMS instantly.</p>
       </div>
       <button onClick={() => setConfig(c => ({ ...c, appointments_enabled: !c.appointments_enabled }))}
         style={{ width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
@@ -670,7 +670,7 @@ Blowout"/>
       </div>
     </Panel>
     <Panel title="SMS notifications to you">
-      <p className="text-xs text-[rgba(255,255,255,0.4)] mb-3">You receive an instant SMS when a visitor books via your website chat.</p>
+      <p className="text-xs text-[rgba(255,255,255,0.55)] mb-3">You receive an instant SMS when a visitor books via your website chat.</p>
       <div className="space-y-3">
         <Field label="Your mobile for booking alerts">
           <input value={config.notification_phone} onChange={e => setConfig(c => ({ ...c, notification_phone: e.target.value }))}
@@ -695,10 +695,10 @@ Blowout"/>
         {/* Save button */}
         <div className="flex items-center gap-3 mt-6 pt-4 border-t border-[rgba(255,255,255,0.07)]">
           <button onClick={save} disabled={saving}
-            className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-[#1D9E75] hover:bg-[#179968] text-white transition-colors disabled:opacity-50">
+            className="px-6 py-2.5 rounded-xl text-sm font-semibold bg-[#178260] hover:bg-[#179968] text-white transition-colors disabled:opacity-50">
             {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save changes'}
           </button>
-          <span className="text-xs text-[rgba(255,255,255,0.25)]">Changes save to your account and update the live widget.</span>
+          <span className="text-xs text-[rgba(255,255,255,0.5)]">Changes save to your account and update the live widget.</span>
         </div>
       </div>
 
@@ -721,7 +721,7 @@ Blowout"/>
               <span className="text-white text-sm font-semibold">{config.bot_name}</span>
             </div>
             <div className="p-4">
-              <div className="inline-block bg-gray-100 rounded-2xl rounded-tl-sm px-3 py-2 text-sm text-gray-700 max-w-[240px]">
+              <div className="inline-block bg-gray-100 rounded-2xl rounded-tl-sm px-3 py-2 text-sm text-gray-400 max-w-[240px]">
                 {config.greeting}
               </div>
             </div>
@@ -753,7 +753,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-[rgba(255,255,255,0.4)] mb-1.5">{label}</label>
+      <label className="block text-xs font-medium text-[rgba(255,255,255,0.55)] mb-1.5">{label}</label>
       {children}
     </div>
   );
@@ -768,7 +768,7 @@ function Toggle({ value, onChange, description }: { value: boolean; onChange: (v
         <span className={`absolute top-0.5 w-4.5 h-4.5 rounded-full bg-white shadow transition-all ${value ? 'left-4.5' : 'left-0.5'}`}
           style={{ width: '18px', height: '18px', left: value ? '18px' : '2px' }} />
       </button>
-      {description && <span className="text-xs text-[rgba(255,255,255,0.35)]">{description}</span>}
+      {description && <span className="text-xs text-[rgba(255,255,255,0.55)]">{description}</span>}
     </div>
   );
 }

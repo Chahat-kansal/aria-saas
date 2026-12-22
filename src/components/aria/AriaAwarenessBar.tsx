@@ -132,7 +132,7 @@ export function AriaAwarenessBar() {
           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${DOT[priority]}`} />
           <p className={`text-xs flex-1 min-w-0 ${TEXT[priority]}`}>
             {/* FIX-ROUND-3B (N16) — a real space after the label: the text read "Aria:No reorder alerts…" when copied or read aloud. */}
-            <span className="font-medium text-[rgba(255,255,255,0.35)]">Aria:</span>{' '}
+            <span className="font-medium text-[rgba(255,255,255,0.55)]">Aria:</span>{' '}
             {stripMarkdownToPlainText(insight.insight)}
           </p>
           {(() => {
@@ -150,7 +150,7 @@ export function AriaAwarenessBar() {
       ) : null}
       <button
         onClick={() => setDismissed(true)}
-        className="text-[rgba(255,255,255,0.2)] hover:text-[rgba(255,255,255,0.5)] transition-colors text-sm leading-none flex-shrink-0 ml-1"
+        className="text-[rgba(255,255,255,0.5)] hover:text-[rgba(255,255,255,0.5)] transition-colors text-sm leading-none flex-shrink-0 ml-1"
         aria-label="Dismiss insight"
       >
         ×

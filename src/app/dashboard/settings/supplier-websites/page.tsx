@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useState } from 'react'
 import { useStepUp } from '@/components/security/useStepUp'
 
@@ -109,7 +110,7 @@ export default function SupplierWebsitesPage() {
             </select>
           </div>
           <button style={{ ...btn, background: '#fff', color: '#b91c1c', border: '1px solid var(--divider)', marginTop: 10 }} disabled={busy}
-            onClick={async () => { await fetch('/api/aria/browser-helper/sites?domain=' + encodeURIComponent(s.domain), { method: 'DELETE' }); load() }}>Remove and forget password</button>
+            onClick={async () => { if (!(await saveFetch('/api/aria/browser-helper/sites?domain=' + encodeURIComponent(s.domain), { method: 'DELETE' })).ok) return load() }}>Remove and forget password</button>
         </section>
       ))}
 

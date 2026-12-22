@@ -59,7 +59,7 @@ export default function AiUsagePage() {
       ) : loadError ? (
         <div role="alert" style={{ ...card, borderColor: 'rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.06)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-secondary)', flex: 1, minWidth: 200 }}>{loadError} Nothing here is a zero — it could not be read.</span>
-          <button onClick={() => setAttempt(a => a + 1)} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid var(--divider)', background: '#2D5240', color: '#7FB897', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
+          <button onClick={() => setAttempt(a => a + 1)} style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid var(--divider)', background: '#2D5240', color: '#9AD0B2', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Retry</button>
         </div>
       ) : !usage ? (
         <p style={{ color: 'var(--text-tertiary)' }}>No usage data yet.</p>

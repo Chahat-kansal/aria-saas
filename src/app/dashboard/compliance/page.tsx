@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -36,8 +37,8 @@ const CATEGORY_ICONS: Record<string, string> = {
 const STATUS_CONFIG: Record<string, { bg: string; color: string; label: string }> = {
   pending: { bg: 'rgba(245,158,11,0.1)', color: '#F59E0B', label: 'Pending' },
   done:    { bg: 'rgba(34,197,94,0.1)',  color: '#22C55E', label: 'Done' },
-  overdue: { bg: 'rgba(239,68,68,0.1)',  color: '#EF4444', label: 'Overdue' },
-  na:      { bg: 'rgba(107,114,128,0.1)', color: '#6B7280', label: 'N/A' },
+  overdue: { bg: 'rgba(239,68,68,0.1)',  color: '#F87171', label: 'Overdue' },
+  na:      { bg: 'rgba(107,114,128,0.1)', color: '#9CA3AF', label: 'N/A' },
 }
 const PRIORITY_DOT: Record<string, string> = { high: '#EF4444', medium: '#F59E0B', low: '#22C55E' }
 const C = {
@@ -157,7 +158,7 @@ export default function CompliancePage() {
 
   async function patch(id: string, payload: Record<string, unknown>) {
     setSaving(id)
-    await fetch('/api/compliance', {
+    await saveFetch('/api/compliance', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, ...payload }),
     }).catch(() => null)
@@ -179,7 +180,7 @@ export default function CompliancePage() {
     try {
       const form = new FormData()
       form.append('file', file); form.append('itemId', id)
-      const res = await fetch('/api/compliance/upload', { method: 'POST', body: form })
+      const res = await saveFetch('/api/compliance/upload', { method: 'POST', body: form })
       const { url } = await res.json()
       if (url) setItems(prev => prev.map(i => i.id === id ? { ...i, document_url: url } : i))
     } catch (e) { console.warn('[non-fatal]', e) }
@@ -223,7 +224,7 @@ export default function CompliancePage() {
   }
 
   return (
-    <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px 28px' }}>
+    <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Inter',sans-serif", padding: '24px clamp(16px, 4vw, 28px)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Compliance</h1>
@@ -236,7 +237,7 @@ export default function CompliancePage() {
             { id: 'bas',       label: '📋 BAS' },
           ] as const).map(t => (
             <button key={t.id} onClick={() => setActiveTab(t.id)}
-              style={{ ...BTN, background: activeTab === t.id ? '#7FB897' : 'rgba(255,255,255,0.06)', color: activeTab === t.id ? '#fff' : C.muted, border: '1px solid ' + (activeTab === t.id ? 'transparent' : C.border) }}>
+              style={{ ...BTN, background: activeTab === t.id ? '#7FB897' : 'rgba(255,255,255,0.06)', color: activeTab === t.id ? '#0E1611' : C.muted, border: '1px solid ' + (activeTab === t.id ? 'transparent' : C.border) }}>
               {t.label}
             </button>
           ))}
@@ -248,7 +249,7 @@ export default function CompliancePage() {
           <div style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 16, padding: '16px 24px' }}>
             <CircleScore pct={progress} attention={attention} />
           </div>
-          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, flex: 1 }}>
+          <div className="m-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 12, flex: 1 }}>
             {[{ label: 'Complete', value: done, color: C.green }, { label: 'Pending', value: pending, color: C.amber }, { label: 'Overdue', value: overdue, color: C.red }].map(s => (
               <div key={s.label} style={{ background: C.card, border: '1px solid ' + C.border, borderRadius: 12, padding: '16px 20px' }}>
                 <div style={{ fontSize: 11, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{s.label}</div>
@@ -343,9 +344,9 @@ export default function CompliancePage() {
                   const exDays = daysUntil(item.expiry_date)
                   return (
                     <div key={item.id} style={{ background: C.card, border: '1px solid ' + (item.status === 'overdue' ? 'rgba(239,68,68,0.25)' : C.border), borderRadius: 12, overflow: 'hidden' }}>
-                      <div onClick={() => setExpanded(isExp ? null : item.id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', cursor: 'pointer' }}>
+                      <div className="m-card-row" onClick={() => setExpanded(isExp ? null : item.id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', cursor: 'pointer' }}>
                         <div style={{ width: 8, height: 8, borderRadius: '50%', background: PRIORITY_DOT[item.priority] ?? C.muted, flexShrink: 0 }} />
-                        <div style={{ flex: 1 }}>
+                        <div className="m-card-words" style={{ flex: 1 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <p style={{ fontSize: 13, fontWeight: 600, color: C.text, margin: 0 }}>{item.title}</p>
                             {days !== null && days <= 30 && item.status !== 'done' && (
@@ -417,7 +418,7 @@ export default function CompliancePage() {
                             </div>
                           )}
                           <button onClick={() => saveEvidence(item.id)} disabled={saving === item.id}
-                            style={{ ...BTN, background: '#7FB897', color: '#fff', opacity: saving === item.id ? 0.6 : 1 }}>
+                            style={{ ...BTN, background: '#7FB897', color: '#0E1611', opacity: saving === item.id ? 0.6 : 1 }}>
                             {saving === item.id ? 'Saving...' : 'Save evidence'}
                           </button>
                         </div>
@@ -440,7 +441,7 @@ export default function CompliancePage() {
             <button onClick={() => setCalDate(new Date(calYear, calMonth + 1, 1))}
               style={{ ...BTN, background: 'rgba(255,255,255,0.06)', color: C.muted, border: '1px solid ' + C.border }}>→</button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 4, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,minmax(0,1fr))', gap: 4, marginBottom: 16 }}>
             {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
               <div key={d} style={{ textAlign: 'center', fontSize: 10, color: C.dim, padding: '4px 0', fontWeight: 600 }}>{d}</div>
             ))}
@@ -556,7 +557,7 @@ export default function CompliancePage() {
                   ].join('\n')
                   navigator.clipboard.writeText(text).then(() => { setBasCopied(true); setTimeout(() => setBasCopied(false), 2000) }).catch(() => null)
                 }}
-                style={{ ...BTN, background: '#7FB897', color: '#fff', alignSelf: 'flex-start', fontSize: 13, padding: '8px 20px' }}
+                style={{ ...BTN, background: '#7FB897', color: '#0E1611', alignSelf: 'flex-start', fontSize: 13, padding: '8px 20px' }}
               >
                 {basCopied ? '✓ Copied!' : '📋 Copy for ATO portal'}
               </button>

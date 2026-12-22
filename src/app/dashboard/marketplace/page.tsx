@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -182,17 +183,17 @@ export default function MarketplaceOwnerPage() {
   }
 
   async function changeStatus(id: string, status: Listing['status']) {
-    await fetch('/api/community/owner/listings', {
+    if (!(await saveFetch('/api/community/owner/listings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
-    })
+    })).ok) return
     load()
   }
 
   async function remove(id: string) {
     if (!confirm('Delete this listing permanently?')) return
-    await fetch('/api/community/owner/listings?id=' + id, { method: 'DELETE' })
+    if (!(await saveFetch('/api/community/owner/listings?id=' + id, { method: 'DELETE' })).ok) return
     load()
   }
 
@@ -290,7 +291,7 @@ export default function MarketplaceOwnerPage() {
             <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} maxLength={200} style={inp} placeholder="e.g. Penfolds Koonunga Hill 2021" />
           </label>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10, marginBottom: 10 }}>
             <label>
               <span style={{ fontSize: 11, color: C.dim, display: 'block', marginBottom: 6, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Price (A$)</span>
               <input type="number" min="0" step="0.01" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} style={inp} placeholder="0.00" />
@@ -481,7 +482,7 @@ export default function MarketplaceOwnerPage() {
               </div>
               <button onClick={async () => {
                 if (!confirm('Block this customer from messaging your shop? They can still message other shops.')) return
-                await fetch('/api/community/owner/block', {
+                await saveFetch('/api/community/owner/block', {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ chat_id: openChat.id, reason: 'blocked from inbox' }),
                 }).catch(() => null)
