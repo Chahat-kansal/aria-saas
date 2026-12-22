@@ -19,6 +19,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import { isConfirmation, isProposeOnly } from '@/lib/aria/ask/action-planner'
 import { savePlanGate } from './save-plan'
+import { SEND_NEEDS_TAP } from '@/lib/aria/ask/message-draft'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { runAriaCouncil, type CouncilOutput } from '@/lib/aria/answer-council'
 import { getBusinessContext } from '@/lib/aria/get-business-context'
@@ -62,6 +63,16 @@ export const pendingActionStrategy: StrategyFn = async ({ input, understanding, 
         const parsedPending: PlannedAction = typeof rawPending === 'string'
           ? JSON.parse(rawPending) as PlannedAction
           : rawPending as PlannedAction
+
+        // GAPS-1 (B3) — a drafted message is never sent by a typed or spoken "yes": the card comes back
+        // with the exact words on it, and its Send tap (action route, intent 'send') is what sends.
+        if (parsedPending.type === 'send_message') {
+          const convId = await upsertConversation(bid, userId, conversationId, message, SEND_NEEDS_TAP, 'action_request', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
+          return makeTurnResult('pending_action', {
+            response: SEND_NEEDS_TAP, conversation_id: convId ?? conversationId, intent: 'action_request',
+            action: { action: 'fork', planned: parsedPending, propose_only: false }, cost_usd_cents: 0,
+          })
+        }
 
         // ASK-QUALITY-2 P6 — PROPOSE-ONLY IS ENFORCED HERE, NOT ONLY IN THE CLIENT. A staged price
         // change or roster is never executed by a typed "yes": it takes the existing save-as-plan path

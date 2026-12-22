@@ -32,7 +32,8 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
   const money = actionMoneyLines(planned)
   const open = state === 'pending' || state === 'error'
   const busy = state === 'working'
-  const head = state === 'approved' ? 'You approved this'
+  const isMessage = planned.type === 'send_message'
+  const head = state === 'approved' ? (isMessage ? 'Sent' : 'You approved this')
     : state === 'rejected' ? 'Not done — you said no'
     : state === 'replaced' ? 'Replaced by a newer proposal'
     : planned.title
@@ -44,20 +45,20 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
         <b>{head}</b>
         {planned.risk && open && <em>{planned.risk} risk</em>}
       </div>
-      {planned.description && <div className="pb">{planned.description}</div>}
+      {planned.description && <div className="pb" style={isMessage ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{planned.description}</div>}
 
       <div className="ord">
-        <div className="oh">{open || busy ? '⚑ Nothing has run — waiting for you' : state === 'approved' ? '✓ Sent to Aria to carry out' : '✕ Nothing was changed'}</div>
+        <div className="oh">{open || busy ? (isMessage ? '⚑ Not sent — waiting for you' : '⚑ Nothing has run — waiting for you') : state === 'approved' ? (isMessage ? '✓ Sent' : '✓ Sent to Aria to carry out') : '✕ Nothing was changed'}</div>
         {planned.preview.map((line, i) => (
           <div className="li" key={'p' + i}><span>{line}</span><span /></div>
         ))}
         {money.map((m, i) => (
           <div className="li" key={'m' + i}><span>{m.label}</span><span><b>{m.value}</b></span></div>
         ))}
-        <div className="li">
+        {!isMessage && <div className="li">
           <span>{planned.affected_count} item{planned.affected_count === 1 ? '' : 's'} affected</span>
           <span>{planned.reversible ? 'Can be undone within 1 hour' : (planned.estimated_impact ?? '')}</span>
-        </div>
+        </div>}
       </div>
 
       {(open || busy) && (
@@ -71,7 +72,7 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
             <HoldToConfirm className="go" onConfirm={onApprove} disabled={busy} armedLabel="Tap again to approve"
               hint="Hold Approve, or tap it twice — money moves only after this.">{busy ? 'Working…' : 'Approve'}</HoldToConfirm>
           ) : (
-            <button className="go" onClick={onApprove} disabled={busy}>{busy ? 'Working…' : 'Approve'}</button>
+            <button className="go" onClick={onApprove} disabled={busy}>{busy ? (isMessage ? 'Sending…' : 'Working…') : isMessage ? 'Send' : 'Approve'}</button>
           )}
           <button className="gh" onClick={onEdit} disabled={busy}>Edit</button>
           <button className="gh" onClick={onReject} disabled={busy}>Reject</button>
@@ -82,7 +83,7 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
           ? 'Stock and supplier costs never change from a photo — this is saved as a plan for you to apply.'
           : 'Price and roster changes are saved for review — they are never run from chat.'}</div>
       )}
-      {note && <div className="pb errline" role="status">{note}</div>}
+      {note && <div className={state === 'approved' ? 'pb' : 'pb errline'} role="status">{note}</div>}
     </div>
   )
 }
