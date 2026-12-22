@@ -9,9 +9,10 @@ interface Props {
 }
 
 export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
-  const start = shift.start_time.slice(11, 16)
-  const end = shift.end_time.slice(11, 16)
-  const cost = (shift.cost_cents / 100).toFixed(0)
+  const start = String(shift.start_time ?? '').slice(11, 16) || '--:--'
+  const end = String(shift.end_time ?? '').slice(11, 16) || '--:--'
+  // ROSTER-ONE — no pay rate on file is not a $0 shift.
+  const cost = shift.pay_flags?.includes('rate_unknown') ? 'No pay rate' : '$' + ((Number(shift.cost_cents) || 0) / 100).toFixed(0)
   const color = shift.staff_color ?? '#6366f1'
 
   return (
@@ -24,12 +25,12 @@ export default function ShiftCard({ shift, onEdit, onDelete, compact }: Props) {
         <span className="absolute top-0.5 right-4 text-[9px] opacity-60">✨</span>
       )}
       <div className="font-medium truncate" style={{ color }}>
-        {shift.staff_name.split(' ')[0]}
+        {String(shift.staff_name ?? '').split(' ')[0] || 'Staff'}
       </div>
       {!compact && (
         <>
           <div className="truncate" style={{ color: 'rgba(255,255,255,0.5)' }}>{start}–{end}</div>
-          <div style={{ color: 'rgba(255,255,255,0.4)' }}>${cost} · {shift.hours.toFixed(1)}h</div>
+          <div style={{ color: 'rgba(255,255,255,0.4)' }}>{cost} · {(Number(shift.hours) || 0).toFixed(1)}h</div>
         </>
       )}
       <button

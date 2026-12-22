@@ -2,6 +2,8 @@
 import Link from 'next/link'
 import type { ShiftEntry } from '@/lib/staff/roster'
 import ShiftCard from './ShiftCard'
+import { clashesWithAvailability, unavailableOn, unavailableWindow, usableShifts, type AvailabilityRow } from '@/lib/staff/roster-shape'
+import { venueToday } from '@/lib/staff/schedule-week'
 
 interface StaffRow {
   id: string
@@ -17,13 +19,9 @@ export interface LeaveRecord {
   leave_type: string
 }
 
-export interface AvailRow {
-  staff_member_id: string
-  day_of_week: number
-  available: boolean
-  start_time: string | null
-  end_time: string | null
-}
+// ROSTER-ONE — the live table stores when someone CAN'T work (unavailable_from / unavailable_until /
+// specific_date); it has no `available` column, so a two-hour window used to grey out the whole day.
+export type AvailRow = AvailabilityRow
 
 interface Props {
   weekDays: string[]
@@ -34,19 +32,24 @@ interface Props {
   onCellClick: (staffId: string, day: string) => void
   onShiftEdit: (shift: ShiftEntry) => void
   onShiftDelete: (id: string) => void
+  /** The venue's IANA zone, for which column is today. */
+  timezone?: string | null
 }
 
 function isInLeave(day: string, l: LeaveRecord) {
   return day >= l.start_date && day <= l.end_date
 }
 
-export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete }: Props) {
+export default function RosterGrid({ weekDays, staff, shifts, leave, availability, onCellClick, onShiftEdit, onShiftDelete, timezone }: Props) {
   const shiftMap = new Map<string, ShiftEntry[]>()
-  for (const s of shifts) {
+  // ROSTER-ONE — an entry with no start time or person is left out here (the page says how many), never a crash.
+  for (const s of usableShifts(shifts).shifts) {
     const key = `${s.staff_member_id}:${s.start_time.slice(0, 10)}`
     if (!shiftMap.has(key)) shiftMap.set(key, [])
     shiftMap.get(key)!.push(s)
   }
+
+  const today = venueToday(timezone)
 
   return (
     <div className="overflow-x-auto">
@@ -58,8 +61,8 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
               Staff
             </th>
             {weekDays.map(day => {
-              const label = new Date(day + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
-              const isToday = day === new Date().toISOString().slice(0, 10)
+              const label = new Date(day + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+              const isToday = day === today
               return (
                 <th key={day} className="text-center px-2 py-2 text-xs font-medium"
                   style={{
@@ -87,7 +90,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
             const smLeave = leave.filter(l => l.staff_member_id === sm.id)
             const smAvail = availability.filter(a => a.staff_member_id === sm.id)
             const hasLeaveThisWeek = smLeave.some(l => weekDays.some(d => isInLeave(d, l)))
-            const hasUnavailableDay = smAvail.some(a => !a.available && weekDays.some(d => new Date(d + 'T12:00:00').getDay() === a.day_of_week))
+            const hasUnavailableDay = smAvail.some(a => weekDays.some(d => unavailableOn(a, d)))
             return (
               <tr key={sm.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', background: rowIdx % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
                 <td className="px-3 py-2 sticky left-0 z-10" style={{ background: rowIdx % 2 === 0 ? '#0d0d14' : '#0f0f16' }}>
@@ -109,10 +112,11 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                 {weekDays.map(day => {
                   const key = `${sm.id}:${day}`
                   const dayShifts = shiftMap.get(key) ?? []
-                  const isToday = day === new Date().toISOString().slice(0, 10)
-                  const dow = new Date(day + 'T12:00:00').getDay()
+                  const isToday = day === today
                   const activeLeave = smLeave.find(l => isInLeave(day, l))
-                  const unavailRow = smAvail.find(a => a.day_of_week === dow && !a.available)
+                  const unavailRow = smAvail.find(a => unavailableOn(a, day))
+                  const unavailTime = unavailRow ? unavailableWindow(unavailRow) : null
+                  const clash = dayShifts.some(s => smAvail.some(a => clashesWithAvailability(a, s.start_time, s.end_time)))
                   const hasShifts = dayShifts.length > 0
 
                   let cellBg = isToday ? 'rgba(127,184,151,0.04)' : 'transparent'
@@ -131,7 +135,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                       style={{ minWidth: '90px', verticalAlign: 'top', borderLeft, background: cellBg }}
                       title={activeLeave
                         ? `${sm.name.split(' ')[0]}: ${activeLeave.leave_type.replace(/_/g, ' ')} leave`
-                        : unavailRow ? `${sm.name.split(' ')[0]}: unavailable`
+                        : unavailRow ? `${sm.name.split(' ')[0]}: unavailable${unavailTime ? ' ' + unavailTime : ''}`
                         : `Add shift for ${sm.name}`}>
                       {activeLeave && (
                         <div className="text-[9px] font-medium px-1 py-0.5 mb-0.5 rounded" style={{ color: '#F59E0B', background: 'rgba(245,158,11,0.2)', display: 'inline-block' }}>
@@ -139,7 +143,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                         </div>
                       )}
                       {!activeLeave && unavailRow && (
-                        <div className="text-[9px] px-1 mb-0.5" style={{ color: 'rgba(107,114,128,0.7)' }}>unavail</div>
+                        <div className="text-[9px] px-1 mb-0.5" style={{ color: 'rgba(107,114,128,0.7)' }}>unavail{unavailTime ? ' ' + unavailTime : ''}</div>
                       )}
                       {dayShifts.map(s => (
                         <ShiftCard key={s.id} shift={s} onEdit={onShiftEdit} onDelete={onShiftDelete} />
@@ -150,7 +154,7 @@ export default function RosterGrid({ weekDays, staff, shifts, leave, availabilit
                           + Add
                         </div>
                       )}
-                      {hasShifts && (activeLeave || unavailRow) && (
+                      {hasShifts && (activeLeave || clash) && (
                         <div className="text-[9px] mt-0.5 px-1" style={{ color: '#ef4444' }}>⚠ conflict</div>
                       )}
                     </td>

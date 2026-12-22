@@ -1,4 +1,5 @@
 import { draftFromPlan, SEND_NEEDS_TAP } from './message-draft'
+import { mondayOf } from '@/lib/staff/schedule-week'
 import { createHash } from 'crypto'
 import { explicitPriceFor } from '@/lib/aria/compute/surcharge-policy'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -514,10 +515,12 @@ export async function runAction(
         // Resolve the business's default outlet; an empty draft roster (owner fills shifts) is valid.
         const rosterOutlet = await resolveOutletId(supabase, businessId, null)
         if (!rosterOutlet) return { ok: false, affected_count: 0, error: 'No outlet found for this business — set up an outlet before drafting a roster.', rollback_available: false }
+        // ROSTER-ONE — every reader looks a week up by its Monday; any other date saved a roster nobody could open.
+        const rosterWeek = mondayOf(week_start)
         const { data: roster, error: rosterErr } = await supabase.from('pos_rosters').insert({
           business_id: businessId,
           outlet_id: rosterOutlet,
-          week_start,
+          week_start: rosterWeek,
           shifts: [],
           status: 'draft',
           published: false,
@@ -530,7 +533,7 @@ export async function runAction(
         if (rosterErr || !roster) return { ok: false, affected_count: 0, error: rosterErr?.message ?? 'Failed to create roster', rollback_available: false }
         entityIds = [roster.id]
         affectedCount = 1
-        afterState = { roster_id: roster.id, name: name ?? null, week_start, status: 'draft' }
+        afterState = { roster_id: roster.id, name: name ?? null, week_start: rosterWeek, status: 'draft' }
         break
       }
 

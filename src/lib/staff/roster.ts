@@ -4,6 +4,7 @@ import { AU_AWARD_RATES, awardDayOf, awardKindFor, awardMultipliers, type AwardD
 import { auPublicHolidayDates, normaliseAuState, type AuState } from '@/lib/au-public-holidays'
 import { awardCandidatesFor, localWallClock, priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { shiftInstant } from './roster-shape'
 
 export interface ShiftEntry {
   id: string
@@ -173,18 +174,24 @@ export async function loadEmploymentTypes(businessId: string, staffIds: string[]
   return Object.fromEntries(((data ?? []) as Array<{ id: string; employment_type: string | null }>).map(r => [String(r.id), r.employment_type]))
 }
 
+/** ROSTER-ONE — rate lookups run this many at a time, so a full week is priced in about a second. */
+const RATE_LOOKUPS_AT_ONCE = 20
+
 export async function hydrateShiftCosts(
   shifts: Omit<ShiftEntry, 'cost_cents'>[],
   businessId: string,
+  /** ROSTER-ONE — the client for the rate reads. Omitted = the caller's session (unchanged). A cron has no
+   *  session, so the scheduler passes the admin client; every read filters on businessId. */
+  db?: Parameters<typeof resolveHourlyRateCents>[5],
 ): Promise<ShiftEntry[]> {
   const ctx = shifts.length ? await loadAwardContext(businessId) : DEFAULT_AWARD_CONTEXT
   const employment = shifts.length ? await loadEmploymentTypes(businessId, shifts.map(s => s.staff_member_id)) : {}
-  const result: ShiftEntry[] = []
-  for (const s of shifts) {
+  const priceOne = async (s: Omit<ShiftEntry, 'cost_cents'>): Promise<ShiftEntry> => {
     const hours = computeShiftHours(s.start_time, s.end_time, s.break_minutes)
-    const startDate = new Date(s.start_time)
     // FIX-ROSTER-TZ — the rate on file is picked by the venue's day and time, not UTC's.
-    const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, startDate, shiftWallClock(s.start_time, ctx).slice(11, 16), ctx.timezone ?? null)
+    // ROSTER-ONE — stored shifts are naive venue times; new Date() read them as the server's (UTC), so a
+    // Saturday 2 pm Melbourne shift was looked up as Sunday 1 am. shiftInstant reads them as the venue's.
+    const baseRateCents = await resolveHourlyRateCents(businessId, s.staff_member_id, shiftInstant(s.start_time, ctx.timezone), shiftWallClock(s.start_time, ctx).slice(11, 16), ctx.timezone ?? null, db)
     // FIX-MONEY-1 P8 — priced by the verified-award engine: every hour at no less than the award,
     // the higher candidate where anything is unknown. A missing rate keeps the old 0 cost (unchanged
     // contract for a stored roster) and is flagged.
@@ -197,7 +204,11 @@ export async function hydrateShiftCosts(
     const entry: ShiftEntry = { ...s, hours, cost_cents }
     if (pay.flags.includes('holiday_unknown')) entry.holiday_unknown = true
     if (pay.flags.length) entry.pay_flags = pay.flags
-    result.push(entry)
+    return entry
+  }
+  const result: ShiftEntry[] = []
+  for (let i = 0; i < shifts.length; i += RATE_LOOKUPS_AT_ONCE) {
+    result.push(...await Promise.all(shifts.slice(i, i + RATE_LOOKUPS_AT_ONCE).map(priceOne)))
   }
   return result
 }

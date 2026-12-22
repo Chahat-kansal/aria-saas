@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
+import { publishStoredWeek } from '@/lib/staff/roster-store';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { runAgent } from '@/lib/agents/orchestrator';
@@ -125,11 +127,9 @@ async function executePricingApproval(supabase: Supa, bid: string, dec: Record<s
 
 async function executeScheduleApproval(supabase: Supa, bid: string, dec: Record<string, unknown>): Promise<{ success: boolean; error?: string }> {
   const data = dec.decision_data as { outlet_id: string; outlet_name: string; week_start: string; total_hours: number; total_cost_cents: number };
-  await supabase.from('pos_rosters')
-    .update({ published: true, published_at: new Date().toISOString() })
-    .eq('business_id', bid)
-    .eq('outlet_id', data.outlet_id)
-    .eq('week_start', data.week_start);
+  // ROSTER-ONE — nobody is emailed about a roster that was not published or that they could not open.
+  const done = await publishStoredWeek(supabase, bid, data.week_start, data.outlet_id, await resolveBusinessTimezone(bid));
+  if (!done.ok) return { success: false, error: done.error };
 
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {

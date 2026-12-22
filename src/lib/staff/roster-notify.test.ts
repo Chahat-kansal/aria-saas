@@ -31,6 +31,7 @@ function chain(table: string) {
   for (const m of ['select', 'eq', 'in', 'order', 'limit']) self[m] = () => self
   for (const m of ['insert', 'update']) self[m] = () => self
   self.maybeSingle = async () => ({ data: table === 'businesses' ? { name: 'Sip Café' } : null, error: null })
+  self.single = self.maybeSingle // ROSTER-ONE — the route now reads back the row it saved
   self.then = (f: (v: unknown) => unknown) => Promise.resolve(table === 'staff_members'
     ? { data: [{ id: 'st1', first_name: 'Ana', preferred_name: null, mobile: '+61400000000', personal_email: null, work_email: 'ana@example.com' }], error: null }
     : { data: null, error: null }).then(f)

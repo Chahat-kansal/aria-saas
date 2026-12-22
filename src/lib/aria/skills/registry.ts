@@ -29,8 +29,8 @@ export const JOB_SKILLS: readonly JobSkill[] = [
   {
     id: 'roster', slash: 'roster', aliases: ['next-roster', 'rota'], name: 'Next week\'s roster', icon: '🗓️',
     description: 'Roll your last roster forward to next week, skip leave, and price it against the award.',
-    instructions: 'Take the most recent roster with shifts, move every shift to the same day and time next week, drop anyone inactive or on approved leave, and price each shift with the award engine (penalty rates included). Shown as a proposal — nothing is saved or published.',
-    allowedTools: ['pos_rosters (read)', 'staff_members (read)', 'staff_leave (read)', 'award pay engine'],
+    instructions: 'Take the most recent roster with shifts, move every shift to the same day and time next week, drop anyone inactive or on approved leave, and price each shift with the award engine (penalty rates included). With no earlier roster, draft one from opening hours, availability, leave and recent sales with the same scheduler the Roster page uses. Shown as a proposal — nothing is saved or published.',
+    allowedTools: ['pos_rosters (read)', 'staff_members (read)', 'staff_leave (read)', 'staff_availability (read)', 'business_hours (read)', 'pos_sales (read)', 'award pay engine'],
     output: 'roster_proposal', template: 'day · who · time · hours · cost table + totals + flags',
     costTier: 'free', roleFlag: 'can_manage_staff', run: runNextWeekRoster,
   },

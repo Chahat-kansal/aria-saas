@@ -54,6 +54,10 @@ describe('PARITY-10 P1 · the roster rolls forward on the venue\'s wall clock', 
     // 9:00 AEDT Mon 29 Mar 2027 = 22:00Z; a week later DST has ended, so 9:00 AEST = 23:00Z.
     expect(shiftWallForward('2027-03-28T22:00:00.000Z', 7, 'Australia/Melbourne')).toBe('2027-04-04T23:00:00.000Z')
   })
+  // ROSTER-ONE — MUTATION CHECK: put back "venue midnight + hours" and this answers 8:00 (22:00Z).
+  it('keeps 9:00 at 9:00 on the change-over Sunday itself (Melbourne, 4 Oct 2026)', () => {
+    expect(shiftWallForward('2026-09-27T09:00:00', 7, 'Australia/Melbourne')).toBe('2026-10-03T22:00:00.000Z')
+  })
 })
 
 describe('PARITY-10 P1 · review reply drafts', () => {
