@@ -27,7 +27,7 @@ function Section({ title, description, children }: { title: string; description:
     <div className="mb-8">
       <div className="mb-4">
         <h2 className="font-semibold text-white text-base">{title}</h2>
-        <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{description}</p>
+        <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>{description}</p>
       </div>
       {children}
     </div>
@@ -97,19 +97,19 @@ function CompetitorSection() {
 
   return (
     <Section title="Competitor Price Monitoring" description="Aria checks competitor pricing daily at 9am and alerts you if they drop below yours.">
-      {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>Loading…</p> : watches.length === 0 ? (
-        <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.3)' }}>No competitors added yet.</p>
+      {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>Loading…</p> : watches.length === 0 ? (
+        <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.5)' }}>No competitors added yet.</p>
       ) : watches.map(w => (
         <Card key={w.id}>
           <div className="flex justify-between items-start">
             <div>
               <p className="font-medium text-white text-sm">{w.competitor_name}</p>
-              {w.competitor_url && <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{w.competitor_url}</p>}
+              {w.competitor_url && <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>{w.competitor_url}</p>}
               {w.products_to_watch.length > 0 && (
-                <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>Watching: {w.products_to_watch.join(', ')}</p>
+                <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.55)' }}>Watching: {w.products_to_watch.join(', ')}</p>
               )}
               {w.last_checked_at && (
-                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>Last checked {new Date(w.last_checked_at).toLocaleString('en-AU')}</p>
+                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.5)' }}>Last checked {new Date(w.last_checked_at).toLocaleString('en-AU')}</p>
               )}
             </div>
             <button onClick={() => toggle(w.id, w.is_active)} className="text-xs px-2.5 py-1 rounded-lg"
@@ -186,18 +186,18 @@ function SchedulesSection() {
 
   return (
     <Section title="Scheduled Reports" description="Aria sends your sales summary by email at 6pm AEST.">
-      {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>Loading…</p> : schedules.length === 0 ? (
-        <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.3)' }}>No reports scheduled yet.</p>
+      {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>Loading…</p> : schedules.length === 0 ? (
+        <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.5)' }}>No reports scheduled yet.</p>
       ) : schedules.map(s => (
         <Card key={s.id}>
           <div className="flex justify-between items-start">
             <div>
               <p className="font-medium text-white text-sm">{s.name}</p>
-              <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.4)' }}>
+              <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.55)' }}>
                 Daily at {s.send_at_hour}:00 AEST · {s.recipients.join(', ')}
               </p>
               {s.last_sent_at && (
-                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>Last sent {new Date(s.last_sent_at).toLocaleDateString('en-AU')}</p>
+                <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.5)' }}>Last sent {new Date(s.last_sent_at).toLocaleDateString('en-AU')}</p>
               )}
             </div>
             <button onClick={() => toggle(s.id, s.is_active)} className="text-xs px-2.5 py-1 rounded-lg"
@@ -294,15 +294,15 @@ function AlertsSection() {
 
   return (
     <Section title="Condition Alerts" description="Aria watches for conditions and notifies you when they're triggered.">
-      {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>Loading…</p> : alerts.length === 0 ? (
-        <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.3)' }}>No alerts configured yet.</p>
+      {loading ? <p className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>Loading…</p> : alerts.length === 0 ? (
+        <p className="text-sm mb-4" style={{ color: 'rgba(255,255,255,0.5)' }}>No alerts configured yet.</p>
       ) : alerts.map(a => (
         <Card key={a.id}>
           <div className="flex justify-between items-start">
             <div>
               <p className="font-medium text-white text-sm">{a.name}</p>
-              <p className="text-xs mt-0.5 capitalize" style={{ color: 'rgba(255,255,255,0.4)' }}>{a.condition_type.replace(/_/g, ' ')}</p>
-              <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              <p className="text-xs mt-0.5 capitalize" style={{ color: 'rgba(255,255,255,0.55)' }}>{a.condition_type.replace(/_/g, ' ')}</p>
+              <p className="text-xs mt-0.5" style={{ color: 'rgba(255,255,255,0.5)' }}>
                 Triggered {a.trigger_count}× {a.last_triggered_at ? `· Last: ${new Date(a.last_triggered_at).toLocaleDateString('en-AU')}` : ''}
               </p>
             </div>
@@ -348,7 +348,7 @@ export default function IntelligencePage() {
     <div className="max-w-3xl mx-auto px-6 py-8" style={{ background: '#0d0d14', minHeight: '100vh', color: '#e5e7eb' }}>
       <div className="mb-8">
         <h1 className="font-semibold text-white text-xl">Aria Intelligence</h1>
-        <p className="text-sm mt-1" style={{ color: 'rgba(255,255,255,0.4)' }}>
+        <p className="text-sm mt-1" style={{ color: 'rgba(255,255,255,0.55)' }}>
           Competitor monitoring, scheduled reports, and proactive condition alerts.
         </p>
       </div>
