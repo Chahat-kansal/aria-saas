@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase';
 import { NextResponse } from 'next/server';
+import { gateFor } from '@/lib/widget/origin';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
@@ -34,7 +35,7 @@ async function _GET(req: Request) {
 
   const { data, error } = await supabaseAdmin
     .from('widget_configs')
-    .select('bot_name, primary_color, greeting, enabled')
+    .select('business_id, allowed_domain, bot_name, primary_color, greeting, enabled')
     .eq('api_key', key)
     .single();
 
@@ -42,7 +43,9 @@ async function _GET(req: Request) {
     return NextResponse.json({ error: 'Not found' }, { status: 404, headers: CORS });
   }
 
-  if (!data.enabled) {
+  // Not this widget's website: answer "off", so no bubble appears that could not reply anyway.
+  const origin = req.headers.get('origin');
+  if (!data.enabled || (origin && !(await gateFor(data, origin, 'GET, OPTIONS')).ok)) {
     return NextResponse.json({ enabled: false }, { headers: CORS });
   }
 
