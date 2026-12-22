@@ -57,6 +57,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   const [msg, setMsg] = useState('')
   const [videoBusy, setVideoBusy] = useState(false)
   const [open, setOpen] = useState(false) // GAPS-1 (C1) — the full-screen / side pane
+  const seen = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
@@ -65,6 +66,9 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
       if (!res.ok) { setErr(res.status === 404 ? 'This document is not available.' : 'Could not load this document.'); return null }
       const j = await res.json() as { artifact: Artifact; versions: Version[] }
       setA(j.artifact); setVersions(j.versions); setErr('')
+      // SIM-1 — a tool changed from the chat has a card further up the thread: tell it there is a newer version.
+      const v = j.versions[0]?.version_no ?? 0
+      if (v > seen.current) { seen.current = v; window.dispatchEvent(new CustomEvent('aria:artifact-version', { detail: { id, v } })) }
       return j.artifact
     } catch { setErr('Could not load this document.'); return null }
   }, [id])
@@ -81,6 +85,12 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
     void tick()
     return () => { alive = false; if (timer.current) clearTimeout(timer.current) }
   }, [load])
+
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<{ id: string; v: number }>).detail; if (d?.id === id && d.v > seen.current) void load() }
+    window.addEventListener('aria:artifact-version', on)
+    return () => window.removeEventListener('aria:artifact-version', on)
+  }, [id, load])
 
   const current = versions.find(v => v.current) ?? versions[0] ?? null
   const shown = selected !== null ? versions.find(v => v.version_no === selected) ?? current : current
@@ -103,15 +113,15 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   if (err && !a) return <div className="mt-3 text-xs" style={{ color: C.bad }}>{err}</div>
   const status = a ? (a.stale ? { text: "Didn't finish", tone: 'bad' as const } : STATUS_LABEL[a.status] ?? { text: a.status, tone: 'warn' as const }) : STATUS_LABEL.generating!
   const chipBg = status.tone === 'ok' ? C.chipOk : status.tone === 'bad' ? C.chipBad : C.chipWarn
-  const chipFg = status.tone === 'ok' ? C.forest : status.tone === 'bad' ? C.bad : status.tone === 'busy' ? C.forest : C.warn
+  const chipFg = status.tone === 'ok' ? 'var(--ax-c-green,#2D5240)' : status.tone === 'bad' ? C.bad : status.tone === 'busy' ? 'var(--ax-c-green,#2D5240)' : C.warn
   const interactive = a?.kind === 'mini_app'
   const formats = (shown?.formats ?? []).slice().sort((x, y) => FORMAT_ORDER.indexOf(x) - FORMAT_ORDER.indexOf(y))
   const isOld = shown && current && shown.version_no !== current.version_no
   const btn = 'px-3 py-1.5 rounded-lg text-xs transition-colors disabled:opacity-40'
-  const btnStyle = { background: '#FFFFFF', color: C.ink, border: '1px solid ' + C.border }
+  const btnStyle = { background: 'var(--ax-c-panel,#FFFFFF)', color: C.ink, border: '1px solid ' + C.border }
 
   return (
-    <div ref={velocityTilt} className="mt-3 rounded-2xl overflow-hidden" style={{ border: '1px solid ' + C.border, background: '#FFFFFF' }} data-artifact-id={id}>
+    <div ref={velocityTilt} className="mt-3 rounded-2xl overflow-hidden" style={{ border: '1px solid ' + C.border, background: 'var(--ax-c-panel,#FFFFFF)' }} data-artifact-id={id}>
       <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ borderBottom: '1px solid ' + C.border }}>
         <div className="min-w-0">
           <div className="text-sm font-semibold truncate" style={{ color: C.ink, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic' }}>{a?.title ?? initialTitle ?? 'Your document'}</div>
@@ -130,14 +140,14 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
 
       {/* PARITY-7 P2 — a reel previews as its own animation (pure CSS, no script) at phone size. */}
       {a?.html && !isOld && a.layout === 'reel' && (
-        <div className="flex justify-center py-3" style={{ background: '#F4F6F3' }}>
+        <div className="flex justify-center py-3" style={{ background: 'var(--ax-c-soft,#F4F6F3)' }}>
           <div style={{ width: 324, height: 576, overflow: 'hidden', borderRadius: 18, boxShadow: '0 6px 24px rgba(16,24,40,.18)' }}>
             <iframe title={a.title} srcDoc={a.html} sandbox="" referrerPolicy="no-referrer" style={{ width: 1080, height: 1920, border: 'none', transform: 'scale(0.3)', transformOrigin: '0 0' }} />
           </div>
         </div>
       )}
       {/* PARITY-8 P5 — a mini-app runs here with its saved data (ToolAppFrame is its only way to save). */}
-      {a?.html && !isOld && a.layout === 'tool_app' && a.status !== 'generating' && <ToolAppFrame appId={id} html={a.html} title={a.title} height={560} />}
+      {a?.html && !isOld && a.layout === 'tool_app' && a.status !== 'generating' && <ToolAppFrame appId={id} html={a.html} title={a.title} height={640} />}
       {a && !isOld && a.layout === 'live_numbers' && a.status !== 'generating' && <LiveNumbersView id={id} compact />}
       {/* PARITY-7 P3 / PARITY-8 P4 — a board is edited, and live numbers are re-read, on their own page. */}
       {a && !isOld && (a.layout === 'board' || a.layout === 'live_numbers' || a.layout === 'tool_app') && a.status !== 'generating' && (
@@ -171,7 +181,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs" style={{ color: C.muted }}>Download</span>
               {formats.map(f => (
-                <a key={f} className={btn} style={btnStyle} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?format=' + f + (shown ? '&v=' + shown.version_no : '')} target="_blank" rel="noopener noreferrer">{FORMAT_LABEL[f] ?? f.toUpperCase()}</a>
+                <a key={f} className={btn} style={btnStyle} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?format=' + f + (shown ? '&v=' + shown.version_no : '') + (f === 'html' && a.layout === 'tool_app' ? '&dl=1' : '')} target="_blank" rel="noopener noreferrer">{FORMAT_LABEL[f] ?? f.toUpperCase()}</a>
               ))}
             </div>
           )}

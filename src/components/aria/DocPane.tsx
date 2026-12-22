@@ -79,14 +79,14 @@ export default function DocPane({ title, html, busy, message, onEdit, onClose }:
     </div>, document.body)
 }
 
-const CSS = `.aria-docpane{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:#fff;color:#101828;font-family:Inter,system-ui,sans-serif;font-size:14px}
-@media(min-width:1000px){.aria-docpane{left:50%;border-left:1px solid rgba(16,24,40,.14);box-shadow:-12px 0 32px rgba(16,24,40,.10)}}
-.aria-docpane header{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 16px;border-bottom:1px solid rgba(16,24,40,.1)}
+const CSS = `.aria-docpane{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:var(--ax-c-panel,#fff);color:var(--ax-c-ink,#101828);font-family:Inter,system-ui,sans-serif;font-size:14px}
+@media(min-width:1000px){.aria-docpane{left:50%;border-left:1px solid var(--ax-c-line,rgba(16,24,40,.14));box-shadow:-12px 0 32px rgba(16,24,40,.10)}}
+.aria-docpane header{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 16px;border-bottom:1px solid var(--ax-c-line,rgba(16,24,40,.1))}
 .aria-docpane header b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aria-docpane button{min-width:44px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .aria-docpane iframe{flex:1;width:100%;min-height:0;border:0;background:#FBFAF6}
-.aria-docpane footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid rgba(16,24,40,.1)}
-.aria-docpane footer p{margin:4px 0;color:#475467;line-height:1.5}
-.aria-docpane .how{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}.aria-docpane .how button{border-color:rgba(16,24,40,.14)}.aria-docpane .how button[aria-pressed=true]{background:#EAF1EC;border-color:#2D5240;font-weight:600}
-.aria-docpane textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid rgba(16,24,40,.2);background:#fff;color:inherit;resize:vertical}
+.aria-docpane footer{padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--ax-c-line,rgba(16,24,40,.1))}
+.aria-docpane footer p{margin:4px 0;color:var(--ax-c-muted,#475467);line-height:1.5}
+.aria-docpane .how{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}.aria-docpane .how button{border-color:var(--ax-c-line,rgba(16,24,40,.14))}.aria-docpane .how button[aria-pressed=true]{background:var(--ax-c-soft,#EAF1EC);border-color:#2D5240;font-weight:600}
+.aria-docpane textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--ax-c-line,rgba(16,24,40,.2));background:var(--ax-c-panel,#fff);color:inherit;resize:vertical}
 .aria-docpane .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}.aria-docpane .go{background:#2D5240;color:#fff}.aria-docpane button:disabled{opacity:.45;cursor:default}`

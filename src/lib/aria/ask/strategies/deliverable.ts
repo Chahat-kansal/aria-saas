@@ -21,9 +21,45 @@ import { validateAndHeal } from '@/lib/aria/response-validator'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 import { checkLaneDayCounts } from '../pipeline/lane-day-counts'
 import { waitUntil } from '@vercel/functions'
-import { detectArtifactRequest, provisionalTitle } from '@/lib/artifacts/kinds'
-import { generateArtifact, startArtifact } from '@/lib/artifacts/engine'
+import { detectArtifactRequest, provisionalTitle, type ArtifactAsk } from '@/lib/artifacts/kinds'
+import { editArtifact, generateArtifact, startArtifact } from '@/lib/artifacts/engine'
+import { confirmDecisionTool, lastToolId } from '@/lib/artifacts/mini-app/decision-route'
+import { readHead } from '@/lib/artifacts/store'
 import { capabilityAllowed } from '@/lib/aria/capabilities'
+
+/** SIM-1 — says what is coming, where the figures are from, and how to get words instead. */
+const DECISION_REPLY = 'The answer to this depends on numbers you can change, so I\'m building you a tool to work it out. It starts from your own records, gives a plain answer at the top, and updates as you move each number. '
+  + 'Anything I don\'t have on record is left for you to fill in.\n\nTo change it, just tell me what to add. If you\'d rather have it in words, ask again and say "just tell me".'
+
+/** SIM-1 — "add a weekend penalty rate": a new version of the tool in Aria's last reply. Declines when there isn't one. */
+const changeTool: StrategyFn = async ({ input, grounding }) => {
+  const { bid, userId, message, conversationId } = input
+  if (!conversationId) return null
+  const { data, error } = await supabaseAdmin.from('aria_conversations').select('messages').eq('id', conversationId).eq('business_id', bid).maybeSingle()
+  if (error) { console.error('[aria/ask] tool change: conversation read failed:', error.message); return null }
+  const id = lastToolId((data as { messages?: unknown } | null)?.messages)
+  if (!id) return null
+  try {
+    const head = await readHead(bid, id)
+    const snap = head?.data_snapshot as { engine?: string; app?: { decision?: unknown } } | null | undefined
+    if (!head || snap?.engine !== 'tool_app' || !snap.app?.decision) return null
+    if (!(await capabilityAllowed(bid, 'artifacts'))) return null
+    const r = await editArtifact({ businessId: bid, userId: userId ?? null, artifactId: id, instruction: message })
+    const o = r.ok ? r.outcome : null
+    // What happened, not what was asked: a change that failed leaves the tool as it was and says so.
+    const said = !r.ok ? r.error : o!.status === 'failed' || o!.status === 'unable' ? 'I couldn\'t make that change, so your tool is as it was. ' + (o!.statusNote ?? '')
+      : 'Done. This is version ' + o!.versionNo + ' of "' + o!.title + '", with your change in it. The numbers you filled in are still there.' + (o!.status === 'partial' && o!.statusNote ? '\n\n' + o!.statusNote : '')
+    const responseText = (await checkLaneDayCounts('deliverable', bid, said + '\n\n[DELIVERABLE:' + id + ']')).text
+    let savedConvId: string | null = conversationId
+    try { savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent)) }
+    catch (e) { console.error('[aria/ask] upsertConversation failed (tool change):', (e as Error).message) }
+    return makeTurnResult('deliverable', {
+      response: responseText, conversation_id: savedConvId ?? conversationId, intent: 'deliverable', action: null,
+      cost_usd_cents: o?.spend.cost_cents ?? 0, downloads: null, tool_calls: [], used_council: false,
+      deliverable: { id, kind: 'mini_app', title: o?.title ?? head.title, html: '', artifact: true }, served_by: 'deliverable',
+    })
+  } catch (e) { console.error('[aria/ask] tool change failed:', (e as Error).message); return null }
+}
 
 export const deliverableStrategy: StrategyFn = async ({ input, understanding, grounding, strategy }) => {
   const { bid, userId, message, conversationId } = input
@@ -34,7 +70,15 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
   // (waitUntil), and the Ask surface's artifact card polls it — so the turn answers in a second, not
   // in the minute a designed, checked document takes. On any error here the lane carries on to its
   // legacy behaviour exactly as before.
-  const artifactAsk = strategy?.reason?.startsWith('ARTIFACT_REQUEST') ? detectArtifactRequest(message) : null
+  // SIM-1 — the two decision-tool candidates each DECLINE to the lanes below when they do not apply, so an
+  // answer in words is always the fallback.
+  const reason = strategy?.reason ?? ''
+  if (reason === 'TOOL_CHANGE') return changeTool({ input, understanding, grounding, strategy })
+  const isDecision = reason.startsWith('DECISION_TOOL')
+  if (isDecision && !(await capabilityAllowed(bid, 'artifacts'))) return null
+  if (reason === 'DECISION_TOOL=maybe' && !(await confirmDecisionTool(bid, message))) return null
+  const artifactAsk: ArtifactAsk | null = isDecision ? { kind: 'mini_app', layout: 'tool_app', reason: 'decision' }
+    : reason.startsWith('ARTIFACT_REQUEST') ? detectArtifactRequest(message) : null
   // PARITY-14+15 P2 — the owner's Documents & files switch. Off → this lane says so in plain words and
   // makes nothing (no artifact row, no legacy deliverable, no model call). Only a turn that would have
   // made a document reaches here, so an ordinary question is unaffected.
@@ -56,11 +100,11 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
   }
   if (artifactAsk) {
     try {
-      const title = provisionalTitle(artifactAsk, message)
+      const title = isDecision ? 'Decision tool' : provisionalTitle(artifactAsk, message)
       const artifactId = await startArtifact({ businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, kind: artifactAsk.kind, layout: artifactAsk.layout, title })
-      waitUntil(generateArtifact(artifactId, { businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, kind: artifactAsk.kind, layout: artifactAsk.layout }).then(() => undefined))
+      waitUntil(generateArtifact(artifactId, { businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, kind: artifactAsk.kind, layout: artifactAsk.layout, ...(isDecision ? { decision: true } : {}) }).then(() => undefined))
       // Same rail as the legacy body: the reply is checked for day counts before the thread is saved.
-      const responseText = (await checkLaneDayCounts('deliverable', bid, 'Making your ' + title + ' now. It will appear here when it is ready — every figure in it comes from your own records.\n\n[DELIVERABLE:' + artifactId + ']')).text
+      const responseText = (await checkLaneDayCounts('deliverable', bid, isDecision ? DECISION_REPLY + '\n\n[DELIVERABLE:' + artifactId + ']' : 'Making your ' + title + ' now. It will appear here when it is ready — every figure in it comes from your own records.\n\n[DELIVERABLE:' + artifactId + ']')).text
       let savedConvId = conversationId
       try {
         savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent))
@@ -81,6 +125,7 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
       })
     } catch (err) {
       console.error('[aria/ask] artifact start failed, falling back to the legacy lane:', (err as Error).message)
+      if (isDecision) return null // answered in words by the next lane
     }
   }
   const deliverableKind = classifyDeliverableKind(message)

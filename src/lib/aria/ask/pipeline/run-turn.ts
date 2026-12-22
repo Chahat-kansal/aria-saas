@@ -43,6 +43,7 @@ import { SETUP_OVERVIEW_RE, setupStepAsked } from '@/lib/aria/ask/strategies/ans
 import { classifyInventoryIntent } from '@/lib/inventory/owner-agent'
 import { classifyDeliverableKind } from '@/lib/aria/deliverables'
 import { detectArtifactRequest } from '@/lib/artifacts/kinds'
+import { detectDecisionTool, looksLikeToolChange } from '@/lib/artifacts/mini-app/decision-route'
 import { isSkillInvocation } from '@/lib/aria/skills/invoke'
 import { parseScheduleRequest } from '@/lib/aria/proactive/schedule'
 import { parseWatchRequest } from '@/lib/aria/watchers/parse'
@@ -290,7 +291,14 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   // dashboard/ranking views are excluded — see src/lib/artifacts/kinds.ts). The lane falls through to its
   // legacy behaviour, then declines, if the artifact cannot be started.
   const artifactAsk = detectArtifactRequest(u.message)
-  if (artifactAsk) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
+  // SIM-1 — a decision that turns on numbers ("is it worth opening Sundays?") is answered with an interactive
+  // tool, made in the same lane. Pure and strict (decision-route.ts); words stay the default. Not offered when
+  // the owner chose another way of answering (Think, web search, an @-mention, an attachment) or asked for a file.
+  const plainAsk = input.webMode !== true && input.depth !== 'think' && !(input.mentions?.length) && !u.hasAttachments
+  const decision = plainAsk ? detectDecisionTool(u.message) : null
+  if (artifactAsk && !(decision === 'tool' && (artifactAsk.layout === 'tool_app' || artifactAsk.layout === 'mini_app'))) out.push(candidate('deliverable', 'ARTIFACT_REQUEST=' + artifactAsk.reason, fired))
+  // "add a weekend penalty rate" right after a tool: the lane declines unless Aria's last reply WAS one.
+  if (!artifactAsk && input.conversationId && plainAsk && looksLikeToolChange(u.message, f.planTrigger)) out.push(candidate('deliverable', 'TOOL_CHANGE', fired))
 
   // PARITY-12 P2 — "/schedule": "every Monday 7am send me takings vs last week" is a STANDING JOB, not a
   // question to answer now. Offered to the existing background_task lane (same lane identity — no new lane
@@ -302,6 +310,9 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   else if (!artifactAsk && parseScheduleRequest(u.message)) out.push(candidate('background_task', 'SCHEDULE_REQUEST', fired))
   // OTHER-AI-45 P2 — "when oat milk drops below par, tell me": a WATCHER on the ledger, made by the same lane.
   else if (!artifactAsk && parseWatchRequest(u.message)) out.push(candidate('background_task', 'WATCH_REQUEST', fired))
+
+  // SIM-1 — after a standing job or a watcher (they carry a cadence), before anything that would act on it.
+  if (decision && !out.some(c => c.name === 'background_task' || c.reason.startsWith('ARTIFACT_REQUEST'))) out.push(candidate('deliverable', 'DECISION_TOOL=' + decision, fired))
 
   // route.ts:618
   if (f.isAgentCompose) out.push(candidate('agent_composer', 'AGENT_COMPOSE_RE', fired))

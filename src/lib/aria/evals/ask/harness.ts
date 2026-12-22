@@ -182,7 +182,7 @@ async function trial(task: AskEvalTask, deps: AskEvalDeps): Promise<TrialResult>
         break
       }
       case 'compute': {
-        const v = deps.compute(task)
+        const v = await deps.compute(task)
         output = JSON.stringify(v)
         grades = [...gradePaths(v, task.eq ?? []), ...gradeText(typeof v === 'string' ? v : output, task.checks ?? [], [])]
         break

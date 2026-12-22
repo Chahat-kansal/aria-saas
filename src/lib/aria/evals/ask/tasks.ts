@@ -209,6 +209,8 @@ export interface ComputeTask extends Base {
     | 'otherai'
     // INBOX-1 — the customer inbox's pure checks (lib/inbox/eval-compute.ts).
     | 'inbox'
+    // SIM-1 — decision tools (lib/artifacts/mini-app/eval-compute.ts).
+    | 'sim'
   input: Record<string, unknown>
   eq?: EqCheck[]
   checks?: TextCheck[]
