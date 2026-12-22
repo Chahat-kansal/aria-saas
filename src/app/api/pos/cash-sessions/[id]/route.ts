@@ -3,7 +3,8 @@ export const dynamic = 'force-dynamic'
 import { waitUntil } from '@vercel/functions'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { computeExpectedCashCents, computeVarianceCents, classifyVariance } from '@/lib/pos/cash-session-engine'
+import { readTillMoney, type TillMoney } from '@/lib/pos/till-money'
+import { computeVarianceCents, classifyVariance } from '@/lib/pos/cash-session-engine'
 
 type Params = { params: { id: string } }
 
@@ -19,7 +20,9 @@ async function _GET(_req: Request, { params }: Params, { supabase, businessId: b
     .eq('session_id', id)
     .order('created_at', { ascending: false })
 
-  return NextResponse.json({ session, sales: sales ?? [] })
+  let till: TillMoney | null = null
+  try { till = await readTillMoney(supabase, bid, session) } catch (e) { console.error('[pos/cash-sessions] register count failed', (e as Error).message) }
+  return NextResponse.json({ session, sales: sales ?? [], till })
 }
 
 async function _PATCH(req: Request, { params }: Params, { supabase, userId, businessId: bid }: BusinessContext) {
@@ -34,33 +37,12 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
   const closure_note = String(body.closure_note ?? '').slice(0, 500)
   const closed_by = String(body.closed_by_name ?? userId).slice(0, 200)
 
-  // Compute totals from sales in this session
-  const { data: sessionSales } = await supabase.from('pos_sales')
-    .select('id, total_amount, payment_method, status')
-    .eq('business_id', bid).eq('session_id', id).eq('status', 'completed')
-
-  const total_cash_sales = (sessionSales ?? []).filter(s => s.payment_method === 'cash').reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0)
-  const total_card_sales = (sessionSales ?? []).filter(s => s.payment_method !== 'cash').reduce((sum, s) => sum + (Number(s.total_amount) || 0), 0)
-
-  // BUGFIX-POS-4 FIX 2 — the prior query used `.slice(0,0)` (always empty) AND never selected `id`, so
-  // total_refunds was ALWAYS 0 → expected_cash overstated → false "short" variance. Select id (above) + use
-  // the real sale ids here so cash refunds are subtracted from expected cash.
-  const sessionSaleIds = (sessionSales ?? []).map(s => s.id as string)
-  // BROKEN-WRITES-1 — the column is total_refunded; asking for refund_amount failed the read, so refunds were
-  // still always 0. A failed read now stops the close: a till closed on a wrong expected figure cannot be redone.
-  const { data: sessionReturns, error: returnsErr } = sessionSaleIds.length
-    ? await supabase.from('pos_sale_returns').select('total_refunded, refund_method, original_sale_id').in('original_sale_id', sessionSaleIds)
-    : { data: [], error: null }
-  if (returnsErr) return NextResponse.json({ error: 'Refunds could not be read, so the till was not closed: ' + returnsErr.message }, { status: 500 })
-  const cashSaleIds = new Set((sessionSales ?? []).filter(s => s.payment_method === 'cash').map(s => s.id as string))
-  const total_refunds = (sessionReturns ?? []).reduce((sum, r) => sum + (Number(r.total_refunded) || 0), 0)
-  // Only money handed back from the drawer lowers the cash expected in it: a cash refund, or
-  // "original payment" on a sale that was paid in cash. Store credit and card refunds leave the drawer alone.
-  const cash_refunds = (sessionReturns ?? [])
-    .filter(r => r.refund_method === 'cash' || (r.refund_method === 'original_payment' && cashSaleIds.has(r.original_sale_id as string)))
-    .reduce((sum, r) => sum + (Number(r.total_refunded) || 0), 0)
-
-  const expected_cash_cents = computeExpectedCashCents(Number(session.opening_float) || 0, total_cash_sales, cash_refunds)
+  // POS-1 — the one register count. This read refunds from pos_sale_returns, which nothing writes to.
+  let m: TillMoney
+  try { m = await readTillMoney(supabase, bid, session) }
+  catch (e) { return NextResponse.json({ error: 'The sales could not be read, so the till was not closed: ' + (e as Error).message }, { status: 500 }) }
+  const total_cash_sales = m.cashSales, total_card_sales = m.otherSales, total_refunds = m.refunds
+  const expected_cash_cents = Math.round(m.expectedCash * 100)
   const variance_cents = computeVarianceCents(expected_cash_cents, actual_cash_cents)
   const classification = classifyVariance(variance_cents, total_cash_sales)
 

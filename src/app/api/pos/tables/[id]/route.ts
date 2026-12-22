@@ -38,6 +38,9 @@ async function _PATCH(req: Request, { params }: Params) {
   const raw = parsed.data as Record<string, unknown>;
   const body: Record<string, unknown> = {};
   for (const k of TABLE_WRITABLE) if (k in raw) body[k] = raw[k];
+  // A freed table lets go of its bill and its clock; it kept both, so it still looked busy.
+  if (body.status === 'available') Object.assign(body, { current_sale_id: null, occupied_since: null, seated_at: null })
+  if (body.status === 'occupied' && !('occupied_since' in body)) body.occupied_since = new Date().toISOString()
   body.updated_at = new Date().toISOString()
 
   const { data, error } = await supabase

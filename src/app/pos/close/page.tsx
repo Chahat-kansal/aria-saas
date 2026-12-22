@@ -20,6 +20,8 @@ export default function CloseRegisterPage() {
   const router = useRouter();
   const [session, setSession] = useState<any>(null);
   const [paymentTotals, setPaymentTotals] = useState<Record<string, number>>({});
+  // POS-1 — the server's count: cash refunds off, cash put in and taken out, the cash half of split bills.
+  const [till, setTill] = useState<{ cashTakings: number; cashRefunds: number; cashMoved: number; cashTips: number; cashSales: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [float, setFloat] = useState('200.00');
@@ -50,6 +52,10 @@ export default function CloseRegisterPage() {
       .then(d => {
         setSession(d.session ?? null);
         setPaymentTotals(d.payment_totals ?? {});
+        setTill(d.till ?? null);
+        // The float this register was opened with. It was always $200 here, whatever had been put in.
+        if (d.session?.opening_float != null) setFloat((Number(d.session.opening_float) || 0).toFixed(2));
+        if (d.error) setCloseError(d.error);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -62,15 +68,15 @@ export default function CloseRegisterPage() {
 
   const inDrawer = DENOMS.reduce((s, d) => s + d.value * (parseFloat(counts[d.value] || '0') || 0), 0);
   const floatAmt = parseFloat(float) || 0;
-  const denomCashReceived = Math.max(0, inDrawer - floatAmt);
+  const denomCashReceived = till ? inDrawer - floatAmt : Math.max(0, inDrawer - floatAmt);
 
   // Use manual override if set, otherwise use denomination count
   const cashReceived = useManualReceived && manualReceived !== ''
     ? (parseFloat(manualReceived) || 0)
     : denomCashReceived;
 
-  const expectedCash = paymentTotals.cash || paymentTotals.Cash || 0;
-  const expectedEftpos = paymentTotals.eftpos || paymentTotals.card || paymentTotals.Card || 0;
+  const expectedCash = till ? till.cashTakings : (paymentTotals.cash || paymentTotals.Cash || 0);
+  const expectedEftpos = (paymentTotals.eftpos || 0) + (paymentTotals.card || 0) + (paymentTotals.Card || 0);
   const cashDiff = cashReceived - expectedCash;
   const needsManagerPin = Math.abs(cashDiff) > VARIANCE_THRESHOLD && !managerApproved;
 
@@ -133,8 +139,9 @@ export default function CloseRegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           closed_at: new Date().toISOString(),
-          actual_cash_cents: Math.round(cashReceived * 100),
-          expected_cash_cents: Math.round(expectedCash * 100),
+          actual_cash_cents: Math.round((cashReceived + floatAmt) * 100),
+          count_includes_float: true,
+          expected_cash_cents: Math.round((expectedCash + floatAmt) * 100),
           variance_cents: Math.round(cashDiff * 100),
           closure_note: closureNote,
         }),
@@ -193,6 +200,7 @@ export default function CloseRegisterPage() {
   const EXTRA_ROWS = [
     { key: 'gift_card', label: '🎁 Gift Card', expected: paymentTotals.gift_card || 0, received: paymentTotals.gift_card || 0, diff: 0 },
     { key: 'direct_deposit', label: '🏦 Direct Deposit', expected: paymentTotals.direct_deposit || 0, received: paymentTotals.direct_deposit || 0, diff: 0 },
+    { key: 'preload', label: '🏷️ Store Credit', expected: paymentTotals.preload || 0, received: paymentTotals.preload || 0, diff: 0 },
     { key: 'split', label: '✂️ Split', expected: paymentTotals.split || 0, received: paymentTotals.split || 0, diff: 0 },
   ];
 
@@ -257,13 +265,24 @@ export default function CloseRegisterPage() {
                   <td colSpan={4} style={{ padding: '8px 14px' }}>
                     <button onClick={() => setShowMore(s => !s)}
                       style={{ fontSize: 12, color: C.muted, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', textDecoration: 'underline' }}>
-                      {showMore ? '▲ Hide extra methods' : `▼ Show ${EXTRA_ROWS.filter(r => r.expected > 0).length + 4} more payment methods`}
+                      {showMore ? '▲ Hide extra methods' : `▼ Show ${EXTRA_ROWS.length} more payment methods`}
                     </button>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
+
+          {/* What the expected cash is made of */}
+          {till && (
+            <p style={{ fontSize: 12, color: C.muted, lineHeight: 1.6 }}>
+              Expected cash: sales A${till.cashSales.toFixed(2)}
+              {till.cashRefunds > 0 && ` − refunds A$${till.cashRefunds.toFixed(2)}`}
+              {till.cashTips > 0 && ` + tips A$${till.cashTips.toFixed(2)}`}
+              {till.cashMoved !== 0 && ` ${till.cashMoved > 0 ? '+ put in' : '− taken out'} A$${Math.abs(till.cashMoved).toFixed(2)}`}
+              {' = '}A${till.cashTakings.toFixed(2)}, on top of the A${floatAmt.toFixed(2)} float.
+            </p>
+          )}
 
           {/* Variance reason */}
           {Math.abs(cashDiff) > 0.01 && (

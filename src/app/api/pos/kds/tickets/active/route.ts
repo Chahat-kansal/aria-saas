@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
+import { nameWithoutOptions } from '@/lib/pos/kitchen-text'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -72,6 +73,9 @@ async function _GET(req: Request) {
         modifiers_summary = modifiers_summary.slice(m[0].length).trim() || null
       }
     }
+
+    // Each option has its own line, so it is not repeated in the name.
+    if (saleItemId && product_name && modifiers_summary) product_name = nameWithoutOptions(product_name, modifiers_summary.split('\n'))
 
     return { ...t, product_name, modifiers_summary }
   })

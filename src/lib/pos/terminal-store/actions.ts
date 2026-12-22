@@ -32,17 +32,6 @@ type Id = string;
 type Maybe<T> = T | null | undefined;
 
 /* ─── Request bodies ─────────────────────────────────────────────── */
-export interface RefundRequest {
-  items: Array<{
-    product_id: Maybe<Id>; product_name: Maybe<string>; quantity: number; unit_price: number;
-    tax_rate: number; discount_percent: number; line_total: number;
-  }>;
-  payment_method: string;
-  subtotal: number; tax_amount: number; discount_amount: number; total_amount: number;
-  session_id: Id | null;
-  original_sale_id: Id;
-  notes: string;
-}
 export interface ParkSaleRequest { label: string | undefined; items: unknown[]; customer_id: Id | null; subtotal: number; total: number }
 export interface LaybyRequest {
   customer_id: Id; deposit_cents: number; paid_cents: number; total_cents: number;
@@ -79,7 +68,8 @@ export const terminalActions = {
   /* ─── Sale and what follows it ─────────────────────────────────── */
   /** The sale. `body` is serialised by processSale BEFORE the cart is cleared, so it is a string. */
   sendSale: (body: string) => fetch('/api/pos/sale', { method: 'POST', headers: { ...JSON_HEADERS }, body }),
-  sendRefund: (body: RefundRequest) => send('/api/pos/sale', 'POST', body),
+  /** One sale with its lines, for the refund window. The refund itself is ReturnModal → /api/pos/returns. */
+  loadSale: (id: Id) => fetch(`/api/pos/sales/${id}`),
   fireKitchenTicket: (body: KdsFireRequest) => send('/api/pos/kds/auto-fire', 'POST', body),
   earnLoyalty: (body: LoyaltyEarnRequest) => send('/api/loyalty/earn', 'POST', body),
   redeemLoyalty: (body: LoyaltyRedeemRequest) => send('/api/pos/loyalty/redeem', 'POST', body),
@@ -87,6 +77,7 @@ export const terminalActions = {
   loadCommissionRules: (businessId: Id) => fetch('/api/pos/commission-rules?business_id=' + businessId),
   recordCommission: (body: CommissionRequest) => send('/api/pos/commissions', 'POST', body),
   checkGiftCard: (code: string) => fetch(`/api/pos/payments/gift-card?code=${encodeURIComponent(code)}`),
+  recordShares: (body: { sale_id: Id; paid: true; group_id: Id | null; splits: unknown[] }) => send('/api/pos/splits', 'POST', body),
   searchSales: (q: string) => fetch(`/api/pos/sales?q=${encodeURIComponent(q)}&limit=10`),
   emailReceipt: (body: { sale_id: Id; email: string }) => send('/api/pos/email-receipt', 'POST', body),
   syncOfflineSales: (body: { sales: unknown[]; business_id: Id | null }) => send('/api/pos/sync-offline', 'POST', body),

@@ -1,11 +1,13 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { SFX } from '@/lib/pos-utils';
+import { optionTexts } from '@/lib/pos/kitchen-text';
 
 interface KDSItem {
   name: string;
   qty: number;
-  modifiers?: string[];
+  /** Text on new orders, objects on ones rung up before POS-1. optionTexts() reads both. */
+  modifiers?: unknown[];
   special_instructions?: string;
   course?: string;
 }
@@ -18,6 +20,7 @@ interface KDSOrder {
   status: 'new' | 'in_progress' | 'ready' | 'delivered' | 'void' | 'bumped';
   created_at: string;
   bumped_at: string | null;
+  notes?: string | null;
 }
 
 function elapsedSeconds(order: KDSOrder) {
@@ -138,7 +141,7 @@ export default function KitchenPage() {
     const stLower = station.toLowerCase();
     return o.items.some(i =>
       i.name?.toLowerCase().includes(stLower) ||
-      (i.modifiers ?? []).some((m: string) => m?.toLowerCase().includes(stLower))
+      optionTexts(i.modifiers).some(m => m.toLowerCase().includes(stLower))
     );
   });
   const avgWait = active.length > 0
@@ -302,9 +305,9 @@ export default function KitchenPage() {
                           </span>
                         )}
                       </div>
-                      {item.modifiers && item.modifiers.length > 0 && (
+                      {optionTexts(item.modifiers).length > 0 && (
                         <div style={{ marginLeft: 32, fontSize: 12, color: '#6b7280' }}>
-                          {item.modifiers.join(' · ')}
+                          {optionTexts(item.modifiers).join(' · ')}
                         </div>
                       )}
                       {item.special_instructions && (
@@ -314,6 +317,7 @@ export default function KitchenPage() {
                       )}
                     </div>
                   ))}
+                  {order.notes && <div style={{ fontSize: 13, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '6px 8px', whiteSpace: 'pre-line' }}>Order note: {order.notes}</div>}
                 </div>
 
                 {/* Actions */}

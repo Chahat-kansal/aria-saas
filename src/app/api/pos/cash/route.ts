@@ -50,7 +50,8 @@ async function _POST(req: Request) {
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
 
   const { type, amount, note } = await req.json();
-  if (!type || !amount) return NextResponse.json({ error: 'type and amount required' }, { status: 400 });
+  // The sign is the type's job: a minus here would turn "taken out" into "put in".
+  if (!type || !(Number(amount) > 0)) return NextResponse.json({ error: 'type and an amount above 0 required' }, { status: 400 });
 
   const { data: entry, error } = await supabase
     .from('pos_cash_movements')

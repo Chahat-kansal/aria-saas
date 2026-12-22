@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { businessToday } from '@/lib/date-au'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -26,11 +27,11 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!card) return NextResponse.json({ error: 'Gift card not found' }, { status: 404 })
 
-  const expired = card.expires_at && new Date(card.expires_at) < new Date()
+  const expired = card.expires_at && String(card.expires_at).slice(0, 10) < businessToday()
   return NextResponse.json({
     gift_card: {
       ...card,
-      status: !card.is_active ? 'voided' : expired ? 'expired' : (Number(card.balance) <= 0 ? 'depleted' : 'active'),
+      status: !card.is_active && Number(card.balance) > 0 ? 'voided' : expired ? 'expired' : (Number(card.balance) <= 0 ? 'depleted' : 'active'),
     },
   })
 }
@@ -66,15 +67,16 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     const amount = parseFloat(String(body.amount))
     if (isNaN(amount) || amount <= 0) return NextResponse.json({ error: 'Invalid amount' }, { status: 400 })
     if (!card.is_active) return NextResponse.json({ error: 'Card is not active' }, { status: 400 })
-    if (card.expires_at && new Date(card.expires_at) < new Date()) return NextResponse.json({ error: 'Card expired' }, { status: 400 })
+    if (card.expires_at && String(card.expires_at).slice(0, 10) < businessToday()) return NextResponse.json({ error: 'Card expired' }, { status: 400 })
     const charge = Math.min(amount, currentBalance)
     const newBalance = Math.max(0, currentBalance - charge)
     const newRedeemed = (Number(card.redeemed_amount) || 0) + charge
 
     const { data: updated, error: upErr } = await supabaseAdmin.from('pos_gift_cards')
       .update({ balance: newBalance, redeemed_amount: newRedeemed, is_active: newBalance > 0, last_used_at: new Date().toISOString() })
-      .eq('id', id).select().single()
+      .eq('id', id).eq('balance', card.balance).select().maybeSingle()
     if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
+    if (!updated) return NextResponse.json({ error: 'The card was used somewhere else just now. Check its balance and try again.' }, { status: 409 })
 
     await supabaseAdmin.from('gift_card_transactions').insert({
       business_id: biz.id, gift_card_id: id, type: 'redeem',
@@ -91,8 +93,9 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 
     const { data: updated, error: upErr } = await supabaseAdmin.from('pos_gift_cards')
       .update({ balance: newBalance, is_active: true })
-      .eq('id', id).select().single()
+      .eq('id', id).eq('balance', card.balance).select().maybeSingle()
     if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
+    if (!updated) return NextResponse.json({ error: 'The card was used somewhere else just now. Check its balance and try again.' }, { status: 409 })
 
     await supabaseAdmin.from('gift_card_transactions').insert({
       business_id: biz.id, gift_card_id: id, type: 'topup',

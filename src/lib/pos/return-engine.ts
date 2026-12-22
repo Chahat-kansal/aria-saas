@@ -1,6 +1,13 @@
 import { isStockTracked } from '@/lib/products/availability'
 import { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { refundWorth, splitRefund, tendersOf, type RefundItemRow, type RefundSaleRow, type Tenders } from '@/lib/pos/refund-math'
+import { saleMethod } from '@/lib/pos/tenders'
+import { creditGiftCard } from '@/lib/pos/gift-card'
+import { moveCreditNote } from '@/lib/pos/credit-note'
+import { refundPreload } from '@/lib/loyalty/preload'
+import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 import { recordSaleMovements, RETURN_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
 
 export const REASON_CODES = [
@@ -52,6 +59,10 @@ export interface ProcessReturnInput {
   lines: ReturnLineInput[]
   customer_id: string | null
   exchange_cart?: { product_id: string; product_name: string; qty: number; unit_price: number }[]
+  /** POS-1 — one per press of the refund button. The same key again answers with the refund already made. */
+  idempotency_key?: string | null
+  /** POS-1 — the owner's refund limit, asked with the amount worked out here, never the till's figure. */
+  approve?: (amount: number) => Promise<{ ok: true; approvedBy: string | null } | { ok: false; response: Response }>
 }
 
 export interface ProcessReturnResult {
@@ -63,6 +74,10 @@ export interface ProcessReturnResult {
   store_credit_code: string | null
   exchange_sale_id: string | null
   return_sale_id: string | null
+  /** POS-1 — where the money went, in dollars per tender (cash is what left the drawer). */
+  tenders?: Tenders
+  /** Something a person still has to do by hand. */
+  warnings?: string[]
 }
 
 function generateCreditCode(): string {
@@ -73,19 +88,33 @@ function generateReturnNumber(count: number): string {
   return 'RET-' + String(count + 1).padStart(4, '0')
 }
 
+export type ProcessReturnOutcome = { ok: true; result: ProcessReturnResult } | { ok: false; error: string; status?: number; response?: Response }
+
 export async function processReturn(
   supabase: SupabaseClient,
   input: ProcessReturnInput,
-): Promise<{ ok: true; result: ProcessReturnResult } | { ok: false; error: string }> {
-  const { business_id, original_sale_id, lines, refund_method, reason_code, reason_note,
-    customer_id, pos_user_id, manager_approved_by, performed_by_user_id, exchange_cart } = input
+): Promise<ProcessReturnOutcome> {
+  const { business_id, original_sale_id, lines, reason_code, reason_note,
+    customer_id, pos_user_id, performed_by_user_id, exchange_cart } = input
+  // An exchange picked without the new items (the return window has no place for them) used to take the
+  // goods back and give nothing. It now gives a code that pays for the new items on the till.
+  const refund_method: RefundMethod = input.refund_method === 'exchange' && !exchange_cart?.length ? 'store_credit' : input.refund_method
+  let manager_approved_by = input.manager_approved_by
+
+  const key = input.idempotency_key ? 'refund-' + original_sale_id + '-' + String(input.idempotency_key).slice(0, 80) : null
+  if (key) {
+    const earlier = await earlierRefund(supabase, business_id, key)
+    if (earlier) return earlier
+  }
 
   // 1. Validate original sale
-  const { data: origSale } = await supabase
-    .from('pos_sales').select('id, total_amount, payment_method, status, outlet_id, created_at')
+  const { data: origSale, error: origErr } = await supabase
+    .from('pos_sales').select('id, total_amount, tax_amount, discount_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_id, gift_card_code, gift_card_amount, customer_id, status, outlet_id, created_at')
     .eq('id', original_sale_id).eq('business_id', business_id).maybeSingle()
+  if (origErr) return { ok: false, error: origErr.message, status: 500 }
   if (!origSale) return { ok: false, error: 'Original sale not found' }
   if (origSale.status === 'voided') return { ok: false, error: 'Cannot return a voided sale' }
+  if (origSale.status !== 'completed') return { ok: false, error: 'Only a completed sale can be refunded' }
 
   // 1b. Sprint C depth: enforce return window per category
   try {
@@ -106,23 +135,65 @@ export async function processReturn(
     }
   } catch { /* non-fatal — don't block if policy table missing */ }
 
-  // 2. Validate returned_quantity guard per line
+  // 2. The sale's own lines. Read by sale, never by the ids the till sent alone: an id from another
+  // business's sale is simply not found here.
+  const { data: saleLines, error: linesErr } = await supabase.from('pos_sale_items')
+    .select('id, product_id, product_name, quantity, returned_quantity, unit_price, discount_percent, line_total, tax_rate, tax_code_id')
+    .eq('sale_id', original_sale_id)
+  if (linesErr) return { ok: false, error: linesErr.message, status: 500 }
+  const byId = new Map((saleLines ?? []).map((i: { id: string }) => [i.id, i as RefundItemRow & { product_id: string | null; product_name: string; tax_rate: number | null; tax_code_id: string | null }]))
   for (const line of lines) {
-    const { data: item } = await supabase
-      .from('pos_sale_items')
-      .select('quantity, returned_quantity')
-      .eq('id', line.original_item_id).maybeSingle()
+    const item = byId.get(line.original_item_id)
     if (!item) return { ok: false, error: `Item ${line.original_item_id} not found` }
     const available = (Number(item.quantity) || 0) - (Number(item.returned_quantity) || 0)
     if (line.quantity > available) {
-      return { ok: false, error: `${line.product_name}: only ${available} unit(s) available to return` }
+      return { ok: false, error: `${line.product_name || item.product_name}: only ${available} unit(s) available to return` }
     }
   }
 
-  // 3. Calculate total refund
-  const totalRefund = lines.reduce((s, l) => s + (Number(l.unit_price) || 0) * l.quantity, 0)
+  // 3. What it is worth: the customer's own payment for these units, from the sale itself. The price the
+  // till sends used to be trusted, and ignored discounts: a $20 item sold at half price gave back $20.
+  const { data: earlierRows, error: earlierErr } = await supabase.from('pos_sales')
+    .select('total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code')
+    .eq('business_id', business_id).eq('status', 'refunded').or(`original_sale_id.eq.${original_sale_id},parent_sale_id.eq.${original_sale_id}`)
+  if (earlierErr) return { ok: false, error: earlierErr.message, status: 500 }
+  const already: Tenders = {}
+  let refundedBefore = 0
+  for (const r of (earlierRows ?? []) as RefundSaleRow[]) {
+    refundedBefore += Math.abs(Number(r.total_amount) || 0)
+    for (const [m, n] of Object.entries(tendersOf(r, []))) already[m] = (already[m] ?? 0) + n
+  }
+  const worth = refundWorth(origSale, (saleLines ?? []) as RefundItemRow[], lines.map(l => ({ id: l.original_item_id, quantity: l.quantity })), refundedBefore)
+  const totalRefund = worth.total
+  if (totalRefund <= 0 && Number(origSale.total_amount) > 0) return { ok: false, error: 'This sale has already been refunded in full' }
+  if (input.approve && input.refund_method !== 'exchange') {
+    const gate = await input.approve(totalRefund)
+    if (!gate.ok) return { ok: false, error: 'refund_limit', response: gate.response }
+    if (gate.approvedBy) manager_approved_by = gate.approvedBy
+  }
+  const { data: paidRows, error: paidErr } = await supabase.from('pos_sale_payments').select('method, amount, amount_cents').eq('sale_id', original_sale_id)
+  if (paidErr) return { ok: false, error: paidErr.message, status: 500 }
+  const tenders = refund_method === 'exchange' ? {} : splitRefund(totalRefund, tendersOf(origSale, paidRows ?? []), already, refund_method)
+  const warnings: string[] = []
 
-  // 4. Generate return number
+  // 4. Take the units first. claim_return_qty succeeds only while they are still there, so two presses, or
+  // two tills, cannot give the same item back twice. (It used to run last, and its refusal was only logged.)
+  const claimed: ReturnLineInput[] = []
+  const release = async () => {
+    for (const l of claimed) {
+      const { error } = await supabase.rpc('claim_return_qty', { p_item_id: l.original_item_id, p_qty: -l.quantity })
+      if (error) console.error('[return-engine] could not release a claimed line:', l.original_item_id, error.message)
+    }
+  }
+  for (const line of lines) {
+    const { data: got, error: claimErr } = await supabase.rpc('claim_return_qty', { p_item_id: line.original_item_id, p_qty: line.quantity })
+    if (claimErr || got == null) {
+      await release()
+      return claimErr ? { ok: false, error: claimErr.message, status: 500 } : { ok: false, error: `${line.product_name}: already returned` }
+    }
+    claimed.push(line)
+  }
+
   const { count } = await supabase.from('pos_returns').select('id', { count: 'exact', head: true }).eq('business_id', business_id)
   const returnNumber = generateReturnNumber(count ?? 0)
 
@@ -131,47 +202,89 @@ export async function processReturn(
   let exchangeSaleId: string | null = null
   let returnSaleId: string | null = null
 
-  // 5. Create return sale (negative) for non-exchange refund methods
+  // 5. Create return sale (negative) for non-exchange refund methods. It carries the tender it went back
+  // on and the open register session, which is what the end-of-day count reads.
   if (refund_method !== 'exchange') {
-    const payMethod =
-      refund_method === 'store_credit' ? 'other' :
-      refund_method === 'original_payment' ? (origSale.payment_method ?? 'card') :
-      refund_method
-    const { data: returnSale } = await supabase.from('pos_sales').insert({
+    const used = Object.keys(tenders)
+    // Paid with a credit note: the money goes back on that same note. (Asking for a NEW note is refund_method.)
+    const noteBack = refund_method === 'original_payment' ? tenders.store_credit ?? 0 : 0
+    const head = used.length > 1
+      ? { payment_method: 'split', split_cash: -(tenders.cash ?? 0), split_card: -((tenders.card ?? 0) + (tenders.eftpos ?? 0)) }
+      : saleMethod(used[0] ?? 'card')
+    const { data: openRows, error: openErr } = await supabase.from('pos_cash_sessions').select('id').eq('business_id', business_id).eq('status', 'open').order('opened_at', { ascending: false }).limit(1)
+    if (openErr) console.error('[return-engine] open session unread:', openErr.message)
+    const { data: returnSale, error: returnErr } = await supabase.from('pos_sales').insert({
       business_id,
       original_sale_id,
       sale_number: returnNumber,
-      payment_method: payMethod,
-      total_amount: -(Math.abs(totalRefund)),
-      subtotal: -(Math.abs(totalRefund)),
-      tax_amount: -((Math.abs(totalRefund)) - (Math.abs(totalRefund)) / 1.1),
+      ...head,
+      ...(tenders.gift_card ? { gift_card_id: origSale.gift_card_id, gift_card_amount: -tenders.gift_card } : {}),
+      ...(noteBack ? { gift_card_code: origSale.gift_card_code, gift_card_amount: -noteBack } : {}),
+      session_id: openRows?.[0]?.id ?? null,
+      outlet_id: origSale.outlet_id ?? null,
+      total_amount: -totalRefund,
+      subtotal: -totalRefund,
+      tax_amount: -worth.tax,
       discount_amount: 0,
       status: 'refunded',
-      customer_id: customer_id ?? null,
+      customer_id: customer_id ?? origSale.customer_id ?? null,
       notes: `Return ${returnNumber}: ${REASON_LABELS[reason_code]}${reason_note ? ' — ' + reason_note : ''}`,
       pos_user_id: pos_user_id ?? null,
+      idempotency_key: key,
     }).select('id').single()
-    returnSaleId = returnSale?.id ?? null
+    if (returnErr || !returnSale) {
+      await release()
+      if (returnErr?.code === '23505' && key) return (await earlierRefund(supabase, business_id, key)) ?? { ok: false, error: 'This refund is still being saved. Wait a moment.', status: 409 }
+      return { ok: false, error: returnErr?.message ?? 'The refund could not be recorded', status: 500 }
+    }
+    returnSaleId = returnSale.id as string
 
-    if (returnSaleId) {
-      await supabase.from('pos_sale_items').insert(
-        lines.map(l => ({
+    const { error: itemsErr } = await supabase.from('pos_sale_items').insert(
+      lines.map(l => {
+        const item = byId.get(l.original_item_id)!
+        return {
           sale_id: returnSaleId,
-          product_id: l.product_id,
-          product_name: l.product_name,
+          product_id: item.product_id,
+          product_name: item.product_name,
           quantity: -l.quantity,
-          unit_price: l.unit_price,
-          line_total: -((Number(l.unit_price) || 0) * l.quantity),
+          unit_price: item.unit_price,
+          line_total: -(worth.perLine[l.original_item_id] ?? 0),
+          tax_rate: item.tax_rate ?? 10,
+          tax_code_id: item.tax_code_id ?? null,
           business_id,
-        }))
-      )
+        }
+      })
+    )
+    if (itemsErr) {
+      const { error: undoErr } = await supabase.from('pos_sales').update({ status: 'voided', void_reason: 'system:refund_items_failed', idempotency_key: null }).eq('id', returnSaleId)
+      if (undoErr) console.error('[return-engine] could not undo a refund without items:', returnSaleId, undoErr.message)
+      await release()
+      return { ok: false, error: itemsErr.message, status: 500 }
+    }
+
+    // A gift card or store credit gets its money back by itself. Each is recorded against the refund, once.
+    if (tenders.gift_card) {
+      const back = origSale.gift_card_id
+        ? await creditGiftCard(supabase, { businessId: business_id, cardId: String(origSale.gift_card_id), forId: returnSaleId, amount: tenders.gift_card, note: `Refund ${returnNumber}` })
+        : { ok: false as const, error: 'the sale does not say which card' }
+      if (!back.ok) warnings.push(`A$${tenders.gift_card.toFixed(2)} was NOT put back on the gift card (${back.error}). Top it up by hand.`)
+    }
+    if (noteBack) {
+      const back = await moveCreditNote(supabase, { businessId: business_id, code: String(origSale.gift_card_code ?? ''), forId: returnSaleId, amount: -noteBack, note: `Refund ${returnNumber}` })
+      if (!back.ok) warnings.push(`A$${noteBack.toFixed(2)} was NOT put back on credit note ${origSale.gift_card_code ?? ''} (${back.error}).`)
+    }
+    if (tenders.preload) {
+      try {
+        if (!origSale.customer_id) throw new Error('the sale has no customer')
+        await refundPreload(business_id, String(origSale.customer_id), tenders.preload, 'pos-refund:' + returnSaleId, `Refund ${returnNumber}`)
+      } catch (e) { warnings.push(`A$${tenders.preload.toFixed(2)} was NOT put back on the customer's store credit (${(e as Error).message}). Correct it by hand.`) }
     }
   }
 
   // 6. Store credit issuance
   if (refund_method === 'store_credit') {
     const code = generateCreditCode()
-    const { data: credit } = await supabase.from('pos_store_credits').insert({
+    const { data: credit, error: creditErr } = await supabase.from('pos_store_credits').insert({
       business_id,
       customer_id: customer_id ?? null,
       code,
@@ -181,9 +294,10 @@ export async function processReturn(
       issued_by_sale_id: returnSaleId,
     }).select('id').single()
     storeCreditId = credit?.id ?? null
-    storeCreditCode = code
+    if (creditErr || !storeCreditId) warnings.push(`The A$${totalRefund.toFixed(2)} credit note was NOT made (${creditErr?.message ?? 'no answer'}). Give the customer their credit another way.`)
+    else storeCreditCode = code
     if (storeCreditId) {
-      await supabase.from('pos_store_credit_txns').insert({
+      const { error: txnErr } = await supabase.from('pos_store_credit_txns').insert({
         business_id, credit_id: storeCreditId,
         sale_id: returnSaleId,
         amount: totalRefund,
@@ -191,6 +305,7 @@ export async function processReturn(
         balance_after: totalRefund,
         note: `Issued for return ${returnNumber}`,
       })
+      if (txnErr) console.error('[return-engine] credit note history not written:', txnErr.message)
     }
   }
 
@@ -230,14 +345,14 @@ export async function processReturn(
   }
 
   // 8. Insert pos_returns record
-  const { data: returnRecord } = await supabase.from('pos_returns').insert({
+  const { data: returnRecord, error: recordErr } = await supabase.from('pos_returns').insert({
     business_id,
     original_sale_id,
     return_sale_id: returnSaleId,
     return_number: returnNumber,
     reason_code,
     reason_note,
-    refund_method,
+    refund_method: input.refund_method,
     total_refund: totalRefund,
     store_credit_id: storeCreditId,
     exchange_sale_id: exchangeSaleId,
@@ -246,9 +361,11 @@ export async function processReturn(
     status: 'completed',
   }).select('id').single()
 
+  if (recordErr) console.error('[return-engine] pos_returns row not written:', recordErr.message)
+
   // 9. Insert pos_return_lines
   if (returnRecord) {
-    await supabase.from('pos_return_lines').insert(
+    const { error: rlErr } = await supabase.from('pos_return_lines').insert(
       lines.map(l => ({
         return_id: returnRecord.id,
         original_item_id: l.original_item_id,
@@ -256,19 +373,18 @@ export async function processReturn(
         product_name: l.product_name,
         quantity: l.quantity,
         unit_price: l.unit_price,
-        line_refund: (Number(l.unit_price) || 0) * l.quantity,
+        line_refund: worth.perLine[l.original_item_id] ?? 0,
         condition: l.condition,
         restock: l.restock && CONDITION_RESTOCKS[l.condition],
       }))
     )
+    if (rlErr) console.error('[return-engine] pos_return_lines not written:', rlErr.message)
   }
 
-  // 10. Increment returned_quantity ATOMICALLY (BUGFIX-POS-RACES-5 FIX 3). The previous raw select+update
-  //     could race two concurrent returns of the same line past `quantity`. claim_return_qty applies the
-  //     guard (returned_quantity + qty <= quantity) under the UPDATE's row lock, so the loser matches 0 rows.
-  for (const line of lines) {
-    const { data: claimed, error: claimErr } = await supabase.rpc('claim_return_qty', { p_item_id: line.original_item_id, p_qty: line.quantity })
-    if (claimErr || claimed == null) console.error('[return-engine] returned_quantity claim rejected (over-return guard):', line.original_item_id, claimErr?.message)
+  // 10. The whole sale came back: the points it earned go back too (a part return leaves them).
+  if (worth.everything && refundedBefore === 0) {
+    try { await reverseEarnOnSale({ businessId: business_id, saleId: original_sale_id, totalAmount: totalRefund }) }
+    catch (e) { console.error('[return-engine] points not reversed:', (e as Error).message) }
   }
 
   // 11. Restore inventory — INV-DECREMENT-FIX: was routed through reverse_outlet_inventory, which
@@ -279,13 +395,18 @@ export async function processReturn(
   // other reversal path now uses, plus a movement row so the restore isn't silent either.
   const returnOutletId = await resolveOutletId(supabase, business_id, origSale.outlet_id ?? null)
   const returnMovementLines: SaleMovementLine[] = []
-  for (const line of lines) {
+  for (const l of lines) {
+    // Which product it was comes from the sale, not from the till.
+    const line = { ...l, product_id: byId.get(l.original_item_id)?.product_id ?? null }
     if (!line.product_id) continue
     if (!line.restock || !CONDITION_RESTOCKS[line.condition]) continue
     const { data: prod } = await supabase.from('pos_products')
       .select('track_stock, track_inventory').eq('id', line.product_id).maybeSingle()
     if (!prod || !isStockTracked(prod)) continue
     try {
+      // The till reads pos_products.stock_quantity and refuses a sale on it, so it has to come back up too.
+      const { error: cacheErr } = await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: line.product_id, p_column: 'stock_quantity', p_amount: Math.abs(Number(line.quantity)) })
+      if (cacheErr) console.error('[return-engine] stock_quantity not restored:', line.product_id, cacheErr.message)
       const itemsOnHand = await adjustOutletStock(supabase, { businessId: business_id, outletId: returnOutletId, productId: line.product_id, delta: Math.abs(Number(line.quantity)) })
       returnMovementLines.push({ itemId: line.product_id, quantitySold: Math.abs(Number(line.quantity)), newStock: itemsOnHand })
     } catch (e) { console.error('[non-fatal]', e) }
@@ -338,8 +459,31 @@ export async function processReturn(
       store_credit_code: storeCreditCode,
       exchange_sale_id: exchangeSaleId,
       return_sale_id: returnSaleId,
+      tenders,
+      warnings,
     }
   }
+}
+
+/** The refund this key already made, answered as if it had just been made. Null = there is none. */
+async function earlierRefund(supabase: SupabaseClient, business_id: string, key: string): Promise<ProcessReturnOutcome | null> {
+  const { data: sale, error } = await supabase.from('pos_sales').select('id, sale_number, total_amount, payment_method, payment_subtype, split_cash, split_card, gift_card_amount, gift_card_code')
+    .eq('business_id', business_id).eq('idempotency_key', key).maybeSingle()
+  if (error) return { ok: false, error: error.message, status: 500 }
+  if (!sale) return null
+  const { data: ret, error: retErr } = await supabase.from('pos_returns').select('id, return_number, refund_method, store_credit_id').eq('return_sale_id', sale.id).maybeSingle()
+  if (retErr) return { ok: false, error: retErr.message, status: 500 }
+  let code: string | null = null
+  if (ret?.store_credit_id) {
+    const { data: note, error: noteErr } = await supabase.from('pos_store_credits').select('code').eq('id', ret.store_credit_id).maybeSingle()
+    if (noteErr) return { ok: false, error: noteErr.message, status: 500 }
+    code = (note?.code as string | undefined) ?? null
+  }
+  return { ok: true, result: {
+    return_id: ret?.id ?? '', return_number: ret?.return_number ?? sale.sale_number ?? '', total_refund: Math.abs(Number(sale.total_amount) || 0),
+    refund_method: (ret?.refund_method ?? 'original_payment') as RefundMethod, store_credit_id: ret?.store_credit_id ?? null, store_credit_code: code,
+    exchange_sale_id: null, return_sale_id: sale.id, tenders: tendersOf(sale as RefundSaleRow, []), warnings: [],
+  } }
 }
 
 export async function detectReturnAbuse(

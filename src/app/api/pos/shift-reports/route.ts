@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { tendersOf } from '@/lib/pos/refund-math'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -79,7 +80,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   const shiftEnd = String(session.closed_at ?? new Date().toISOString())
 
   const { data: sales } = await supabaseAdmin.from('pos_sales')
-    .select('id,total_amount,payment_method,status,created_at,served_by,pos_sale_items(quantity,unit_price,pos_products(name))')
+    .select('id,total_amount,payment_method,payment_subtype,split_cash,split_card,gift_card_amount,gift_card_code,status,created_at,served_by,pos_sale_items(quantity,unit_price,pos_products(name))')
     .eq('business_id', bid).eq('session_id', body.session_id)
 
   // INTEL-COMPUTE-4 — validSales (`status !== 'voided'`) still admitted draft/refunded rows. The
@@ -96,8 +97,8 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
 
   const payBreakdown: Record<string, number> = {}
   for (const s of completedSales) {
-    const m = String(s.payment_method ?? 'cash')
-    payBreakdown[m] = (payBreakdown[m] ?? 0) + Math.max(0, Number(s.total_amount ?? 0))
+    // By what was really handed over: a split bill is its cash and its card, not "split".
+    for (const [m, n] of Object.entries(tendersOf(s, []))) payBreakdown[m] = Math.round(((payBreakdown[m] ?? 0) + n) * 100) / 100
   }
 
   const productMap: Record<string, { name: string; qty: number; revenue: number }> = {}
@@ -136,6 +137,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
     total_transactions: completedSales.length, total_revenue: +totalRevenue.toFixed(2), avg_basket: +avgBasket.toFixed(2),
     total_refunds: refundedSales.length, total_refund_value: +Math.abs(refundedSales.reduce((s: number, r: any) => s + Number(r.total_amount ?? 0), 0)).toFixed(2),
     total_voids: voidedSales.length,
+    expected_cash: session.expected_cash_cents == null ? null : Number(session.expected_cash_cents) / 100,
     opening_float: Number(session.opening_float ?? 0), closing_float: Number(session.closing_float ?? 0),
     variance_cents: varianceCents, top_products: topProducts, payment_breakdown: payBreakdown,
     staff_on_shift: staffOnShift, aria_summary: ariaSummary,

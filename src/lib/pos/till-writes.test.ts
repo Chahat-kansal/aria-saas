@@ -22,16 +22,17 @@ const call = async (f: unknown, body: unknown, ctx?: unknown) => {
 describe('closing the till takes cash refunds off the cash it expects', () => {
   beforeEach(() => {
     h.db = schemaDb({
-      pos_cash_sessions: [{ id: 'cs', business_id: 'A', status: 'open', opening_float: 100 }],
+      pos_cash_sessions: [{ id: 'cs', business_id: 'A', status: 'open', opening_float: 100, opened_at: '2026-01-01T00:00:00Z' }],
       pos_sales: [
-        { id: 'cash1', business_id: 'A', session_id: 'cs', status: 'completed', payment_method: 'cash', total_amount: 80 },
-        { id: 'card1', business_id: 'A', session_id: 'cs', status: 'completed', payment_method: 'card', total_amount: 50 },
+        { id: 'cash1', created_at: '2026-06-01', business_id: 'A', session_id: 'cs', status: 'completed', payment_method: 'cash', total_amount: 80 },
+        { id: 'card1', created_at: '2026-06-01', business_id: 'A', session_id: 'cs', status: 'completed', payment_method: 'card', total_amount: 50 },
+        // POS-1 — refunds are pos_sales rows. This read pos_sale_returns, a table nothing writes to, so a real
+        // cash refund never lowered the cash expected.
+        { id: 'r1', created_at: '2026-06-01', business_id: 'A', session_id: 'cs', status: 'refunded', payment_method: 'cash', total_amount: -20 },
+        { id: 'r2', created_at: '2026-06-01', business_id: 'A', session_id: 'cs', status: 'refunded', payment_method: 'card', total_amount: -50 },
+        { id: 'r3', created_at: '2026-06-01', business_id: 'A', session_id: 'cs', status: 'refunded', payment_method: 'other', payment_subtype: 'store_credit', total_amount: -5 },
       ],
-      pos_sale_returns: [
-        { original_sale_id: 'cash1', business_id: 'A', total_refunded: 20, refund_method: 'original_payment' },
-        { original_sale_id: 'card1', business_id: 'A', total_refunded: 50, refund_method: 'original_payment' },
-        { original_sale_id: 'cash1', business_id: 'A', total_refunded: 5, refund_method: 'store_credit' },
-      ],
+      pos_cash_movements: [],
     })
   })
   const close = () => call(CLOSE_TILL, { actual_cash_cents: 16000 }, { params: { id: 'cs' } })
@@ -41,7 +42,7 @@ describe('closing the till takes cash refunds off the cash it expects', () => {
     expect(h.db.tables.pos_cash_sessions[0]).toMatchObject({ status: 'closed', expected_cash_cents: 16000, total_refunds: 75 })
   })
   it('refunds that cannot be read stop the close instead of showing a false shortage', async () => {
-    h.db.fail['pos_sale_returns:select'] = 'down'
+    h.db.fail['pos_sales:select'] = 'down'
     expect((await close()).status).toBe(500)
     expect(h.db.tables.pos_cash_sessions[0].status).toBe('open')
   })

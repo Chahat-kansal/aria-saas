@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { addUp } from '@/lib/pos/sale-lines'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -11,6 +12,8 @@ import { validateBody, zId } from '@/lib/api/validate'
 const SplitsCreateBody = z.object({
   sale_id: zId.nullish(),
   group_id: zId.nullish(),
+  /** POS-1 — the sale is already paid; these rows say who paid which share. The sale stays completed. */
+  paid: z.boolean().nullish(),
   splits: z.array(z.unknown()).nullish(),
 }).passthrough()
 
@@ -48,6 +51,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   const { sale_id, group_id, splits: splitInputs } = body
+  const paid = body.paid === true
 
   if (!sale_id || !Array.isArray(splitInputs) || splitInputs.length === 0) {
     return NextResponse.json({ error: 'sale_id and splits[] required' }, { status: 400 })
@@ -64,7 +68,8 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   if ((count ?? 0) > 0) return NextResponse.json({ error: 'Splits already exist — delete them first to re-split' }, { status: 409 })
 
   // Validate totals sum (±$0.05 tolerance)
-  const splitTotal = splitInputs.reduce((s: number, sp: any) => s + (sp.total_amount ?? 0), 0)
+  // Tips are on top of a bill that is already paid.
+  const splitTotal = addUp(splitInputs as Array<{ subtotal?: number; total_amount?: number }>, sp => (paid ? sp.subtotal : sp.total_amount) ?? 0)
   if (Math.abs(splitTotal - sale.total_amount) > 0.05) {
     return NextResponse.json({ error: `Split totals (A$${splitTotal.toFixed(2)}) do not match sale total (A$${sale.total_amount.toFixed(2)})` }, { status: 400 })
   }
@@ -85,7 +90,8 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
     tip_type: sp.tip_type ?? null,
     tip_value: sp.tip_value ?? null,
     total_amount: sp.total_amount ?? 0,
-    status: 'unpaid',
+    status: paid ? 'paid' : 'unpaid',
+    ...(paid ? { paid_at: new Date().toISOString(), amount_paid: sp.total_amount ?? 0 } : {}),
     ai_suggested: sp.ai_suggested ?? false,
     ai_reasoning: sp.ai_reasoning ?? null,
   }))
@@ -108,7 +114,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
   }
 
   // Update sale status to open (being split)
-  await supabase.from('pos_sales').update({ status: 'open' }).eq('id', sale_id)
+  if (!paid) await supabase.from('pos_sales').update({ status: 'open' }).eq('id', sale_id)
 
   return NextResponse.json({ splits: inserted ?? [] }, { status: 201 })
 }

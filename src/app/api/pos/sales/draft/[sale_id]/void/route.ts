@@ -20,10 +20,20 @@ async function _POST(_req: Request, ctx: Ctx) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', sale.business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  // FK ON DELETE CASCADE handles split_items, split_payments, sale_items
-  await supabase.from('pos_sales').delete().eq('id', sale_id)
+  // Once anyone has paid a share there is money to give back first.
+  const { data: taken, error: takenErr } = await supabase.from('pos_split_payments').select('id').eq('sale_id', sale_id).limit(1)
+  if (takenErr) return NextResponse.json({ error: takenErr.message }, { status: 500 })
+  if (taken?.length) return NextResponse.json({ error: 'A share of this bill is already paid. Refund it before cancelling.' }, { status: 409 })
 
-  return NextResponse.json({ sale_id, deleted: true })
+  // POS-1 — a cancelled bill is kept, marked voided. It used to be deleted, which the database refuses
+  // (no_hard_delete_pos_sales), so nothing happened and it stayed a draft; and a record must not vanish.
+  const { data: gone, error } = await supabase.from('pos_sales')
+    .update({ status: 'voided', void_reason: 'Split bill cancelled', last_edited_at: new Date().toISOString(), last_edited_by: user.id })
+    .eq('id', sale_id).eq('status', 'draft').select('id')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!gone?.length) return NextResponse.json({ error: 'This bill was changed just now. Open it again.' }, { status: 409 })
+
+  return NextResponse.json({ sale_id, voided: true, deleted: true })
 }
 
 export const POST = withErrorCapture('pos/sales/draft/void', _POST)

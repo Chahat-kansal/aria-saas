@@ -1,4 +1,5 @@
 'use client'
+import { optionTexts } from '@/lib/pos/kitchen-text'
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import AllDayCounter from '@/components/pos/kds/AllDayCounter'
@@ -6,7 +7,7 @@ import type { KdsTicket } from '@/lib/pos/kds-types'
 
 interface TicketWithProduct extends KdsTicket { product_name?: string }
 
-interface KdsOrderItem { name: string; qty: number; modifiers?: string[] }
+interface KdsOrderItem { name: string; qty: number; modifiers?: unknown[]; special_instructions?: string }
 interface KdsOrder {
   id: string; table_label: string | null; items: KdsOrderItem[]
   status: string; created_at: string; ticket_number?: number | null
@@ -75,7 +76,8 @@ export default function ExpoPage() {
                 {(order.items ?? []).map((item, i) => (
                   <div key={i} className="text-sm">
                     {item.qty > 1 ? `${item.qty}× ` : ''}{item.name}
-                    {item.modifiers?.length ? <span style={{ color: 'var(--text-secondary, #A8B5A8)' }}> · {item.modifiers.join(', ')}</span> : null}
+                    {optionTexts(item.modifiers).length ? <span style={{ color: 'var(--text-secondary, #A8B5A8)' }}> · {optionTexts(item.modifiers).join(', ')}</span> : null}
+                    {item.special_instructions ? <div style={{ fontWeight: 700, color: '#fbbf24' }}>📝 {item.special_instructions}</div> : null}
                   </div>
                 ))}
               </div>
