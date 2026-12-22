@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { saveOnlineSettings } from '@/lib/ordering/public-ordering'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -39,20 +40,21 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { data, error } = await supabaseAdmin
-    .from('businesses')
-    .select('id,name,online_ordering_enabled,accept_orders')
-    .eq('id', bid)
-    .maybeSingle()
+  // EXTERNAL-1 — pos_online_settings is what the public menu and the order route read. This tab showed and
+  // saved two columns on businesses that nothing public ever looked at, so its switch did nothing.
+  const [{ data, error }, pub] = await Promise.all([
+    supabaseAdmin.from('businesses').select('id,name').eq('id', bid).maybeSingle(),
+    supabaseAdmin.from('pos_online_settings').select('enabled, accept_orders').eq('business_id', bid).maybeSingle(),
+  ])
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error || pub.error) {
+    return NextResponse.json({ error: (error ?? pub.error)!.message }, { status: 500 })
   }
 
   return NextResponse.json({
     settings: {
-      online_ordering_enabled: data?.online_ordering_enabled ?? false,
-      accept_orders: data?.accept_orders ?? true,
+      online_ordering_enabled: pub.data?.enabled ?? false,
+      accept_orders: pub.data?.accept_orders ?? true,
       business_name: data?.name ?? null,
     },
   })
@@ -88,6 +90,11 @@ export async function PATCH(req: Request) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+  const pubError = await saveOnlineSettings(bid, {
+    ...(typeof body.online_ordering_enabled === 'boolean' ? { enabled: body.online_ordering_enabled } : {}),
+    ...(typeof body.accept_orders === 'boolean' ? { accept_orders: body.accept_orders } : {}),
+  })
+  if (pubError) return NextResponse.json({ error: pubError }, { status: 500 })
 
   return NextResponse.json({ ok: true })
 }

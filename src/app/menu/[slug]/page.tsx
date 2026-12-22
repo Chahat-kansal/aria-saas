@@ -8,7 +8,11 @@ export const dynamic = 'force-dynamic'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import MenuClient from './MenuClient'
 import { currentGreeting } from '@/lib/greeting'
-import { toAESTWallClock } from '@/lib/date-au'
+import { resolveActiveMenu } from '@/lib/ordering/menu-config'
+import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
+import { openingStatus } from '@/lib/public/opening-status'
+import { customerPageMetadata } from '@/lib/public/metadata'
+import type { HoursRow } from '@/lib/trading-hours'
 
 type ItemOverride = { desc?: string; photo_url?: string; badge?: string; price_override?: number; hidden?: boolean }
 type MenuConfig = {
@@ -25,47 +29,17 @@ type MenuConfig = {
 
 type Props = { params: Promise<{ slug: string }> | { slug: string } }
 
-// Resolve which menu to show based on the venue's current time + daypart schedules.
-// Returns the daypart-active menu if one matches, otherwise the default.
-function resolveActiveConfig(configs: MenuConfig[], tz?: string | null): MenuConfig | null {
-  if (configs.length === 0) return null
-
-  const defaultMenu = configs.find(c => c.is_default) ?? configs[0]
-
-  // FIX-ROUND-6 P2 — current time in the VENUE's zone (was a hard-coded NSW zone). Shifted Date:
-  // read its UTC fields, which hold the venue wall clock (DST-aware).
-  const venueWall = toAESTWallClock(new Date().toISOString(), tz)
-  const dow = venueWall.getUTCDay()       // 0=Sun … 6=Sat
-  const minutes = venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes()
-
-  for (const cfg of configs) {
-    if (cfg.is_default) continue
-    if (!cfg.active_from || !cfg.active_to || !cfg.days_of_week || cfg.days_of_week.length === 0) continue
-    if (!cfg.days_of_week.includes(dow)) continue
-
-    const [fh, fm] = cfg.active_from.split(':').map(Number)
-    const [th, tm] = cfg.active_to.split(':').map(Number)
-    const from = fh * 60 + fm
-    const to   = th * 60 + tm
-
-    if (minutes >= from && minutes < to) return cfg
-  }
-
-  return defaultMenu
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = 'then' in params ? await params : params
   try {
     const bid = await resolveBusinessId(supabaseAdmin, slug)
     if (!bid) return { title: 'Menu' }
-    const { data: biz } = await supabaseAdmin.from('businesses').select('name').eq('id', bid).maybeSingle()
+    const { data: biz } = await supabaseAdmin.from('businesses').select('name, logo_url').eq('id', bid).maybeSingle()
     const name = (biz?.name as string | null) ?? 'Menu'
-    return {
-      title: name + ' — Menu',
-      description: 'View the menu from ' + name + '.',
-      openGraph: { title: name + ' — Menu', type: 'website' },
-    }
+    return customerPageMetadata({
+      title: name + ' menu', description: 'See the menu and order from ' + name + '.',
+      path: '/menu/' + slug, image: biz?.logo_url as string | null, siteName: name,
+    })
   } catch { return { title: 'Menu' } }
 }
 
@@ -77,7 +51,7 @@ export default async function MenuPage({ params }: Props) {
 
   const [bizRes, onlineRes, configsRes, catsRes, productsRes, hoursRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, timezone').eq('id', bid).maybeSingle(),
-    supabaseAdmin.from('pos_online_settings').select('enabled, accept_orders').eq('business_id', bid).maybeSingle(),
+    loadPublicOrdering(bid),
     supabaseAdmin
       .from('menu_configs')
       .select('*')
@@ -120,7 +94,7 @@ export default async function MenuPage({ params }: Props) {
     if (seeded) configs = [seeded as MenuConfig]
   }
 
-  const menuConfig = resolveActiveConfig(configs, (bizRes.data.timezone as string | null | undefined) ?? null)
+  const menuConfig = resolveActiveMenu(configs, (bizRes.data.timezone as string | null | undefined) ?? null)
 
   // Sort categories by the resolved config's section_order (server-side, no client fetch needed)
   type CatRow = { id: string; name: string; color: string | null; ordering_archetype: string | null }
@@ -136,7 +110,7 @@ export default async function MenuPage({ params }: Props) {
     : rawCats
 
   const biz = bizRes.data
-  const orderingEnabled = (onlineRes.data?.enabled === true) && (onlineRes.data?.accept_orders === true)
+  const orderingEnabled = onlineRes.enabled
 
   // ── Modifier groups (ordering only — skip when gate is off to avoid extra queries) ──
   type ModifierOption = { id: string; name: string; priceCents: number; isDefault: boolean; allowQuantity: boolean; maxQuantity: number; displayOrder: number | null }
@@ -205,25 +179,8 @@ export default async function MenuPage({ params }: Props) {
   const city   = (biz.city   as string | null | undefined) ?? null
   const locationSubtitle = [suburb, city].filter(Boolean).join(', ') || null
 
-  // Open-now pill: compute in the venue's zone. Show only when currently open; hide when closed or no hours row.
-  type HoursRow = { day_of_week: number; open_time: string | null; close_time: string | null; is_closed: boolean | null }
-  const hoursRows: HoursRow[] = (hoursRes.data ?? []) as HoursRow[]
-  // FIX-ROUND-6 P2 — the VENUE's wall clock (businesses.timezone; Melbourne fallback via date-au), not
-  // hard-coded Sydney, which was 30 min-3 h wrong for SA, NT, QLD (summer) and WA venues.
-  const venueWall = toAESTWallClock(new Date().toISOString(), biz.timezone as string | null | undefined)
-  const dow = venueWall.getUTCDay()
-  const nowMin = venueWall.getUTCHours() * 60 + venueWall.getUTCMinutes()
-  const todayRow = hoursRows.find(h => h.day_of_week === dow && !h.is_closed && h.open_time && h.close_time)
-  let isOpenNow = false
-  let closesAt: string | null = null
-  if (todayRow && todayRow.open_time && todayRow.close_time) {
-    const [oh, om] = todayRow.open_time.split(':').map(Number)
-    const [ch, cm] = todayRow.close_time.split(':').map(Number)
-    if (nowMin >= oh * 60 + om && nowMin < ch * 60 + cm) {
-      isOpenNow = true
-      closesAt = todayRow.close_time
-    }
-  }
+  // Open or closed right now, in the VENUE's zone. Nothing is said when the owner has not set hours.
+  const opening = openingStatus((hoursRes.data ?? []) as HoursRow[], biz.timezone as string | null | undefined)
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -251,8 +208,9 @@ export default async function MenuPage({ params }: Props) {
         initialProducts={(productsRes.data ?? []) as ProdRow[]}
         locationSubtitle={locationSubtitle}
         greeting={currentGreeting(biz.timezone as string | null | undefined)}
-        isOpenNow={isOpenNow}
-        closesAt={closesAt}
+        opening={opening}
+        ordering={onlineRes}
+        menuKey={menuConfig?.menu_key ?? null}
         productModifiers={productModifiers}
       />
     </>

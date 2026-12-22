@@ -29,6 +29,8 @@ interface OnlineOrder {
   notes: string | null
   source: string
   fulfillment_type: string | null
+  delivery_address?: string | null
+  delivery_fee?: number | null
   pickup_time: string | null
   created_at: string
   items: OrderItem[] | null
@@ -167,6 +169,13 @@ function OrderCard({ order, onAdvance }: { order: OnlineOrder; onAdvance: (id: s
         </div>
       )}
 
+      {/* EXTERNAL-1 — a delivery order never said where to. */}
+      {order.fulfillment_type === 'delivery' && (
+        <div style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 600 }}>
+          {'Deliver to: ' + (order.delivery_address || 'no address given, call the customer')}{Number(order.delivery_fee) > 0 ? ' · A$' + Number(order.delivery_fee).toFixed(2) + ' delivery fee' : ''}
+        </div>
+      )}
+
       {/* Notes */}
       {order.notes && (
         <div style={{ fontSize: 12, color: 'var(--text-secondary)', background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '8px 10px', borderLeft: '2px solid var(--divider)' }}>
@@ -239,11 +248,13 @@ export default function OnlineOrdersPage() {
 
   async function handleAdvance(id: string, status: string) {
     try {
-      await fetch('/api/pos/online-orders/' + id, {
+      const res = await fetch('/api/pos/online-orders/' + id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       })
+      // The card used to move on even when the save was refused; now it stays where it is.
+      if (!res.ok) throw new Error('HTTP ' + res.status)
       setOrders(prev => prev.map(o => o.id === id ? { ...o, status } : o))
       if (status === 'accepted' || status === 'confirmed') {
         prevCountRef.current = Math.max(0, prevCountRef.current - 1)

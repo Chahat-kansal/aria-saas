@@ -2,6 +2,9 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { openingStatus } from '@/lib/public/opening-status'
+import type { HoursRow } from '@/lib/trading-hours'
 
 // WIRE-6 — PUBLIC storefront data by store_slug (canonical pos_online_settings). No auth: public
 // read of the store's settings + its active menu (pos_products). Service role, but only returns
@@ -14,21 +17,39 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   const { slug } = 'then' in params ? await params : params
   const sb = adminClient()
 
-  const { data: settings } = await sb.from('pos_online_settings')
+  const read = () => sb.from('pos_online_settings')
     .select('business_id, enabled, store_name, store_slug, accept_orders, delivery_enabled, pickup_enabled, min_order_amount, delivery_fee, delivery_radius_km, prep_time_minutes, settings')
-    .eq('store_slug', slug).maybeSingle()
+
+  // EXTERNAL-1 — a store with no address of its own opens on the business's address (/store/<business slug>),
+  // the same word as every other link. Before, a venue that never typed one had a store nobody could open.
+  const own = await read().eq('store_slug', slug).limit(1).maybeSingle()
+  let settings = own.data
+  if (!settings && !own.error) {
+    const bid = await resolveBusinessId(sb, slug)
+    if (bid) settings = (await read().eq('business_id', bid).maybeSingle()).data
+  }
+  if (own.error) {
+    console.error('[public/store] settings read failed:', own.error.message)
+    return NextResponse.json({ error: 'The store could not be loaded. Please try again.' }, { status: 500 })
+  }
   if (!settings || !settings.enabled) return NextResponse.json({ error: 'Store not found' }, { status: 404 })
 
-  const [{ data: biz }, { data: products }] = await Promise.all([
-    sb.from('businesses').select('name').eq('id', settings.business_id).maybeSingle(),
+  const [{ data: biz }, { data: products }, { data: hours }] = await Promise.all([
+    sb.from('businesses').select('name, slug, timezone, is_active').eq('id', settings.business_id).maybeSingle(),
     sb.from('pos_products').select('id, name, price, category, image_url').eq('business_id', settings.business_id).eq('is_active', true).order('category').order('name').limit(200),
+    sb.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', settings.business_id),
   ])
+  if (!biz?.is_active) return NextResponse.json({ error: 'Store not found' }, { status: 404 })
+  const opening = openingStatus((hours ?? []) as HoursRow[], biz.timezone as string | null)
 
   return NextResponse.json({
     store: {
       business_id: settings.business_id,
       store_name: settings.store_name ?? biz?.name ?? 'Store',
-      slug: settings.store_slug,
+      slug: settings.store_slug ?? biz.slug,
+      business_slug: biz.slug,
+      description: ((settings.settings as { description?: unknown } | null)?.description as string | undefined)?.toString().slice(0, 300) || null,
+      opening: opening.state === 'closed' ? opening.label : null,
       accept_orders: settings.accept_orders,
       delivery_enabled: settings.delivery_enabled,
       pickup_enabled: settings.pickup_enabled,

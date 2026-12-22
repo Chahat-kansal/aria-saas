@@ -4,6 +4,7 @@ export const runtime = 'nodejs'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { loadModifierGroups, type MenuModifierGroup } from '@/lib/ordering/modifier-groups'
 
 function adminClient() {
   return createClient(
@@ -37,6 +38,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ busines
       .order('sort_order', { ascending: true, nullsFirst: false })
       .order('name'),
   ])
+
+  if (catsRes.error || productsRes.error) {
+    console.error('[public/menu] read failed:', (catsRes.error ?? productsRes.error)?.message)
+    return NextResponse.json({ error: 'The menu could not be loaded.' }, { status: 500 })
+  }
+  // EXTERNAL-1 — the kiosk asks for size, milk and extras from `modifier_groups`, which this route never sent,
+  // so every item went into the cart with no choices. Additive: each product carries its groups.
+  const groupsByProduct = await loadModifierGroups(sb, (productsRes.data ?? []).map(p => p.id as string))
+  for (const p of (productsRes.data ?? []) as Array<{ id: string; modifier_groups?: MenuModifierGroup[] }>) p.modifier_groups = groupsByProduct.get(p.id) ?? []
 
   return NextResponse.json({
     categories: catsRes.data ?? [],
