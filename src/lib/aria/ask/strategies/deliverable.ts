@@ -24,8 +24,10 @@ import { waitUntil } from '@vercel/functions'
 import { detectArtifactRequest, provisionalTitle, type ArtifactAsk } from '@/lib/artifacts/kinds'
 import { editArtifact, generateArtifact, startArtifact } from '@/lib/artifacts/engine'
 import { confirmDecisionTool, lastToolId } from '@/lib/artifacts/mini-app/decision-route'
-import { readHead } from '@/lib/artifacts/store'
+import { readHead, updateHead } from '@/lib/artifacts/store'
 import { capabilityAllowed } from '@/lib/aria/capabilities'
+import { detectWorkshop, workshopTitle } from '@/lib/artifacts/workshop/intent'
+import { openAnyFile, runWorkshop } from '@/lib/artifacts/workshop/run'
 
 /** SIM-1 — says what is coming, where the figures are from, and how to get words instead. */
 const DECISION_REPLY = 'The answer to this depends on numbers you can change, so I\'m building you a tool to work it out. It starts from your own records, gives a plain answer at the top, and updates as you move each number. '
@@ -61,6 +63,41 @@ const changeTool: StrategyFn = async ({ input, grounding }) => {
   } catch (e) { console.error('[aria/ask] tool change failed:', (e as Error).message); return null }
 }
 
+/** FILES-1 — make any file or design, convert what was attached, or open a file Aria has no reader for. */
+const workshopTurn: StrategyFn = async ({ input, grounding, strategy }) => {
+  const { bid, userId, message, conversationId } = input
+  if (!(await capabilityAllowed(bid, 'artifacts'))) return null
+  const opening = strategy?.reason === 'OPEN_FILE'
+  try {
+    const files = await Promise.all((input.files ?? []).filter(f => !opening || f.unread).map(async f => ({ name: f.file.name, bytes: Buffer.from(await f.file.arrayBuffer()), mime: f.file.type || 'application/octet-stream' })))
+    let text: string, deliverable: Record<string, unknown> | undefined, cents = 0
+    if (opening) {
+      input.onStage?.('reading', 'Opening ' + files.map(f => f.name).join(', '))
+      const r = await openAnyFile({ businessId: bid, question: message, files })
+      text = r.text; cents = r.cost_cents
+    } else {
+      const ask = detectWorkshop(message, false, files.map(f => f.name))
+      const title = workshopTitle(message, ask?.ext ?? null)
+      const id = await startArtifact({ businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, kind: 'other', title })
+      waitUntil(runWorkshop(id, { businessId: bid, userId: userId ?? null, conversationId: conversationId ?? null, request: message, title, inputs: files })
+        .catch(async e => {
+          console.error('[aria/ask] workshop failed:', (e as Error).message)
+          await updateHead(bid, id, { status: 'failed', status_note: 'Something went wrong while making it. Ask again and Aria will start fresh.', error_message: (e as Error).message.slice(0, 500) }).catch(e2 => console.error('[aria/ask] workshop failure not recorded:', (e2 as Error).message))
+        }))
+      text = 'I’m making that now. It opens here when it’s ready, usually in one to three minutes. You can leave this page and find it later under Made for you.\n\n[DELIVERABLE:' + id + ']'
+      deliverable = { id, kind: 'other', title, html: '', artifact: true }
+    }
+    const responseText = (await checkLaneDayCounts('deliverable', bid, text)).text
+    let savedConvId = conversationId
+    try { savedConvId = await upsertConversation(bid, userId, conversationId, message, responseText, 'deliverable', ...provenanceTail(grounding, input.branchIntent)) }
+    catch (e) { console.error('[aria/ask] upsertConversation failed (workshop):', (e as Error).message) }
+    return makeTurnResult('deliverable', {
+      response: responseText, conversation_id: savedConvId ?? conversationId, intent: 'deliverable', action: null,
+      cost_usd_cents: cents, downloads: null, tool_calls: [], used_council: false, ...(deliverable ? { deliverable } : {}), served_by: 'deliverable',
+    })
+  } catch (e) { console.error('[aria/ask] workshop not started:', (e as Error).message); return null }
+}
+
 export const deliverableStrategy: StrategyFn = async ({ input, understanding, grounding, strategy }) => {
   const { bid, userId, message, conversationId } = input
   const { ariaIntent, features } = understanding
@@ -73,6 +110,7 @@ export const deliverableStrategy: StrategyFn = async ({ input, understanding, gr
   // SIM-1 — the two decision-tool candidates each DECLINE to the lanes below when they do not apply, so an
   // answer in words is always the fallback.
   const reason = strategy?.reason ?? ''
+  if (reason === 'OPEN_FILE' || reason.startsWith('WORKSHOP')) return workshopTurn({ input, understanding, grounding, strategy })
   if (reason === 'TOOL_CHANGE') return changeTool({ input, understanding, grounding, strategy })
   const isDecision = reason.startsWith('DECISION_TOOL')
   if (isDecision && !(await capabilityAllowed(bid, 'artifacts'))) return null

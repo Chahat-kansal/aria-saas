@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
 
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -60,13 +61,13 @@ export async function POST(req: Request) {
     }
 
     const { data: products } = await supabaseAdmin.from('pos_products')
-      .select('id, name, price, stock_quantity, track_stock')
+      .select('id, name, price, stock_quantity, track_stock, track_inventory, status')
       .eq('business_id', business_id)
       .eq('is_active', true)
       .limit(200)
 
-    type Prod = { id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null }
-    const inStock = (products ?? [] as Prod[]).filter((p: Prod) => p.track_stock === false || Number(p.stock_quantity ?? 0) > 0)
+    type Prod = { id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null }
+    const inStock = (products ?? [] as Prod[]).filter((p: Prod) => !isSoldOut(p) && (!isStockTracked(p) || Number(p.stock_quantity ?? 0) > 0))
 
     const catalogue = inStock.map((p: Prod) => p.name).slice(0, 60).join(', ')
 

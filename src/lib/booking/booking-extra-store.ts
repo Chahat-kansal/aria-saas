@@ -4,7 +4,7 @@ import { hourOfDayAEST } from '@/lib/date-au'
 import { loadExtras } from '@/lib/loyalty/extras-settings'
 import { extraAllowed, extraNote, pickExtra, type BookingExtra, type ExtraProduct } from './booking-extra'
 
-const COLS = 'id, name, price, is_active, track_stock, stock_quantity, age_restricted, is_age_restricted, alcohol_percentage, is_schedule_drug, requires_script, quality_hold, agent_hidden, category, pos_categories(name)'
+const COLS = 'id, name, price, is_active, status, track_stock, track_inventory, stock_quantity, age_restricted, is_age_restricted, alcohol_percentage, is_schedule_drug, requires_script, quality_hold, agent_hidden, category, pos_categories(name)'
 const LOOKBACK_DAYS = 180
 const MAX_SALES = 300
 

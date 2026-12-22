@@ -1,3 +1,4 @@
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor, resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -376,9 +377,9 @@ export async function generateCycleCountList(sb: SupabaseClient, businessId: str
   // rotation ordering tolerates staleness in a way attribution never could. Anything needing
   // correctness or "who counted it" must read pos_stock_take_items.counted_at instead.
   const { data: inv } = await sb.from('pos_outlet_inventory')
-    .select('product_id, items_on_hand, last_counted_at, pos_products!inner(name, is_active, track_stock)')
+    .select('product_id, items_on_hand, last_counted_at, pos_products!inner(name, is_active, track_stock, track_inventory)')
     .eq('business_id', businessId).eq('outlet_id', outletId).limit(10000)
-  const stock = (inv ?? []).filter(r => (r.pos_products as { is_active?: boolean })?.is_active !== false)
+  const stock = (inv ?? []).filter(r => (r.pos_products as { is_active?: boolean })?.is_active !== false && isStockTracked((r.pos_products as StockFlags | null) ?? {}))
 
   const now = Date.now()
   const items: CycleItem[] = stock.map(r => {

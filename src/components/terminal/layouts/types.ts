@@ -13,6 +13,8 @@ export interface ProductForTerminal {
   description?: string | null
   track_inventory?: boolean
   active?: boolean
+  /** Marked sold out by staff. Greyed, still tappable: the tap opens the item's menu. */
+  sold_out?: boolean
   agent_bundle_product_id?: string | null
   agent_bundle_price?: number | null
   performance_tier?: string | null

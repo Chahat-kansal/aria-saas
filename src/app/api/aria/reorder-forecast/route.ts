@@ -82,10 +82,10 @@ async function _POST(req: Request) {
   const limitedData = sales90.length < 5;
 
   // Use items with reorder points if available, otherwise all low-stock items
-  const itemsWithReorder = allItems.filter(i => i.reorderPoint > 0);
+  const itemsWithReorder = allItems.filter(i => i.isTracked !== false && i.reorderPoint > 0);
   const itemsToForecast = itemsWithReorder.length > 0
     ? itemsWithReorder
-    : allItems.filter(i => i.currentStock <= 5).slice(0, 50); // cap at 50 when no reorder points set
+    : allItems.filter(i => i.isTracked !== false && i.currentStock <= 5).slice(0, 50); // cap at 50 when no reorder points set
 
   // Sales last 30 days for velocity
   const sales30 = sales90.filter(s => s.soldAt >= thirtyDaysAgo);

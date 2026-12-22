@@ -609,7 +609,7 @@ async function queryInventory(
     .select('id, name, sku, stock_quantity, reorder_point, cost_price, price, category')
     .eq('business_id', businessId)
     .eq('is_active', true)
-    .eq('track_stock', true);
+    .eq('track_stock', true).not('track_inventory', 'is', false);
 
   const { data: products } = await query.order('stock_quantity').limit(input.limit ?? 200);
   const rows = products ?? [];

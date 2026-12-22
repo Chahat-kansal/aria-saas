@@ -1,6 +1,7 @@
 'use client'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { currentTillPerson } from '@/lib/pos/till-user'
+import { affordable, type PointReward } from '@/lib/loyalty/point-rewards'
 
 export interface LoyaltyCustomer {
   id: string
@@ -18,14 +19,6 @@ export interface LoyaltyCustomer {
   stamp_reward_ready?: boolean
 }
 
-export interface RedeemableRule {
-  id: string
-  rule_type: string
-  points_cost: number
-  label: string
-  config: Record<string, unknown>
-}
-
 export interface PendingRedemption {
   rule_id: string | null
   type: 'points' | 'stamp'
@@ -33,6 +26,8 @@ export interface PendingRedemption {
   stamps_delta: number
   reward_redeemed: string | null
   discount_dollars: number
+  /** The item a point reward takes off the bill. The amount is worked out from the cart, not here. */
+  product_id?: string | null
 }
 
 interface LoyaltyConfig {
@@ -41,6 +36,8 @@ interface LoyaltyConfig {
   stamps_to_reward: number
   stamp_reward_text: string
   point_value_cents: number
+  /** Rewards bought with points, from /api/pos/loyalty/config. */
+  rewards?: PointReward[]
 }
 
 interface HereNowEntry {
@@ -63,6 +60,9 @@ interface Props {
   onRedeem?: (redemption: PendingRedemption) => void
   pendingRedemption?: PendingRedemption | null
   onClearRedemption?: () => void
+  /** Dollars the picked reward takes off right now. 0 = its item is not in the cart. */
+  rewardOff?: number
+  rewardItemName?: string | null
   onCheckinConsumed?: (checkinId: string) => void
 }
 
@@ -71,7 +71,7 @@ const WEDGE_THRESHOLD_MS = 150
 
 export default function CustomerLookupBar({
   onSelect, selected, loyaltyConfig, cartTotal = 0,
-  outletId, onRedeem, pendingRedemption, onClearRedemption, onCheckinConsumed,
+  outletId, onRedeem, pendingRedemption, onClearRedemption, onCheckinConsumed, rewardOff = 0, rewardItemName = null,
 }: Props) {
   const [query,        setQuery]        = useState('')
   const [results,      setResults]      = useState<LoyaltyCustomer[]>([])
@@ -82,7 +82,6 @@ export default function CustomerLookupBar({
   const [showNewForm,  setShowNewForm]  = useState(false)
   const [newForm,      setNewForm]      = useState({ name: '', phone: '', email: '' })
   const [saving,       setSaving]       = useState(false)
-  const [redeemRules,  setRedeemRules]  = useState<RedeemableRule[]>([])
   const [hereNow,      setHereNow]      = useState<HereNowEntry[]>([])
   const [showHereNow,  setShowHereNow]  = useState(false)
   const inputRef   = useRef<HTMLInputElement>(null)
@@ -135,7 +134,6 @@ export default function CustomerLookupBar({
         preload_balance: res.preload_balance ?? 0,
         stamp_reward_ready: res.stamp_reward_ready ?? false,
       })
-      setRedeemRules(res.redeemable_rules ?? [])
       setQuery('')
       setScanError(null)
     } catch {
@@ -197,7 +195,6 @@ export default function CustomerLookupBar({
     setResults([])
     setOpen(false)
     setScanError(null)
-    setRedeemRules([])
     if (onClearRedemption) onClearRedemption()
   }
 
@@ -275,17 +272,19 @@ export default function CustomerLookupBar({
     }
   }
 
-  // Redeem a reward rule chip
-  function handleRedeem(rule: RedeemableRule) {
-    if (!onRedeem || !loyaltyConfig) return
-    const discountDollars = rule.points_cost * (loyaltyConfig.point_value_cents / 100)
+  // TILL-FIX-1 P2 — what this customer's points pay for, however they were attached. The price is the
+  // rule's own (it used to be read from a column that is 0 on every reward).
+  const redeemRules = selected ? affordable(loyaltyConfig?.rewards ?? [], selected.points_balance ?? 0) : []
+  function handleRedeem(rule: PointReward) {
+    if (!onRedeem || !rule.product_id) return
     onRedeem({
       rule_id: rule.id,
       type: 'points',
-      points_delta: -rule.points_cost,
+      points_delta: -rule.cost,
       stamps_delta: 0,
       reward_redeemed: rule.label,
-      discount_dollars: discountDollars,
+      discount_dollars: 0,
+      product_id: rule.product_id,
     })
   }
 
@@ -438,13 +437,16 @@ export default function CustomerLookupBar({
                 <button
                   key={rule.id}
                   onClick={() => handleRedeem(rule)}
+                  disabled={!rule.product_id}
+                  title={rule.product_id ? undefined : 'No item is linked to this reward, so the till cannot take it off the bill.'}
                   style={{
+                    minHeight: 44, opacity: rule.product_id ? 1 : 0.5,
                     padding: '4px 10px', borderRadius: 999,
                     background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)',
                     color: '#8B5CF6', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
                   }}
                 >
-                  {'🏆 ' + rule.label + ' (−' + rule.points_cost + ' pts)'}
+                  {'🏆 ' + rule.label + ' (−' + rule.cost + ' pts)' + (rule.product_id ? '' : ' · no item set')}
                 </button>
               ))}
             </div>
@@ -459,8 +461,11 @@ export default function CustomerLookupBar({
                 color: '#00B140', fontSize: 11, fontWeight: 700,
               }}>
                 ✓ {pendingRedemption.reward_redeemed ?? 'Reward'}
-                {pendingRedemption.discount_dollars > 0 ? ' (−$' + pendingRedemption.discount_dollars.toFixed(2) + ')' : ''}
-                {' · ' + Math.abs(pendingRedemption.points_delta) + ' pts on completion'}
+                {pendingRedemption.product_id && !(rewardOff > 0)
+                  ? ': add ' + (rewardItemName ?? 'the item') + ' to the order. No points are used until then.'
+                  : (rewardOff || pendingRedemption.discount_dollars) > 0
+                    ? ' (−$' + (rewardOff || pendingRedemption.discount_dollars).toFixed(2) + ') · ' + Math.abs(pendingRedemption.points_delta) + ' pts on completion'
+                    : ' · ' + (pendingRedemption.stamps_delta ? Math.abs(pendingRedemption.stamps_delta) + ' stamps' : Math.abs(pendingRedemption.points_delta) + ' pts') + ' on completion'}
               </div>
               {onClearRedemption && (
                 <button

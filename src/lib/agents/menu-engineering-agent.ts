@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { BaseAgent } from './base-agent'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types'
@@ -7,7 +8,7 @@ interface ProductRow {
   margin_pct: number | null; category_id: string | null
   grid_position: number | null; agent_hidden: boolean | null
   agent_upsell_product_id: string | null; agent_bundle_product_id: string | null
-  agent_bundle_price: number | null; stock_quantity: number | null
+  agent_bundle_price: number | null; stock_quantity: number | null; track_stock?: boolean | null; track_inventory?: boolean | null
   prep_time_minutes: number | null
 }
 
@@ -66,7 +67,7 @@ export class MenuEngineeringAgent extends BaseAgent {
 
       // STEP 1: FETCH PRODUCTS
       const { data: prodData } = await supabaseAdmin.from('pos_products')
-        .select('id,name,price,cost_price,margin_pct,category_id,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,stock_quantity,prep_time_minutes')
+        .select('id,name,price,cost_price,margin_pct,category_id,grid_position,agent_hidden,agent_upsell_product_id,agent_bundle_product_id,agent_bundle_price,stock_quantity,track_stock,track_inventory,prep_time_minutes')
         .eq('business_id', business_id)
         .eq('is_active', true)
 
@@ -293,7 +294,7 @@ export class MenuEngineeringAgent extends BaseAgent {
       const dogProducts = scores.filter(s =>
         s.performance_tier === 'dog' &&
         s.velocity_vs_avg < 0.3 &&
-        Number(s.product.stock_quantity ?? 0) > 0 &&
+        (!isStockTracked(s.product) || Number(s.product.stock_quantity ?? 0) > 0) &&
         !s.product.agent_hidden
       )
       const starProducts = scores.filter(s => s.performance_tier === 'star')

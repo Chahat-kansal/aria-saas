@@ -88,7 +88,7 @@ export const GET = withErrorCapture('aria/business-health-quick', async (req: Re
   // Run all queries in parallel — each wrapped in async IIFE to avoid PromiseLike .catch issues
   const [stockResult, customersResult, unansweredCount, expiringStaffCount, currentSalesResult, previousSalesResult] =
     await Promise.all([
-      (async () => { try { const r = await supabase.from('pos_products').select('stock_quantity, low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).eq('is_active', true); return { data: r.data as StockRow[] | null, error: r.error }; } catch { return emptyData<StockRow>(); } })(),
+      (async () => { try { const r = await supabase.from('pos_products').select('stock_quantity, low_stock_threshold').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true); return { data: r.data as StockRow[] | null, error: r.error }; } catch { return emptyData<StockRow>(); } })(),
       (async () => { try { const r = await supabase.from('pos_customers').select('last_visit').eq('business_id', businessId); return { data: r.data as CustomerRow[] | null, error: r.error }; } catch { return emptyData<CustomerRow>(); } })(),
       (async () => { try { const r = await supabase.from('reviews').select('id', { count: 'exact', head: true }).eq('business_id', businessId).is('response', null); return r.count ?? 0; } catch { return 0; } })(),
       (async () => { try { const r = await supabase.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'active').lte('visa_expiry_date', thirtyDaysFromNow); return r.count ?? 0; } catch { return 0; } })(),

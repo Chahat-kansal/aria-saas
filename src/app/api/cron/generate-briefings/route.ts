@@ -115,7 +115,7 @@ async function generateMorning(
       .eq('business_id', biz.id).gte('created_at', sevenDaysAgoWeekStart).lt('created_at', sevenDaysAgo),
     // Low stock
     supabaseAdmin.from('pos_products').select('name, stock_quantity')
-      .eq('business_id', biz.id).eq('is_active', true).lte('stock_quantity', 5).limit(5),
+      .eq('business_id', biz.id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).lte('stock_quantity', 5).limit(5),
     // Market scan
     supabaseAdmin.from('market_price_scans').select('overpriced_count, underpriced_count, potential_revenue_gain_cents, finished_at')
       .eq('business_id', biz.id).eq('status', 'complete').gte('started_at', sevenDaysAgo)

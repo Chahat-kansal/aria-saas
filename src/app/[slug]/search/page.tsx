@@ -12,6 +12,7 @@ export type SearchProduct = {
   description: string | null
   price: number
   image_url: string | null
+  status?: string | null
 }
 
 export default async function SearchPage({ params }: { params: { slug: string } }) {
@@ -23,7 +24,7 @@ export default async function SearchPage({ params }: { params: { slug: string } 
 
   const { data: products, error } = await supabaseAdmin
     .from('pos_products')
-    .select('id, name, description, price, image_url')
+    .select('id, name, description, price, image_url, status')
     .eq('business_id', bid)
     .order('name', { ascending: true })
     .limit(500)

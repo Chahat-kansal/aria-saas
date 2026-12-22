@@ -21,6 +21,8 @@ import { ProgressButton } from '@/components/motion/ProgressButton'
 type Version = {
   id: string; version_no: number; status: string; status_note: string | null; created_at: string
   created_by: string; edit_instruction: string | null; formats: string[]; current: boolean
+  /** FILES-1 — files of any type, by name. */
+  files?: string[]
 }
 type Artifact = {
   id: string; title: string; kind: string; status: string; status_note: string | null; stale: boolean; html: string | null
@@ -116,6 +118,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
   const chipFg = status.tone === 'ok' ? 'var(--ax-c-green,#2D5240)' : status.tone === 'bad' ? C.bad : status.tone === 'busy' ? 'var(--ax-c-green,#2D5240)' : C.warn
   const interactive = a?.kind === 'mini_app'
   const formats = (shown?.formats ?? []).slice().sort((x, y) => FORMAT_ORDER.indexOf(x) - FORMAT_ORDER.indexOf(y))
+  const made = shown?.files ?? []
   const isOld = shown && current && shown.version_no !== current.version_no
   const btn = 'px-3 py-1.5 rounded-lg text-xs transition-colors disabled:opacity-40'
   const btnStyle = { background: 'var(--ax-c-panel,#FFFFFF)', color: C.ink, border: '1px solid ' + C.border }
@@ -131,7 +134,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
       </div>
 
       {a?.status === 'generating' && !a.stale && (
-        <div className="px-4 py-6 text-sm" style={{ color: C.muted }}>Designing, checking every figure against your records, and reviewing the layout. This usually takes under a minute.</div>
+        <div className="px-4 py-6 text-sm" style={{ color: C.muted }}>{a.engine === 'workshop' || a.kind === 'other' ? 'Making the file, opening it again to check it, and checking every figure. This usually takes one to three minutes.' : 'Designing, checking every figure against your records, and reviewing the layout. This usually takes under a minute.'}</div>
       )}
       {a?.stale && <div className="px-4 py-4 text-sm" style={{ color: C.bad }}>This one didn&apos;t finish. Ask again and Aria will start it fresh.</div>}
       {a && a.status !== 'generating' && a.status_note && (
@@ -177,7 +180,18 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
 
       {a && a.status !== 'generating' && (
         <div className="px-4 py-3 flex flex-col gap-3" style={{ borderTop: '1px solid ' + C.border }}>
-          {formats.length > 0 && (
+          {made.length > 0 && (
+            <div className="flex flex-col gap-2">
+              {made.map(f => (
+                <a key={f} href={'/api/aria/artifacts/' + encodeURIComponent(id) + '/download?file=' + encodeURIComponent(f) + '&v=' + shown!.version_no} className="flex items-center gap-3 px-3 rounded-xl text-sm" style={{ ...btnStyle, minHeight: 48 }}>
+                  <span className="text-xs font-semibold px-2 py-1 rounded-md" style={{ background: C.chipOk, color: 'var(--ax-c-green,#2D5240)' }}>{f.split('.').pop()!.toUpperCase()}</span>
+                  <span className="flex-1 min-w-0 truncate">{f}</span>
+                  <span className="text-xs" style={{ color: C.muted }}>Download</span>
+                </a>
+              ))}
+            </div>
+          )}
+          {made.length === 0 && formats.length > 0 && (
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs" style={{ color: C.muted }}>Download</span>
               {formats.map(f => (
@@ -186,7 +200,7 @@ export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: 
             </div>
           )}
           {/* PARITY-7 P1 (C6/D6) — one design, every print and social size (same figures, brand kit applied). */}
-          {(a.kind === 'image' || a.kind === 'menu') && shown && (
+          {(a.kind === 'image' || a.kind === 'menu') && shown && made.length === 0 && (
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs" style={{ color: C.muted }}>Sizes</span>
               {SIZE_LINKS.map(sz => (

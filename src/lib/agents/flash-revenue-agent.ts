@@ -453,6 +453,7 @@ Return ONLY valid JSON with no markdown.`;
       .eq('is_active', true)
       .not('expiry_date', 'is', null)
       .lt('expiry_date', fortyEightHours)
+      .not('track_stock', 'is', false).not('track_inventory', 'is', false)
       .gt('stock_quantity', minimumQty);
 
     if (!products?.length) return null;

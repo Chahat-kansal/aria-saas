@@ -65,7 +65,8 @@ import { magnetic, originPop } from '@/components/motion/enhancers'
 import { useTabPill } from '@/components/motion/TabPill'
 import { SkeletonHandoff } from '@/components/motion/SkeletonHandoff'
 import ThinkingLine from './ThinkingLine'
-import { readAskAppearance, writeAskAppearance, applyAskAppearance, clearAskAppearance, type AskAppearance } from '@/lib/aria/ask-appearance'
+import LineIcon from '@/components/ui/LineIcon'
+import { readAskAppearance, writeAskAppearance, applyAskAppearance, type AskAppearance } from '@/lib/aria/ask-appearance'
 import AskSheet from './AskSheet'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
@@ -1377,13 +1378,20 @@ export default function AskAriaTransition() {
   // GAPS-1 (K11) — the badge counts both queues, the same total the room lists; the old count if that read failed.
   const waitingBadge = ctx?.approvalsTotal ?? awaitingCount
 
-  // ASK-LOOK-1 — dark mode, this device's choice. Applied after mount; removed when Ask closes.
+  // ASK-LOOK-1/2 — dark mode, this device's choice. Read again when the app comes back to the front.
   const [appearance, setAppearance] = useState<AskAppearance>('light')
   useEffect(() => {
-    const v = readAskAppearance()
-    setAppearance(v)
-    applyAskAppearance(v)
-    return clearAskAppearance
+    const sync = () => { const v = readAskAppearance(); setAppearance(v); applyAskAppearance(v) }
+    const seen = () => { if (document.visibilityState === 'visible') sync() }
+    sync()
+    window.addEventListener('pageshow', sync)
+    window.addEventListener('storage', sync)
+    document.addEventListener('visibilitychange', seen)
+    return () => {
+      window.removeEventListener('pageshow', sync)
+      window.removeEventListener('storage', sync)
+      document.removeEventListener('visibilitychange', seen)
+    }
   }, [])
   const toggleAppearance = useCallback(() => {
     const next: AskAppearance = appearance === 'dark' ? 'light' : 'dark'
@@ -1608,9 +1616,9 @@ export default function AskAriaTransition() {
             >{planning ? '⏳' : '🗂'}</button>
 
             {isBusy ? (
-              <button className="send stop" onClick={cancel} aria-label="Stop generating">■</button>
+              <button className="send stop" onClick={cancel} aria-label="Stop generating"><LineIcon name="stop" size={18} /></button>
             ) : (
-              <button className="send" ref={magnetic} onClick={() => void ask(welcomeInput)}>↑</button>
+              <button className="send" ref={magnetic} onClick={() => void ask(welcomeInput)} aria-label="Send"><LineIcon name="send" size={20} /></button>
             )}
           </div>
 
@@ -1667,7 +1675,7 @@ export default function AskAriaTransition() {
                 aria-pressed={muted}
                 title={muted ? 'Aria won’t read answers aloud on this device' : 'Aria reads answers aloud — click to mute'}
                 onClick={toggleMute}
-              >{muted ? '🔇' : '🔊'}</button>
+              ><LineIcon name={muted ? 'muted' : 'sound'} /></button>
               {/* VOICE-1 P2 — voice · speed · dictation language. Renders nothing until a speech
                   provider is connected (Settings → Connect voice). */}
               <VoiceSettings />
@@ -1692,8 +1700,8 @@ export default function AskAriaTransition() {
                 title="Export this conversation"
                 disabled={!turns.some(t => t.role === 'aria' && !t.streaming)}
                 onClick={() => setExportOpen(v => !v)}
-              >⤓</button>
-              <button aria-label="Your threads" onClick={() => setThreadsOpen(v => !v)}>⋯</button>
+              ><LineIcon name="save" /></button>
+              <button aria-label="Your threads" title="Your chats" onClick={() => setThreadsOpen(v => !v)}><LineIcon name="chats" /></button>
               {exportOpen && (
                 <AskSheet title="Save this conversation" onClose={() => setExportOpen(false)}>
                 <div className="ax-export" role="menu" ref={originPop}>
@@ -2122,7 +2130,7 @@ export default function AskAriaTransition() {
                 {/* ASK-DECLUTTER-1 — one ＋ opens every tool; what is switched on shows as a small badge. */}
                 <button className={'mode ax-tools-btn' + (toolsOpen ? ' on' : '')} aria-expanded={toolsOpen}
                   aria-label="Tools" title="Skills, thinking, web search, answer length, private chat, goals, delegate, files and receipts"
-                  onClick={() => { setToolsOpen(v => !v); setSkillsOpen(false) }}>＋</button>
+                  onClick={() => { setToolsOpen(v => !v); setSkillsOpen(false) }}><LineIcon name="plus" size={20} /></button>
                 {(depth === 'think' || webMode || talkStyle !== 'normal' || privateMode) && (
                   <span className="ax-tools-on" aria-live="polite">
                     {depth === 'think' && <button onClick={() => chooseDepth('quick')} title="Turn off">Think ✕</button>}
@@ -2147,7 +2155,7 @@ export default function AskAriaTransition() {
                   title="Attach images, PDFs, spreadsheets or text files — or paste or drop them here"
                   disabled={isBusy}
                   onClick={() => chatFileInputRef.current?.click()}
-                >📎</button>
+                ><LineIcon name="attach" size={20} /></button>
 
                 {/* The receipt/invoice reader the 📎 used to be — kept (RULE 0), now named for what
                     it does: same route (/api/aria/ask/upload), same FormData shape, same summary. */}
@@ -2162,9 +2170,9 @@ export default function AskAriaTransition() {
                     Stop, because a streaming answer you cannot interrupt is worse than no streaming:
                     the owner watches a wrong answer arrive and can do nothing. */}
                 {isBusy ? (
-                  <button className="send2 stop" onClick={cancel} aria-label="Stop generating">■</button>
+                  <button className="send2 stop" onClick={cancel} aria-label="Stop generating"><LineIcon name="stop" size={18} /></button>
                 ) : (
-                  <button className="send2" ref={magnetic} onClick={() => void ask(input)} aria-label="Send">↑</button>
+                  <button className={input.trim() || attachedFiles.length > 0 ? 'send2 ready' : 'send2'} ref={magnetic} onClick={() => void ask(input)} aria-label="Send"><LineIcon name="send" size={20} /></button>
                 )}
               </div>
             </div>

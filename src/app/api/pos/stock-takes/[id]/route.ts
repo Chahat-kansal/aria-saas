@@ -23,7 +23,7 @@ async function _GET(_req: Request, { params }: Ctx, { supabase, businessId: bid 
   // A finished stocktake shows what was counted. An open one also lists what is still to count.
   if (found.session.status !== 'in_progress') return NextResponse.json({ stock_take: found.session, items: mergeStocktakeItems(found.lines, [], new Map()) })
   const [products, stock] = await Promise.all([
-    supabase.from('pos_products').select('id, name').eq('business_id', bid).is('deleted_at', null).eq('is_active', true).eq('track_stock', true).order('name').limit(1000),
+    supabase.from('pos_products').select('id, name').eq('business_id', bid).is('deleted_at', null).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).order('name').limit(1000),
     supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).eq('outlet_id', found.session.outlet_id ?? '').limit(1000),
   ])
   if (products.error || stock.error) {

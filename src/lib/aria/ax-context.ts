@@ -1,3 +1,4 @@
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { listApprovals } from '@/lib/aria/approvals'
 import { truncateAtWord } from '@/lib/aria/thread-title'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -93,7 +94,7 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
     .limit(6))
   const stockQ = start(supabaseAdmin
     .from('pos_outlet_inventory')
-    .select('product_id, items_on_hand, items_reorder_level')
+    .select('product_id, items_on_hand, items_reorder_level, pos_products(track_stock, track_inventory)')
     .eq('business_id', businessId)
     .not('items_reorder_level', 'is', null)
     .limit(200))
@@ -228,8 +229,8 @@ export async function buildAxContext(businessId: string): Promise<AxContext> {
     const { data, error } = await stockQ
     if (error) throw new Error(error.message)
 
-    const rows = (data ?? []) as Array<{ product_id: string; items_on_hand: number | null; items_reorder_level: number | null }>
-    const low = rows.filter(r => (r.items_on_hand ?? 0) <= (r.items_reorder_level ?? 0)).slice(0, 3)
+    const rows = (data ?? []) as Array<{ product_id: string; items_on_hand: number | null; items_reorder_level: number | null; pos_products?: StockFlags | null }>
+    const low = rows.filter(r => isStockTracked(r.pos_products ?? {}) && (r.items_on_hand ?? 0) <= (r.items_reorder_level ?? 0)).slice(0, 3)
 
     if (low.length > 0) {
       // Names in a second query rather than a PostgREST embed — the embed alias is one more thing

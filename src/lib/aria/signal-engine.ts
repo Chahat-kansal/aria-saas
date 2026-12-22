@@ -110,7 +110,8 @@ async function inventorySignals(businessId: string): Promise<Signal[]> {
 
   // stock_burn_rate
   try {
-    const { data: prods } = await supabaseAdmin.from('pos_products').select('id,name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('is_active', true).eq('track_stock', true).gt('stock_quantity', 0).limit(50)
+    const { data: prods, error: prodsErr } = await supabaseAdmin.from('pos_products').select('id,name,stock_quantity,low_stock_threshold').eq('business_id', businessId).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).gt('stock_quantity', 0).limit(50)
+    if (prodsErr) throw new Error('products read failed: ' + prodsErr.message)
     if (prods?.length) {
       const { data: items } = await supabaseAdmin.from('pos_sale_items').select('product_id,quantity,created_at').eq('business_id', businessId).gte('created_at', iso(now - 14*24*3600*1000)).in('product_id', prods.map(p => p.id))
       const dailySales: Record<string, number> = {}

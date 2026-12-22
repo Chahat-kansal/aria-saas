@@ -38,7 +38,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     .select('id, name, stock_quantity, low_stock_threshold, cost_price, supplier_id')
     .eq('business_id', bid)
     .eq('supplier_id', supplier_id)
-    .eq('track_stock', true)
+    .eq('track_stock', true).not('track_inventory', 'is', false)
     .limit(200);
   if (prodErr) return NextResponse.json({ error: prodErr.message }, { status: 500 });
 

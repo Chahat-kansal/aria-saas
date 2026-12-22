@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
 
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -112,7 +113,7 @@ export async function POST(req: Request) {
     let productContext = ''
     const { data: products, error: productsErr } = await supabaseAdmin
       .from('pos_products')
-      .select('name, price, stock_quantity, track_stock, is_active, description, allergens, is_gluten_free, is_vegan, is_vegetarian')
+      .select('name, price, stock_quantity, track_stock, track_inventory, status, is_active, description, allergens, is_gluten_free, is_vegan, is_vegetarian')
       .eq('business_id', businessId)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -120,7 +121,7 @@ export async function POST(req: Request) {
       .limit(40)
     if (productsErr) console.error('[public/widget/chat] product read failed — facts will say "ask staff":', productsErr.message)
     type ProductRow = {
-      name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null
+      name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null
       description?: string | null; allergens: string[] | null
       is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null
     }
@@ -129,7 +130,8 @@ export async function POST(req: Request) {
       kind: 'product',
       // pos_products.price is DOLLARS (RULE 6); the guard works in cents.
       priceCents: p.price === null || p.price === undefined ? null : Math.round(Number(p.price) * 100),
-      stock: p.track_stock === false || p.stock_quantity === null || p.stock_quantity === undefined ? null : Number(p.stock_quantity),
+      soldOut: isSoldOut(p),
+      stock: !isStockTracked(p) || p.stock_quantity === null || p.stock_quantity === undefined ? null : Number(p.stock_quantity),
       allergens: p.allergens,
       isGlutenFree: p.is_gluten_free,
       isVegan: p.is_vegan,
@@ -137,7 +139,8 @@ export async function POST(req: Request) {
     }))
     const policy = policyFromConfig(config)
     if (products?.length) {
-      productContext = (products as ProductRow[]).map(p => {
+      // A sold-out item stays in the facts below ("sold out") but is not one the model should suggest.
+      productContext = (products as ProductRow[]).filter(p => !isSoldOut(p)).map(p => {
         const descBit = p.description ? ' — ' + String(p.description).slice(0, 80) : ''
         return p.name + descBit
       }).join('\n')

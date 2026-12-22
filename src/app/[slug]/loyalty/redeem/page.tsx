@@ -41,7 +41,7 @@ export default async function LoyaltyRedeemPage({ params, searchParams }: {
   const { data: rule } = await supabaseAdmin
     .from('loyalty_reward_rules')
     .select('id, threshold_value, is_active, config')
-    .eq('id', ruleId).eq('business_id', bid).eq('is_active', true)
+    .eq('id', ruleId).eq('business_id', bid).eq('is_active', true).eq('rule_type', 'redemption')
     .maybeSingle()
   if (!rule) notFound()
 

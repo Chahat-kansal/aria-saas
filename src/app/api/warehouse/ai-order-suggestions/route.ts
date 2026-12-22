@@ -55,7 +55,7 @@ async function _POST(req: Request) {
     .eq('business_id', business_id)
     .eq('supplier_id', supplier_id)
     .eq('is_active', true)
-    .eq('track_stock', true)
+    .eq('track_stock', true).not('track_inventory', 'is', false)
     .limit(200)
 
   if (!products?.length) return NextResponse.json({ suggestions: [], summary: 'No tracked products for this supplier.' })

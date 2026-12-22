@@ -100,7 +100,7 @@ async function RetailCafeDashboard({ business }: { business: any }) {
     supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
     supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', todayStart).eq('status', 'completed'),
     supabase.from('pos_sales').select('total_amount').eq('business_id', business.id).gte('created_at', yesterdayStart).lt('created_at', todayStart).eq('status', 'completed'),
-    supabase.from('pos_products').select('id, name, stock_quantity, low_stock_threshold').eq('business_id', business.id).eq('track_stock', true).lte('stock_quantity', 5),
+    supabase.from('pos_products').select('id, name, stock_quantity, low_stock_threshold').eq('business_id', business.id).eq('track_stock', true).not('track_inventory', 'is', false).lte('stock_quantity', 5),
     // WIRE-2 — gift card liability for the overview KPI (owners forget this exists)
     supabase.from('pos_gift_cards').select('balance, voided_at').eq('business_id', business.id).eq('is_active', true),
   ]);

@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -99,7 +100,7 @@ async function _POST(req: NextRequest) {
   const missing_data: string[] = [];
 
   // ── 1. Stock alerts (deterministic) ──────────────────────────
-  if (product.track_stock && product.stock_quantity != null) {
+  if (isStockTracked(product) && product.stock_quantity != null) {
     const stock = Number(product.stock_quantity);
     const threshold = Number(product.low_stock_threshold ?? 5);
     const cartQty = (cart_items as any[]).reduce((s: number, i: any) => i.product_id === product_id ? s + i.qty : s, 0) + 1;
@@ -144,7 +145,7 @@ async function _POST(req: NextRequest) {
         payload: { product_id, product_name: product.name, current_stock: stock },
       });
     }
-  } else if (product.track_stock) {
+  } else if (isStockTracked(product)) {
     missing_data.push('stock level');
   }
 

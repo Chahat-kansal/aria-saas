@@ -26,6 +26,8 @@ ${D}{--ax-c-panel:#171C27;--ax-c-soft:#1E2533;--ax-c-ink:#EDF1F7;--ax-c-muted:#A
 const FILLS = `${D} .ax-surface{background:linear-gradient(163deg,#0C1018 0%,#101725 40%,#0E1420 70%,#0B0F17 100%)}
 ${D} .th .av,${D} .m .a.aria,${D} .ph .d{background:linear-gradient(140deg,#1D4FD0,#2563EB)}
 ${D} .m.me .bub{background:linear-gradient(138deg,#1D4FD0,#2563EB)}
+${D} .brow .send2.ready{background:linear-gradient(150deg,#3B7BF0,#1D4FD0);color:#fff}
+${D} .brow .send2.stop{background:#F2F4F7;color:#101828}
 ${D} .ax-room-h span,${D} .nav a .badge{background:#8A5D07}
 ${D} .hill{background:#121826;box-shadow:none}
 ${D} .streaks{display:none}
