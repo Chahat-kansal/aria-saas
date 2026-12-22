@@ -1739,8 +1739,18 @@ export default function TerminalPage() {
     alert([`Refund of A$${r.total_refund.toFixed(2)} saved (${r.return_number}).`, back && !r.store_credit_code ? 'Give back: ' + back + '.' : '',
       r.tenders?.card || r.tenders?.eftpos ? 'Do the card refund on your card machine: the till does not do it.' : '',
       r.store_credit_code ? 'Credit note code: ' + r.store_credit_code : '', ...(r.warnings ?? [])].filter(Boolean).join('\n'));
-    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products) setProducts(d.products); }).catch(() => {});
+    refreshProducts();
   }
+  /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
+  function refreshProducts() {
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); }).catch(() => {});
+  }
+  // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') refreshProducts(); }, 5 * 60_000);
+    return () => clearInterval(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ─── Cashier switch ─────────────────────────────────────────── */
   async function switchCashier() {
@@ -2911,7 +2921,8 @@ export default function TerminalPage() {
                 onClick={() => {
                   setCart(c => c.map(i => ({
                     ...i,
-                    discount_percent: Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct),
+                    // A markdown on one category took its discount off everything in the cart.
+                    discount_percent: !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
                   })));
                 }}
                 style={{ padding:'4px 12px', borderRadius:7, border:'none', background:'#F59E0B', color:'#000', fontSize:11, fontWeight:800, cursor:'pointer', fontFamily:'inherit', whiteSpace:'nowrap' }}>

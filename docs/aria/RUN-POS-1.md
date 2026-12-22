@@ -63,3 +63,17 @@ Scoped type check over every POS file and what it imports: 0. The full repo chec
 Tests: all POS folders, plus every test elsewhere that uses the changed modules. Lint clean. Canon rail passes. Replay 51 of 51.
 The rail read 8 sums of one bill's lines or tenders as revenue. They are not; they now go through `addUp()` (`sale-lines.ts`),
 a loop, the same answer `refund-limits.ts` gave to the same false alarm. No bypass used.
+
+## 5. Happy hour and scheduled prices on the venue's clock
+| | before | now |
+|---|---|---|
+| Happy hour, day and hour offers | server time (UTC): 5pm to 7pm ran from 3am or 4am | the venue's own clock and day; a window over midnight works; "0 to 23" is all day |
+| Uses per day | started again at 10am or 11am | at the venue's midnight |
+| Timed prices | looked at once a day, at 09:00 UTC, so most never came on | every 5 minutes (`vercel.json`, one new cron); off again to the price they replaced |
+| Future prices | applied when somebody opened that page | on the venue's date, by the same job |
+| One-off scheduled changes | 3pm or 4pm on the day | from midnight |
+| The till | read its prices once, when opened | again every 5 minutes; the cart keeps its price |
+| End-of-day markdown on one category | took its discount off the whole cart | that category only |
+
+Proof: `venue-clock.test.ts` 18, with both daylight-saving nights and Perth. Mutations red: UTC clock, old original price, UTC date.
+A timed price for a whole category still has no screen and is not applied.

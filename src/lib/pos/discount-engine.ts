@@ -5,6 +5,8 @@
  * Sprint D: full stacking resolution, customer tiers, usage limits, date windows.
  */
 
+import { inWindow, venueClock } from '@/lib/pos/venue-clock'
+
 export interface CartItem {
   product_id: string
   product_name: string
@@ -81,23 +83,19 @@ export interface UsageStats {
   daily_redemptions?: Record<string, number>     // promo_id → count today
 }
 
-function isActiveNow(promo: Promotion, now: Date): boolean {
+function isActiveNow(promo: Promotion, now: Date, timezone?: string | null): boolean {
   if (!promo.active) return false
 
   // Date window
   if (promo.starts_at && new Date(promo.starts_at) > now) return false
   if (promo.ends_at && new Date(promo.ends_at) < now) return false
 
-  // Active days (ISO 1=Mon, 7=Sun)
-  if (promo.active_days?.length) {
-    const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay()
-    if (!promo.active_days.includes(dayOfWeek)) return false
-  }
-
-  // Active hours
-  const hour = now.getHours()
-  if (promo.active_hour_start !== null && hour < promo.active_hour_start) return false
-  if (promo.active_hour_end !== null && hour >= promo.active_hour_end) return false
+  // Active days (ISO 1=Mon, 7=Sun) and hours, on the venue's clock. 0 to 23 is what the form offers for
+  // "all day" (it cannot say 24), so it is all day: it used to stop at 11pm.
+  const allDay = (promo.active_hour_start ?? 0) === 0 && (promo.active_hour_end == null || promo.active_hour_end >= 23)
+  const days = promo.active_days?.map(d => d % 7)
+  const at = (h: number) => `${h}:00`
+  if (!inWindow(venueClock(timezone, now), days, allDay ? null : at(promo.active_hour_start ?? 0), allDay ? null : at(promo.active_hour_end ?? 24))) return false
 
   return true
 }
@@ -286,7 +284,7 @@ export function resolveStacking(applicable: AppliedDiscount[]): AppliedDiscount[
 export function calculateApplicableDiscounts(
   cart: CartItem[],
   promotions: Promotion[],
-  options: { now?: Date; customer?: Customer | null; usage?: UsageStats; weather?: { max_temp_c: number } | null } = {}
+  options: { now?: Date; /** businesses.timezone */ timezone?: string | null; customer?: Customer | null; usage?: UsageStats; weather?: { max_temp_c: number } | null } = {}
 ): DiscountResult {
   const result: DiscountResult = { auto: [], manual: [], coupons: [] }
   if (!cart.length || !promotions.length) return result
@@ -296,7 +294,7 @@ export function calculateApplicableDiscounts(
   const usage = options.usage ?? {}
 
   const eligible = promotions.filter(p =>
-    isActiveNow(p, now) &&
+    isActiveNow(p, now, options.timezone) &&
     meetsTriggerConditions(p, options.weather ?? null) &&
     meetsCustomerConditions(p, customer) &&
     meetsUsageLimits(p, customer, usage)
@@ -331,7 +329,7 @@ export function applyCode(
   code: string,
   cart: CartItem[],
   promotions: Promotion[],
-  options: { now?: Date; customer?: Customer | null; usage?: UsageStats; weather?: { max_temp_c: number } | null } = {}
+  options: { now?: Date; /** businesses.timezone */ timezone?: string | null; customer?: Customer | null; usage?: UsageStats; weather?: { max_temp_c: number } | null } = {}
 ): { ok: true; discount: AppliedDiscount } | { ok: false; error: string } {
   const now = options.now ?? new Date()
   const customer = options.customer ?? null
@@ -339,7 +337,7 @@ export function applyCode(
 
   const promo = promotions.find(p => p.requires_code?.toUpperCase() === code.toUpperCase())
   if (!promo) return { ok: false, error: 'Invalid code' }
-  if (!isActiveNow(promo, now)) return { ok: false, error: 'Code expired or not active now' }
+  if (!isActiveNow(promo, now, options.timezone)) return { ok: false, error: 'Code expired or not active now' }
   if (!meetsTriggerConditions(promo, options.weather ?? null)) return { ok: false, error: 'Conditions for this promotion are not met right now' }
   if (!meetsCustomerConditions(promo, customer)) return { ok: false, error: 'Code requires customer tier or history' }
   if (!meetsUsageLimits(promo, customer, usage)) return { ok: false, error: 'Code usage limit reached' }
