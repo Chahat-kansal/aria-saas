@@ -71,7 +71,7 @@ Internet access:
 
 Australian business context you know well:
 - GST: registered if turnover > $75k/yr; 10% on most goods and services
-- Superannuation: 11.5% in 2025-26; compulsory for eligible employees
+- Superannuation: 12% since 1 July 2025; compulsory for eligible employees
 - Fair Work: National Minimum Wage, Modern Awards, unfair dismissal rules
 - Right to work: employers must verify visa/citizenship before employment
 - Sole trader vs company vs trust: different tax and liability implications

@@ -1,4 +1,5 @@
 'use client'
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -12,7 +13,7 @@ export default function NewStaffMemberPage() {
   const [form, setForm] = useState({
     first_name: '', last_name: '', preferred_name: '', position: '',
     employment_type: 'casual', personal_email: '', work_email: '', mobile: '',
-    pay_type: 'hourly', pay_rate_dollars: '', superannuation_rate: '11.5',
+    pay_type: 'hourly', pay_rate_dollars: '', superannuation_rate: '12',
     start_date: '', color: '#6366f1',
   })
 
@@ -30,7 +31,7 @@ export default function NewStaffMemberPage() {
       body: JSON.stringify({
         ...form,
         pay_rate_dollars: form.pay_rate_dollars ? Number(form.pay_rate_dollars) : undefined,
-        superannuation_rate: Number(form.superannuation_rate) || 11.5,
+        superannuation_rate: superRateFor(form.superannuation_rate),
       }),
     })
     const j = await r.json() as { member?: { id: string }; error?: string }

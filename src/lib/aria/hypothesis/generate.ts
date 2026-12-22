@@ -25,7 +25,7 @@ RULES:
 - Impact must be quantified in AUD dollars per week or per month — no vague "increase revenue" claims
 - Risk must be assessed honestly — if an action has significant downside, say high risk
 - Each hypothesis must be actionable within 7 days by the owner alone (no dependencies on third parties)
-- Australian context: GST is 10%, penalty rates apply weekends/public holidays, superannuation is 11.5%
+- Australian context: GST is 10%, penalty rates apply weekends/public holidays, superannuation is 12%
 - Write as if speaking to the owner directly — terse, specific, no fluff
 
 Return a JSON array of up to 5 hypotheses. No preamble, no code fences.

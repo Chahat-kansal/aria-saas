@@ -31,7 +31,7 @@ RULES:
 - Ground every number in the EVIDENCE provided — reference the specific figures.
 - Quantify impact in AUD (per week unless the scenario is a one-off). Positive = gain, negative = cost.
 - Be honest about risk and confidence — a speculative scenario with thin evidence is low confidence / higher risk.
-- Australian context: GST 10%, weekend/public-holiday penalty rates, superannuation 11.5%.
+- Australian context: GST 10%, weekend/public-holiday penalty rates, superannuation 12%.
 - No fluff. Speak to the owner directly.
 
 Return a SINGLE JSON object (no array, no code fences):

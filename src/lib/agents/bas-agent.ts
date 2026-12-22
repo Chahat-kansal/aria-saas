@@ -1,3 +1,4 @@
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { AgentType, AgentRunResult, AgentDecisionInput } from './types'
 import { BaseAgent } from './base-agent'
@@ -90,7 +91,7 @@ export class BasAgent extends BaseAgent {
   async generateBasDraft(business_id: string, period_start: Date, period_end: Date, config: { gst_rate?: number; payg_withholding_rate?: number; super_guarantee_rate?: number } = {}): Promise<{ totalPayable: number; dueDate: Date; quarter: string; superRatePct: number }> {
     const gstRate = Number(config.gst_rate ?? 0.10)
     const paygRate = Number(config.payg_withholding_rate ?? 0.19)
-    const superRate = Number(config.super_guarantee_rate ?? 0.115)
+    const superRate = Number(config.super_guarantee_rate ?? superRateFor(null) / 100)
     const superRatePct = Math.round(superRate * 1000) / 10
     // INTEL-COMPUTE-2 — period_start/period_end's CALENDAR DATE (extracted below) is correct; only
     // their time-of-day was wrong (raw .toISOString() treats the quarter boundary as UTC midnight,
@@ -216,7 +217,7 @@ export class BasAgent extends BaseAgent {
     // Approximate withholding from config (default 19% for sub-$87k annual workers)
     const w2AmountsWithheld = w1TotalSalaryWages * paygRate
 
-    // STEP 8: Super obligations (rate from config, default 11.5% — owner must confirm for current FY)
+    // STEP 8: Super obligations (rate from config, default 12% — owner must confirm for current FY)
     const quarterLabel = q
     const superDueDate = new Date(dueDate.getTime() + 28 * 86400000)
 

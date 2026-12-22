@@ -136,7 +136,7 @@ export default function PayrollPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700 }}>Payroll</h1>
-          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>ATO-compliant withholding · 11.5% super · ABA bank file export</p>
+          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>Tax withheld · super at 12% or more · ABA bank file export</p>
         </div>
       </div>
 
@@ -182,7 +182,7 @@ export default function PayrollPage() {
                 {creating ? 'Generating…' : '✦ Generate payroll run'}
               </button>
             </div>
-            <p style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Pulls all approved timesheets in this period. Tax calculated using 2024-25 ATO withholding tables.</p>
+            <p style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>Pulls all approved timesheets in this period. Tax uses the ATO formula for payments from 1 July 2026.</p>
           </div>
 
           {loading ? <p style={{ color: C.muted }}>Loading…</p> : runs.length === 0 ? (
@@ -342,7 +342,7 @@ export default function PayrollPage() {
                         )}
 
                         <p style={{ fontSize: 11, color: C.muted, marginTop: 12 }}>
-                          Tax calculated using 2024-25 ATO Schedule 1 withholding tables including 2% Medicare levy. Super at {(run.line_items?.[0]?.superannuation_rate ?? 11.5)}% per Fair Work.
+                          Tax uses the ATO Schedule 1 formula for payments from 1 July 2026. It does not cover study loans, no tax file number, or foreign residents. Super at {(run.line_items?.[0]?.superannuation_rate ?? 12)}% per Fair Work.
                         </p>
                       </div>
                     )}

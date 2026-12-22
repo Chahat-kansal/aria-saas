@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { superGuaranteePct } from '@/lib/staff/pay-tax'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -95,12 +96,12 @@ function hydratePayslip(template: string, run: Record<string, unknown>, lines: R
       hourly_rate: dollar(Number(line.hourly_rate_cents ?? 0)),
       gross_pay: dollar(Number(line.gross_pay_cents ?? 0)),
       tax_withheld: dollar(Number(line.tax_withheld_cents ?? 0)),
-      super_rate: String(line.superannuation_rate ?? 11.5),
+      super_rate: String(line.superannuation_rate ?? superGuaranteePct()),
       super_amount: dollar(Number(line.super_cents ?? 0)),
       net_pay: dollar(Number(line.net_pay_cents ?? line.net_estimate_cents ?? 0)),
       ytd_gross: dollar(Number(line.ytd_gross_cents ?? 0)),
       ytd_tax: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.tax_withheld_cents ?? 0) / Math.max(Number(line.gross_pay_cents ?? 1), 1))),
-      ytd_super: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.superannuation_rate ?? 11.5) / 100)),
+      ytd_super: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.superannuation_rate ?? superGuaranteePct()) / 100)),
       period_start: fmtDate(String(run.period_start ?? '')),
       period_end: fmtDate(String(run.period_end ?? '')),
     }

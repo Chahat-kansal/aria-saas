@@ -353,7 +353,7 @@ POS Terminal: sales, voids, refunds, split payments, bill splitting, modifiers, 
 Inventory: pos_products (price in dollars numeric — never cents), stock_quantity, reorder_point, reorder_qty, pos_outlet_inventory, purchase orders, suppliers
 Staff Management: staff_members, pos_users (POS PIN login), staff_shifts, timesheets, leave balances, staff_leave, portal invites
 Roster & Scheduling: AI-generated rosters, staff_shifts, pos_rosters, pos_roster_templates
-Payroll: payroll_runs, payroll_line_items (amounts in cents as integer), superannuation at 11.5%
+Payroll: payroll_runs, payroll_line_items (amounts in cents as integer), superannuation at 12% (11.5% before 1 July 2025)
 Integrations: Square (square_connections, square_items, nightly sync via cron), Shopify (shopify_connections, GraphQL API 2025-01), Lightspeed X-Series (retail.lightspeed.app), Kounta (O-Series, pending certification)
 Migration Hub: pos_migrations table, Shopfront CSV importer (250-row batches)
 Social Media: social_posts, social_connections, social_preferences, approval workflow

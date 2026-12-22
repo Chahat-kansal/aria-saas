@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -104,7 +105,7 @@ async function _POST(req: Request) {
     pay_type: body.pay_type ?? 'hourly',
     pay_rate_cents: body.pay_rate_dollars ? dollarsToCents(body.pay_rate_dollars) : (Number(body.pay_rate_cents) || null),
     pay_frequency: body.pay_frequency ?? 'fortnightly',
-    superannuation_rate: Number(body.superannuation_rate) || 11.5,
+    superannuation_rate: superRateFor(body.superannuation_rate),
     start_date: body.start_date ?? null,
     color: body.color ?? '#6366f1',
   }).select('*').single()

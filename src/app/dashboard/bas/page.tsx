@@ -422,7 +422,7 @@ export default function BasPage() {
                   { label: 'ABN', value: (business as { abn?: string } | null)?.abn ?? 'Not set' },
                   { label: 'Business name', value: business?.name ?? '' },
                   { label: 'BAS frequency', value: 'Quarterly' },
-                  { label: 'Super rate', value: '11.5% (2026)' },
+                  { label: 'Super rate', value: '12% (from 1 July 2025)' },
                 ].map(f => (
                   <div key={f.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                     <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>{f.label}</span>

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { superGuaranteePct } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -38,7 +39,7 @@ async function _GET(req: Request, { params }: { params: { id: string } }) {
     hours_worked: Number(l.hours_worked) || 0,
     hourly_rate_cents: Number(l.hourly_rate_cents) || 0,
     gross_pay_cents: Number(l.gross_pay_cents) || 0,
-    superannuation_rate: Number(l.superannuation_rate) || 11.5,
+    superannuation_rate: Number(l.superannuation_rate) || superGuaranteePct(),
     super_cents: Number(l.super_cents) || 0,
     tax_withheld_cents: Number(l.tax_withheld_cents) || 0,
     net_pay_cents: Number(l.net_estimate_cents ?? l.net_pay_cents) || 0,

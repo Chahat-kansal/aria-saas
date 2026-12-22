@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { awardDayOf, awardMultipliers } from './award-rates'
+import { superRateFor, withholdingCents } from './pay-tax'
 import { priceShiftPay, type PayFlag } from './award-pay'
 import { awardContextFor, DEFAULT_AWARD_CONTEXT, type AwardContext } from './roster'
 
@@ -31,56 +32,7 @@ export interface PayrollLineItem {
   tax_free_threshold: boolean
 }
 
-// ─── Australian 2024-25 Tax Tables ────────────────────────────────────────
-// Weekly earnings brackets → annual withholding (simplified Schedule 1)
-// Source: ATO Tax Withholding Calculator (Scale 2 - resident, with TFN)
-function calcWeeklyTax(weeklyGross: number, taxFreeThreshold: boolean): number {
-  const annual = weeklyGross * 52
-  let annualTax = 0
-
-  if (taxFreeThreshold) {
-    // Resident with tax-free threshold
-    if (annual <= 18200) annualTax = 0
-    else if (annual <= 26000) annualTax = (annual - 18200) * 0.19
-    else if (annual <= 37000) annualTax = 1482 + (annual - 26000) * 0.19
-    else if (annual <= 45000) annualTax = 3572 + (annual - 37000) * 0.325
-    else if (annual <= 120000) annualTax = 6172 + (annual - 45000) * 0.325
-    else if (annual <= 135000) annualTax = 30592 + (annual - 120000) * 0.37
-    else if (annual <= 180000) annualTax = 36142 + (annual - 135000) * 0.37
-    else annualTax = 52822 + (annual - 180000) * 0.45
-  } else {
-    // No tax-free threshold
-    if (annual <= 18200) annualTax = annual * 0.19
-    else if (annual <= 37000) annualTax = 3458 + (annual - 18200) * 0.195
-    else if (annual <= 87000) annualTax = 7123 + (annual - 37000) * 0.325
-    else if (annual <= 180000) annualTax = 23348 + (annual - 87000) * 0.37
-    else annualTax = 57798 + (annual - 180000) * 0.45
-  }
-
-  // Add Medicare levy (2%)
-  if (annual > 26000) annualTax += annual * 0.02
-
-  return Math.max(0, Math.round(annualTax / 52))
-}
-
-function calcFortnightlyTax(fortnightlyGross: number, taxFreeThreshold: boolean): number {
-  return calcWeeklyTax(fortnightlyGross / 2, taxFreeThreshold) * 2
-}
-
-function calcMonthlyTax(monthlyGross: number, taxFreeThreshold: boolean): number {
-  return Math.round(calcWeeklyTax((monthlyGross * 12) / 52, taxFreeThreshold) * (52 / 12))
-}
-
-function withholdingForPeriod(grossCents: number, payFrequency: string, taxFreeThreshold: boolean): number {
-  const gross = grossCents / 100
-  switch (payFrequency) {
-    case 'weekly': return calcWeeklyTax(gross, taxFreeThreshold) * 100
-    case 'fortnightly': return calcFortnightlyTax(gross, taxFreeThreshold) * 100
-    case 'monthly': return calcMonthlyTax(gross, taxFreeThreshold) * 100
-    default: return calcWeeklyTax(gross, taxFreeThreshold) * 100
-  }
-}
-
+// PAY-TAX-1 — tax and super come from pay-tax.ts (the ATO's own schedule). What stood here had brackets years out of date.
 
 // ─── Fair Work Penalty Rates (Australian retail/hospitality) ──────────────
 // FIX-MONEY-1 P2 — every multiplier is read from src/lib/staff/award-rates.ts by the business's
@@ -145,7 +97,7 @@ export function applyPenaltyRates(
     const newGross = Math.max(enginePay, line.gross_pay_cents)
     const penaltyExtra = Math.max(0, newGross - line.gross_pay_cents)
     const newSuper = Math.round(newGross * line.superannuation_rate / 100)
-    const newTax = withholdingForPeriod(newGross, line.pay_frequency, line.tax_free_threshold)
+    const newTax = withholdingCents(newGross, line.pay_frequency, line.tax_free_threshold)
     const newNet = Math.max(0, newGross - newTax)
 
     const out: PayrollLineItem = { ...line, gross_pay_cents: newGross, super_cents: newSuper, tax_withheld_cents: newTax, net_pay_cents: newNet, penalty_extra_cents: penaltyExtra }
@@ -213,12 +165,12 @@ export async function buildPayrollRun(
 
   for (const [staffId, agg] of byStaff) {
     const member = memberMap.get(staffId)
-    const superRate = Number(member?.superannuation_rate) || 11.5
+    const superRate = superRateFor(member?.superannuation_rate)
     const payFreq = member?.pay_frequency ?? 'weekly'
     const taxFree = member?.tax_free_threshold !== false
     const grossCents = Math.round(Number(agg.total_pay_cents) || 0)
     const superCents = Math.round(grossCents * superRate / 100)
-    const taxCents = withholdingForPeriod(grossCents, payFreq, taxFree)
+    const taxCents = withholdingCents(grossCents, payFreq, taxFree)
     const netCents = Math.max(0, grossCents - taxCents)
     const ytdGross = Number(member?.ytd_gross_cents) || 0
 

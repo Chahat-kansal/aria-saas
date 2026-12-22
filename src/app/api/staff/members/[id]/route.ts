@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -108,7 +109,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   } else if (body.pay_rate_cents !== undefined) {
     update.pay_rate_cents = Number(body.pay_rate_cents) || null
   }
-  if (body.superannuation_rate !== undefined) update.superannuation_rate = Number(body.superannuation_rate) || 11.5
+  if (body.superannuation_rate !== undefined) update.superannuation_rate = superRateFor(body.superannuation_rate)
   for (const f of ['start_date','end_date','date_of_birth','right_to_work_verified_date','visa_expiry_date','passport_expiry_date']) {
     if (f in body) update[f] = body[f] ?? null
   }

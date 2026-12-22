@@ -1,4 +1,5 @@
 'use client'
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
@@ -420,8 +421,8 @@ export default function StaffProfilePage() {
                 onChange={e => setF('pay_rate_cents', Math.round(Number(e.target.value) * 100))}
                 className="w-full px-3 py-1.5 rounded-lg text-sm"
                 style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
-            {row('Superannuation', `${member.superannuation_rate ?? 11.5}%`,
-              <input type="number" step="0.1" value={String(edit.superannuation_rate ?? 11.5)} onChange={e => setF('superannuation_rate', Number(e.target.value))}
+            {row('Superannuation', `${superRateFor(member.superannuation_rate)}%`,
+              <input type="number" step="0.1" value={String(edit.superannuation_rate ?? 12)} onChange={e => setF('superannuation_rate', Number(e.target.value))}
                 className="w-full px-3 py-1.5 rounded-lg text-sm"
                 style={{ background: 'var(--bg-surface, #0E1812)', border: '1px solid rgba(127,184,151,0.3)', color: 'var(--text-primary, #E8EDE7)' }} />)}
             {row('Pay frequency', member.pay_frequency, sel('pay_frequency', ['weekly','fortnightly','monthly']))}

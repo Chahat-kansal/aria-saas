@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -45,7 +46,7 @@ function buildPayrollRows(
     const staffName = firstName || lastName ? (firstName + ' ' + lastName).trim() : String(t.staff_name ?? 'Unknown')
     const employmentType = String(member?.employment_type ?? 'casual')
     const payRateCents = Number(member?.pay_rate_cents ?? t.pay_rate_cents ?? 0)
-    const superRate = Number(member?.superannuation_rate ?? 11.5)
+    const superRate = superRateFor(member?.superannuation_rate)
 
     const hours = t.clock_out
       ? computeHours(String(t.clock_in), String(t.clock_out), Number(t.break_minutes) || 0)

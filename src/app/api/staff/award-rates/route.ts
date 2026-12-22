@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { superRateFor } from '@/lib/staff/pay-tax'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -55,7 +56,7 @@ async function _POST(req: Request) {
     }
 
     const gross = (regularHours * base * multiplier) + overtimeCost
-    const super_ = gross * 0.115 // 11.5% AU super
+    const super_ = gross * superRateFor(null) / 100
     const tax = gross * 0.19 // simplified PAYG estimate
 
     return {
