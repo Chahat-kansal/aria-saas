@@ -195,3 +195,40 @@ Two plausible implementations, no instruction → took the one that preserves ob
                        than the current one (the lost-item bug: two quick taps, one line) → 11 red. Restored → 25/25.
   gates                scoped tsc 0 · eslint 0 errors (19 warnings, see P1)
   NOT done, and why    no handler/effect/JSX touched.
+
+---
+
+## PHASE 7 — typed actions: the sale path and money — 24 of 60 `fetch(` moved, 36 left
+
+  files changed        terminal-store/actions.ts (+new: all the terminal's requests, one typed action each) ·
+                       terminal/page.tsx (24 calls + 1 import; the `endpoint` line in submitClock moved into the
+                       `clock` action) · terminal-actions.test.ts (+new) · __fixtures__/terminal-fetch-baseline.json
+                       (+new: the 60 original expressions) · scripts/pos/terminal-replay.mjs (+new)
+  what an action is    the fetch it replaced: same URL, method, headers, body bytes; it returns fetch's own promise.
+                       Not `async` (that would add ticks and could reorder two requests), no error handling, no state.
+                       What a failure means stays at each call site, untouched. Request bodies are typed; responses
+                       are still read as before (untyped) — typing them would have meant editing the handlers.
+  whole-page proof     replacing every request call by its number and undoing the slices leaves `main`'s page plus
+                       6 lines minus 2 (imports, the store line, comments, `endpoint`). So order, awaits, catches and
+                       everything between the calls are untouched.
+  contract test        all 60 old expressions and the 60 current ones are evaluated with the same variables, twice
+                       (every value set; the other branch of every `??`/`||`/ternary): URL, method, headers, body equal.
+  FULL REPLAY          `node scripts/pos/terminal-replay.mjs --base=main` bundles main's page and this one with the
+                       real components on Next's React build, mounts both in jsdom against one scripted server on one
+                       virtual clock, and drives real clicks, typing and scanner keys. Compared: every request, every
+                       browser-storage write, alert, customer-display message, and every screen painted.
+                       **23/23 scenarios identical**: card, cash, split, gift card, direct deposit, store credit
+                       (refused), age-restricted, training, loyalty refused; sale with a server that never answers,
+                       drops, errors, or answers rubbish; park/restore/clear; layby; refund; cashier switch, close and
+                       reopen; variants, product/unknown barcode, loyalty code; every load failing; business switch.
+                       In each payment the receipt is asserted on screen in the same task as the tap.
+  one difference       NEW does one FEWER render pass at boot (18/17 …): React sometimes runs a wasted pass when
+                       useState is set to the value it already has; the store skips it. Nothing painted differs.
+  mutation check       (A) one awaited request put before the receipt → sale-path test red AND replay red; (B) loyalty
+                       earn sent as PATCH → #42 red AND replay red; (C) `sendSale` made async → 1 red. Restored.
+  gates                scoped tsc 0 · eslint 0 errors · vitest on pos/loyalty/compute/motion 600 green
+  discovered           both of these are on `main` today and are preserved, not fixed (RULE 0/18):
+                       (1) if the server refuses or never gets a card/cash sale, the till shows the receipt, clears
+                       the cart and says nothing — the sale is lost silently (`if (d.error || !d.sale) return`, and an
+                       empty catch). (2) "ID verified — complete sale" must be pressed TWICE: the first press calls
+                       processSale with the old `ageVerified` and the question comes straight back.

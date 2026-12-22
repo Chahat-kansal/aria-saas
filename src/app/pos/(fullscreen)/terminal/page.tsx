@@ -64,6 +64,7 @@ import { useToast } from '@/components/pos/Toast';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 // M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
 import { useTerminalStore } from '@/lib/pos/terminal-store/use-terminal-store';
+import { terminalActions } from '@/lib/pos/terminal-store/actions';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
 interface Product {
@@ -209,12 +210,7 @@ export default function TerminalPage() {
     setClockLoading(true);
     setClockResult(null);
     try {
-      const endpoint = clockMode === 'in' ? '/api/staff/timesheets/clock-in' : '/api/staff/timesheets/clock-out';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: clockPin }),
-      });
+      const res = await terminalActions.clock(clockMode, { pin: clockPin });
       const data = await res.json() as { ok?: boolean; message?: string; error?: string };
       setClockResult(data.message ?? data.error ?? 'Done');
       setClockPin('');
@@ -624,7 +620,7 @@ export default function TerminalPage() {
   /* ── Register load ────────────────────────────────────────────── */
   const loadRegister = useCallback(async () => {
     setRegisterLoading(true);
-    try { const r = await fetch('/api/pos/sessions'); if (r.ok) { const d = await r.json(); setRegisterSession(d.openSession ?? null); } }
+    try { const r = await terminalActions.loadRegister(); if (r.ok) { const d = await r.json(); setRegisterSession(d.openSession ?? null); } }
     catch { /* silent */ }
     setRegisterLoading(false);
   }, []);
@@ -818,11 +814,7 @@ export default function TerminalPage() {
       const queue = readQueue()
       const sendable = syncableSales(queue)
       if (sendable.length === 0) return
-      fetch('/api/pos/sync-offline', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sales: sendable, business_id: businessId }),
-      }).then(r => {
+      terminalActions.syncOfflineSales({ sales: sendable, business_id: businessId }).then(r => {
         if (!r.ok && r.status !== 207) return null
         return r.json()
       }).then((d: { synced?: string[]; failed?: Array<{ ref: string; reason: string }> } | null) => {
@@ -1599,7 +1591,7 @@ export default function TerminalPage() {
   async function searchRefundSales(q: string) {
     if (q.length < 2) { setRefundResults([]); return; }
     try {
-      const res = await fetch(`/api/pos/sales?q=${encodeURIComponent(q)}&limit=10`);
+      const res = await terminalActions.searchSales(q);
       const d = await res.json();
       setRefundResults(d.sales ?? []);
     } catch { setRefundResults([]); }
@@ -1618,9 +1610,7 @@ export default function TerminalPage() {
       const saleDiscount = Number(refundSale.discount_amount) || 0;
       const proratedDiscount = saleSubtotal > 0 ? Math.round(saleDiscount * (grossRefund / saleSubtotal) * 100) / 100 : 0;
       const refundTotal = Math.max(0, Math.round((grossRefund - proratedDiscount) * 100) / 100);
-      await fetch('/api/pos/sale', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await terminalActions.sendRefund({
           items: selectedItems.map((i: any) => ({
             product_id: i.product_id, product_name: i.product_name,
             quantity: -Math.abs(i.quantity), unit_price: i.unit_price,
@@ -1633,8 +1623,7 @@ export default function TerminalPage() {
           session_id: registerSession?.id ?? null,
           original_sale_id: refundSale.id,
           notes: `Refund for sale ${refundSale.sale_number ?? refundSale.id}`,
-        }),
-      });
+        });
       setShowRefundModal(false);
       setRefundSale(null); setRefundItems({}); setRefundSearch(''); setRefundResults([]);
       alert(`Refund of A$${refundTotal.toFixed(2)} processed.`);
@@ -1647,10 +1636,7 @@ export default function TerminalPage() {
     if (!cashierName.trim() || !registerSession) return;
     setSwitchingCashier(true);
     try {
-      await fetch('/api/pos/sessions', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: registerSession.id, cashier_name: cashierName.trim() }),
-      });
+      await terminalActions.switchCashier({ session_id: registerSession.id, cashier_name: cashierName.trim() });
       setRegisterSession({ ...registerSession, opened_by: cashierName.trim() });
       setShowCashierModal(false); setCashierName('');
     } catch { /* silent */ }
@@ -1661,9 +1647,8 @@ export default function TerminalPage() {
   async function parkSale() {
     if (!cart.length) return;
     const label = prompt('Label for parked sale (optional):') ?? undefined;
-    await fetch('/api/pos/park', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, items: cart, customer_id: customer?.id ?? null, subtotal: +subtotal.toFixed(2), total: +total.toFixed(2) }) });
-    const r = await fetch('/api/pos/park').then(r => r.json());
+    await terminalActions.parkSale({ label, items: cart, customer_id: customer?.id ?? null, subtotal: +subtotal.toFixed(2), total: +total.toFixed(2) });
+    const r = await terminalActions.loadParked().then(r => r.json());
     setParkedSales(r.parked_sales || []);
     clearSale();
   }
@@ -1675,9 +1660,7 @@ export default function TerminalPage() {
     setLaybyLoading(true);
     const depositAmt = parseFloat(laybyDeposit) || total * 0.2;
     const dueDefault = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
-    await fetch('/api/pos/laybys', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    await terminalActions.createLayby({
         customer_id: customer.id,
         deposit_cents: Math.round(depositAmt * 100),
         paid_cents: Math.round(depositAmt * 100),
@@ -1686,8 +1669,7 @@ export default function TerminalPage() {
         notes: laybyNotes || null,
         items: cart.map(i => ({ product_id: i.product.id, product_name: i.label ?? i.product.name, qty: i.qty, unit_price: i.unitPrice })),
         status: 'active',
-      }),
-    }).catch(() => {});
+      }).catch(() => {});
     setLaybyLoading(false);
     setShowLaybyModal(false);
     setLaybyDeposit('');
@@ -1697,8 +1679,8 @@ export default function TerminalPage() {
   }
   async function restoreParked(p: ParkedSale) {
     setCart(p.items);
-    await fetch(`/api/pos/park?id=${p.id}`, { method: 'DELETE' });
-    const r = await fetch('/api/pos/park').then(r => r.json());
+    await terminalActions.deleteParked(p.id);
+    const r = await terminalActions.loadParked().then(r => r.json());
     setParkedSales(r.parked_sales || []);
     setShowParked(false);
   }
@@ -1707,8 +1689,7 @@ export default function TerminalPage() {
   async function openRegister() {
     setOpeningRegister(true); setRegisterError(null);
     try {
-      const res = await fetch('/api/pos/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId }) });
+      const res = await terminalActions.openRegister({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId });
       const d = await res.json();
       if (!res.ok) { setRegisterError(d.error ?? 'Failed to open register'); setOpeningRegister(false); return; }
       await loadRegister(); setShowRegisterModal(false);
@@ -1719,8 +1700,7 @@ export default function TerminalPage() {
     if (!registerSession) return;
     setClosingRegister(true); setRegisterError(null);
     try {
-      const res = await fetch('/api/pos/sessions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 }) });
+      const res = await terminalActions.closeRegister({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 });
       if (!res.ok) { const d = await res.json(); setRegisterError(d.error ?? 'Failed to close register'); setClosingRegister(false); return; }
       await loadRegister(); setShowCloseModal(false); setClosingFloat('');
     } catch { setRegisterError('Failed to close register — check connection'); }
@@ -1734,7 +1714,7 @@ export default function TerminalPage() {
     setGiftCardError('');
     setGiftCardBalance(null);
     try {
-      const res = await fetch(`/api/pos/payments/gift-card?code=${encodeURIComponent(giftCardCode.trim())}`);
+      const res = await terminalActions.checkGiftCard(giftCardCode.trim());
       const d = await res.json();
       if (d.valid && d.card) {
         setGiftCardBalance(d.card.balance);
@@ -1914,7 +1894,7 @@ export default function TerminalPage() {
     // Background sync — API call after UI is already shown
     ;(async () => {
       try {
-        const r = await fetch('/api/pos/sale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: saleBody });
+        const r = await terminalActions.sendSale(saleBody);
         const d = await r.json();
         console.log('[POS perf] sale:', (performance.now() - t0Sale).toFixed(2), 'ms');
         if (d.error || !d.sale) return;
@@ -1928,13 +1908,10 @@ export default function TerminalPage() {
         // /api/pos/sale now makes itself (KDS-FIX-1); fireKdsTickets is idempotent so this is
         // safe as a redundant trigger, not the sole one. Item identity is resolved server-side
         // from sale_id now, never trusted from the client — no items field needed here.
-        fetch('/api/pos/kds/auto-fire', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        terminalActions.fireKitchenTicket({
             sale_id: d.sale.id, outlet_id: capturedOutletId ?? null,
             table_label: capturedCustomerDetails?.name ?? null,
-          }),
-        }).catch(() => {});
+          }).catch(() => {});
         // SECURITY-CRITICAL-2 item 1 — the four money-moving calls below (loyalty earn, loyalty
         // redeem, store-credit spend, split-payment records) used to be fire-and-forget with only
         // a `.catch(() => {})` network-error guard: an HTTP error response (4xx/5xx) is not a
@@ -1952,34 +1929,28 @@ export default function TerminalPage() {
         // Loyalty earn
         if (customerSnapshot?.id && capturedBusinessId) {
           try {
-            const er = await fetch('/api/loyalty/earn', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ sale_id: d.sale.id, customer_id: customerSnapshot.id, business_id: capturedBusinessId, sale_total: capturedTotal }),
-            });
+            const er = await terminalActions.earnLoyalty({ sale_id: d.sale.id, customer_id: customerSnapshot.id, business_id: capturedBusinessId, sale_total: capturedTotal });
             if (!er.ok) moneyMoveFailures.push(`Loyalty points were NOT credited for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. Credit manually if needed.`);
           } catch { moneyMoveFailures.push(`Loyalty points were NOT credited for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. Credit manually if needed.`); }
         }
         // Loyalty redemption — deducted ONLY after sale confirmed (void-safe: no sale_id = no deduction)
         if (capturedPendingRedemption && customerSnapshot?.id) {
           try {
-            const rr = await fetch('/api/pos/loyalty/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
+            const rr = await terminalActions.redeemLoyalty({
                 customer_id: customerSnapshot.id,
                 sale_id: d.sale.id,
                 type: 'redeem',
                 points_delta: capturedPendingRedemption.points_delta,
                 stamps_delta: capturedPendingRedemption.stamps_delta,
                 reward_redeemed: capturedPendingRedemption.reward_redeemed,
-              }),
-            });
+              });
             if (!rr.ok) moneyMoveFailures.push(`Reward redemption was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. They can redeem it again unless corrected manually.`);
           } catch { moneyMoveFailures.push(`Reward redemption was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}. They can redeem it again unless corrected manually.`); }
         }
         // Preload (store credit) spend — deduct after sale committed so we have the sale_id
         if (capturedPayMethod === 'preload' && customerSnapshot?.id) {
           try {
-            const pr = await fetch('/api/loyalty/preload/spend', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ customer_id: customerSnapshot.id, amount: capturedTotal, sale_id: d.sale.id }),
-            });
+            const pr = await terminalActions.spendPreload({ customer_id: customerSnapshot.id, amount: capturedTotal, sale_id: d.sale.id });
             if (!pr.ok) moneyMoveFailures.push(`Store credit was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}, $${capturedTotal.toFixed(2)}. Correct their balance manually.`);
           } catch { moneyMoveFailures.push(`Store credit was NOT deducted for ${customerSnapshot.name ?? 'this customer'} — sale ${saleLabel}, $${capturedTotal.toFixed(2)}. Correct their balance manually.`); }
         }
@@ -2009,17 +1980,14 @@ export default function TerminalPage() {
         }
         // Commission (non-blocking)
         if (capturedServedBy && capturedBusinessId) {
-          fetch('/api/pos/commission-rules?business_id=' + capturedBusinessId).then(r => r.json()).then(async data => {
+          terminalActions.loadCommissionRules(capturedBusinessId).then(r => r.json()).then(async data => {
             const rules = data.rules ?? [];
             const activeRule = rules[0];
             if (!activeRule) return;
             const saleCents = Math.round(capturedTotal * 100);
             if (saleCents < (activeRule.min_sale_cents ?? 0)) return;
             const commissionCents = Math.round(saleCents * (activeRule.rate / 100));
-            await fetch('/api/pos/commissions', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ business_id: capturedBusinessId, sale_id: d.sale.id, pos_user_name: capturedServedBy, rule_id: activeRule.id, sale_total_cents: saleCents, commission_rate: activeRule.rate, commission_cents: commissionCents }),
-            }).catch(() => null);
+            await terminalActions.recordCommission({ business_id: capturedBusinessId, sale_id: d.sale.id, pos_user_name: capturedServedBy, rule_id: activeRule.id, sale_total_cents: saleCents, commission_rate: activeRule.rate, commission_cents: commissionCents }).catch(() => null);
           }).catch(() => null);
         }
         // INVENTORY-DECREMENT-FIX-1 — this block used to fire a second, unawaited client-side
@@ -2627,11 +2595,7 @@ export default function TerminalPage() {
                     return;
                   }
                   try {
-                    await fetch('/api/pos/email-receipt', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ sale_id: showReceipt.id, email: customer.email }),
-                    });
+                    await terminalActions.emailReceipt({ sale_id: showReceipt.id, email: customer.email });
                     alert(`Receipt sent to ${customer.email}`);
                   } catch { alert('Failed to send email'); }
                 }}
@@ -4667,17 +4631,13 @@ export default function TerminalPage() {
               ...l,
               unitPrice: newPrice,
             } : l));
-            fetch('/api/pos/cart-line-actions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
+            terminalActions.recordPriceOverride({
                 product_id: priceOverride.line.product.id,
                 product_name: priceOverride.line.label ?? priceOverride.line.product.name,
                 original_unit_price: Number((priceOverride.line as unknown as Record<string, unknown>).original_unit_price ?? priceOverride.line.unitPrice) || 0,
                 new_unit_price: newPrice,
                 reason,
-              }),
-            }).catch(() => {});
+              }).catch(() => {});
             setPriceOverride(null);
           }}
         />
@@ -4795,7 +4755,7 @@ export default function TerminalPage() {
             if (p) addToCartDirect(p, it.qty);
           }
           try {
-            await fetch('/api/pos/scan-and-go/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, id_confirmed: idConfirmed }) });
+            await terminalActions.completeScanAndGo({ token, id_confirmed: idConfirmed });
           } catch (e) { console.error('[non-fatal]', e) }
         }}
       />

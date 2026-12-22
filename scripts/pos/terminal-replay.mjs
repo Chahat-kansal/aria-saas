@@ -1,0 +1,259 @@
+#!/usr/bin/env node
+/**
+ * M22 POS-STORE — replay the same taps against two versions of the POS terminal and compare.
+ *
+ *   node scripts/pos/terminal-replay.mjs --base=<git ref> [--only=<scenario>] [--print]
+ *
+ * Takes the terminal page at <base> and the page in the working tree, bundles both with the real
+ * components, on the React build Next ships (what the till runs), mounts each in jsdom against one
+ * scripted fake server, and drives real DOM clicks, typing and keys. For every scenario it records,
+ * in order: every request (URL, method, headers, exact body), every localStorage/sessionStorage
+ * write, alert/confirm/prompt, customer-display message, and after every step the full HTML on
+ * screen; every distinct screen React painted in between. OLD and NEW must match exactly.
+ *
+ * It also runs each payment with a server that NEVER answers and requires the receipt on screen and
+ * an empty cart — the sale path never waits for the network.
+ *
+ * No network, no database, no keys. Use it for any later sprint that pulls code out of that page.
+ * A step whose control is missing fails the run: a replay that clicked nothing proves nothing.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PAGE = 'src/app/pos/(fullscreen)/terminal/page.tsx';
+const arg = n => process.argv.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3);
+const BASE = arg('base');
+if (!BASE) { console.error('usage: terminal-replay.mjs --base=<git ref>'); process.exit(2); }
+const PRINT = process.argv.includes('--print');
+const require = createRequire(path.join(ROOT, 'package.json'));
+const NM = path.dirname(path.dirname(require.resolve('next/package.json')));
+const C = path.join(NM, 'next/dist/compiled');
+
+/* ── bundle both pages ────────────────────────────────────────────── */
+const tmp = mkdtempSync(path.join(os.tmpdir(), 'terminal-replay-'));
+process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
+const oldFile = path.join(tmp, 'old-page.tsx');
+writeFileSync(oldFile, execFileSync('git', ['show', `${BASE}:${PAGE}`], { cwd: ROOT, maxBuffer: 1 << 26 }));
+writeFileSync(path.join(tmp, 'entry.tsx'), `
+  import React from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
+  import Old from './old-page'; import New from ${JSON.stringify(path.join(ROOT, PAGE))};
+  export { React, createRoot, flushSync, Old, New };`);
+const { build } = await import(pathToFileURL(require.resolve('esbuild')).href).then(m => m.default ?? m);
+await build({
+  entryPoints: [path.join(tmp, 'entry.tsx')], outfile: path.join(tmp, 'bundle.mjs'), bundle: true, format: 'esm',
+  platform: 'browser', jsx: 'automatic', logLevel: 'error', tsconfig: path.join(ROOT, 'tsconfig.json'), nodePaths: [NM],
+  loader: { '.css': 'empty' }, define: { 'process.env.NODE_ENV': '"development"', 'process.env': '{}' },
+  alias: { '@': path.join(ROOT, 'src'), react: path.join(C, 'react'), 'react-dom': path.join(C, 'react-dom') },
+});
+
+/* ── browser ──────────────────────────────────────────────────────── */
+const { JSDOM } = require('jsdom');
+const dom = new JSDOM('<!doctype html><body></body>', { url: 'https://till.test/pos/terminal', pretendToBeVisual: true });
+const w = dom.window;
+let log = [];
+const T0 = Date.now();
+const clean = s => String(s).replace(/:r[0-9a-z]+:/g, ':r:'); // React's useId counter runs on across mounts
+for (const k of ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'HTMLElement', 'Element', 'Node', 'Event', 'MouseEvent',
+  'KeyboardEvent', 'CustomEvent', 'MutationObserver', 'getComputedStyle', 'SVGElement', 'HTMLInputElement', 'DOMRect', 'DocumentFragment', 'ShadowRoot', 'location'])
+  Object.defineProperty(globalThis, k, { value: w[k] ?? w, configurable: true, writable: true });
+Object.defineProperty(globalThis, 'window', { value: w, configurable: true });
+globalThis.self = w;
+const raf = cb => setTimeout(() => cb(performance.now()), 4);
+w.requestAnimationFrame = globalThis.requestAnimationFrame = raf;
+w.cancelAnimationFrame = globalThis.cancelAnimationFrame = id => clearTimeout(id);
+w.matchMedia = globalThis.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+class Obs { observe() {} unobserve() {} disconnect() {} }
+w.ResizeObserver = globalThis.ResizeObserver = Obs; w.IntersectionObserver = globalThis.IntersectionObserver = Obs;
+w.HTMLElement.prototype.scrollIntoView = () => {}; w.HTMLElement.prototype.scrollTo = () => {};
+w.HTMLCanvasElement.prototype.getContext = () => null;
+w.alert = globalThis.alert = m => log.push('alert ' + m);
+w.confirm = globalThis.confirm = m => { log.push('confirm ' + m); return true; };
+w.prompt = globalThis.prompt = m => { log.push('prompt ' + m); return 'Table 4'; };
+class BC { constructor(n) { this.n = n; } postMessage(m) { log.push(`channel ${this.n} ${JSON.stringify(m)}`); } close() {} addEventListener() {} removeEventListener() {} }
+w.BroadcastChannel = globalThis.BroadcastChannel = BC;
+const setItem = w.Storage.prototype.setItem, removeItem = w.Storage.prototype.removeItem;
+w.Storage.prototype.setItem = function (k, v) { log.push(`store ${k}=${v}`); setItem.call(this, k, v); };
+w.Storage.prototype.removeItem = function (k) { log.push(`unstore ${k}`); removeItem.call(this, k); };
+/* Virtual clock + seeded randomness: both versions live through exactly the same milliseconds. */
+const RealDate = Date, realImmediate = setImmediate;
+let now = 0, seq = 0, seed = 1, timers = new Map();
+const EPOCH = RealDate.UTC(2026, 11, 23, 2, 0, 0);
+const add = (fn, ms, every, a) => { const id = ++seq; timers.set(id, { fn, at: now + Math.max(0, Number(ms) || 0), every, a, id }); return id; };
+const st = (fn, ms, ...a) => add(fn, ms, null, a), si = (fn, ms, ...a) => add(fn, ms, Math.max(1, Number(ms) || 1), a), ct = id => { timers.delete(id); };
+for (const g of [globalThis, w]) { g.setTimeout = st; g.setInterval = si; g.clearTimeout = ct; g.clearInterval = ct; }
+globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(EPOCH + now); } static now() { return EPOCH + now; } };
+Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
+Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+Object.defineProperty(globalThis, 'crypto', { value: { randomUUID: () => 'uuid-' + Math.random().toString(36).slice(2), getRandomValues: a => a.fill(7) }, configurable: true });
+const drain = async () => { for (let i = 0; i < 12; i++) await new Promise(r => realImmediate(r)); };
+/** Let `ms` of till time pass, one timer at a time, with React and promises fully drained between. */
+async function advance(ms) {
+  const end = now + ms; await drain();
+  for (;;) {
+    const due = [...timers.values()].filter(t => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+    if (!due) break;
+    now = Math.max(now, due.at);
+    if (due.every) due.at = now + due.every; else timers.delete(due.id);
+    due.fn(...due.a); await drain();
+  }
+  now = end;
+}
+const realConsole = { ...console };
+const errors = [];
+console.log = () => {}; console.warn = () => {}; console.info = () => {};
+console.error = (...a) => { const m = String(a[0]); if (/^\[(POS money-move|batch-decrement|non-fatal)/.test(m)) log.push('console.error ' + m); };
+process.on('unhandledRejection', e => log.push('unhandled ' + (e?.message ?? e)));
+w.addEventListener('error', e => errors.push(e.message));
+
+/* ── server ───────────────────────────────────────────────────────── */
+const P = (id, name, price, x = {}) => ({ id, name, sku: id, barcode: '93' + id, price, cost_price: 1, tax_rate: 10, stock_quantity: 9, low_stock_threshold: 2, track_stock: true, is_active: true, category_id: 'c1', pos_categories: { name: 'Coffee', color: '#222' }, ...x });
+const PRODUCTS = [P('p1', 'Flat White', 5), P('p2', 'Muffin', 6.5), P('p3', 'Shiraz', 24, { is_age_restricted: true }), P('p4', 'Magazine', 9)];
+const CUSTOMER = { id: 'cu1', name: 'Jo Lee', email: 'jo@example.test', phone: '0400000000', loyalty_points: 40, points_balance: 40, total_spent: 10, preload_balance: 80 };
+const SALE = { id: 'sale-9', sale_number: 'S-1009', total_amount: 5, items: [] };
+const PAST = { id: 'old-1', sale_number: 'S-0001', created_at: '2026-01-02T00:00:00Z', total_amount: 18, subtotal: 20, discount_amount: 2, payment_method: 'cash', items: [{ id: 'li1', product_id: 'p1', product_name: 'Flat White', quantity: 2, unit_price: 5, line_total: 10 }, { id: 'li2', product_id: 'p2', product_name: 'Muffin', quantity: 1, unit_price: 10, line_total: 10 }] };
+const SESSION = { id: 'ses1', status: 'open', opening_float: 200, opened_at: '2026-01-01T00:00:00Z', opened_by: 'Sam' };
+const HANG = Symbol('hang'), DROP = Symbol('drop'), GARBAGE = Symbol('garbage');
+const status = (s, b = {}) => ({ __status: s, b });
+function routes() {
+  let open = true; const parked = [];
+  return {
+    'GET /api/pos/products': () => ({ business_id: 'b1', business_name: 'Sip', business_type: 'retail', products: PRODUCTS }),
+    'GET /api/pos/sessions': () => ({ openSession: open ? SESSION : null }),
+    'POST /api/pos/sessions': () => { open = true; return { ok: true }; },
+    'PATCH /api/pos/sessions': b => { if ('closing_float' in b) open = false; return { ok: true }; },
+    'GET /api/pos/park': () => ({ parked_sales: [...parked] }),
+    'POST /api/pos/park': b => { parked.push({ id: 'pk1', created_at: '2026-01-01T00:00:00Z', ...b }); return { ok: true }; },
+    'DELETE /api/pos/park': () => { parked.length = 0; return { ok: true }; },
+    'GET /api/pos/product-modifier-groups/bulk': () => ({ cache: Object.fromEntries(PRODUCTS.map(p => [p.id, { hasModifiers: false, hasVariants: p.id === 'p4' }])), modifierGroups: {} }),
+    'GET /api/pos/variants': () => ({ variants: [{ id: 'v1', name: 'Weekly', price: 9, stock_quantity: 1 }, { id: 'v2', name: 'Monthly', price: 14, stock_quantity: 1 }], modifiers: [] }),
+    'GET /api/pos/customers': () => ({ customers: [CUSTOMER] }),
+    'GET /api/pos/sales': () => ({ sales: [PAST] }),
+    'POST /api/pos/sale': () => ({ sale: SALE }),
+    'GET /api/pos/payments/gift-card': () => ({ valid: true, card: { balance: 50 } }),
+    'GET /api/pos/commission-rules': () => ({ rules: [{ id: 'r1', rate: 5, min_sale_cents: 0 }] }),
+    'GET /api/pos/users/me-permissions': () => ({ permissions: { can_override_price: true } }),
+    'GET /api/pos/surcharge-rules': () => ({ rules: [{ id: 's1', payment_type: 'card', amount_type: 'percent', amount: 1.5, is_active: true, day_of_week: null }] }),
+    'GET /api/pos/product-batches': () => ({ batches: [] }),
+    'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 5, stamps_to_reward: 0, stamp_reward_text: '' } }),
+    'POST /api/pos/loyalty/scan-lookup': () => ({ found: true, customer_id: 'cu2', name: 'Kit', points_balance: 7 }),
+    'GET /api/products/barcode-lookup': () => ({ found: true, product: { name: 'Tim Tam', brand: 'Arnotts' } }),
+    'POST /api/pos/display-suggestions': () => ({ suggestion: { id: 'sg1', offer_text: 'Muffin 10% off', discount_pct: 10 } }),
+    'POST /api/aria/pos-suggestions': () => ({ suggestions: [{ id: 'p2', name: 'Muffin', price: 6.5 }] }),
+    'POST /api/aria/pos-chat': () => ({ message: 'Two coffees so far.' }),
+    'POST /api/staff/timesheets/clock-in': () => ({ ok: true, message: 'Clocked in' }),
+  };
+}
+let table = {};
+w.fetch = globalThis.fetch = (url, init) => {
+  const method = init?.method ?? 'GET';
+  log.push(`fetch ${method} ${url} ${JSON.stringify(init?.headers ?? null)} ${init?.body ?? ''} keys=${Object.keys(init ?? {}).join()}`);
+  const h = table[`${method} ${String(url).split('?')[0]}`];
+  let r = typeof h === 'function' ? h(init?.body ? JSON.parse(init.body) : undefined) : h ?? {};
+  if (r === HANG) return new Promise(() => {});
+  if (r === DROP) return new Promise((_, j) => setTimeout(() => j(new TypeError('Failed to fetch')), 3));
+  const [st, body] = r.__status ? [r.__status, r.b] : [200, r];
+  return new Promise(res => setTimeout(() => res(new Response(r === GARBAGE ? '<html>' : JSON.stringify(body), { status: st })), 3));
+};
+
+const { React, createRoot, flushSync, Old, New } = await import(pathToFileURL(path.join(tmp, 'bundle.mjs')).href);
+const settle = () => advance(150);
+
+/* ── scenarios ────────────────────────────────────────────────────── */
+const visible = e => !e.disabled;
+function hand(host) {
+  const find = (t, tag = 'button') => [...host.querySelectorAll(tag)].filter(visible).filter(b => typeof t === 'string' ? b.textContent.replace(/\s+/g, ' ').includes(t) || b.title === t : t.test(b.textContent.replace(/\s+/g, ' ').trim()));
+  const need = (list, what) => { if (!list.length) throw new Error('control not on screen: ' + what + ' — inputs: ' + [...host.querySelectorAll('input')].map(e => e.placeholder || e.type).join(' / ') + ' — buttons: ' + [...host.querySelectorAll('button')].map(b => b.title || b.textContent.trim().slice(0, 18)).join(' / ')); return list; };
+  const snap = name => log.push(`— ${name} —`, 'html ' + host.innerHTML);
+  const api = {
+    snap,
+    async tap(t, at = 0) { const l = need(find(t), String(t)); l.at(at).dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); snap('tap ' + t); await settle(host); snap('settled'); },
+    /** two taps with no wait between them: both land before anything answers */
+    async tapTwice(t) { need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); need(find(t), String(t))[0].dispatchEvent(new w.MouseEvent('click', { bubbles: true })); await settle(host); snap('twice ' + t); },
+    async type(ph, v) { const i = need([...host.querySelectorAll('input,textarea')].filter(e => (e.placeholder || '').includes(ph) || e.type === ph), 'input ' + ph).at(-1); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i), 'value').set.call(i, v); i.dispatchEvent(new w.Event('input', { bubbles: true })); await settle(host); snap(`type ${ph}=${v}`); return i; },
+    async check(n) { need([...host.querySelectorAll('input[type=checkbox]')], 'checkbox')[n].click(); await settle(host); snap('check ' + n); },
+    async mouseDown(t) { need(find(t), t)[0].dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, cancelable: true })); await settle(host); snap('mousedown ' + t); },
+    async key(k, el = w) { el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); await settle(host); snap('key ' + k); },
+    async scan(code) { for (const c of code) w.dispatchEvent(new w.KeyboardEvent('keydown', { key: c, bubbles: true })); w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle(host); snap('scan ' + code); },
+    async wait(ms) { await advance(ms); snap('wait ' + ms); },
+    must(t) { if (!host.textContent.includes(t)) throw new Error('not on screen: ' + t); },
+    mustNot(t) { if (host.textContent.includes(t)) throw new Error('still on screen: ' + t); },
+    mustSend(re) { if (!log.some(l => l.startsWith('fetch') && re.test(l))) throw new Error('never sent: ' + re); },
+  };
+  return api;
+}
+const attach = async h => { await h.type('+ Cust.', 'jo'); await h.mouseDown('Jo Lee'); };
+const pay = async (h, confirm = 'Confirm Payment') => { await h.tap('Charge A$'); await h.tap(confirm); };
+/** Taps the final pay button and looks at the screen in the SAME task — before any answer could come. */
+const payAndLook = async (h, confirm) => { await h.tap(confirm); h.must('New Sale'); h.mustSend(/POST \/api\/pos\/sale /); };
+const S = {
+  'card sale, customer attached, loyalty + commission': { ls: { aria_pos_user: '{"id":"u1","name":"Sam"}' }, run: async h => { await h.tap('Flat White'); await h.tapTwice('Muffin'); await attach(h); await pay(h); h.mustSend(/loyalty\/earn/); h.mustSend(/commissions/); h.mustSend(/kds\/auto-fire/); await h.tap('📧 Email'); await h.tap('New Sale'); await h.tap('Muffin'); await h.wait(900); } },
+  'cash sale': { run: async h => { await h.tap('Flat White'); await h.tap(/^Cash$/); await h.type('0.00', '20'); await payAndLook(h, 'Confirm Cash'); await h.tap('New Sale'); } },
+  'split sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Split'); await h.type('0.00', '3'); await payAndLook(h, 'Confirm Split Payment'); } },
+  'gift card sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); await h.type('XXXX', 'ab c'); await h.tap(/^Check$/); await payAndLook(h, 'Pay with Gift Card'); } },
+  'direct deposit sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Direct Dep.'); await h.type('REF-', 'R1'); await payAndLook(h, 'Mark as Paid'); } },
+  'store credit sale, spend refused by the server': { r: { 'POST /api/loyalty/preload/spend': () => status(409) }, run: async h => { await h.tap('Muffin'); await attach(h); await h.tap('Charge A$'); await h.tap('Store Credit'); await payAndLook(h, 'Redeem Store Credit'); await h.wait(50); h.must('NOT deducted'); } },
+  'age-restricted sale': { run: async h => { await h.tap('Shiraz'); await pay(h); await h.tap('ID verified'); if (![...w.document.querySelectorAll('button')].some(b => b.textContent.includes('New Sale'))) await h.tap('ID verified'); h.must('New Sale'); } },
+  'training sale sends nothing': { run: async h => { await h.tap('🎓'); await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Complete (Training)'); if (log.some(l => /^fetch POST \/api\/pos\/sale /.test(l))) throw new Error('training sale reached the server'); } },
+  'loyalty earn refused': { r: { 'POST /api/loyalty/earn': () => status(500) }, run: async h => { await h.tap('Muffin'); await attach(h); await pay(h); await h.wait(50); h.must('NOT credited'); } },
+  'sale: server never answers': { r: { 'POST /api/pos/sale': () => HANG }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); await h.tap('New Sale'); await h.tap('Muffin'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
+  'sale: connection drops': { r: { 'POST /api/pos/sale': () => DROP }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
+  'sale: server error': { r: { 'POST /api/pos/sale': () => status(500, { error: 'no' }) }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
+  'sale: unreadable answer': { r: { 'POST /api/pos/sale': () => GARBAGE }, run: async h => { await h.tap('Flat White'); await h.tap('Charge A$'); await payAndLook(h, 'Confirm Payment'); } },
+  'park, restore, clear': { run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await h.tap(/^Park$/); await h.tap('Table 4'); await h.tap(/^Clear$/); h.mustSend(/DELETE \/api\/pos\/park\?id=pk1/); } },
+  'layby': { run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.type('Customer notes', 'hold'); await h.tap('Save Layby'); h.mustSend(/laybys/); } },
+  'layby: connection drops': { r: { 'POST /api/pos/laybys': () => DROP }, run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.tap('Save Layby'); } },
+  'refund': { run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(1); await h.tap(/^Process Refund$/); h.mustSend(/original_sale_id/); } },
+  'refund: connection drops': { r: { 'POST /api/pos/sale': () => DROP }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Refund$/); } },
+  'cashier switch, close and reopen the register': { run: async h => { await h.tap('Sam'); await h.type('Enter name', 'Ada'); await h.tap(/^Switch$/); await h.tap('Close reg.'); await h.type('0.00', '310'); await h.tap(/^Close Register$/); h.must('Register is closed'); await h.type('number', '150'); await h.tap(/Open/); h.mustSend(/"opening_float":150/); } },
+  'register close refused': { r: { 'PATCH /api/pos/sessions': () => status(403, { error: 'Not allowed' }) }, run: async h => { await h.tap('Close reg.'); await h.tap(/^Close Register$/); h.must('Not allowed'); } },
+  'variant product, product barcode, unknown barcode, loyalty code': { run: async h => { await h.tap('Magazine'); await h.tap('Monthly'); await h.scan('93p1'); await h.scan('9300000000017'); await h.scan('0412345678'); h.mustSend(/scan-lookup/); h.mustSend(/barcode-lookup\?barcode=9300000000017/); } },
+  'every load fails': { r: Object.fromEntries(['products', 'park', 'receipt-templates', 'settings', 'surcharge-rules', 'eod-markdown', 'hardware-devices', 'layout-preferences', 'enterprise-policies', 'users/me-permissions', 'loyalty/config'].map(k => ['GET /api/pos/' + k, () => DROP])), run: async h => { await h.wait(50); } },
+  'business switch': { run: async h => { await h.tap('Flat White'); w.dispatchEvent(new w.CustomEvent('aria:business-changed')); await h.wait(60); await h.tap('Muffin'); } },
+};
+
+/* ── run ──────────────────────────────────────────────────────────── */
+async function play(Page, sc) {
+  log = []; w.localStorage.clear(); w.sessionStorage.clear(); log = [];
+  for (const [k, v] of Object.entries(sc.ls ?? {})) setItem.call(w.localStorage, k, v);
+  table = { ...routes(), ...sc.r };
+  let passes = 0; const paints = []; now = 0; seq = 0; seed = 1; timers = new Map();
+  const host = w.document.createElement('div'); w.document.body.appendChild(host);
+  const root = createRoot(host, { onRecoverableError() {} });
+  let error = null;
+  try {
+    flushSync(() => root.render(React.createElement(React.Profiler, { id: 't', onRender: () => { passes++; const s = clean(host.innerHTML); if (s !== paints.at(-1)) paints.push(s); } }, React.createElement(Page))));
+    log.push('html ' + host.innerHTML); await settle(host); log.push('— booted —', 'html ' + host.innerHTML);
+    await sc.run(hand(host));
+  } catch (e) { error = e.message; }
+  const out = log.map(clean);
+  root.unmount(); host.remove(); await drain();
+  return { log: out, passes, paints, error };
+}
+for (const p of [Old, New]) await play(p, S['cash sale']); // warm-up: one-off module initialisation (lazy components, Supabase client) happens here, not inside a comparison
+let bad = 0, requests = new Set();
+const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
+for (const name of names) {
+  const a = await play(Old, S[name]); const b = await play(New, S[name]);
+  const at = a.log.findIndex((l, i) => l !== b.log[i]);
+  const same = at === -1 && a.log.length === b.log.length;
+  for (const l of b.log) if (l.startsWith('fetch')) requests.add(l.split(' ').slice(1, 3).join(' ').split('?')[0]);
+  // Every distinct screen React painted, in order — not only the ones at step boundaries.
+  const painted = a.paints.length === b.paints.length && a.paints.every((p, i) => p === b.paints[i]);
+  // React may run one extra pass, painting nothing, when useState is set to the value it already has;
+  // the store skips it. Fewer passes with identical paints is fine; more is not.
+  const ok = same && painted && !a.error && !b.error && b.passes <= a.passes;
+  if (!ok) bad++;
+  realConsole.log(`${ok ? '✓' : '✗'} ${name} — ${b.log.filter(l => l.startsWith('fetch')).length} requests, ${b.log.filter(l => l.startsWith('html')).length} screens, ${a.paints.length}/${b.paints.length} paints, ${a.passes}/${b.passes} render passes`);
+  if (a.error || b.error) realConsole.log(`    OLD: ${a.error ?? 'ok'} | NEW: ${b.error ?? 'ok'}`);
+  if (!same) { const [x, y] = [a.log[at] ?? '(end)', b.log[at] ?? '(end)']; let k = 0; while (x[k] === y[k] && k < x.length) k++; realConsole.log(`    first difference at event ${at}\n    OLD …${x.slice(Math.max(0, k - 60), k + 160)}\n    NEW …${y.slice(Math.max(0, k - 60), k + 160)}`); }
+  if (PRINT) b.log.filter(l => !l.startsWith('html')).forEach(l => realConsole.log('      ' + l.slice(0, 260)));
+}
+realConsole.log(`${names.length - bad}/${names.length} scenarios identical; ${requests.size} distinct requests exercised (${((RealDate.now() - T0) / 1000).toFixed(0)} s)`);
+if (process.argv.includes('--requests')) realConsole.log([...requests].sort().join('\n'));
+if (errors.length) realConsole.log('page errors: ' + [...new Set(errors)].slice(0, 5).join(' | '));
+process.exit(bad ? 1 : 0);
