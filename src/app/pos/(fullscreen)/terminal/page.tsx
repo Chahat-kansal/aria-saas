@@ -257,7 +257,7 @@ export default function TerminalPage() {
       }
       try {
         // Refetch — API resolves the NEW active business server-side
-        const prod = await fetch('/api/pos/products').then(r => r.json());
+        const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
         if (prod.business_type)  setBusinessType(prod.business_type);
@@ -267,7 +267,7 @@ export default function TerminalPage() {
         setLowStockItems(prods.filter(p => p.track_stock && p.stock_quantity <= (p.low_stock_threshold ?? 5) && p.is_active));
         if (prods.length > 0) {
           const ids = prods.map(p => p.id).join(',');
-          fetch('/api/pos/product-modifier-groups/bulk?product_ids=' + ids)
+          terminalActions.loadModifierGroups(ids)
             .then(r => r.ok ? r.json() : { cache: {}, modifierGroups: {} })
             .then((d: { cache?: Record<string, { hasModifiers: boolean; hasVariants: boolean }>; modifierGroups?: Record<string, PrefetchedModifierGroup[]> }) => {
               if (d.cache) modifierCache.current = d.cache;
@@ -381,7 +381,7 @@ export default function TerminalPage() {
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
-    fetch('/api/pos/enterprise-policies')
+    terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
@@ -488,7 +488,7 @@ export default function TerminalPage() {
   const [editNotesState, setEditNotesState] = posStore.slice<null | { index: number; line: CartItem }>('editNotesState', null);
   const [canOverridePrice, setCanOverridePrice] = posStore.slice('canOverridePrice', false);
   useEffect(() => {
-    fetch('/api/pos/users/me-permissions')
+    terminalActions.loadMyPermissions()
       .then(r => r.json())
       .then(d => setCanOverridePrice(!!d.permissions?.can_override_price))
       .catch(() => {});
@@ -606,7 +606,7 @@ export default function TerminalPage() {
         }, (payload: any) => {
           const effectiveFrom = payload.new?.effective_date as string | undefined;
           if (effectiveFrom && effectiveFrom <= today) {
-            fetch('/api/pos/products').then(r => r.json()).then(d => {
+            terminalActions.loadProducts().then(r => r.json()).then(d => {
               if (d.products) setProducts(d.products);
             }).catch(() => {});
           }
@@ -634,10 +634,10 @@ export default function TerminalPage() {
 
     const t0Prods = performance.now();
     Promise.all([
-      fetch('/api/pos/products').then(r => r.json()),
-      fetch('/api/pos/park').then(r => r.json()),
-      fetch('/api/pos/receipt-templates').then(r => r.json()).catch(() => ({ templates: [] })),
-      fetch('/api/pos/settings').then(r => r.json()).catch(() => ({ settings: null })),
+      terminalActions.loadProducts().then(r => r.json()),
+      terminalActions.loadParked().then(r => r.json()),
+      terminalActions.loadReceiptTemplates().then(r => r.json()).catch(() => ({ templates: [] })),
+      terminalActions.loadSettings().then(r => r.json()).catch(() => ({ settings: null })),
     ]).then(([prod, park, tmplData, settingsData]) => {
       if (settingsData?.settings) setPosSettings(settingsData.settings);
       console.log('[POS perf] products:', (performance.now() - t0Prods).toFixed(2), 'ms');
@@ -653,7 +653,7 @@ export default function TerminalPage() {
       // Pre-load modifier data in bulk — eliminates per-tap API round trips
       if (prods.length > 0) {
         const ids = prods.map(p => p.id).join(',')
-        fetch(`/api/pos/product-modifier-groups/bulk?product_ids=${ids}`)
+        terminalActions.loadModifierGroups(ids)
           .then(r => r.ok ? r.json() : { cache: {}, modifierGroups: {} })
           .then((d: { cache?: Record<string, { hasModifiers: boolean; hasVariants: boolean }>; modifierGroups?: Record<string, PrefetchedModifierGroup[]> }) => {
             if (d.cache) modifierCache.current = d.cache;
@@ -669,7 +669,7 @@ export default function TerminalPage() {
       }
 
       // Load loyalty config for ALL business types (not just cafe)
-      fetch('/api/pos/loyalty/config').then(r => r.json()).then(d => {
+      terminalActions.loadLoyaltyConfig().then(r => r.json()).then(d => {
         if (d.config && d.config.program_type !== 'off') setLoyaltyConfig(d.config);
       }).catch(() => {});
 
@@ -688,7 +688,7 @@ export default function TerminalPage() {
         // Poll for pending online orders every 30s — Sprint J
         const pollOnlineOrders = async () => {
           try {
-            const res = await fetch('/api/pos/online-orders?status=pending&limit=10');
+            const res = await terminalActions.loadPendingOnlineOrders();
             if (res.ok) {
               const d = await res.json();
               const newOrders = d.orders ?? [];
@@ -734,7 +734,7 @@ export default function TerminalPage() {
   useEffect(() => {
     if (!businessId) return;
     function checkEod() {
-      fetch('/api/pos/eod-markdown')
+      terminalActions.loadEodMarkdown()
         .then(r => r.json())
         .then((d: { rules?: Array<{ trigger_time:string; discount_pct:number; name:string; is_active:boolean; days_of_week:number[]|null; category_id:string|null }> }) => {
           const now = new Date();
@@ -751,7 +751,7 @@ export default function TerminalPage() {
         })
         .catch(() => null);
     }
-    const surchargeFetch = fetch('/api/pos/surcharge-rules')
+    const surchargeFetch = terminalActions.loadSurchargeRules()
       .then(r => r.json())
       .then((d: { rules?: Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }> }) => {
         // M14 phase 5 — from 1 October the card networks are expected to forbid surcharging under
@@ -854,7 +854,7 @@ export default function TerminalPage() {
     let cancelled = false;
 
     const reread = () => {
-      fetch('/api/pos/settings')
+      terminalActions.loadSettings()
         .then(r => r.json())
         .then(d => { if (!cancelled && d?.settings) setPosSettings(d.settings); })
         .catch(() => { /* non-fatal: the till must not care that a backdrop setting is stale */ });
@@ -943,7 +943,7 @@ export default function TerminalPage() {
   const globalProductLookup = useCallback((code: string, wasCustomerShaped: boolean) => {
     setBarcodeLookupHit(null);
     setBarcodeScanning(true);
-    fetch(`/api/products/barcode-lookup?barcode=${encodeURIComponent(code)}`)
+    terminalActions.lookupBarcode(code)
       .then(r => r.json())
       .then(d => {
         if (d.found && d.product) { setBarcodeLookupHit(d.product as GlobalProductHit); return; }
@@ -964,10 +964,7 @@ export default function TerminalPage() {
     let data: Record<string, unknown> | null = null;
     try {
       console.log('[SCAN-DIAG v3] about to fetch scan-lookup');       // TEMPORARY
-      const r = await fetch('/api/pos/loyalty/scan-lookup', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
-      });
+      const r = await terminalActions.lookupLoyaltyCode({ code });
       data = await r.json() as Record<string, unknown>;
       console.log('[SCAN-DIAG v3] scan-lookup replied', JSON.stringify(data));   // TEMPORARY
     } catch (e) { console.log('[SCAN-DIAG v3] scan-lookup THREW', (e as Error).message); }
@@ -1097,7 +1094,7 @@ export default function TerminalPage() {
   // Hardware scanner hook — enabled when a dedicated USB/HID scanner is registered
   const [hasDedicatedScanner, setHasDedicatedScanner] = posStore.slice('hasDedicatedScanner', false);
   useEffect(() => {
-    fetch('/api/pos/hardware-devices')
+    terminalActions.loadHardwareDevices()
       .then(r => r.json())
       .then(d => {
         const scanners = (d.devices ?? []).filter((dev: { device_type: string; is_active: boolean }) => dev.device_type === 'barcode_scanner' && dev.is_active);
@@ -1125,7 +1122,7 @@ export default function TerminalPage() {
   /* ── Customer search ──────────────────────────────────────────── */
   const searchCustomers = useCallback(async (q: string) => {
     if (q.length < 2) { setCustomerResults([]); return; }
-    const r = await fetch(`/api/pos/customers?q=${encodeURIComponent(q)}${businessId ? '&business_id=' + businessId : ''}`);
+    const r = await terminalActions.searchCustomers(q, businessId);
     const d = await r.json();
     setCustomerResults(d.customers || []);
   }, []);
@@ -1148,10 +1145,7 @@ export default function TerminalPage() {
     const timer = setTimeout(async () => {
       setSuggestionsLoading(true);
       try {
-        const res = await fetch('/api/aria/pos-suggestions', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cart_item_ids: cart.map(i => i.product.id) }),
-        });
+        const res = await terminalActions.suggestProducts({ cart_item_ids: cart.map(i => i.product.id) });
         if (res.ok) {
           const d = await res.json();
           setSuggestions((d.suggestions ?? []).slice(0, 3));
@@ -1164,7 +1158,7 @@ export default function TerminalPage() {
 
   /* ─── Layout preferences — load on mount ─────────────────────── */
   useEffect(() => {
-    fetch('/api/pos/layout-preferences').then(r => r.ok ? r.json() : null).then(d => {
+    terminalActions.loadLayoutPreferences().then(r => r.ok ? r.json() : null).then(d => {
       if (d?.product_grid_order) setProductGridOrder(d.product_grid_order)
     }).catch(() => {})
   }, []);
@@ -1388,7 +1382,7 @@ export default function TerminalPage() {
   async function getProductBatches(productId: string): Promise<Array<{ id: string; expiry_date: string; quantity_remaining: number }>> {
     if (!businessId) return []
     try {
-      const res = await fetch(`/api/pos/product-batches?product_id=${productId}&business_id=${businessId}`)
+      const res = await terminalActions.loadProductBatches(productId, businessId)
       const data = await res.json()
       return data.batches ?? []
     } catch { return [] }
@@ -1452,7 +1446,7 @@ export default function TerminalPage() {
     if (businessType === 'cafe') {
       // Fall through to modifier modal if groups attached
       try {
-        const modRes = await fetch(`/api/pos/products/${p.id}/modifiers`)
+        const modRes = await terminalActions.loadProductModifiers(p.id)
         if (modRes.ok) {
           const modData = await modRes.json()
           if ((modData.data ?? []).length > 0) {
@@ -1464,7 +1458,7 @@ export default function TerminalPage() {
     }
     setVariantLoading(true);
     try {
-      const res = await fetch(`/api/pos/variants?product_id=${p.id}`);
+      const res = await terminalActions.loadVariants(p.id);
       if (res.ok) {
         const d = await res.json();
         const rawVariants: any[] = d.variants ?? [];
@@ -1537,10 +1531,7 @@ export default function TerminalPage() {
     setChatMessages(m => [...m, { role: 'user', content: msg, ts: Date.now() }]);
     setChatLoading(true);
     try {
-      const res = await fetch('/api/aria/pos-chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, business_id: businessId }),
-      });
+      const res = await terminalActions.askAria({ message: msg, business_id: businessId });
       const data = await res.json();
       setChatMessages(m => [...m, { role: 'assistant', content: data.message || '', structured: data, ts: Date.now() }]);
     } catch {
@@ -2146,7 +2137,7 @@ export default function TerminalPage() {
                     const productName = expiryPrompt.product_name
                     setExpiryPrompt(null)
                     try {
-                      const r = await fetch(`/api/pos/product-batches/${batchId}/decrement`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qty: 1 }) })
+                      const r = await terminalActions.decrementBatch(batchId, { qty: 1 })
                       if (!r.ok) {
                         console.error('[batch-decrement] failed:', r.status)
                         showToast(`Batch quantity was NOT updated for ${productName} — correct it manually in Inventory > Batches.`, 'error')
@@ -2185,7 +2176,7 @@ export default function TerminalPage() {
                 <div style={{ display: 'flex', gap: 10 }}>
                   <button onClick={async () => {
                     try {
-                      await fetch('/api/pos/product-batches', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, product_id: expiryPrompt.product_id, expiry_date: expiryPrompt.pending_date, quantity_received: 1, quantity_remaining: 0, expiry_tracked: true, source: 'pos_sale' }) })
+                      await terminalActions.addProductBatch({ business_id: businessId, product_id: expiryPrompt.product_id, expiry_date: expiryPrompt.pending_date, quantity_received: 1, quantity_remaining: 0, expiry_tracked: true, source: 'pos_sale' })
                     } catch (e) { console.error('[non-fatal]', e) }
                     setExpiryPrompt(null)
                   }} style={{ flex: 1, padding: '10px 0', borderRadius: 10, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Yes, Track It</button>
@@ -2942,11 +2933,7 @@ export default function TerminalPage() {
                             if (c.id && businessId) {
                               setSuggestionLoading(true);
                               setDisplaySuggestion(null);
-                              fetch('/api/pos/display-suggestions', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ customer_id: c.id, cart_items: cart.map((i: any) => ({ name: i.name, price: i.price })) }),
-                              }).then(r => r.json()).then((d: any) => {
+                              terminalActions.suggestForDisplay({ customer_id: c.id, cart_items: cart.map((i: any) => ({ name: i.name, price: i.price })) }).then(r => r.json()).then((d: any) => {
                                 setDisplaySuggestion(d.suggestion ?? null);
                                 setSuggestionLoading(false);
                               }).catch(() => setSuggestionLoading(false));
@@ -3126,11 +3113,7 @@ export default function TerminalPage() {
                 const prevOrder = productGridOrder;
                 const newMap = { ...(productGridOrder ?? {}), [activeCategoryId]: newIds };
                 setProductGridOrder(newMap);
-                fetch('/api/pos/layout-preferences', {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ product_grid_order: { [activeCategoryId]: newIds } }),
-                }).then(undefined, () => {
+                terminalActions.saveProductGridOrder({ product_grid_order: { [activeCategoryId]: newIds } }).then(undefined, () => {
                   setProductGridOrder(prevOrder);
                   console.warn('[POS] Failed to save product order');
                 });
@@ -3144,20 +3127,12 @@ export default function TerminalPage() {
                   delete next[activeCategoryId];
                   return Object.keys(next).length ? next : null;
                 });
-                fetch('/api/pos/layout-preferences', {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ product_grid_order: { [activeCategoryId]: null } }),
-                }).then(undefined, () => console.warn('[POS] Failed to reset product order'));
+                terminalActions.saveProductGridOrder({ product_grid_order: { [activeCategoryId]: null } }).then(undefined, () => console.warn('[POS] Failed to reset product order'));
               };
 
               const handleResetAllOrders = () => {
                 setProductGridOrder(null);
-                fetch('/api/pos/layout-preferences', {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ product_grid_order: null }),
-                }).then(undefined, () => console.warn('[POS] Failed to reset all product orders'));
+                terminalActions.saveProductGridOrder({ product_grid_order: null }).then(undefined, () => console.warn('[POS] Failed to reset all product orders'));
               };
 
               return (
@@ -3561,7 +3536,7 @@ export default function TerminalPage() {
                 </div>
                 <button
                   onClick={async () => {
-                    await fetch(`/api/pos/online-orders/${o.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'confirmed' }) })
+                    await terminalActions.setOnlineOrderStatus(o.id, { status: 'confirmed' })
                     setPendingOnlineOrders(prev => prev.filter(x => x.id !== o.id))
                   }}
                   style={{ padding: '5px 10px', borderRadius: 7, border: 'none', background: 'var(--violet)', color: '#0f1a26', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
@@ -3646,8 +3621,8 @@ export default function TerminalPage() {
                   <p className="text-[10px] font-semibold mb-1.5" style={{ color: '#7FB897', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Aria suggestion</p>
                   <p className="text-xs mb-2" style={{ color: '#e8ede7' }}>{displaySuggestion.offer_text} ({displaySuggestion.discount_pct}% off)</p>
                   <div className="flex gap-2">
-                    <button onClick={() => { fetch('/api/pos/display-suggestions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: displaySuggestion.id, decision: 'approved' }) }).catch(() => {}); if (typeof BroadcastChannel !== 'undefined') { const bc = new BroadcastChannel('aria-pos-display'); bc.postMessage({ type: 'display_suggestion', offer_text: displaySuggestion.offer_text, discount_pct: displaySuggestion.discount_pct, customer_name: customer ? customer.name : '' }); bc.close(); } setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg font-semibold" style={{ background: 'rgba(127,184,151,0.2)', border: '1px solid rgba(127,184,151,0.4)', color: '#7FB897', cursor: 'pointer', fontFamily: 'inherit' }}>Show on display</button>
-                    <button onClick={() => { fetch('/api/pos/display-suggestions', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: displaySuggestion.id, decision: 'rejected' }) }).catch(() => {}); setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontFamily: 'inherit', background: 'none' }}>Skip</button>
+                    <button onClick={() => { terminalActions.decideDisplaySuggestion({ id: displaySuggestion.id, decision: 'approved' }).catch(() => {}); if (typeof BroadcastChannel !== 'undefined') { const bc = new BroadcastChannel('aria-pos-display'); bc.postMessage({ type: 'display_suggestion', offer_text: displaySuggestion.offer_text, discount_pct: displaySuggestion.discount_pct, customer_name: customer ? customer.name : '' }); bc.close(); } setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg font-semibold" style={{ background: 'rgba(127,184,151,0.2)', border: '1px solid rgba(127,184,151,0.4)', color: '#7FB897', cursor: 'pointer', fontFamily: 'inherit' }}>Show on display</button>
+                    <button onClick={() => { terminalActions.decideDisplaySuggestion({ id: displaySuggestion.id, decision: 'rejected' }).catch(() => {}); setDisplaySuggestion(null); }} className="text-[11px] px-2.5 py-1 rounded-lg" style={{ border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', fontFamily: 'inherit', background: 'none' }}>Skip</button>
                   </div>
                 </div>
               ) : null}
@@ -4070,11 +4045,8 @@ export default function TerminalPage() {
                   if (!businessId || !missedName.trim()) return;
                   setSavingMissed(true);
                   try {
-                    await fetch('/api/pos/missed-demand', {
-                      method: 'POST', headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ business_id: businessId, product_name: missedName.trim(),
-                        estimated_quantity_wanted: parseInt(missedQty) || 1, customer_note: missedNote || undefined, logged_by: 'pos_terminal' }),
-                    });
+                    await terminalActions.recordMissedDemand({ business_id: businessId, product_name: missedName.trim(),
+                        estimated_quantity_wanted: parseInt(missedQty) || 1, customer_note: missedNote || undefined, logged_by: 'pos_terminal' });
                     setShowMissedModal(false);
                     setMissedName(''); setMissedQty('1'); setMissedNote('');
                   } finally { setSavingMissed(false); }
@@ -4495,8 +4467,7 @@ export default function TerminalPage() {
               { label: 'Edit price', action: async () => {
                 const newPrice = prompt(`New price for ${contextMenu.product.name}:`, contextMenu.product.price.toFixed(2));
                 if (newPrice && !isNaN(parseFloat(newPrice))) {
-                  await fetch('/api/pos/products', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ id: contextMenu.product.id, price: parseFloat(newPrice) }) });
+                  await terminalActions.setProductPrice({ id: contextMenu.product.id, price: parseFloat(newPrice) });
                   setProducts(ps => ps.map(p => p.id === contextMenu.product.id ? { ...p, price: parseFloat(newPrice!) } : p));
                 }
                 setContextMenu(null);

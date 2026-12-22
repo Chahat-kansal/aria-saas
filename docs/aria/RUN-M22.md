@@ -4,7 +4,28 @@ Branch `m22-pos-store` (worktree `/home/claude/wt/m22`), from `main` @ `456226f`
 
 ## Summary — for someone who has been away
 
-_(filled in at the end of the run)_
+**Done: all 9 phases (P0–P8). Nothing parked. Not pushed.** The POS terminal behaves exactly as before; what
+changed is where its state and its requests live, so later work can pull the 4,800-line page apart safely.
+
+| on the terminal page | before | after |
+|---|---|---|
+| `useState` | 149 | **0** (one store per terminal, 9 slices) |
+| `fetch(` | 60 | **0** (60 calls through 51 typed actions) |
+| lines | 4,847 | 4,782 |
+
+Proof: the old page and the new one were driven with the same real taps, on the React build the till runs —
+**33 of 33 scenarios identical** in every request, storage write, alert, display message and painted screen. The
+receipt is on screen before the sale is sent, also when the server never answers.
+
+**The three things to know**
+1. **A sale the server refuses is lost without a word.** On `main` today, and unchanged here: the receipt shows, the
+   cart clears, nothing is queued and nobody is told. This is the most serious thing the sprint found.
+2. **Three small faults on the till today**, also unchanged: "ID verified — complete sale" must be pressed twice;
+   "Email receipt" always says there is no email (the customer is cleared first); "Edit price" cannot be opened.
+3. **Only a real till can confirm** the scanner, card terminal, receipt printer, cash drawer and customer display
+   hardware, and how it feels on the shop's own tablet. The replay runs in a simulated browser.
+
+Reusable: `node scripts/pos/terminal-replay.mjs --base=<ref>` (about 15 seconds, no network, no keys).
 
 ---
 
@@ -232,3 +253,34 @@ Two plausible implementations, no instruction → took the one that preserves ob
                        the cart and says nothing — the sale is lost silently (`if (d.error || !d.sale) return`, and an
                        empty catch). (2) "ID verified — complete sale" must be pressed TWICE: the first press calls
                        processSale with the old `ageVerified` and the question comes straight back.
+
+---
+
+## PHASE 8 — typed actions: everything else — **60 of 60 moved; 0 `fetch(` left on the page**
+
+  files changed        terminal/page.tsx (36 calls) · terminal-actions.test.ts (0 inline asserted; every action used) ·
+                       scripts/pos/terminal-replay.mjs (10 more scenarios)
+  sibling sweep        `grep -c "fetch(" page.tsx` → 0. The page's child components make their own requests
+                       (scan-and-go/redeem, page-insight, promotions/applicable …): outside M22, listed not touched.
+  replay               **33/33 scenarios identical**, 51 distinct requests: P7's 23 plus Aria chat (and offline), missed
+                       demand, display suggestion shown/skipped, clock in (and offline), batch decrement (and refused),
+                       new expiry date, price override, scan and go, layout reset (and a failed save), café online
+                       orders and modifiers, offline sales waiting (one accepted, one refused).
+  is the tool blind?   No: run against 456226f (before STEAL-1) it reports STEAL-1's one added field in every scenario.
+  not reachable        two requests cannot be reached by tapping, on `main` or here, so only the contract test covers
+                       them: "Edit price" (nothing ever opens the product context menu), and "Email receipt" (the
+                       sale clears the customer first, so the button always answers "No customer email on file").
+  mutation check       (A) two boot loads swapped → 2 red AND 0/33 in the replay; (B) customer search always sending
+                       `&business_id=` → #22 red. Restored → 90/90.
+  gates (final tree)   full `tsc --noEmit` via tsc-queue.sh: **TSC_EXIT=0**. Before that it ran out of memory (5 GB
+                       heap) on every attempt: `main`'s build cache names node_modules by a path this worktree does
+                       not have, so nothing was reused. Rewriting that path in the copied cache fixed it; every file is
+                       still hash-checked, and the four M22 files' hashes were confirmed in the result.
+                       full vitest **0** (682 files, 6,310 tests) · eslint 0 errors (19 warnings, see P1) · canon rail
+                       **0** · terminal-store suite on Next's production React **0** (25/25) · replay **0** (33/33).
+                       NOT run: `npm run build` (brief: Vercel builds it), pre-push hook (no push), `check:live`, any
+                       real browser or device.
+  NOT done, and why    responses stay untyped; the 19 exhaustive-deps warnings stay (editing dependency arrays is a
+                       behaviour change); no component was pulled out of the page — that is the next sprint's work.
+  for a later sprint   the unsaved-sale silence belongs to POS-OFFLINE. `searchCustomers` keeps the business id from
+                       first render (null), so the search never sends `business_id`; the server scopes it.

@@ -22,9 +22,6 @@ import baseline from './__fixtures__/terminal-fetch-baseline.json';
 const PAGE = readFileSync(path.resolve(__dirname, '../../../app/pos/(fullscreen)/terminal/page.tsx'), 'utf8');
 const sf = ts.createSourceFile('page.tsx', PAGE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
-/** Requests still inline on the page. P7 moved the sale path and money; P8 moves the rest. */
-const STILL_INLINE = 36;
-
 const requestCalls: string[] = [];
 let rawFetches = 0;
 (function visit(n: ts.Node) {
@@ -76,10 +73,10 @@ function wire(expr: string, vars: Vars) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('M22 typed actions — same requests as the inline fetches', () => {
-  it('the page makes the same number of requests, and only the not-yet-moved ones inline', () => {
+  it('the page makes the same number of requests, all through typed actions, none inline', () => {
     expect(baseline.count).toBe(60);
     expect(requestCalls.length).toBe(baseline.count);
-    expect(rawFetches).toBe(STILL_INLINE);
+    expect(rawFetches).toBe(0);
   });
 
   baseline.calls.forEach((old, i) => {
@@ -89,7 +86,6 @@ describe('M22 typed actions — same requests as the inline fetches', () => {
   });
 
   it('every action is used by the page', () => {
-    if (STILL_INLINE > 0) return; // P8
     for (const name of Object.keys(terminalActions)) expect(requestCalls.some(c => c.startsWith(`terminalActions.${name}(`)), name).toBe(true);
   });
 
