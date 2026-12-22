@@ -5,7 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { openedByLabel, openedAtLabel } from '@/lib/pos/session-header'
-import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
+import { readTillMoney } from '@/lib/pos/till-money'
 
 async function getBusinessId(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase
@@ -63,26 +63,20 @@ async function _GET(req: Request) {
 
     if (!session) return NextResponse.json({ session: null, payment_totals: {} });
 
-    const { data: salesData } = await supabase
-      .from('pos_sales')
-      .select('payment_method,total_amount')
-      .eq('business_id', bid)
-      .gte('created_at', session.opened_at)
-      // FIX-ROUND-6 P1 (RULE 6) — revenue rail: completed + refunded rows, so refunds still net out; held carts, open tabs and part-paid splits no longer count — open-session payment totals (refund rows net, as before).
-      .in('status', REPORTABLE_STATUSES);
-
-    const payment_totals: Record<string, number> = {};
-    for (const s of (salesData || [])) {
-      const meth = (s.payment_method as string) || 'cash';
-      payment_totals[meth] = (payment_totals[meth] || 0) + ((s.total_amount as number) || 0);
+    // POS-1 — the one register count: refunds off, both halves of a split bill, cash put in and taken out.
+    try {
+      const m = await readTillMoney(supabase, bid, session);
+      return NextResponse.json({
+        session,
+        payment_totals: { ...m.tenders, cash: m.tenders.cash ?? 0 },
+        total_transactions: m.saleCount + m.refundCount,
+        total_revenue: m.takings,
+        till: m,
+      });
+    } catch (e) {
+      console.error('[pos/sessions] register count failed', (e as Error).message);
+      return NextResponse.json({ session, payment_totals: {}, error: 'The sales of this register could not be read. Try again before you close it.' }, { status: 500 });
     }
-
-    return NextResponse.json({
-      session,
-      payment_totals,
-      total_transactions: (salesData || []).length,
-      total_revenue: Object.values(payment_totals).reduce((a, b) => a + b, 0),
-    });
   }
 
   const { data: openSession } = await supabase
@@ -231,25 +225,34 @@ async function _PATCH(req: Request) {
   if (body.closure_note !== undefined) updatePayload.closure_note = body.closure_note;
   if (body.closed_by !== undefined) updatePayload.closed_by = body.closed_by;
 
-  // Populate total_cash_sales / total_card_sales from actual sales for this session
+  // POS-1 — what the drawer should hold is worked out here, from the sales, not taken from the page.
+  // A register closed on figures that could not be read cannot be counted again, so that stops the close.
+  const { data: sessionMeta, error: metaErr } = await supabase.from('pos_cash_sessions')
+    .select('id, opened_at, opening_float').eq('id', session_id).eq('business_id', bid).maybeSingle();
+  if (metaErr) return NextResponse.json({ error: metaErr.message }, { status: 500 });
+  if (!sessionMeta) return NextResponse.json({ error: 'Session not found' }, { status: 404 });
+  let varianceCents: number | null = null;
   try {
-    const { data: sessionMeta } = await supabase.from('pos_cash_sessions')
-      .select('opened_at').eq('id', session_id).maybeSingle();
-    if (sessionMeta?.opened_at) {
-      const { data: sales } = await supabase.from('pos_sales')
-        .select('payment_method, total_amount')
-        .eq('business_id', bid).eq('session_id', session_id).eq('status', 'completed');
-      let cashTotal = 0, cardTotal = 0;
-      for (const sale of sales ?? []) {
-        const amt = Number(sale.total_amount ?? 0);
-        if (String(sale.payment_method ?? 'cash') === 'cash') cashTotal += amt;
-        else cardTotal += amt;
-      }
-      updatePayload.total_cash_sales = cashTotal;
-      updatePayload.total_card_sales = cardTotal;
-      updatePayload.total_refunds = 0;
+    const m = await readTillMoney(supabase, bid, sessionMeta);
+    updatePayload.total_cash_sales = m.cashSales;
+    updatePayload.total_card_sales = m.otherSales;
+    updatePayload.total_refunds = m.refunds;
+    // A page from before this change counts without the float; the till's own close box counts the drawer.
+    const floatCents = Math.round((Number(sessionMeta.opening_float) || 0) * 100);
+    const counted = body.actual_cash_cents !== undefined
+      ? Math.round(Number(body.actual_cash_cents) || 0) + (body.count_includes_float ? 0 : floatCents)
+      : body.closing_float !== undefined ? Math.round((Number(body.closing_float) || 0) * 100) : null;
+    updatePayload.expected_cash_cents = Math.round(m.expectedCash * 100);
+    if (counted !== null) {
+      varianceCents = counted - Math.round(m.expectedCash * 100);
+      updatePayload.actual_cash_cents = counted;
+      updatePayload.variance_cents = varianceCents;
+      updatePayload.closing_float = counted / 100;
     }
-  } catch (e) { console.error('[non-fatal]', e) }
+  } catch (e) {
+    console.error('[pos/sessions] register count failed, not closed', (e as Error).message);
+    return NextResponse.json({ error: 'The sales could not be read, so the register was not closed. Try again.' }, { status: 500 });
+  }
 
   const { error } = await supabase
     .from('pos_cash_sessions')
@@ -287,14 +290,14 @@ async function _PATCH(req: Request) {
       triggered_by: 'register_close',
       data: {
         session_id,
-        variance_cents: body.variance_cents ?? 0,
+        variance_cents: varianceCents ?? 0,
         total_cash: updatePayload.total_cash_sales ?? 0,
         total_card: updatePayload.total_card_sales ?? 0,
       },
     }).catch(() => {})
   }).catch(() => {})
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, expected_cash_cents: updatePayload.expected_cash_cents ?? null, variance_cents: varianceCents });
 }
 
 export const GET = withErrorCapture('pos/sessions', _GET)

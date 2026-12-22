@@ -45,12 +45,19 @@ let rawFetches = 0;
 const ADDED = ['setAvailability'];
 {
   const at = (re: RegExp) => requestCalls.findIndex(c => re.test(c));
+  const after = at(/^terminalActions\.loadSale\(/) + 1;
+  if (requestCalls[after] === 'terminalActions.loadProducts()') requestCalls.splice(after, 1); // POS-1: stock is read again after a refund
   for (const name of ADDED) requestCalls.splice(at(new RegExp(`^terminalActions\\.${name}\\(`)), 1);
   const [sale] = requestCalls.splice(at(/^terminalActions\.sendSale\(/), 1);
   requestCalls.splice(baseline.calls.findIndex(c => c.includes("'/api/pos/sale'") && c.includes('body: saleBody')), 0, sale);
 }
+/**
+ * POS-1 — the refund is no longer a sale with minus amounts. In its place the page opens the sale
+ * (loadSale); the refund itself goes from ReturnModal to /api/pos/returns. The items reload after it is ADDED.
+ */
 const INTENDED: Record<string, (old: { url: string; init: RequestInit }, vars: Vars) => { url: string; init: RequestInit }> = {
   setProductPrice: (o, v) => ({ ...o, url: '/api/pos/products?id=' + (v.contextMenu as { product: { id: string } }).product.id }),
+  loadSale: (_o, v) => ({ url: '/api/pos/sales/' + (v.sale as { id: string }).id, init: 'none' as never }),
   redeemLoyalty: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), rule_id: (v.capturedPendingRedemption as { rule_id: string | null }).rule_id }) } }),
   emailReceipt: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), email: v.email }) } }),
 };
@@ -65,7 +72,7 @@ const full: Vars = {
   ids: 'p1,p2', q: 'jo & co', businessId: 'b1', code: '93/0 1', productId: 'p7', p: { id: 'p8' }, msg: 'hi "there"',
   sendable: [{ ref: 'r1', total: 5 }], cart: [{ product: { id: 'p1', name: 'Flat White' }, label: 'Large', qty: 2, unitPrice: 5.5, name: 'n', price: 3 }, { product: { id: 'p2', name: 'Muffin' }, qty: 1, unitPrice: 6 }],
   selectedItems: [{ product_id: 'p1', product_name: 'Flat White', quantity: 2, unit_price: 5, tax_rate: 0, line_total: 10 }, { product_id: null, product_name: 'x', quantity: -1, unit_price: 1 }],
-  refundSale: { id: 's1', sale_number: 'S-1', payment_method: 'cash' }, grossRefund: 11, refundTotal: 9.9, proratedDiscount: 1.1,
+  sale: { id: 'old1' }, refundSale: { id: 's1', sale_number: 'S-1', payment_method: 'cash' }, grossRefund: 11, refundTotal: 9.9, proratedDiscount: 1.1,
   registerSession: { id: 'ses1' }, cashierName: ' Ada ', label: 'Table 4', customer: { id: 'c1', email: 'a@b.test' }, subtotal: 17.005, total: 18.129,
   depositAmt: 3.626, laybyDueDate: '2027-02-01', dueDefault: '2027-01-22', laybyNotes: 'hold', openingFloat: '150.5', activeOutletId: 'o1', closingFloat: '310',
   giftCardCode: ' AB C/1 ', saleBody: '{"items":[1],"total_amount":5}', d: { sale: { id: 's9' } }, capturedOutletId: 'o1', capturedCustomerDetails: { name: 'Kit' },
@@ -78,7 +85,7 @@ const full: Vars = {
 /** The other branch of every `??`, `||`, `?.` and ternary in those expressions. */
 const sparse: Vars = {
   ...full, clockMode: 'out', endpoint: '/api/staff/timesheets/clock-out', businessId: null, label: undefined, customer: { id: undefined, email: '' },
-  refundSale: { id: 's1' }, registerSession: { id: undefined }, laybyDueDate: '', laybyNotes: '', openingFloat: '', activeOutletId: null, closingFloat: 'x',
+  sale: { id: 'old2' }, refundSale: { id: 's1' }, registerSession: { id: undefined }, laybyDueDate: '', laybyNotes: '', openingFloat: '', activeOutletId: null, closingFloat: 'x',
   capturedOutletId: null, capturedCustomerDetails: null, capturedPendingRedemption: { points_delta: 0, stamps_delta: -10, reward_redeemed: undefined, rule_id: null },
   missedQty: '', missedNote: '', priceOverride: { line: { product: { id: 'p1', name: 'Flat White' }, unitPrice: 5, original_unit_price: 4 } }, idConfirmed: false, cart: [],
 };

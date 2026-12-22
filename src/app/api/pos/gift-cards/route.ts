@@ -4,6 +4,7 @@ export const runtime = 'nodejs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
+import { businessToday } from '@/lib/date-au'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 function generateCode(): string {
@@ -18,6 +19,9 @@ function generateCode(): string {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function getBiz(supabase: any, userId: string) {
+  // The business the till is on. A second business's cards were issued and listed under the first one.
+  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
+  if (active?.business_id) return { id: active.business_id as string }
   const { data } = await supabase.from('businesses')
     .select('id').eq('user_id', userId).eq('is_active', true)
     .order('created_at', { ascending: true }).limit(1).maybeSingle()
@@ -44,7 +48,7 @@ async function _GET(req: Request) {
     if (error?.code === '42P01') return NextResponse.json({ gift_card: null })
     if (!data) return NextResponse.json({ error: 'Gift card not found' }, { status: 404 })
     if (!data.is_active) return NextResponse.json({ error: 'Gift card inactive' }, { status: 400 })
-    if (data.expires_at && new Date(data.expires_at) < new Date()) {
+    if (data.expires_at && String(data.expires_at).slice(0, 10) < businessToday()) {
       return NextResponse.json({ error: 'Gift card expired' }, { status: 400 })
     }
     return NextResponse.json({ gift_card: data })
@@ -109,8 +113,9 @@ async function _PATCH(req: Request) {
     if (!card) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const newBalance = (Number(card.balance) || 0) + reload
     const { data, error } = await supabase.from('pos_gift_cards')
-      .update({ balance: newBalance, is_active: true }).eq('id', id).eq('business_id', biz.id).select().single()
+      .update({ balance: newBalance, is_active: true }).eq('id', id).eq('business_id', biz.id).eq('balance', card.balance).select().maybeSingle()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (!data) return NextResponse.json({ error: 'The card was used somewhere else just now. Check its balance and try again.' }, { status: 409 })
     // 'reload' is not a type the ledger accepts: the top-up changed the balance and left no history.
     const { error: ledgerErr } = await supabase.from('gift_card_transactions').insert({ gift_card_id: id, business_id: biz.id, type: 'topup', amount: reload, balance_after: newBalance, staff_name: user.email ?? null, note: body.note || null })
     if (ledgerErr) {

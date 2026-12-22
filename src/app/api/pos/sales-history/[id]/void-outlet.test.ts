@@ -33,7 +33,7 @@ const ERR = { data: null, error: { message: 'boom' } }
 const OK = { data: null, error: null }
 
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => fakeClient }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeClient }))
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { ...fakeClient, rpc: async () => ({ data: null, error: null }) } }))
 vi.mock('@/lib/api/with-error-capture', () => ({
   withErrorCapture: (_n: string, fn: unknown) => fn,
   withBusinessContext: (_n: string, fn: (r: Request, c: unknown, b: unknown) => unknown) =>
@@ -65,8 +65,10 @@ describe('DELETE /api/pos/sales-history/[id] (void)', () => {
       if (t === 'pos_users') return { data: { id: 'p1', role: 'owner', permissions: null }, error: null }
       if (t === 'pos_sales' && has(ops, 'select')) {
         const cols = String(ops.find((o) => o.m === 'select')!.a[0]).split(',').map((s) => s.trim())
-        return { data: Object.fromEntries(cols.map((c) => [c, FULL_SALE[c]])), error: null }
+        return { data: cols[0] === '*' ? FULL_SALE : Object.fromEntries(cols.map((c) => [c, FULL_SALE[c]])), error: null }
       }
+      // POS-1: only a counted item goes back on the shelf, so the void now asks which are counted.
+      if (t === 'pos_products') return { data: [{ id: 'prod1', track_stock: true, track_inventory: true }], error: null }
       if (t === 'pos_sale_items') return { data: [{ product_id: 'prod1', quantity: 2 }], error: null }
       return OK
     }

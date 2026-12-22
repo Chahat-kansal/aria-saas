@@ -30,6 +30,7 @@ const FloorPlan           = dynamic(() => import('@/components/pos/FloorPlan').t
 const OrderTypeSelector   = dynamic(() => import('@/components/pos/OrderTypeSelector').then(m => ({ default: m.OrderTypeSelector })), { ssr: false });
 const CustomerCaptureModal = dynamic(() => import('@/components/pos/CustomerCaptureModal').then(m => ({ default: m.CustomerCaptureModal })), { ssr: false });
 const Receipt             = dynamic(() => import('@/components/pos/Receipt'), { ssr: false });
+const ReturnModal         = dynamic(() => import('@/components/pos/ReturnModal'), { ssr: false });
 const SplitModal          = dynamic(() => import('@/components/pos/SplitModal'), { ssr: false });
 const CafeSetupModal      = dynamic(() => import('@/components/pos/CafeSetupModal'), { ssr: false });
 const KdsTracker          = dynamic(() => import('@/components/pos/KdsTracker'), { ssr: false });
@@ -61,6 +62,8 @@ import CartLineMenu from '@/components/pos/CartLineMenu';
 import { ScanGoRedeemModal } from '@/components/pos/ScanGoRedeemModal';
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
+import GiftCardRest from '@/components/pos/GiftCardRest';
+import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 // M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
 import { useTerminalStore } from '@/lib/pos/terminal-store/use-terminal-store';
@@ -397,6 +400,7 @@ export default function TerminalPage() {
     afterSave: (sale, after) => afterSaveRef.current(sale, after),
     currentBusiness: () => businessIdRef.current,
   });
+  const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
@@ -1353,6 +1357,11 @@ export default function TerminalPage() {
     else { SFX.tap(); setCart(c => c.map(i => cartKey(i) === key ? { ...i, qty } : i)); }
   }
   function confirmClear() { if (!cart.length) return; if (confirm('Clear the current sale?')) clearSale(); }
+  /** POS-1 — these belonged to the last customer: their gift card, their deposit reference. */
+  function forgetPayment() {
+    giftRestRef.current = null; setGiftCardCode(''); setGiftCardBalance(null); setGiftCardError('');
+    setDirectDepositRef(''); setDirectDepositName('');
+  }
   function clearSale() {
     // POS-INTEGRITY-1 §2.3 — the cart's sale ref dies with the cart, so the NEXT customer can never
     // inherit this one's idempotency key and have their sale swallowed as a replay.
@@ -1364,6 +1373,7 @@ export default function TerminalPage() {
     scamAckRef.current = 0; // SCAM-FIX-1 P2 — the answer belongs to this cart only
     setAppliedDiscounts([]); setManualDiscountAmt(0);
     setPendingRedemption(null);
+    forgetPayment();
     try { sessionStorage.removeItem(CART_SESSION_KEY); } catch (e) { console.warn('[non-fatal]', e) }
     searchRef.current?.focus();
   }
@@ -1679,39 +1689,31 @@ export default function TerminalPage() {
       setRefundResults(d.sales ?? []);
     } catch { setRefundResults([]); }
   }
-  async function processRefund() {
-    if (!refundSale || processingRefund) return;
-    const selectedItems = refundSale.items?.filter((item: any) => refundItems[item.id]) ?? [];
-    if (selectedItems.length === 0) return;
+  /**
+   * POS-1 — a refund goes through the return engine (/api/pos/returns, in ReturnModal): it checks the owner's
+   * limit, puts stock back, and is saved before anyone is told. It used to be posted as a sale with minus
+   * amounts, which the database refuses, while the till said "processed".
+   */
+  async function openRefund(sale: { id: string }) {
+    if (processingRefund) return;
     setProcessingRefund(true);
     try {
-      // BUGFIX-POS-4 FIX 1 — refund the amount ACTUALLY charged. line_total is pre-promo-discount, so prorate
-      // the sale-level discount across the refunded items (full refund → refunds the discounted total). Old
-      // sales (discount_amount 0) are unaffected.
-      const grossRefund = selectedItems.reduce((s: number, i: any) => s + Math.abs(i.line_total ?? 0), 0);
-      const saleSubtotal = Number(refundSale.subtotal) || grossRefund;
-      const saleDiscount = Number(refundSale.discount_amount) || 0;
-      const proratedDiscount = saleSubtotal > 0 ? Math.round(saleDiscount * (grossRefund / saleSubtotal) * 100) / 100 : 0;
-      const refundTotal = Math.max(0, Math.round((grossRefund - proratedDiscount) * 100) / 100);
-      await terminalActions.sendRefund({
-          items: selectedItems.map((i: any) => ({
-            product_id: i.product_id, product_name: i.product_name,
-            quantity: -Math.abs(i.quantity), unit_price: i.unit_price,
-            tax_rate: i.tax_rate ?? 10, discount_percent: 0,
-            line_total: -Math.abs(i.line_total ?? 0),
-          })),
-          payment_method: refundSale.payment_method ?? 'card',
-          subtotal: -grossRefund, tax_amount: -(refundTotal - refundTotal / 1.1),
-          discount_amount: -proratedDiscount, total_amount: -refundTotal,
-          session_id: registerSession?.id ?? null,
-          original_sale_id: refundSale.id,
-          notes: `Refund for sale ${refundSale.sale_number ?? refundSale.id}`,
-        });
-      setShowRefundModal(false);
-      setRefundSale(null); setRefundItems({}); setRefundSearch(''); setRefundResults([]);
-      alert(`Refund of A$${refundTotal.toFixed(2)} processed.`);
-    } catch { alert('Refund failed — try again.'); }
+      const r = await terminalActions.loadSale(sale.id);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.sale) alert('This sale could not be opened. ' + (d.error ?? 'Try again.'));
+      else if (d.sale.status !== 'completed') alert('This sale is ' + d.sale.status + ', so it cannot be refunded.');
+      else { setRefundItems({}); setRefundSale(d.sale); }
+    } catch { alert('No connection, so this sale could not be opened. A refund has to be saved first: try again when the till is online.'); }
     setProcessingRefund(false);
+  }
+  function refundDone(r: { return_number: string; total_refund: number; store_credit_code?: string | null; tenders?: Record<string, number>; warnings?: string[] }) {
+    setShowRefundModal(false);
+    setRefundSale(null); setRefundItems({}); setRefundSearch(''); setRefundResults([]);
+    const back = Object.entries(r.tenders ?? {}).filter(([, n]) => n > 0).map(([m, n]) => `A$${n.toFixed(2)} ${m === 'cash' ? 'from the drawer' : 'to ' + tenderLabel(m).toLowerCase()}`).join(', ');
+    alert([`Refund of A$${r.total_refund.toFixed(2)} saved (${r.return_number}).`, back && !r.store_credit_code ? 'Give back: ' + back + '.' : '',
+      r.tenders?.card || r.tenders?.eftpos ? 'Do the card refund on your card machine: the till does not do it.' : '',
+      r.store_credit_code ? 'Credit note code: ' + r.store_credit_code : '', ...(r.warnings ?? [])].filter(Boolean).join('\n'));
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products) setProducts(d.products); }).catch(() => {});
   }
 
   /* ─── Cashier switch ─────────────────────────────────────────── */
@@ -1805,7 +1807,7 @@ export default function TerminalPage() {
         setGiftCardError(d.error || 'Gift card not found');
       }
     } catch {
-      setGiftCardError('Could not check gift card');
+      setGiftCardError(typeof navigator !== 'undefined' && navigator.onLine === false ? 'No connection, so the balance cannot be checked. Take another payment.' : 'Could not check gift card');
     }
     setGiftCardChecking(false);
   };
@@ -1828,6 +1830,20 @@ export default function TerminalPage() {
     if (shouldPauseGiftCardSale(cart.map(i => ({ name: i.product.name, categoryName: i.product.pos_categories?.name ?? null, lineTotal: i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100) })), giftCardWarnAmount, scamAckRef.current)) {
       setShowScamPause(true);
       return;
+    }
+    // POS-1 — a gift card or credit note is money held somewhere else: it can only be spent while the till can
+    // ask. It pays what it has; the rest needs another tender (giftRestRef, set by the button for it).
+    let gift: { onCard: number; rest: number; restOn: 'cash' | 'card' | null } | null = null;
+    if (payMethod === 'gift_card' && !trainingMode) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setGiftCardError('No connection, so the balance cannot be checked. Take another payment for this sale.');
+        return;
+      }
+      const onCard = Math.round(Math.min(giftCardBalance ?? 0, roundedTotal) * 100) / 100;
+      const short = Math.round((roundedTotal - onCard) * 100) / 100;
+      const restOn = short > 0 ? giftRestRef.current : null;
+      if (onCard <= 0 || (short > 0 && !restOn)) { setGiftCardError(onCard <= 0 ? 'Check the gift card first.' : `This card is A$${short.toFixed(2)} short. Choose how the rest is paid.`); return; }
+      gift = { onCard, rest: restOn === 'cash' ? roundCash(short) : short, restOn };
     }
     setProcessing(true);
 
@@ -1856,11 +1872,11 @@ export default function TerminalPage() {
     const t0Sale = performance.now();
     const cartSnapshot = [...cart];
     const customerSnapshot = customer;
-    const capturedTotal = roundedTotal;
+    const capturedTotal = gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
-    const capturedSplitCash = parseFloat(splitCash) || 0;
-    const capturedSplitCardAmt = splitCardAmt;
-    const capturedPayMethod = payMethod;
+    const capturedSplitCash = gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
+    const capturedSplitCardAmt = gift ? (gift.restOn === 'card' ? gift.rest : 0) : splitCardAmt;
+    const capturedPayMethod: PayMethod = gift?.restOn ? 'split' : payMethod;
     const capturedSubtotal = subtotal;
     const capturedDiscount = promoDiscount; // BUGFIX-POS-4 FIX 1 — real $ off, now charged + recorded
     const capturedTaxAmount = taxAmount;
@@ -1870,7 +1886,6 @@ export default function TerminalPage() {
     const capturedServedBy = servedBy || null;
     const capturedPosUserId = posUserId;
     const capturedGiftCardCode = giftCardCode;
-    const capturedGiftCardBalance = giftCardBalance;
     const capturedDirectDepositRef = directDepositRef;
     const capturedBusinessId = businessId;
     const capturedBusinessName = businessName;
@@ -1921,7 +1936,8 @@ export default function TerminalPage() {
       split_card: capturedPayMethod === 'split' ? +capturedSplitCardAmt.toFixed(2) : null,
       outlet_id: capturedOutletId, session_id: capturedSessionId,
       age_verified: capturedAgeVerified,
-      ...(capturedPayMethod === 'gift_card' ? { gift_card_code: capturedGiftCardCode, gift_card_amount: Math.min(capturedGiftCardBalance ?? 0, capturedTotal) } : {}),
+      ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
+      ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
     });
 
@@ -2504,7 +2520,7 @@ export default function TerminalPage() {
                         value={giftCardCode}
                         onChange={e => { setGiftCardCode(e.target.value.toUpperCase()); setGiftCardBalance(null); setGiftCardError(''); }}
                         onKeyDown={e => e.key === 'Enter' && checkGiftCard()}
-                        placeholder="XXXX-XXXX"
+                        placeholder="XXXX-XXXX or SC-XXXX"
                         style={{ flex:1, background:'var(--bg-surface)', border:'1px solid rgba(0,106,255,0.10)', borderRadius:10, padding:'10px 14px', fontSize:16, fontFamily:"'JetBrains Mono',monospace", color:'var(--text-primary)', outline:'none', letterSpacing:'0.1em' }}
                       />
                       <button onClick={checkGiftCard} disabled={!giftCardCode.trim() || giftCardChecking}
@@ -2524,14 +2540,18 @@ export default function TerminalPage() {
                         <p style={{ fontSize:12, color:'var(--destructive)', marginTop:6 }}>Insufficient — A${(roundedTotal - giftCardBalance).toFixed(2)} short</p>
                       )}
                       {giftCardBalance > roundedTotal && (
-                        <p style={{ fontSize:12, color:'var(--text-secondary)', marginTop:4 }}>Change due: A${(giftCardBalance - roundedTotal).toFixed(2)}</p>
+                        <p style={{ fontSize:12, color:'var(--text-secondary)', marginTop:4 }}>Left on it after this sale: A${(giftCardBalance - roundedTotal).toFixed(2)}</p>
                       )}
                     </div>
                   )}
+                  {giftCardBalance !== null && giftCardBalance > 0 && giftCardBalance < roundedTotal && (
+                    <GiftCardRest onCard={giftCardBalance} restCash={roundCash(roundedTotal - giftCardBalance)} restCard={roundedTotal - giftCardBalance} busy={processing}
+                      onPay={rest => { giftRestRef.current = rest; processSale(); }} />
+                  )}
                   <button
                     onClick={() => processSale()}
-                    disabled={processing || giftCardBalance === null || giftCardBalance <= 0}
-                    style={{ height:52, padding:'0 36px', borderRadius:14, border:'none', background:'linear-gradient(135deg,#8B5CF6,#6D28D9)', color:'#fff', fontFamily:'inherit', fontSize:14, fontWeight:900, cursor:(processing||giftCardBalance===null||giftCardBalance<=0)?'not-allowed':'pointer', boxShadow:'0 5px 0 rgba(109,40,217,0.5), 0 10px 30px rgba(0,106,255,0.18)', transition:'all 200ms', opacity:(processing||giftCardBalance===null||giftCardBalance<=0)?0.4:1 }}>
+                    disabled={processing || giftCardBalance === null || giftCardBalance <= 0 || giftCardBalance < roundedTotal}
+                    style={{ height:52, padding:'0 36px', borderRadius:14, border:'none', background:'linear-gradient(135deg,#8B5CF6,#6D28D9)', color:'#fff', fontFamily:'inherit', fontSize:14, fontWeight:900, cursor:(processing||giftCardBalance===null||giftCardBalance<=0)?'not-allowed':'pointer', boxShadow:'0 5px 0 rgba(109,40,217,0.5), 0 10px 30px rgba(0,106,255,0.18)', transition:'all 200ms', opacity:(processing||giftCardBalance===null||giftCardBalance<roundedTotal)?0.4:1 }}>
                     {processing ? 'Processing…' : `Pay with Gift Card · A$${roundedTotal.toFixed(2)}`}
                   </button>
                 </div>
@@ -2617,7 +2637,7 @@ export default function TerminalPage() {
               <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {showReceipt.is_training
                   ? 'Not recorded · Training mode is on'
-                  : `via ${showReceipt.payment_method ?? 'card'} · R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
+                  : `via ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'} · R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
               </div>
             </div>
             {/* Receipt card */}
@@ -4463,7 +4483,7 @@ export default function TerminalPage() {
       )}
 
       {/* Refund modal */}
-      {showRefundModal && (
+      {showRefundModal && !refundSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'var(--bg-ghost)' }}>
           <div className="rounded-2xl w-full max-w-lg overflow-hidden" style={{ background: 'var(--bg-ghost)', border: '1px solid var(--border-default)', boxShadow: '0 24px 48px rgba(0,0,0,0.6)' }}>
             <div className="px-6 py-5 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
@@ -4475,18 +4495,16 @@ export default function TerminalPage() {
                 className="text-xl" style={{ color: 'var(--text-tertiary)' }}>×</button>
             </div>
             <div className="px-6 py-4 space-y-4 max-h-[60vh] overflow-y-auto">
-              {!refundSale ? (
-                <>
                   <input value={refundSearch} onChange={e => { setRefundSearch(e.target.value); searchRefundSales(e.target.value); }}
                     className="w-full rounded-xl px-4 py-2.5 text-sm outline-none" style={{ border: '1px solid var(--border-default)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
                     placeholder="Search receipt # or customer name…" autoFocus />
                   <div className="space-y-2">
                     {refundResults.map((sale: any) => (
-                      <button key={sale.id} onClick={() => { setRefundSale(sale); setRefundItems({}); }}
+                      <button key={sale.id} onClick={() => openRefund(sale)} disabled={processingRefund}
                         className="w-full flex items-center gap-3 p-3 rounded-xl text-left transition-all" style={{ border: '1px solid var(--border-default)', background: 'var(--bg-input)' }}>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>#{sale.sale_number ?? sale.id?.slice(-6).toUpperCase()}</p>
-                          <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{new Date(sale.created_at).toLocaleDateString('en-AU')} · {sale.customer_name ?? 'Walk-in'}</p>
+                          <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{new Date(sale.created_at).toLocaleDateString('en-AU')} · {sale.pos_customers?.name ?? sale.customer_name ?? 'Walk-in'}</p>
                         </div>
                         <span className="font-mono font-semibold text-sm text-gray-900">A${(sale.total_amount ?? 0).toFixed(2)}</span>
                       </button>
@@ -4495,51 +4513,20 @@ export default function TerminalPage() {
                       <p className="text-sm text-gray-400 text-center py-4">No sales found</p>
                     )}
                   </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-900">#{refundSale.sale_number ?? refundSale.id?.slice(-6).toUpperCase()}</p>
-                      <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>{new Date(refundSale.created_at).toLocaleDateString('en-AU')} · A${(refundSale.total_amount ?? 0).toFixed(2)}</p>
-                    </div>
-                    <button onClick={() => setRefundSale(null)} className="text-xs text-gray-400 hover:text-gray-600">← Back</button>
-                  </div>
-                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Select items to refund:</p>
-                  <div className="space-y-1.5">
-                    {(refundSale.items ?? []).map((item: any) => (
-                      <label key={item.id} className="flex items-center gap-3 p-2.5 rounded-lg cursor-pointer" style={{ border: '1px solid var(--border-default)', background: 'var(--bg-input)' }}>
-                        <input type="checkbox" checked={!!refundItems[item.id]}
-                          onChange={e => setRefundItems(r => ({ ...r, [item.id]: e.target.checked }))}
-                          className="w-4 h-4 accent-gray-900" />
-                        <div className="flex-1">
-                          <p className="text-sm" style={{ color: 'var(--text-primary)' }}>{item.product_name ?? item.name}</p>
-                          <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>qty {item.quantity} × A${(item.unit_price ?? 0).toFixed(2)}</p>
-                        </div>
-                        <span className="font-mono text-sm text-gray-900">A${(item.line_total ?? 0).toFixed(2)}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <div className="pt-2">
-                    <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                      Refund total: A${(refundSale.items ?? []).filter((i: any) => refundItems[i.id]).reduce((s: number, i: any) => s + (i.line_total ?? 0), 0).toFixed(2)}
-                    </p>
-                  </div>
-                </>
-              )}
             </div>
-            {refundSale && (
-              <div className="px-6 pb-5 flex gap-2">
-                <button onClick={() => { setShowRefundModal(false); setRefundSale(null); }}
-                  className="flex-1 py-2.5 rounded-xl text-sm" style={{ border: '1px solid var(--border-default)', color: 'var(--text-secondary)', background: 'var(--bg-input)' }}>Cancel</button>
-                <button onClick={processRefund} disabled={processingRefund || Object.values(refundItems).every(v => !v)}
-                  className="flex-1 py-2.5 rounded-xl text-white text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-2" style={{ background: 'var(--destructive)' }}>
-                  {processingRefund ? <><Spinner /> Processing…</> : 'Process Refund'}
-                </button>
-              </div>
-            )}
           </div>
         </div>
+      )}
+      {showRefundModal && refundSale && (
+        <ReturnModal
+          saleId={refundSale.id}
+          sale={refundSale}
+          saleItems={(refundSale.pos_sale_items ?? []).map((i: any) => ({ ...i, product_id: i.product_id ?? null, quantity: Number(i.quantity) || 0, returned_quantity: Number(i.returned_quantity) || 0, unit_price: Number(i.unit_price) || 0 }))}
+          paymentMethod={refundSale.payment_method ?? 'card'}
+          customerId={refundSale.customer_id ?? null}
+          onClose={() => setRefundSale(null)}
+          onSuccess={refundDone}
+        />
       )}
 
       {/* Cashier switch modal */}

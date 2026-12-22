@@ -56,7 +56,15 @@ async function _GET(req: Request) {
 
   if (session_id) query = query.eq('session_id', session_id);
   if (since) query = query.gte('created_at', since);
-  if (q) query = query.or(`sale_number.ilike.%${q}%,served_by.ilike.%${q}%`);
+  if (q) {
+    // A comma or bracket is syntax to .or(); a name or number has none.
+    const term = q.replace(/[,()"\\%*]/g, ' ').trim();
+    // The refund box says "receipt number or customer name"; only the number was ever searched.
+    const { data: people, error: peopleErr } = await supabase.from('pos_customers').select('id').eq('business_id', bid).ilike('name', `%${term}%`).limit(50);
+    if (peopleErr) console.error('[pos/sales] customer search failed', peopleErr.message);
+    const ids = (people ?? []).map((c: { id: string }) => c.id);
+    query = query.or(`sale_number.ilike.%${term}%,served_by.ilike.%${term}%${ids.length ? `,customer_id.in.(${ids.join(',')})` : ''}`);
+  }
 
   const { data: sales, error } = await query;
 
@@ -107,30 +115,6 @@ async function _POST(req: Request) {
 
   if (!items?.length) return NextResponse.json({ error: 'No items provided' }, { status: 400 });
 
-  // If paying by Aria gift card, validate it first before creating the sale — unchanged behaviour.
-  let validatedGiftCard: { id: string; balance: number } | null = null;
-  const GIFT_CARD_METHODS = ['gift_card', 'aria_gift_card', 'visa_gift_card', 'mastercard_gift_card'];
-  const isGiftCard = GIFT_CARD_METHODS.includes(payment_method) || !!gift_card_code;
-  if (isGiftCard && gift_card_code) {
-    const code = String(gift_card_code).toUpperCase().trim();
-    const { data: gc, error: gcErr } = await supabase
-      .from('pos_gift_cards')
-      .select('id, balance, is_active, expires_at')
-      .eq('business_id', bid)
-      .eq('code', code)
-      .maybeSingle();
-
-    if (gcErr?.code !== '42P01') { // ignore if table missing
-      // pos_gift_cards has no status column; asking for it failed every lookup, so every card was "not found".
-      if (gcErr) return NextResponse.json({ error: 'The gift card could not be checked — try again.' }, { status: 500 });
-      if (!gc) return NextResponse.json({ error: 'Gift card not found' }, { status: 400 });
-      if (!gc.is_active) return NextResponse.json({ error: 'Gift card is cancelled' }, { status: 400 });
-      if (gc.expires_at && new Date(gc.expires_at) < new Date()) return NextResponse.json({ error: 'Gift card has expired' }, { status: 400 });
-      if ((gc.balance ?? 0) <= 0) return NextResponse.json({ error: 'Gift card has no remaining balance' }, { status: 400 });
-      validatedGiftCard = gc;
-    }
-  }
-
   // Resolve outlet_id + register_id — use request values, else look up first active ones
   // (unchanged behaviour: this route, unlike pos/sale, always fills a fallback outlet on the row).
   let resolvedOutletId: string | null = requestOutletId ?? null;
@@ -168,29 +152,13 @@ async function _POST(req: Request) {
     outletId: resolvedOutletId,
     registerId: resolvedRegisterId,
     tableLabel: table_label ?? null,
-    giftCard: gift_card_code ? { id: validatedGiftCard?.id ?? null, code: gift_card_code, amount: gift_card_amount ?? 0 } : null,
+    // POS-1 — createSale checks the card, takes the money off it once and refuses the sale if it cannot.
+    giftCard: gift_card_code ? { code: gift_card_code, amount: Number(gift_card_amount) || (payment_method === 'gift_card' ? Number(total_amount) || 0 : 0) } : null,
     directDepositRef: direct_deposit_ref,
   })
 
   if (result.error) return NextResponse.json({ error: result.error }, { status: result.status });
   const sale = result.sale as { id: string }
-
-  // Deduct from gift card balance — unchanged, route-specific (not part of the shared service since
-  // it mutates a different domain object, not the sale itself).
-  if (validatedGiftCard && gift_card_amount) {
-    const charge = parseFloat(String(gift_card_amount));
-    // The same row-locked deduction the terminal uses (payments/gift-card), then its ledger row.
-    const { data: redeemRows, error: redeemErr } = await supabase.rpc('redeem_gift_card', { p_card_id: validatedGiftCard.id, p_bid: bid, p_charge: charge });
-    const redeemed = (Array.isArray(redeemRows) ? redeemRows[0] : redeemRows) as { charged: number; new_balance: number } | undefined;
-    if (redeemErr || !redeemed) {
-      console.error('[pos/sales] SALE SAVED BUT GIFT CARD NOT CHARGED', sale.id, redeemErr?.message ?? 'no balance left');
-      return NextResponse.json({ sale: result.sale, warning: 'The sale was saved, but the gift card was not charged. Check its balance.' });
-    }
-    const { error: ledgerErr } = await supabase.from('gift_card_transactions').insert({
-      gift_card_id: validatedGiftCard.id, business_id: bid, sale_id: sale.id, type: 'redeem', amount: Number(redeemed.charged), balance_after: Number(redeemed.new_balance),
-    });
-    if (ledgerErr) console.error('[pos/sales] gift card charged, but not in its ledger:', ledgerErr.message);
-  }
 
   // Auto-request Google review SMS (fire-and-forget, respects business settings + cooldown) —
   // unchanged, route-specific extra that pos/sale never had; kept here rather than folded into the

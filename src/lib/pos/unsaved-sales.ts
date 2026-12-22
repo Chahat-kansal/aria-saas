@@ -209,7 +209,23 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   const onOnline = () => retryNow(false)
   const onStorage = (e: StorageEvent) => { if (!e.key || e.key.startsWith(UNSAVED_PREFIX)) changed() }
 
+  /**
+   * POS-1 — a sale refused because its gift card or store credit could not pay: the customer has gone, or
+   * paid another way. Nothing was taken from the card, so the same sale is sent again with that tender.
+   */
+  function payAnotherWay(ref: string, method: 'cash' | 'card') {
+    const s = read(ref)
+    if (!s || s.state !== 'refused' || !paidByBalance(s)) return
+    try {
+      const body = { ...(JSON.parse(s.body) as Record<string, unknown>), payment_method: method, split_cash: null, split_card: null, cash_tendered: null, change_given: null }
+      for (const k of ['gift_card_code', 'gift_card_amount', 'split_payments']) delete (body as Record<string, unknown>)[k]
+      write({ ...s, body: JSON.stringify(body), state: 'waiting', reason: null, after: { ...s.after, payment_method: method } })
+      attempt(ref)
+    } catch { console.error('[unsaved-sales] could not change how a sale was paid:', ref) }
+  }
+
   return {
+    payAnotherWay,
     /** Called by the sale after the receipt is up. Stores, then sends, in the same tick. */
     add(ref: string, body: string, after: AfterSaleContext) {
       write({ ref, body, sold_at: new Date().toISOString(), state: 'waiting', attempts: 0, last_try: 0, reason: null, sale: null, after })
@@ -236,6 +252,11 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   }
 }
 export type UnsavedSales = ReturnType<typeof createUnsavedSales>
+
+/** Paid, wholly or in part, from a gift card, credit note or store credit. */
+export function paidByBalance(s: Pick<UnsavedSale, 'body'>): boolean {
+  try { const b = JSON.parse(s.body) as { gift_card_code?: string; payment_method?: string }; return !!b.gift_card_code || b.payment_method === 'preload' } catch { return false }
+}
 
 /** What staff are told about. A first send that is still in flight is not a problem yet. */
 export function toShow(all: UnsavedSale[]): UnsavedSale[] {

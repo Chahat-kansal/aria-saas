@@ -127,6 +127,13 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
       not: (c: string, _o: string, v: unknown) => cmp(c, x => (x ?? null) !== v),
       like: (c: string, v: string) => cmp(c, x => new RegExp('^' + v.split('%').map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(String(x ?? ''))),
       contains: (c: string, v: unknown[]) => cmp(c, x => v.every(i => (x as unknown[] | null)?.includes(i))),
+      // The simple form only: a.eq.1,b.is.null
+      or: (expr: string) => {
+        const parts = expr.split(',').map(x => x.split('.'))
+        parts.forEach(([c]) => col(c))
+        tests.push(r => parts.some(([c, o, v]) => o === 'is' ? (r[c] ?? null) === null : String(r[c]) === v))
+        return q
+      },
       order: (c: string) => { col(c); return q },
       limit: (n: number) => { limit = n; return q },
       range: (a: number, b: number) => { offset = a; limit = b - a + 1; return q },

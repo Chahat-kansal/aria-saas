@@ -27,6 +27,8 @@ async function _POST(req: Request, { params }: Params) {
   const { data: original } = await supabase.from('pos_sales').select('*').eq('id', id).eq('business_id', bid).maybeSingle()
   if (!original) return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
 
+  if (original.status !== 'completed') return NextResponse.json({ error: 'Only a completed sale can be refunded' }, { status: 400 })
+
   // INV-DECREMENT-FIX — this route has no per-item link to the original sale (unlike
   // pos/sales/return/route.ts's claim_return_qty guard), so it can't enforce an exact per-line
   // limit. Guard at the sale level instead: a retry/double-click that would refund past the
@@ -70,6 +72,7 @@ async function _POST(req: Request, { params }: Params) {
         product_name: it.product_name,
         quantity: -(Math.abs(it.quantity)),
         unit_price: it.unit_price,
+        line_total: -(Math.abs(it.quantity) * (Number(it.unit_price) || 0)), // required: without it no refund line was ever saved
         business_id: bid,
       }))
     )

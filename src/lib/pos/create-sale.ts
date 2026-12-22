@@ -7,6 +7,11 @@ import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/reco
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { fireKdsTickets } from '@/lib/pos/kds-fire'
 import { isStockTracked } from '@/lib/products/availability'
+import { cannotPay, chargeGiftCard, cleanCode, findGiftCard, type GiftCardRow } from '@/lib/pos/gift-card'
+import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/credit-note'
+import { spendPreload } from '@/lib/loyalty/preload'
+import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
+import { netLines } from '@/lib/pos/sale-lines'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
 // downstream effect fires. Extracted from pos/sale/route.ts (the primary, most complete, most
@@ -74,7 +79,7 @@ export interface CreateSaleParams {
   splitCash?: number | null
   splitCard?: number | null
   /** Additive — pos/sales' arbitrary-length split. When present, takes priority over splitCash/splitCard. */
-  splitPayments?: Array<{ method: string; amount: number }> | null
+  splitPayments?: Array<{ method: string; amount: number; reference?: string | null }> | null
   /**
    * POS-INTEGRITY-1 — additive. Gratuity in DOLLARS for this sale. Written to the tender line's
    * `tip_amount` and summed onto `pos_sales.tip_total`.
@@ -96,12 +101,15 @@ export interface CreateSaleParams {
   idempotencyKey?: string | null
   source?: string | null
   synced?: { fromOffline: true; queuedAt: string } | null
-  /** Additive — gift-card fields pos/sales already supports; the sale row records them. Balance
-   * validation/deduction stays the caller's responsibility (route-specific, not transactional here). */
+  /** POS-1 — the part of the bill this card pays. createSale checks the balance, takes it off once
+   * (tied to the sale id) and refuses the sale with 402 when the card cannot pay it. */
   giftCard?: { id?: string | null; code?: string | null; amount?: number | null } | null
   directDepositRef?: string | null
   /** Explicit session override; else resolved from the business's open cash session. */
   sessionId?: string | null
+  /** POS-1 — the session the till was on. Used if it is still open, so that two registers open at once
+   * each keep their own sales (the lookup used to fail on two rows and record no session at all). */
+  sessionHint?: string | null
   /** Additive — place-order's freeform pickup identity (no pos_customers row required to have
    * these on the sale row itself); every existing caller omits these and is unaffected. */
   customerName?: string | null
@@ -169,7 +177,7 @@ export function buildPaymentRows(
   if (params.splitPayments?.length) {
     // A split's tip rides on the first line rather than being divided — splitting a tip across
     // tenders would invent an allocation nobody entered.
-    return params.splitPayments.map((sp, i) => line(sp.method, sp.amount ?? 0, i === 0 ? tip : 0))
+    return params.splitPayments.map((sp, i) => line(sp.method, sp.amount ?? 0, i === 0 ? tip : 0, ...(sp.reference ? [sp.reference] : [])))
   }
 
   if (pm === 'split') {
@@ -202,33 +210,69 @@ async function computeTax(
   items: CreateSaleItem[],
   taxAmount: number,
   productTaxCodeMap: Record<string, string | null | undefined>,
+  discountAmount: number,
+  gstFree: Set<string>,
 ): Promise<{ total: number; breakdown: unknown[] }> {
-  let computedTaxTotal = taxAmount
-  let computedTaxBreakdown: unknown[] = []
+  // POS-1 — tax is worked out on what each line was SOLD for: its own discount and its share of the
+  // sale's discount come off first. It used to be the full shelf price, so a discounted sale reported
+  // more GST than was collected.
+  const net = netLines(items, discountAmount)
+  const codeOf = (i: CreateSaleItem) => i.tax_code_id ?? productTaxCodeMap[i.product_id] ?? null
+  // "GST exempt" on the product (the import and the editor set it) means 0, whatever rate the till sent.
+  const rateOf = (i: CreateSaleItem) => (gstFree.has(i.product_id) ? 0 : i.tax_rate == null ? 10 : Number(i.tax_rate) || 0)
+  // A line without a tax code is taxed at its own rate (10% inside the price, or 0 for GST-free).
+  const uncoded = items.reduce((s, i, n) => codeOf(i) ? s : s + net[n] - net[n] / (1 + rateOf(i) / 100), 0)
+  const flat = { total: +uncoded.toFixed(2), breakdown: [] as unknown[] }
+  const anyCode = items.some(codeOf)
+  // Nothing special on this bill: the till's own figure stands, as before.
+  if (!anyCode && items.every(i => rateOf(i) === 10) && taxAmount) return { total: taxAmount, breakdown: [] }
+  if (!anyCode) return flat
   try {
     const [taxCodesRes, outletOvRes, holidaysRes, customerRes] = await Promise.all([
       supabase.from('pos_tax_codes').select('*').eq('business_id', businessId).eq('is_active', true),
-      outletId ? supabase.from('pos_outlet_tax_codes').select('*').eq('outlet_id', outletId).eq('is_active', true) : Promise.resolve({ data: [] }),
+      outletId ? supabase.from('pos_outlet_tax_codes').select('*').eq('outlet_id', outletId).eq('is_active', true) : Promise.resolve({ data: [], error: null }),
       supabase.from('pos_tax_holidays').select('*').eq('business_id', businessId).eq('is_active', true),
-      customerId ? supabase.from('pos_customers').select('id, tax_exempt, tax_exempt_type, tax_exempt_expires_at').eq('id', customerId).eq('business_id', businessId).maybeSingle() : Promise.resolve({ data: null }),
+      customerId ? supabase.from('pos_customers').select('id, tax_exempt, tax_exempt_type, tax_exempt_expires_at').eq('id', customerId).eq('business_id', businessId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     ])
-    const taxLines: TaxableLine[] = items.map(i => ({
+    if (taxCodesRes.error) throw new Error(taxCodesRes.error.message)
+    for (const r of [outletOvRes, holidaysRes, customerRes]) if (r.error) logger.error('createSale tax settings unread', { businessId, error: r.error.message })
+    const known = new Set((taxCodesRes.data ?? []).map((c: { id: string }) => c.id))
+    const taxLines: TaxableLine[] = items.map((i, n) => ({
       product_id: i.product_id,
       category_id: null,
       quantity: Number(i.quantity) || 0,
       unit_price: Number(i.unit_price) || 0,
-      line_subtotal: (Number(i.unit_price) || 0) * (Number(i.quantity) || 0),
+      line_subtotal: net[n],
       discount_amount: 0,
-      tax_code_id: i.tax_code_id ?? productTaxCodeMap[i.product_id] ?? null,
+      tax_code_id: codeOf(i),
       additional_tax_code_ids: [],
     }))
-    if (taxLines.some(l => l.tax_code_id)) {
-      const result = computeSaleTax(taxLines, taxCodesRes.data ?? [], (outletOvRes.data ?? []) as Parameters<typeof computeSaleTax>[2], (holidaysRes.data ?? []) as Parameters<typeof computeSaleTax>[3], customerRes.data ?? null, new Date())
-      computedTaxTotal = result.total_tax
-      computedTaxBreakdown = result.tax_breakdown
+    const result = computeSaleTax(taxLines.filter(l => l.tax_code_id && known.has(l.tax_code_id)), taxCodesRes.data ?? [], (outletOvRes.data ?? []) as Parameters<typeof computeSaleTax>[2], (holidaysRes.data ?? []) as Parameters<typeof computeSaleTax>[3], customerRes.data ?? null, new Date())
+    // A line whose code was switched off is treated like one without a code, not as tax-free.
+    const lost = items.reduce((s, i, n) => { const c = codeOf(i); return !c || known.has(c) ? s : s + net[n] - net[n] / (1 + rateOf(i) / 100) }, 0)
+    return { total: +(result.total_tax + flat.total + lost).toFixed(2), breakdown: result.tax_breakdown }
+  } catch (e) {
+    logger.error('createSale tax codes unread — flat rate used', { businessId, error: (e as Error).message })
+    const all = items.reduce((s, i, n) => s + net[n] - net[n] / (1 + rateOf(i) / 100), 0)
+    return { total: +all.toFixed(2), breakdown: [] }
+  }
+}
+
+type Prepaid = { businessId: string; saleId: string; giftCard: GiftCardRow | null; noteCode: string | null; amount: number; customerId: string | null; onAccount: number; staff: string | null }
+async function takePrepaid(supabase: ReturnType<typeof createServerSupabaseClient>, p: Prepaid): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (p.giftCard) return chargeGiftCard(supabase, { businessId: p.businessId, card: p.giftCard, saleId: p.saleId, amount: p.amount, staff: p.staff })
+  if (p.noteCode) return moveCreditNote(supabase, { businessId: p.businessId, code: p.noteCode, forId: p.saleId, amount: p.amount, note: 'Spent on the till' })
+  if (p.onAccount > 0) {
+    // Row-locked in the database and recorded against the sale, so a second call for this sale takes nothing.
+    try { await spendPreload(p.businessId, String(p.customerId), p.onAccount, p.saleId) }
+    catch (e) {
+      const why = (e as Error).message
+      return /insufficient|no preload account/i.test(why)
+        ? { ok: false, status: 402, error: `The customer's store credit does not cover A$${p.onAccount.toFixed(2)}.` }
+        : { ok: false, status: 500, error: why }
     }
-  } catch { /* fall back to flat tax_amount */ }
-  return { total: computedTaxTotal, breakdown: computedTaxBreakdown }
+  }
+  return { ok: true }
 }
 
 /** TILL-FIX-1 P3 — a write this recent may still be running; the retry is told to come back, not to repair it. */
@@ -306,6 +350,19 @@ export async function createSale(
         }
       }
 
+      // The first attempt may have died after the sale was written and before its gift card was charged.
+      // Already charged = the history has this sale, and nothing moves.
+      const gift = Number(existing.gift_card_amount) || 0
+      const onAcct = existing.payment_subtype === 'preload' ? Number(existing.total_amount) || 0 : 0
+      if (existing.status === 'completed' && (gift > 0 || onAcct > 0)) {
+        const charged = await takePrepaid(supabase, {
+          businessId, saleId: String(existing.id), amount: gift, staff: existing.served_by ?? null, customerId: existing.customer_id ?? null, onAccount: onAcct,
+          noteCode: gift > 0 && isCreditNoteCode(existing.gift_card_code) ? String(existing.gift_card_code) : null,
+          giftCard: gift > 0 && existing.gift_card_id ? { id: String(existing.gift_card_id), code: existing.gift_card_code ?? null, balance: null, is_active: null, expires_at: null } : null,
+        })
+        if (!charged.ok) return { sale: null, error: charged.error, status: charged.status, voided: false }
+      }
+
       logger.info('createSale idempotent replay', { businessId, saleId: existing.id, idempotencyKey: params.idempotencyKey })
       return { sale: existing, error: null, status: 200, voided: false }
     }
@@ -315,9 +372,9 @@ export async function createSale(
   // "+ Item" line was refused. Those lines are stored by name and price, with no product.
   const productIds = items.map(i => catalogueId(i.product_id)).filter((id): id is string => id !== null)
   const { data: dbProducts } = productIds.length === 0 && items.length > 0
-    ? { data: [] as Array<{ id: string; name: string; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null; is_active: boolean | null; tax_code_id: string | null }> }
+    ? { data: [] as Array<{ id: string; name: string; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null; is_active: boolean | null; tax_code_id: string | null; gst_exempt: boolean | null }> }
     : await supabase.from('pos_products')
-      .select('id, name, track_stock, track_inventory, stock_quantity, is_active, tax_code_id').in('id', productIds).eq('business_id', businessId)
+      .select('id, name, track_stock, track_inventory, stock_quantity, is_active, tax_code_id, gst_exempt').in('id', productIds).eq('business_id', businessId)
   if (!dbProducts) return { sale: null, error: 'Failed to fetch products', status: 500, voided: false }
   const productMap = Object.fromEntries(dbProducts.map(p => [p.id, p]))
   const productTaxCodeMap: Record<string, string | null | undefined> = Object.fromEntries(dbProducts.map(p => [p.id, p.tax_code_id]))
@@ -335,34 +392,56 @@ export async function createSale(
   const saleNumber = `POS-${String((count ?? 0) + 1).padStart(4, '0')}`
 
   const { total: computedTaxTotal, breakdown: computedTaxBreakdown } = await computeTax(
-    supabase, businessId, params.outletId, params.customerId, items, params.taxAmount ?? 0, productTaxCodeMap,
+    supabase, businessId, params.outletId, params.customerId, items, params.taxAmount ?? 0, productTaxCodeMap, Number(params.discountAmount) || 0, new Set(dbProducts.filter(p => p.gst_exempt).map(p => p.id)),
   )
 
-  const { data: openSession } = params.sessionId
-    ? { data: { id: params.sessionId } as { id: string; register_id?: string | null } }
-    : await supabase.from('pos_cash_sessions').select('id, register_id').eq('business_id', businessId).eq('status', 'open').maybeSingle()
+  let openSession: { id: string; register_id?: string | null } | null = params.sessionId ? { id: params.sessionId } : null
+  if (!openSession) {
+    const { data: open, error: openErr } = await supabase.from('pos_cash_sessions').select('id, register_id')
+      .eq('business_id', businessId).eq('status', 'open').order('opened_at', { ascending: false }).limit(20)
+    if (openErr) logger.error('createSale open session unread', { businessId, error: openErr.message })
+    openSession = open?.find((s: { id: string }) => s.id === params.sessionHint) ?? open?.[0] ?? null
+  }
 
   let resolvedRegisterId: string | null = (typeof params.registerId === 'string' && params.registerId) ? params.registerId : null
-  if (!resolvedRegisterId) resolvedRegisterId = (openSession as { register_id?: string | null } | null)?.register_id ?? null
+  if (!resolvedRegisterId) resolvedRegisterId = openSession?.register_id ?? null
   if (!resolvedRegisterId && params.outletId) {
     const { data: firstReg } = await supabase.from('pos_registers').select('id').eq('outlet_id', params.outletId).eq('is_active', true).limit(1).maybeSingle()
     resolvedRegisterId = firstReg?.id ?? null
   }
+
+  // POS-1 — a gift card is checked before anything is written. The charge itself comes after the sale and
+  // its payment lines exist, tied to the sale id.
+  let giftCard: GiftCardRow | null = null
+  const giftAmount = Number(params.giftCard?.amount) || 0
+  const noteCode = params.giftCard?.code && giftAmount > 0 && isCreditNoteCode(params.giftCard.code) ? cleanCode(params.giftCard.code) : null
+  if (noteCode) {
+    const found = await findCreditNote(supabase, businessId, noteCode)
+    if (found.error) return { sale: null, error: found.error, status: 500, voided: false }
+    const no = creditNoteProblem(found.note, giftAmount)
+    if (no) return { sale: null, error: no, status: 402, voided: false }
+  } else if (params.giftCard?.code && giftAmount > 0) {
+    const found = await findGiftCard(supabase, businessId, params.giftCard.code)
+    if (found.error) return { sale: null, error: found.error, status: 500, voided: false }
+    const no = cannotPay(found.card, giftAmount)
+    if (no) return { sale: null, error: no, status: 402, voided: false }
+    giftCard = found.card
+  }
+
+  // Store credit is the customer's own money: no customer, no store credit.
+  const onAccount = params.paymentMethod === 'preload' ? Number(params.totalAmount) || 0 : 0
+  if (onAccount > 0 && !params.customerId) return { sale: null, error: 'Store credit needs a customer on the sale.', status: 402, voided: false }
 
   const salePayload: Record<string, unknown> = {
     business_id: businessId,
     sale_number: saleNumber,
     customer_id: params.customerId || null,
     session_id: openSession?.id || null,
-    payment_method: params.paymentMethod ?? 'cash',
+    ...saleMethod(params.paymentMethod),
     subtotal: +Number(params.subtotal ?? 0).toFixed(2),
-    // INTEL-COMPUTE-2 — the flat subtotal*0.1 fallback is now only reached when NEITHER the line
-    // item NOR its underlying product has any tax_code_id at all (computeTax() above now checks
-    // both) — a genuinely tax-code-unconfigured product, not the common case of a per-line
-    // tax_code_id simply not being stamped on this specific sale.
-    // TILL-FIX-1 P2 — a bill a reward brought to $0 carries no tax; the fallback would have invented some.
-    tax_amount: Number(params.totalAmount) === 0 && Number(params.discountAmount) > 0 ? 0
-      : +(computedTaxTotal || Number(params.taxAmount) || Math.round(Number(params.subtotal) * 0.1 * 100) / 100).toFixed(2),
+    // POS-1 — computeTax() always answers now. Its 0 is a real 0 (GST-free, tax-exempt customer, a bill a
+    // reward paid for); it used to be read as "unknown" and replaced with 10%.
+    tax_amount: +computedTaxTotal.toFixed(2),
     tax_breakdown: computedTaxBreakdown,
     discount_amount: +Number(params.discountAmount ?? 0).toFixed(2),
     pos_user_id: params.posUserId ?? null,
@@ -391,9 +470,9 @@ export async function createSale(
   if (params.pickupTime) salePayload.pickup_time = params.pickupTime
   if (params.synced) { salePayload.synced_from_offline = true; salePayload.offline_queued_at = params.synced.queuedAt }
   if (params.giftCard?.code) {
-    salePayload.gift_card_code = String(params.giftCard.code).toUpperCase().trim()
-    salePayload.gift_card_amount = params.giftCard.amount ?? 0
-    if (params.giftCard.id) salePayload.gift_card_id = params.giftCard.id
+    salePayload.gift_card_code = cleanCode(params.giftCard.code)
+    salePayload.gift_card_amount = giftAmount
+    salePayload.gift_card_id = giftCard?.id ?? params.giftCard.id ?? null
   }
   if (params.directDepositRef) salePayload.direct_deposit_ref = params.directDepositRef
 
@@ -468,6 +547,20 @@ export async function createSale(
       if (voidErr) logger.error('createSale could not void a sale without payments', { businessId, saleId: sale.id, error: voidErr.message })
       logger.error('createSale payment insert failed — sale voided', { businessId, saleId: sale.id, error: paymentsErr.message })
       return { sale: null, error: paymentsErr.message, status: 500, voided: true }
+    }
+  }
+
+  // The money itself. Every one of these takes it once per sale, or not at all: a balance that cannot pay
+  // means the sale did not happen, and the till is told why.
+  if (giftCard || noteCode || onAccount > 0) {
+    const charged = await takePrepaid(supabase, {
+      businessId, saleId: String(sale.id), giftCard, noteCode, amount: giftAmount, customerId: params.customerId ?? null, onAccount, staff: params.servedBy ?? null,
+    })
+    if (!charged.ok) {
+      const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:prepaid_not_charged', idempotency_key: null }).eq('id', sale.id)
+      if (voidErr) logger.error('createSale could not void an unpaid sale', { businessId, saleId: sale.id, error: voidErr.message })
+      logger.error('createSale prepaid balance not charged — sale voided', { businessId, saleId: sale.id, error: charged.error })
+      return { sale: null, error: charged.error, status: charged.status, voided: true }
     }
   }
 

@@ -150,6 +150,8 @@ function routes() {
     'GET /api/pos/variants': () => ({ variants: [{ id: 'v1', name: 'Weekly', price: 9, stock_quantity: 1 }, { id: 'v2', name: 'Monthly', price: 14, stock_quantity: 1 }], modifiers: [] }),
     'GET /api/pos/customers': () => ({ customers: [CUSTOMER] }),
     'GET /api/pos/sales': () => ({ sales: [PAST] }),
+    'GET /api/pos/sales/old-1': () => ({ sale: { ...PAST, status: 'completed', items: undefined, pos_sale_items: PAST.items } }),
+    'POST /api/pos/returns': () => ({ ok: true, return_number: 'RET-0001', total_refund: 9, tenders: { cash: 9 }, warnings: [] }),
     'POST /api/pos/sale': () => ({ sale: SALE }),
     'GET /api/pos/payments/gift-card': () => ({ valid: true, card: { balance: 50 } }),
     'GET /api/pos/commission-rules': () => ({ rules: [{ id: 'r1', rate: 5, min_sale_cents: 0 }] }),
@@ -205,6 +207,11 @@ function hand(host) {
     sent: re => log.filter(l => l.startsWith('fetch') && re.test(l)),
     kept: () => { const out = []; for (let i = 0; i < w.localStorage.length; i++) { const k = w.localStorage.key(i); if (k.startsWith('aria_pos_unsaved_sale:')) out.push(JSON.parse(w.localStorage.getItem(k))); } return out; },
     is(what, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); },
+    has: t => text().includes(t),
+    mustNotSend(re) { if (log.some(l => l.startsWith('fetch') && re.test(l))) throw new Error('should not be sent: ' + re); },
+    mustAlert(re) { if (!log.some(l => l.startsWith('alert') && re.test(l))) throw new Error('nobody was told: ' + re); },
+    mustNotAlert(re) { if (log.some(l => l.startsWith('alert') && re.test(l))) throw new Error('told too early or wrongly: ' + re); },
+    sameKey(re, key) { const k = log.filter(l => l.startsWith('fetch') && re.test(l)).map(l => key.exec(l)?.[1]); if (k.length < 2 || !k[0] || new Set(k).size !== 1) throw new Error('keys sent: ' + JSON.stringify(k)); },
     mustSend(re) { if (!log.some(l => l.startsWith('fetch') && re.test(l))) throw new Error('never sent: ' + re); },
   };
   return api;
@@ -217,7 +224,9 @@ const S = {
   'card sale, customer attached, loyalty + commission': { ls: { aria_pos_user: '{"id":"u1","name":"Sam"}' }, run: async h => { await h.tap('Flat White'); await h.tapTwice('Muffin'); await attach(h); await pay(h); h.mustSend(/loyalty\/earn/); h.mustSend(/commissions/); h.mustSend(/kds\/auto-fire/); await h.tap('New Sale'); await h.tap('Muffin'); await h.wait(900); } },
   'cash sale': { run: async h => { await h.tap('Flat White'); await h.tap(/^Cash$/); await h.type('0.00', '20'); await payAndLook(h, 'Confirm Cash'); await h.tap('New Sale'); } },
   'split sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Split'); await h.type('0.00', '3'); await payAndLook(h, 'Confirm Split Payment'); } },
-  'gift card sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); await h.type('XXXX', 'ab c'); await h.tap(/^Check$/); await payAndLook(h, 'Pay with Gift Card'); } },
+  'gift card sale': { intended: 'what is left stays on the card and is not called change; the code does not follow the next customer', run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); await h.type('XXXX', 'ab c'); await h.tap(/^Check$/); h.must('Left on it after this sale'); await payAndLook(h, 'Pay with Gift Card'); h.mustSend(/"payment_method":"gift_card".*"gift_card_code":"AB C","gift_card_amount":6\.5/); await h.tap('New Sale'); await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); if (h.has('Available Balance')) throw new Error('the last customer\'s card is still there'); } },
+  'gift card does not cover the bill': { intended: 'it pays what it has and the rest is taken in cash, both sent', r: { 'GET /api/pos/payments/gift-card': () => ({ valid: true, card: { balance: 2 } }) }, run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); await h.type('XXXX', 'abc'); await h.tap(/^Check$/); await payAndLook(h, 'Cash · A$4.50'); h.mustSend(/"payment_method":"split".*"split_payments":\[\{"method":"gift_card","amount":2\},\{"method":"cash","amount":4\.5\}\]/); } },
+  'gift card with no connection': { intended: 'an offline till says it cannot check the balance and does not take the card', run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Gift Card'); await h.type('XXXX', 'abc'); await h.tap(/^Check$/); Object.defineProperty(w.navigator, 'onLine', { value: false, configurable: true }); try { await h.tap('Pay with Gift Card'); h.must('No connection, so the balance cannot be checked'); h.mustNotSend(/POST \/api\/pos\/sale/); } finally { Object.defineProperty(w.navigator, 'onLine', { value: true, configurable: true }); } } },
   'direct deposit sale': { run: async h => { await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Direct Dep.'); await h.type('REF-', 'R1'); await payAndLook(h, 'Mark as Paid'); } },
   'store credit sale, spend refused by the server': { r: { 'POST /api/loyalty/preload/spend': () => status(409) }, run: async h => { await h.tap('Muffin'); await attach(h); await h.tap('Charge A$'); await h.tap('Store Credit'); await payAndLook(h, 'Redeem Store Credit'); await h.wait(50); h.must('NOT deducted'); } },
   'training sale sends nothing': { run: async h => { await h.tap('🎓'); await h.tap('Muffin'); await h.tap('Charge A$'); await h.tap('Complete (Training)'); if (log.some(l => /^fetch POST \/api\/pos\/sale /.test(l))) throw new Error('training sale reached the server'); } },
@@ -229,8 +238,9 @@ const S = {
   'park, restore, clear': { run: async h => { await h.tap('Flat White'); await h.tap('Muffin'); await h.tap(/^Park$/); await h.tap('Table 4'); await h.tap(/^Clear$/); h.mustSend(/DELETE \/api\/pos\/park\?id=pk1/); } },
   'layby': { run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.type('Customer notes', 'hold'); await h.tap('Save Layby'); h.mustSend(/laybys/); } },
   'layby: connection drops': { r: { 'POST /api/pos/laybys': () => DROP }, run: async h => { await h.tap('Shiraz'); await attach(h); await h.tap(/^Layby$/); await h.tap('Save Layby'); } },
-  'refund': { run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(1); await h.tap(/^Process Refund$/); h.mustSend(/original_sale_id/); } },
-  'refund: connection drops': { r: { 'POST /api/pos/sale': () => DROP }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Refund$/); } },
+  'refund': { intended: 'the sale is opened with its real lines and goes through the return engine; "saved" only after the server says so', run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(1); h.mustNotAlert(/saved|processed/); await h.tap(/^Process Return/); h.mustSend(/POST \/api\/pos\/returns.*"original_sale_id":"old-1".*"idempotency_key"/); h.mustNotSend(/POST \/api\/pos\/sale/); h.mustAlert(/Refund of A\$9\.00 saved/); } },
+  'refund: connection drops, pressed again': { intended: 'nobody is told it worked; the second press sends the same key', r: { 'POST /api/pos/returns': () => DROP }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Return/); h.must('may not be saved yet'); await h.tap(/^Process Return/); h.mustNotAlert(/saved|processed/); h.sameKey(/POST \/api\/pos\/returns/, /"idempotency_key":"([^"]+)"/); } },
+  'refund refused by the server': { intended: 'the reason stays on screen', r: { 'POST /api/pos/returns': () => status(400, { error: 'Return window expired' }) }, run: async h => { await h.tap(/Refund/); await h.type('Search receipt', 'S-00'); await h.tap('#S-0001'); await h.check(0); await h.tap(/^Process Return/); h.must('Return window expired'); h.mustNotAlert(/saved|processed/); } },
   'cashier switch, close and reopen the register': { run: async h => { await h.tap('Sam'); await h.type('Enter name', 'Ada'); await h.tap(/^Switch$/); await h.tap('Close reg.'); await h.type('0.00', '310'); await h.tap(/^Close Register$/); h.must('Register is closed'); await h.type('number', '150'); await h.tap(/Open/); h.mustSend(/"opening_float":150/); } },
   'register close refused': { r: { 'PATCH /api/pos/sessions': () => status(403, { error: 'Not allowed' }) }, run: async h => { await h.tap('Close reg.'); await h.tap(/^Close Register$/); h.must('Not allowed'); } },
   'variant product, product barcode, unknown barcode, loyalty code': { run: async h => { await h.tap('Magazine'); await h.tap('Monthly'); await h.scan('93p1'); await h.scan('9300000000017'); await h.scan('0412345678'); h.mustSend(/scan-lookup/); h.mustSend(/barcode-lookup\?barcode=9300000000017/); } },
@@ -340,7 +350,8 @@ let bad = 0, requests = new Set();
 const names = Object.keys(S).filter(n => !arg('only') || n.includes(arg('only')));
 for (const name of names) {
   const a = await play(Old, S[name]); const b = await play(New, S[name]);
-  if (S[name].intended) {
+  // An intended change the base already has (a sprint that shipped) is compared like everything else.
+  if (S[name].intended && a.error) {
     const good = !b.error && !!a.error;
     if (!good) bad++;
     realConsole.log(`${good ? '✓' : '✗'} CHANGED: ${name} — ${S[name].intended}\n    OLD: ${a.error ?? 'passes too: this scenario proves nothing'} | NEW: ${b.error ?? 'ok'}`);

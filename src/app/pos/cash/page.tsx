@@ -1,7 +1,9 @@
 'use client';
 import { useState, useEffect } from 'react';
 
-interface CashEntry { id: string; type: 'float_in' | 'float_out' | 'sale' | 'refund'; amount: number; note: string | null; created_at: string; }
+// Manage Cash writes cash_in / cash_out / cash_drop to the same list; they were shown here as nothing.
+const IN = new Set<string>(['float_in', 'cash_in']), OUT = new Set<string>(['float_out', 'cash_out', 'cash_drop'])
+interface CashEntry { id: string; type: 'float_in' | 'float_out' | 'cash_in' | 'cash_out' | 'cash_drop' | 'sale' | 'refund'; amount: number; note: string | null; created_at: string; }
 interface Session { id: string; opened_at: string; status: string; opening_float: number; total_cash_sales: number; total_card_sales: number; }
 
 export default function CashPage() {
@@ -37,8 +39,8 @@ export default function CashPage() {
     setModal(null); setAmount(''); setNote(''); setSaving(false);
   }
 
-  const cashIn = entries.filter(e => e.type === 'float_in').reduce((s, e) => s + e.amount, 0);
-  const cashOut = entries.filter(e => e.type === 'float_out').reduce((s, e) => s + e.amount, 0);
+  const cashIn = entries.filter(e => IN.has(e.type)).reduce((s, e) => s + e.amount, 0);
+  const cashOut = entries.filter(e => OUT.has(e.type)).reduce((s, e) => s + e.amount, 0);
   const cashBalance = (session?.opening_float ?? 0) + (session?.total_cash_sales ?? 0) + cashIn - cashOut;
 
   return (
@@ -90,18 +92,18 @@ export default function CashPage() {
               <div key={e.id} className="flex items-center justify-between px-4 py-3">
                 <div className="flex items-center gap-3">
                   <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold ${e.type === 'float_in' ? 'bg-violet-500' : 'bg-red-400'}`}>
-                    {e.type === 'float_in' ? '+' : '−'}
+                    {IN.has(e.type) ? '+' : '−'}
                   </div>
                   <div>
                     <p className="text-xs font-medium text-[#1a1a16]">
-                      {e.type === 'float_in' ? 'Cash In' : e.type === 'float_out' ? 'Cash Out' : e.type === 'sale' ? 'Sale' : 'Refund'}
+                      {IN.has(e.type) ? 'Cash In' : e.type === 'cash_drop' ? 'Cash drop' : OUT.has(e.type) ? 'Cash Out' : e.type === 'sale' ? 'Sale' : 'Refund'}
                     </p>
                     {e.note && <p className="text-[10px] text-[rgba(26,26,22,.4)]">{e.note}</p>}
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className={`text-sm font-semibold ${e.type === 'float_in' || e.type === 'sale' ? 'text-violet-600' : 'text-red-500'}`}>
-                    {e.type === 'float_in' || e.type === 'sale' ? '+' : '−'}${e.amount.toFixed(2)}
+                  <p className={`text-sm font-semibold ${IN.has(e.type) || e.type === 'sale' ? 'text-violet-600' : 'text-red-500'}`}>
+                    {IN.has(e.type) || e.type === 'sale' ? '+' : '−'}${e.amount.toFixed(2)}
                   </p>
                   <p className="text-[10px] text-[rgba(26,26,22,.3)]">{new Date(e.created_at).toLocaleTimeString()}</p>
                 </div>

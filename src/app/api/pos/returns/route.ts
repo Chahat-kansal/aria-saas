@@ -25,7 +25,7 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
 async function _POST(req: Request, _context: unknown, { supabase, userId, businessId: bid }: BusinessContext) {
   const body = await req.json().catch(() => ({}))
   const { original_sale_id, reason_code, reason_note, refund_method,
-    lines, customer_id, pos_user_id, manager_token, exchange_cart } = body
+    lines, customer_id, pos_user_id, manager_token, exchange_cart, idempotency_key } = body
 
   if (!original_sale_id) return NextResponse.json({ error: 'original_sale_id required' }, { status: 400 })
   if (!REASON_CODES.includes(reason_code)) return NextResponse.json({ error: `reason_code must be one of: ${REASON_CODES.join(', ')}` }, { status: 400 })
@@ -47,14 +47,6 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
   // SCAM-FIX-1 P1 — owner-set refund limits (per refund, per shift). Over a limit → the till asks
   // for a manager/owner PIN via the existing /api/pos/manager-verify flow and resends with
   // manager_token. An exchange moves no money out, so it is not limited.
-  if (refund_method !== 'exchange') {
-    const requested = (lines as Array<{ unit_price?: unknown; quantity?: unknown }>)
-      .reduce((s, l) => s + (Number(l.unit_price) || 0) * (Number(l.quantity) || 0), 0)
-    const gate = await enforceRefundLimit(supabase, { businessId: bid, amount: requested, managerToken: manager_token ?? null })
-    if (!gate.ok) return gate.response
-    if (gate.approvedBy) managerApprovedBy = gate.approvedBy
-  }
-
   const result = await processReturn(supabase, {
     business_id: bid,
     original_sale_id,
@@ -68,9 +60,11 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
     lines,
     customer_id: customer_id ?? null,
     exchange_cart,
+    idempotency_key: typeof idempotency_key === 'string' ? idempotency_key : null,
+    approve: amount => enforceRefundLimit(supabase, { businessId: bid, amount, managerToken: manager_token ?? null }),
   })
 
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 })
+  if (!result.ok) return result.response ?? NextResponse.json({ error: result.error }, { status: result.status ?? 400 })
 
   // Fire abuse detection + ariaObserve async — non-blocking
   detectReturnAbuse(supabase, bid, customer_id ?? null).then(({ flag, reason }) => {

@@ -1,5 +1,6 @@
 'use client'
 import { useState, useRef } from 'react'
+import { refundWorth } from '@/lib/pos/refund-math'
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
 import { shouldPauseRefund, logScamPause, SCAM_PAUSE_QUESTION } from '@/lib/pos/scam-pause'
 import { currentTillUserId } from '@/lib/pos/till-user'
@@ -20,7 +21,7 @@ const REFUND_METHOD_LABELS: Record<string, string> = {
   store_credit: 'Store credit (issue code)',
   cash: 'Cash',
   card: 'Card',
-  exchange: 'Exchange for other items',
+  exchange: 'Exchange (gives a code to pay for the new items)',
 }
 
 const CONDITION_OPTIONS: Array<{ value: string; label: string; restock: boolean; color: string }> = [
@@ -46,7 +47,9 @@ interface Props {
   paymentMethod: string
   customerId: string | null
   onClose: () => void
-  onSuccess: (result: { return_number: string; total_refund: number; store_credit_code?: string | null }) => void
+  onSuccess: (result: { return_number: string; total_refund: number; store_credit_code?: string | null; tenders?: Record<string, number>; warnings?: string[] }) => void
+  /** POS-1 — with these the total shown is what the customer paid, discounts off. The server works out its own. */
+  sale?: { total_amount: number; discount_amount?: number | null; tax_amount?: number | null }
 }
 
 interface LineState {
@@ -55,7 +58,7 @@ interface LineState {
   condition: string
 }
 
-export default function ReturnModal({ saleId, saleItems, paymentMethod: _paymentMethod, customerId, onClose, onSuccess }: Props) {
+export default function ReturnModal({ saleId, saleItems, paymentMethod: _paymentMethod, customerId, onClose, onSuccess, sale }: Props) {
   const returnable = saleItems.filter(i => ((Number(i.quantity) || 0) - (Number(i.returned_quantity) || 0)) > 0)
   const [lines, setLines] = useState<Record<string, LineState>>(
     Object.fromEntries(returnable.map(i => [i.id, {
@@ -77,7 +80,16 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
   const scamAckRef = useRef(false)
 
   const selectedLines = returnable.filter(i => lines[i.id]?.selected)
-  const totalRefund = selectedLines.reduce((s, i) => s + (Number(i.unit_price) || 0) * (lines[i.id]?.qty || 0), 0)
+  const totalRefund = sale
+    ? refundWorth(sale, saleItems, selectedLines.map(i => ({ id: i.id, quantity: lines[i.id]?.qty || 0 })), 0).total
+    : selectedLines.reduce((s, i) => s + (Number(i.unit_price) || 0) * (lines[i.id]?.qty || 0), 0)
+  // One key per refund, kept until it is answered: pressing again after a lost connection finds the refund
+  // that was made instead of making a second one. Another choice of items is another refund.
+  const attempt = useRef<{ what: string; key: string } | null>(null)
+  function keyFor(what: string) {
+    if (attempt.current?.what !== what) attempt.current = { what, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 10) }
+    return attempt.current.key
+  }
 
   async function submit(managerToken?: string) {
     if (selectedLines.length === 0) { setError('Select at least one item to return'); return }
@@ -89,6 +101,7 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           original_sale_id: saleId,
+          idempotency_key: keyFor(JSON.stringify([refundMethod, selectedLines.map(i => [i.id, lines[i.id].qty])])),
           reason_code: reasonCode,
           reason_note: reasonNote || null,
           refund_method: refundMethod,
@@ -115,8 +128,8 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
         setSaving(false); return
       }
       if (!res.ok) { setError(d.error || 'Return failed'); setSaving(false); return }
-      onSuccess({ return_number: d.return_number, total_refund: Number(d.total_refund) || 0, store_credit_code: d.store_credit_code ?? null })
-    } catch { setError('Connection error'); setSaving(false) }
+      onSuccess({ return_number: d.return_number, total_refund: Number(d.total_refund) || 0, store_credit_code: d.store_credit_code ?? null, tenders: d.tenders ?? {}, warnings: d.warnings ?? [] })
+    } catch { setError('No answer from the server, so this refund may not be saved yet. Press again: it is never made twice.'); setSaving(false) }
   }
 
   const S: React.CSSProperties = { background:'#0d1a10', border:'1px solid rgba(127,184,151,0.2)', borderRadius:10, padding:'9px 12px', color:'#fff', fontSize:13, fontFamily:'inherit', outline:'none', width:'100%', boxSizing:'border-box' }

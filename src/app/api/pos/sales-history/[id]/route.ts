@@ -3,9 +3,7 @@ export const dynamic = 'force-dynamic'
 import { waitUntil } from '@vercel/functions'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale'
-import { recordSaleMovements, VOID_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
-import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { voidSale } from '@/lib/pos/void-sale'
 
 type Params = { params: { id: string } }
 
@@ -92,49 +90,14 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
   const reason = String(body.reason ?? '').slice(0, 500)
   if (!reason) return NextResponse.json({ error: 'Void reason required' }, { status: 400 })
 
-  const { data: sale, error: saleErr } = await supabase.from('pos_sales').select('id, business_id, status, total_amount, outlet_id').eq('id', id).eq('business_id', bid).maybeSingle()
+  const { data: sale, error: saleErr } = await supabase.from('pos_sales').select('*').eq('id', id).eq('business_id', bid).maybeSingle()
   if (saleErr) return NextResponse.json({ error: saleErr.message }, { status: 500 })
   if (!sale) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (sale.status === 'voided') return NextResponse.json({ error: 'Already voided' }, { status: 400 })
 
-  const { error: voidErr } = await supabase.from('pos_sales').update({
-    status: 'voided',
-    last_edited_at: new Date().toISOString(),
-    last_edited_by: userId,
-  }).eq('id', id).eq('business_id', bid)
+  const voided = await voidSale(supabase, { businessId: bid, sale, userId, reason, writtenBy: 'pos/sales-history/[id]:void' })
   // LIVE-REPAIR-5 — fail closed: if the sale was not voided, reverse nothing (no loyalty, no stock).
-  if (voidErr) return NextResponse.json({ error: voidErr.message }, { status: 500 })
-
-  // LOYALTY-FINISH — reverse any loyalty points earned on this sale. Never
-  // blocks the void itself; a reversal failure is logged, not fatal.
-  try {
-    await reverseEarnOnSale({ businessId: bid, saleId: id, totalAmount: Number(sale.total_amount ?? 0) })
-  } catch (e) { console.error('[pos/sales-history void] loyalty reversal failed:', (e as Error).message) }
-
-  // INV-DECREMENT-VERIFY — SECOND BYPASS FOUND. This void reversed LOYALTY but never reversed
-  // STOCK: goods came back over the counter and the ledger never heard about it. Same shape as the
-  // layby gap, opposite direction. Now funnels through the same shared reversal path
-  // pos/sales/[id]/void already uses — idempotent at the DB
-  // (stock_movements_reversal_line_uniq), so a double-void can't double-restore.
-  try {
-    const { data: voidItems } = await supabase.from('pos_sale_items')
-      .select('product_id, quantity').eq('sale_id', id)
-    const voidLines = (voidItems ?? []).filter(i => i.product_id && Number(i.quantity) > 0)
-    if (voidLines.length > 0) {
-      const voidOutletId = await resolveOutletId(supabase, bid, (sale as { outlet_id?: string | null }).outlet_id ?? null)
-      const movementLines: SaleMovementLine[] = []
-      for (const i of voidLines) {
-        const itemsOnHand = await adjustOutletStock(supabase, {
-          businessId: bid, outletId: voidOutletId, productId: i.product_id as string, delta: Math.abs(Number(i.quantity)),
-        })
-        movementLines.push({ itemId: i.product_id as string, quantitySold: Math.abs(Number(i.quantity)), newStock: itemsOnHand })
-      }
-      await recordSaleMovements(supabase, {
-        businessId: bid, saleId: id, lines: movementLines,
-        movementType: VOID_MOVEMENT_TYPE, outletId: voidOutletId, writtenBy: 'pos/sales-history/[id]:void',
-      })
-    }
-  } catch (e) { console.error('[pos/sales-history void] stock reversal failed:', (e as Error).message) }
+  if (!voided.ok) return NextResponse.json({ error: voided.error }, { status: voided.status })
 
   const { error: voidLogErr } = await supabase.from('pos_sale_edits').insert({
     sale_id: id,
@@ -163,7 +126,7 @@ async function _DELETE(req: Request, { params }: Params, { supabase, userId, bus
     })
   } catch (e) { console.error('[non-fatal]', e) } })())
 
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(voided.warnings.length ? { warnings: voided.warnings } : {}) })
 }
 
 export const GET = withBusinessContext('pos/sales-history/[id]', _GET)

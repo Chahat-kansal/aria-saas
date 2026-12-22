@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
+import { isCreditNoteCode } from '@/lib/pos/tenders'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
 import { pointReward, rewardValue, POINT_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 
@@ -31,7 +32,8 @@ async function _POST(req: Request) {
     cash_tendered, change_given, notes,
     split_cash, split_card, outlet_id, register_id, served_by, pos_user_id,
     age_verified,
-    table_id, order_type, applied_discounts,
+    table_id, order_type, table_label, applied_discounts,
+    split_payments, gift_card_code, direct_deposit_ref, session_id,
     idempotency_key, queued_at,
   } = body;
 
@@ -48,6 +50,11 @@ async function _POST(req: Request) {
   logger.info('pos/sale start', { route: 'pos/sale', userId: user.id, businessId: business.id })
 
   if (!items?.length) return NextResponse.json({ error: 'No items' }, { status: 400 });
+  // POS-1 — the till used to post a refund here as a sale with minus amounts. The database refuses those,
+  // so it was voided without a word while the till said "processed". An old till still open gets told.
+  if (Number(total_amount) < 0 || (items as Array<{ quantity?: number }>).some(i => Number(i?.quantity) < 0) || body.original_sale_id) {
+    return NextResponse.json({ error: 'This refund was NOT recorded. Reload the till, then refund the sale again.' }, { status: 400 });
+  }
 
   // REDEMPTION-VERIFY-1 — the terminal computes a loyalty-redeem discount (points_cost * point_value)
   // and folds it straight into applied_discounts/discount_amount/total_amount BEFORE the sale is ever
@@ -158,12 +165,35 @@ async function _POST(req: Request) {
     }
   }
 
+  // POS-1 — a bill paid by more than one tender, one of which may be a gift card.
+  type Tender = { method: string; amount: number; reference?: string | null }
+  const code = typeof gift_card_code === 'string' ? gift_card_code.trim() : ''
+  // A credit note (SC-…) is typed into the gift-card box and spent the same way.
+  const byCode = isCreditNoteCode(code) ? 'store_credit' : 'gift_card'
+  let tenders: Tender[] = Array.isArray(split_payments)
+    ? (split_payments as Tender[]).map(t => ({ method: t?.method === 'gift_card' ? byCode : String(t?.method ?? ''), amount: Number(t?.amount) || 0, reference: t?.method === 'gift_card' ? code : null })).filter(t => t.amount > 0)
+    : []
+  if (tenders.length > 0) {
+    const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit'])
+    if (tenders.some(t => !allowed.has(t.method))) return NextResponse.json({ error: 'Unknown way of paying on this bill.' }, { status: 400 })
+    let paid = tenders.reduce((s, t) => s + t.amount, 0)
+    // The reward check above may have put money back on the bill: the part not on the gift card carries it.
+    const more = verifiedTotalAmount - (Number(total_amount) || 0)
+    const rest = tenders.find(t => t.method !== byCode)
+    if (more > 0.005 && rest) { rest.amount = Math.round((rest.amount + more) * 100) / 100; paid += more }
+    if (Math.abs(paid - verifiedTotalAmount) > 0.011) return NextResponse.json({ error: `The payments add up to A$${paid.toFixed(2)}, but the bill is A$${verifiedTotalAmount.toFixed(2)}.` }, { status: 400 })
+  } else if (payment_method === 'gift_card') {
+    tenders = [{ method: byCode, amount: verifiedTotalAmount, reference: code }]
+  }
+  const onGiftCard = tenders.filter(t => t.method === byCode).reduce((s, t) => s + t.amount, 0)
+  if (onGiftCard > 0 && !code) return NextResponse.json({ error: 'The gift card code is missing.' }, { status: 400 })
+
   const result = await createSale(supabase, {
     businessId: business.id,
     userId: user.id,
     items,
     customerId: customer_id,
-    paymentMethod: payment_method,
+    paymentMethod: payment_method === 'gift_card' ? byCode : payment_method,
     subtotal,
     taxAmount: tax_amount,
     discountAmount: verifiedDiscountAmount,
@@ -183,6 +213,12 @@ async function _POST(req: Request) {
     appliedDiscounts: verifiedAppliedDiscounts,
     idempotencyKey: idempotency_key,
     synced: queuedAt ? { fromOffline: true, queuedAt } : null,
+    splitPayments: tenders.length > 0 ? tenders : null,
+    giftCard: onGiftCard > 0 ? { code, amount: onGiftCard } : null,
+    // Sent by the till and dropped here until now.
+    directDepositRef: direct_deposit_ref ?? null,
+    tableLabel: typeof table_label === 'string' && table_label.trim() ? table_label.trim().slice(0, 60) : null,
+    sessionHint: session_id ?? null,
   })
 
   if (result.error) {

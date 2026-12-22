@@ -27,7 +27,7 @@ export default function ManageCashPage() {
       const list: CashEntry[] = d.entries ?? []
       setEntries(list)
       const bal = list.reduce((sum, e) => {
-        const sign = e.type === 'cash_out' || e.type === 'cash_drop' ? -1 : 1
+        const sign = e.type === 'cash_out' || e.type === 'cash_drop' || e.type === 'float_out' ? -1 : 1
         return sum + sign * (Number(e.amount) || 0)
       }, 0)
       setBalance(bal)
@@ -42,15 +42,16 @@ export default function ManageCashPage() {
     if (!form.amount || parseFloat(form.amount) <= 0) { alert('Enter a valid amount'); return }
     setSaving(true)
     try {
-      await fetch('/api/pos/cash', {
+      const r = await fetch('/api/pos/cash', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type: form.type, amount: parseFloat(form.amount), note: form.note || null }),
       })
+      if (!r.ok) { const d = await r.json().catch(() => ({})); alert('Not saved. ' + (d.error ?? 'Try again.')); return }
       setAddOpen(false)
       setForm({ type: 'cash_in', amount: '', note: '' })
       load()
-    } finally {
+    } catch { alert('Not saved: no connection. Try again.') } finally {
       setSaving(false)
     }
   }
@@ -112,7 +113,7 @@ export default function ManageCashPage() {
             </thead>
             <tbody>
               {entries.map(e => {
-                const isOut = e.type === 'cash_out' || e.type === 'cash_drop'
+                const isOut = e.type === 'cash_out' || e.type === 'cash_drop' || e.type === 'float_out'
                 return (
                   <tr key={e.id} style={{ borderTop: '1px solid var(--divider, rgba(232,237,231,0.04))' }}>
                     <td className="px-5 py-2 capitalize">{(e.type ?? '').replace(/_/g, ' ')}</td>

@@ -2,6 +2,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
+import { creditNoteProblem, findCreditNote } from '@/lib/pos/credit-note'
+import { isCreditNoteCode } from '@/lib/pos/tenders'
+import { giftCardProblem } from '@/lib/pos/gift-card'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
 /**
@@ -13,19 +16,26 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
   const code = searchParams.get('code')?.toUpperCase().trim();
   if (!code) return NextResponse.json({ error: 'code required' }, { status: 400 });
 
+  if (isCreditNoteCode(code)) {
+    const found = await findCreditNote(supabase, bid, code);
+    if (found.error) return NextResponse.json({ error: found.error }, { status: 500 });
+    const no = creditNoteProblem(found.note);
+    if (no || !found.note) return NextResponse.json({ valid: false, error: no ?? 'Credit note not found' });
+    return NextResponse.json({ valid: true, card: { id: found.note.id, code: found.note.code, balance: Number(found.note.balance), expires_at: found.note.expires_at, kind: 'credit_note' } });
+  }
+
   const { data: card, error } = await supabase
     .from('pos_gift_cards')
-    .select('id, code, balance, initial_balance, recipient_name, expires_at, is_active')
+    .select('id, code, balance, initial_balance, recipient_name, expires_at, is_active, voided_at')
     .eq('business_id', bid)
     .eq('code', code)
+    .order('created_at', { ascending: true }).limit(1)
     .maybeSingle();
 
   if (error?.code === '42P01') return NextResponse.json({ valid: false, error: 'Gift cards not set up yet' });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (!card) return NextResponse.json({ valid: false, error: 'Gift card not found' });
-  if (!card.is_active) return NextResponse.json({ valid: false, error: 'Gift card has been cancelled' });
-  if ((card.balance ?? 0) <= 0) return NextResponse.json({ valid: false, error: 'Gift card has no remaining balance' });
-  if (card.expires_at && new Date(card.expires_at) < new Date()) return NextResponse.json({ valid: false, error: 'Gift card has expired' });
+  const no = giftCardProblem(card);
+  if (no || !card) return NextResponse.json({ valid: false, error: no ?? 'Gift card not found' });
 
   return NextResponse.json({
     valid: true,
@@ -70,9 +80,8 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (fetchErr?.code === '42P01') return NextResponse.json({ error: 'Gift cards table not set up' }, { status: 500 });
   if (fetchErr) return NextResponse.json({ error: fetchErr.message }, { status: 500 });
   if (!card) return NextResponse.json({ error: 'Gift card not found' }, { status: 404 });
-  if (!card.is_active) return NextResponse.json({ error: 'Gift card is cancelled' }, { status: 400 });
-  if (card.expires_at && new Date(card.expires_at) < new Date()) return NextResponse.json({ error: 'Gift card has expired' }, { status: 400 });
-  if (card.voided_at) return NextResponse.json({ error: 'Gift card has been voided' }, { status: 400 });
+  const no = giftCardProblem({ code, ...card });
+  if (no) return NextResponse.json({ error: no }, { status: 400 });
 
   const currentBalance = parseFloat(String(card.balance ?? 0));
   if (currentBalance <= 0) return NextResponse.json({ error: 'Gift card has no remaining balance' }, { status: 400 });

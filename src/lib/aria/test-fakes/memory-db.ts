@@ -4,15 +4,16 @@
  */
 type Row = Record<string, unknown>
 type Err = { message: string; code?: string } | null
-export interface MemoryDb { tables: Record<string, Row[]>; client: { from: (t: string) => unknown; rpc: (fn: string, a: Row) => unknown }; failNext: Record<string, string>; rpcs: Array<{ fn: string; args: Row }> }
+export interface MemoryDb { tables: Record<string, Row[]>; client: { from: (t: string) => unknown; rpc: (fn: string, a: Row) => unknown }; failNext: Record<string, string>; rpcs: Array<{ fn: string; args: Row }>; /** Give a function a body: what the real one does to the rows. */ rpc: Record<string, (args: Row, tables: Record<string, Row[]>) => unknown> }
 
 export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, string[][]> = {}): MemoryDb {
   let n = 0
-  const db: MemoryDb = { tables, failNext: {}, rpcs: [], client: null as never }
+  const db: MemoryDb = { tables, failNext: {}, rpcs: [], rpc: {}, client: null as never }
   const from = (t: string) => {
     tables[t] ??= []
     const tests: Array<(r: Row) => boolean> = []
     let op: 'select' | 'insert' | 'update' | 'delete' = 'select', payload: Row | Row[] = {}, head = false, max = Infinity
+    let by: { c: string; up: boolean } | null = null
     const run = (): { data: Row[]; error: Err; count: number } => {
       const failure = db.failNext[t + '.' + op]
       if (failure) { delete db.failNext[t + '.' + op]; return { data: [], error: { message: failure }, count: 0 } }
@@ -27,6 +28,7 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       const hit = tables[t].filter(r => tests.every(f => f(r)))
       if (op === 'update') hit.forEach(r => Object.assign(r, payload))
       if (op === 'delete') tables[t] = tables[t].filter(r => !hit.includes(r))
+      if (by) { const { c, up } = by; hit.sort((a, b) => String(a[c] ?? '').localeCompare(String(b[c] ?? '')) * (up ? 1 : -1)) }
       return { data: hit.slice(0, max).map(r => ({ ...r })), error: null, count: hit.length }
     }
     const q: Record<string, unknown> = {
@@ -39,7 +41,13 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       in: (c: string, v: unknown[]) => { tests.push(r => v.includes(r[c])); return q },
       is: (c: string, v: unknown) => { tests.push(r => (r[c] ?? null) === v); return q },
       not: (c: string, o: string, v: unknown) => { tests.push(r => (o === 'is' ? (r[c] ?? null) !== v : r[c] !== v)); return q },
-      order: () => q, limit: (k: number) => { max = k; return q },
+      gte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') >= String(v)); return q },
+      lte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') <= String(v)); return q },
+      ilike: (c: string, v: string) => { const t = v.replace(/%/g, '').toLowerCase(); tests.push(r => String(r[c] ?? '').toLowerCase().includes(t)); return q },
+      // a.eq.1,b.is.null — the simple form only
+      or: (expr: string) => { const parts = expr.split(',').map(x => x.split('.')); tests.push(r => parts.some(([c, o, v]) => o === 'is' ? r[c] == null : String(r[c]) === v)); return q },
+      range: (a: number, b: number) => { max = b - a + 1; return a === 0 ? q : { ...q, then: (f: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(f) } },
+      order: (c: string, o?: { ascending?: boolean }) => { by ??= { c, up: o?.ascending !== false }; return q }, limit: (k: number) => { max = k; return q },
       maybeSingle: async () => { const r = run(); return { data: r.data[0] ?? null, error: r.error } },
       single: async () => { const r = run(); return { data: r.data[0] ?? null, error: r.error ?? (r.data[0] ? null : { message: 'no rows' }) } },
       then: (a: (v: unknown) => unknown, b?: (e: unknown) => unknown) => Promise.resolve().then(run).then(r => ({ ...r, data: head ? null : r.data })).then(a, b),
@@ -50,7 +58,9 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
     from,
     rpc: (fn, args) => {
       db.rpcs.push({ fn, args })
-      const p = Promise.resolve({ data: null, error: null })
+      let out: { data: unknown; error: Err }
+      try { out = { data: db.rpc[fn]?.(args, tables) ?? null, error: null } } catch (e) { out = { data: null, error: { message: (e as Error).message } } }
+      const p = Promise.resolve(out)
       return Object.assign(p, { maybeSingle: () => p })
     },
   }

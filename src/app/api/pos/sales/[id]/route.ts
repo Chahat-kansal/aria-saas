@@ -1,16 +1,12 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
-import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { logSaleEdit } from '@/lib/pos/sale-audit';
 import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale';
-import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
-import { recordSaleMovements, VOID_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
+import { voidSale } from '@/lib/pos/void-sale';
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
@@ -91,49 +87,8 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       return NextResponse.json({ error: 'already_voided' }, { status: 400 });
     }
 
-    const { data: items } = await supabase
-      .from('pos_sale_items')
-      .select('product_id, quantity')
-      .eq('sale_id', saleId);
-
-    // INV-DECREMENT-FIX — was routed through reverse_outlet_inventory, which referenced
-    // pos_outlet_inventory.on_hand (real column: items_on_hand) and stock_movements columns that
-    // don't exist; every call threw, was caught by this route's own try/catch, and NEVER actually
-    // restored stock. Rerouted onto the same proven adjustOutletStock()/resolveOutletId() pair
-    // pos/sales/[id]/void/route.ts uses, plus a movement row so the restore isn't silent either.
-    const voidOutletId = await resolveOutletId(supabase, bid, existing.outlet_id ?? null);
-    const voidMovementLines: SaleMovementLine[] = [];
-    for (const item of (items ?? [])) {
-      if (!item.product_id) continue;
-      const { data: prod } = await supabase
-        .from('pos_products').select('track_stock, track_inventory').eq('id', item.product_id).maybeSingle();
-      if (!prod || !isStockTracked(prod)) continue;
-      try {
-        // SECURITY-P5 Tier 2 — supabaseAdmin (not the caller's session role) keeps this RPC callable
-        // after EXECUTE is revoked from anon/authenticated at the DB level.
-        await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: item.product_id, p_column: 'stock_quantity', p_amount: item.quantity }); // cache
-        const itemsOnHand = await adjustOutletStock(supabase, { businessId: bid, outletId: voidOutletId, productId: item.product_id, delta: Math.abs(Number(item.quantity)) }); // canonical
-        voidMovementLines.push({ itemId: item.product_id, quantitySold: Number(item.quantity), newStock: itemsOnHand });
-      } catch (err) {
-        console.warn('[void] inventory reverse failed:', err);
-      }
-    }
-    await recordSaleMovements(supabase, {
-      businessId: bid, saleId: saleId, saleNumber: (existing as { sale_number?: string | null }).sale_number ?? null,
-      lines: voidMovementLines, movementType: VOID_MOVEMENT_TYPE, outletId: voidOutletId, writtenBy: 'pos/sales/[id]:action=void',
-    });
-
-    await supabase.from('pos_sales').update({
-      status: 'voided',
-      last_edited_at: new Date().toISOString(),
-      last_edited_by: user.id,
-    }).eq('id', saleId);
-
-    // LOYALTY-FINISH — reverse any loyalty points earned on this sale. Never
-    // blocks the void itself; a reversal failure is logged, not fatal.
-    try {
-      await reverseEarnOnSale({ businessId: bid, saleId, totalAmount: Number(existing.total_amount ?? 0) });
-    } catch (e) { console.error('[pos/sales/[id] void] loyalty reversal failed:', (e as Error).message); }
+    const voided = await voidSale(supabase, { businessId: bid, sale: existing, userId: user.id, reason: typeof body.reason === 'string' ? body.reason : null, writtenBy: 'pos/sales/[id]:action=void' });
+    if (!voided.ok) return NextResponse.json({ error: voided.error }, { status: voided.status });
 
     await logSaleEdit(supabase, {
       sale_id: saleId, business_id: bid, edited_by: user.id,
@@ -154,7 +109,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       pos_user_id: await tillStaffId(supabase, bid, body.pos_user_id),
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(voided.warnings.length ? { warnings: voided.warnings } : {}) });
   }
 
   // ── add_comment ───────────────────────────────────────────────────

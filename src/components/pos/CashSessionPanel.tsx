@@ -24,6 +24,7 @@ interface Props {
 export default function CashSessionPanel({ registerId, outletId, onSessionClosed }: Props) {
   const [session, setSession] = useState<CashSession | null>(null)
   const [loading, setLoading] = useState(true)
+  const [expectedCash, setExpectedCash] = useState<number | null>(null)
   const [openingFloat, setOpeningFloat] = useState('0.00')
   const [openNotes, setOpenNotes] = useState('')
   const [opening, setOpening] = useState(false)
@@ -65,6 +66,12 @@ export default function CashSessionPanel({ registerId, outletId, onSessionClosed
     if (r.ok) {
       const d = await r.json()
       setSession(d.active_session ?? null)
+      // POS-1 — what the drawer should hold, from the server's one count (refunds, cash in and out included).
+      setExpectedCash(null)
+      if (d.active_session?.id) {
+        const t = await fetch(`/api/pos/cash-sessions/${d.active_session.id}`).then(x => x.ok ? x.json() : null).catch(() => null)
+        if (t?.till) setExpectedCash(Number(t.till.expectedCash))
+      }
     }
     setLoading(false)
   }, [registerId, outletId])
@@ -102,7 +109,7 @@ export default function CashSessionPanel({ registerId, outletId, onSessionClosed
 
   // Live variance preview
   const expectedCents = session
-    ? computeExpectedCashCents(Number(session.opening_float) || 0, Number(session.total_cash_sales) || 0, 0)
+    ? expectedCash !== null ? Math.round(expectedCash * 100) : computeExpectedCashCents(Number(session.opening_float) || 0, Number(session.total_cash_sales) || 0, 0)
     : 0
   const actualCents = Math.round(parseFloat(actualCash) * 100) || 0
   const varianceCents = computeVarianceCents(expectedCents, actualCents)

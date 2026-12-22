@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { toShow, type UnsavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales'
+import { paidByBalance, toShow, type UnsavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales'
 
 /** TILL-FIX-1 P3 — stays on screen until every sale is saved. It cannot be dismissed. */
 const METHOD: Record<string, string> = { card: 'Card', cash: 'Cash', split: 'Cash and card', gift_card: 'Gift card', direct_deposit: 'Direct deposit', preload: 'Store credit' }
@@ -54,6 +54,13 @@ export default function UnsavedSalesBar({ sales, businessId }: { sales: UnsavedS
                       : s.state === 'sending' ? 'Trying again now…'
                         : (s.reason ?? 'Waiting.') + (s.state === 'waiting' ? ' It keeps trying by itself.' : '')}
                 </div>
+                {!other && s.state === 'refused' && paidByBalance(s) && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12 }}>Nothing was taken from it. If the customer paid another way:</span>
+                    <button type="button" onClick={() => sales.payAnotherWay(s.ref, 'cash')} style={{ ...btn, border: '1px solid rgba(212,169,94,0.5)', background: 'transparent', color: '#F6E7CB' }}>Paid in cash</button>
+                    <button type="button" onClick={() => sales.payAnotherWay(s.ref, 'card')} style={{ ...btn, border: '1px solid rgba(212,169,94,0.5)', background: 'transparent', color: '#F6E7CB' }}>Paid by card</button>
+                  </div>
+                )}
               </div>
             )
           })}
