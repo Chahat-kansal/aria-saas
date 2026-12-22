@@ -2,8 +2,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { BadgeCheck, ExternalLink, Bell, BellOff, EyeOff, Eye, Loader2, Compass, MoreHorizontal, X, Phone, MapPin } from 'lucide-react'
+import { BadgeCheck, ExternalLink, Bell, BellOff, EyeOff, Eye, Loader2, Compass, Share2, X, Phone, MapPin } from 'lucide-react'
 import { PALETTE, BORDER, RADIUS, MAX_W } from '../theme'
+import { PUBLIC_ORIGIN } from '@/lib/public/site-url'
 import { MemberStatusCard, type YourStatus } from '../MemberStatusCard'
 import { LoopExplainerBanner } from '../LoopExplainerBanner'
 import { LeaderboardEntryCard } from '../LeaderboardEntryCard'
@@ -16,6 +17,9 @@ import { LeaderboardEntryCard } from '../LeaderboardEntryCard'
 
 interface BusinessProfile {
   id: string
+  slug?: string | null
+  google_review_link?: string | null
+  google_business_url?: string | null
   name: string
   industry: string | null
   city: string | null
@@ -69,6 +73,17 @@ export default function CafePage() {
   const [nickname, setNickname] = useState('')
   const [accountLinked, setAccountLinked] = useState(false)
   const [showVerifyNudge, setShowVerifyNudge] = useState(false)
+  const [note, setNote] = useState('')
+
+  // This button had no action at all.
+  async function share() {
+    const url = PUBLIC_ORIGIN + '/community/' + slug
+    try {
+      if (navigator.share) { await navigator.share({ title: profile?.business.name ?? 'Shop', url }); return }
+      await navigator.clipboard.writeText(url)
+      setNote('Link copied.')
+    } catch { /* the share sheet was closed */ }
+  }
 
   const load = useCallback(async () => {
     if (!slug) return
@@ -103,12 +118,13 @@ export default function CafePage() {
 
   async function follow() {
     if (!profile) return
-    setBusy(true)
-    await fetch('/api/community/follows', {
+    setBusy(true); setNote('')
+    const res = await fetch('/api/community/follows', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: profile.business.id, consent_marketing: consentMarketing, notifications_on: notificationsOn, nickname: nickname || undefined }),
-    })
+    }).catch(() => null)
     setShowFollowPanel(false); setBusy(false)
+    if (!res?.ok) { setNote('You are not following this shop yet: that could not be saved. Please try again.'); return }
     if (!accountLinked) setShowVerifyNudge(true)
     load()
   }
@@ -116,16 +132,20 @@ export default function CafePage() {
     if (!profile) return
     if (!confirm('Unfollow ' + (profile.business.name ?? 'this shop') + '?')) return
     setBusy(true)
-    await fetch('/api/community/follows?business_id=' + profile.business.id, { method: 'DELETE' })
-    setBusy(false); load()
+    const res = await fetch('/api/community/follows?business_id=' + profile.business.id, { method: 'DELETE' }).catch(() => null)
+    setBusy(false)
+    if (!res?.ok) { setNote('You still follow this shop: that could not be saved. Please try again.'); return }
+    load()
   }
   async function togglePref(key: 'notifications_on' | 'is_hidden', value: boolean) {
     if (!existing || !profile) return
     setExisting(prev => prev ? { ...prev, [key]: value } : prev)
-    await fetch('/api/community/follows', {
+    const before = existing[key]
+    const res = await fetch('/api/community/follows', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ business_id: profile.business.id, [key]: value }),
-    })
+    }).catch(() => null)
+    if (!res?.ok) { setExisting(prev => prev ? { ...prev, [key]: before } : prev); setNote('That could not be saved. Please try again.') }
   }
 
   if (loading) {
@@ -160,10 +180,12 @@ export default function CafePage() {
         <Link href="/community/discover" prefetch={false} aria-label="Discover" style={iconRound}>
           <Compass size={16} color={PALETTE.ink} />
         </Link>
-        <button aria-label="More" style={{ ...iconRound, cursor: 'pointer' }}>
-          <MoreHorizontal size={18} color={PALETTE.ink} />
+        <button aria-label="Share this shop" onClick={share} style={{ ...iconRound, cursor: 'pointer' }}>
+          <Share2 size={16} color={PALETTE.ink} />
         </button>
       </div>
+
+      {note && <p role="status" style={{ fontSize: 13, fontWeight: 600, color: PALETTE.ink, background: PALETTE.surfaceAlt, borderRadius: RADIUS.md, padding: '10px 14px', margin: '0 0 12px' }}>{note}</p>}
 
       <LoopExplainerBanner slug={slug} businessName={biz.name} linked={!!profile.your_status} initialDismissed={profile.banner_dismissed} />
 
@@ -360,10 +382,16 @@ export default function CafePage() {
         ) : tab === 'menu' ? (
           <div style={{ textAlign: 'center', padding: 28 }}>
             <p style={{ fontSize: 13, fontWeight: 700, letterSpacing: '-0.01em', margin: 0 }}>see what they sell</p>
-            <Link href={`/community/market`} prefetch={false} style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>browse marketplace →</Link>
+            <a href={`/menu/${biz.slug ?? slug}`} style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>see the menu →</a>
+            <div><Link href={`/community/market`} prefetch={false} style={{ ...whitePill, display: 'inline-flex', marginTop: 10 }}>browse marketplace →</Link></div>
           </div>
         ) : (
-          <p style={{ fontSize: 12, color: PALETTE.inkSoft, textAlign: 'center', padding: 28, fontWeight: 500 }}>reviews are coming soon.</p>
+          <div style={{ textAlign: 'center', padding: 28 }}>
+            <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: PALETTE.ink }}>{stats.rating != null ? `${ratingDisplay} stars on Google` : 'No rating yet'}</p>
+            {(biz.google_business_url || biz.google_review_link) && (
+              <a href={(biz.google_business_url || biz.google_review_link)!} target="_blank" rel="noopener noreferrer" style={{ ...limePill, display: 'inline-flex', marginTop: 12 }}>reviews on Google →</a>
+            )}
+          </div>
         )}
       </div>
 
