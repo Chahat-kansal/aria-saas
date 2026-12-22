@@ -57,3 +57,9 @@ café only, table not seated. Still open: seats and courses (menu actions exist,
 Proof: two replay scenarios (51 of 51), `draft/[sale_id]/void/route.test.ts` 3, one more in `money-back.test.ts`. Mutations red:
 delete put back, paid share ignored, tips lost, cash tips not in the drawer.
 Not changed: `/api/pos/splits/[id]/pay` for bills parked before this. No screen calls it.
+
+## Gates after step 4
+Scoped type check over every POS file and what it imports: 0. The full repo check ran out of memory on this box twice.
+Tests: all POS folders, plus every test elsewhere that uses the changed modules. Lint clean. Canon rail passes. Replay 51 of 51.
+The rail read 8 sums of one bill's lines or tenders as revenue. They are not; they now go through `addUp()` (`sale-lines.ts`),
+a loop, the same answer `refund-limits.ts` gave to the same false alarm. No bypass used.

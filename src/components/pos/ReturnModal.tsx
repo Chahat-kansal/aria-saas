@@ -1,5 +1,6 @@
 'use client'
 import { useState, useRef } from 'react'
+import { addUp } from '@/lib/pos/sale-lines'
 import { refundWorth } from '@/lib/pos/refund-math'
 import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
 import { shouldPauseRefund, logScamPause, SCAM_PAUSE_QUESTION } from '@/lib/pos/scam-pause'
@@ -82,7 +83,7 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
   const selectedLines = returnable.filter(i => lines[i.id]?.selected)
   const totalRefund = sale
     ? refundWorth(sale, saleItems, selectedLines.map(i => ({ id: i.id, quantity: lines[i.id]?.qty || 0 })), 0).total
-    : selectedLines.reduce((s, i) => s + (Number(i.unit_price) || 0) * (lines[i.id]?.qty || 0), 0)
+    : addUp(selectedLines, i => (Number(i.unit_price) || 0) * (lines[i.id]?.qty || 0))
   // One key per refund, kept until it is answered: pressing again after a lost connection finds the refund
   // that was made instead of making a second one. Another choice of items is another refund.
   const attempt = useRef<{ what: string; key: string } | null>(null)

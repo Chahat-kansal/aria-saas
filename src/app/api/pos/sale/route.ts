@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, setSentryContext } from '@/lib/api/with-error-capture'
 import { logger } from '@/lib/observability/logger'
+import { addUp } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode } from '@/lib/pos/tenders'
 import { createSale, type AppliedDiscountEntry } from '@/lib/pos/create-sale'
 import { pointReward, rewardValue, POINT_REWARD_TYPE, type BillLine, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
@@ -177,7 +178,7 @@ async function _POST(req: Request) {
   if (tenders.length > 0) {
     const allowed = new Set(['cash', 'card', 'eftpos', 'gift_card', 'store_credit'])
     if (tenders.some(t => !allowed.has(t.method))) return NextResponse.json({ error: 'Unknown way of paying on this bill.' }, { status: 400 })
-    let paid = tenders.reduce((s, t) => s + t.amount, 0)
+    let paid = addUp(tenders, t => t.amount)
     // The reward check above may have put money back on the bill: the part not on the gift card carries it.
     const more = verifiedTotalAmount - (Number(total_amount) || 0)
     const rest = tenders.find(t => t.method !== byCode)

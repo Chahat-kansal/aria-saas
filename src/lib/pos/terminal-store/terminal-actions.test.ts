@@ -148,7 +148,7 @@ describe('M22 sale path — processSale never waits for the network', () => {
       cart: [{ product: { id: 'p1', name: 'Flat White', price: 5 }, qty: 1, unitPrice: 5 }], customer: { id: 'c1', name: 'Jo' }, processing: false, roundedTotal: 5, ageVerified: false,
       giftCardWarnAmount: 100, scamAckRef: { current: 0 }, shouldPauseGiftCardSale: () => false, trainingMode: false, payMethod: 'card', splitCash: '', appliedDiscounts: [],
       businessId: 'b1', registerSession: { id: 'ses1' }, saleRef: { current: null }, SFX: { ching: () => events.push('ching') }, clearSale: () => events.push('clearSale'),
-      splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
+      addUp: () => 0, splitRef: { current: null }, orderType: 'takeaway', docketLabel: () => 'Table 4', // POS-1: how the order is served now goes with the sale
       subtotal: 5, taxAmount: 0.45, promoDiscount: 0, tendered: 0, change: 0, splitCardAmt: 0,
       localStorage: { setItem() {}, getItem: () => null }, BroadcastChannel: class { postMessage() {} close() {} }, setTimeout: () => 0, terminalActions, console,
       alert: (m: string) => events.push('alert ' + m), ...over,

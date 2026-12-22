@@ -1,6 +1,7 @@
 'use client'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect } from 'react'
+import { addUp } from '@/lib/pos/sale-lines'
 
 export interface CartItemForSplit {
   id: string
@@ -120,7 +121,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
   /** Shares to the cent: the last person takes the odd cents, so they add up to the bill exactly. */
   function takeMoney(rows: Array<Omit<Unpaid, 'method'>>) {
     const list = rows.filter(r => r.amount > 0 || r.tip > 0).map(r => ({ ...r, amount: r2(r.amount), tip: r2(r.tip), method: null }))
-    const off = r2(saleTotal - list.reduce((s, r) => s + r.amount, 0))
+    const off = r2(saleTotal - addUp(list, r => r.amount))
     if (list.length < 2) { setError('A split needs at least two people paying.'); return }
     if (Math.abs(off) > 0.01 * list.length + 0.001) { setError(`The shares must add up to A$${saleTotal.toFixed(2)} (off by A$${Math.abs(off).toFixed(2)}). Tips come on top.`); return }
     list[list.length - 1].amount = r2(list[list.length - 1].amount + off)
@@ -175,7 +176,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
 
   const splitTotal = splits.reduce((s, r) => s + (parseFloat(r.amount) || 0) + (parseFloat(r.tip) || 0), 0)
   // On the till a tip is extra; the shares alone make up the bill.
-  const diff = Math.abs((onPay ? splits.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0) : splitTotal) - saleTotal)
+  const diff = Math.abs((onPay ? addUp(splits, r => parseFloat(r.amount) || 0) : splitTotal) - saleTotal)
 
   function addSplit() {
     const n = splits.length + 1

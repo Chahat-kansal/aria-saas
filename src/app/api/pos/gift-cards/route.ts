@@ -20,7 +20,9 @@ function generateCode(): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function getBiz(supabase: any, userId: string) {
   // The business the till is on. A second business's cards were issued and listed under the first one.
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
+  const { data: active, error: activeErr } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
+  // Not knowing which business this is must not become "the first one": the card would be issued there.
+  if (activeErr) { console.error('[gift-cards] active business unread:', activeErr.message); return null }
   if (active?.business_id) return { id: active.business_id as string }
   const { data } = await supabase.from('businesses')
     .select('id').eq('user_id', userId).eq('is_active', true)

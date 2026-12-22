@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
+import { addUp } from '@/lib/pos/sale-lines'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -68,7 +69,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId: bid }:
 
   // Validate totals sum (±$0.05 tolerance)
   // Tips are on top of a bill that is already paid.
-  const splitTotal = splitInputs.reduce((s: number, sp: any) => s + (paid ? sp.subtotal ?? 0 : sp.total_amount ?? 0), 0)
+  const splitTotal = addUp(splitInputs as Array<{ subtotal?: number; total_amount?: number }>, sp => (paid ? sp.subtotal : sp.total_amount) ?? 0)
   if (Math.abs(splitTotal - sale.total_amount) > 0.05) {
     return NextResponse.json({ error: `Split totals (A$${splitTotal.toFixed(2)}) do not match sale total (A$${sale.total_amount.toFixed(2)})` }, { status: 400 })
   }

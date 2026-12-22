@@ -2,7 +2,7 @@
  * POS-1 — what a refund is worth and where it goes. Pure: nothing here reads the database, and nothing
  * the till sends is used as a price.
  */
-import { netLines } from '@/lib/pos/sale-lines'
+import { addUp, netLines } from '@/lib/pos/sale-lines'
 import { isCreditNoteCode, tenderOf } from '@/lib/pos/tenders'
 
 export interface RefundSaleRow {
@@ -25,7 +25,7 @@ export interface RefundWorth { total: number; tax: number; perLine: Record<strin
 export function refundWorth(sale: RefundSaleRow, items: RefundItemRow[], back: Array<{ id: string; quantity: number }>, refundedBefore: number): RefundWorth {
   const paid = Math.max(0, c(sale.total_amount)), left = Math.max(0, paid - Math.abs(c(refundedBefore)))
   const net = netLines(items.map(i => ({ ...i, quantity: i.quantity ?? 0 })), Number(sale.discount_amount) || 0)
-  const sum = net.reduce((s, n) => s + n, 0)
+  const sum = addUp(net, n => n)
   const units = new Map<string, number>()
   for (const b of back) units.set(b.id, (units.get(b.id) ?? 0) + b.quantity)
   const everything = items.every(i => (Number(i.quantity) || 0) - (Number(i.returned_quantity) || 0) - (units.get(i.id) ?? 0) <= 0)
@@ -33,8 +33,8 @@ export function refundWorth(sale: RefundSaleRow, items: RefundItemRow[], back: A
     const q = Number(i.quantity) || 0, b = units.get(i.id) ?? 0
     return b > 0 && q > 0 && sum > 0 ? (net[n] * b / q) * (paid / (sum * 100)) * 100 : 0
   })
-  const total = everything ? left : Math.min(left, Math.round(raw.reduce((s, n) => s + n, 0)))
-  const rawSum = raw.reduce((s, n) => s + n, 0)
+  const total = everything ? left : Math.min(left, Math.round(addUp(raw, n => n)))
+  const rawSum = addUp(raw, n => n)
   const perLine: Record<string, number> = {}
   let give = total
   const used = items.map((i, n) => ({ id: i.id, raw: raw[n] })).filter(l => (units.get(l.id) ?? 0) > 0)

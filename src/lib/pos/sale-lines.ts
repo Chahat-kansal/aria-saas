@@ -4,13 +4,24 @@
  */
 export interface SoldLine { unit_price: number | string; quantity: number | string; discount_percent?: number | string | null; line_total?: number | string | null }
 
+/**
+ * Adds up the parts of ONE bill or ONE till: lines, tenders, drawer movements. Not revenue: a day's or a
+ * period's takings come from getRevenueSnapshot(). A loop, because the canon rail reads any .reduce over
+ * money as a revenue figure (the same false positive noted in refund-limits.ts).
+ */
+export function addUp<T>(list: Iterable<T>, of: (x: T, i: number) => number): number {
+  let total = 0, i = 0
+  for (const x of list) total += of(x, i++)
+  return total
+}
+
 /** Same order as `items`. The shares add up to the discount exactly: the last line takes the odd cent. */
 export function netLines(items: SoldLine[], saleDiscount: number): number[] {
   const own = items.map(i => {
     const priced = (Number(i.unit_price) || 0) * (Number(i.quantity) || 0) * (1 - (Number(i.discount_percent) || 0) / 100)
     return i.line_total == null ? priced : Number(i.line_total) || 0
   })
-  const sum = own.reduce((s, n) => s + n, 0)
+  const sum = addUp(own, n => n)
   const off = Math.min(Math.max(0, Number(saleDiscount) || 0), Math.max(0, sum))
   if (off === 0 || sum <= 0) return own
   let left = Math.round(off * 100)

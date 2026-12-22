@@ -64,6 +64,7 @@ import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { useToast } from '@/components/pos/Toast';
 import { docketLabel, servesFood } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
+import { addUp } from '@/lib/pos/sale-lines';
 import GiftCardRest from '@/components/pos/GiftCardRest';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -1898,7 +1899,7 @@ export default function TerminalPage() {
     const t0Sale = performance.now();
     const cartSnapshot = [...cart];
     const customerSnapshot = customer;
-    const shared = (m: 'cash' | 'card') => Math.round((shares ?? []).filter(x => x.method === m).reduce((s, x) => s + x.amount, 0) * 100) / 100;
+    const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
     const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;

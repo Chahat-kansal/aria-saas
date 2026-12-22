@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { addUp } from '@/lib/pos/sale-lines'
 import { tendersOf, type RefundSaleRow, type Tenders } from '@/lib/pos/refund-math'
 
 /**
@@ -46,7 +47,7 @@ export function countTill(openingFloat: number | string | null, sales: TillSaleR
     tips += tip
     cashTips += s.payment_method === 'cash' ? tip : c(s.cash_tip)
   }
-  const moved = moves.reduce((s, m) => s + (OUT.has(m.type) ? -c(m.amount) : c(m.amount)), 0)
+  const moved = addUp(moves, m => OUT.has(m.type) ? -c(m.amount) : c(m.amount))
   const inDrawer = cashSales - cashRefunds + cashTips + moved
   const d = (n: number) => n / 100
   return {

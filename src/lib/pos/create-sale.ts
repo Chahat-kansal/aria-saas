@@ -12,7 +12,7 @@ import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/cre
 import { spendPreload } from '@/lib/loyalty/preload'
 import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
 import { nameWithoutOptions, optionTexts, servesFood } from '@/lib/pos/kitchen-text'
-import { netLines } from '@/lib/pos/sale-lines'
+import { addUp, netLines } from '@/lib/pos/sale-lines'
 
 // POS-SALE-CONSOLIDATE-1 — the single place a sale is created, items are inserted, and every
 // downstream effect fires. Extracted from pos/sale/route.ts (the primary, most complete, most
@@ -224,7 +224,7 @@ async function computeTax(
   // "GST exempt" on the product (the import and the editor set it) means 0, whatever rate the till sent.
   const rateOf = (i: CreateSaleItem) => (gstFree.has(i.product_id) ? 0 : i.tax_rate == null ? 10 : Number(i.tax_rate) || 0)
   // A line without a tax code is taxed at its own rate (10% inside the price, or 0 for GST-free).
-  const uncoded = items.reduce((s, i, n) => codeOf(i) ? s : s + net[n] - net[n] / (1 + rateOf(i) / 100), 0)
+  const uncoded = addUp(items, (i, n) => codeOf(i) ? 0 : net[n] - net[n] / (1 + rateOf(i) / 100))
   const flat = { total: +uncoded.toFixed(2), breakdown: [] as unknown[] }
   const anyCode = items.some(codeOf)
   // Nothing special on this bill: the till's own figure stands, as before.
@@ -252,11 +252,11 @@ async function computeTax(
     }))
     const result = computeSaleTax(taxLines.filter(l => l.tax_code_id && known.has(l.tax_code_id)), taxCodesRes.data ?? [], (outletOvRes.data ?? []) as Parameters<typeof computeSaleTax>[2], (holidaysRes.data ?? []) as Parameters<typeof computeSaleTax>[3], customerRes.data ?? null, new Date())
     // A line whose code was switched off is treated like one without a code, not as tax-free.
-    const lost = items.reduce((s, i, n) => { const c = codeOf(i); return !c || known.has(c) ? s : s + net[n] - net[n] / (1 + rateOf(i) / 100) }, 0)
+    const lost = addUp(items, (i, n) => { const c = codeOf(i); return !c || known.has(c) ? 0 : net[n] - net[n] / (1 + rateOf(i) / 100) })
     return { total: +(result.total_tax + flat.total + lost).toFixed(2), breakdown: result.tax_breakdown }
   } catch (e) {
     logger.error('createSale tax codes unread — flat rate used', { businessId, error: (e as Error).message })
-    const all = items.reduce((s, i, n) => s + net[n] - net[n] / (1 + rateOf(i) / 100), 0)
+    const all = addUp(items, (i, n) => net[n] - net[n] / (1 + rateOf(i) / 100))
     return { total: +all.toFixed(2), breakdown: [] }
   }
 }
