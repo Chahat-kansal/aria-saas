@@ -166,3 +166,32 @@ Two plausible implementations, no instruction → took the one that preserves ob
   mutation check       (A) commit rule put back to "last attempted" → 1 red; (B) `processing` initial false→true → 1
                        red. Restored → 23/23.
   NOT done, and why    no handler/effect/JSX touched.
+
+---
+
+## MERGE — local `main` into the branch (after P5)
+
+  87 commits behind; clean merge. `main` had changed one line of the terminal page (STEAL-1: `customer_id` in the
+  display payload); it is kept. All replays re-run on the merged tree before going on → 23/23.
+
+---
+
+## PHASE 6 — slice `cart` (15), the hot path — **149 of 149; 0 `useState` left on the page**
+
+  files changed        terminal/page.tsx (15 declarations, `useState` dropped from the react import) ·
+                       terminal-store.test.ts (cart replay, tap-before-background test)
+  sibling sweep        15 expected, 15 migrated; `grep -c useState page.tsx` → 1, a comment
+  whole-page proof     mechanically turning the 149 `posStore.slice<T>('k', init)` back into `useState<T>(init)` and
+                       diffing against `main`'s page leaves exactly 5 lines: the react import, the store import with
+                       its comment, and the `useTerminalStore()` line with its comment. Nothing else differs.
+  replay               tap, tap, tap (addToCartDirect) → qty/remove → discounts → suggestions → clearSale → the next
+                       customer's first item while the last sale's POST is still out. OLD/NEW/mixed, 2 clicks.
+  the right React      vitest resolves npm react **18.2.0**; the till runs the build **Next 14.2.35 ships
+                       (18.3.0-canary-178c267a4e)**. The whole suite was bundled against that build and run in both
+                       its development and production forms: 25/25 and 25/25. One difference exists on npm 18.2 only
+                       (a tap that lands before a background update has rendered is painted together with it, not in
+                       two paints); on the build the till runs, OLD and NEW are identical there too.
+  mutation check       (A) `ageVerified` initial false→true → 1 red; (B) updaters fed the last RENDERED value rather
+                       than the current one (the lost-item bug: two quick taps, one line) → 11 red. Restored → 25/25.
+  gates                scoped tsc 0 · eslint 0 errors (19 warnings, see P1)
+  NOT done, and why    no handler/effect/JSX touched.

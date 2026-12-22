@@ -1,7 +1,7 @@
 // force-recompile:1779337019
 'use client'
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost';
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useCallback, useRef, useMemo } from 'react';
 import { BAKED_GLOWS } from '@/lib/anim/baked-glows.generated';
 import type { OrderType } from '@/components/pos/OrderTypeSelector';
 import type { CustomerDetails } from '@/components/pos/CustomerCaptureModal';
@@ -226,7 +226,7 @@ export default function TerminalPage() {
   };
 
   /* ── Cart ─────────────────────────────────────────────────────── */
-  const [cart,           setCart]           = useState<CartItem[]>([]);
+  const [cart,           setCart]           = posStore.slice<CartItem[]>('cart', []);
   /**
    * POS-INTEGRITY-1 §2.3 — this cart's identity, minted ONCE and reused for every attempt at
    * paying it. It is the `clientSaleRef` half of the sale's idempotency key.
@@ -289,16 +289,16 @@ export default function TerminalPage() {
     window.addEventListener('aria:business-changed', handleBusinessChange)
     return () => window.removeEventListener('aria:business-changed', handleBusinessChange)
   }, [])
-  const [selectedItem,   setSelectedItem]   = useState<string | null>(null);
+  const [selectedItem,   setSelectedItem]   = posStore.slice<string | null>('selectedItem', null);
   const [customer,       setCustomer]       = posStore.slice<Customer | null>('customer', null);
   const [customerSearch, setCustomerSearch] = posStore.slice('customerSearch', '');
   const [customerResults, setCustomerResults] = posStore.slice<Customer[]>('customerResults', []);
   const [displaySuggestion, setDisplaySuggestion] = posStore.slice<{ id: string; offer_text: string; discount_pct: number } | null>('displaySuggestion', null);
   const [suggestionLoading, setSuggestionLoading] = posStore.slice('suggestionLoading', false);
-  const [lastAddedId,    setLastAddedId]    = useState<string | null>(null);
-  const [agentUpsellProduct, setAgentUpsellProduct] = useState<Product | null>(null);
-  const [discountMode,   setDiscountMode]   = useState<'pct' | 'amt' | null>(null);
-  const [discountVal,    setDiscountVal]    = useState('');
+  const [lastAddedId,    setLastAddedId]    = posStore.slice<string | null>('lastAddedId', null);
+  const [agentUpsellProduct, setAgentUpsellProduct] = posStore.slice<Product | null>('agentUpsellProduct', null);
+  const [discountMode,   setDiscountMode]   = posStore.slice<'pct' | 'amt' | null>('discountMode', null);
+  const [discountVal,    setDiscountVal]    = posStore.slice('discountVal', '');
 
   /* ── Commission / sale attribution ───────────────────────────── */
   const [servedBy,       setServedBy]       = posStore.slice<string>('servedBy', '');
@@ -350,10 +350,10 @@ export default function TerminalPage() {
 
   /* ── UI ───────────────────────────────────────────────────────── */
   const [showOutletDropdown, setShowOutletDropdown] = posStore.slice('showOutletDropdown', false);
-  const [search,           setSearch]           = useState('');
-  const [activeCategory,   setActiveCategory]   = useState<string | null>(null);
+  const [search,           setSearch]           = posStore.slice('search', '');
+  const [activeCategory,   setActiveCategory]   = posStore.slice<string | null>('activeCategory', null);
   const [showParked,       setShowParked]       = posStore.slice('showParked', false);
-  const [mobileTab,        setMobileTab]        = useState<'products' | 'cart' | 'aria'>('products');
+  const [mobileTab,        setMobileTab]        = posStore.slice<'products' | 'cart' | 'aria'>('mobileTab', 'products');
 
   /* ── Product grid layout prefs ────────────────────────────────── */
   const [productGridOrder, setProductGridOrder] = posStore.slice<Record<string, string[]> | null>('productGridOrder', null);
@@ -376,7 +376,7 @@ export default function TerminalPage() {
   const [savingMissed,    setSavingMissed]    = posStore.slice('savingMissed', false);
 
   /* ── Age verification ──────────────────────────────────────────── */
-  const [ageVerified,    setAgeVerified]    = useState(false);
+  const [ageVerified,    setAgeVerified]    = posStore.slice('ageVerified', false);
   const [showAgeModal,   setShowAgeModal]   = posStore.slice('showAgeModal', false);
 
   /* ── SCAM-FIX-1 P2 — "coached by a scammer" pause (local check, no network wait) ── */
@@ -392,8 +392,8 @@ export default function TerminalPage() {
   }, []);
 
   /* ── Product suggestions (/api/aria/pos-suggestions) ───────────── */
-  const [suggestions,        setSuggestions]        = useState<Array<{ id: string; name: string; price: number }>>([]);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestions,        setSuggestions]        = posStore.slice<Array<{ id: string; name: string; price: number }>>('suggestions', []);
+  const [suggestionsLoading, setSuggestionsLoading] = posStore.slice('suggestionsLoading', false);
 
   /* ── Barcode external lookup (/api/products/barcode-lookup) ────── */
   const [barcodeLookupHit,  setBarcodeLookupHit]  = posStore.slice<GlobalProductHit | null>('barcodeLookupHit', null);
@@ -470,7 +470,7 @@ export default function TerminalPage() {
 
   // Layout system — additive
   const [currentLayout, setLayout] = posStore.slice<TerminalLayout>('currentLayout', 'grid');
-  const [recentProductIds, setRecentProductIds] = useState<string[]>([]);
+  const [recentProductIds, setRecentProductIds] = posStore.slice<string[]>('recentProductIds', []);
   const [businessType, setBusinessType] = posStore.slice<string>('businessType', 'liquor');
   const [terminalLayoutOverride, setTerminalLayoutOverride] = posStore.slice<TerminalLayout | null>('terminalLayoutOverride', null);
   const [showCafeSetup, setShowCafeSetup] = posStore.slice('showCafeSetup', false);
@@ -520,8 +520,8 @@ export default function TerminalPage() {
   const [pendingRedemption, setPendingRedemption] = posStore.slice<PendingRedemption | null>('pendingRedemption', null);
 
   // Discounts & promotions — Sprint I, cafe-only
-  const [appliedDiscounts, setAppliedDiscounts] = useState<AppliedDiscount[]>([])
-  const [manualDiscountAmt, setManualDiscountAmt] = useState(0)
+  const [appliedDiscounts, setAppliedDiscounts] = posStore.slice<AppliedDiscount[]>('appliedDiscounts', [])
+  const [manualDiscountAmt, setManualDiscountAmt] = posStore.slice('manualDiscountAmt', 0)
 
   // Training mode — additive
   const [trainingMode, setTrainingMode] = posStore.slice('trainingMode', false);

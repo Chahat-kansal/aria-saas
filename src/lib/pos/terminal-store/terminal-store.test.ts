@@ -195,6 +195,33 @@ describe('M22 mechanism — store setter == useState setter', () => {
     expect(await go(true)).toEqual(await go(false));
   });
 
+  it('a tap landing before a background update has rendered: the tap paints at once, same final state', async () => {
+    // A set made after an await waits for React's next task; a tap can arrive first. On the React
+    // that Next 14.2 ships (18.3 canary — what the till runs) OLD and NEW are identical: one commit
+    // with both values. On npm's react 18.2 (what vitest resolves) useState paints the tap alone and
+    // then again with the background value, where the store paints both at once. So this asserts what
+    // holds on both builds: nothing lost, nothing late. (RUN-M22 P6 records the run on Next's build.)
+    const go = async (store: boolean) => {
+      const host = document.createElement('div'); document.body.appendChild(host);
+      const probe: Probe = { renders: 0, commits: 0, snapshots: [], setters: [], latest: {} };
+      const root = createRoot(host);
+      flushSync(() => root.render(React.createElement(Harness, { decls: KEYS3.map(d => ({ ...d, store })), probe, onClick: s => s.processing(true) })));
+      let afterTap: unknown;
+      await new Promise<void>(done => setTimeout(() => {
+        probe.setters[0].search('background');
+        host.querySelector('#go')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        queueMicrotask(() => { afterTap = probe.snapshots.at(-1)!.processing; done(); });
+      }, 5));
+      await tick(30);
+      const last = probe.snapshots.at(-1);
+      root.unmount(); host.remove();
+      return { afterTap, last };
+    };
+    const old = await go(false);
+    expect(old).toEqual({ afterTap: true, last: { cart: [], selectedItem: null, search: 'background', processing: true } });
+    expect(await go(true)).toEqual(old);
+  });
+
   it('setter identity is stable across renders (no effect/useCallback churn)', async () => {
     const r = await run(KEYS3.map(d => ({ ...d, store: true })), s => { s.search('a'); }, 3);
     expect(r.setters.length).toBeGreaterThan(1);
@@ -237,7 +264,7 @@ describe('M22 slices — shape', () => {
 });
 
 /** Which slices are migrated onto the store so far. Each phase adds its slices here. */
-const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer', 'itemPrompts', 'payment'];
+const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer', 'itemPrompts', 'payment', 'cart'];
 
 describe('M22 declarations — the page against the pre-M22 baseline', () => {
   const page = parseStateDecls(readFileSync(PAGE, 'utf8'));
@@ -437,6 +464,34 @@ const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<v
     set('setShowParked')((v: unknown) => !v); set('setShowSplitModal')(true); set('setSplitSaleId')('real'); set('setShowSplitModal')(false);
     set('setDirectDepositRef')('ref'); set('setDirectDepositName')('n'); set('setGiftCardCode')('GC');
     set('setEodMarkdown')({ discount_pct: 20, name: 'EOD', category_id: null }); set('setSurchargeRules')([]); set('setGiftCardWarnAmount')(150);
+  },
+  // the hot path: two taps on one product (addToCartDirect), qty, discounts, suggestions, clearSale,
+  // parked restore, then the background half touching the NEXT customer's cart state
+  cart: async s => {
+    const set = S(s);
+    type Line = { id: string; qty: number };
+    const add = (id: string) => {
+      set('setCart')((c: unknown) => { const cs = c as Line[]; return cs.find(l => l.id === id) ? cs.map(l => l.id === id ? { ...l, qty: l.qty + 1 } : l) : [...cs, { id, qty: 1 }]; });
+      set('setSelectedItem')(id); set('setLastAddedId')(id); set('setAgentUpsellProduct')(id === 'p2' ? { id: 'up' } : null);
+      set('setRecentProductIds')((prev: unknown) => [id, ...(prev as string[]).filter(x => x !== id)].slice(0, 8));
+      set('setSearch')(''); set('setMobileTab')('cart');
+    };
+    add('p1'); add('p1'); add('p2');
+    await net();
+    set('setCart')((c: unknown) => (c as Line[]).filter(l => l.id !== 'p2'));
+    set('setDiscountMode')('pct'); set('setDiscountVal')('10'); set('setManualDiscountAmt')(1.25);
+    set('setAppliedDiscounts')((d: unknown) => [...(d as unknown[]), { id: 'd', amount_off: 2 }]);
+    set('setSuggestionsLoading')(true); await net(); set('setSuggestions')([{ id: 's', name: 'Muffin', price: 5 }]); set('setSuggestionsLoading')(false);
+    set('setAgeVerified')(true); set('setActiveCategory')('Coffee'); set('setSearch')('flat');
+    await net();
+    // clearSale — every set in one batch
+    set('setCart')([]); set('setSelectedItem')(null); set('setDiscountMode')(null); set('setDiscountVal')('');
+    set('setAgeVerified')(false); set('setSuggestions')([]); set('setAppliedDiscounts')([]); set('setManualDiscountAmt')(0);
+    // next customer's first item is rung up while the last sale's POST is still in flight
+    await net();
+    add('p3');
+    await net();
+    set('setMobileTab')('products'); set('setActiveCategory')(null);
   },
 };
 
