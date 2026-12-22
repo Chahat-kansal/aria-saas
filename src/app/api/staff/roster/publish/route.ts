@@ -11,6 +11,8 @@ import { summariseRoster } from '@/lib/staff/roster'
 import { shiftNoticeParts, shiftSmsText } from '@/lib/staff/roster-notify'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import type { ShiftEntry } from '@/lib/staff/roster'
+import { usableShifts } from '@/lib/staff/roster-shape'
+import { saveWeek, type SaveWeekResult } from '@/lib/staff/roster-store'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
@@ -62,27 +64,26 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error
   const body = parsed.data
   const weekStart = String(body.week_start ?? '')
-  const shifts = Array.isArray(body.shifts) ? body.shifts as ShiftEntry[] : []
   if (!weekStart) return NextResponse.json({ error: 'week_start required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses').select('name').eq('id', bid).maybeSingle()
   const bizName = (biz as { name?: string } | null)?.name ?? 'Your employer'
   const venueTz = await resolveBusinessTimezone(bid)
+  // ROSTER-ONE — staff are told only about shifts they can open: the stored shape, or a 400.
+  const { shifts, skipped } = usableShifts(body.shifts, venueTz)
+  if (skipped) return NextResponse.json({ error: `${skipped} of these shifts have no person or no valid start and end time. Fix them, then publish.` }, { status: 400 })
   const summary = summariseRoster(shifts, { timezone: venueTz })
 
-  const rosterData = {
-    business_id: bid, week_start: weekStart, shifts,
-    total_hours: summary.total_hours, total_cost_cents: summary.total_cost_cents,
-    published: true, published_at: new Date().toISOString(), status: 'published',
-    updated_at: new Date().toISOString(),
-  }
   // LIVE-REPAIR-4 C1 — a roster that was not saved must not be announced to staff.
-  const { data: existing, error: existingErr } = await supabase.from('pos_rosters').select('id').eq('business_id', bid).eq('week_start', weekStart).maybeSingle()
-  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
-  const { error: writeErr } = existing
-    ? await supabase.from('pos_rosters').update(rosterData).eq('id', String(existing.id))
-    : await supabase.from('pos_rosters').insert(rosterData)
-  if (writeErr) return NextResponse.json({ error: writeErr.message }, { status: 500 })
+  let saved: SaveWeekResult
+  try {
+    saved = await saveWeek(supabase, {
+      businessId: bid, weekStart, timezone: venueTz, shifts, totalHours: summary.total_hours, totalCostCents: summary.total_cost_cents, status: 'published', replace: true,
+    })
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not read the roster' }, { status: 500 })
+  }
+  if (!saved.ok) return NextResponse.json({ error: 'error' in saved ? saved.error : 'The roster could not be saved.' }, { status: 500 })
 
   const shiftsByStaff = new Map<string, ShiftEntry[]>()
   for (const s of shifts) {
