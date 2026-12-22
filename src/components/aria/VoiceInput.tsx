@@ -55,6 +55,30 @@ export default function VoiceInput({ onTranscript, disabled }: Props) {
     return () => { cancelled = true; window.removeEventListener(VOICE_PREFS_EVENT, sync); takeRef.current?.cancel() }
   }, [])
 
+  /** The browser's own recogniser, one sentence. False when it could not start. */
+  const listenInBrowser = useCallback((): boolean => {
+    const w = window as unknown as Record<string, unknown>
+    const SpeechRecognitionAPI = (w['SpeechRecognition'] ?? w['webkitSpeechRecognition']) as SpeechRecognitionCtor | undefined
+    if (!SpeechRecognitionAPI) return false
+
+    const recognition = new SpeechRecognitionAPI()
+    recognition.continuous = false
+    recognition.interimResults = false
+    recognition.lang = bcp47(language)
+
+    recognition.onresult = (e) => {
+      const transcript = e.results[0]?.[0]?.transcript ?? ''
+      if (transcript.trim()) { setServerNote(null); onTranscript(transcript.trim()) }
+    }
+    recognition.onend = () => setListening(false)
+    recognition.onerror = () => setListening(false)
+
+    recognitionRef.current = recognition
+    try { recognition.start() } catch { return false }
+    setListening(true)
+    return true
+  }, [language, onTranscript])
+
   const finishTake = useCallback(async (take: Take, wavPromise: Promise<Blob | null>) => {
     const wav = await wavPromise
     if (takeRef.current === take) takeRef.current = null
@@ -70,9 +94,12 @@ export default function VoiceInput({ onTranscript, disabled }: Props) {
     }
     // The server path failed (key revoked, provider down): fall back to the browser's own
     // recogniser for the rest of this visit, and say so on the button rather than failing silently.
-    setServer(false)
-    setServerNote('Server dictation is unavailable (' + out.reason + ') — using this browser’s dictation instead.')
-  }, [language, onTranscript])
+    if (supported) setServer(false)
+    // GAPS-1 (B5) — the sentence just spoken is gone (a browser cannot transcribe a recording), so say
+    // so and start listening again at once, rather than leaving the owner to work out it was lost.
+    const listeningAgain = listenInBrowser()
+    setServerNote(listeningAgain ? 'I missed that — please say it again. Listening now.' : 'I missed that. Tap the mic and say it again.')
+  }, [language, onTranscript, listenInBrowser, supported])
 
   const toggleServer = useCallback(async () => {
     if (takeRef.current) {
@@ -102,41 +129,28 @@ export default function VoiceInput({ onTranscript, disabled }: Props) {
       return
     }
 
-    const w = window as unknown as Record<string, unknown>
-    const SpeechRecognitionAPI = (w['SpeechRecognition'] ?? w['webkitSpeechRecognition']) as SpeechRecognitionCtor | undefined
-    if (!SpeechRecognitionAPI) return
-
-    const recognition = new SpeechRecognitionAPI()
-    recognition.continuous = false
-    recognition.interimResults = false
-    recognition.lang = bcp47(language)
-
-    recognition.onresult = (e) => {
-      const transcript = e.results[0]?.[0]?.transcript ?? ''
-      if (transcript.trim()) onTranscript(transcript.trim())
-    }
-    recognition.onend = () => setListening(false)
-    recognition.onerror = () => setListening(false)
-
-    recognitionRef.current = recognition
-    recognition.start()
-    setListening(true)
-  }, [listening, supported, onTranscript, server, toggleServer, language])
+    listenInBrowser()
+  }, [listening, supported, server, toggleServer, listenInBrowser])
 
   if (!supported && !server) return null
 
   return (
+    <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
+    {serverNote && (
+      <span role="status" style={{ position: 'absolute', bottom: 'calc(100% + 8px)', right: 0, width: 200, padding: '8px 10px', borderRadius: 10, background: '#101828', color: '#fff', fontSize: 12.5, lineHeight: 1.4, zIndex: 80 }}>{serverNote}</span>
+    )}
     <button
       type="button"
       onClick={toggle}
       disabled={disabled || transcribing}
       aria-busy={transcribing}
+      aria-label={listening ? 'Stop listening' : 'Speak to Aria'}
       title={serverNote ?? (transcribing ? 'Writing down what you said…' : listening ? 'Stop listening' : 'Speak your question')}
       className="flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center transition-all disabled:opacity-40"
       style={{
-        background: listening ? 'rgba(239,68,68,0.15)' : 'rgba(255,255,255,0.06)',
-        border: `1px solid ${listening ? 'rgba(239,68,68,0.5)' : 'rgba(255,255,255,0.1)'}`,
-        color: listening ? '#ef4444' : 'rgba(255,255,255,0.5)',
+        background: listening ? 'rgba(239,68,68,0.15)' : 'var(--voice-bg, rgba(255,255,255,0.06))',
+        border: `1px solid ${listening ? 'rgba(239,68,68,0.5)' : 'var(--voice-line, rgba(255,255,255,0.1))'}`,
+        color: listening ? '#ef4444' : 'var(--voice-ink, rgba(255,255,255,0.5))',
       }}
     >
       {listening ? (
@@ -150,5 +164,6 @@ export default function VoiceInput({ onTranscript, disabled }: Props) {
         </svg>
       )}
     </button>
+    </span>
   )
 }

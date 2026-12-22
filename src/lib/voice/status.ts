@@ -1,6 +1,7 @@
 import type { SpeechProviderId, VoiceEnv } from './types'
 import { PROVIDER_ENV, PROVIDER_ORDER, isConfigured, languageRouting, providerOrder } from './select'
 import { monthlyPlivoEstimate, monthlySpeechEstimate, CAFE_ASSUMPTIONS, VOICE_PRICES_READ } from './pricing'
+import { workingVoiceEnv, type VoiceHealth } from './health'
 import { telephonyStatus, type TelephonyStatus } from './telephony/status'
 
 /**
@@ -39,6 +40,8 @@ export interface VoiceStatus {
     id: SpeechProviderId
     name: string
     connected: boolean
+    /** GAPS-1 — the key is set but the provider refused it, so this provider is not used. */
+    refused: boolean
     env: Array<{ name: string; set: boolean; required: boolean }>
     console: string
     does: string
@@ -51,14 +54,16 @@ export interface VoiceStatus {
   pricesRead: string
 }
 
-export function voiceStatus(env: VoiceEnv): VoiceStatus {
-  const ord = providerOrder(env)
+export function voiceStatus(env: VoiceEnv, health: Partial<Record<SpeechProviderId, VoiceHealth>> = {}): VoiceStatus {
+  const working = workingVoiceEnv(env, health)
+  const ord = providerOrder(working)
   const providers = PROVIDER_ORDER.map(id => {
     const est = monthlySpeechEstimate(id)
     return {
       id,
       name: PROVIDER_INFO[id].name,
-      connected: isConfigured(env, id),
+      connected: isConfigured(working, id),
+      refused: isConfigured(env, id) && !isConfigured(working, id),
       env: [
         ...PROVIDER_ENV[id].required.map(name => ({ name, set: !!env[name]?.trim(), required: true })),
         ...PROVIDER_ENV[id].optional.map(name => ({ name, set: !!env[name]?.trim(), required: false })),
@@ -75,7 +80,7 @@ export function voiceStatus(env: VoiceEnv): VoiceStatus {
     overrideIgnored: ord.overrideIgnored,
     order: ord.order,
     providers,
-    languages: languageRouting(env),
+    languages: languageRouting(working),
     telephony: telephonyStatus(env, monthlyPlivoEstimate()),
     estimateBasis: 'Estimate for a typical café: ' + CAFE_ASSUMPTIONS.sttMinutesPerMonth + ' min/month of dictation, '
       + (CAFE_ASSUMPTIONS.ttsCharsPerMonth / 1000) + 'k characters/month read aloud, ' + CAFE_ASSUMPTIONS.callMinutesPerMonth

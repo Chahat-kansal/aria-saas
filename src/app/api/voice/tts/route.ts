@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
 import { selectTts } from '@/lib/voice/select'
+import { voiceHealth, workingVoiceEnv } from '@/lib/voice/health'
 import { isVoiceLanguage, DEFAULT_VOICE_LANGUAGE } from '@/lib/voice/languages'
 import { VoiceProviderError } from '@/lib/voice/types'
 import { logVoiceCall, voiceModelFor } from '@/lib/voice/log'
@@ -36,7 +37,7 @@ export const POST = withBusinessContext('voice/tts', async (req: Request, _ctx, 
   const text = speakableText(typeof body.text === 'string' ? body.text : '')
   if (!text) return NextResponse.json({ error: 'text required' }, { status: 400 })
   const language = isVoiceLanguage(body.language) ? body.language : DEFAULT_VOICE_LANGUAGE
-  const tts = selectTts(process.env, language)
+  const tts = selectTts(workingVoiceEnv(process.env, await voiceHealth(process.env)), language)
   if (!tts) return NextResponse.json({ error: 'no_provider', fallback: 'browser' }, { status: 404 })
   const t0 = Date.now()
   try {

@@ -772,7 +772,10 @@ function serverSpeak(
       if (id !== _currentUtteranceId) return
       if (!bytes || bytes.byteLength === 0) throw new Error('no server audio')
       const ctx = getAudioCtx()
-      if (ctx.state === 'suspended') await ctx.resume().catch(() => {})
+      // GAPS-1 (B5) — a phone that refuses the audio context plays nothing and reports no error. Give it a
+      // moment, then let the device's own voice read the answer instead of a silent one.
+      if (ctx.state === 'suspended') await Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 800))])
+      if ((ctx.state as string) !== 'running') throw new Error('audio blocked by the browser')
       const buffer = await ctx.decodeAudioData(bytes)
       if (id !== _currentUtteranceId) return
       _pendingCb   = null
