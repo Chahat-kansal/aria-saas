@@ -39,7 +39,7 @@ function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
   const save = async () => {
     if (!form.name.trim()) return
     setSaving(true)
-    const r = await saveFetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, starts_at: fromTypedTime(form.starts_at, tz), ends_at: fromTypedTime(form.ends_at, tz), discount_percent: form.discount_percent ? Number(form.discount_percent) : null, discount_amount: form.discount_amount ? Number(form.discount_amount) : null, max_total_uses: form.max_total_uses ? Number(form.max_total_uses) : null, requires_code: form.requires_code.trim() || null, starts_at: form.starts_at || null, ends_at: form.ends_at || null, active: true }) })
+    const r = await saveFetch('/api/pos/promotions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, starts_at: fromTypedTime(form.starts_at, tz), ends_at: fromTypedTime(form.ends_at, tz), discount_percent: form.discount_percent ? Number(form.discount_percent) : null, discount_amount: form.discount_amount ? Number(form.discount_amount) : null, max_total_uses: form.max_total_uses ? Number(form.max_total_uses) : null, requires_code: form.requires_code.trim() || null, active: true }) })
     setSaving(false)
     if (!r.ok) return
     setShowForm(false); setForm({ name: '', promotion_type: 'percent_off', applies_to: 'all', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false }); load()

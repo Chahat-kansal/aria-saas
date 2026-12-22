@@ -62,7 +62,7 @@ customers (the amount was pushed off the card), wholesale order. Timesheets and 
 ## Rails (tests that stop it coming back)
 
 `src/lib/ui/phone-pass.test.ts` (unread saves, faint text, raw time slices, server-drawn dates), `src/lib/api/screen-calls.test.ts`
-(every address a screen calls exists and answers that method), plus tests for the new helpers. Seven mutations red.
+(every address a screen calls exists and answers that method), plus tests for the new helpers. Six mutations red.
 
 ## PARKED, needs a decision
 
