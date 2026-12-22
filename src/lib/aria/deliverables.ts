@@ -472,7 +472,7 @@ export async function fetchDashboardData(businessId: string) {
     getRevenueForRange(businessId, addDaysYmd(today, -59), addDaysYmd(today, -30)),
     supabaseAdmin.from('pos_sales').select('total_amount, created_at').eq('business_id', businessId).eq('status', 'completed').gte('created_at', toAESTStart(d7)).lte('created_at', toAESTEnd(today)),
     supabaseAdmin.from('pos_sale_items').select('product_name, quantity, unit_price').eq('business_id', businessId).gte('created_at', toAESTStart(d7)),
-    supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand').eq('business_id', businessId).lt('items_on_hand', 5).gt('items_on_hand', -1),
+    supabaseAdmin.from('pos_outlet_inventory').select('items_on_hand, pos_products!inner(id)').eq('business_id', businessId).not('pos_products.track_stock', 'is', false).not('pos_products.track_inventory', 'is', false).lt('items_on_hand', 5).gt('items_on_hand', -1),
   ])
   if (txn7.error) throw new Error('Deliverable data: pos_sales read failed: ' + txn7.error.message)
   if (saleItems.error) throw new Error('Deliverable data: pos_sale_items read failed: ' + saleItems.error.message)

@@ -1,4 +1,5 @@
 'use client'
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { useState, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -63,7 +64,7 @@ export default function ProductEditShell(props: Props) {
     brand_id: product.brand_id ?? null,
     family_id: product.family_id ?? null,
     container_type: product.container_type ?? 'unknown',
-    track_stock: product.track_stock ?? true,
+    track_stock: isStockTracked(product),
     tax_rate: product.tax_rate ?? 10,
   })
   const [prices, setPrices] = useState<any[]>(props.prices)

@@ -175,7 +175,7 @@ describe('POS-INTEGRITY-1 §2.2 · the payment insert is fatal', () => {
 
   it('MUTATION PROBE — reverting to the swallow is detectable', () => {
     const mutated = CREATE_SALE.replace(
-      "await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed' }).eq('id', sale.id)",
+      "await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed', idempotency_key: null }).eq('id', sale.id)",
       "console.error('[createSale] pos_sale_payments insert failed:', paymentsErr.message)",
     )
     expect(mutated).not.toBe(CREATE_SALE)

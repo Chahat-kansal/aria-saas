@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -44,7 +45,7 @@ async function _GET() {
       .gte('created_at', startIso),
     supabase
       .from('pos_products')
-      .select('business_id,stock_quantity,low_stock_threshold,track_stock,is_active')
+      .select('business_id,stock_quantity,low_stock_threshold,track_stock,track_inventory,is_active')
       .in('business_id', ids),
   ]);
 
@@ -55,7 +56,7 @@ async function _GET() {
     const lowStock = (products ?? []).filter(p =>
       p.business_id === b.id &&
       p.is_active &&
-      p.track_stock &&
+      isStockTracked(p) &&
       (Number(p.stock_quantity) || 0) <= (Number(p.low_stock_threshold) || 5)
     ).length;
 

@@ -173,7 +173,7 @@ async function _POST(req: Request): Promise<Response> {
         .from('pos_products')
         .select('id, name, low_stock_threshold')
         .eq('business_id', business_id)
-        .eq('track_stock', true);
+        .eq('track_stock', true).not('track_inventory', 'is', false);
       const onHand = await onHandByProduct(supabase, business_id);
 
       const below = (products ?? []).filter(
@@ -380,7 +380,7 @@ async function _POST(req: Request): Promise<Response> {
         .from('pos_products')
         .select('id, name, low_stock_threshold')
         .eq('business_id', business_id)
-        .eq('track_stock', true);
+        .eq('track_stock', true).not('track_inventory', 'is', false);
       const onHand = await onHandByProduct(supabase, business_id);
 
       const belowReorder = (reorderItems ?? []).filter(
@@ -458,7 +458,7 @@ async function _POST(req: Request): Promise<Response> {
           .from('pos_products')
           .select('id')
           .eq('business_id', business_id)
-          .eq('track_stock', true),
+          .eq('track_stock', true).not('track_inventory', 'is', false),
         onHandByProduct(supabase, business_id),
       ]);
 
@@ -522,7 +522,7 @@ async function _POST(req: Request): Promise<Response> {
 
     if (page === 'stocktake') {
       const { data: products } = await supabase.from('pos_products')
-        .select('id, name').eq('business_id', business_id).eq('track_stock', true).limit(500);
+        .select('id, name').eq('business_id', business_id).eq('track_stock', true).not('track_inventory', 'is', false).limit(500);
       const onHand = await onHandByProduct(supabase, business_id);
       const { data: sales } = await supabase.from('pos_sale_items')
         .select('product_id, quantity, pos_sales!inner(business_id, created_at)')

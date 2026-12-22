@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 
-interface Product  { id: string; name: string; price: number; image_url: string | null; category_id: string | null; modifier_groups: Array<{ id: string; name: string; required: boolean; max_select: number; pos_modifiers: Array<{ id: string; name: string; price_adjustment: number }> }> }
+interface Product  { id: string; name: string; price: number; image_url: string | null; category_id: string | null; sold_out?: boolean; modifier_groups: Array<{ id: string; name: string; required: boolean; max_select: number; pos_modifiers: Array<{ id: string; name: string; price_adjustment: number }> }> }
 interface Category { id: string; name: string }
 interface CartItem { product: Product; qty: number; modifiers: Array<{ id: string; name: string; price_adjustment: number }>; unit_price: number }
 
@@ -21,6 +21,7 @@ export default function KioskPage() {
   const [form,     setForm]     = useState({ customer_name: '', customer_phone: '' })
   const [ordering, setOrdering] = useState(false)
   const [orderNum, setOrderNum] = useState('')
+  const [orderErr, setOrderErr] = useState('')
 
   // Loyalty scan
   interface KioskLoyaltyCustomer { id: string; name: string; points_balance: number; stamps_count: number; loyalty_tier: string | null }
@@ -62,6 +63,7 @@ export default function KioskPage() {
   useEffect(() => { load() }, [load])
 
   function addToCart(p: Product) {
+    if (p.sold_out) return
     if (p.modifier_groups?.length > 0) { setModal(p); setSelMods([]); return }
     setCart(c => {
       const idx = c.findIndex(i => i.product.id === p.id)
@@ -79,7 +81,7 @@ export default function KioskPage() {
 
   async function placeOrder() {
     if (!form.customer_name.trim() && !tableId) return
-    setOrdering(true)
+    setOrdering(true); setOrderErr('')
     const res = await fetch(`/api/public/place-order/${bizId}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -98,7 +100,7 @@ export default function KioskPage() {
     if (res.ok) {
       setOrderNum(res.order_number); setStep('done'); setCart([])
       setLoyaltyCustomer(null); setLoyaltyCode(''); setLoyaltyError(null)
-    }
+    } else setOrderErr(res.error ?? 'The order was not placed. Please ask staff.') // it used to fail without a word
     setOrdering(false)
   }
 
@@ -134,14 +136,14 @@ export default function KioskPage() {
         <div style={{ padding: 16, paddingBottom: cartCount > 0 ? 100 : 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(180px,1fr))', gap: 14 }}>
             {filtered.map(p => (
-              <button key={p.id} onClick={() => addToCart(p)}
-                style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', fontFamily: 'inherit' }}>
+              <button key={p.id} onClick={() => addToCart(p)} disabled={p.sold_out}
+                style={{ opacity: p.sold_out ? 0.5 : 1, background: '#fff', borderRadius: 16, overflow: 'hidden', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0, boxShadow: '0 2px 8px rgba(0,0,0,0.08)', fontFamily: 'inherit' }}>
                 {p.image_url
                   ? <img src={p.image_url} alt={p.name} style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
                   : <div style={{ width: '100%', height: 140, background: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 40 }}>☕</div>}
                 <div style={{ padding: '12px 14px' }}>
                   <div style={{ fontSize: 15, fontWeight: 700 }}>{p.name}</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, marginTop: 4, color: '#0f1a26' }}>A${p.price.toFixed(2)}</div>
+                  <div style={{ fontSize: 18, fontWeight: 800, marginTop: 4, color: '#0f1a26' }}>{p.sold_out ? 'Sold out' : 'A$' + p.price.toFixed(2)}</div>
                 </div>
               </button>
             ))}
@@ -232,8 +234,9 @@ export default function KioskPage() {
             {cart.map((i, idx) => <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f3f4f6', fontSize: 15 }}><span>{i.qty}× {i.product.name}</span><span>A${(i.unit_price * i.qty).toFixed(2)}</span></div>)}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', fontSize: 18, fontWeight: 800 }}><span>Total</span><span>A${cartTotal.toFixed(2)}</span></div>
           </div>
+          {orderErr && <p role="alert" style={{ color: '#b42318', fontSize: 15, fontWeight: 600, margin: '0 0 14px' }}>{orderErr}</p>}
           <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={() => setStep('menu')} style={{ flex: 1, padding: '16px', borderRadius: 12, border: '1px solid #e5e7eb', background: '#fff', fontSize: 16, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Back</button>
+            <button onClick={() => { setOrderErr(''); setStep('menu') }} style={{ flex: 1, padding: '16px', borderRadius: 12, border: '1px solid #e5e7eb', background: '#fff', fontSize: 16, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Back</button>
             <button onClick={placeOrder} disabled={ordering} style={{ flex: 2, padding: '16px', borderRadius: 12, border: 'none', background: '#7FB897', color: '#0f1a26', fontSize: 16, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: ordering ? 0.7 : 1 }}>{ordering ? 'Placing…' : 'Place order'}</button>
           </div>
         </div>

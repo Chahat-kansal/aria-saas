@@ -63,7 +63,7 @@ export class ReorderAgent extends BaseAgent {
       // Fetch active products with stock tracking
       const { data: products } = await this.supabase.from('pos_products')
         .select('id,name,sku,case_quantity,stock_quantity,cost_price,supplier_id')
-        .eq('business_id', business_id).eq('is_active', true).limit(500);
+        .eq('business_id', business_id).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(500);
 
       if (!products?.length) return { decisions: [], errors: [], duration_ms: Date.now() - started };
 

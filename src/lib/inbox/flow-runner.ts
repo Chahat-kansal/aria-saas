@@ -3,6 +3,7 @@
  * the auto-reply), tag triggers, and the hourly tick (waits resuming, schedules, POS events). The tick is
  * called from the existing proactive-tick cron (no new cron).
  */
+import { isStockTracked } from '@/lib/products/availability'
 import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { venueClock } from '@/lib/aria/proactive/schedule'
@@ -245,11 +246,11 @@ async function tickBusiness(bid: string, now: Date, deps: StepDeps): Promise<num
   }
   const lowFlows = enabled.filter(f => f.trigger.type === 'low_stock')
   if (lowFlows.length) {
-    const { data: prods, error: pErr } = await supabaseAdmin.from('pos_products').select('id, name, stock_quantity, current_stock, reorder_point, low_stock_threshold, track_stock')
+    const { data: prods, error: pErr } = await supabaseAdmin.from('pos_products').select('id, name, stock_quantity, current_stock, reorder_point, low_stock_threshold, track_stock, track_inventory')
       .eq('business_id', bid).eq('is_active', true).is('deleted_at', null).limit(2000)
     if (pErr) throw new Error('products read failed: ' + pErr.message)
     const low = (prods ?? []).filter(p => {
-      if (p.track_stock === false) return false
+      if (!isStockTracked(p)) return false
       const stock = p.current_stock ?? p.stock_quantity
       const par = p.reorder_point ?? p.low_stock_threshold
       return stock != null && par != null && Number(stock) <= Number(par)

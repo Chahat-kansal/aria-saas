@@ -1,4 +1,5 @@
 'use client'
+import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect, useRef } from 'react'
 import QRCode from 'qrcode'
 import { surchargingAllowedOn } from '@/lib/aria/compute/card-cost'
@@ -92,6 +93,7 @@ interface Product {
   image_url: string | null; sort_order: number | null; category_id: string | null
   ordering_mode: string | null; ordering_archetype: string | null
   is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null
+  status?: string | null
 }
 interface CartItem {
   product: Product; qty: number; unit_price: number
@@ -273,6 +275,7 @@ export default function MenuClient({
   }
 
   function addToCart(p: Product) {
+    if (isSoldOut(p)) return
     const mgs = productModifiers?.[p.id] ?? []
     if (mgs.length > 0) { setProductModal(p); return }
     setCart(c => {
@@ -437,9 +440,11 @@ export default function MenuClient({
 
   // Hero product: first product with badge, or first with image, or first overall
   const allVisible = products.filter(matchesSearch)
-  const heroProduct: Product | null = allVisible.find(p => !!(itemOverrides?.[p.id]?.badge))
-    ?? allVisible.find(p => !!p.image_url)
-    ?? allVisible[0]
+  // A sold-out item stays on the menu, but it is not the one to put forward.
+  const canOrder = allVisible.filter(p => !isSoldOut(p))
+  const heroProduct: Product | null = canOrder.find(p => !!(itemOverrides?.[p.id]?.badge))
+    ?? canOrder.find(p => !!p.image_url)
+    ?? canOrder[0]
     ?? null
 
   // ── Order done screen ──
@@ -1156,10 +1161,12 @@ function ProductCard({
   onAdd: (p: Product) => void; onOpen: (p: Product) => void
 }) {
   const [a, b] = splitNameAccent(p.name)
+  const soldOut = isSoldOut(p)
   return (
     <div
-      onClick={() => { if (orderingEnabled) onOpen(p) }}
-      style={{ background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, cursor: orderingEnabled ? 'pointer' : 'default', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
+      aria-disabled={soldOut || undefined}
+      onClick={() => { if (orderingEnabled && !soldOut) onOpen(p) }}
+      style={{ opacity: soldOut ? 0.55 : 1, background: WHITE, borderRadius: 24, boxShadow: CARD_SHADOW, cursor: orderingEnabled ? 'pointer' : 'default', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
     >
       {/* Image area */}
       <div style={{ height: 110, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: '12px 8px 0', background: CANVAS }}>
@@ -1189,7 +1196,8 @@ function ProductCard({
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 900, color: INK, fontFamily: SANS }}>{fmtPrice(p.price)}</span>
-          {orderingEnabled && (
+          {soldOut && <span style={{ fontSize: 12, fontWeight: 700, color: INK, fontFamily: SANS }}>Sold out</span>}
+          {orderingEnabled && !soldOut && (
             <button
               onClick={e => { e.stopPropagation(); onAdd(p) }}
               style={{ width: 28, height: 28, borderRadius: '50%', background: LIME, border: 'none', fontSize: 18, fontWeight: 900, cursor: 'pointer', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}

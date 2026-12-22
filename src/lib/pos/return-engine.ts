@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { recordSaleMovements, RETURN_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
@@ -282,8 +283,8 @@ export async function processReturn(
     if (!line.product_id) continue
     if (!line.restock || !CONDITION_RESTOCKS[line.condition]) continue
     const { data: prod } = await supabase.from('pos_products')
-      .select('track_stock').eq('id', line.product_id).maybeSingle()
-    if (!prod?.track_stock) continue
+      .select('track_stock, track_inventory').eq('id', line.product_id).maybeSingle()
+    if (!prod || !isStockTracked(prod)) continue
     try {
       const itemsOnHand = await adjustOutletStock(supabase, { businessId: business_id, outletId: returnOutletId, productId: line.product_id, delta: Math.abs(Number(line.quantity)) })
       returnMovementLines.push({ itemId: line.product_id, quantitySold: Math.abs(Number(line.quantity)), newStock: itemsOnHand })

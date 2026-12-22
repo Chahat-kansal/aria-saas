@@ -438,6 +438,7 @@ export async function getBusinessContext(businessId: string): Promise<string> {
       .eq('business_id', businessId).order('recommended_at', { ascending: false }).limit(5),
     db.from('pos_products').select('name, stock_quantity, reorder_point')
       .eq('business_id', businessId).eq('is_active', true)
+      .not('track_stock', 'is', false).not('track_inventory', 'is', false)
       .filter('stock_quantity', 'lte', 10).limit(5),
     db.from('aria_hypotheses')
       .select('outcome_verdict')

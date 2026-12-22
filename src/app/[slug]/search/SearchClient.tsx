@@ -1,5 +1,6 @@
 'use client'
 
+import { isSoldOut } from '@/lib/products/availability'
 import { useState, useRef, useEffect } from 'react'
 import { CxTabBar } from '../CxTabBar'
 import type { SearchProduct } from './page'
@@ -122,7 +123,7 @@ export function SearchClient({ slug, products }: {
               >
                 <div style={{
                   background: CARD_BG, borderRadius: 16, padding: '14px 16px',
-                  display: 'flex', gap: 14, alignItems: 'center',
+                  display: 'flex', gap: 14, alignItems: 'center', opacity: isSoldOut(product) ? 0.55 : 1,
                   boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
                 }}>
                   <div style={{
@@ -157,11 +158,11 @@ export function SearchClient({ slug, products }: {
                       {'$' + Number(product.price).toFixed(2)}
                     </p>
                     <span style={{
-                      display: 'inline-block', background: ACCENT, color: ACCENT_TEXT,
+                      display: 'inline-block', background: isSoldOut(product) ? 'rgba(0,0,0,0.08)' : ACCENT, color: isSoldOut(product) ? INK : ACCENT_TEXT,
                       fontFamily: FB, fontSize: 11, fontWeight: 700,
                       padding: '3px 10px', borderRadius: 999,
                     }}>
-                      Order
+                      {isSoldOut(product) ? 'Sold out' : 'Order'}
                     </span>
                   </div>
                 </div>

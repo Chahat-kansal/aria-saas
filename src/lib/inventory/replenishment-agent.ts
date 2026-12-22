@@ -128,6 +128,8 @@ export async function generateReplenishmentDrafts(
     .in('id', allPids.slice(0, 500))
     .eq('business_id', businessId)
     .eq('is_active', true)
+    // TILL-FIX-1 P1 — an item that is not counted is never reordered.
+    .not('track_stock', 'is', false).not('track_inventory', 'is', false)
   const prodMap = new Map((prods ?? []).map(p => [p.id as string, p]))
   // MS11 PHASE 1 — one batch cost resolution for every proposed line; the raw cost_price read is
   // gone. unit_cost_cents keeps the existing 0-means-unknown convention (rendered "(cost

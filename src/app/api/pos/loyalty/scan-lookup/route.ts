@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveCustomerCode } from '@/lib/loyalty/resolve-code'
+import { affordable, pointRewards, POINT_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
@@ -57,10 +58,10 @@ export async function POST(req: Request) {
       .maybeSingle(),
     supabaseAdmin
       .from('loyalty_reward_rules')
-      .select('id, rule_type, points_value, config')
+      .select('id, rule_type, threshold_value, config')
       .eq('business_id', bid)
-      .eq('is_active', true)
-      .lte('points_value', customer.pointsBalance),
+      .eq('rule_type', POINT_REWARD_TYPE)
+      .eq('is_active', true),
   ])
 
   const cfg = cfgRes.data as {
@@ -72,16 +73,10 @@ export async function POST(req: Request) {
   const stampsTarget = Number(cfg?.stamps_to_reward ?? 10)
   const stampRewardReady = customer.stampsCount > 0 && customer.stampsCount >= stampsTarget
 
-  type RuleRow = { id: string; rule_type: string | null; points_value: number | null; config: Record<string, unknown> | null }
-  const rules = (rulesRes.data ?? []) as RuleRow[]
-
-  const redeemableRules = rules.map(r => ({
-    id: r.id,
-    rule_type: r.rule_type ?? 'spend_threshold',
-    points_cost: Number(r.points_value ?? 0),
-    label: ((r.config as Record<string, string> | null)?.name) ?? ((r.config as Record<string, string> | null)?.label) ?? r.rule_type ?? 'Reward',
-    config: r.config ?? {},
-  }))
+  // TILL-FIX-1 P2 — the price is threshold_value, on 'redemption' rules only. This read points_value
+  // (0 on every redemption), so the till offered every reward for 0 points to every member.
+  const redeemableRules = affordable(pointRewards((rulesRes.data ?? []) as RewardRuleRow[]), Number(customer.pointsBalance ?? 0))
+    .map(r => ({ id: r.id, rule_type: POINT_REWARD_TYPE, points_cost: r.cost, label: r.label, product_id: r.product_id, config: { product_id: r.product_id } }))
 
   return NextResponse.json({
     found: true,

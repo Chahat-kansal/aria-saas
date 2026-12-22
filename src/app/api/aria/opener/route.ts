@@ -20,7 +20,7 @@ async function _GET(_req: Request, _ctx: unknown, { businessId: bid }: BusinessC
   // SPEED-1 — the venue's zone is read beside the facts; none of these three reads needs it.
   const [tz, prods, dec, biz] = await Promise.all([
     resolveBusinessTimezone(bid),
-    supabaseAdmin.from('pos_products').select('stock_quantity, reorder_point, low_stock_threshold').eq('business_id', bid).eq('is_active', true).or('track_stock.is.null,track_stock.eq.true').limit(2000),
+    supabaseAdmin.from('pos_products').select('stock_quantity, reorder_point, low_stock_threshold').eq('business_id', bid).eq('is_active', true).not('track_stock', 'is', false).not('track_inventory', 'is', false).limit(2000),
     supabaseAdmin.from('aria_autopilot_actions').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'pending').gte('created_at', since),
     supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle(),
   ])

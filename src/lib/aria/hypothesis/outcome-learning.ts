@@ -330,6 +330,7 @@ export async function runAutopilotOutcomeChecks(businessId: string): Promise<{ b
           .select('id, pos_products!inner(is_active)', { count: 'exact', head: true })
           .eq('business_id', businessId)
           .eq('pos_products.is_active', true)
+          .not('pos_products.track_stock', 'is', false).not('pos_products.track_inventory', 'is', false)
           .lte('items_on_hand', 2)
         if (lowErr) throw new Error(lowErr.message)
         verdict = (lowStockCount ?? 0) === 0 ? 'positive' : 'unknown'

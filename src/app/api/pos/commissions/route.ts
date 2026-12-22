@@ -34,6 +34,13 @@ async function _POST(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single();
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+  // TILL-FIX-1 P3 — the till repeats the steps after a sale until they have all run: one commission per sale.
+  if (sale_id) {
+    const { data: done, error: doneErr } = await supabase.from('pos_commissions').select('*').eq('business_id', business_id).eq('sale_id', sale_id).limit(1);
+    if (doneErr) return NextResponse.json({ error: doneErr.message }, { status: 500 });
+    if (done?.length) return NextResponse.json({ commission: done[0], already: true });
+  }
+
   const { data, error } = await supabase.from('pos_commissions').insert({
     business_id, sale_id: sale_id ?? null, pos_user_name,
     rule_id: rule_id ?? null, sale_total_cents, commission_rate, commission_cents,

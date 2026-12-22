@@ -1,3 +1,4 @@
+import { isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -52,7 +53,7 @@ async function _POST(req: Request) {
 
   // Load products, active promotions, and settings in parallel
   const [productsRes, settingsRes] = await Promise.all([
-    supabase.from('pos_products').select('id, name, price, stock_quantity, track_stock').in('id', productIds).eq('business_id', resolvedBid),
+    supabase.from('pos_products').select('id, name, price, stock_quantity, track_stock, track_inventory').in('id', productIds).eq('business_id', resolvedBid),
     supabase.from('pos_settings').select('loyalty_points_per_dollar').eq('business_id', resolvedBid).maybeSingle(),
   ]);
   let promosData: any[] = [];
@@ -93,7 +94,7 @@ async function _POST(req: Request) {
     }
 
     // Low stock after sale
-    if (p.track_stock && p.stock_quantity != null) {
+    if (isStockTracked(p) && p.stock_quantity != null) {
       const remaining = p.stock_quantity - qty;
       if (remaining < 0) {
         alerts.push(`⚠ Insufficient stock for ${p.name} (${p.stock_quantity} available, ${qty} in cart).`);

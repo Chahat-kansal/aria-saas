@@ -56,7 +56,7 @@ export async function computeMovementVelocity(supabase: SupabaseClient, business
   const [{ data: aggData }, { data: outletsData }, { data: productsData }, { data: invOutletsData }] = await Promise.all([
     supabase.rpc('movement_velocity_aggregate', { p_business: businessId }),
     supabase.from('pos_outlets').select('id, name').eq('business_id', businessId).eq('is_active', true),
-    supabase.from('pos_products').select('id, name').eq('business_id', businessId).eq('track_stock', true).eq('is_active', true),
+    supabase.from('pos_products').select('id, name').eq('business_id', businessId).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true),
     supabase.from('pos_outlet_inventory').select('outlet_id').eq('business_id', businessId),
   ])
 

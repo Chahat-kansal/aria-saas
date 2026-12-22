@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import { LayoutProps, ProductForTerminal } from './types'
+import { SoldOutBadge } from './SoldOutBadge'
 
 function groupByCategory(products: ProductForTerminal[], selectedCategory?: string | null) {
   return products.reduce((acc, p) => {
@@ -24,6 +25,7 @@ const CAT_EMOJI: Record<string, string> = {
 }
 
 function getStockStatus(p: ProductForTerminal) {
+  if (p.sold_out) return 'sold_out'
   if (!p.track_inventory) return 'unlimited'
   const qty = p.stock_quantity ?? 0
   if (qty <= 0) return 'out'
@@ -65,7 +67,8 @@ export const CarouselLayout = React.memo(function CarouselLayout({ products, onP
               return (
                 <button
                   key={p.id}
-                  onClick={() => !isOut && onProductClick(p)}
+                  data-product-id={p.id}
+      onClick={() => !isOut && onProductClick(p)}
                   onTouchStart={e => { e.currentTarget.style.transform = 'scale(0.97)' }}
                   onTouchEnd={e => { e.currentTarget.style.transform = 'scale(1)' }}
                   onMouseEnter={supportsHover ? e => {
@@ -85,7 +88,7 @@ export const CarouselLayout = React.memo(function CarouselLayout({ products, onP
                     borderRadius: 11, padding: 10,
                     cursor: isOut ? 'not-allowed' : 'pointer',
                     pointerEvents: isOut ? 'none' : 'auto',
-                    opacity: isOut ? 0.5 : 1,
+                    opacity: isOut || status === 'sold_out' ? 0.5 : 1,
                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                     boxShadow: shadowBase,
                     transition: 'all 180ms cubic-bezier(0.22,1,0.36,1)',
@@ -113,6 +116,7 @@ export const CarouselLayout = React.memo(function CarouselLayout({ products, onP
                     fontSize: 13, fontWeight: 600, margin: 0,
                     fontFamily: "'JetBrains Mono',monospace", color: 'var(--violet)',
                   }}>${p.price.toFixed(2)}</p>
+                  {status === 'sold_out' && <SoldOutBadge corner={true} />}
                   {status === 'low' && (
                     <span style={{
                       position: 'absolute', top: 6, right: 6,

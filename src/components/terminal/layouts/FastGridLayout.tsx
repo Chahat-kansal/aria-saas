@@ -9,6 +9,7 @@ import {
   SortableContext, rectSortingStrategy, useSortable, arrayMove,
 } from '@dnd-kit/sortable'
 import { LayoutProps, ProductForTerminal } from './types'
+import { SoldOutBadge } from './SoldOutBadge'
 import { ProductImage } from '@/components/terminal/ProductImage'
 
 const MAX_ITEMS = 200
@@ -19,6 +20,7 @@ interface FastGridProps extends LayoutProps {
 }
 
 function getStockStatus(p: ProductForTerminal) {
+  if (p.sold_out) return 'sold_out'
   if (!p.track_inventory) return 'unlimited'
   const qty = p.stock_quantity ?? 0
   if (qty <= 0) return 'out'
@@ -28,7 +30,7 @@ function getStockStatus(p: ProductForTerminal) {
 }
 
 function StockPip({ status, qty }: { status: string; qty: number }) {
-  if (status === 'unlimited' || status === 'normal') return null
+  if (status === 'unlimited' || status === 'normal' || status === 'sold_out') return null
   const color = status === 'out' ? '#C97070' : status === 'low' ? '#D4A95E' : '#8FCAA5'
   const label = status === 'out' ? 'Out' : `${qty}`
   return (
@@ -117,6 +119,7 @@ export const FastGridLayout = React.memo(function FastGridLayout({
     return (
       <button
         key={p.id}
+        data-product-id={p.id}
         onClick={() => !isOut && onProductClick(p)}
         onTouchStart={e => { e.currentTarget.style.transform = 'scale(0.97)' }}
         onTouchEnd={e => { e.currentTarget.style.transform = 'scale(1)' }}
@@ -140,7 +143,7 @@ export const FastGridLayout = React.memo(function FastGridLayout({
           padding: '14px 12px 12px',
           display: 'flex', flexDirection: 'column', gap: 8,
           cursor: customising ? 'inherit' : isOut ? 'not-allowed' : 'pointer',
-          opacity: isOut ? 0.45 : 1,
+          opacity: isOut || status === 'sold_out' ? 0.45 : 1,
           boxShadow: shadowBase,
           transition: 'all 250ms cubic-bezier(0.16,1,0.3,1)',
           color: 'var(--text-primary)',
@@ -159,6 +162,7 @@ export const FastGridLayout = React.memo(function FastGridLayout({
             boxShadow: '0 0 6px ' + (p.performance_tier === 'star' ? '#F59E0B88' : p.performance_tier === 'puzzle' ? '#3B82F688' : '#7FB89788'),
           }} title={'Performance: ' + p.performance_tier} />
         )}
+        {status === 'sold_out' && <SoldOutBadge />}
         {/* Bundle badge */}
         {p.agent_bundle_product_id && (
           <span style={{

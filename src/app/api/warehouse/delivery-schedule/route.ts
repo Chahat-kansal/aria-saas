@@ -52,7 +52,7 @@ async function _GET(req: Request) {
     .select('id, name, stock_quantity, supplier_id')
     .eq('business_id', business_id)
     .eq('is_active', true)
-    .eq('track_stock', true)
+    .eq('track_stock', true).not('track_inventory', 'is', false)
     .gt('stock_quantity', 0)
     .limit(500)
 

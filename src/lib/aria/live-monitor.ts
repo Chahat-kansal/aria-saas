@@ -1,3 +1,4 @@
+import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { runAriaModel, parseModelJson } from '@/lib/aria/model-router';
 import { todayAEST, toAESTStart, toAESTEnd, nowAEST } from '@/lib/date-au';
@@ -158,12 +159,13 @@ export async function runLiveMonitor(businessId: string): Promise<LiveMonitorRes
     .slice(0, 5);
 
   // --- Stock status ---
-  const lowStockProducts = products.filter(p => {
+  const counted = products.filter(p => isStockTracked(p as StockFlags)); // TILL-FIX-1 P1
+  const lowStockProducts = counted.filter(p => {
     const stock = Number(p.current_stock ?? p.stock_quantity ?? 0);
     const threshold = Number(p.low_stock_threshold ?? p.reorder_point ?? 5);
     return stock > 0 && stock <= threshold;
   });
-  const outOfStock = products.filter(p => {
+  const outOfStock = counted.filter(p => {
     const stock = Number(p.current_stock ?? p.stock_quantity ?? null);
     return stock !== null && stock <= 0;
   });

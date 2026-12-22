@@ -53,7 +53,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
   const [salesQ, prevQ, lowQ, custQ, auditQ, bizQ] = await Promise.all([
     supabaseAdmin.from('pos_sales').select('total_amount,payment_method,served_by,pos_sale_items(quantity,unit_price,pos_products(name))').eq('business_id', bid).gte('created_at', toAESTStart(weekStart)).lte('created_at', toAESTEnd(weekEnd)).eq('status', 'completed'),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', bid).gte('created_at', toAESTStart(prevStart)).lt('created_at', toAESTStart(weekStart)).eq('status', 'completed'),
-    supabaseAdmin.from('pos_products').select('name,stock_quantity').eq('business_id', bid).eq('track_stock', true).lt('stock_quantity', 5).limit(10),
+    supabaseAdmin.from('pos_products').select('name,stock_quantity').eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).lt('stock_quantity', 5).limit(10),
     supabaseAdmin.from('pos_customers').select('id').eq('business_id', bid).gte('created_at', weekStart + 'T00:00:00Z').lte('created_at', weekEnd + 'T23:59:59Z'),
     supabaseAdmin.from('pos_shift_audits').select('total_checks,passed_checks,flagged_items').eq('business_id', bid).gte('shift_date', weekStart).lte('shift_date', weekEnd),
     supabaseAdmin.from('businesses').select('name,industry,owner_name').eq('id', bid).maybeSingle(),

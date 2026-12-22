@@ -19,7 +19,7 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
     supabaseAdmin.from('reorder_settings').select('*').eq('business_id', bid).maybeSingle(),
     supabaseAdmin.from('pos_products')
       .select('id, name, sku, stock_quantity, reorder_point, reorder_qty, target_stock, reorder_notes, low_stock_threshold, pos_categories(name)')
-      .eq('business_id', bid).eq('is_active', true).eq('track_stock', true).order('name'),
+      .eq('business_id', bid).eq('is_active', true).eq('track_stock', true).not('track_inventory', 'is', false).order('name'),
   ])
 
   return NextResponse.json({ settings, products: products ?? [] })

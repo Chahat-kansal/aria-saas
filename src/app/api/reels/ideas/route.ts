@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
       .select(`name,${CANONICAL_COLS.PRODUCT_STOCK},reorder_point,price`)
       .eq('business_id', business_id)
       .eq('is_active', true)
+      .not('track_stock', 'is', false).not('track_inventory', 'is', false)
       .not(CANONICAL_COLS.PRODUCT_STOCK, 'is', null)
       .lt(CANONICAL_COLS.PRODUCT_STOCK, 10)
       .order(CANONICAL_COLS.PRODUCT_STOCK)

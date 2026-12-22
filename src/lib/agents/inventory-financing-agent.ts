@@ -217,6 +217,7 @@ export class InventoryFinancingAgent extends BaseAgent {
       .select('id,name,stock_quantity,cost_price,supplier_id,reorder_point,reorder_qty,case_quantity')
       .eq('business_id', business_id)
       .eq('is_active', true)
+      .not('track_stock', 'is', false).not('track_inventory', 'is', false)
       .limit(300)
 
     if (!products?.length) return byWeek

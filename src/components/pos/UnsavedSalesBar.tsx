@@ -1,0 +1,64 @@
+'use client'
+import { useEffect, useState } from 'react'
+import { toShow, type UnsavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales'
+
+/** TILL-FIX-1 P3 — stays on screen until every sale is saved. It cannot be dismissed. */
+const METHOD: Record<string, string> = { card: 'Card', cash: 'Cash', split: 'Cash and card', gift_card: 'Gift card', direct_deposit: 'Direct deposit', preload: 'Store credit' }
+
+export default function UnsavedSalesBar({ sales, businessId }: { sales: UnsavedSales; businessId: string | null }) {
+  // Plain state, not useSyncExternalStore: that one renders on React's sync lane, ahead of the sale's own
+  // updates (RUN-M22, P0). A bar about a late sale can wait its turn.
+  const [all, setAll] = useState<UnsavedSale[]>(sales.all)
+  const [open, setOpen] = useState(false)
+  // Sales kept from before this page opened go out as soon as the till knows which business it is on.
+  useEffect(() => {
+    const off = sales.subscribe(() => setAll(sales.all()))
+    sales.start()
+    return () => { off(); sales.stop() }
+  }, [sales])
+  useEffect(() => { if (businessId) sales.tick() }, [sales, businessId])
+
+  const shown = toShow(all)
+  if (shown.length === 0) return null
+  const unsaved = shown.filter(s => s.state !== 'saved').length
+  const title = unsaved === 0 ? 'A sale still has a step to finish' : unsaved === 1 ? '1 sale not saved yet' : unsaved + ' sales not saved yet'
+  const trying = shown.some(s => s.state === 'sending')
+  const btn: React.CSSProperties = { minHeight: 44, padding: '0 14px', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }
+
+  return (
+    <div role="alert" data-added="till-fix-1"
+      style={{ position: 'relative', zIndex: 60, flexShrink: 0, background: '#3A2A12', borderBottom: '1px solid #D4A95E', color: '#F6E7CB', fontFamily: "'Inter',system-ui,sans-serif", padding: '6px 12px', maxHeight: '55vh', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700 }}>{title}</span>
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+          style={{ ...btn, border: '1px solid rgba(212,169,94,0.5)', background: 'transparent', color: '#F6E7CB' }}>{open ? 'Hide' : 'Details'}</button>
+        <button type="button" onClick={() => sales.retryNow(true)} disabled={trying}
+          style={{ ...btn, border: 'none', background: '#D4A95E', color: '#2A1D08', opacity: trying ? 0.6 : 1 }}>{trying ? 'Trying…' : 'Retry'}</button>
+      </div>
+      {open && (
+        <div style={{ paddingBottom: 6 }}>
+          <p style={{ fontSize: 12, margin: '4px 0 8px', lineHeight: 1.45 }}>
+            Kept on this device. Do not ring it up again. Retrying only records the sale: it never charges a card.
+          </p>
+          {shown.map(s => {
+            const other = s.after.business_id !== null && businessId !== null && s.after.business_id !== businessId
+            return (
+              <div key={s.ref} style={{ borderTop: '1px solid rgba(212,169,94,0.25)', padding: '8px 0', fontSize: 13, lineHeight: 1.45 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontWeight: 600 }}>
+                  <span>{new Date(s.sold_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · {s.after.item_count} item{s.after.item_count === 1 ? '' : 's'} · {METHOD[s.after.payment_method] ?? s.after.payment_method}{s.after.customer?.name ? ' · ' + s.after.customer.name : ''}</span>
+                  <span>A${(Number(s.after.total) || 0).toFixed(2)}</span>
+                </div>
+                <div style={{ color: s.state === 'refused' ? '#F2A29B' : '#E5CFA5' }}>
+                  {other ? 'Rung up under another business. Switch back to it and it will be saved.'
+                    : s.state === 'refused' ? 'Refused: ' + (s.reason ?? 'no reason given') + ' Fix that, then tap Retry.'
+                      : s.state === 'sending' ? 'Trying again now…'
+                        : (s.reason ?? 'Waiting.') + (s.state === 'waiting' ? ' It keeps trying by itself.' : '')}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

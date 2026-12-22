@@ -107,7 +107,7 @@ async function _POST(req: Request) {
 
   const suggestions: Suggestion[] = [];
   for (const item of items) {
-    if (alreadyOnPO.has(item.id)) continue;
+    if (item.isTracked === false || alreadyOnPO.has(item.id)) continue;
 
     const sold30 = unitsSold30[item.id] ?? unitsSold30[item.externalId] ?? 0;
     const velocity = Math.max(sold30 / 30, 0.1);
