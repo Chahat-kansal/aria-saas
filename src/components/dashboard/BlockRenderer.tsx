@@ -1,4 +1,5 @@
 'use client'
+import { stepPrompt } from '@/lib/aria/step-prompt'
 import { isContentFreeBlock, advisorRoleLabel, ADVISOR_READOUT_HEADER } from '@/lib/aria/block-content'
 import { blockInk } from '@/lib/aria/block-ink'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -175,7 +176,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
                 <div style={{ fontSize: 12, fontWeight: 500, color: blockInk(0.88) }}>{item.title}</div>
                 <div style={{ fontSize: 10, color: blockInk(0.38), marginTop: 2 }}>{item.sub}</div>
               </div>
-              <button onClick={() => onChoice?.(item.prompt)}
+              <button onClick={() => onChoice?.(stepPrompt(item.prompt, item.title, item.sub))}
                 style={{ padding: '5px 12px', borderRadius: 7, background: G, color: '#0b100d', border: 'none', fontSize: 10, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
                 Do it ↗
               </button>
@@ -197,7 +198,7 @@ export function BlockRenderer({ block, onChoice, theme = 'dark' }: Props) {
           <div style={{ fontSize: 12, fontWeight: 500, color: blockInk(0.88) }}>{block.title}</div>
           <div style={{ fontSize: 10, color: blockInk(0.38), marginTop: 2 }}>{block.sub}</div>
         </div>
-        <button onClick={() => onChoice?.(block.prompt)}
+        <button onClick={() => onChoice?.(stepPrompt(block.prompt, block.title, block.sub))}
           style={{ padding: '5px 12px', borderRadius: 7, background: G, color: '#0b100d', border: 'none', fontSize: 10, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
           Do it ↗
         </button>

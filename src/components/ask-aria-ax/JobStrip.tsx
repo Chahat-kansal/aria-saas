@@ -54,13 +54,13 @@ export function JobStrip({ businessId, refreshKey }: { businessId: string | null
               <span style={{ flex: '1 1 160px', minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 <b>{j.title}</b>{step ? ' — ' + step.label : ''}{j.status === 'queued' ? ' (starting)' : j.status === 'needs_input' ? ' (needs you)' : ''}
               </span>
-              <button onClick={() => { setSteering(steering === j.id ? null : j.id); setMsg(null) }} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', background: '#fff' }}>Change</button>
-              <button onClick={() => patch(j.id, { action: 'cancel' })} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', background: '#fff' }}>Stop</button>
+              <button onClick={() => { setSteering(steering === j.id ? null : j.id); setMsg(null) }} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', background: 'var(--ax-c-panel,#fff)' }}>Change</button>
+              <button onClick={() => patch(j.id, { action: 'cancel' })} style={{ minHeight: 44, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', background: 'var(--ax-c-panel,#fff)' }}>Stop</button>
             </div>
             {steering === j.id && (
               <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                 <input value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. only include Bidfood" aria-label={'Change ' + j.title}
-                  style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, borderRadius: 10, border: '1px solid rgba(0,0,0,.15)', padding: '0 10px' }} />
+                  style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 16, borderRadius: 10, border: '1px solid var(--ax-c-line,rgba(0,0,0,.15))', padding: '0 10px' }} />
                 <button disabled={note.trim().length < 3} onClick={() => patch(j.id, { action: 'steer', note })} style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff' }}>Send</button>
               </div>
             )}

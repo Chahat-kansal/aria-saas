@@ -16,9 +16,9 @@ type Share = {
   access_count: number; live: boolean
 }
 
-const C = { ink: '#101828', muted: '#475467', forest: '#2D5240', sage: '#7FB897', border: 'rgba(16,24,40,0.12)', bad: '#B42318', warn: '#8A4B08' }
+const C = { ink: 'var(--ax-c-ink,#101828)', muted: 'var(--ax-c-muted,#475467)', forest: '#2D5240', sage: '#7FB897', border: 'var(--ax-c-line,rgba(16,24,40,0.12))', bad: 'var(--ax-c-bad,#B42318)', warn: 'var(--ax-c-warn,#8A4B08)' }
 const NOUN: Record<Kind, string> = { artifact: 'document', conversation: 'chat', goal: 'goal' }
-const btn: React.CSSProperties = { minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, border: '1px solid ' + C.border, background: '#fff', color: C.ink, cursor: 'pointer' }
+const btn: React.CSSProperties = { minHeight: 44, padding: '0 14px', borderRadius: 10, fontSize: 14, border: '1px solid ' + C.border, background: 'var(--ax-c-panel,#fff)', color: C.ink, cursor: 'pointer' }
 const primary: React.CSSProperties = { ...btn, background: C.forest, color: '#fff', border: 'none' }
 
 function when(iso: string | null): string {
@@ -126,7 +126,7 @@ export function SharePanel({ kind, id, label = 'Share', compact = false }: { kin
       {open && createPortal(
         <div role="dialog" aria-modal="true" aria-label={'Share this ' + NOUN[kind]} onClick={e => { if (e.target === e.currentTarget) setOpen(false) }}
           style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(16,24,40,0.35)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          <div ref={originPop} style={{ width: '100%', maxWidth: 520, maxHeight: '88vh', overflowY: 'auto', background: '#fff', borderRadius: '18px 18px 0 0', padding: '16px 16px 24px', color: C.ink, fontFamily: 'Inter, system-ui, sans-serif' }}>
+          <div ref={originPop} style={{ width: '100%', maxWidth: 520, maxHeight: '88vh', overflowY: 'auto', background: 'var(--ax-c-panel,#fff)', borderRadius: '18px 18px 0 0', padding: '16px 16px 24px', color: C.ink, fontFamily: 'Inter, system-ui, sans-serif' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               <h2 style={{ fontSize: 17, margin: 0, fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', color: C.forest }}>Share this {NOUN[kind]}</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close" style={{ ...btn, border: 'none', minWidth: 44 }}>✕</button>

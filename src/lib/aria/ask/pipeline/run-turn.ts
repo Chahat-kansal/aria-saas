@@ -184,6 +184,24 @@ function candidate(name: LaneName, reason: string, fired: readonly FeatureName[]
 }
 
 /**
+ * ASK-LOOK-1 — the classifier calls any statement without a question "smalltalk", so "I've confirmed Sip's holiday
+ * trading hours", said inside a chat about those hours, went to the lane that loads no records and got "I cannot see
+ * your business records". Only a real pleasantry takes that lane now; anything else is answered with the records.
+ */
+const PLEASANTRY_RE = /^\s*(hi+|hey+|hello|hiya|yo|g['’]?day|morning|thanks?|thank you|thx|ta|cheers|ok(ay)?|cool|great|nice|awesome|perfect|lovely|good (morning|afternoon|evening|night|job|one|stuff|work)|bye|see (you|ya)|goodnight|lol|haha+|no worries|all good|how are (you|things)|how['’]?s it going|are you (there|ok)|you there|who are you|what are you|love (it|this)|you['’]?re (great|awesome|the best|amazing|funny))\b/i
+const OWNER_FACT_RE = /\b(my|our|we|we['’]?ve|i['’]?ve|i['’]?m|i (have|just|need|want|changed|updated|confirmed)|shop|store|caf[eé]|staff|stock|sales|customers?|hours|orders?|prices?)\b/i
+export function isPleasantry(message: string): boolean {
+  const m = message.trim()
+  return m.length <= 80 && PLEASANTRY_RE.test(m) && !OWNER_FACT_RE.test(m)
+}
+
+const COMPARE_RE = /\b(compar(e|es|ed|ing)|vs\.?|versus|against|up or down|better or worse)\b[^?]*\b(average|usual|normal|yesterday|last (week|month|year|night|\w+day|christmas)|(week|month|year) before)\b/i
+const WANTS_ADVICE_RE = /\b(should|recommend|best|strateg\w*|improve|why|how can|what would|advice|suggest\w*|analy[sz]e|forecast|plan|opportunit\w*|risks?|growth|optimi[sz]e|competitors?|industry|market|other (shops|stores|caf[eé]s))\b/i
+export function isFigureComparison(message: string): boolean {
+  return COMPARE_RE.test(message) && !WANTS_ADVICE_RE.test(message)
+}
+
+/**
  * ASK-QUALITY-2 P3 — BUSINESS INTENT, READ FROM THE WORDS. The classifiers call "Tidy up before the
  * weekend" (M17B; answered once with advice to make his bed) and "How do I start using Aria?" 'general',
  * and the general lane has no business context. Three shapes, each needing a business anchor so a real
@@ -337,7 +355,7 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
 
   // route.ts:824 — THE GENERAL LANE. Runs before any business context exists (M12).
   if (!f.isCoreferentialFollowup && !setupOverview && !businessIntent && !setupStep && !dietarySafety && !hasMentions && !fromNotice
-      && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || u.ariaIntent.intent_type === 'smalltalk')) {
+      && (u.intent.type === 'general' || u.ariaIntent.intent_type === 'general' || (u.ariaIntent.intent_type === 'smalltalk' && isPleasantry(u.message)))) {
     out.push(candidate(
       'general',
       u.intent.type === 'general' ? 'classifyIntent=general'
@@ -369,7 +387,10 @@ export function decide(u: Understanding, input: TurnInput): Strategy[] {
   const thinkCouncil = input.depth === 'think' && u.intent.type === 'question'
   // PARITY-RESEARCH P2 — "Search the web" on: the council has no web tools, so a web-mode turn skips
   // it and is answered by the main tool loop, which searches. Off (every existing client) → unchanged.
-  if (input.webMode === true || hasMentions) {
+  // ASK-LOOK-1 — "How does today compare to my average?" took 52 s and four advisors because it contains
+  // "compare". Putting two of the owner's own figures side by side is a lookup: the main lane reads them with
+  // its tools. Asking what to DO about it, or "Think it through", still opens the council.
+  if (input.webMode === true || hasMentions || (isFigureComparison(u.message) && !thinkCouncil && !setupStep && !setupOverview)) {
     // no council candidate; fall through to the remaining lanes (PARITY-10 P3: nor for an @-mention)
   } else if (setupStep && !setupOverview) {
     out.push(candidate('council', 'SETUP_STEP_HOWTO=' + setupStep, fired))

@@ -1,4 +1,5 @@
 'use client'
+import { blockInk } from '@/lib/aria/block-ink'
 import { markFor, type PlanResult, type PlanStep } from '@/lib/aria/works/plan-shape'
 // plan-shape, NOT plan: `plan.ts` reaches model-router and the Anthropic SDK, whose credentials
 // module imports node:path — importing it from a client component fails the webpack build with
@@ -61,7 +62,7 @@ export default function PlanCard({ result, planId, status, onApprove, approving,
     return (
       <div className="ax-plan" style={{ border: '1px solid rgba(245,158,11,0.35)', borderRadius: 14, padding: 14 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: AMBER }}>I can’t turn that into a plan.</div>
-        <p style={{ fontSize: 12, marginTop: 6, color: 'rgba(255,255,255,0.6)' }}>{result.reason}</p>
+        <p style={{ fontSize: 12, marginTop: 6, color: blockInk(0.6) }}>{result.reason}</p>
       </div>
     )
   }
@@ -69,24 +70,24 @@ export default function PlanCard({ result, planId, status, onApprove, approving,
   const canApprove = Boolean(planId) && status === 'proposed' && typeof onApprove === 'function'
 
   return (
-    <div className="ax-plan" style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: 14, padding: 14 }}>
+    <div className="ax-plan" style={{ border: '1px solid var(--ax-c-hair, rgba(255,255,255,0.1))', borderRadius: 14, padding: 14 }}>
       {result.blocked_reason && (
         // FIRST, never a footnote.
         <p style={{ fontSize: 12, color: AMBER, margin: '0 0 10px' }}>⚠️ {result.blocked_reason}</p>
       )}
 
-      <div style={{ fontSize: 13, fontWeight: 600, color: '#fff' }}>{result.title}</div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: blockInk(1) }}>{result.title}</div>
 
       <ol style={{ margin: '10px 0 0', padding: 0, listStyle: 'none' }}>
         {result.steps.map(step => (
-          <li key={step.index} style={{ display: 'flex', gap: 10, padding: '7px 0', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-            <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', minWidth: 16, fontVariantNumeric: 'tabular-nums' }}>
+          <li key={step.index} style={{ display: 'flex', gap: 10, padding: '7px 0', borderTop: '1px solid var(--ax-c-hair, rgba(255,255,255,0.05))' }}>
+            <span style={{ fontSize: 11, color: blockInk(0.35), minWidth: 16, fontVariantNumeric: 'tabular-nums' }}>
               {step.index}
             </span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)' }}>{step.title}</div>
+              <div style={{ fontSize: 12, color: blockInk(0.85) }}>{step.title}</div>
               {step.detail && (
-                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>{step.detail}</div>
+                <div style={{ fontSize: 11, color: blockInk(0.45), marginTop: 2 }}>{step.detail}</div>
               )}
               {/* THE MARK. Never absent for a step Aria may not carry out. */}
               <div style={{ fontSize: 10, color: markColour(step), marginTop: 3, letterSpacing: '0.02em' }}>
@@ -111,19 +112,19 @@ export default function PlanCard({ result, planId, status, onApprove, approving,
       </ol>
 
       {report && (
-        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-          <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.04em', marginBottom: 4 }}>
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--ax-c-hair, rgba(255,255,255,0.08))' }}>
+          <div style={{ fontSize: 10, color: blockInk(0.35), letterSpacing: '0.04em', marginBottom: 4 }}>
             WHAT HAPPENED
           </div>
           {/* Verbatim. The report's own first line is the failure count when there is one. */}
-          <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap', margin: 0, color: 'rgba(255,255,255,0.7)', fontFamily: 'inherit' }}>
+          <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap', margin: 0, color: blockInk(0.7), fontFamily: 'inherit' }}>
             {report}
           </pre>
         </div>
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 }}>
-        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>
+        <span style={{ fontSize: 11, color: blockInk(0.35) }}>
           {status === 'proposed' || !status
             ? 'Nothing has run. This is the plan.'
             : 'Plan ' + status + '.'}
@@ -135,7 +136,7 @@ export default function PlanCard({ result, planId, status, onApprove, approving,
               Shown only once a plan has actually run, because before that there is nothing to
               have cost anything. */}
           {status && status !== 'proposed' && (
-            <> · cost <b style={{ color: 'rgba(255,255,255,0.5)' }}>unknown</b></>
+            <> · cost <b style={{ color: blockInk(0.5) }}>unknown</b></>
           )}
         </span>
         {canApprove && (

@@ -61,7 +61,9 @@ import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 // MICRO-10 — micro-interactions (pill glide, magnetic send, origin-aware menu, skeleton handoff).
 import { magnetic, originPop } from '@/components/motion/enhancers'
 import { useTabPill } from '@/components/motion/TabPill'
-import { SkeletonHandoff, SkeletonLines } from '@/components/motion/SkeletonHandoff'
+import { SkeletonHandoff } from '@/components/motion/SkeletonHandoff'
+import ThinkingLine from './ThinkingLine'
+import { readAskAppearance, writeAskAppearance, applyAskAppearance, clearAskAppearance, type AskAppearance } from '@/lib/aria/ask-appearance'
 import AskSheet from './AskSheet'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
@@ -1360,6 +1362,21 @@ export default function AskAriaTransition() {
    */
   const awaitingCount = ctx?.awaitingTotal ?? 0
 
+  // ASK-LOOK-1 — dark mode, this device's choice. Applied after mount; removed when Ask closes.
+  const [appearance, setAppearance] = useState<AskAppearance>('light')
+  useEffect(() => {
+    const v = readAskAppearance()
+    setAppearance(v)
+    applyAskAppearance(v)
+    return clearAskAppearance
+  }, [])
+  const toggleAppearance = useCallback(() => {
+    const next: AskAppearance = appearance === 'dark' ? 'light' : 'dark'
+    setAppearance(next)
+    writeAskAppearance(next)
+    applyAskAppearance(next)
+  }, [appearance])
+
   const enterRoom = useCallback((id: Room) => {
     setRoom(id)
     if (id !== 'ask') setWorking(true)
@@ -1412,7 +1429,27 @@ export default function AskAriaTransition() {
           </a>
         ))}
       </nav>
-      <button className="newbtn" onClick={newChat} data-shortcut="new-chat">New chat</button>
+      <div className="ax-topright">
+        <button
+          className="ax-look"
+          onClick={toggleAppearance}
+          aria-pressed={appearance === 'dark'}
+          aria-label={appearance === 'dark' ? 'Switch Ask to light mode' : 'Switch Ask to dark mode'}
+          title={appearance === 'dark' ? 'Light mode' : 'Dark mode'}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {appearance === 'dark'
+              ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
+              : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
+          </svg>
+        </button>
+        <button className="newbtn" onClick={newChat} data-shortcut="new-chat" aria-label="New chat">
+          <span className="nc-t">New chat</span>
+          <svg className="nc-i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" />
+          </svg>
+        </button>
+      </div>
 
       {/* Migrated: the provider-degraded / outage notice. Red for a total outage, amber for
           backup intelligence. Shown only when the route said so. */}
@@ -1762,6 +1799,10 @@ export default function AskAriaTransition() {
                     </div>
                   )
                 }
+                // ASK-LOOK-1 — a turn that failed before a single word has nothing to show: the error card below
+                // says what happened, without an empty bubble above it.
+                if (error && !readOnly && i === turns.length - 1 && !t.streaming && !live && !t.blocks?.length) return null
+                const waiting = !!t.streaming && !live
                 return (
                   <div key={readOnly ? 'ro' + di : i}>
                     {t.skill && (
@@ -1771,16 +1812,16 @@ export default function AskAriaTransition() {
                       <div className="skill"><i>✦</i> <b>The council</b> · several advisors weighed in</div>
                     )}
                     <div className={t.disagrees ? 'm disagree' : 'm'}>
-                      <div className="a aria">A</div>
+                      <div className={waiting ? 'a aria ax-orbiting' : 'a aria'}>A</div>
                       <div style={{ minWidth: 0 }}>
                         <div className="who">Aria</div>
-                        <div className="bub">
+                        <div className={waiting ? 'bub is-waiting' : t.streaming ? 'bub is-writing' : 'bub'}>
                           {/* S1 PHASE 8 — real markdown. Provenance is wrapped INSIDE the rendered
                               elements (table cells included), so a number in a table keeps its
                               truth tier and click-to-source exactly as one in a paragraph does. */}
-                          {/* MICRO-10 05 — while Aria is thinking (no text yet) a few shimmering lines hold the
-                              answer's place; the first words replace them in the same spot, no jump. */}
-                          <SkeletonHandoff loading={!!t.streaming && !live} skeleton={<SkeletonLines n={3} />}>
+                          {/* MICRO-10 05 — the first words fade in where the waiting line was, no jump.
+                              ASK-LOOK-1 — the waiting line is words with light moving through them. */}
+                          <SkeletonHandoff loading={waiting} skeleton={<ThinkingLine label={stage === 'thinking' ? stageLabel : null} />}>
                           <AnswerMarkdown
                             text={live}
                             streaming={t.streaming}
@@ -1790,10 +1831,6 @@ export default function AskAriaTransition() {
                             onToggleSrc={setOpenSrc}
                           />
                           </SkeletonHandoff>
-                          {t.streaming && !live && stage === 'thinking' && stageLabel && (
-                            <span className="stage-label" aria-live="polite" style={{ opacity: 0.7, fontSize: '0.92em' }}>{stageLabel}</span>
-                          )}
-                          {t.streaming && <span className="cursor" />}
                         </div>
                         {/* Migrated: charts, tables and KPI blocks render through the existing
                             BlockRenderer rather than a second implementation.

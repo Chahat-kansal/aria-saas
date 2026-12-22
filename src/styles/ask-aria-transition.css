@@ -731,3 +731,53 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 @supports (overflow:clip){.ax-surface{overflow:clip}}
 /* GAPS-1 — the skills and files panels are white cards; the picker inside read the dashboard's dark-theme inks. */
 .ax-skills{--text-primary:var(--ink);--text-secondary:var(--ink2);--text-tertiary:var(--ink2);--bg-surface:#fff;--bg-elevated:#F6F7F9;--border-default:rgba(16,24,40,.12)}
+
+/* ═══ ASK-LOOK-1 (23 Dec, founder: the "getting the reply ready" animation, dark mode) ═══
+   Dark partners for every rule in this file are generated into ask-aria-dark.css. */
+/* Waiting: no bubble. One line of words with light moving through it, and a thin arc circling Aria's mark. */
+.m .bub.is-waiting{background:transparent;padding:3px 0;border-radius:0}
+.ax-think{display:inline-flex;align-items:baseline;gap:9px;font-size:15px;line-height:1.6}
+.ax-think-w{font-weight:500;color:var(--ink2);animation:axThinkIn .42s var(--ease) both}
+.ax-think-t{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .ax-think-w{color:transparent;-webkit-background-clip:text;background-clip:text;
+    background-image:linear-gradient(100deg,var(--ink2) 0 38%,var(--blue) 47%,var(--violet) 53%,var(--ink2) 62% 100%);
+    background-size:260% 100%;animation:axThinkIn .42s var(--ease) both,axSweep 2.6s linear infinite}
+}
+@keyframes axThinkIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes axSweep{from{background-position:130% 0}to{background-position:-30% 0}}
+.m .a.aria.ax-orbiting{position:relative}
+.m .a.aria.ax-orbiting::after{content:"";position:absolute;inset:-4px;border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 58%,var(--sky) 84%,var(--violet) 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+  animation:axOrbit 1.5s linear infinite}
+@keyframes axOrbit{to{transform:rotate(360deg)}}
+/* Writing: a soft dot riding the last word, instead of a blinking bar on a line of its own. */
+.bub.is-writing .ax-md>p:last-child::after,.bub.is-writing .ax-md>:is(ul,ol):last-child>li:last-child::after{
+  content:"";display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--blue);
+  vertical-align:1px;animation:axPulse 1.1s ease-in-out infinite}
+@keyframes axPulse{50%{opacity:.35;transform:scale(.72)}}
+@media (prefers-reduced-motion:reduce){.ax-think-w{color:var(--ink2);background-image:none}}
+/* The app's CSS reset removes list markers, so Aria's lists read as loose indented lines. */
+.ax-md ul{list-style:disc}
+.ax-md ol{list-style:decimal}
+.ax-md li::marker{color:var(--ink2)}
+/* Light / dark switch beside New chat. */
+.ax-topright{position:absolute;top:22px;right:26px;z-index:50;display:flex;align-items:center;gap:8px}
+.ax-topright .newbtn{position:static}
+.ax-topright .nc-i{display:none}
+.ax-look{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--ink2);flex:none;
+  background:rgba(255,255,255,.86);backdrop-filter:blur(20px);box-shadow:0 6px 24px rgba(16,24,40,.07)}
+.ax-look:hover{color:var(--blue-d)}
+.ax-look:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (max-width:640px){
+  .ax-topright{top:16px;right:12px;gap:6px}
+  .ax-look,.ax-surface .ax-topright .newbtn{width:38px;height:38px;padding:0;border-radius:50%;display:grid;place-items:center}
+  .ax-topright .nc-t{display:none}
+  .ax-topright .nc-i{display:block}
+  .ax-surface .nav{max-width:calc(100% - 108px)}
+  .ax-surface .nav a{padding:8px;font-size:12.5px}
+}
+/* The plan card was authored white-on-dark: its title and steps were invisible on this light page. */
+.ax-surface{--ax-c-hair:rgba(16,24,40,.12)}

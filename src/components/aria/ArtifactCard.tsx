@@ -42,8 +42,8 @@ const STATUS_LABEL: Record<string, { text: string; tone: 'ok' | 'warn' | 'bad' |
 }
 
 const C = {
-  border: 'rgba(16,24,40,0.10)', ink: '#101828', muted: '#475467', forest: '#2D5240', sage: '#7FB897',
-  warn: '#8A4B08', bad: '#B42318', chipOk: 'rgba(45,82,64,0.10)', chipWarn: 'rgba(138,75,8,0.10)', chipBad: 'rgba(180,35,24,0.08)',
+  border: 'var(--ax-c-line,rgba(16,24,40,0.10))', ink: 'var(--ax-c-ink,#101828)', muted: 'var(--ax-c-muted,#475467)', forest: '#2D5240', sage: '#7FB897',
+  warn: 'var(--ax-c-warn,#8A4B08)', bad: 'var(--ax-c-bad,#B42318)', chipOk: 'rgba(45,82,64,0.10)', chipWarn: 'rgba(138,75,8,0.10)', chipBad: 'rgba(180,35,24,0.08)',
 }
 
 export function ArtifactCard({ id, initialTitle }: { id: string; initialTitle?: string }) {

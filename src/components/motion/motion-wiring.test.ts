@@ -29,7 +29,7 @@ const WIRED: Array<[string, string, RegExp]> = [
   ['03 magnetic — Ask send', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /className="send2" ref=\{magnetic\}/],
   ['04 tab pill — Ask rooms', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<nav className="nav" ref=\{roomPill\}>/],
   ['04 tab pill — Quick/Think', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /aria-label="How hard Aria thinks" ref=\{depthPill\}/],
-  ['05 skeleton — Ask answer', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<SkeletonHandoff loading=\{!!t\.streaming && !live\}/],
+  ['05 skeleton — Ask answer', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /<SkeletonHandoff loading=\{waiting\}/],
   ['06 progress — refresh document', 'src/components/aria/ArtifactCard.tsx', /<ProgressButton [^>]*onRun=\{\(\) => post\(\{ action: 'refresh' \}, 'refresh'\)\}/],
   ['07 origin — export menu', 'src/components/ask-aria-ax/AskAriaTransition.tsx', /className="ax-export" role="menu" ref=\{originPop\}/],
   ['07 origin — composer @ / suggestions', 'src/components/ask-aria-ax/ComposerAssist.tsx', /ref=\{originPop\} style=\{S\.list\}/],

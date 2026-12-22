@@ -533,7 +533,7 @@ AVAILABLE BLOCK TYPES — choose only what fits the question and data:
 - "council_split": only when advisors genuinely disagree and the owner needs to make a call.
   {"type":"council_split","question":"Should you raise the Acai Bowl price to $19?","growth":"Yes — 74% margin, competitors charge more","risk":"Might lose price-sensitive regulars","strategy":"Test $18.50 first for 2 weeks","choices":[{"icon":"💰","title":"Raise to $19 now","sub":"Match Prahran Market pricing","prompt":"Raise Acai Bowl price to $19"},{"icon":"🧪","title":"Test $18.50 first","sub":"2-week trial, watch volume","prompt":"Change Acai Bowl price to $18.50"}]}
 
-- "action_list": specific actions with "Do it" buttons. Use when there are clear next steps.
+- "action_list": specific actions with "Do it" buttons. Use when there are clear next steps. "prompt" is what the owner ASKS you to do for that step ("Update my holiday hours for 24 to 26 December"), never a claim that it is already done.
   {"type":"action_list","items":[{"icon":"📦","title":"Reorder oat milk today","sub":"2 units left — out by Thursday","colorVariant":"danger","prompt":"Create a purchase order for oat milk"}]}
 
 - "text": short supporting paragraph. Max 2 sentences. Use sparingly — only when prose genuinely adds something blocks can't.
@@ -616,7 +616,7 @@ AVAILABLE BLOCK TYPES — choose only what fits:
 - "council_split": ONLY when brains genuinely disagree and the owner needs to choose.
   {"type":"council_split","question":"Should you raise the Acai Bowl price?","growth":"Yes — 74% margin","risk":"Might lose regulars","strategy":"Test $18.50 first","choices":[{"icon":"💰","title":"Raise to $19","sub":"Match competitor pricing","prompt":"Raise Acai Bowl to $19"},{"icon":"🧪","title":"Test $18.50","sub":"2-week trial","prompt":"Change Acai Bowl to $18.50"}]}
 
-- "action_list": specific actions with Do it buttons. Use when there are clear next steps.
+- "action_list": specific actions with Do it buttons. Use when there are clear next steps. "prompt" is what the owner ASKS you to do for that step ("Update my holiday hours for 24 to 26 December"), never a claim that it is already done.
   {"type":"action_list","items":[{"icon":"📦","title":"Reorder oat milk","sub":"2 units left — out by Thursday","colorVariant":"danger","prompt":"Create a purchase order for oat milk"}]}
 
 - "text": short supporting paragraph, max 2 sentences. Use sparingly.
