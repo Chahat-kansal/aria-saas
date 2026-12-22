@@ -52,16 +52,26 @@ vi.mock('@/lib/staff/portal', () => ({
 }))
 // ROSTER-ONE — the route now reads every outlet's published roster for the week, so the read is a list.
 // The second row is another outlet's: with .maybeSingle() this errored and answered "Roster not found".
-const roster = [{ id: 'r0', shifts: [] }, { id: 'r1', shifts: [{ id: 'sh1', staff_member_id: 's1' }] }]
+const roster = [{ id: 'r0', shifts: [] }, { id: 'r1', published: true, shifts: [{ id: 'sh1', staff_member_id: 's1', start_time: '2026-12-26T09:00:00', end_time: '2026-12-26T17:00:00' }, { id: 'sh2', staff_member_id: 'other', start_time: '2026-12-26T09:00:00', end_time: '2026-12-26T17:00:00' }] }]
 
 describe('POST /api/staff/portal/schedule', () => {
   it('a failed confirmation write answers 500', async () => {
     resolve = (_t, ops) => (writeOp(ops) ? { data: null, error: { message: 'boom' } } : { data: roster, error: null })
     expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh1' })).status).toBe(500)
   })
-  it('a write that matched no row (staff have no UPDATE policy) is not reported as saved', async () => {
+  it('a write that matched no row is not reported as saved', async () => {
+    // TEAM-1 — was 500: the staff member's own client could never update pos_rosters. The server writes it now, only on the
+    // version it read, so no row means the owner saved meanwhile four times running: a 409 that asks them to try again.
     resolve = (_t, ops) => (writeOp(ops) ? { data: [], error: null } : { data: roster, error: null })
-    expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh1' })).status).toBe(500)
+    expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh1' })).status).toBe(409)
+  })
+  it("someone else's shift cannot be answered", async () => {
+    resolve = (_t, ops) => (writeOp(ops) ? { data: [{ id: 'r1' }], error: null } : { data: roster, error: null })
+    expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh2' })).status).toBe(409)
+    expect(calls.some(c => writeOp(c.ops))).toBe(false)
+  })
+  it('a decline needs a reason', async () => {
+    expect((await call('POST', { week_start: '2026-12-21', shift_id: 'sh1', answer: 'decline', reason: '  ' })).status).toBe(400)
   })
   it('a saved confirmation answers ok', async () => {
     resolve = (_t, ops) => (writeOp(ops) ? { data: [{ id: 'r1' }], error: null } : { data: roster, error: null })

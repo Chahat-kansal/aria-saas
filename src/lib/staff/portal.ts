@@ -1,6 +1,7 @@
 import { addDaysYmd } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { usableShifts } from './roster-shape'
+import type { ShiftTask } from './roster'
+import { loadTeamDays, type TeamDays } from './rostered'
 import { venueMonday } from './schedule-week'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 
@@ -44,11 +45,7 @@ export async function resolvePortalIdentity(): Promise<PortalIdentity | null> {
   }
 }
 
-export async function getOwnShifts(
-  staffMemberId: string,
-  businessId: string,
-  weeksAhead = 4,
-): Promise<Array<{
+export interface OwnShift {
   week_start: string
   start_time: string
   end_time: string
@@ -57,50 +54,30 @@ export async function getOwnShifts(
   area_name: string | null
   confirmed_by_staff: boolean
   shift_id: string
-}>> {
-  const supabase = createServerSupabaseClient()
+  notes: string | null
+  break_minutes: number
+  declined_at: string | null
+  decline_reason: string | null
+  moved_from: { start: string; end: string; at: string } | null
+  tasks: ShiftTask[]
+  /** false = added by hand outside the roster: shown, but it has no roster to answer on. */
+  can_answer: boolean
+}
+
+/** One person's published shifts from this Monday. Read by the server for them: only their own rows leave it (no one else's shifts or wage costs). */
+export async function getOwnShifts(staffMemberId: string, businessId: string, weeksAhead = 4): Promise<OwnShift[]> {
   const timezone = await resolveBusinessTimezone(businessId)
   // ROSTER-ONE — from THIS week's Monday on the venue's clock. It was "week_start >= today (UTC)", so from
   // Tuesday a published roster disappeared from the staff portal for the rest of its own week.
   const firstWeek = venueMonday(timezone)
-
-  const { data: rosters, error } = await supabase.from('pos_rosters')
-    .select('week_start,shifts')
-    .eq('business_id', businessId)
-    .eq('published', true)
-    .gte('week_start', firstWeek)
-    .lte('week_start', addDaysYmd(firstWeek, weeksAhead * 7))
-    .order('week_start')
-  if (error) throw new Error('pos_rosters read failed: ' + error.message)
-
-  return (rosters ?? []).flatMap(roster => usableShifts(roster.shifts, timezone).shifts
-    .filter(s => s.staff_member_id === staffMemberId)
-    .map(s => ({
-      week_start: String(roster.week_start), start_time: s.start_time, end_time: s.end_time, hours: s.hours,
-      role: s.role, area_name: s.area_name, confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id,
-    })))
-    .sort((a, b) => a.start_time.localeCompare(b.start_time))
+  const team = await loadTeamDays(businessId, firstWeek, addDaysYmd(firstWeek, weeksAhead * 7), timezone)
+  return ownShifts(team, staffMemberId)
 }
 
-export async function getOwnLeaveBalances(staffMemberId: string): Promise<Array<{
-  leave_type: string; accrued_days: number; taken_days: number; remaining_days: number
-}>> {
-  const supabase = createServerSupabaseClient()
-  const year = new Date().getFullYear()
-
-  const { data } = await supabase.from('staff_leave_balances')
-    .select('leave_type,opening_balance_days,accrued_days,taken_days,adjusted_days')
-    .eq('staff_member_id', staffMemberId)
-    .eq('year', year)
-
-  return (data ?? []).map((b: Record<string, unknown>) => {
-    const accrued = (Number(b.opening_balance_days) || 0) + (Number(b.accrued_days) || 0) + (Number(b.adjusted_days) || 0)
-    const taken = Number(b.taken_days) || 0
-    return {
-      leave_type: String(b.leave_type),
-      accrued_days: +accrued.toFixed(1),
-      taken_days: +taken.toFixed(1),
-      remaining_days: +Math.max(0, accrued - taken).toFixed(1),
-    }
-  })
+export function ownShifts(team: Pick<TeamDays, 'shifts'>, staffMemberId: string): OwnShift[] {
+  return team.shifts.filter(s => s.published && s.staff_member_id === staffMemberId).map(s => ({
+    week_start: s.week_start, start_time: s.start_time, end_time: s.end_time, hours: s.hours, role: s.role, area_name: s.area_name,
+    confirmed_by_staff: s.confirmed_by_staff, shift_id: s.id, notes: s.notes, break_minutes: s.break_minutes, declined_at: s.declined_at ?? null,
+    decline_reason: s.decline_reason ?? null, moved_from: s.moved_from ?? null, tasks: s.tasks ?? [], can_answer: s.source === 'roster',
+  }))
 }

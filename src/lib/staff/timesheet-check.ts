@@ -1,0 +1,81 @@
+/**
+ * TEAM-1 — which timesheets are fine and which need a look. Exceptions first: an owner should read three lines, not thirty.
+ *
+ * Every reason is a fact with its minutes, from the clock and the PUBLISHED roster. If the week had no published roster,
+ * nothing is said about being late or unrostered, because nobody was told when to come.
+ * Pay is the verified-award engine's; no rate on file is unknown, never $0.
+ * Pure and client-safe.
+ */
+import { priceShiftPay, type PayFlag, type VerifiedAwardKind } from './award-pay'
+import type { AuState } from '@/lib/au-public-holidays'
+import { localWallClock } from './award-pay'
+
+export const GRACE_MIN = 5
+export const DRIFT_MIN = 15
+export const BREAK_NEEDED_AFTER_H = 5
+export const OPEN_TOO_LONG_H = 16
+
+export type IssueKind = 'no_clock_out' | 'late' | 'left_early' | 'longer' | 'missed_break' | 'not_rostered' | 'no_rate' | 'finish_entered_later' | 'not_linked' | 'overlap'
+export interface Issue { kind: IssueKind; text: string }
+export interface SheetIn { id: string; staff_member_id: string | null; staff_name: string; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked?: number | null; pay_rate_cents: number | null; approved: boolean | null; finish_entered_later?: boolean; from_phone?: boolean }
+export interface Planned { start_time: string; end_time: string; break_minutes: number; role: string | null }
+export interface Checked {
+  id: string; staff_member_id: string | null; name: string; date: string; from: string; to: string | null
+  hours: number | null; pay_cents: number | null; pay_flags: PayFlag[]; planned: string | null; from_phone: boolean
+  approved: boolean; issues: Issue[]; clean: boolean; running: boolean
+}
+export interface PayContext { awards: VerifiedAwardKind[]; state: AuState; timezone: string }
+
+const min = (wall: string) => Date.parse(wall.slice(0, 16) + ':00Z') / 60_000
+export const span = (m: number) => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r} min` }
+
+export function payFor(s: Pick<SheetIn, 'clock_in' | 'clock_out' | 'hours_worked' | 'pay_rate_cents' | 'break_minutes'>, employmentType: string | null, c: PayContext, rateOnFile: number | null = null): { cents: number | null; hours: number | null; flags: PayFlag[] } {
+  if (!s.clock_out) return { cents: null, hours: null, flags: [] }
+  const rate = Number(s.pay_rate_cents) || Number(rateOnFile) || null
+  const worked = Math.max(0, (Date.parse(s.clock_out) - Date.parse(s.clock_in)) / 3600_000 - (Number(s.break_minutes) || 0) / 60)
+  const hours = s.hours_worked != null && Number(s.hours_worked) > 0 ? Number(s.hours_worked) : +worked.toFixed(2)
+  if (!rate) return { cents: null, hours, flags: ['rate_unknown'] }
+  const p = priceShiftPay({ start: s.clock_in, end: s.clock_out, paidHours: hours, rateCents: rate, employmentType, awards: c.awards, state: c.state, timezone: c.timezone })
+  return { cents: p.cents, hours, flags: p.flags }
+}
+
+export function checkSheet(s: SheetIn, planned: Planned | null, weekHadRoster: boolean, employmentType: string | null, c: PayContext, now: string, rateOnFile: number | null = null): Checked {
+  const inWall = localWallClock(s.clock_in, c.timezone), outWall = s.clock_out ? localWallClock(s.clock_out, c.timezone) : null
+  const issues: Issue[] = [], add = (kind: IssueKind, text: string) => issues.push({ kind, text })
+  const openFor = (Date.parse(now) - Date.parse(s.clock_in)) / 3600_000
+  const running = !s.clock_out && openFor <= OPEN_TOO_LONG_H
+  const pay = payFor(s, employmentType, c, rateOnFile)
+  if (!s.clock_out && !running) add('no_clock_out', 'Never clocked out. Add the finish time.')
+  if (!s.staff_member_id) add('not_linked', 'Not linked to a staff record, so it cannot be paid to anyone.')
+  if (planned) {
+    const late = min(inWall) - min(planned.start_time)
+    if (late > GRACE_MIN) add('late', `Started ${span(late)} late (rostered ${planned.start_time.slice(11, 16)}).`)
+    if (outWall) {
+      const over = min(outWall) - min(planned.end_time)
+      if (over < -DRIFT_MIN) add('left_early', `Finished ${span(-over)} before the rostered ${planned.end_time.slice(11, 16)}.`)
+      if (over > DRIFT_MIN) add('longer', `Finished ${span(over)} after the rostered ${planned.end_time.slice(11, 16)}.`)
+      if (over <= DRIFT_MIN && late < -DRIFT_MIN) add('longer', `Started ${span(-late)} before the rostered ${planned.start_time.slice(11, 16)}.`)
+    }
+  } else if (weekHadRoster && s.staff_member_id) add('not_rostered', 'Was not on the published roster at this time.')
+  if (s.clock_out) {
+    const onSite = min(outWall!) - min(inWall)
+    if (onSite > BREAK_NEEDED_AFTER_H * 60 && !(Number(s.break_minutes) > 0)) add('missed_break', `Worked ${span(onSite)} with no break recorded.`)
+    if (pay.cents === null) add('no_rate', 'No pay rate on file, so the pay is unknown.')
+  }
+  if (s.finish_entered_later) add('finish_entered_later', 'Forgot to clock out and typed the finish time later.')
+  return {
+    id: s.id, staff_member_id: s.staff_member_id, name: s.staff_name, date: inWall.slice(0, 10), from: inWall.slice(11, 16), to: outWall?.slice(11, 16) ?? null,
+    hours: pay.hours, pay_cents: pay.cents, pay_flags: pay.flags, planned: planned ? `${planned.start_time.slice(11, 16)}–${planned.end_time.slice(11, 16)}` : null, from_phone: !!s.from_phone,
+    approved: s.approved === true, issues, clean: !!s.clock_out && issues.length === 0, running,
+  }
+}
+
+/** The same person on the clock twice at once: both are held back, since paying both pays the hour twice. */
+export function markOverlaps(sheets: SheetIn[], checked: Checked[]): Checked[] {
+  const byId = new Map(sheets.map(s => [s.id, s]))
+  return checked.map(k => {
+    const a = byId.get(k.id)!
+    const other = a.staff_member_id && a.clock_out && sheets.find(b => b.id !== a.id && b.staff_member_id === a.staff_member_id && b.clock_out && b.clock_in < a.clock_out! && b.clock_out > a.clock_in)
+    return other ? { ...k, clean: false, issues: [...k.issues, { kind: 'overlap' as const, text: 'Overlaps another timesheet for the same person.' }] } : k
+  })
+}

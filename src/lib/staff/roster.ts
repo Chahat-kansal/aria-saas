@@ -29,7 +29,18 @@ export interface ShiftEntry {
   holiday_unknown?: boolean
   /** FIX-MONEY-1 P8 — what the verified-award engine could not confirm for this shift (see award-pay.ts). */
   pay_flags?: PayFlag[]
+  /** TEAM-1 — the staff member's own answer and the jobs on the shift. Only shift-answers.ts carries these over a save. */
+  answered_at?: string | null
+  declined_at?: string | null
+  decline_reason?: string | null
+  /** The times staff could see before the owner moved the shift. Cleared when they answer. */
+  moved_from?: { start: string; end: string; at: string } | null
+  tasks?: ShiftTask[]
+  /** start|end as last published to this person, so publishing again only tells people whose shifts changed. */
+  told?: string | null
 }
+
+export interface ShiftTask { id: string; title: string; done_at: string | null }
 
 export interface RosterSummary {
   total_hours: number

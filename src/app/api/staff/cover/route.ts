@@ -1,0 +1,62 @@
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+import { NextResponse } from 'next/server'
+import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { getBid } from '@/lib/auth/get-bid'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { whoCanCover, findGap } from '@/lib/staff/cover'
+import { editWeek } from '@/lib/staff/roster-store'
+import { summariseRoster } from '@/lib/staff/roster'
+import { fillOpenShift, loadPicture, openShiftRows, reassignShift } from '@/lib/staff/shift-requests-store'
+import { z } from 'zod'
+import { validateBody, validateQuery, zId } from '@/lib/api/validate'
+
+const RouteQuery = z.object({ shift_id: z.string().optional() }).passthrough()
+const FillBody = z.object({ shift_id: zId, action: z.enum(['assign', 'open']), staff_id: zId.nullish() }).passthrough()
+
+async function _GET(req: Request) {
+  const supabase = createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const bid = await getBid(supabase, user.id)
+  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const qp = validateQuery(req, RouteQuery)
+  if ('error' in qp) return qp.error
+  const r = await whoCanCover(bid, qp.params.get('shift_id') ?? '')
+  return r ? NextResponse.json(r) : NextResponse.json({ error: 'That shift is no longer there.' }, { status: 404 })
+}
+
+/** The owner's own tap. assign = put this person on. open = take it off the roster and offer it to everyone who is free. No message is sent. */
+async function _POST(req: Request) {
+  const supabase = createServerSupabaseClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const bid = await getBid(supabase, user.id)
+  if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const parsed = await validateBody(req, FillBody)
+  if ('error' in parsed) return parsed.error
+  const id = String(parsed.data.shift_id), g = findGap(await loadPicture(bid), id)
+  if (!g) return NextResponse.json({ error: 'That shift is no longer there.' }, { status: 404 })
+  if (parsed.data.action === 'assign') {
+    if (!parsed.data.staff_id) return NextResponse.json({ error: 'Pick who is taking it.' }, { status: 400 })
+    const to = String(parsed.data.staff_id)
+    const r = g.kind === 'open' ? await fillOpenShift(bid, id, to, false) : await reassignShift(bid, g.week_start, id, to, { from: g.from!.id, agreed: false })
+    return r.ok ? NextResponse.json({ ok: true, name: r.name, published: r.published }) : NextResponse.json({ error: r.error }, { status: r.status })
+  }
+  if (g.kind === 'open') return NextResponse.json({ ok: true })
+  const made = await openShiftRows(bid, [{ date: g.start.slice(0, 10), start: g.start.slice(11, 16), end: g.end.slice(11, 16), break_minutes: g.break_minutes, role: g.role, notes: null }])
+  if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status })
+  const tz = await resolveBusinessTimezone(bid)
+  const off = await editWeek(supabaseAdmin, bid, g.week_start, tz, id, shifts => shifts.filter(s => s.id !== id), s => { const t = summariseRoster(s, { timezone: tz }); return { total_hours: t.total_hours, total_cost_cents: t.total_cost_cents } })
+  if (!off.ok) {
+    await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled' }).in('id', made.ids).eq('business_id', bid)
+    return NextResponse.json({ error: off.error }, { status: off.status })
+  }
+  return NextResponse.json({ ok: true, open_id: made.ids[0] })
+}
+
+export const GET = withErrorCapture('staff/cover', _GET)
+export const POST = withErrorCapture('staff/cover', _POST)

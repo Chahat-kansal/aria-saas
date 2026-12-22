@@ -1,0 +1,98 @@
+/**
+ * TEAM-1 — the staff app's home in one answer: when do I work, am I on the clock, what do I do, what changed, what will I get.
+ * One request, so it opens on 4G. Everything in it is this person's own, or a first name. Server only.
+ */
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { addDaysYmd } from '@/lib/date-au'
+import { loadLeaveBalances, type LeaveBalance } from './leave-balance'
+import { getActiveAnnouncements, getInbox, HANDOVER } from './messages'
+import { ownShifts, type OwnShift, type PortalIdentity } from './portal'
+import { shiftInstant } from './roster-shape'
+import { venueMonday } from './schedule-week'
+import { requestWords, shiftWords, stageOf, type ShiftRequest } from './shift-requests'
+import { loadPicture, loadRequests } from './shift-requests-store'
+import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
+import { breaksOf, clockState, openSheet } from './time-clock'
+import { loadCheckedDays } from './timesheet-check-load'
+import { whyNotFree } from './who-is-free'
+
+export interface PayWeek { from: string; to: string; hours: number; pay_cents: number | null; shifts: number; waiting: number }
+export interface HomeData {
+  me: { first: string; last: string; position: string; color: string; employment_type: string }
+  timezone: string; today: string; now: string
+  clock: { state: 'out' | 'working' | 'on_break' | 'missed_out'; since: string | null; break_since: string | null; break_minutes: number }
+  shifts: OwnShift[]
+  with: Record<string, string[]>
+  open: Array<{ id: string; start: string; end: string; role: string | null; notes: string | null; asked: boolean }>
+  asks: Array<{ id: string; words: string; message: string | null; mine: boolean; stage: 'owner' | 'colleague' }>
+  changed: Array<{ key: string; text: string; at: string }>
+  weeks: PayWeek[]
+  balances: LeaveBalance[]
+  leave_waiting: number
+  papers: Array<{ what: string; words: string; expired: boolean }>
+  handover: Array<{ id: string; from: string; body: string; at: string }>
+  notices: Array<{ id: string; title: string; body: string }>
+  unread: number
+}
+
+const say = (s: { start: string; end: string }) => shiftWords({ shift_id: '', week_start: '', role: null, start: s.start, end: s.end })
+
+/** Everything that moved without this person doing it, newest first. */
+export function whatChanged(me: string, shifts: OwnShift[], removed: Array<{ removed_at: string; removed_shift: { id: string; staff: string; from: string; to: string } }>, requests: ShiftRequest[], name: (id: string | null) => string, today: string): HomeData['changed'] {
+  const out: HomeData['changed'] = []
+  const agreed = new Set(requests.filter(r => r.status === 'approved').flatMap(r => [r.detail.shift.shift_id, r.detail.theirs?.shift_id]))
+  for (const s of shifts) if (s.moved_from) out.push({ key: 'm' + s.shift_id, at: s.moved_from.at, text: `Your shift moved: it was ${say(s.moved_from)}, now ${say({ start: s.start_time, end: s.end_time })}.` })
+  for (const g of removed) {
+    const r = g.removed_shift
+    if (r.staff !== me || r.from.slice(0, 10) < today || agreed.has(r.id) || shifts.some(s => s.start_time === r.from)) continue
+    out.push({ key: 'g' + r.id + g.removed_at, at: g.removed_at, text: `You are no longer on ${say({ start: r.from, end: r.to })}.` })
+  }
+  for (const r of requests) {
+    if (!r.detail.closed_at || (r.requester_id !== me && r.target_id !== me)) continue
+    if (r.detail.closed === 'approved') out.push({ key: 'r' + r.id, at: r.detail.closed_at, text: `Approved: ${requestWords(r, name)}.` })
+    if (r.detail.closed === 'declined') out.push({ key: 'r' + r.id, at: r.detail.closed_at, text: `Not approved: ${requestWords(r, name)}. The roster stays as it was.` })
+    if (r.detail.closed === 'peer_no' && r.requester_id === me) out.push({ key: 'r' + r.id, at: r.detail.closed_at, text: `${name(r.target_id)} can't take ${say(r.detail.shift)}. It is still yours.` })
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6)
+}
+
+export async function loadHome(id: PortalIdentity, now = new Date()): Promise<HomeData> {
+  const bid = id.business_id, me = id.staff_member_id, at = now.toISOString()
+  // From last Monday, so this week's earlier shifts and a missed clock-out are in view.
+  const wide = await loadPicture(bid), { timezone: tz, today } = wide, monday = venueMonday(tz, now), last = addDaysYmd(monday, -7)
+  const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ] = await Promise.all([
+    openSheet({ business_id: bid, staff_member_id: me }), loadCheckedDays(bid, last, today, { staffId: me, now }), loadRequests(bid, addDaysYmd(today, -7)), getInbox(bid, me, 40), getActiveAnnouncements(bid),
+    loadLeaveBalances(bid, me), loadStaffDocs(bid, me),
+    supabaseAdmin.from('staff_members').select('id,first_name,preferred_name').eq('business_id', bid),
+    supabaseAdmin.from('staff_leave').select('id').eq('business_id', bid).eq('staff_id', me).eq('status', 'pending'),
+  ])
+  if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
+  if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
+  const firsts = new Map(((staffQ.data ?? []) as Array<{ id: string; first_name: string; preferred_name: string | null }>).map(p => [p.id, p.preferred_name || p.first_name]))
+  const name = (x: string | null) => (x === me ? 'You' : (x && firsts.get(x)) || 'Someone')
+  const future = (s: string) => shiftInstant(s, tz).getTime() > now.getTime()
+  const shifts = ownShifts(wide.days, me).filter(s => future(s.end_time))
+  const mates: Record<string, string[]> = {}
+  for (const s of shifts.slice(0, 8)) mates[s.shift_id] = [...new Set(wide.days.shifts.filter(o => o.published && o.staff_member_id !== me && !o.declined_at && o.start_time < s.end_time && o.end_time > s.start_time).map(o => firsts.get(o.staff_member_id) ?? o.staff_name.split(' ')[0]))].slice(0, 6)
+  const live = requests.filter(r => stageOf(r) !== 'done' && future(r.detail.shift.start))
+  const week = (from: string): PayWeek => {
+    const to = addDaysYmd(from, 6), mine = checked.sheets.filter(s => s.date >= from && s.date <= to && s.hours !== null)
+    return { from, to, hours: +mine.reduce((t, s) => t + (s.hours ?? 0), 0).toFixed(2), pay_cents: mine.some(s => s.pay_cents === null) ? null : mine.reduce((t, s) => t + (s.pay_cents ?? 0), 0), shifts: mine.length, waiting: mine.filter(s => !s.approved).length }
+  }
+  const openBreak = sheet ? breaksOf(sheet.allowances).find(b => !b.end) : undefined
+  return {
+    me: { first: id.preferred_name ?? id.first_name, last: id.last_name, position: id.position, color: id.color, employment_type: id.employment_type },
+    timezone: tz, today, now: at,
+    clock: { state: clockState(sheet, at), since: sheet?.clock_in ?? null, break_since: openBreak?.start ?? null, break_minutes: Number(sheet?.break_minutes) || 0 },
+    shifts, with: mates,
+    open: wide.days.open.filter(o => future(o.start_time) && !whyNotFree(me, o.start_time, o.end_time, wide)).map(o => ({ id: o.id, start: o.start_time, end: o.end_time, role: o.role, notes: o.notes, asked: live.some(r => r.detail.kind === 'claim' && r.requester_id === me && r.detail.shift.shift_id === o.id) })),
+    asks: live.filter(r => r.requester_id === me || (r.detail.peer === 'waiting' && (r.target_id === me || (!r.target_id && !whyNotFree(me, r.detail.shift.start, r.detail.shift.end, wide)))) || (r.target_id === me && r.detail.peer === 'yes'))
+      .map(r => ({ id: r.id, words: requestWords(r, name).replace(/^You wants/, 'You asked for').replace(/^You is/, 'You are'), message: r.detail.message, mine: r.requester_id === me, stage: stageOf(r) as 'owner' | 'colleague' })),
+    changed: whatChanged(me, shifts, wide.days.removed, requests, name, today),
+    weeks: [week(monday), week(last)], balances, leave_waiting: (leaveQ.data ?? []).length,
+    papers: currentDocs(docs).map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon').map(({ d, e }) => ({ what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, words: e.words, expired: e.state === 'expired' })),
+    handover: inbox.filter(m => m.is_broadcast && m.subject === HANDOVER && Date.parse(m.created_at) > now.getTime() - 36 * 3600_000).slice(0, 3).map(m => ({ id: m.id, from: m.sender?.first_name ?? 'The team', body: m.body, at: m.created_at })),
+    notices: (notices as Array<{ id: string; title: string; body: string }>).slice(0, 3).map(n => ({ id: n.id, title: n.title, body: n.body })),
+    unread: inbox.filter(m => !m.read_at).length,
+  }
+}

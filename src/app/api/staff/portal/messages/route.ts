@@ -4,14 +4,14 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
-import { getMessagesForBusiness, getActiveAnnouncements, sendStaffMessage } from '@/lib/staff/messages'
+import { getInbox, markRead, getActiveAnnouncements, sendStaffMessage, HANDOVER } from '@/lib/staff/messages'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
 
 // M21 B6 — staff inbox: mark read (message_id) and reply (reply_to_id, body).
 const PortalMessageBody = z.object({
-  message_id: zId.nullish(), reply_to_id: zId.nullish(), body: z.string().nullish(),
+  message_id: zId.nullish(), reply_to_id: zId.nullish(), body: z.string().nullish(), handover: z.boolean().nullish(),
 }).passthrough()
 
 async function _GET(_req: Request) {
@@ -19,19 +19,13 @@ async function _GET(_req: Request) {
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const [messages, announcements] = await Promise.all([
-    getMessagesForBusiness(identity.business_id),
+    getInbox(identity.business_id, identity.staff_member_id),
     getActiveAnnouncements(identity.business_id),
   ])
 
-  // Filter messages to those sent to this staff member (or broadcasts)
-  const filtered = (messages as Array<Record<string, unknown>>).filter(m =>
-    m.is_broadcast || (m.recipient as Record<string, unknown> | null) === null ||
-    String((m as { recipient_id?: unknown }).recipient_id ?? '') === identity.staff_member_id
-  )
-
   // STAFF-MSG-FIX — no longer auto-marks on load (that broke the unread indicator). Messages
   // stay unread until the staff OPENS one (PATCH below sets read_at).
-  return NextResponse.json({ messages: filtered, announcements })
+  return NextResponse.json({ messages, announcements })
 }
 
 // STAFF-MSG-FIX PART 1 — mark a single message read when the staff opens it.
@@ -44,15 +38,9 @@ async function _PATCH(req: Request) {
   const { message_id } = bodyParse.data as { message_id?: string }
   if (!message_id) return NextResponse.json({ error: 'message_id required' }, { status: 400 })
 
-  // Service-role write, scoped server-side: only this staff's own (or broadcast) messages,
-  // in their own business. (RLS recipient-update policy also covers this for user-client writes.)
-  const { error } = await supabaseAdmin.from('staff_messages')
-    .update({ read_at: new Date().toISOString() })
-    .eq('id', message_id)
-    .eq('business_id', identity.business_id)
-    .or(`recipient_id.eq.${identity.staff_member_id},is_broadcast.eq.true`)
-    .is('read_at', null)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // TEAM-1 — a message to the whole team is marked read for this person only.
+  const r = await markRead(identity.business_id, identity.staff_member_id, message_id)
+  if (r.error) return NextResponse.json({ error: r.error }, { status: r.status ?? 500 })
   return NextResponse.json({ ok: true })
 }
 
@@ -65,6 +53,12 @@ async function _POST(req: Request) {
   if ('error' in bodyParse) return bodyParse.error
   const { reply_to_id, body } = bodyParse.data as { reply_to_id?: string; body?: string }
   const text = String(body ?? '').trim()
+  // TEAM-1 — a handover note goes to the team's inbox and to the home screen of whoever is on next. In the app only: no text, no email.
+  if (bodyParse.data.handover === true) {
+    if (!text) return NextResponse.json({ error: 'Write the handover first.' }, { status: 400 })
+    const id = await sendStaffMessage({ businessId: identity.business_id, senderId: identity.staff_member_id, recipientId: null, subject: HANDOVER, body: text.slice(0, 1000), isBroadcast: true })
+    return id ? NextResponse.json({ ok: true, id }) : NextResponse.json({ error: 'The handover was not saved. Please try again.' }, { status: 500 })
+  }
   if (!reply_to_id || !text) return NextResponse.json({ error: 'reply_to_id and body required' }, { status: 400 })
 
   // Look up the original message — scoped to this staff member's business (no cross-business).

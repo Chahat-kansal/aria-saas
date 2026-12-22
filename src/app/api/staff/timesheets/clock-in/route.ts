@@ -6,6 +6,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { clockIn } from '@/lib/staff/timesheets'
 import { getBid } from '@/lib/auth/get-bid'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueHm } from '@/lib/ui/venue-time'
 import { pinLookup, verifyStaffPin, upgradeStaffPin } from '@/lib/pos/staff-pin'
 import { z } from 'zod'
 import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
@@ -74,7 +76,7 @@ async function _POST(req: Request) {
     clock_in: result.clock_in,
     timesheet_id: result.timesheet_id,
     gps_recorded: body.latitude != null,
-    message: 'Welcome ' + result.staff_name + '! Clocked in at ' + result.clock_in.slice(11, 16) + '.',
+    message: 'Welcome ' + result.staff_name + '! Clocked in at ' + venueHm(result.clock_in, await resolveBusinessTimezone(bid)) + '.',
   })
 }
 

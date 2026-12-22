@@ -4,7 +4,9 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { resolvePortalIdentity, getOwnLeaveBalances } from '@/lib/staff/portal'
+import { resolvePortalIdentity } from '@/lib/staff/portal'
+import { loadLeaveBalances } from '@/lib/staff/leave-balance'
+import { leaveToShown } from '@/lib/staff/leave-status'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
@@ -26,10 +28,10 @@ async function _GET(_req: Request) {
       .select('id,leave_type,start_date,end_date,days_taken,status,notes,created_at')
       .eq('staff_id', identity.staff_member_id)
       .order('created_at', { ascending: false }).limit(50),
-    getOwnLeaveBalances(identity.staff_member_id),
+    loadLeaveBalances(identity.business_id, identity.staff_member_id),
   ])
 
-  return NextResponse.json({ leave: leaveQ.data ?? [], balances })
+  return NextResponse.json({ leave: (leaveQ.data ?? []).map(leaveToShown), balances })
 }
 
 async function _POST(req: Request) {
@@ -47,13 +49,14 @@ async function _POST(req: Request) {
 
   const leaveType = String(body.leave_type ?? 'annual')
   const notes = body.notes ? String(body.notes).slice(0, 500) : null
+  if (endDate < startDate) return NextResponse.json({ error: 'The last day has to be on or after the first day.' }, { status: 400 })
   const daysTaken = Math.max(1,
     Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / 86400_000) + 1
   )
 
   // Check balance
-  const balances = await getOwnLeaveBalances(identity.staff_member_id)
-  const balance = balances.find(b => b.leave_type === leaveType)
+  const balances = await loadLeaveBalances(identity.business_id, identity.staff_member_id)
+  const balance = balances.find(b => b.leave_type === (leaveType === 'personal' ? 'sick' : leaveType))
   if (balance && balance.remaining_days < daysTaken) {
     return NextResponse.json({
       error: `Insufficient ${leaveType} leave. Available: ${balance.remaining_days}d, requested: ${daysTaken}d.`

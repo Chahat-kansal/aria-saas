@@ -48,10 +48,12 @@ const post = async () => {
   const { POST } = await import('./route')
   return (POST as unknown as (r: Request) => Promise<Response>)(new Request('http://aria.test/api/staff/availability', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ staff_member_id: 's1', day_of_week: 1, available: true }),
+    body: JSON.stringify({ staff_member_id: 's1', day_of_week: 1, available: false }),
   }))
 }
-const upserts = () => calls.filter((c) => c.table === 'staff_availability' && has(c, 'upsert'))
+// TEAM-1 — was an upsert on a unique key and columns the live table never had (it failed every time). A day someone can work
+// has nothing to store, so the day is posted as one they can't.
+const upserts = () => calls.filter((c) => c.table === 'staff_availability' && has(c, 'insert'))
 
 describe('POST /api/staff/availability', () => {
   it("refuses a staff member from another business", async () => {

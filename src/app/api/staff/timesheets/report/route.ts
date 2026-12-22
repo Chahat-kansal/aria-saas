@@ -5,6 +5,8 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { buildLabourReport } from '@/lib/staff/timesheets'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueDayWindow } from '@/lib/staff/schedule-week'
 import { getBid } from '@/lib/auth/get-bid'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
@@ -27,7 +29,8 @@ async function _GET(req: Request) {
   const to = searchParams.get('to') ?? new Date().toISOString().slice(0, 10)
   const format = searchParams.get('format') ?? 'json'
 
-  const report = await buildLabourReport(bid, from + 'T00:00:00', to + 'T23:59:59')
+  const w = venueDayWindow(from, to, await resolveBusinessTimezone(bid)) // TEAM-1 — venue days, not UTC ones
+  const report = await buildLabourReport(bid, w.from, w.to)
   const totalCents = report.reduce((s, r) => s + r.total_pay_cents, 0)
   const totalHours = report.reduce((s, r) => s + r.total_hours, 0)
 

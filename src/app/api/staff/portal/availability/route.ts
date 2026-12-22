@@ -39,11 +39,11 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
 
   if (body.replace_recurring === true && Array.isArray(body.recurring)) {
-    await supabase.from('staff_availability')
-      .delete().eq('staff_member_id', identity.staff_member_id).eq('is_recurring', true)
-
+    // TEAM-1 — neither write was checked, so a week that was wiped and not re-saved answered ok. New rows first, old ones after.
+    const { data: old, error: oldErr } = await supabase.from('staff_availability').select('id').eq('staff_member_id', identity.staff_member_id).eq('is_recurring', true)
+    if (oldErr) return NextResponse.json({ error: oldErr.message }, { status: 500 })
     if (body.recurring.length > 0) {
-      await supabase.from('staff_availability').insert(
+      const { error: addErr } = await supabase.from('staff_availability').insert(
         (body.recurring as Array<Record<string, unknown>>).map((r: Record<string, unknown>) => ({
           business_id: identity.business_id,
           staff_member_id: identity.staff_member_id,
@@ -54,6 +54,11 @@ async function _POST(req: Request) {
           is_recurring: true,
         }))
       )
+      if (addErr) return NextResponse.json({ error: addErr.message }, { status: 500 })
+    }
+    if (old?.length) {
+      const { error: delErr } = await supabase.from('staff_availability').delete().eq('staff_member_id', identity.staff_member_id).in('id', old.map(o => o.id))
+      if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
     }
     return NextResponse.json({ ok: true })
   }

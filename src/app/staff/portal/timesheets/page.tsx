@@ -79,7 +79,7 @@ export default function StaffTimesheetsPage() {
   useEffect(() => {
     fetch('/api/staff/portal/timesheets?weeks=4')
       .then(r => r.json())
-      .then((j: { timesheets?: Timesheet[]; totalHours?: number }) => {
+      .then((j: { timesheets?: Timesheet[]; totalHours?: number; timezone?: string }) => {
         setTimesheets(j.timesheets ?? [])
         setTz(j.timezone ?? null)
         setTotalHours(Number(j.totalHours) || 0)

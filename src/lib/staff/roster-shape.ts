@@ -87,8 +87,16 @@ export function toShift(raw: unknown, index = 0, timezone?: string | null): Shif
   }
 }
 
+/** TEAM-1 — a published shift the owner took away. Kept beside the shifts so its person can be told, never read as a shift. */
+export interface RemovedShift { removed_at: string; removed_shift: { id: string; staff: string; name: string; from: string; to: string } }
+
+export function removedShifts(raw: unknown): RemovedShift[] {
+  return (Array.isArray(raw) ? raw : []).filter((r): r is RemovedShift => !!r && typeof r === 'object' && typeof (r as RemovedShift).removed_at === 'string' && !!(r as RemovedShift).removed_shift)
+}
+
 export function usableShifts(raw: unknown, timezone?: string | null): UsableShifts {
-  const rows = Array.isArray(raw) ? raw : []
+  const gone = new Set<unknown>(removedShifts(raw))
+  const rows = (Array.isArray(raw) ? raw : []).filter(r => !gone.has(r))
   const shifts = rows.map((r, i) => toShift(r, i, timezone)).filter((s): s is ShiftEntry => s !== null)
   return { shifts, skipped: rows.length - shifts.length }
 }

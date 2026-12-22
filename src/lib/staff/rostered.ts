@@ -1,0 +1,80 @@
+/**
+ * TEAM-1 — "who was rostered, when": the one read behind late, missed and rostered-vs-worked, the staff app and cover.
+ *
+ * Attendance and the clock-out variance check compared timesheets with `staff_shifts`, which has no rows: the published
+ * roster lives in pos_rosters. So nobody was ever late. Server only; callers pass a business they have already checked.
+ */
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { toAESTEnd, toAESTStart } from '@/lib/date-au'
+import type { ShiftEntry } from './roster'
+import { naiveWall, removedShifts, toShift, usableShifts, type AvailabilityRow, type RemovedShift } from './roster-shape'
+import { mondayOf } from './schedule-week'
+
+export interface RosteredShift extends ShiftEntry { week_start: string; published: boolean; source: 'roster' | 'added' }
+export interface LeaveSpan { id: string; staff_id: string; start_date: string; end_date: string; leave_type: string; status: string }
+export interface OpenShift { id: string; date: string; start_time: string; end_time: string; break_minutes: number; role: string | null; notes: string | null }
+
+export interface TeamDays {
+  shifts: RosteredShift[]
+  /** Open shifts still to fill, from today's date window. */
+  open: OpenShift[]
+  removed: RemovedShift[]
+  /** Mondays with a published roster: with none, "not rostered" says nothing about a timesheet. */
+  publishedWeeks: Set<string>
+}
+
+/** Venue dates, both ends included. */
+export async function loadTeamDays(businessId: string, from: string, to: string, timezone: string): Promise<TeamDays> {
+  const [rosterQ, addedQ] = await Promise.all([
+    supabaseAdmin.from('pos_rosters').select('week_start,shifts,published,status').eq('business_id', businessId).gte('week_start', mondayOf(from)).lte('week_start', to),
+    supabaseAdmin.from('staff_shifts').select('id,staff_member_id,staff_name,start_time,end_time,role,status,notes,break_minutes,confirmed_by_staff')
+      .eq('business_id', businessId).gte('start_time', toAESTStart(from, timezone)).lte('start_time', toAESTEnd(to, timezone)),
+  ])
+  if (rosterQ.error) throw new Error('pos_rosters read failed: ' + rosterQ.error.message)
+  if (addedQ.error) throw new Error('staff_shifts read failed: ' + addedQ.error.message)
+  const inside = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) <= to
+  const out: TeamDays = { shifts: [], open: [], removed: [], publishedWeeks: new Set() }
+  for (const r of (rosterQ.data ?? []) as Array<{ week_start: string; shifts: unknown; published: boolean | null; status: string | null }>) {
+    const published = r.published === true || r.status === 'published'
+    const { shifts } = usableShifts(r.shifts, timezone)
+    if (published && shifts.length) out.publishedWeeks.add(mondayOf(r.week_start))
+    out.shifts.push(...shifts.filter(s => inside(s.start_time)).map(s => ({ ...s, week_start: r.week_start, published, source: 'roster' as const })))
+    out.removed.push(...removedShifts(r.shifts))
+  }
+  for (const a of (addedQ.data ?? []) as Array<Record<string, unknown>>) {
+    if (!a.end_time) continue
+    if (a.status === 'open' && !a.staff_member_id) {
+      const start = naiveWall(String(a.start_time), timezone)
+      out.open.push({ id: String(a.id), date: start.slice(0, 10), start_time: start, end_time: naiveWall(String(a.end_time), timezone), break_minutes: Number(a.break_minutes) || 0, role: (a.role as string | null) ?? null, notes: (a.notes as string | null) ?? null })
+      continue
+    }
+    const s = toShift({ ...a, hours: 0 }, 0, timezone)
+    if (s && a.status !== 'cancelled' && a.status !== 'filled') out.shifts.push({ ...s, week_start: mondayOf(s.start_time.slice(0, 10)), published: true, source: 'added' })
+  }
+  out.shifts.sort((x, y) => x.start_time.localeCompare(y.start_time))
+  out.open.sort((x, y) => x.start_time.localeCompare(y.start_time))
+  return out
+}
+
+export async function loadAbsences(businessId: string, from: string, to: string): Promise<{ leave: LeaveSpan[]; unavailable: AvailabilityRow[] }> {
+  const [leaveQ, availQ] = await Promise.all([
+    supabaseAdmin.from('staff_leave').select('id,staff_id,start_date,end_date,leave_type,status,notes').eq('business_id', businessId).in('status', ['approved', 'pending']).lte('start_date', to).gte('end_date', from),
+    supabaseAdmin.from('staff_availability').select('staff_member_id,day_of_week,specific_date,unavailable_from,unavailable_until').eq('business_id', businessId),
+  ])
+  if (leaveQ.error) throw new Error('staff_leave read failed: ' + leaveQ.error.message)
+  if (availQ.error) throw new Error('staff_availability read failed: ' + availQ.error.message)
+  // The old accrual job stored a credit as a one-day approved leave row; nobody is away on those days.
+  return { leave: ((leaveQ.data ?? []) as Array<LeaveSpan & { notes?: string | null }>).filter(l => l.leave_type !== 'accrual' && l.notes !== 'auto-accrual'), unavailable: (availQ.data ?? []) as AvailabilityRow[] }
+}
+
+/** The published shift a clock-in belongs to: same person, nearest start, no more than 6 hours away. */
+export function shiftForClockIn<T extends Pick<ShiftEntry, 'staff_member_id' | 'start_time'>>(shifts: T[], staffId: string | null, clockInWall: string): T | null {
+  const at = Date.parse(clockInWall.slice(0, 16) + ':00Z')
+  let best: T | null = null, gap = 6 * 3600_000 + 1
+  for (const s of shifts) {
+    if (!staffId || s.staff_member_id !== staffId) continue
+    const d = Math.abs(Date.parse(s.start_time.slice(0, 16) + ':00Z') - at)
+    if (d < gap) { best = s; gap = d }
+  }
+  return best
+}

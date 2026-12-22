@@ -1,5 +1,6 @@
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
+import { leaveToShown, leaveToStored } from '@/lib/staff/leave-status'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
@@ -35,7 +36,7 @@ const LeaveBody = z.object({
 
 function pickLeaveFields(raw: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  for (const k of LEAVE_FIELDS) if (k in raw) out[k] = raw[k]
+  for (const k of LEAVE_FIELDS) if (k in raw) out[k] = k === 'status' && raw[k] != null ? leaveToStored(raw[k]) : raw[k]
   return out
 }
 
@@ -101,7 +102,7 @@ async function _GET(req: Request) {
     .order('start_date', { ascending: false });
 
   if (staff_id) q = q.eq('staff_id', staff_id);
-  if (status && status !== 'all') q = q.eq('status', status);
+  if (status && status !== 'all') q = q.eq('status', leaveToStored(status));
 
   // Two foreign keys lead to staff_members (the person, and who they swap with); unnamed, the read is refused.
   const { data, error: leaveErr } = await q;
@@ -110,7 +111,7 @@ async function _GET(req: Request) {
   // Flatten staff name into each row
   const leave = (data ?? []).map((r: Record<string, unknown>) => {
     const sm = r.staff_members as { first_name: string; last_name: string } | null;
-    return { ...r, staff_name: sm ? `${sm.first_name} ${sm.last_name}` : null, staff_members: undefined };
+    return { ...leaveToShown(r), staff_name: sm ? `${sm.first_name} ${sm.last_name}` : null, staff_members: undefined };
   });
 
   return NextResponse.json({ leave });
