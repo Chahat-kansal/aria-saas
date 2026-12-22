@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { currentTillPerson } from '@/lib/pos/till-user'
 
 const STEPS = [
   { id: 'name',    question: "What is the customer's name?" },
@@ -61,6 +62,8 @@ export default function NewCustomerPage() {
           phone: data.phone || null, email: data.email || null,
           // CONSENT-COLLECTION-1: express per-channel opt-in (default OFF — never pre-ticked)
           sms_consent: data.sms_consent, email_consent: data.email_consent,
+          // STEAL-1 P1 — who is signed in at this till, so the new member is credited to them
+          at_till: true, till_person: currentTillPerson(),
         }),
       })
     } catch (e) { console.error('[silent-catch]', e) }

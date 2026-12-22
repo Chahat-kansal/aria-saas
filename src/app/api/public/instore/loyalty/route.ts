@@ -6,6 +6,7 @@ import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { rateLimit, clientIp } from '@/lib/security/rate-limit'
 import { encryptCustomerPII } from '@/lib/aria/customer-pii'
+import { joinCreditFields } from '@/lib/loyalty/join-credit-store'
 
 function isValidEmail(s: string) {
   return /^[\w.+-]+@[\w-]+\.[\w.-]+$/.test(s)
@@ -72,6 +73,8 @@ export async function POST(req: Request) {
 
     if (!customerId) {
       const { data: created, error: insertErr } = await supabaseAdmin.from('pos_customers').insert({
+        // STEAL-1 P1 — only when exactly one person is clocked in; otherwise recorded as not known.
+        ...(await joinCreditFields(business_id, 'kiosk', null)),
         business_id,
         email: email.toLowerCase().trim(),
         name: name?.trim() || null,
