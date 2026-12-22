@@ -187,7 +187,7 @@ async function _POST(req: Request) {
   } else if (payment_method === 'gift_card') {
     tenders = [{ method: byCode, amount: verifiedTotalAmount, reference: code }]
   }
-  const onGiftCard = tenders.filter(t => t.method === byCode).reduce((s, t) => s + t.amount, 0)
+  const onGiftCard = addUp(tenders, t => t.method === byCode ? t.amount : 0)
   if (onGiftCard > 0 && !code) return NextResponse.json({ error: 'The gift card code is missing.' }, { status: 400 })
 
   const result = await createSale(supabase, {
