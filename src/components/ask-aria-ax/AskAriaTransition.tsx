@@ -37,7 +37,7 @@ import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { ArtifactCard } from '@/components/aria/ArtifactCard'
 import { SharePanel } from '@/components/aria/SharePanel'
 import { RecipesSheet } from '@/components/aria/RecipesSheet'
-import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
+import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, saveBlobFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { photoProposalKind, type PhotoProposalKind } from '@/lib/aria/input/photo-proposal'
@@ -62,10 +62,11 @@ import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 import { magnetic, originPop } from '@/components/motion/enhancers'
 import { useTabPill } from '@/components/motion/TabPill'
 import { SkeletonHandoff, SkeletonLines } from '@/components/motion/SkeletonHandoff'
+import AskSheet from './AskSheet'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
 import { spokenToRequest } from '@/lib/voice/spoken-request'
-import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
+import { proposalFrom, actionDecisionRequest, sendMessageRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
  * ASK ARIA — ONE SCREEN, TWO STATES, AND NOW THE ROOMS.
@@ -580,10 +581,24 @@ export default function AskAriaTransition() {
       setProposal(i, 'error', 'This is not attached to a conversation yet, so it cannot be approved. Nothing has run.')
       return
     }
+    // GAPS-1 (B3) — a drafted email or text: the tap itself sends, carrying this card's fingerprint.
+    const planned = turns[i]?.proposal?.planned
+    if (planned?.type === 'send_message') {
+      setProposal(i, 'working')
+      const send = sendMessageRequest(conversationId, planned)
+      void fetch(send.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send.body) })
+        .then(async r => {
+          const j = await r.json().catch(() => ({})) as { status?: string; response?: string; error?: string }
+          if (r.ok && j.status === 'sent') setProposal(i, 'approved', j.response ?? 'Sent.')
+          else setProposal(i, 'error', j.error ?? 'It was not sent. Try again.')
+        })
+        .catch(() => setProposal(i, 'error', 'I lost the connection, so I can’t tell whether it went. Check with them before sending again.'))
+      return
+    }
     setProposal(i, 'approved')
     const req = actionDecisionRequest('approve', conversationId)
     void ask(String(req.body.message), undefined, undefined, 'Yes, go ahead.')
-  }, [ask, conversationId, isBusy, setProposal])
+  }, [ask, conversationId, isBusy, setProposal, turns])
   const rejectProposal = useCallback(async (i: number) => {
     if (!conversationId) { setProposal(i, 'rejected'); return }
     setProposal(i, 'working')
@@ -1256,7 +1271,7 @@ export default function AskAriaTransition() {
     } catch (e) { setExportNote((e as Error).message) }
   }, [conversationId])
 
-  const exportThread = useCallback((kind: 'md' | 'html' | 'print') => {
+  const exportThread = useCallback((kind: 'md' | 'html' | 'docx' | 'print') => {
     setExportOpen(false)
     const first = turns.find(t => t.role === 'user')?.text
     const title = first ? fallbackTitle(first) : 'Ask Aria conversation'
@@ -1272,6 +1287,15 @@ export default function AskAriaTransition() {
     const plans = turns.filter(t => t.plan).length
     const planNote = plans > 0 ? ' ' + plans + (plans === 1 ? ' plan isn’t' : ' plans aren’t') + ' included yet.' : ''
     if (kind === 'md') { saveTextFile(exportFilename(title, 'md'), 'text/markdown;charset=utf-8', threadToMarkdown(input)); setExportNote('Saved as Markdown.' + planNote); return }
+    // GAPS-1 (A17) — a real Word file; the library is loaded only when it is asked for.
+    if (kind === 'docx') {
+      void import('@/lib/aria/thread-export-docx').then(async m => {
+        const { doc, Packer } = await m.threadToDocx(input)
+        saveBlobFile(exportFilename(title, 'docx'), await Packer.toBlob(doc))
+        setExportNote('Saved as a Word file.' + planNote)
+      }).catch(() => setExportNote('The Word file could not be made. Try the document or Markdown option.'))
+      return
+    }
     const html = threadToHtml(input)
     if (kind === 'html') { saveTextFile(exportFilename(title, 'html'), 'text/html;charset=utf-8', html); setExportNote('Saved as a document.' + planNote); return }
     setExportNote(printHtmlDocument(html)
@@ -1619,7 +1643,9 @@ export default function AskAriaTransition() {
               >⤓</button>
               <button aria-label="Your threads" onClick={() => setThreadsOpen(v => !v)}>⋯</button>
               {exportOpen && (
+                <AskSheet title="Save this conversation" onClose={() => setExportOpen(false)}>
                 <div className="ax-export" role="menu" ref={originPop}>
+                  <button role="menuitem" onClick={() => exportThread('docx')}>Word (.docx)</button>
                   <button role="menuitem" onClick={() => exportThread('md')}>Markdown (.md)</button>
                   <button role="menuitem" onClick={() => exportThread('html')}>Document (.html)</button>
                   <button role="menuitem" onClick={() => exportThread('print')}>Print or save as PDF</button>
@@ -1628,6 +1654,7 @@ export default function AskAriaTransition() {
                     <button role="menuitem" onClick={() => void forgetThisChat()}>Forget what Aria learned here</button>
                   )}
                 </div>
+                </AskSheet>
               )}
             </div>
           </div>
@@ -1945,10 +1972,7 @@ export default function AskAriaTransition() {
               {/* ASK-DECLUTTER-1 — the Tools sheet. Same controls, same handlers, one place. */}
               {toolsOpen && (
                 <div className="ax-tools-sheet" role="dialog" aria-label="Tools">
-                {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
-                    picker — the real one from the old surface, backed by /api/aria/skills. */}
-                <button className="mode" onClick={() => { setSkillsOpen(v => !v); setToolsOpen(false) }}>💬 Skills ⌄</button>
-
+                <div className="ax-tools-g">This answer</div>
                 {/* PARITY-2A P5 — one switch, no model names. Think opens the council and the thinking path
                     that already exist; it takes longer and costs more, so it is never the default. */}
                 <span className="ax-seg" role="group" aria-label="How hard Aria thinks" ref={depthPill}>
@@ -1986,6 +2010,7 @@ export default function AskAriaTransition() {
                   ))}
                 </span>
 
+                <div className="ax-tools-g">This chat</div>
                 {/* PARITY-FEAT-1 P2 — Private chat. Starts a fresh chat either way. */}
                 <button
                   className={'mode ax-private-btn' + (privateMode ? ' on' : '')}
@@ -1999,6 +2024,11 @@ export default function AskAriaTransition() {
                 {!privateMode && (
                   <GoalChip conversationId={conversationId} goalId={goalId} onChange={setGoalId} disabled={isBusy} />
                 )}
+
+                <div className="ax-tools-g">Get something done</div>
+                {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
+                    picker — the real one from the old surface, backed by /api/aria/skills. */}
+                <button className="mode" onClick={() => { setSkillsOpen(v => !v); setToolsOpen(false) }}>💬 Skills ⌄</button>
 
                 {/* M11B PHASE 1 — DELEGATE. An explicit gesture: this is how the owner says "do
                     this" rather than "tell me about this". Nothing is inferred from the wording of
@@ -2028,6 +2058,11 @@ export default function AskAriaTransition() {
                   onClick={() => { setToolsOpen(false); fileInputRef.current?.click() }}
                 >🧾 Read a receipt</button>
 
+                {/* GAPS-1 — places that had no way in from Ask: the owner app, approvals, memory. */}
+                <div className="ax-tools-g">Go to</div>
+                <a className="mode ax-tools-link" href="/dashboard/approvals">✅ Approvals</a>
+                <a className="mode ax-tools-link" href="/owner">📱 Aria on your phone</a>
+                <a className="mode ax-tools-link" href="/dashboard/aria/memory">🧠 What Aria remembers</a>
                 </div>
               )}
               <div className="brow">

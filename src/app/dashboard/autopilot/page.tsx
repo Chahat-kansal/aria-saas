@@ -126,6 +126,8 @@ export default function AutopilotPage() {
           <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 2 }}>⚡ Aria Autopilot</h1>
           <p style={{ fontSize: 12, color: C.muted }}>AI-generated actions based on your live business data{lastRun && (' — analysed at ' + lastRun)}</p>
         </div>
+        {/* GAPS-1 (K5/K6) — standing rules and approval limits live in the owner app; link them from here. */}
+        <a href="/owner?to=autopilot" style={{ marginLeft: 'auto', minHeight: 44, display: 'inline-flex', alignItems: 'center', fontSize: 13, color: C.text, textDecoration: 'underline', textUnderlineOffset: 3 }}>Rules &amp; alerts</a>
         <button onClick={runAnalysis} disabled={running} style={{ padding: '10px 22px', borderRadius: 10, border: 'none', background: C.violet, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: running ? 0.6 : 1 }}>
           {running ? '✨ Analysing…' : '▶ Run Analysis'}
         </button>

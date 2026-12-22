@@ -10,6 +10,8 @@ export type ProductEntry = {
 
 export const PRODUCT_MAP: ProductEntry[] = [
   // ── POS ──────────────────────────────────────────────────────────────────
+  // GAPS-1 (B4)
+  { feature: 'Aria on your phone', route: '/owner', aliases: ['owner app', 'phone app', 'jobs', 'standing jobs', 'standing rules', 'morning rundown'], blurb: 'The owner phone app: decisions to approve, background and standing jobs, rules and alerts, phone calendar and messages' },
   { feature: 'POS Terminal', route: '/pos/terminal', aliases: ['point of sale', 'till', 'cash register', 'pos'], blurb: 'Full-screen POS for ringing up sales, voids, refunds, bill splitting, KDS routing' },
   { feature: 'POS Dashboard', route: '/pos/dashboard', aliases: ['pos home', 'pos overview'], blurb: 'POS-mode summary of today\'s session' },
   { feature: 'Sales History', route: '/pos/sales-history', aliases: ['past sales', 'sale history', 'transactions'], blurb: 'Browse and search past POS transactions' },

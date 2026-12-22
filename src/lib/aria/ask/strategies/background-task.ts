@@ -72,7 +72,7 @@ export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding,
       await recordEvent({ business_id: bid, entity_type: 'job', entity_id: row.id as string, event_type: 'job_created', actor: 'owner' })
       const reply = 'Done — I’ll ' + (sched.kind === 'prepared_draft' ? 'prepare that' : 'do that') + ' ' + sched.label
         + ' (your venue’s time). ' + (sched.kind === 'prepared_draft' ? 'It lands in Decisions as a draft for you to approve — I never send it. ' : '')
-        + 'You can pause or change it in Jobs → Standing.'
+        + 'You can pause or change it in [Jobs → Standing](/owner?to=jobs).'
       const convId = await upsertConversation(bid, userId, conversationId, message, reply, 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
       return makeTurnResult('background_task', {
         response: reply,

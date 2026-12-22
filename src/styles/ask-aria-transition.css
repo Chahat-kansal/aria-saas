@@ -707,3 +707,27 @@ a.mode.ax-goal{text-decoration:none}
   .nt.ax-opener>span:nth-child(2){flex:1 1 calc(100% - 40px)}
   .nt.ax-opener .arrow{margin-left:23px;font-size:14px;font-weight:600;color:var(--blue-d)}
 }
+
+/* ═══ GAPS-1 (23 Dec) — header menus as a bottom sheet (portalled to <body>; see AskSheet.tsx), and the
+   Tools sheet grouped under short labels. ═══ */
+.ax-sheet{position:fixed;inset:0;z-index:1000;background:rgba(16,24,40,.35);display:flex;align-items:flex-end;justify-content:center}
+.ax-sheet-card{width:100%;max-width:520px;max-height:85vh;overflow-y:auto;box-sizing:border-box;background:#fff;color:#101828;
+  border-radius:18px 18px 0 0;padding:14px 16px calc(24px + env(safe-area-inset-bottom));font-family:Inter,system-ui,sans-serif;text-align:left;font-size:14px}
+.ax-sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.ax-sheet-h h2{margin:0;font-size:17px;color:#2D5240;font-family:var(--font-fraunces,Fraunces),Georgia,serif;font-style:italic}
+.ax-sheet-h button{min-width:44px;min-height:44px;background:transparent;border:0;font-size:16px;cursor:pointer;color:#101828}
+.ax-sheet .ax-export{position:static;min-width:0;padding:0;border:0;box-shadow:none}
+.ax-sheet .ax-export button{min-height:48px;padding:10px 12px;border:0;background:transparent;border-radius:10px;text-align:left;font:inherit;font-size:15px;color:#101828;cursor:pointer}
+.ax-sheet .ax-export button:hover,.ax-sheet .ax-export button:focus-visible{background:rgba(45,82,64,.08)}
+@media (min-width:760px){.ax-sheet{align-items:center}.ax-sheet-card{border-radius:18px}}
+.ax-tools-g{flex:1 1 100%;margin:4px 0 -2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
+@media (max-width:640px){.ax-tools-sheet button,.ax-tools-sheet a.ax-tools-link{min-height:40px}}
+/* GAPS-1 — the mic was authored for a dark page: white at 50% on this near-white surface, so nobody saw it. */
+.ax-surface{--voice-ink:var(--ink2);--voice-bg:transparent;--voice-line:rgba(16,24,40,.12)}
+/* GAPS-1 — overflow:hidden still scrolls when something inside takes focus, and the decoration behind the
+   page is wider and taller than it, so opening the keyboard or a menu could slide the whole of Ask up and
+   left. clip cannot be scrolled by anything. */
+@supports (overflow:clip){.ax-surface{overflow:clip}}
+/* GAPS-1 — the skills and files panels are white cards; the picker inside read the dashboard's dark-theme inks. */
+.ax-skills{--text-primary:var(--ink);--text-secondary:var(--ink2);--text-tertiary:var(--ink2);--bg-surface:#fff;--bg-elevated:#F6F7F9;--border-default:rgba(16,24,40,.12)}

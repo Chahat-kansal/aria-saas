@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { BG, INK, SUBTEXT, BORDER, FONT_MONO } from '@/app/owner/theme'
 
@@ -20,6 +21,8 @@ export function OwnerHeader({ businessName, suburb }: { businessName: string; su
           <div style={{ fontFamily: FONT_MONO, fontSize: 10, color: SUBTEXT, letterSpacing: '0.04em' }}>{context}</div>
         </div>
       </div>
+      {/* GAPS-1 (B4) — now that the dashboard menu leads here, there is a way back. */}
+      <Link href="/dashboard" style={{ marginLeft: 'auto', marginRight: 10, minHeight: 44, display: 'inline-flex', alignItems: 'center', fontSize: 13, color: INK, whiteSpace: 'nowrap' }}>Dashboard</Link>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: BG, border: '1px solid ' + BORDER, borderRadius: 999, padding: '6px 12px', fontFamily: FONT_MONO, fontSize: 11, color: INK }}>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: INK, display: 'inline-block' }} />
         SYNCED {synced}

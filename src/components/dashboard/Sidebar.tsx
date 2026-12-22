@@ -32,6 +32,14 @@ function SocialIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+function PhoneIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 18.5h3" />
+    </svg>
+  );
+}
 function OrdersIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -303,6 +311,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
+    // GAPS-1 (B4) — the owner app (decisions, jobs, rules, phone tools) had no menu link at all.
+    { href: '/owner', label: 'Aria on your phone', icon: PhoneIcon, section: 'Overview' },
     { href: '/dashboard/integrations', label: 'Integrations', icon: PlugIcon, badge: business?.square_connected ? '●' : undefined, section: 'Overview' },
   ];
 
