@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { venueToday } from '@/lib/staff/schedule-week'
 import { editWeek } from '@/lib/staff/roster-store'
 import { applyAnswer, type Answer } from '@/lib/staff/shift-answers'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -27,7 +28,7 @@ async function _GET(_req: Request) {
   if (!identity) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const shifts = await getOwnShifts(identity.staff_member_id, identity.business_id, 4)
-  return NextResponse.json({ shifts })
+  return NextResponse.json({ shifts, today: venueToday(await resolveBusinessTimezone(identity.business_id)) })
 }
 
 async function _POST(req: Request) {

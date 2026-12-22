@@ -5,8 +5,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ymdDiffDays } from '@/lib/date-au'
 
-export const DOC_TYPES = { rsa: 'RSA', food_safety: 'Food safety', first_aid: 'First aid', working_with_children: 'Working with children', drivers_licence: "Driver's licence", other: 'Other' } as const
-export type DocType = keyof typeof DOC_TYPES
+import { DOC_TYPES } from './doc-types'
+export { DOC_TYPES }
 export const EXPIRY_WARN_DAYS = 30
 export const BUCKET = 'aria-files'
 export const docPath = (businessId: string, staffId: string, id: string) => `staff-docs/${businessId}/${staffId}/${id}`
