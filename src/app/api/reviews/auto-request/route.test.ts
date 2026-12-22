@@ -65,7 +65,7 @@ describe('POST /api/reviews/auto-request — internal-only', () => {
         review_request_log: null,
       }
       const q = {
-        select: () => q, eq: () => q, gte: () => q,
+        select: () => q, eq: () => q, gte: () => q, limit: () => q,
         maybeSingle: async () => ({ data: rows[table] ?? null, error: null }),
         insert: (_r: unknown) => table === 'review_request_log'
           ? Promise.resolve({ error: { message: 'insert failed' } })

@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { campaignStatus } from '@/lib/marketing/campaign-status'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
@@ -56,10 +57,12 @@ async function _GET(req: Request) {
     .range((page - 1) * limit, page * limit - 1)
 
   if (type) q = (q as typeof q).eq('type', type)
-  if (status) q = (q as typeof q).eq('status', status)
+  if (status === 'draft') q = (q as typeof q).eq('status', 'scheduled').is('scheduled_at', null)
+  else if (status) q = (q as typeof q).eq('status', status)
 
-  const { data, count } = await q
-  return NextResponse.json({ campaigns: data ?? [], total: count ?? 0 })
+  const { data, count, error } = await q
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ campaigns: (data ?? []).map(c => ({ ...c, status: campaignStatus(c) })), total: count ?? 0 })
 }
 
 async function _POST(req: Request) {
@@ -88,7 +91,9 @@ async function _POST(req: Request) {
     email_body: email_body ?? null,
     template_id: template_id ?? null,
     scheduled_at: scheduled_at ?? null,
-    status: scheduled_at ? 'scheduled' : 'draft',
+    // BROKEN-WRITES-1 (B12) — campaigns.status allows scheduled | sent | completed | active. 'draft' was refused,
+    // so "Send now" could never save. Not sent yet = 'scheduled' with no scheduled_at (see campaignStatus).
+    status: 'scheduled',
     aria_generated: aria_generated ?? false,
     aria_rationale: aria_rationale ?? null,
   }).select().maybeSingle()

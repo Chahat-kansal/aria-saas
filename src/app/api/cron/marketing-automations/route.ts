@@ -55,27 +55,29 @@ async function _GET(req: Request) {
       const message = `Happy birthday ${firstName}! 🎂 Celebrate with us at ${(biz as Record<string,unknown>)?.name ?? 'our store'} — enjoy $10 off your next visit this week. You deserve it!`
 
       // Create the campaign
-      const { data: camp } = await supabaseAdmin.from('campaigns').insert({
+      const { data: camp, error: campErr } = await supabaseAdmin.from('campaigns').insert({
         business_id: c.business_id as string,
         name: `Birthday — ${c.name as string}`,
-        type: 'birthday',
+        type: 'promotion', // the table has no 'birthday' type; the name says what it is
         channel: 'sms',
         target_type: 'manual',
         message,
-        status: 'pending',
+        status: 'scheduled', // BROKEN-WRITES-1: 'pending' was refused. No time set = waiting for the owner to send it
         aria_generated: true,
       }).select('id').maybeSingle()
+      if (campErr) console.error('[marketing-automations] campaign not saved:', campErr.message)
 
       if (camp) {
         // Queue recipient
-        await supabaseAdmin.from('campaign_recipients').insert({
+        const { error: recErr } = await supabaseAdmin.from('campaign_recipients').insert({
           campaign_id: (camp as Record<string,unknown>).id as string,
           customer_id: c.id as string,
           business_id: c.business_id as string,
           channel: 'sms',
           status: 'pending',
         })
-        birthdaySent++
+        if (recErr) console.error('[marketing-automations] recipient not saved:', recErr.message)
+        else birthdaySent++
       }
     }
 
@@ -123,26 +125,28 @@ async function _GET(req: Request) {
       const firstName = ((cu.name as string) ?? '').split(' ')[0]
       const message = `Hi ${firstName}, thanks for visiting ${b.name as string}! We'd love your review — takes 30 seconds: ${b.google_business_url as string}`
 
-      const { data: camp } = await supabaseAdmin.from('campaigns').insert({
+      const { data: camp, error: campErr } = await supabaseAdmin.from('campaigns').insert({
         business_id: s.business_id as string,
         name: `Review request — ${cu.name as string}`,
         type: 'review_request',
         channel: 'sms',
         target_type: 'manual',
         message,
-        status: 'pending',
+        status: 'scheduled', // BROKEN-WRITES-1: 'pending' was refused. No time set = waiting for the owner to send it
         aria_generated: true,
       }).select('id').maybeSingle()
+      if (campErr) console.error('[marketing-automations] campaign not saved:', campErr.message)
 
       if (camp) {
-        await supabaseAdmin.from('campaign_recipients').insert({
+        const { error: recErr } = await supabaseAdmin.from('campaign_recipients').insert({
           campaign_id: (camp as Record<string,unknown>).id as string,
           customer_id: cu.id as string,
           business_id: s.business_id as string,
           channel: 'sms',
           status: 'pending',
         })
-        reviewRequestsQueued++
+        if (recErr) console.error('[marketing-automations] recipient not saved:', recErr.message)
+        else reviewRequestsQueued++
       }
     }
 

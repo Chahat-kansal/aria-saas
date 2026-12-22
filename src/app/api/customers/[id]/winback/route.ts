@@ -70,14 +70,15 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     const r = await sendSMS(customer.phone, message, { category: 'marketing', businessId: customer.business_id, customerId: params.id })
     smsSent = r.ok
     channel = r.ok ? 'sms' : 'sms_failed'
-    await supabaseAdmin.from('campaigns').insert({
+    const { error: logErr } = await supabaseAdmin.from('campaigns').insert({
       business_id: customer.business_id, customer_id: params.id,
       type: 'winback', message, sms_sent: r.ok,
       twilio_sid: r.message_id ?? null, error: r.error ?? null,
-      status: r.ok ? 'sent' : 'failed',
+      status: r.ok ? 'sent' : 'completed', // 'failed' is not allowed; failed_at + error say so (campaign-status.ts)
       sent_at: r.ok ? new Date().toISOString() : null,
       failed_at: !r.ok ? new Date().toISOString() : null,
-    }).then(() => null, () => null)
+    })
+    if (logErr) console.error('[winback] campaign row not saved:', logErr.message)
   }
 
   // Email fallback if no SMS or no phone
@@ -93,15 +94,17 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
 
   // Queue if nothing sent (no phone + no email, or both channels failed)
   if (!smsSent && !emailSent) {
-    await supabaseAdmin.from('campaigns').insert({
+    const { error: logErr } = await supabaseAdmin.from('campaigns').insert({
       business_id: customer.business_id, customer_id: params.id,
-      type: 'winback', message, status: 'pending_twilio', sms_sent: false,
-    }).then(() => null, () => null)
+      type: 'winback', message, status: 'scheduled', sms_sent: false,
+      error: 'Not sent: no working phone or email for this customer',
+    })
+    if (logErr) console.error('[winback] campaign row not saved:', logErr.message)
     channel = 'queued'
   }
 
   // Log to aria_autopilot_actions
-  await supabaseAdmin.from('aria_autopilot_actions').insert({
+  const { error: actErr } = await supabaseAdmin.from('aria_autopilot_actions').insert({
     business_id: customer.business_id,
     category: 'winback',
     priority: 'routine',
@@ -110,7 +113,8 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     action_data: { customer_id: params.id, channel, sms_sent: smsSent, email_sent: emailSent },
     estimated_impact: 'Re-engage ' + customer.name,
     status: (smsSent || emailSent) ? 'executed' : 'pending',
-  }).then(() => null, () => null)
+  })
+  if (actErr) console.error('[winback] action row not saved:', actErr.message)
 
   return NextResponse.json({ ok: smsSent || emailSent, message, sms_sent: smsSent, email_sent: emailSent, channel })
 }

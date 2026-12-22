@@ -25,6 +25,18 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
   const c = campaign as Record<string, unknown>
   const b = biz as Record<string, unknown>
 
+  // One send per campaign: a second tap (or a retry after a slow first one) must not text everyone again.
+  if (c.sent_at || c.status !== 'scheduled') return NextResponse.json({ error: 'This campaign has already been sent' }, { status: 409 })
+
+  // A hand-picked campaign goes to the people picked and nobody else.
+  let pickedIds: string[] | null = null
+  if (c.target_type === 'manual') {
+    const { data: picked, error: pickErr } = await supabaseAdmin.from('campaign_recipients').select('customer_id').eq('campaign_id', params.id)
+    if (pickErr) return NextResponse.json({ error: pickErr.message }, { status: 500 })
+    pickedIds = (picked ?? []).map(p => p.customer_id as string)
+    if (!pickedIds.length) return NextResponse.json({ error: 'No customers were chosen for this campaign', sent: 0 }, { status: 400 })
+  }
+
   let customerQuery = supabaseAdmin
     .from('pos_customers')
     .select('id,name,email,phone,segment,days_since_visit,birthday,total_spent,visit_count,marketing_consent,tags')
@@ -35,19 +47,31 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
     customerQuery = (customerQuery as typeof customerQuery).eq('segment', c.target_segment as string)
   } else if (c.target_type === 'tag' && c.target_tag) {
     customerQuery = (customerQuery as typeof customerQuery).contains('tags', [c.target_tag as string])
+  } else if (pickedIds) {
+    customerQuery = (customerQuery as typeof customerQuery).in('id', pickedIds)
   }
 
-  const { data: customers } = await customerQuery.limit(500)
-  if (!customers?.length) return NextResponse.json({ error: 'No eligible customers found', sent: 0 })
+  const { data: customers, error: custErr } = await customerQuery.limit(500)
+  if (custErr) return NextResponse.json({ error: custErr.message }, { status: 500 })
+  if (!customers?.length) return NextResponse.json({ error: 'No eligible customers found', sent: 0 }, { status: 400 })
   const smsEnabled = !!(process.env.CLICKSEND_USERNAME && process.env.CLICKSEND_API_KEY)
 
   let sent = 0, failed = 0, noPhone = 0
 
-  await supabaseAdmin.from('campaigns').update({
-    status: 'sending',
+  // Refuse before claiming: with no SMS account every text fails and the campaign would be spent.
+  if (!smsEnabled && (c.channel === 'sms' || c.channel === 'both')) {
+    return NextResponse.json({ error: 'SMS is not connected yet, so nothing was sent', not_configured: true, sent: 0 }, { status: 400 })
+  }
+
+  // BROKEN-WRITES-1 (B12) — 'sending' is not an allowed status; 'active' is. The filter makes this the claim:
+  // if the row is no longer waiting to be sent, or cannot be marked, nobody is texted.
+  const { data: claimed, error: claimErr } = await supabaseAdmin.from('campaigns').update({
+    status: 'active',
     sent_at: new Date().toISOString(),
     recipients_count: customers.length,
-  }).eq('id', params.id)
+  }).eq('id', params.id).eq('status', 'scheduled').select('id')
+  if (claimErr) return NextResponse.json({ error: claimErr.message }, { status: 500 })
+  if (!claimed?.length) return NextResponse.json({ error: 'This campaign has already been sent' }, { status: 409 })
 
   for (const customer of customers) {
     const cu = customer as Record<string, unknown>
@@ -102,13 +126,14 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
     }
   }
 
-  await supabaseAdmin.from('campaigns').update({
+  const { error: doneErr } = await supabaseAdmin.from('campaigns').update({
     status: 'completed',
     sent_at_final: new Date().toISOString(),
     completed_at: new Date().toISOString(),
     sent_count: sent,
     failed_count: failed,
   }).eq('id', params.id)
+  if (doneErr) console.error('[campaigns/send] sent, but the result was not saved:', doneErr.message)
 
   return NextResponse.json({ ok: true, sent, failed, no_phone: noPhone, total: customers.length })
 }

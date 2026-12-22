@@ -92,12 +92,17 @@ export async function POST(req: Request) {
   // Check cooldown — don't request more than once per N days per customer
   const cooldownDays = biz.review_request_cooldown_days ?? 60
   const cooldownAgo = new Date(Date.now() - cooldownDays * 86400000).toISOString()
-  const { data: recentRequest } = await supabaseAdmin
+  const { data: recentRequest, error: cooldownErr } = await supabaseAdmin
     .from('review_request_log')
     .select('id')
     .eq('customer_id', customer.id)
     .gte('sent_at', cooldownAgo)
+    .limit(1) // two earlier requests made maybeSingle() an error, and an error read as "never asked"
     .maybeSingle()
+  if (cooldownErr) {
+    console.error('[reviews/auto-request] cooldown could not be checked, not sending:', cooldownErr.message)
+    return NextResponse.json({ skipped: true, reason: 'cooldown could not be checked' })
+  }
 
   if (recentRequest) {
     return NextResponse.json({ skipped: true, reason: `cooldown active (${cooldownDays}d)` })
@@ -116,13 +121,15 @@ export async function POST(req: Request) {
   }
 
   // Log it
+  // BROKEN-WRITES-1 — it named customer_phone, which is not a column, so every insert failed and the cooldown
+  // never saw a send: the same customer could be texted after every sale.
   // LIVE-REPAIR-3 — the SMS has already gone out, so a failed log insert is logged loudly but does
   // not fail the request (a non-ok answer would misreport what happened to the customer). Note the
   // cooldown above reads this table: if this insert fails, the cooldown will not see this send.
   const { error: logErr } = await supabaseAdmin.from('review_request_log').insert({
     business_id,
     customer_id: customer.id,
-    customer_phone: customer.phone,
+    channel: 'sms',
     sale_id,
     status: 'sent',
   })

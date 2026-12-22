@@ -67,18 +67,19 @@ async function _POST(req: Request) {
       const smsOk = result.ok;
       if (smsOk) sent++; else errors++;
 
-      await supabase.from('campaigns').insert({
+      const { error: logErr } = await supabase.from('campaigns').insert({
         business_id,
         customer_id: c.id,
         type: 'winback',
         message,
         sms_sent: smsOk,
-        status: smsOk ? 'sent' : 'failed',
+        status: smsOk ? 'sent' : 'completed', // 'failed' is not allowed; failed_at + error say so (campaign-status.ts)
         twilio_sid: result.message_id ?? null,
         error: result.error ?? null,
         sent_at: smsOk ? new Date().toISOString() : null,
         failed_at: !smsOk ? new Date().toISOString() : null,
-      }).then(() => null, () => null);
+      });
+      if (logErr) console.error('[aria/winback] campaign row not saved:', logErr.message);
     }
 
     await supabase.from('activity_log').insert({
@@ -118,13 +119,14 @@ await trackAICall({ route: 'aria/winback', model: 'claude-sonnet-4-6', businessI
 
   const result = await sendSMS(customer.phone, messageText, { category: 'marketing', businessId: business_id, customerId });
 
-  await supabase.from('campaigns').insert({
+  const { error: logErr } = await supabase.from('campaigns').insert({
     business_id, customer_id: customerId, type: 'winback', message: messageText,
     sms_sent: result.ok, twilio_sid: result.message_id ?? null, error: result.error ?? null,
     sent_at: result.ok ? new Date().toISOString() : null,
     failed_at: !result.ok ? new Date().toISOString() : null,
-    status: result.ok ? 'sent' : 'failed',
-  }).then(() => null, () => null);
+    status: result.ok ? 'sent' : 'completed',
+  });
+  if (logErr) console.error('[aria/winback] campaign row not saved:', logErr.message);
 
   await supabase.from('activity_log').insert({
     business_id, action_type: 'winback',
