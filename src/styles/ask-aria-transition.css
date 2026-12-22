@@ -781,3 +781,22 @@ a.ax-tools-link{text-decoration:none;display:inline-flex;align-items:center}
 }
 /* The plan card was authored white-on-dark: its title and steps were invisible on this light page. */
 .ax-surface{--ax-c-hair:rgba(16,24,40,.12)}
+
+/* ═══ ROOM-ROWS-1 (23 Dec, founder's phone: a "Made for you" title printed one letter per line) ═══
+   The row's buttons never shrink, so on a phone they took the whole width and ran off the side, and the title
+   was squeezed to one letter. A title now always keeps a readable width; the buttons drop under it and wrap. */
+.nt .h,.nt .s{overflow-wrap:break-word}
+.ax-room{overflow-x:hidden}
+.ax-room .nt{flex-wrap:wrap}
+.ax-room .nt>span:nth-child(2){flex:1 1 220px}
+.ax-room-acts{flex:0 1 auto;flex-wrap:wrap;min-width:0;max-width:100%}
+@media (max-width:640px){
+  .ax-room{padding:16px 14px 22px}
+  .ax-room .nt{padding:14px;gap:10px 12px;align-items:flex-start}
+  .ax-room .nt>.p{margin-top:6px}
+  .ax-room .nt>span:nth-child(2){flex:1 1 calc(100% - 40px)}
+  .ax-room-acts{flex:1 1 100%;margin-left:0;padding-left:21px}
+  .ax-room-acts .gh,.ax-room-acts .go{padding:9px 14px;font-size:13px;min-height:40px}
+}
+/* thin, quiet scrollbars inside Ask */
+.ax-surface :is(.flow,.ax-room,.stage,.ax-threads,.ax-skills,.ax-tools-sheet){scrollbar-width:thin;scrollbar-color:rgba(120,135,155,.45) transparent}

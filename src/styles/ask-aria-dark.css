@@ -9,7 +9,6 @@ html[data-ax-dark] .ax-surface,html[data-ax-dark] .ax-sheet{
 /* cards with inline styles (documents, sharing, recipes) read these; some open outside the Ask surface */
 html[data-ax-dark]{--ax-c-panel:#171C27;--ax-c-soft:#1E2533;--ax-c-ink:#EDF1F7;--ax-c-muted:#A9B4C4;--ax-c-line:rgba(255,255,255,.14);
   --ax-c-green:#8FCBA8;--ax-c-bad:#FFA3A0;--ax-c-warn:#F0C069}
-html[data-ax-dark] button{background:none}
 html[data-ax-dark] .nav{background:rgba(23,28,39,0.86);box-shadow:0 6px 24px rgba(0,0,0,0.21)}
 html[data-ax-dark] .newbtn{background:rgba(23,28,39,0.86);box-shadow:0 6px 24px rgba(0,0,0,0.21)}
 html[data-ax-dark] .ax-surface.work .hero{background:rgba(23,28,39,0.86);border:1px solid rgba(255,255,255,.09);box-shadow:0 8px 30px rgba(0,0,0,0.3)}
@@ -31,7 +30,6 @@ html[data-ax-dark] .tt{background:var(--card2)}
 html[data-ax-dark] .gh{border:1px solid rgba(255,255,255,0.12)}
 html[data-ax-dark] .box{background:var(--card);border:1px solid rgba(255,255,255,0.08);box-shadow:0 4px 18px rgba(0,0,0,0.15)}
 html[data-ax-dark] .box:focus-within{box-shadow:0 0 0 4px rgba(0,0,0,0.27)}
-html[data-ax-dark] textarea{background:transparent}
 html[data-ax-dark] .mode{border:1px solid rgba(255,255,255,0.11)}
 html[data-ax-dark] .back{background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,0.36)}
 html[data-ax-dark] .track{background:rgba(23,28,39,0.86);border:1px solid rgba(255,255,255,.09);box-shadow:0 6px 22px rgba(0,0,0,0.27)}

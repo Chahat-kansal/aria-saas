@@ -85,7 +85,8 @@ export function buildDark(css) {
     if (rule.parent?.type === 'atrule' && /keyframes/.test(rule.parent.name)) return
     const decls = []
     rule.walkDecls(d => { const v = darkDecl(d.prop, d.value); if (v !== null) decls.push(`${d.prop}:${v}${d.important ? '!important' : ''}`) })
-    const sels = rule.selectors.filter(s => !SKIP.test(s))
+    // A bare element rule (button{background:none}) would outrank .send2 and .go here and strip their colour.
+    const sels = rule.selectors.filter(s => !SKIP.test(s) && /[.#\[]/.test(s))
     if (!decls.length || !sels.length) return
     const body = `${sels.map(s => `${D} ${s}`).join(',')}{${decls.join(';')}}`
     rules.push(rule.parent?.type === 'atrule' ? `@${rule.parent.name} ${rule.parent.params}{${body}}` : body)
