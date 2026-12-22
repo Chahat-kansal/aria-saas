@@ -65,12 +65,19 @@ async function _PATCH(req: Request) {
   const validStatuses = ['explained', 'error', 'accepted']
   if (body.status && !validStatuses.includes(body.status)) return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
 
+  // The owner's note is kept with the possible causes: there is no column of its own for it.
+  let causes: string | undefined
+  if (body.explanation) {
+    const { data: row, error: rowErr } = await supabaseAdmin.from('expense_anomalies').select('possible_causes').eq('id', id).eq('business_id', biz.id).maybeSingle()
+    if (rowErr) return NextResponse.json({ error: rowErr.message }, { status: 500 })
+    causes = [row?.possible_causes, 'Owner: ' + body.explanation].filter(Boolean).join('\n')
+  }
+
   const { error } = await supabaseAdmin
     .from('expense_anomalies')
     .update({
       status: body.status ?? 'explained',
-      explanation: body.explanation ?? null,
-      resolved_at: new Date().toISOString(),
+      ...(causes ? { possible_causes: causes } : {}),
     })
     .eq('id', id)
     .eq('business_id', biz.id)

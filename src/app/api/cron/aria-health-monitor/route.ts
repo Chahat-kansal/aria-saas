@@ -255,9 +255,9 @@ async function runWiringHealthPass(since7d: string, since24h: string): Promise<{
       { count: ariaBriefings },
       { count: posBriefings },
     ] = await Promise.all([
-      supabaseAdmin.from('daily_briefings')    .select('*', { count: 'exact', head: true }).eq('business_id', biz.id).gte('created_at', since24h),
-      supabaseAdmin.from('aria_daily_briefings').select('*', { count: 'exact', head: true }).eq('business_id', biz.id).gte('created_at', since24h),
-      supabaseAdmin.from('pos_daily_briefings') .select('*', { count: 'exact', head: true }).eq('business_id', biz.id).gte('created_at', since24h),
+      supabaseAdmin.from('daily_briefings')    .select('*', { count: 'exact', head: true }).eq('business_id', biz.id).gte('generated_at', since24h),
+      supabaseAdmin.from('aria_daily_briefings').select('*', { count: 'exact', head: true }).eq('business_id', biz.id).gte('generated_at', since24h),
+      supabaseAdmin.from('pos_daily_briefings') .select('*', { count: 'exact', head: true }).eq('business_id', biz.id).gte('generated_at', since24h),
     ])
     const totalBriefings = (dailyBriefings ?? 0) + (ariaBriefings ?? 0) + (posBriefings ?? 0)
     checks.push({

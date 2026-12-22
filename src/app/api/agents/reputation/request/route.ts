@@ -56,13 +56,16 @@ async function _POST(req: Request) {
 
   if (!channel) return NextResponse.json({ error: 'No contact method available' }, { status: 422 })
 
-  await supabaseAdmin.from('review_requests').insert({
+  const { error: logErr } = await supabaseAdmin.from('review_requests').insert({
     business_id: biz.id,
     customer_id: body.customer_id,
     channel,
-    message_text: msg,
-    google_review_link: reviewLink || null,
+    message_preview: msg.slice(0, 500),
+    status: 'sent',
+    sent_at: new Date().toISOString(),
   })
+
+  if (logErr) console.error('[reputation/request] sent, but not recorded:', logErr.message)
 
   return NextResponse.json({ ok: true, channel })
 }

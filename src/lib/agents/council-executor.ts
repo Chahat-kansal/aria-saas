@@ -76,12 +76,15 @@ export async function executeProposal(
         const { error: campErr } = await supabase.from('aria_campaigns').insert({
           business_id: proposal.business_id,
           agent_type: proposal.agent_type,
-          message,
+          message_template: message,
           customer_ids: customerIds,
           status: 'queued',
           created_at: new Date().toISOString(),
         })
-        if (campErr) console.error('[council-executor] camp insert REJECTED:', campErr.message)
+        if (campErr) {
+          console.error('[council-executor] camp insert REJECTED:', campErr.message)
+          return { success: false, outcome: {}, error: 'Campaign was not saved: ' + campErr.message }
+        }
         await logAutopilotAction(proposal, supabase, outcome, true)
         return { success: true, outcome }
       }
@@ -95,14 +98,21 @@ export async function executeProposal(
         const { data: po, error } = await supabase.from('pos_purchase_orders').insert({
           business_id: proposal.business_id,
           supplier_id: supplierId,
-          supplier_name: String(d.supplier_name ?? ''),
-          items: items,
-          total_amount: Number(d.total_cost ?? 0),
-          status: 'pending',
-          notes: 'Auto-created by Aria Reorder Agent',
+          subtotal: Number(d.total_cost ?? 0),
+          total: Number(d.total_cost ?? 0),
+          status: 'draft', // nothing is sent to the supplier until the owner sends it
+          source: 'agent',
+          created_by: 'Aria Agent',
+          notes: 'Auto-created by Aria Reorder Agent' + (d.supplier_name ? ' — ' + String(d.supplier_name) : ''),
           created_at: new Date().toISOString(),
         }).select('id').single()
         if (error) throw error
+        const { error: linesErr } = await supabase.from('pos_purchase_order_items').insert((items as Array<Record<string, unknown>>).map(i => {
+          const qty = Number(i.quantity ?? i.qty ?? i.suggested_qty ?? 0)
+          const cost = Number(i.unit_cost ?? i.cost_price ?? 0)
+          return { order_id: po.id, product_id: i.product_id ?? null, product_name: String(i.product_name ?? i.name ?? 'Item'), quantity_ordered: Math.round(qty), quantity_received: 0, unit_cost: cost, line_total: qty * cost }
+        }))
+        if (linesErr) throw new Error('The order was created but its lines were not saved: ' + linesErr.message)
         const outcome = { purchase_order_id: po?.id, supplier_id: supplierId, items_count: items.length, total: Number(d.total_cost ?? 0) }
         await logAutopilotAction(proposal, supabase, outcome, true)
         return { success: true, outcome }
@@ -140,11 +150,14 @@ export async function executeProposal(
           business_id: proposal.business_id,
           action_type: proposal.proposal_type,
           recipient_phone: phone,
-          message,
+          message_sent: message,
           status: 'queued',
           created_at: new Date().toISOString(),
         })
-        if (labourErr) console.error('[council-executor] labour insert REJECTED:', labourErr.message)
+        if (labourErr) {
+          console.error('[council-executor] labour insert REJECTED:', labourErr.message)
+          return { success: false, outcome: {}, error: 'Offer was not saved: ' + labourErr.message }
+        }
         await logAutopilotAction(proposal, supabase, outcome, true)
         return { success: true, outcome }
       }
@@ -190,12 +203,16 @@ export async function executeProposal(
         // owner is told this was queued when it was not.
         const { error: reviewErr } = await supabase.from('review_requests').insert({
           business_id: proposal.business_id,
-          customer_phone: phone,
-          message,
-          status: 'queued',
+          channel: 'sms',
+          message_preview: message.slice(0, 200),
+          status: 'pending',
+          sent_at: null,
           created_at: new Date().toISOString(),
         })
-        if (reviewErr) console.error('[council-executor] review insert REJECTED:', reviewErr.message)
+        if (reviewErr) {
+          console.error('[council-executor] review insert REJECTED:', reviewErr.message)
+          return { success: false, outcome: {}, error: 'Review request was not saved: ' + reviewErr.message }
+        }
         await logAutopilotAction(proposal, supabase, outcome, true)
         return { success: true, outcome }
       }

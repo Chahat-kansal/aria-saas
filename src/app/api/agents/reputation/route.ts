@@ -36,7 +36,7 @@ async function _GET() {
       .eq('business_id', biz.id)
       .gte('review_date', d7),
     supabaseAdmin.from('review_requests')
-      .select('id,channel,sent_at,opened_at,clicked_at,review_received')
+      .select('id,channel,status,sent_at,clicked_at,review_id')
       .eq('business_id', biz.id)
       .order('sent_at', { ascending: false })
       .limit(30),
@@ -57,9 +57,9 @@ async function _GET() {
   const requests = requestsRes.data ?? []
   const requestStats = {
     sent: requests.length,
-    opened: requests.filter(r => r.opened_at).length,
+    opened: requests.filter(r => r.clicked_at).length, // opens are not recorded; a click is the only proof of one
     clicked: requests.filter(r => r.clicked_at).length,
-    reviews_received: requests.filter(r => r.review_received).length,
+    reviews_received: requests.filter(r => r.review_id || r.status === 'reviewed').length,
   }
 
   return NextResponse.json({

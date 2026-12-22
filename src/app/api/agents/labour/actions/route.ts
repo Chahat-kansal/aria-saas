@@ -30,15 +30,22 @@ async function _GET(req: Request) {
   const since = new Date(Date.now() - 30 * 86400000).toISOString()
   const { data: actions, error } = await supabaseAdmin
     .from('labour_optimisation_actions')
-    .select('id,action_type,target_date,target_hour_start,target_hour_end,message_sent,reasoning,staff_response,responded_at,labour_cost_saving,executed_at,staff_members(first_name,last_name)')
+    .select('id,action_type,target_date,target_hour_start,target_hour_end,message_sent,reasoning,staff_response,labour_cost_saving,executed_at:created_at,staff_member_id')
     .eq('business_id', biz.id)
-    .gte('executed_at', since)
-    .order('executed_at', { ascending: false })
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
     .limit(100)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const list = actions ?? []
+  // staff_member_id has no foreign key, so the names cannot be embedded.
+  const staffIds = [...new Set((actions ?? []).map(a => a.staff_member_id).filter(Boolean))] as string[]
+  const { data: people, error: peopleErr } = staffIds.length
+    ? await supabaseAdmin.from('staff_members').select('id,first_name,last_name').eq('business_id', biz.id).in('id', staffIds)
+    : { data: [], error: null }
+  if (peopleErr) console.error('[labour/actions] staff names read failed:', peopleErr.message)
+  const nameOf = new Map((people ?? []).map(p => [p.id as string, { first_name: p.first_name as string, last_name: p.last_name as string }]))
+  const list = (actions ?? []).map(a => ({ ...a, staff_members: nameOf.get(a.staff_member_id as string) ?? null }))
   const pending = list.filter(a => a.staff_response === 'pending')
   const accepted = list.filter(a => a.staff_response === 'accepted')
   const declined = list.filter(a => a.staff_response === 'declined')
@@ -79,7 +86,7 @@ async function _PATCH(req: Request) {
 
   const { error } = await supabaseAdmin
     .from('labour_optimisation_actions')
-    .update({ staff_response: body.staff_response, responded_at: new Date().toISOString() })
+    .update({ staff_response: body.staff_response })
     .eq('id', id)
     .eq('business_id', biz.id)
 

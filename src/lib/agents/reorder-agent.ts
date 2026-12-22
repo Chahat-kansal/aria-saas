@@ -1,4 +1,5 @@
 import { BaseAgent } from './base-agent';
+import { UNASSIGNED_SUPPLIER, supplierIdForDb } from './reorder-draft'
 import type { AgentType, AgentDecisionInput, AgentRunResult } from './types';
 import { resolveUnitCost } from '@/lib/orders/resolve-unit-cost'
 
@@ -123,9 +124,12 @@ export class ReorderAgent extends BaseAgent {
 
       // Fetch suppliers (extended with delivery schedule fields)
       const supplierIds = [...new Set(products.map(p => p.supplier_id).filter(Boolean))] as string[];
-      const { data: suppliers } = await this.supabase.from('pos_suppliers')
-        .select('id,name,email,lead_time_days,delivery_days,order_cutoff_days,short_code').in('id', supplierIds);
-      const supplierMap = new Map<string, SupplierRow>((suppliers ?? []).map(s => [s.id, s as SupplierRow]));
+      // BROKEN-WRITES-1 (B2) — pos_suppliers has no lead_time_days column, so asking for it failed the whole
+      // read and every supplier came back "Unassigned" with no email. Lead time falls back below.
+      const { data: suppliers, error: supErr } = await this.supabase.from('pos_suppliers')
+        .select('id,name,email,delivery_days,order_cutoff_days,short_code').in('id', supplierIds);
+      if (supErr) throw new Error('supplier read failed: ' + supErr.message);
+      const supplierMap = new Map<string, SupplierRow>((suppliers ?? []).map(s => [s.id, { ...s, lead_time_days: null } as SupplierRow]));
 
       // Fetch price history for price-change detection (last 60 days)
       const cutoff60 = new Date(Date.now() - 60 * 86400000).toISOString();
@@ -149,7 +153,7 @@ export class ReorderAgent extends BaseAgent {
 
       // Group proposed lines by supplier
       const poBySupplier = new Map<string, { supplier: SupplierRow; lines: POLine[] }>();
-      const UNASSIGNED = '__unassigned__';
+      const UNASSIGNED = UNASSIGNED_SUPPLIER;
 
       const aiSuggestionRows: Record<string, unknown>[] = [];
 
@@ -228,7 +232,8 @@ export class ReorderAgent extends BaseAgent {
       }
 
       if (aiSuggestionRows.length > 0) {
-        void Promise.resolve(this.supabase.from('supplier_ai_suggestions').insert(aiSuggestionRows)).catch(() => {})
+        const { error: sugErr } = await this.supabase.from('supplier_ai_suggestions').insert(aiSuggestionRows)
+        if (sugErr) console.error('[reorder-agent] supplier_ai_suggestions insert failed:', sugErr.message)
       }
 
       const decisions: AgentDecisionInput[] = [];
@@ -249,21 +254,29 @@ export class ReorderAgent extends BaseAgent {
         });
 
         // Save draft PO
-        await this.supabase.from('purchase_order_drafts').insert({
+        const { data: draft, error: draftErr } = await this.supabase.from('purchase_order_drafts').insert({
           business_id,
-          draft_type: 'agent_reorder',
+          draft_type: 'ai_generated',
           status: 'pending_approval',
           items: po.lines.map(l => ({ product_id: l.product.id, product_name: l.product.name, current_stock: l.product.stock_quantity, suggested_qty: l.qty, unit_cost_cents: Math.round(l.unit_cost * 100), total_cost_cents: Math.round(l.total * 100), reason: `avg ${l.avg_daily.toFixed(2)}/day` })),
           total_cost_cents: Math.round(totalCost * 100),
           aria_reasoning: reasoning,
           week_starting: new Date().toISOString().split('T')[0],
-          supplier_id: po.supplier.id !== UNASSIGNED ? po.supplier.id : null,
-        });
+          supplier_id: supplierIdForDb(po.supplier.id),
+          supplier_name: po.supplier.name,
+          supplier_email: po.supplier.email,
+        }).select('id').single();
+        if (draftErr) {
+          console.error('[reorder-agent] draft order was not saved:', draftErr.message);
+          errors.push(new Error('Draft order for ' + po.supplier.name + ' was not saved: ' + draftErr.message));
+          continue;
+        }
 
         decisions.push({
           business_id,
           agent_type: 'reorder',
           decision_data: {
+            draft_id: draft.id,
             supplier_id: po.supplier.id,
             supplier_name: po.supplier.name,
             supplier_email: po.supplier.email,
