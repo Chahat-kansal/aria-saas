@@ -170,6 +170,31 @@ describe('M22 mechanism — store setter == useState setter', () => {
     expect(r.old.commits).toBe(r.old.mount.commits);
   });
 
+  it('a render React throws away and restarts still reaches the screen (child suspended, then retried)', async () => {
+    const go = async (store: boolean) => {
+      const host = document.createElement('div'); document.body.appendChild(host);
+      let release!: () => void; let ready = false;
+      const gate = new Promise<void>(r => { release = () => { ready = true; r(); }; });
+      const Child = ({ v }: { v: unknown }) => { if (v === 'new' && !ready) throw gate; return React.createElement('i', null, String(v)); };
+      let set!: Dispatch<SetStateAction<string>>;
+      const Page = () => {
+        const t = useTerminalStore();
+        const plain = useState('old');
+        const [v, s] = store ? t.slice('search', 'old') : plain;
+        set = s;
+        return React.createElement(Child, { v });
+      };
+      const root = createRoot(host);
+      flushSync(() => root.render(React.createElement(React.Suspense, { fallback: 'wait' }, React.createElement(Page))));
+      set('new'); await tick(20); release(); await tick(400);
+      const text = host.querySelector('i')?.textContent; const shown = host.querySelector('i')?.style.display;
+      root.unmount(); host.remove();
+      return { text, shown };
+    };
+    expect(await go(false)).toEqual({ text: 'new', shown: '' });
+    expect(await go(true)).toEqual(await go(false));
+  });
+
   it('setter identity is stable across renders (no effect/useCallback churn)', async () => {
     const r = await run(KEYS3.map(d => ({ ...d, store: true })), s => { s.search('a'); }, 3);
     expect(r.setters.length).toBeGreaterThan(1);
@@ -212,7 +237,7 @@ describe('M22 slices — shape', () => {
 });
 
 /** Which slices are migrated onto the store so far. Each phase adds its slices here. */
-const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer', 'itemPrompts'];
+const MIGRATED_SLICES: TerminalSliceName[] = ['staff', 'register', 'settings', 'data', 'orders', 'customer', 'itemPrompts', 'payment'];
 
 describe('M22 declarations — the page against the pre-M22 baseline', () => {
   const page = parseStateDecls(readFileSync(PAGE, 'utf8'));
@@ -386,6 +411,32 @@ const SLICE_REPLAYS: Partial<Record<TerminalSliceName, (s: Setters) => Promise<v
     set('setPriceCheckMode')((v: unknown) => !v); set('setPriceCheckProd')({ id: 'pc' }); set('setPriceCheckProd')(null);
     set('setContextMenu')({ product: {}, x: 1, y: 2 }); set('setContextMenu')(null);
     set('setShowAgeModal')(true); set('setShowAgeModal')(false); set('setShowScamPause')(true); set('setShowScamPause')(false);
+  },
+  // tender → processSale's synchronous block → background receipt patch; gift card; refund; layby; parked
+  payment: async s => {
+    const set = S(s);
+    set('setPayMethod')('cash'); set('setCashTendered')('50'); set('setSplitCash')('');
+    set('setGiftCardChecking')(true); set('setGiftCardError')(''); set('setGiftCardBalance')(null);
+    await net();
+    set('setGiftCardBalance')(20); set('setGiftCardChecking')(false);
+    // processSale — synchronous half, all in the click
+    set('setProcessing')(true);
+    set('setShowReceipt')({ id: 'TEMP-1', total_amount: 12.5, payment_method: 'cash', sale_number: '…' });
+    set('setTerminalView')('confirm');
+    set('setCashTendered')(''); set('setSplitCash')('');
+    set('setProcessing')(false);
+    // background half, after the awaited POST
+    await net();
+    set('setShowReceipt')((prev: unknown) => prev ? { id: 'real', sale_number: 'S-1' } : prev);
+    set('setTerminalView')('pos'); set('setShowReceiptModal')(true); set('setReprintSale')({ id: 'real' }); set('setShowReceiptModal')(false);
+    set('setShowRefundModal')(true); set('setRefundSearch')('S-1'); await net(); set('setRefundResults')([{ id: 'real' }]);
+    set('setRefundSale')({ id: 'real' }); set('setRefundItems')((r: unknown) => ({ ...(r as object), i1: true }));
+    set('setProcessingRefund')(true); await net(); set('setProcessingRefund')(false); set('setShowRefundModal')(false);
+    set('setShowLaybyModal')(true); set('setLaybyDeposit')('10'); set('setLaybyDueDate')('2027-01-01'); set('setLaybyNotes')('n');
+    set('setLaybyLoading')(true); await net(); set('setLaybyLoading')(false); set('setShowLaybyModal')(false);
+    set('setShowParked')((v: unknown) => !v); set('setShowSplitModal')(true); set('setSplitSaleId')('real'); set('setShowSplitModal')(false);
+    set('setDirectDepositRef')('ref'); set('setDirectDepositName')('n'); set('setGiftCardCode')('GC');
+    set('setEodMarkdown')({ discount_pct: 20, name: 'EOD', category_id: null }); set('setSurchargeRules')([]); set('setGiftCardWarnAmount')(150);
   },
 };
 

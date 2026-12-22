@@ -305,12 +305,12 @@ export default function TerminalPage() {
   const [posUserId,      setPosUserId]      = posStore.slice<string | null>('posUserId', null);
 
   /* ── Payment ──────────────────────────────────────────────────── */
-  const [payMethod,      setPayMethod]      = useState<PayMethod>('card');
+  const [payMethod,      setPayMethod]      = posStore.slice<PayMethod>('payMethod', 'card');
   // EOD markdown — active rule if current time is past trigger
-  const [eodMarkdown, setEodMarkdown] = useState<{ discount_pct: number; name: string; category_id: string|null } | null>(null);
+  const [eodMarkdown, setEodMarkdown] = posStore.slice<{ discount_pct: number; name: string; category_id: string|null } | null>('eodMarkdown', null);
 
   // Surcharge rules — loaded once on mount, applied to total based on payment method
-  const [surchargeRules, setSurchargeRules] = useState<Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }>>([]);
+  const [surchargeRules, setSurchargeRules] = posStore.slice<Array<{ id:string; payment_type:string|null; amount_type:string|null; amount:number; is_active:boolean; day_of_week:number[]|null }>>('surchargeRules', []);
   // Pharmacist consultation prompt (pharmacy schedule drugs)
   const [pharmPrompt,    setPharmPrompt]    = posStore.slice<{ product: Product } | null>('pharmPrompt', null);
   const [pharmConfirmed, setPharmConfirmed] = posStore.slice('pharmConfirmed', false);
@@ -318,16 +318,16 @@ export default function TerminalPage() {
   // Serial number prompt
   const [serialPrompt,   setSerialPrompt]   = posStore.slice<{ product: Product; label?: string } | null>('serialPrompt', null);
   const [serialInput,    setSerialInput]    = posStore.slice('serialInput', '');
-  const [cashTendered,   setCashTendered]   = useState('');
-  const [splitCash,      setSplitCash]      = useState('');
-  const [processing,     setProcessing]     = useState(false);
-  const [showReceipt,    setShowReceipt]    = useState<any>(null);
-  const [giftCardCode,        setGiftCardCode]        = useState('');
-  const [giftCardBalance,     setGiftCardBalance]     = useState<number | null>(null);
-  const [giftCardChecking,    setGiftCardChecking]    = useState(false);
-  const [giftCardError,       setGiftCardError]       = useState('');
-  const [directDepositRef,    setDirectDepositRef]    = useState('');
-  const [directDepositName,   setDirectDepositName]   = useState('');
+  const [cashTendered,   setCashTendered]   = posStore.slice('cashTendered', '');
+  const [splitCash,      setSplitCash]      = posStore.slice('splitCash', '');
+  const [processing,     setProcessing]     = posStore.slice('processing', false);
+  const [showReceipt,    setShowReceipt]    = posStore.slice<any>('showReceipt', null);
+  const [giftCardCode,        setGiftCardCode]        = posStore.slice('giftCardCode', '');
+  const [giftCardBalance,     setGiftCardBalance]     = posStore.slice<number | null>('giftCardBalance', null);
+  const [giftCardChecking,    setGiftCardChecking]    = posStore.slice('giftCardChecking', false);
+  const [giftCardError,       setGiftCardError]       = posStore.slice('giftCardError', '');
+  const [directDepositRef,    setDirectDepositRef]    = posStore.slice('directDepositRef', '');
+  const [directDepositName,   setDirectDepositName]   = posStore.slice('directDepositName', '');
 
   /* ── Register ─────────────────────────────────────────────────── */
   const [registerSession,   setRegisterSession]   = posStore.slice<RegisterSession | null>('registerSession', null);
@@ -352,7 +352,7 @@ export default function TerminalPage() {
   const [showOutletDropdown, setShowOutletDropdown] = posStore.slice('showOutletDropdown', false);
   const [search,           setSearch]           = useState('');
   const [activeCategory,   setActiveCategory]   = useState<string | null>(null);
-  const [showParked,       setShowParked]       = useState(false);
+  const [showParked,       setShowParked]       = posStore.slice('showParked', false);
   const [mobileTab,        setMobileTab]        = useState<'products' | 'cart' | 'aria'>('products');
 
   /* ── Product grid layout prefs ────────────────────────────────── */
@@ -381,7 +381,7 @@ export default function TerminalPage() {
 
   /* ── SCAM-FIX-1 P2 — "coached by a scammer" pause (local check, no network wait) ── */
   const [showScamPause,      setShowScamPause]      = posStore.slice('showScamPause', false);
-  const [giftCardWarnAmount, setGiftCardWarnAmount] = useState<number>(DEFAULT_GIFT_CARD_WARN_AMOUNT);
+  const [giftCardWarnAmount, setGiftCardWarnAmount] = posStore.slice<number>('giftCardWarnAmount', DEFAULT_GIFT_CARD_WARN_AMOUNT);
   const scamAckRef = useRef(0); // gift-card $ the staff member has already answered for, this cart
   useEffect(() => {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
@@ -442,12 +442,12 @@ export default function TerminalPage() {
   const [priceCheckProd,   setPriceCheckProd]   = posStore.slice<Product | null>('priceCheckProd', null);
 
   /* ── Refund ───────────────────────────────────────────────────── */
-  const [showRefundModal,  setShowRefundModal]  = useState(false);
-  const [refundSearch,     setRefundSearch]     = useState('');
-  const [refundResults,    setRefundResults]    = useState<any[]>([]);
-  const [refundSale,       setRefundSale]       = useState<any>(null);
-  const [refundItems,      setRefundItems]      = useState<Record<string, boolean>>({});
-  const [processingRefund, setProcessingRefund] = useState(false);
+  const [showRefundModal,  setShowRefundModal]  = posStore.slice('showRefundModal', false);
+  const [refundSearch,     setRefundSearch]     = posStore.slice('refundSearch', '');
+  const [refundResults,    setRefundResults]    = posStore.slice<any[]>('refundResults', []);
+  const [refundSale,       setRefundSale]       = posStore.slice<any>('refundSale', null);
+  const [refundItems,      setRefundItems]      = posStore.slice<Record<string, boolean>>('refundItems', {});
+  const [processingRefund, setProcessingRefund] = posStore.slice('processingRefund', false);
 
   /* ── Cashier switch ───────────────────────────────────────────── */
   const [showCashierModal, setShowCashierModal] = posStore.slice('showCashierModal', false);
@@ -455,15 +455,15 @@ export default function TerminalPage() {
   const [switchingCashier, setSwitchingCashier] = posStore.slice('switchingCashier', false);
 
   /* ── Receipt reprint ──────────────────────────────────────────── */
-  const [reprintSale,      setReprintSale]      = useState<any>(null);
+  const [reprintSale,      setReprintSale]      = posStore.slice<any>('reprintSale', null);
 
   /* ── Default receipt template (from Canva editor) ─────────────── */
   const [receiptTemplate, setReceiptTemplate] = posStore.slice<ReceiptTemplate | null>('receiptTemplate', null);
   const [posSettings, setPosSettings] = posStore.slice<ReceiptSettings | undefined>('posSettings', undefined);
 
   /* ── Terminal view state ────────────────────────────────────────── */
-  const [terminalView,     setTerminalView]     = useState<'pos' | 'checkout' | 'confirm'>('pos');
-  const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [terminalView,     setTerminalView]     = posStore.slice<'pos' | 'checkout' | 'confirm'>('terminalView', 'pos');
+  const [showReceiptModal, setShowReceiptModal] = posStore.slice('showReceiptModal', false);
 
   /* ── Context menu ─────────────────────────────────────────────── */
   const [contextMenu,      setContextMenu]      = posStore.slice<{ product: Product; x: number; y: number } | null>('contextMenu', null);
@@ -503,8 +503,8 @@ export default function TerminalPage() {
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
 
   // Bill splitting
-  const [showSplitModal,   setShowSplitModal]   = useState(false);
-  const [splitSaleId,      setSplitSaleId]      = useState<string | null>(null);
+  const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
+  const [splitSaleId,      setSplitSaleId]      = posStore.slice<string | null>('splitSaleId', null);
 
   // KDS tracker — cafe-only
   const [showKdsTracker,   setShowKdsTracker]   = posStore.slice('showKdsTracker', false);
@@ -542,11 +542,11 @@ export default function TerminalPage() {
   }
 
   // Layby modal state — additive
-  const [showLaybyModal, setShowLaybyModal] = useState(false);
-  const [laybyDeposit, setLaybyDeposit] = useState('');
-  const [laybyDueDate, setLaybyDueDate] = useState('');
-  const [laybyNotes, setLaybyNotes] = useState('');
-  const [laybyLoading, setLaybyLoading] = useState(false);
+  const [showLaybyModal, setShowLaybyModal] = posStore.slice('showLaybyModal', false);
+  const [laybyDeposit, setLaybyDeposit] = posStore.slice('laybyDeposit', '');
+  const [laybyDueDate, setLaybyDueDate] = posStore.slice('laybyDueDate', '');
+  const [laybyNotes, setLaybyNotes] = posStore.slice('laybyNotes', '');
+  const [laybyLoading, setLaybyLoading] = posStore.slice('laybyLoading', false);
 
   const searchRef   = useRef<HTMLInputElement>(null);
   const chatEndRef  = useRef<HTMLDivElement>(null);

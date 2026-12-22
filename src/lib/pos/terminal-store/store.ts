@@ -125,13 +125,18 @@ export interface TerminalStoreHandle {
   getSlice(name: TerminalSliceName): Record<string, unknown>;
   /**
    * Render bookkeeping for use-terminal-store.ts — NOT for page code.
-   * `markRendered()` records the state this render reads; `changedSinceRender()` is true when some
-   * key differs (Object.is) from that record. Together they give React's per-hook "net change"
+   * `markRendered()` records the state this render reads; `markCommitted()` (from an insertion
+   * effect) promotes that record once React has committed the render; `changedSinceCommit()` is true
+   * when some key differs (Object.is) from it. Together they give React's per-hook "net change"
    * rule: a batch that ends where it started (A→B→A) renders and then bails out WITHOUT committing,
    * exactly as the 149 useStates did. (Without this, P1's register replay committed 9× vs 7×.)
+   * It must compare with the last COMMITTED render, not the last attempted one: React may discard a
+   * render (interrupted, or a child suspended above it) and run it again, and the second attempt
+   * has to see the change too or the screen would keep the old value.
    */
   markRendered(): void;
-  changedSinceRender(): boolean;
+  markCommitted(): void;
+  changedSinceCommit(): boolean;
 }
 
 /**
@@ -144,6 +149,7 @@ export function createTerminalStore(notify: () => void): TerminalStoreHandle {
   const setters = new Map<TerminalKey, Dispatch<SetStateAction<unknown>>>();
   let silent = false;
   let rendered: TerminalState = store.getState();
+  let committed: TerminalState = rendered;
   store.subscribe(() => { if (!silent) notify(); });
 
   function setterFor(key: TerminalKey): Dispatch<SetStateAction<unknown>> {
@@ -175,10 +181,11 @@ export function createTerminalStore(notify: () => void): TerminalStoreHandle {
       return [store.getState()[key] as T, setterFor(key) as Dispatch<SetStateAction<T>>];
     },
     markRendered() { rendered = store.getState(); },
-    changedSinceRender() {
+    markCommitted() { committed = rendered; },
+    changedSinceCommit() {
       const cur = store.getState();
-      if (cur === rendered) return false;
-      for (const k of Object.keys(cur) as TerminalKey[]) if (!Object.is(cur[k], rendered[k])) return true;
+      if (cur === committed) return false;
+      for (const k of Object.keys(cur) as TerminalKey[]) if (!Object.is(cur[k], committed[k])) return true;
       return false;
     },
     getSlice(name: TerminalSliceName): Record<string, unknown> {

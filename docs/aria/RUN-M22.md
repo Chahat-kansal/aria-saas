@@ -146,3 +146,23 @@ Two plausible implementations, no instruction → took the one that preserves ob
   gates                scoped tsc 0 · vitest 615 files / 5,568 green (first run OOM-killed 137 by the shared
                        memory limit; re-run with --maxWorkers=1, exit 0) · eslint 0 errors (19 warnings, see P1) ·
                        canon Pass
+
+---
+
+## PHASE 5 — slice `payment` (31) onto the store — 134 of 149; and a stale-screen hole in the P1 rule closed
+
+  files changed        terminal/page.tsx (31 declarations) · store.ts + use-terminal-store.ts (commit rule, below) ·
+                       terminal-store.test.ts (replay, migrated set, discarded-render test)
+  picked up            the page and replay edits were left uncommitted by the previous agent; read line by line,
+                       sound, kept.
+  FOUND AND FIXED      the P1 net-change rule compared with the last ATTEMPTED render. If React threw a render away
+                       and ran it again (a child suspends or throws above the page's own boundary) the second
+                       attempt saw "no change" and bailed out: the screen kept the OLD value where useState showed
+                       the new one. Reproduced (OLD 'new', NEW 'old'). It now compares with the last COMMITTED
+                       render, recorded in an insertion effect. No path on today's page was seen to hit it.
+  sibling sweep        31 expected, 31 migrated; 15 remain on useState
+  replay               tender + gift-card check → processSale's synchronous block → background receipt patch →
+                       refund → layby → parked → split bill. OLD/NEW/mixed, 2 clicks.
+  mutation check       (A) commit rule put back to "last attempted" → 1 red; (B) `processing` initial false→true → 1
+                       red. Restored → 23/23.
+  NOT done, and why    no handler/effect/JSX touched.
