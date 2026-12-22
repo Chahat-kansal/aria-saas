@@ -2,7 +2,18 @@
 
 Input: FEATURE-RECOUNT.md. Goal: turn its PARTIAL and MISSING rows into WORKS. Branch `gaps-1`, not pushed.
 
-SUMMARY_PLACEHOLDER
+## Summary
+
+**Done:** 12 groups, 10 commits on `gaps-1`: `4f3449c7` voice, `6f51a0e6` message drafts, `24f4cf80` owner app and Ask sheets, `95d7cfd7` goal files and this page, `f396d9ed` live spreadsheets, `a8341249` memory, `c98e8f8c` one approvals list, `65ddcb3b` background jobs, `9a5b46ce` bill checks, `0fd88d44` the remaining rows.
+
+**Parked:** see "Parked, and why" at the end.
+
+**The three things to know**
+1. This is proved by code, unit tests and page renders with sample data. Nobody has used it signed in, and no real email, SMS, voice or model call was made.
+2. Some of it is off until switched on: supplier bank-detail checks need `ddl-pack/16` and a server key; natural voice needs a working provider key (the device's own voice is used until then); email and SMS need their keys.
+3. An email or SMS goes only when the owner taps Send on that exact recipient and wording. Typing "yes" does not send it.
+
+**Correction:** commits `65ddcb3b` and `9a5b46ce` on their own have one red unit test (`research-wiring.test.ts` looked for an old call name). `0fd88d44` fixes it.
 
 ## Groups
 
