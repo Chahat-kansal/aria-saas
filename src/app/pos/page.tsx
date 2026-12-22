@@ -55,6 +55,10 @@ export default function POSHomePage() {
   // FIX-ROUND-3A P3 — words for the header, computed server-side in the venue's clock.
   const [openedByName, setOpenedByName] = useState<string | null>(null);
   const [openedAtText, setOpenedAtText] = useState<string | null>(null);
+  // POS-HOME-TRUTH (22 Dec, founder screenshot: "A$71.50 · 0 transactions") — pos_cash_sessions has no
+  // transaction_count column, so the count was always 0 beside a stored running total. The figures now come
+  // from the session's own sales (?status=open: completed + refund rows since it opened — the revenue rail).
+  const [liveTotals, setLiveTotals] = useState<{ revenue: number; tx: number } | null>(null);
 
   useEffect(() => {
     try {
@@ -78,6 +82,12 @@ export default function POSHomePage() {
       setSession(d.openSession ?? null);
       setOpenedByName(typeof d.opened_by_name === 'string' ? d.opened_by_name : null);
       setOpenedAtText(typeof d.opened_at_label === 'string' ? d.opened_at_label : null);
+      if (d.openSession) {
+        const r2 = await fetch('/api/pos/sessions?status=open')
+        const d2 = r2.ok ? await r2.json() : null
+        setLiveTotals(d2 && typeof d2.total_revenue === 'number' && typeof d2.total_transactions === 'number'
+          ? { revenue: d2.total_revenue, tx: d2.total_transactions } : null)
+      } else setLiveTotals(null)
     } catch { /* silent */ }
     setLoading(false);
   }, []);
@@ -127,8 +137,8 @@ export default function POSHomePage() {
     setOpening(false);
   }
 
-  const todayRevenue = session ? (session.total_cash_sales ?? 0) + (session.total_card_sales ?? 0) : 0;
-  const txCount      = session?.transaction_count ?? 0;
+  const todayRevenue = liveTotals ? liveTotals.revenue : session ? (session.total_cash_sales ?? 0) + (session.total_card_sales ?? 0) : 0;
+  const txCount      = liveTotals ? liveTotals.tx : session?.transaction_count ?? 0;
   const avgBasket    = txCount > 0 ? todayRevenue / txCount : 0;
   const estCash      = session ? (session.opening_float ?? 0) + (session.total_cash_sales ?? 0) : 0;
   // FIX-ROUND-3A P3 — date + time (a session can be days old); venue clock from the server, a dated

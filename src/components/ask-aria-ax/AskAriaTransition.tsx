@@ -226,6 +226,9 @@ export default function AskAriaTransition() {
   const [openSrc, setOpenSrc] = useState<string | null>(null)
   const [threadsOpen, setThreadsOpen] = useState(false)
   const [skillsOpen, setSkillsOpen] = useState(false)
+  // ASK-DECLUTTER-1 (22 Dec, founder on a phone: "all that features lining up in the chat panel") — the
+  // composer's controls live in one Tools sheet behind ＋. Every control is kept (RULE 0); only where it sits changed.
+  const [toolsOpen, setToolsOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   // ASK-PARITY-1 P3 — files riding on the NEXT question (classic's multipart path), and why any
   // file did not attach. Separate from `uploading`, which is the receipt/invoice reader below.
@@ -1939,10 +1942,12 @@ export default function AskAriaTransition() {
                 }}
                 onPaste={onPasteFiles}
               />
-              <div className="brow">
+              {/* ASK-DECLUTTER-1 — the Tools sheet. Same controls, same handlers, one place. */}
+              {toolsOpen && (
+                <div className="ax-tools-sheet" role="dialog" aria-label="Tools">
                 {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
                     picker — the real one from the old surface, backed by /api/aria/skills. */}
-                <button className="mode" onClick={() => setSkillsOpen(v => !v)}>💬 Skills ⌄</button>
+                <button className="mode" onClick={() => { setSkillsOpen(v => !v); setToolsOpen(false) }}>💬 Skills ⌄</button>
 
                 {/* PARITY-2A P5 — one switch, no model names. Think opens the council and the thinking path
                     that already exist; it takes longer and costs more, so it is never the default. */}
@@ -2006,6 +2011,39 @@ export default function AskAriaTransition() {
                   style={{ opacity: (planning || isBusy || !input.trim()) ? 0.4 : 1 }}
                 >{planning ? '⏳ Planning…' : '🗂 Delegate'}</button>
 
+                {/* PARITY-FEAT-1 P3 — attach a file you've attached before, from your library. */}
+                <button
+                  className="cb"
+                  aria-label="Attach from your files"
+                  title="Attach a file from your library"
+                  disabled={isBusy}
+                  onClick={() => { setSkillsOpen(false); setToolsOpen(false); setLibraryOpen(o => !o) }}
+                >📁 Your files</button>
+
+                <button
+                  className="cb"
+                  aria-label="Read a receipt or invoice"
+                  title="Read a receipt or invoice photo"
+                  disabled={uploading}
+                  onClick={() => { setToolsOpen(false); fileInputRef.current?.click() }}
+                >🧾 Read a receipt</button>
+
+                </div>
+              )}
+              <div className="brow">
+                {/* ASK-DECLUTTER-1 — one ＋ opens every tool; what is switched on shows as a small badge. */}
+                <button className={'mode ax-tools-btn' + (toolsOpen ? ' on' : '')} aria-expanded={toolsOpen}
+                  aria-label="Tools" title="Skills, thinking, web search, answer length, private chat, goals, delegate, files and receipts"
+                  onClick={() => { setToolsOpen(v => !v); setSkillsOpen(false) }}>＋</button>
+                {(depth === 'think' || webMode || talkStyle !== 'normal' || privateMode) && (
+                  <span className="ax-tools-on" aria-live="polite">
+                    {depth === 'think' && <button onClick={() => chooseDepth('quick')} title="Turn off">Think ✕</button>}
+                    {webMode && <button onClick={toggleWebMode} title="Turn off">Web ✕</button>}
+                    {talkStyle !== 'normal' && <button onClick={() => chooseTalkStyle('normal' as typeof talkStyle)} title="Back to normal length">{talkStyle === 'short' ? 'Short' : 'Detailed'} ✕</button>}
+                    {privateMode && <span className="pv">🔒 Private</span>}
+                  </span>
+                )}
+                <span style={{ flex: 1 }} />
                 {/* ASK-PARITY-1 P3 — the CHAT attachment: images, PDFs, spreadsheets, text, up to five,
                     sent with the next question to /api/aria/ask as multipart — the classic page's path. */}
                 <CatchInput primary label="Ask Aria attachment" onSuggest={setInput}
@@ -2023,15 +2061,6 @@ export default function AskAriaTransition() {
                   onClick={() => chatFileInputRef.current?.click()}
                 >📎</button>
 
-                {/* PARITY-FEAT-1 P3 — attach a file you've attached before, from your library. */}
-                <button
-                  className="cb"
-                  aria-label="Attach from your files"
-                  title="Attach a file from your library"
-                  disabled={isBusy}
-                  onClick={() => { setSkillsOpen(false); setLibraryOpen(o => !o) }}
-                >📁</button>
-
                 {/* The receipt/invoice reader the 📎 used to be — kept (RULE 0), now named for what
                     it does: same route (/api/aria/ask/upload), same FormData shape, same summary. */}
                 <CatchInput label="Receipt or invoice photo" busy={uploading}
@@ -2040,14 +2069,6 @@ export default function AskAriaTransition() {
                   accept="image/jpeg,image/png,image/webp"
                   onChange={e => { const f = e.target.files?.[0]; if (f) void uploadFile(f) }}
                 />
-                <button
-                  className="cb"
-                  aria-label="Read a receipt or invoice"
-                  title="Read a receipt or invoice photo"
-                  disabled={uploading}
-                  onClick={() => fileInputRef.current?.click()}
-                >🧾</button>
-
                 <VoiceInput onTranscript={t => setInput(t)} disabled={isBusy} />
                 {/* S1 PHASE 1 — STOP GENERATING. While a turn is in flight the send button becomes
                     Stop, because a streaming answer you cannot interrupt is worse than no streaming:
