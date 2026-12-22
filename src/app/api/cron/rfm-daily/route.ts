@@ -120,7 +120,8 @@ async function _GET(req: Request) {
     if (error) { failed += batch.length; console.error(`[rfm-daily] batch upsert failed (offset ${i}):`, error.message); }
   }
 
-  return NextResponse.json({ processed, failed, total: customers.length, segments: updates.reduce((acc: Record<string, number>, u) => { acc[u.customer_segment] = (acc[u.customer_segment] ?? 0) + 1; return acc; }, {}) });
+  if (failed > 0) return NextResponse.json({ error: `${failed} customer scores were not saved`, processed, failed }, { status: 500 });
+  return NextResponse.json({ processed, total: customers.length, segments: updates.reduce((acc: Record<string, number>, u) => { acc[u.customer_segment] = (acc[u.customer_segment] ?? 0) + 1; return acc; }, {}) });
 }
 
 export const GET = withErrorCapture('cron/rfm-daily', _GET)

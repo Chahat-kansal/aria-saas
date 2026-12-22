@@ -20,9 +20,13 @@ describe('nightly customer scores', () => {
     })
   })
   it('scores land, and sales past the first 1,000 count', async () => {
-    expect(await run()).toMatchObject({ status: 200, failed: 0 })
+    expect(await run()).toMatchObject({ status: 200, total: 1 })
     expect(h.db.tables.customers[0].customer_segment).not.toBe('Lost')
     expect(h.db.tables.customers[0].rfm_score).toMatch(/^55/)
+  })
+  it('scores that cannot be saved are not reported as a good run', async () => {
+    h.db.fail['customers:upsert'] = 'refused'
+    expect(await run()).toMatchObject({ status: 500, failed: 1 })
   })
   it('sales that cannot be read stop the run: nobody is relabelled Lost', async () => {
     h.db.fail['pos_sales:select'] = 'down'
