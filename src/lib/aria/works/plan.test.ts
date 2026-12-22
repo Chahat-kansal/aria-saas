@@ -42,9 +42,10 @@ describe('M11 phase 3 · the registry describes things that ACTUALLY EXIST', () 
 
   it('ANTI-VACUITY — there are real capabilities here, not an empty table', () => {
     expect(CAPABILITY_IDS.length).toBeGreaterThanOrEqual(15)
+    // GAPS-1 (23 Dec 2026) — 13 → 14: send_message, propose_only, sent only by the Send tap on its card.
     // PARITY-3 P1 (21 Dec 2026) — 11 → 13: receive_delivery and stock_count (photo proposals). Both
     // are propose_only; the executor refuses every propose-only type before its switch.
-    expect(CAPABILITY_IDS.filter(id => CAPABILITIES[id].kind === 'write').length).toBe(13)
+    expect(CAPABILITY_IDS.filter(id => CAPABILITIES[id].kind === 'write').length).toBe(14)
     expect(CAPABILITY_IDS.filter(id => CAPABILITIES[id].kind === 'read').length).toBeGreaterThanOrEqual(4)
   })
 
@@ -55,7 +56,7 @@ describe('M11 phase 3 · the registry describes things that ACTUALLY EXIST', () 
     const block = exec.slice(exec.indexOf('CATEGORY_BY_ACTION_TYPE'), exec.indexOf('ASK-ARIA-FORTRESS'))
     const inExecutor = [...block.matchAll(/^\s{2}([a-z_]+):/gm)].map(m => m[1]).sort()
     const writes = CAPABILITY_IDS.filter(id => CAPABILITIES[id].kind === 'write').sort()
-    expect(inExecutor.length).toBe(13) // PARITY-3 P1 — see ANTI-VACUITY above
+    expect(inExecutor.length).toBe(14) // PARITY-3 P1 — see ANTI-VACUITY above
     expect(writes).toEqual(inExecutor)
   })
 

@@ -101,7 +101,7 @@ export default function ConnectVoiceCard() {
         <div key={p.id} style={box}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ fontSize: 14, fontWeight: 700 }}>{p.name}</div>
-            <span style={badge(p.connected)}>{p.connected ? 'Connected' : 'Not connected'}</span>
+            <span style={badge(p.connected)}>{p.connected ? 'Connected' : p.refused ? 'Key refused — check it' : 'Not connected'}</span>
           </div>
           <p style={{ ...small, marginTop: 6 }}>{p.does}</p>
           <p style={{ ...small, marginTop: 2, fontStyle: 'italic' }}>{p.why}</p>

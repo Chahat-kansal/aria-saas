@@ -1,3 +1,4 @@
+import { draftFromPlan, SEND_NEEDS_TAP } from './message-draft'
 import { createHash } from 'crypto'
 import { explicitPriceFor } from '@/lib/aria/compute/surcharge-policy'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -87,6 +88,7 @@ const CATEGORY_BY_ACTION_TYPE: Record<PlannedAction['type'], string> = {
   create_invoice: 'invoicing',
   approve_po_draft: 'inventory',
   // PARITY-3 P1 — propose-only photo proposals; listed for exhaustiveness, never executed here.
+  send_message: 'operations',
   receive_delivery: 'inventory',
   stock_count: 'inventory',
 }
@@ -840,6 +842,22 @@ export async function runAction(
         beforeState = { status: 'pending_approval' }
         afterState = { status: 'approved', total_cost_cents: Number(draft.total_cost_cents ?? 0) }
         affectedCount = draftItems.length
+        break
+      }
+
+      case 'send_message': {
+        // GAPS-1 (B3) — reached only from send-message.ts, after the owner tapped Send on the card. The
+        // tap's fingerprint must match the words about to go; a plain "confirm" carries none and stops here.
+        const staged = draftFromPlan(action)
+        if (!staged || (action.payload as Record<string, unknown>).owner_tap !== staged.digest) {
+          return { ok: false, affected_count: 0, error: SEND_NEEDS_TAP, rollback_available: false }
+        }
+        const { deliverMessage } = await import('./deliver-message')
+        const failure = await deliverMessage(businessId, staged.draft)
+        if (failure) return { ok: false, affected_count: 0, error: failure, rollback_available: false }
+        entityType = staged.draft.channel
+        afterState = { channel: staged.draft.channel, to: staged.draft.to, subject: staged.draft.subject }
+        affectedCount = 1
         break
       }
 

@@ -37,6 +37,8 @@
 // without explicit owner confirmation. Intercepted in the main tool-loop's executeTool below.
 const GATED_TOOL_WRITES = new Set(['update_product_price', 'send_email_now', 'send_sms_now'])
 
+import { draftFromTool, planMessage } from '@/lib/aria/ask/message-draft'
+import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { makeTurnResult } from '../pipeline/types'
 import { makeTurnToolGate } from '@/lib/aria/permissions'
 import { CONNECTOR_ASK_TOOLS, CONNECTOR_ASK_TOOL_NAMES, businessHasConnectors, handleConnectorAskTool } from '@/lib/connectors/ask-tools'
@@ -266,9 +268,9 @@ CITATION RULES — NON-NEGOTIABLE:
 • NEVER state a web-derived fact without a source. NEVER fabricate URLs — only cite URLs that appear in actual web_search results.
 • If web_search returns an error or no results: say so plainly, then answer from business data only.
 
-ACTION TOOLS (do things on behalf of user — confirm first):
-• send_email_now: send email via Resend
-• send_sms_now: send SMS via ClickSend
+ACTION TOOLS (prepare things for the owner to approve):
+• send_email_now: draft an email; the owner sends it from a card
+• send_sms_now: draft an SMS; the owner sends it from a card
 • update_product_price: change a product's selling price
 • suggest_promotion: generate promotion rule
 
@@ -309,7 +311,7 @@ CRITICAL RULES:
    - Pricing questions → check competitor and market pricing
    - Performance questions → compare to industry benchmarks
    - Don't just report numbers — contextualise them against the real world
-5. For actions that change things (send msg, update price) → confirm details first, then execute
+5. For an email or SMS → call the send tool with the full recipient and wording; it only drafts a card the owner sends with a tap. Never say it was sent. For a price → the owner gives it as an instruction and approves the plan
 6. Chain tools: query data → analyse → generate report
 7. You CANNOT code — that's the only thing you can't do
 8. Be DIRECT. No "I'd recommend you check..." — you have the tools, you check.
@@ -1141,6 +1143,7 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
    * ⚠️ NOTHING BRANCHES ON THIS. See the outage block below: the condition is untouched.
    */
   let degradeAttempts: ProviderAttempt[] = []
+  let stagedMessage: PlannedAction | null = null
   let toolResult: ToolLoopResult
 
   const circuit = await isAnthropicCircuitOpen()
@@ -1177,8 +1180,17 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
         const blockedByPermission = await toolGate(name)
         if (blockedByPermission) return blockedByPermission
         if (GATED_TOOL_WRITES.has(name)) {
-          const verb = name === 'update_product_price' ? 'change a price' : name === 'send_email_now' ? 'send an email' : 'send an SMS'
-          return Promise.resolve({ not_executed: true, requires_confirmation: true, tool: name, message: `For safety I don't ${verb} automatically. Confirm and I'll do it.` })
+          // GAPS-1 (B3) — was "Confirm and I'll do it", with nothing staged to confirm. A message is now
+          // staged as a card with its exact recipient and words; a price is asked for as an action, which
+          // the planner lane already turns into a plan to review.
+          if (name === 'update_product_price') {
+            return { not_executed: true, requires_confirmation: true, tool: name, message: 'I never change a price from an answer. Tell the owner to ask for it as an instruction, for example "set the price of <product> to $<amount>", and it is saved as a plan they approve. Do not say a confirmation here will do it.' }
+          }
+          if (stagedMessage) return { not_executed: true, tool: name, message: 'One message at a time: the first draft is on a card already. Tell the owner to send that one, then ask for the next.' }
+          const made = draftFromTool(name, input as Record<string, unknown>)
+          if ('error' in made) return { not_executed: true, tool: name, message: made.error }
+          stagedMessage = planMessage(made.draft)
+          return { not_executed: true, drafted: true, tool: name, message: 'Drafted, not sent. A card under your answer shows the recipient and the exact words with a Send button, and only that tap sends it. Say briefly that the draft is ready to check and send below. Do not repeat the whole message and do not ask the owner to type confirm.' }
         }
         return executePOSTool(name, input, bid)
       },
@@ -1562,6 +1574,21 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     const firstBlock = richBlocks.find(b => b.type !== 'task_plan') as Record<string, unknown> | undefined
     const blockTitle = (firstBlock?.title as string) ?? (firstBlock?.type as string) ?? 'data'
     finalResponse = `Here is the ${blockTitle} you requested based on your live business data.`
+  }
+
+  // GAPS-1 (B3) — arm the drafted message on the saved thread. A draft that could not be stored shows no
+  // Send button: a button that cannot send is the bug this replaces.
+  // (read through a cast: it is assigned inside the tool callback, which TypeScript cannot see.)
+  const message_plan = stagedMessage as PlannedAction | null
+  if (message_plan && !mainGuard.refused) {
+    const armId = savedConvId ?? conversationId
+    const { error: armErr } = armId
+      ? await supabase.from('aria_conversations').update({ pending_action: message_plan, pending_action_expires_at: new Date(Date.now() + 30 * 60_000).toISOString() }).eq('id', armId).eq('business_id', bid)
+      : { error: { message: 'no conversation' } }
+    if (armErr) {
+      console.error('[aria/ask] message draft not staged:', armErr.message)
+      finalResponse += '\n\nI could not set the draft up to send, so copy it from here:\n\n' + message_plan.description
+    } else actionResult = { action: 'fork', planned: message_plan, propose_only: false }
   }
 
   return makeTurnResult('main', {

@@ -71,6 +71,11 @@ export function actionDecisionRequest(decision: ActionDecision, conversationId: 
   return { url: '/api/aria/ask/action', body: { intent: 'cancel', conversation_id: conversationId } }
 }
 
+/** GAPS-1 (B3) — the Send tap for a drafted message. The digest ties the tap to the words on this card. */
+export function sendMessageRequest(conversationId: string, planned: Pick<ProposedAction, 'payload'>): { url: string; body: Record<string, unknown> } {
+  return { url: '/api/aria/ask/action', body: { intent: 'send', conversation_id: conversationId, digest: String(planned.payload?.digest ?? '') } }
+}
+
 const money = (n: number) =>
   '$' + n.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const num = (v: unknown): number | null => {

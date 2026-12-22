@@ -135,6 +135,8 @@ export const CAPABILITIES: Record<CapabilityId, Capability> = {
   create_roster: W('create_roster', 'Draft a roster for a week', 'propose_only', true, 'authorisation'),
   // An agent acts on the owner's behalf afterwards. Creating one is granting authority.
   create_agent: W('create_agent', 'Create an agent that acts on your behalf', 'propose_only', false, 'authorisation'),
+  // GAPS-1 — an email or text to somebody. A plan may name it; only the Send tap on its own card sends it.
+  send_message: W('send_message', 'Send an email or a text to one person', 'propose_only', false, 'sending'),
   // PARITY-3 P1 — a docket photo's stock receipt (it also changes what a supplier is recorded as
   // charging) and a shelf photo's count. Both are proposals the owner applies himself.
   receive_delivery: W('receive_delivery', 'Receive a delivery and update supplier costs from a docket photo', 'propose_only', false, 'money'),

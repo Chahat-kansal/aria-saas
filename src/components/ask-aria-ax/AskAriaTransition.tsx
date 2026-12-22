@@ -37,7 +37,7 @@ import { DeliverableToolbar } from '@/components/aria/DeliverableToolbar'
 import { ArtifactCard } from '@/components/aria/ArtifactCard'
 import { SharePanel } from '@/components/aria/SharePanel'
 import { RecipesSheet } from '@/components/aria/RecipesSheet'
-import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
+import { threadToMarkdown, threadToHtml, exportFilename, saveTextFile, saveBlobFile, printHtmlDocument, type ThreadExportInput } from '@/lib/aria/thread-export'
 import { readAvatarMuted, writeAvatarMuted, avatarSpeechText } from '@/lib/aria/avatar-mute'
 import { ATTACH_ACCEPT, mergeAttachments, attachmentIcon, userTextWithAttachments } from '@/lib/aria/attach-accept'
 import { photoProposalKind, type PhotoProposalKind } from '@/lib/aria/input/photo-proposal'
@@ -61,11 +61,14 @@ import ActionApprovalCard, { type ApprovalState } from './ActionApprovalCard'
 // MICRO-10 — micro-interactions (pill glide, magnetic send, origin-aware menu, skeleton handoff).
 import { magnetic, originPop } from '@/components/motion/enhancers'
 import { useTabPill } from '@/components/motion/TabPill'
-import { SkeletonHandoff, SkeletonLines } from '@/components/motion/SkeletonHandoff'
+import { SkeletonHandoff } from '@/components/motion/SkeletonHandoff'
+import ThinkingLine from './ThinkingLine'
+import { readAskAppearance, writeAskAppearance, applyAskAppearance, clearAskAppearance, type AskAppearance } from '@/lib/aria/ask-appearance'
+import AskSheet from './AskSheet'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
 import { spokenToRequest } from '@/lib/voice/spoken-request'
-import { proposalFrom, actionDecisionRequest, type ActionProposal } from '@/lib/aria/action-approval'
+import { proposalFrom, actionDecisionRequest, sendMessageRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
  * ASK ARIA — ONE SCREEN, TWO STATES, AND NOW THE ROOMS.
@@ -580,10 +583,24 @@ export default function AskAriaTransition() {
       setProposal(i, 'error', 'This is not attached to a conversation yet, so it cannot be approved. Nothing has run.')
       return
     }
+    // GAPS-1 (B3) — a drafted email or text: the tap itself sends, carrying this card's fingerprint.
+    const planned = turns[i]?.proposal?.planned
+    if (planned?.type === 'send_message') {
+      setProposal(i, 'working')
+      const send = sendMessageRequest(conversationId, planned)
+      void fetch(send.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send.body) })
+        .then(async r => {
+          const j = await r.json().catch(() => ({})) as { status?: string; response?: string; error?: string }
+          if (r.ok && j.status === 'sent') setProposal(i, 'approved', j.response ?? 'Sent.')
+          else setProposal(i, 'error', j.error ?? 'It was not sent. Try again.')
+        })
+        .catch(() => setProposal(i, 'error', 'I lost the connection, so I can’t tell whether it went. Check with them before sending again.'))
+      return
+    }
     setProposal(i, 'approved')
     const req = actionDecisionRequest('approve', conversationId)
     void ask(String(req.body.message), undefined, undefined, 'Yes, go ahead.')
-  }, [ask, conversationId, isBusy, setProposal])
+  }, [ask, conversationId, isBusy, setProposal, turns])
   const rejectProposal = useCallback(async (i: number) => {
     if (!conversationId) { setProposal(i, 'rejected'); return }
     setProposal(i, 'working')
@@ -1256,7 +1273,7 @@ export default function AskAriaTransition() {
     } catch (e) { setExportNote((e as Error).message) }
   }, [conversationId])
 
-  const exportThread = useCallback((kind: 'md' | 'html' | 'print') => {
+  const exportThread = useCallback((kind: 'md' | 'html' | 'docx' | 'print') => {
     setExportOpen(false)
     const first = turns.find(t => t.role === 'user')?.text
     const title = first ? fallbackTitle(first) : 'Ask Aria conversation'
@@ -1272,6 +1289,15 @@ export default function AskAriaTransition() {
     const plans = turns.filter(t => t.plan).length
     const planNote = plans > 0 ? ' ' + plans + (plans === 1 ? ' plan isn’t' : ' plans aren’t') + ' included yet.' : ''
     if (kind === 'md') { saveTextFile(exportFilename(title, 'md'), 'text/markdown;charset=utf-8', threadToMarkdown(input)); setExportNote('Saved as Markdown.' + planNote); return }
+    // GAPS-1 (A17) — a real Word file; the library is loaded only when it is asked for.
+    if (kind === 'docx') {
+      void import('@/lib/aria/thread-export-docx').then(async m => {
+        const { doc, Packer } = await m.threadToDocx(input)
+        saveBlobFile(exportFilename(title, 'docx'), await Packer.toBlob(doc))
+        setExportNote('Saved as a Word file.' + planNote)
+      }).catch(() => setExportNote('The Word file could not be made. Try the document or Markdown option.'))
+      return
+    }
     const html = threadToHtml(input)
     if (kind === 'html') { saveTextFile(exportFilename(title, 'html'), 'text/html;charset=utf-8', html); setExportNote('Saved as a document.' + planNote); return }
     setExportNote(printHtmlDocument(html)
@@ -1336,6 +1362,21 @@ export default function AskAriaTransition() {
    */
   const awaitingCount = ctx?.awaitingTotal ?? 0
 
+  // ASK-LOOK-1 — dark mode, this device's choice. Applied after mount; removed when Ask closes.
+  const [appearance, setAppearance] = useState<AskAppearance>('light')
+  useEffect(() => {
+    const v = readAskAppearance()
+    setAppearance(v)
+    applyAskAppearance(v)
+    return clearAskAppearance
+  }, [])
+  const toggleAppearance = useCallback(() => {
+    const next: AskAppearance = appearance === 'dark' ? 'light' : 'dark'
+    setAppearance(next)
+    writeAskAppearance(next)
+    applyAskAppearance(next)
+  }, [appearance])
+
   const enterRoom = useCallback((id: Room) => {
     setRoom(id)
     if (id !== 'ask') setWorking(true)
@@ -1388,7 +1429,27 @@ export default function AskAriaTransition() {
           </a>
         ))}
       </nav>
-      <button className="newbtn" onClick={newChat} data-shortcut="new-chat">New chat</button>
+      <div className="ax-topright">
+        <button
+          className="ax-look"
+          onClick={toggleAppearance}
+          aria-pressed={appearance === 'dark'}
+          aria-label={appearance === 'dark' ? 'Switch Ask to light mode' : 'Switch Ask to dark mode'}
+          title={appearance === 'dark' ? 'Light mode' : 'Dark mode'}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {appearance === 'dark'
+              ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
+              : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
+          </svg>
+        </button>
+        <button className="newbtn" onClick={newChat} data-shortcut="new-chat" aria-label="New chat">
+          <span className="nc-t">New chat</span>
+          <svg className="nc-i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" />
+          </svg>
+        </button>
+      </div>
 
       {/* Migrated: the provider-degraded / outage notice. Red for a total outage, amber for
           backup intelligence. Shown only when the route said so. */}
@@ -1619,7 +1680,9 @@ export default function AskAriaTransition() {
               >⤓</button>
               <button aria-label="Your threads" onClick={() => setThreadsOpen(v => !v)}>⋯</button>
               {exportOpen && (
+                <AskSheet title="Save this conversation" onClose={() => setExportOpen(false)}>
                 <div className="ax-export" role="menu" ref={originPop}>
+                  <button role="menuitem" onClick={() => exportThread('docx')}>Word (.docx)</button>
                   <button role="menuitem" onClick={() => exportThread('md')}>Markdown (.md)</button>
                   <button role="menuitem" onClick={() => exportThread('html')}>Document (.html)</button>
                   <button role="menuitem" onClick={() => exportThread('print')}>Print or save as PDF</button>
@@ -1628,6 +1691,7 @@ export default function AskAriaTransition() {
                     <button role="menuitem" onClick={() => void forgetThisChat()}>Forget what Aria learned here</button>
                   )}
                 </div>
+                </AskSheet>
               )}
             </div>
           </div>
@@ -1735,6 +1799,10 @@ export default function AskAriaTransition() {
                     </div>
                   )
                 }
+                // ASK-LOOK-1 — a turn that failed before a single word has nothing to show: the error card below
+                // says what happened, without an empty bubble above it.
+                if (error && !readOnly && i === turns.length - 1 && !t.streaming && !live && !t.blocks?.length) return null
+                const waiting = !!t.streaming && !live
                 return (
                   <div key={readOnly ? 'ro' + di : i}>
                     {t.skill && (
@@ -1744,16 +1812,16 @@ export default function AskAriaTransition() {
                       <div className="skill"><i>✦</i> <b>The council</b> · several advisors weighed in</div>
                     )}
                     <div className={t.disagrees ? 'm disagree' : 'm'}>
-                      <div className="a aria">A</div>
+                      <div className={waiting ? 'a aria ax-orbiting' : 'a aria'}>A</div>
                       <div style={{ minWidth: 0 }}>
                         <div className="who">Aria</div>
-                        <div className="bub">
+                        <div className={waiting ? 'bub is-waiting' : t.streaming ? 'bub is-writing' : 'bub'}>
                           {/* S1 PHASE 8 — real markdown. Provenance is wrapped INSIDE the rendered
                               elements (table cells included), so a number in a table keeps its
                               truth tier and click-to-source exactly as one in a paragraph does. */}
-                          {/* MICRO-10 05 — while Aria is thinking (no text yet) a few shimmering lines hold the
-                              answer's place; the first words replace them in the same spot, no jump. */}
-                          <SkeletonHandoff loading={!!t.streaming && !live} skeleton={<SkeletonLines n={3} />}>
+                          {/* MICRO-10 05 — the first words fade in where the waiting line was, no jump.
+                              ASK-LOOK-1 — the waiting line is words with light moving through them. */}
+                          <SkeletonHandoff loading={waiting} skeleton={<ThinkingLine label={stage === 'thinking' ? stageLabel : null} />}>
                           <AnswerMarkdown
                             text={live}
                             streaming={t.streaming}
@@ -1763,10 +1831,6 @@ export default function AskAriaTransition() {
                             onToggleSrc={setOpenSrc}
                           />
                           </SkeletonHandoff>
-                          {t.streaming && !live && stage === 'thinking' && stageLabel && (
-                            <span className="stage-label" aria-live="polite" style={{ opacity: 0.7, fontSize: '0.92em' }}>{stageLabel}</span>
-                          )}
-                          {t.streaming && <span className="cursor" />}
                         </div>
                         {/* Migrated: charts, tables and KPI blocks render through the existing
                             BlockRenderer rather than a second implementation.
@@ -1945,10 +2009,7 @@ export default function AskAriaTransition() {
               {/* ASK-DECLUTTER-1 — the Tools sheet. Same controls, same handlers, one place. */}
               {toolsOpen && (
                 <div className="ax-tools-sheet" role="dialog" aria-label="Tools">
-                {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
-                    picker — the real one from the old surface, backed by /api/aria/skills. */}
-                <button className="mode" onClick={() => { setSkillsOpen(v => !v); setToolsOpen(false) }}>💬 Skills ⌄</button>
-
+                <div className="ax-tools-g">This answer</div>
                 {/* PARITY-2A P5 — one switch, no model names. Think opens the council and the thinking path
                     that already exist; it takes longer and costs more, so it is never the default. */}
                 <span className="ax-seg" role="group" aria-label="How hard Aria thinks" ref={depthPill}>
@@ -1986,6 +2047,7 @@ export default function AskAriaTransition() {
                   ))}
                 </span>
 
+                <div className="ax-tools-g">This chat</div>
                 {/* PARITY-FEAT-1 P2 — Private chat. Starts a fresh chat either way. */}
                 <button
                   className={'mode ax-private-btn' + (privateMode ? ' on' : '')}
@@ -1999,6 +2061,11 @@ export default function AskAriaTransition() {
                 {!privateMode && (
                   <GoalChip conversationId={conversationId} goalId={goalId} onChange={setGoalId} disabled={isBusy} />
                 )}
+
+                <div className="ax-tools-g">Get something done</div>
+                {/* Was a <span> dressed as a dropdown that did nothing. It now opens the skill
+                    picker — the real one from the old surface, backed by /api/aria/skills. */}
+                <button className="mode" onClick={() => { setSkillsOpen(v => !v); setToolsOpen(false) }}>💬 Skills ⌄</button>
 
                 {/* M11B PHASE 1 — DELEGATE. An explicit gesture: this is how the owner says "do
                     this" rather than "tell me about this". Nothing is inferred from the wording of
@@ -2028,6 +2095,11 @@ export default function AskAriaTransition() {
                   onClick={() => { setToolsOpen(false); fileInputRef.current?.click() }}
                 >🧾 Read a receipt</button>
 
+                {/* GAPS-1 — places that had no way in from Ask: the owner app, approvals, memory. */}
+                <div className="ax-tools-g">Go to</div>
+                <a className="mode ax-tools-link" href="/dashboard/approvals">✅ Approvals</a>
+                <a className="mode ax-tools-link" href="/owner">📱 Aria on your phone</a>
+                <a className="mode ax-tools-link" href="/dashboard/aria/memory">🧠 What Aria remembers</a>
                 </div>
               )}
               <div className="brow">

@@ -23,6 +23,9 @@ import { LiquidBurst } from '@/components/motion/LiquidHeart'
  */
 export interface SavedRating { rating: FeedbackRating; reason_code?: string | null; reason?: string | null }
 
+/** GAPS-1 — on the last answer this opened below the fold, behind the composer. */
+const intoView = (el: HTMLElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }) }
+
 export default function AnswerFeedback({
   conversationId, messageTs, initial, onSaved, onRetry, retryDisabled,
 }: {
@@ -104,7 +107,7 @@ export default function AnswerFeedback({
         </button>
       )}
       {open && (
-        <span className="ax-fb-why">
+        <span className="ax-fb-why" ref={intoView}>
           <span className="ax-fb-q">What was wrong? (optional)</span>
           <span className="ax-fb-codes">
             {FEEDBACK_REASON_CODES.map(c => (

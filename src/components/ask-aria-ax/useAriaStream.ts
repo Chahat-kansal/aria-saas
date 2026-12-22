@@ -87,11 +87,21 @@ export function useAriaStream() {
 
     try {
       const req = buildAskRequest(body, files)
-      const res = await fetch('/api/aria/ask', {
+      const post = () => fetch('/api/aria/ask', {
         method: 'POST',
         headers: req.headers,
         body: req.body,
         signal: controller.signal,
+      })
+      // ASK-LOOK-1 — a phone that drops signal as the question is sent fails within moments with a TypeError and
+      // nothing reaches Aria (23 Dec: no request in the server log). Try once more after a short pause. A failure
+      // after a long wait is not repeated: that question may already be being answered.
+      const sentAt = Date.now()
+      const res = await post().catch(async (e: unknown) => {
+        if (!(e instanceof TypeError) || controller.signal.aborted || Date.now() - sentAt > 5_000) throw e
+        await new Promise(r => setTimeout(r, 1_500))
+        if (controller.signal.aborted) throw new DOMException('Stopped', 'AbortError')
+        return post()
       })
 
       if (!res.ok) {

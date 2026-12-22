@@ -281,10 +281,11 @@ describe('02 wired: ActionApprovalCard', () => {
     await act(async () => { approve.click() })
     expect(onApprove).toHaveBeenCalledTimes(1)
   })
+  // GAPS-1 — was typed 'send_message', which had no meaning here then; a drafted message now says Send.
   it('a proposal with no money line keeps the one-tap Approve exactly as before', async () => {
     const Card = await card(); const ce = await h()
     const onApprove = vi.fn()
-    const proposal = { proposeOnly: false, planned: { ...base, type: 'send_message', payload: {} } }
+    const proposal = { proposeOnly: false, planned: { ...base, type: 'mark_products', payload: {} } }
     const { div, act } = await mount(ce(Card, { proposal, state: 'pending', onApprove, onReject: () => {}, onEdit: () => {}, onSavePlan: () => {} }))
     const approve = Array.from(div.querySelectorAll('button')).find(b => b.textContent === 'Approve') as HTMLButtonElement
     await act(async () => { approve.click() })
