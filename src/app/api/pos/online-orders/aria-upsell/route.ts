@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { createClient } from '@supabase/supabase-js'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
@@ -43,7 +44,7 @@ async function _POST(req: Request) {
   })
   const upsell = ((resp.content[0] as { type: string; text: string }).text ?? '').trim()
   await db.from('pos_online_orders').update({ aria_upsell: upsell }).eq('id', order_id as string).eq('business_id', business_id as string)
-  waitUntil((async () => { try { await db.from('aria_ai_calls').insert({ business_id, model: 'claude-haiku-4-5-20251001', prompt_summary: 'online_order_upsell', response_summary: upsell, tokens_used: resp.usage.input_tokens + resp.usage.output_tokens }) } catch (e) { console.error('[silent-catch]', e) } })())
+  waitUntil(logAICallSafe({ business_id: String(business_id), agent_key: 'online_order_upsell', provider: 'anthropic', role: 'other', model_id: 'claude-haiku-4-5-20251001', input_tokens: resp.usage.input_tokens, output_tokens: resp.usage.output_tokens, success: true, request_summary: 'online_order_upsell', response_summary: upsell }))
   return NextResponse.json({ upsell })
 }
 

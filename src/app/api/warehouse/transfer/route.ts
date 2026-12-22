@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -20,18 +21,22 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // Update item location
-  await supabase.from('warehouse_item_locations').upsert({ business_id, item_id, location_id: to_location_id }, { onConflict: 'business_id,item_id' });
+  const { error: locErr } = await upsertByKey(supabase, 'warehouse_item_locations', [{ business_id, item_id, location_id: to_location_id }], { key: ['business_id', 'item_id'] });
+  if (locErr) return NextResponse.json({ error: 'The move was not saved: ' + locErr.message }, { status: 500 });
 
   // Log movement
-  await supabase.from('stock_movements').insert({
+  const { data: prod, error: prodErr } = await supabase.from('pos_products').select('stock_quantity').eq('id', item_id).eq('business_id', business_id).maybeSingle();
+  // With no count read, the line is left out rather than saying the shelf holds 0.
+  const { error: moveErr } = prod == null ? { error: prodErr ?? { message: 'product not found' } } : await supabase.from('stock_movements').insert({
     business_id, item_id,
     movement_type: 'transfer',
     quantity_added: 0,
-    new_stock: null,
+    new_stock: Number(prod.stock_quantity ?? 0), // NOT NULL — a move between shelves leaves the total as it is
     notes: notes ?? `Transfer to location ${to_location_id}${from_location_id ? ` from ${from_location_id}` : ''}`,
-  }).then(() => null, () => null);
+  });
+  if (moveErr) console.error('[warehouse/transfer] movement not logged:', moveErr.message);
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, movement_logged: !moveErr });
 }
 
 async function _GET(req: Request) {

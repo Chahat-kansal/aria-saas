@@ -639,13 +639,16 @@ export async function runCouncilSession(business_id: string): Promise<CouncilSes
   const [todaySalesRes, yestSalesRes, cashRes, agentPerfRes] = await Promise.all([
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', todayStart.toISOString()).eq('status', 'completed'),
     supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', business_id).gte('created_at', yesterday.toISOString()).lt('created_at', todayStart.toISOString()).eq('status', 'completed'),
-    supabaseAdmin.from('cash_flow_forecasts').select('ending_balance').eq('business_id', business_id).order('forecast_date', { ascending: false }).limit(1).maybeSingle(),
+    supabaseAdmin.from('cash_flow_forecasts').select('opening_cash_position').eq('business_id', business_id).order('created_at', { ascending: false }).order('week_number', { ascending: true }).limit(1).maybeSingle(),
     supabaseAdmin.from('agent_decisions').select('agent_type, outcome').eq('business_id', business_id).eq('status', 'auto_executed').gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString()),
   ])
 
   const todayRev = (todaySalesRes.data ?? []).reduce((s: number, r: { total_amount: number | null }) => s + Number(r.total_amount ?? 0), 0)
   const yesterdayRev = (yestSalesRes.data ?? []).reduce((s: number, r: { total_amount: number | null }) => s + Number(r.total_amount ?? 0), 0)
-  const cashEstimate = Number((cashRes.data as { ending_balance?: number } | null)?.ending_balance ?? 0)
+  if (cashRes.error) console.error('[council] cash position read failed:', cashRes.error.message)
+  // null = unknown. It used to be 0 on every run, which told the planner the business had no cash.
+  const cashPosition = (cashRes.data as { opening_cash_position?: number | null } | null)?.opening_cash_position
+  const cashEstimate = cashPosition == null ? null : Number(cashPosition)
 
   const agentPerf: Record<string, number> = {}
   for (const d of (agentPerfRes.data ?? []) as Array<{ agent_type: string; outcome: unknown }>) {

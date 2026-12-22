@@ -45,7 +45,7 @@ describe('cost-guard tells the real reset time, in the venue zone', () => {
       return self
     }
     vi.doMock('@/lib/supabase-admin', () => ({
-      supabaseAdmin: { from: (t: string) => chain(t === 'businesses' ? { id: 'b1', subscription_tier: 'starter' } : { total_cost_cents: 200, image_count: 0, web_search_count: 0, chat_count: 0 }) },
+      supabaseAdmin: { from: (t: string) => chain(t === 'businesses' ? { id: 'b1', plan: 'starter' } : { total_cost_cents: 200, image_count: 0, web_search_count: 0, chat_count: 0 }) },
     }))
     vi.doMock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
     const { checkSpendAllowed } = await import('./cost-guard')
@@ -64,7 +64,7 @@ describe('cost-guard tells the real reset time, in the venue zone', () => {
       return self
     }
     vi.doMock('@/lib/supabase-admin', () => ({
-      supabaseAdmin: { from: (t: string) => chain(t === 'businesses' ? { id: 'b1', subscription_tier: 'starter' } : { total_cost_cents: 200, image_count: 0, web_search_count: 0, chat_count: 0 }) },
+      supabaseAdmin: { from: (t: string) => chain(t === 'businesses' ? { id: 'b1', plan: 'starter' } : { total_cost_cents: 200, image_count: 0, web_search_count: 0, chat_count: 0 }) },
     }))
     vi.doMock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Perth' }))
     const { checkSpendAllowed } = await import('./cost-guard')

@@ -333,7 +333,7 @@ async function _POST(req: Request) {
         .lte('expiry_date', today30).gte('expiry_date', todayStr).gt('quantity_remaining', 0),
       supabase.from('warehouse_purchase_orders').select('id', { count: 'exact', head: true })
         .eq('business_id', business_id).in('status', ['draft', 'sent']),
-      supabase.from('warehouse_grns').select('grn_number, total_lines')
+      supabase.from('warehouse_grns').select('grn_number')
         .eq('business_id', business_id).gte('created_at', sevenDaysAgo.toISOString()).limit(5),
     ]);
     const expiryValueCents = (expLots.data ?? []).reduce((s: number, l: any) => s + l.quantity_remaining * (l.unit_cost_cents ?? 0), 0);
@@ -391,22 +391,23 @@ async function _POST(req: Request) {
   // Competitor price drops (E4) — must be fetched before context object is built
   let priceDropRecs: Array<{comp: string; product: string; drop_pct: number}> = []
   try {
-    const { data: compSnapsCtx } = await supabaseAdmin
-      .from('competitor_snapshots')
-      .select('competitor_name, product_name, price, previous_price, created_at')
+    // competitor_snapshots keeps ratings, not product prices. The daily price check stores what it found on
+    // the watch itself (lib/aria/intelligence/competitor.ts) — one price per product, no earlier one, so what
+    // can honestly be said is how far below the owner's own price a competitor is.
+    const { data: watches, error: watchErr } = await supabaseAdmin
+      .from('aria_competitor_watches')
+      .select('competitor_name, last_result')
       .eq('business_id', business_id)
-      .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString())
-      .not('previous_price', 'is', null)
+      .eq('is_active', true)
+      .gte('last_checked_at', new Date(Date.now() - 7 * 86400000).toISOString())
       .limit(10)
-    priceDropRecs = ((compSnapsCtx ?? []) as Array<{competitor_name: string; product_name: string; price: number; previous_price: number}>).filter(s => {
-      if (!s.previous_price || s.previous_price === 0) return false
-      return (s.previous_price - s.price) / s.previous_price * 100 > 5
-    }).slice(0, 2).map(d => ({
-      comp: d.competitor_name,
-      product: d.product_name,
-      drop_pct: Math.round(((d.previous_price - d.price) / d.previous_price) * 100),
-    }))
-  } catch { /* competitor_snapshots may not exist */ }
+    if (watchErr) console.error('[daily-briefing] competitor prices read failed:', watchErr.message)
+    type Found = { product_name: string; competitor_price: number | null; your_price: number | null }
+    priceDropRecs = (watches ?? []).flatMap(w =>
+      ((w.last_result as { products_found?: Found[] } | null)?.products_found ?? []).map(p => ({ comp: String(w.competitor_name), product: p.product_name, theirs: Number(p.competitor_price ?? 0), yours: Number(p.your_price ?? 0) })),
+    ).filter(p => p.theirs > 0 && p.yours > 0 && (p.yours - p.theirs) / p.yours * 100 > 5)
+      .slice(0, 2).map(p => ({ comp: p.comp, product: p.product, drop_pct: Math.round((p.yours - p.theirs) / p.yours * 100) }))
+  } catch (e) { console.error('[daily-briefing] competitor prices failed:', (e as Error).message) }
 
   // SEO score drop + keyword drops for briefing alert
   let seoScoreDrop: { current: number; prev: number; drop: number } | null = null
@@ -600,7 +601,7 @@ async function _POST(req: Request) {
       competitor: d.comp,
       product: d.product,
       drop_pct: d.drop_pct,
-      message: d.comp + ' dropped ' + d.product + ' by ' + d.drop_pct + '% — consider a competitive response.',
+      message: d.comp + ' is ' + d.drop_pct + '% cheaper than you on ' + d.product + ' — consider a competitive response.',
     })) : null,
     seo_alerts: (seoScoreDrop || seoKeywordDrops.length > 0) ? {
       score_drop: seoScoreDrop ? {

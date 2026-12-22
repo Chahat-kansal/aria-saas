@@ -19,7 +19,7 @@ async function _POST(_req: Request, { params }: Params) {
   const { data: table, error } = await supabase
     .from('pos_tables')
     .update({
-      status: 'dirty',
+      status: 'cleaning', // the table's word for it; 'dirty' is refused
       current_sale_id: null,
       seated_at: null,
       updated_at: new Date().toISOString(),

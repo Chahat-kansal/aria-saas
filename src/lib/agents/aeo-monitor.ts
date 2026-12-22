@@ -37,16 +37,19 @@ export class AeoMonitor {
     for (const query of queries) {
       try {
         const result = await this.checkAiSearch(bizName, query)
-        await supabaseAdmin.from('aeo_snapshots').upsert({
+        // BROKEN-WRITES-1 — the column is query_used and the old conflict target was not an index, so every
+        // weekly check was paid for and thrown away. One row per weekly check; readers take the newest.
+        const { error: snapErr } = await supabaseAdmin.from('aeo_snapshots').insert({
           business_id,
-          query,
+          query_used: query,
           engine: 'google_aio',
           appeared: result.appeared,
           position: result.position,
           snippet: result.snippet,
           competitor_names: result.competitors,
           recommendations: result.recommendations,
-        }, { onConflict: 'business_id,engine,query,date_trunc(\'week\', checked_at)', ignoreDuplicates: false })
+        })
+        if (snapErr) console.error('[aeo-monitor] snapshot not saved:', snapErr.message)
       } catch { /* per-query non-fatal */ }
     }
 
@@ -113,7 +116,7 @@ export class AeoMonitor {
   async getAeoScore(business_id: string): Promise<{ score: number; snapshots: Array<{ query: string; appeared: boolean; recommendations: string[] }> }> {
     const { data: snapshots } = await supabaseAdmin
       .from('aeo_snapshots')
-      .select('query,appeared,recommendations,checked_at')
+      .select('query:query_used,appeared,recommendations,checked_at')
       .eq('business_id', business_id)
       .order('checked_at', { ascending: false })
       .limit(20)

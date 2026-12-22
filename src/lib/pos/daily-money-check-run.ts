@@ -85,7 +85,7 @@ export async function runDailyMoneyCheck(sb: SupabaseClient, businessId: string,
   // ── Xero ─────────────────────────────────────────────────────────────────────────────────────
   let xero: SourceState<number>
   const { data: xc, error: xcErr } = await sb.from('pos_oauth_integrations').select('id')
-    .eq('business_id', businessId).eq('integration_key', 'xero').eq('status', 'active').limit(1)
+    .eq('business_id', businessId).eq('integration_key', 'xero').eq('status', 'connected').limit(1)
   if (xcErr) throw new Error('[money-check] Xero connection read failed: ' + xcErr.message)
   if (!xc || xc.length === 0) {
     xero = { state: 'unknown', reason: 'not connected.' }

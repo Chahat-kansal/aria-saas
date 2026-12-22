@@ -79,7 +79,7 @@ async function _POST(req: Request) {
     show_qr_code: body.show_qr_code ?? false,
     show_loyalty_balance: body.show_loyalty_balance ?? false,
     paper_cut_mode: ['full', 'partial', 'none'].includes(body.paper_cut_mode as string) ? body.paper_cut_mode : 'partial',
-    type: body.type ?? 'standard',
+    type: body.type === 'email' ? 'email' : 'normal', // the only two the table allows; 'standard' was refused
     for_type: body.for_type ?? 'sale',
     is_default: body.is_default ?? false,
     elements: body.elements ?? [],

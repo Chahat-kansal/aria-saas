@@ -1,3 +1,4 @@
+import { storedTaskType, taskKind } from './task-kind'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { reorderSuggestions } from '@/lib/inventory/buying'
@@ -92,7 +93,9 @@ const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 export async function generateGuidanceTasks(sb: SupabaseClient, businessId: string, outletIdIn?: string | null): Promise<{ velocity_added: number; weather_added: number; waste_task_added: number; expiry_task_added: number; demand_dow_added: number; slow_mover_added: number; weather: WeatherInsight | null }> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn ?? null)
   const due = aestDate()
-  const { data: existing } = await sb.from('inventory_tasks').select('task_type').eq('business_id', businessId).eq('due_date', due).in('task_type', ['velocity', 'weather', 'waste', 'expiry_risk', 'demand_dow', 'slow_mover'])
+  const { data: existingRows, error: existingErr } = await sb.from('inventory_tasks').select('task_type, title').eq('business_id', businessId).eq('due_date', due).in('task_type', ['velocity', 'weather', 'waste', 'expiring'])
+  if (existingErr) throw new Error('today\'s tasks could not be read: ' + existingErr.message) // guessing "none yet" would add them all twice
+  const existing = (existingRows ?? []).map(t => ({ task_type: taskKind(t as { task_type: string; title: string }) }))
   const haveVel = (existing ?? []).some(t => t.task_type === 'velocity')
   const haveWx = (existing ?? []).some(t => t.task_type === 'weather')
   const haveWaste = (existing ?? []).some(t => t.task_type === 'waste')
@@ -165,7 +168,8 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
           hypothesis: top.name + ' is your biggest waste source over the last 7 days — $' + topDollars + ' lost (logged as ' + reasonCode + '). Review prep quantities, storage conditions, or portion sizes to cut this loss.',
           priority: 23, generated_by: 'aria', due_date: due, status: 'open',
         })
-        if (!error) wasteTaskAdded = 1
+        if (error) console.error('[guidance] waste task not saved:', error.message)
+        else wasteTaskAdded = 1
       }
     }
   }
@@ -178,13 +182,14 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
       const riskStr = '$' + expiry.expiry_at_risk_dollars.toFixed(0)
       const prodLabel = expiry.highest_at_risk_product ? ' — ' + expiry.highest_at_risk_product + ' is highest' : ''
       const { error } = await sb.from('inventory_tasks').insert({
-        business_id: businessId, outlet_id: outletId, task_type: 'expiry_risk', product_id: null,
+        business_id: businessId, outlet_id: outletId, task_type: storedTaskType('expiry_risk'), product_id: null,
         title: 'Review expiring stock · ' + riskStr + ' at risk',
         detail: riskStr + ' of stock expires within 7 days' + prodLabel,
         hypothesis: riskStr + ' of tracked stock expires within the next 7 days' + prodLabel + '. Review the Expiring tab, action any expired batches as waste, and flag items for markdown where appropriate.',
         priority: 25, generated_by: 'aria', due_date: due, status: 'open',
       })
-      if (!error) expiryTaskAdded = 1
+      if (error) console.error('[guidance] expiry task not saved:', error.message)
+      else expiryTaskAdded = 1
     }
   }
   // Demand-DOW task: products that sell ≥25% more on today's weekday vs other days (last 8 weeks).
@@ -238,14 +243,15 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
         const names = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
         const dowLabel = DAYS_EN[todayAestWd]
         const inserts = top.map(c => ({
-          business_id: businessId, outlet_id: outletId, task_type: 'demand_dow', product_id: c.product_id,
+          business_id: businessId, outlet_id: outletId, task_type: storedTaskType('demand_dow'), product_id: c.product_id,
           title: 'Stock check — ' + (names.get(c.product_id) ?? 'Item') + ' (' + dowLabel + ' peak)',
           detail: '+' + c.lift_pct + '% on ' + dowLabel + 's vs other days',
           hypothesis: (names.get(c.product_id) ?? 'Item') + ' sells +' + c.lift_pct + '% more on ' + dowLabel + 's vs other days (last 8 weeks of sales data). Make sure you have enough prepped and stocked for today.',
           priority: 23, generated_by: 'aria', due_date: due, status: 'open',
         }))
         const { error } = await sb.from('inventory_tasks').upsert(inserts, { onConflict: 'business_id,outlet_id,product_id,task_type,due_date', ignoreDuplicates: true })
-        if (!error) dowAdded = inserts.length
+        if (error) console.error('[guidance] weekday-demand tasks not saved:', error.message)
+        else dowAdded = inserts.length
       }
     }
   }
@@ -290,14 +296,15 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
           .slice(0, 3)
         if (cands.length) {
           const inserts = cands.map(c => ({
-            business_id: businessId, outlet_id: outletId, task_type: 'slow_mover', product_id: c.product_id,
+            business_id: businessId, outlet_id: outletId, task_type: storedTaskType('slow_mover'), product_id: c.product_id,
             title: 'Review dead stock — ' + c.name,
             detail: c.on_hand + ' units · $' + c.value.toFixed(2) + ' tied up · 14d no sales',
             hypothesis: c.name + ' has ' + c.on_hand + ' units on hand (approx $' + c.value.toFixed(2) + ') but no recorded sales in the last 14 days. Consider a promotion, markdown, or return to supplier — idle stock ties up cash and shelf space.',
             priority: 21, generated_by: 'aria', due_date: due, status: 'open',
           }))
           const { error } = await sb.from('inventory_tasks').upsert(inserts, { onConflict: 'business_id,outlet_id,product_id,task_type,due_date', ignoreDuplicates: true })
-          if (!error) slowAdded = inserts.length
+          if (error) console.error('[guidance] slow-mover tasks not saved:', error.message)
+          else slowAdded = inserts.length
         }
       }
     }
@@ -325,7 +332,7 @@ export async function generateAvTTasks(
 
   // Early-exit if we already ran portioning tasks today
   const { data: existing } = await sb.from('inventory_tasks')
-    .select('id').eq('business_id', businessId).eq('due_date', due).eq('task_type', 'portioning').limit(1).maybeSingle()
+    .select('id').eq('business_id', businessId).eq('due_date', due).eq('task_type', storedTaskType('portioning')).like('title', '%: check portioning').limit(1).maybeSingle()
   if (existing?.id) return { added: 0, skipped_thin: 0, skipped_no_data: 0 }
 
   const range = periodRange(period)
@@ -353,11 +360,12 @@ export async function generateAvTTasks(
       + ' Check portioning technique and recipe adherence. Gap computed from live depletion data vs recipe spec — not an estimate.'
 
     const { error } = await sb.from('inventory_tasks').upsert({
-      business_id: businessId, outlet_id: outletId, task_type: 'portioning',
+      business_id: businessId, outlet_id: outletId, task_type: storedTaskType('portioning'),
       product_id: r.product_id, title, detail, hypothesis,
       priority: 26, generated_by: 'aria', due_date: due, status: 'open',
     }, { onConflict: 'business_id,outlet_id,product_id,task_type,due_date', ignoreDuplicates: true })
-    if (!error) added++
+    if (error) console.error('[guidance] portioning task not saved:', error.message)
+    else added++
   }
   return { added, skipped_thin: skippedThin, skipped_no_data: skippedNoData }
 }

@@ -1,3 +1,4 @@
+import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
@@ -66,7 +67,7 @@ export async function syncKountaProducts(businessId: string, token: string, comp
           description: prod.description ? String(prod.description) : null,
           category: prod.category ? String(prod.category) : null,
           price: priceCents / 100,
-          cost_price: costCents / 100,
+          cost_price: costCents > 0 ? costCents / 100 : null,
           sku: prod.code ? String(prod.code) : null,
           barcode: prod.barcode ? String(prod.barcode) : null,
           lightspeed_product_id: String(prod.id ?? ''),
@@ -82,12 +83,7 @@ export async function syncKountaProducts(businessId: string, token: string, comp
       page++
     }
 
-    for (let i = 0; i < allProducts.length; i += 250) {
-      await supabaseAdmin.from('pos_products')
-        .upsert(allProducts.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,lightspeed_product_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_products', allProducts as Array<Record<string, unknown>>, 'lightspeed_product_id', { insertOnly: ['cost_price'] })
 
     totalSynced = allProducts.length
     await logSyncComplete(eventId, totalSynced)
@@ -128,12 +124,7 @@ export async function syncKountaCustomers(businessId: string, token: string, com
       page++
     }
 
-    for (let i = 0; i < allCustomers.length; i += 250) {
-      await supabaseAdmin.from('pos_customers')
-        .upsert(allCustomers.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,lightspeed_customer_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_customers', allCustomers as Array<Record<string, unknown>>, 'lightspeed_customer_id', { insertOnly: CUSTOMER_INSERT_ONLY })
 
     totalSynced = allCustomers.length
     await logSyncComplete(eventId, totalSynced)

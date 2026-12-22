@@ -29,11 +29,13 @@ export class SupplierNegotiationAgent extends BaseAgent {
 
     try {
       // STEP 1: Get all invoices for last 12 months
-      const { data: invoices } = await supabaseAdmin
+      const { data: invoices, error: invErr } = await supabaseAdmin
         .from('supplier_invoices')
-        .select('id,supplier_name,supplier_id,invoice_date,due_date,total,paid_at')
+        .select('id,supplier_name,invoice_date,due_date,total')
         .eq('business_id', business_id)
         .gte('invoice_date', twelveMonthsAgo.slice(0, 10))
+
+      if (invErr) throw new Error('supplier invoices read failed: ' + invErr.message)
 
       if (!invoices || invoices.length === 0) {
         return { decisions: [], errors, duration_ms: Date.now() - start }
@@ -43,7 +45,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
       const supplierMap: Record<string, { supplier_name: string; supplier_id: string | null; invoices: typeof invoices }> = {}
       for (const inv of invoices) {
         if (!supplierMap[inv.supplier_name]) {
-          supplierMap[inv.supplier_name] = { supplier_name: inv.supplier_name, supplier_id: inv.supplier_id ?? null, invoices: [] }
+          supplierMap[inv.supplier_name] = { supplier_name: inv.supplier_name, supplier_id: null, invoices: [] }
         }
         supplierMap[inv.supplier_name].invoices.push(inv)
       }
@@ -58,7 +60,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
       // Get price variances
       const { data: variances } = await supabaseAdmin
         .from('supplier_price_variances')
-        .select('supplier_name,variance_amount,total_variance,created_at')
+        .select('supplier_name,variance_amount,created_at')
         .eq('business_id', business_id)
         .gte('created_at', twelveMonthsAgo)
         .gt('variance_amount', 0)
@@ -66,7 +68,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
       // Get contracts for renewal dates
       const { data: contracts } = await supabaseAdmin
         .from('supplier_contracts')
-        .select('supplier_name,end_date,start_date')
+        .select('supplier_name,end_date:contract_end,start_date:contract_start')
         .eq('business_id', business_id)
 
       // Get oldest invoice per supplier to estimate relationship_years
@@ -91,9 +93,9 @@ export class SupplierNegotiationAgent extends BaseAgent {
       for (const [supplierName, sup] of Object.entries(supplierMap)) {
         try {
           const totalSpend = sup.invoices.reduce((s, i) => s + Number(i.total ?? 0), 0)
-          const paidInvoices = sup.invoices.filter(i => i.paid_at)
-          const onTimePaid = paidInvoices.filter(i => !i.due_date || new Date(i.paid_at!) <= new Date(i.due_date)).length
-          const paymentOnTimePct = paidInvoices.length > 0 ? (onTimePaid / paidInvoices.length) * 100 : 100
+          // supplier_invoices does not record WHEN an invoice was paid, so on-time payment is unknown. It was
+          // defaulting to 100% and telling suppliers about an "excellent payment record" nobody had measured.
+          const paymentOnTimePct: number | null = null
 
           // Price creep per product
           const supplierInvoiceIds = new Set(sup.invoices.map(i => i.id))
@@ -136,7 +138,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
           // Overcharge analysis
           const supplierVariances = (variances ?? []).filter(v => v.supplier_name === supplierName)
           const overchargeCount = supplierVariances.length
-          const totalOvercharge = supplierVariances.reduce((s, v) => s + Number(v.total_variance ?? 0), 0)
+          const totalOvercharge = supplierVariances.reduce((s, v) => s + Number(v.variance_amount ?? 0), 0)
           const totalInvoicesCount = sup.invoices.length
           const invoicesWithVariance = new Set(supplierVariances.map(v => v.supplier_name)).size
           const invoiceAccuracyPct = totalInvoicesCount > 0 ? ((totalInvoicesCount - invoicesWithVariance) / totalInvoicesCount) * 100 : 100
@@ -192,8 +194,6 @@ export class SupplierNegotiationAgent extends BaseAgent {
           else if (totalSpend > 50000) { leverageScore += 15; leverageFactors.push('High spend volume ($50k+/year)') }
           else if (totalSpend < 10000) { leverageScore -= 10 }
 
-          if (paymentOnTimePct > 95) { leverageScore += 10; leverageFactors.push('Excellent payment record (' + Math.round(paymentOnTimePct) + '% on time)') }
-
           if (vsCompetitorPct > 5) { leverageScore += 15; leverageFactors.push('Competitor offers same products ' + Math.round(vsCompetitorPct) + '% cheaper') }
 
           if (avgCreepPct > 5 && !contractRenewalDate) { leverageScore += 10; leverageFactors.push('Price creep of ' + Math.round(avgCreepPct) + '% with no contract protection') }
@@ -220,7 +220,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
             total_spend_12m: Math.round(totalSpend * 100) / 100,
             total_orders_12m: sup.invoices.length,
             avg_order_value_12m: sup.invoices.length > 0 ? Math.round(totalSpend / sup.invoices.length * 100) / 100 : 0,
-            payment_on_time_pct: Math.round(paymentOnTimePct * 10) / 10,
+            payment_on_time_pct: paymentOnTimePct,
             price_creep_pct: Math.round(avgCreepPct * 10) / 10,
             price_creep_products: creepProducts,
             overcharge_count_12m: overchargeCount,
@@ -242,9 +242,10 @@ export class SupplierNegotiationAgent extends BaseAgent {
 
       // STEP 2: Upsert profiles
       if (profiles.length > 0) {
-        await supabaseAdmin
+        const { error: profErr } = await supabaseAdmin
           .from('supplier_negotiation_profiles')
           .upsert(profiles as Record<string, unknown>[], { onConflict: 'business_id,supplier_name' })
+        if (profErr) throw new Error('supplier profiles were not saved: ' + profErr.message)
       }
 
       // STEP 3: Generate briefs for urgent + high priority

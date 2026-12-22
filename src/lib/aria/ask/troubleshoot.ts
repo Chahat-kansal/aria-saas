@@ -24,20 +24,23 @@ export async function buildTroubleshootContext(businessId: string): Promise<Trou
   const oneDayAgo = new Date(Date.now() - 86400_000).toISOString()
 
   const [devicesRes, syncRes, lastSaleRes, appHealth] = await Promise.all([
-    supabaseAdmin.from('pos_hardware_devices').select('id,device_type,label,status,last_seen_at,firmware_version').eq('business_id', businessId).limit(20),
-    supabaseAdmin.from('pos_integration_sync_events').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'error').gte('created_at', oneDayAgo),
+    supabaseAdmin.from('pos_hardware_devices').select('id,device_type,label:display_name,is_active,last_error,last_seen_at').eq('business_id', businessId).limit(20),
+    supabaseAdmin.from('pos_integration_sync_events').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'failed').gte('started_at', oneDayAgo),
     supabaseAdmin.from('pos_sales').select('created_at').eq('business_id', businessId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     checkAppHealth().catch(() => null),
   ])
+
+  if (devicesRes.error) console.error('[troubleshoot] devices read failed:', devicesRes.error.message)
+  if (syncRes.error) console.error('[troubleshoot] sync log read failed:', syncRes.error.message)
 
   return {
     hardware_devices: (devicesRes.data ?? []).map((d: Record<string, unknown>) => ({
       id: String(d.id),
       device_type: String(d.device_type ?? 'unknown'),
       label: d.label ? String(d.label) : null,
-      status: d.status ? String(d.status) : null,
+      status: d.is_active === false ? 'switched off' : d.last_error ? 'error: ' + String(d.last_error).slice(0, 120) : null,
       last_seen_at: d.last_seen_at ? String(d.last_seen_at) : null,
-      firmware_version: d.firmware_version ? String(d.firmware_version) : null,
+      firmware_version: null, // not recorded
     })),
     recent_sync_errors: Number(syncRes.count) || 0,
     last_sale_at: lastSaleRes.data?.created_at ?? null,

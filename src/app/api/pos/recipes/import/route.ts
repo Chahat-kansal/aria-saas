@@ -322,9 +322,11 @@ async function _POST(req: Request) {
     const pasteParsed = await aiParseText(pastedText, pasteBid)
     if (pasteParsed.length === 0) return NextResponse.json({ error: 'No recipes found in pasted text', imported: 0, failed: 0, skipped: 0, recipes: [] })
     const pasteResult = await insertRecipes(pasteBid, pasteParsed, 'paste')
-    await supabaseAdmin.from('recipe_imports').insert({
+    const { error: impErr } = await supabaseAdmin.from('recipe_imports').insert({
+      user_id: user.id, source_url: 'paste', source_type: 'paste', // NOT NULL columns — no import was ever logged
       business_id: pasteBid, file_name: 'pasted text', rows_imported: pasteResult.imported, rows_failed: pasteResult.failed, imported_at: new Date().toISOString(),
     })
+    if (impErr) console.error('[recipes/import] import not logged:', impErr.message)
     return NextResponse.json({ imported: pasteResult.imported, failed: pasteResult.failed, skipped: pasteResult.skipped, recipes: pasteResult.recipes })
   }
 
@@ -370,13 +372,17 @@ async function _POST(req: Request) {
   const source = fileName.endsWith('.csv') ? 'csv' : mimeType.startsWith('image/') ? 'image' : 'pdf'
   const result = await insertRecipes(businessId, parsed, source)
 
-  await supabaseAdmin.from('recipe_imports').insert({
+  const { error: impErr } = await supabaseAdmin.from('recipe_imports').insert({
+    user_id: user.id,
+    source_url: 'file:' + fileName,
+    source_type: source,
     business_id: businessId,
     file_name: fileName,
     rows_imported: result.imported,
     rows_failed: result.failed,
     imported_at: new Date().toISOString(),
   })
+  if (impErr) console.error('[recipes/import] import not logged:', impErr.message)
 
   return NextResponse.json({ imported: result.imported, failed: result.failed, skipped: result.skipped, recipes: result.recipes })
 }

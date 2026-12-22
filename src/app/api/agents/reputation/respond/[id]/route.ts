@@ -39,18 +39,20 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   if (review.is_crisis) return NextResponse.json({ error: 'Crisis reviews require manual handling' }, { status: 422 })
 
   if (body.action === 'skip') {
-    await supabaseAdmin.from('business_reviews').update({ response_status: 'skipped' }).eq('id', params.id)
+    const { error: skipErr } = await supabaseAdmin.from('business_reviews').update({ response_status: 'skipped' }).eq('id', params.id)
+    if (skipErr) return NextResponse.json({ error: skipErr.message }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
 
   if (body.action === 'approve' || body.action === 'edit') {
     const responseText = body.edited_text ?? review.response_text
-    await supabaseAdmin.from('business_reviews').update({
+    const { error: postErr } = await supabaseAdmin.from('business_reviews').update({
       response_status: 'posted',
       response_text: responseText,
-      response_posted_at: new Date().toISOString(),
+      responded_at: new Date().toISOString(),
       response_drafted_by: body.action === 'edit' ? 'owner' : 'agent',
     }).eq('id', params.id)
+    if (postErr) return NextResponse.json({ error: postErr.message }, { status: 500 })
     // Note: actual Google posting requires OAuth — shows as posted for copy-paste workflow
     return NextResponse.json({ ok: true, response_text: responseText })
   }

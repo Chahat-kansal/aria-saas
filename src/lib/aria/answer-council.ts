@@ -1059,16 +1059,17 @@ export async function runAriaCouncil(
   // Start bizInfo fetch immediately alongside the 4 brains — don't serialize
   const bizInfoPromise: Promise<BizInfo | null> = Promise.resolve(
     supabaseAdmin.from('businesses')
-      .select('trading_name, name, industry, city, suburb, state')
-      .eq('id', businessId).single()
-  ).then(({ data: bd }): BizInfo | null => {
+      .select('trading_name, name, industry, city, suburb, business_state')
+      .eq('id', businessId).maybeSingle()
+  ).then(({ data: bd, error: bErr }): BizInfo | null => {
+    if (bErr) console.error('[answer-council] business read failed:', bErr.message)
     if (!bd) return null
     const d = bd as Record<string, string | null>
     return {
       trading_name: d.trading_name ?? d.name ?? 'this business',
       industry: d.industry ?? 'retail',
       city: d.city ?? d.suburb ?? 'Australia',
-      state: d.state ?? 'AU',
+      state: d.business_state ?? 'AU',
     }
   }).catch((): null => null)
 
@@ -1429,6 +1430,13 @@ ${conflictBlock ? conflictBlock + '\n' : ''}MODE: ${mode}
   }
 }
 
+export interface CouncilRunMeta {
+  data_quality_score: number | null
+  honesty_flags: string[] | null
+  synthesis_model: string | null
+  escalation_reason: string | null
+}
+
 // ── Council run logging ────────────────────────────────────────────
 export async function insertCouncilRun(
   businessId: string,
@@ -1443,13 +1451,21 @@ export async function insertCouncilRun(
   }
 ): Promise<void> {
   try {
-    await supabaseAdmin.from('council_runs').insert({
+    // BROKEN-WRITES-1 (B16) — council_runs has no columns for these four, so naming them rejected every row
+    // from 3 June. They are kept inside confidence_map (jsonb) and read back by /api/aria/council-runs.
+    const run_meta: CouncilRunMeta = {
+      data_quality_score: opts?.data_quality_score ?? council?.data_quality_score ?? null,
+      honesty_flags: opts?.honesty_flags ?? council?.honesty_flags ?? null,
+      synthesis_model: opts?.synthesis_model ?? council?.synthesis_model ?? null,
+      escalation_reason: opts?.escalation_reason ?? council?.escalation_reason ?? null,
+    }
+    const { error } = await supabaseAdmin.from('council_runs').insert({
       business_id: businessId,
       mode,
       final_briefing: council?.final_briefing ?? null,
       consensus: council?.consensus ?? null,
       contested: council?.contested ?? null,
-      confidence_map: council?.confidence_map ?? null,
+      confidence_map: { ...((council?.confidence_map ?? {}) as unknown as Record<string, unknown>), run_meta },
       raw_brain_outputs: council?.raw_brain_outputs ?? null,
       context_brain_output: council?.context_brain_output ?? null,
       brains_succeeded: council?.meta?.brains_succeeded ?? 0,
@@ -1457,10 +1473,7 @@ export async function insertCouncilRun(
       synthesis_succeeded: council?.meta?.synthesis_succeeded ?? false,
       fell_back_to_single_model: fellBack,
       duration_ms: council?.meta?.duration_ms ?? 0,
-      data_quality_score: opts?.data_quality_score ?? council?.data_quality_score ?? null,
-      honesty_flags: opts?.honesty_flags ?? council?.honesty_flags ?? null,
-      synthesis_model: opts?.synthesis_model ?? council?.synthesis_model ?? null,
-      escalation_reason: opts?.escalation_reason ?? council?.escalation_reason ?? null,
     })
-  } catch { /* non-fatal — logging should never break the briefing */ }
+    if (error) console.error('[answer-council] council run was not saved:', error.message)
+  } catch (e) { console.error('[answer-council] council run logging threw:', (e as Error).message) } // logging must never break the briefing
 }

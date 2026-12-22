@@ -61,6 +61,7 @@ async function _POST(req: Request) {
     .from('dashboard_share_links')
     .insert({
       business_id, token, label,
+      created_by: user.id, // NOT NULL — without it no share link could be made
       recipient_name: recipient_name ?? null,
       recipient_email: recipient_email ?? null,
       pages_allowed, expires_at, is_active: true, access_count: 0,

@@ -1,3 +1,4 @@
+import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
@@ -105,7 +106,6 @@ export async function syncShopifyProducts(businessId: string, storeUrl: string, 
 
         // GraphQL price is STRING like "9.99" — DOLLARS directly, never /100
         const price = Number(firstVariant.price as string ?? '0') || 0
-        const compareAtPrice = Number(firstVariant.compareAtPrice as string ?? '0') || 0
 
         const gid = String(node.id ?? '')
         const shopifyProductId = gid.split('/').pop() ?? gid
@@ -121,7 +121,7 @@ export async function syncShopifyProducts(businessId: string, storeUrl: string, 
           category: node.productType ? String(node.productType) : null,
           brand: node.vendor ? String(node.vendor) : null,
           price,
-          cost_price: compareAtPrice,
+          cost_price: null, // compareAtPrice is the "was" price, not what the shop paid; Shopify's cost is not read here
           sku: firstVariant.sku ? String(firstVariant.sku) : null,
           barcode: firstVariant.barcode ? String(firstVariant.barcode) : null,
           shopify_product_id: shopifyProductId,
@@ -141,12 +141,7 @@ export async function syncShopifyProducts(businessId: string, storeUrl: string, 
       }
     }
 
-    for (let i = 0; i < allProducts.length; i += 250) {
-      await supabaseAdmin.from('pos_products')
-        .upsert(allProducts.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,shopify_product_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_products', allProducts as Array<Record<string, unknown>>, 'shopify_product_id', { insertOnly: ['cost_price'] })
 
     totalSynced = allProducts.length
     await logSyncComplete(eventId, totalSynced)
@@ -218,12 +213,7 @@ export async function syncShopifyCustomers(businessId: string, storeUrl: string,
       }
     }
 
-    for (let i = 0; i < allCustomers.length; i += 250) {
-      await supabaseAdmin.from('pos_customers')
-        .upsert(allCustomers.slice(i, i + 250) as never[], {
-          onConflict: 'business_id,shopify_customer_id', ignoreDuplicates: false,
-        })
-    }
+    await saveImported('pos_customers', allCustomers as Array<Record<string, unknown>>, 'shopify_customer_id', { insertOnly: CUSTOMER_INSERT_ONLY })
 
     totalSynced = allCustomers.length
     await logSyncComplete(eventId, totalSynced)

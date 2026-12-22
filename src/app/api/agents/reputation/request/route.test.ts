@@ -39,7 +39,10 @@ describe('reputation review request link', () => {
     expect(res.status).toBe(200)
     const link = 'https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4'
     expect(sent[0]).toBe('Hi Sam! Hope you enjoyed your visit to Sip. Mind leaving us a quick Google review? It means a lot: ' + link)
-    expect(inserted[0].google_review_link).toBe(link)
+    // BROKEN-WRITES-1 — review_requests has no google_review_link column (the insert was refused); the link is
+    // kept in the message that was sent.
+    expect(inserted[0].message_preview).toContain(link)
+    expect(inserted[0]).not.toHaveProperty('google_review_link')
   })
   it('never builds a g.page link', async () => {
     expect(sent.join(' ')).not.toContain('g.page')

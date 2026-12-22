@@ -46,12 +46,21 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
   // total_refunds was ALWAYS 0 → expected_cash overstated → false "short" variance. Select id (above) + use
   // the real sale ids here so cash refunds are subtracted from expected cash.
   const sessionSaleIds = (sessionSales ?? []).map(s => s.id as string)
-  const { data: sessionReturns } = sessionSaleIds.length
-    ? await supabase.from('pos_sale_returns').select('refund_amount, original_sale_id').in('original_sale_id', sessionSaleIds)
-    : { data: [] as Array<{ refund_amount: number | null }> }
-  const total_refunds = (sessionReturns ?? []).reduce((sum, r) => sum + (Number(r.refund_amount) || 0), 0)
+  // BROKEN-WRITES-1 — the column is total_refunded; asking for refund_amount failed the read, so refunds were
+  // still always 0. A failed read now stops the close: a till closed on a wrong expected figure cannot be redone.
+  const { data: sessionReturns, error: returnsErr } = sessionSaleIds.length
+    ? await supabase.from('pos_sale_returns').select('total_refunded, refund_method, original_sale_id').in('original_sale_id', sessionSaleIds)
+    : { data: [], error: null }
+  if (returnsErr) return NextResponse.json({ error: 'Refunds could not be read, so the till was not closed: ' + returnsErr.message }, { status: 500 })
+  const cashSaleIds = new Set((sessionSales ?? []).filter(s => s.payment_method === 'cash').map(s => s.id as string))
+  const total_refunds = (sessionReturns ?? []).reduce((sum, r) => sum + (Number(r.total_refunded) || 0), 0)
+  // Only money handed back from the drawer lowers the cash expected in it: a cash refund, or
+  // "original payment" on a sale that was paid in cash. Store credit and card refunds leave the drawer alone.
+  const cash_refunds = (sessionReturns ?? [])
+    .filter(r => r.refund_method === 'cash' || (r.refund_method === 'original_payment' && cashSaleIds.has(r.original_sale_id as string)))
+    .reduce((sum, r) => sum + (Number(r.total_refunded) || 0), 0)
 
-  const expected_cash_cents = computeExpectedCashCents(Number(session.opening_float) || 0, total_cash_sales, total_refunds)
+  const expected_cash_cents = computeExpectedCashCents(Number(session.opening_float) || 0, total_cash_sales, cash_refunds)
   const variance_cents = computeVarianceCents(expected_cash_cents, actual_cash_cents)
   const classification = classifyVariance(variance_cents, total_cash_sales)
 

@@ -99,6 +99,13 @@ export async function readTable(db: Db, table: string, businessId: string): Prom
 export interface BuiltExport { zip: Buffer; tables: TableResult[] }
 
 /**
+ * BROKEN-WRITES-1 (B1) — the `aria-exports` bucket allows CSV, XLSX, PDF and octet-stream only (read
+ * live from storage.buckets, 23 Dec 2026). 'application/zip' was refused on every run, so no export
+ * ever finished. The bytes are a zip and the path ends in .zip, so the owner's download is unchanged.
+ */
+export const EXPORT_CONTENT_TYPE = 'application/octet-stream'
+
+/**
  * Build the bundle. A table that fails to read is RECORDED in manifest.json as failed (never shipped
  * as an empty file that looks complete) — the owner sees which ones in the README.
  */
@@ -158,7 +165,7 @@ export async function runExport(exportId: string, db: Db = supabaseAdmin): Promi
       return fail(`The export is ${(built.zip.length / 1048576).toFixed(1)} MB, over the 10 MB storage limit. Ask for the export bucket limit to be raised.`)
     }
     const path = exportPath(businessId, exportId)
-    const { error: upErr } = await db.storage.from(EXPORT_BUCKET).upload(path, built.zip, { contentType: 'application/zip', upsert: true })
+    const { error: upErr } = await db.storage.from(EXPORT_BUCKET).upload(path, built.zip, { contentType: EXPORT_CONTENT_TYPE, upsert: true })
     if (upErr) return fail('upload failed: ' + upErr.message)
     const { error: rErr } = await db.from('aria_data_exports').update({
       status: 'ready', storage_bucket: EXPORT_BUCKET, storage_path: path, size_bytes: built.zip.length,

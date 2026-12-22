@@ -36,7 +36,11 @@ async function _GET(req: Request) {
     .select('id, loyalty_points_expiry_months')
     .eq('is_active', true);
 
-  let warned = 0, expired = 0;
+  let warned = 0, expired = 0, failed = 0;
+
+  // BROKEN-WRITES-1 (B18) — the ledger accepts earn | redeem | birthday | winback | adjustment. 'expired' and
+  // 'expiry_warning' were refused and the refusal dropped, so points went to zero with no history entry.
+  // Both are 'adjustment' rows; reward_redeemed carries the reason the customer sees.
 
   for (const biz of businesses ?? []) {
     const months = Number(biz.loyalty_points_expiry_months ?? 12);
@@ -53,14 +57,20 @@ async function _GET(req: Request) {
       .gte('last_visit_at', expiryCutoff);
 
     for (const c of warnCusts ?? []) {
+      // One note per warning window: this job runs every day and the window is 30 days long.
+      const { data: noted, error: notedErr } = await supabaseAdmin.from('pos_loyalty_transactions')
+        .select('id').eq('business_id', biz.id).eq('customer_id', c.id).eq('type', 'adjustment').eq('points_delta', 0)
+        .like('reward_redeemed', '%points expire in ~30 days').gte('created_at', new Date(Date.now() - 31 * 86400_000).toISOString())
+        .limit(1).maybeSingle();
+      if (notedErr) { console.error('[loyalty-expiry] warning lookup failed:', notedErr.message); continue; }
+      if (noted) continue;
       // Log as transaction note (no actual deduction)
-      try {
-        await supabaseAdmin.from('pos_loyalty_transactions').insert({
-          business_id: biz.id, customer_id: c.id, type: 'expiry_warning',
-          points_delta: 0, reward_redeemed: `${c.points_balance} points expire in ~30 days`,
-        });
-        warned++;
-      } catch (e) { console.error('[non-fatal]', e) }
+      const { error: warnErr } = await supabaseAdmin.from('pos_loyalty_transactions').insert({
+        business_id: biz.id, customer_id: c.id, type: 'adjustment',
+        points_delta: 0, reward_redeemed: `${c.points_balance} points expire in ~30 days`,
+      });
+      if (warnErr) console.error('[loyalty-expiry] warning note not saved:', warnErr.message);
+      else warned++;
     }
 
     // Expire points for customers whose last visit is older than the full expiry window
@@ -73,13 +83,24 @@ async function _GET(req: Request) {
     for (const c of expCusts ?? []) {
       const balance = Number(c.points_balance ?? 0);
       if (balance <= 0) continue;
-      await supabaseAdmin.from('pos_customers').update({ points_balance: 0 }).eq('id', c.id);
-      try {
-        await supabaseAdmin.from('pos_loyalty_transactions').insert({
-          business_id: biz.id, customer_id: c.id, type: 'expired',
-          points_delta: -balance, reward_redeemed: 'Points expired (inactivity)',
-        });
-      } catch (e) { console.error('[non-fatal]', e) }
+      // Only the balance that was read is zeroed: points earned since the read keep this from matching.
+      const { data: zeroed, error: zeroErr } = await supabaseAdmin.from('pos_customers')
+        .update({ points_balance: 0 }).eq('id', c.id).eq('points_balance', balance).select('id');
+      if (zeroErr) { console.error('[loyalty-expiry] balance not updated:', zeroErr.message); failed++; continue; }
+      if (!zeroed?.length) continue;
+      const { error: ledgerErr } = await supabaseAdmin.from('pos_loyalty_transactions').insert({
+        business_id: biz.id, customer_id: c.id, type: 'adjustment',
+        points_delta: -balance, reward_redeemed: 'Points expired (inactivity)',
+      });
+      if (ledgerErr) {
+        // No history entry, no expiry: give the points back so balance and ledger still agree.
+        console.error('[loyalty-expiry] ledger entry refused, points restored:', ledgerErr.message);
+        const { error: backErr } = await supabaseAdmin.from('pos_customers')
+          .update({ points_balance: balance }).eq('id', c.id).eq('points_balance', 0);
+        if (backErr) console.error('[loyalty-expiry] points could NOT be restored for', c.id, backErr.message);
+        failed++;
+        continue;
+      }
       expired++;
     }
   }
@@ -87,7 +108,7 @@ async function _GET(req: Request) {
   // Drift is surfaced in the RESPONSE as well as the log — a warn line nobody greps is not
   // visibility, and the cron response is what the ops surface actually reads.
   return NextResponse.json({
-    ok: true, businesses_processed: (businesses ?? []).length, warned, expired,
+    ok: true, businesses_processed: (businesses ?? []).length, warned, expired, failed,
     ledger_drift: drifted.map(describeDrift),
     // checked:false is reported as loudly as a real split — "the guard's alarm did not run" is
     // itself the finding, and an omitted field would read as all-clear.

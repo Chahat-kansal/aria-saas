@@ -33,14 +33,15 @@ async function _GET(req: Request) {
   const days = parseInt(searchParams.get('days') ?? '7')
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
 
-  const { data: summaries } = await supabaseAdmin
+  const { data: summaries, error } = await supabaseAdmin
     .from('aria_conversation_summaries')
-    .select('id, conversation_date, mode, summary, key_decisions, key_concerns, followup_promised, summarised_at')
+    .select('id, conversation_date, mode, summary, key_decisions, key_concerns, followup_promised, summarised_at:created_at')
     .eq('business_id', bid)
     .gte('conversation_date', since)
     .order('conversation_date', { ascending: false })
     .limit(10)
 
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ summaries: summaries ?? [] })
 }
 

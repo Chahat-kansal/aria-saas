@@ -174,7 +174,8 @@ export default function BookingsPage() {
   }
 
   async function updateStatus(id: string, status: string) {
-    await fetch('/api/bookings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, business_id: bid, status }) })
+    const r = await fetch('/api/bookings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, business_id: bid, status }) }).catch(() => null)
+    if (!r?.ok) { alert('That change was not saved — please try again.'); return }
     setBookings(p => p.map(b => b.id === id ? { ...b, status } : b))
     if (selectedBooking?.id === id) setSelectedBooking(p => p ? { ...p, status } : p)
   }

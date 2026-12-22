@@ -64,7 +64,7 @@ async function _PATCH(req: Request) {
     .update({
       status: body.status ?? 'paid',
       paid_at: new Date().toISOString(),
-      payment_amount: body.payment_amount,
+      // payment_amount has no column: the amount owed (super_amount_owed) is what is marked paid.
     })
     .eq('id', id)
     .eq('business_id', biz.id)

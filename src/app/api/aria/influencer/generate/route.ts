@@ -135,7 +135,7 @@ async function _POST(req: NextRequest) {
 
   // Load business data
   const { data: biz } = await supabaseAdmin.from('businesses')
-    .select('id,name,industry,suburb,state').eq('id', bizId).maybeSingle()
+    .select('id,name,industry,suburb,state:business_state').eq('id', bizId).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()

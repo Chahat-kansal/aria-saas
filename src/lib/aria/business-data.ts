@@ -302,14 +302,21 @@ export async function collectBusinessData(
           });
 
           // Write to aria_notifications if table exists
-          try {
-            await db.from('aria_notifications').insert({
+          // This runs every time the business is read, so the same customer is raised once a week at most.
+          const message = custName + ' is due to reorder based on their usual cycle';
+          const { data: raised, error: raisedErr } = await db.from('aria_notifications').select('id')
+            .eq('business_id', businessId).eq('type', 'wholesale_reorder_due').eq('message', message)
+            .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(1).maybeSingle();
+          if (raisedErr) console.error('[business-data] reorder notice lookup failed:', raisedErr.message);
+          else if (!raised) {
+            const { error: noteErr } = await db.from('aria_notifications').insert({
               type: 'wholesale_reorder_due',
+              title: 'Customer due to reorder',
               business_id: businessId,
-              message: custName + ' is due to reorder based on their usual cycle',
-              customer_id: custId,
+              message,
             });
-          } catch (e) { console.warn('[business-data] aria_notifications insert skipped:', e) }
+            if (noteErr) console.error('[business-data] reorder notice not saved:', noteErr.message);
+          }
         }
       } catch (e) { console.error('[business-data] reorder_reminders fetch failed:', e) }
 

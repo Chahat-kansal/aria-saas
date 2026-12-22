@@ -39,12 +39,12 @@ async function _POST(req: Request) {
   // Fetch supplier
   const { data: supplier } = await supabaseAdmin
     .from('pos_suppliers')
-    .select('id, name, lead_time_days, delivery_days, order_cutoff_days, short_code, region')
+    .select('id, name, delivery_days, order_cutoff_days, short_code, region')
     .eq('id', supplier_id)
     .single()
   if (!supplier) return NextResponse.json({ error: 'Supplier not found' }, { status: 404 })
 
-  const leadDays = supplier.lead_time_days ?? 5
+  const leadDays = 5 // pos_suppliers records no lead time
   const nextDelivery = calcNextDeliveryDate(supplier.delivery_days ?? [], leadDays)
   const daysToDelivery = Math.round((nextDelivery.getTime() - Date.now()) / 86400000)
 

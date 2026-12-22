@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
@@ -11,8 +12,8 @@ import { verifyBusinessAccess } from '@/lib/auth/verify-business-access';
 
 async function syncForBusiness(businessId: string, basiqUserId: string) {
   const accounts = await listAccounts(basiqUserId);
-  for (const a of accounts) {
-    await supabaseAdmin.from('bank_accounts').upsert({
+  // bank_accounts has no unique index on basiq_account_id, so an upsert on it is refused.
+  const { error: accErr } = await upsertByKey(supabaseAdmin, 'bank_accounts', accounts.map(a => ({
       business_id: businessId,
       basiq_account_id: a.id,
       account_name: a.name,
@@ -23,12 +24,13 @@ async function syncForBusiness(businessId: string, basiqUserId: string) {
       currency: a.currency ?? 'AUD',
       last_synced_at: new Date().toISOString(),
       is_active: true,
-    }, { onConflict: 'basiq_account_id' });
-  }
-  await supabaseAdmin.from('businesses').update({
+  })), { key: ['business_id', 'basiq_account_id'] });
+  if (accErr) throw new Error('bank accounts were not saved: ' + accErr.message);
+  const { error: flagErr } = await supabaseAdmin.from('businesses').update({
     basiq_connected: true,
     basiq_connected_at: new Date().toISOString(),
   }).eq('id', businessId);
+  if (flagErr) throw new Error('bank connection was not saved: ' + flagErr.message);
 }
 
 // Basiq calls this with ?business_id=… (redirect_uri set in Basiq dashboard).

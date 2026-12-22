@@ -1,5 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic';
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -37,7 +38,7 @@ async function _GET(req: Request) {
   if (exportCsv && listId) {
     const [listQ, itemsQ] = await Promise.all([
       supabase.from('pos_price_lists').select('name').eq('id', listId).maybeSingle(),
-      supabase.from('pos_price_list_items').select('override_price, pos_products(id, name, price)').eq('price_list_id', listId).order('created_at'),
+      supabase.from('pos_price_list_items').select('override_price:price, pos_products(id, name, price)').eq('price_list_id', listId).order('id'),
     ])
     const listName = String(listQ.data?.name ?? 'price-list')
     const rows = (itemsQ.data ?? []).map(item => {
@@ -54,10 +55,12 @@ async function _GET(req: Request) {
   }
 
   if (listId) {
-    const { data } = await supabase.from('pos_price_list_items')
-      .select('*, pos_products(id, name, price)')
+    // The screen reads price_override; the column is price.
+    const { data, error } = await supabase.from('pos_price_list_items')
+      .select('*, price_override:price, pos_products(id, name, price)')
       .eq('price_list_id', listId)
-      .order('created_at');
+      .order('id');
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ items: data ?? [] });
   }
   const { data: lists, error: plErr } = await supabase.from('pos_price_lists').select('*').eq('business_id', bid).order('name');
@@ -96,9 +99,9 @@ async function _POST(req: Request) {
       product_id: item.product_id,
       price: item.override_price ?? item.price,
     };
-    const { data, error } = await supabase.from('pos_price_list_items').upsert(safeItem, { onConflict: 'price_list_id,product_id' }).select().single();
+    const { data, error } = await upsertByKey(supabase, 'pos_price_list_items', [safeItem], { key: ['price_list_id', 'product_id'], select: '*' });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ item: data });
+    return NextResponse.json({ item: data[0] ?? null });
   }
   const { data, error } = await supabase.from('pos_price_lists').insert({ ...pickPriceListFields(body), business_id: bid }).select().single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

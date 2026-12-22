@@ -60,7 +60,9 @@ async function _GET(req: Request) {
 
     const expiresAt = new Date(Date.now() + (expires_in * 1000)).toISOString()
 
-    await supabase.from('social_connections').upsert({
+    // BROKEN-WRITES-1 (B23) — PARKED: social_connections allows instagram | facebook | google_business, so a
+    // TikTok connection is refused (ddl-pack/16_broken_writes_1.sql). Until that is applied, say so.
+    const { error: connErr } = await supabase.from('social_connections').upsert({
       business_id: ownedBiz.id,
       platform: 'tiktok',
       platform_account_id: open_id,
@@ -69,6 +71,10 @@ async function _GET(req: Request) {
       token_expires_at: expiresAt,
       is_active: true,
     }, { onConflict: 'business_id,platform' })
+    if (connErr) {
+      console.error('[social/tiktok] connection not saved:', connErr.message)
+      return NextResponse.redirect(appUrl + '/dashboard/social?error=' + encodeURIComponent('TikTok signed in, but the connection could not be saved yet.'))
+    }
 
     return NextResponse.redirect(appUrl + '/dashboard/social?connected=tiktok')
   } catch (e: any) {

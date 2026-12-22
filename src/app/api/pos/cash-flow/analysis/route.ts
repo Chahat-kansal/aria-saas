@@ -47,11 +47,12 @@ async function _GET(req: Request, _context: unknown, { businessId: bid }: Busine
     .gte('created_at', fromStr)
 
   // Current balances across all bank accounts
-  const { data: accounts } = await supabaseAdmin
+  const { data: accounts, error: accErr } = await supabaseAdmin
     .from('bank_accounts')
-    .select('id, balance, name, account_type')
+    .select('id, balance, name:account_name, account_type')
     .eq('business_id', bid)
 
+  if (accErr) console.error('[cash-flow/analysis] balances read failed:', accErr.message)
   const currentBalance = (accounts ?? []).reduce((s, a) => s + Number(a.balance ?? 0), 0)
 
   // Tally in/out from bank transactions

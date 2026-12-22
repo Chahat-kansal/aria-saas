@@ -48,24 +48,30 @@ export default async function LocationsPage({ params }: { params: { slug: string
     .maybeSingle()
   if (!biz) notFound()
 
-  const { data: outletRows } = await supabaseAdmin
+  const { data: hourRows, error: hoursErr } = await supabaseAdmin
+    .from('business_hours')
+    .select('day_of_week, open_time, close_time, is_closed')
+    .eq('business_id', bid)
+  if (hoursErr) console.error('[locations] hours read failed:', hoursErr.message)
+  const hours = hourRows && hourRows.length > 0 ? hoursToOpeningHoursJson(hourRows) : null
+
+  // Hours are kept once per business (business_hours); pos_outlets has no hours of its own.
+  const { data: outletRows, error: outletErr } = await supabaseAdmin
     .from('pos_outlets')
-    .select('id, name, address, phone, is_default, is_active, opening_hours, lat, lng')
+    .select('id, name, address, phone, is_default, is_active, lat, lng')
     .eq('business_id', bid)
     .eq('is_active', true)
     .order('is_default', { ascending: false })
 
-  let outlets: Outlet[] = (outletRows ?? []) as Outlet[]
+  if (outletErr) console.error('[locations] outlets read failed:', outletErr.message)
+
+  let outlets: Outlet[] = (outletRows ?? []).map(o => ({ ...o, opening_hours: hours })) as Outlet[]
 
   // Part B.5 — single-outlet/no-outlet businesses fall back to the business's
   // own address (via the one resolver) rather than showing "No locations found."
   if (outlets.length === 0) {
     const addr = await getBusinessAddress(bid)
     if (addr && addr.formatted) {
-      const { data: hourRows } = await supabaseAdmin
-        .from('business_hours')
-        .select('day_of_week, open_time, close_time, is_closed')
-        .eq('business_id', bid)
       outlets = [{
         id: bid,
         name: (biz.name as string) ?? 'Location',
@@ -73,7 +79,7 @@ export default async function LocationsPage({ params }: { params: { slug: string
         phone: null,
         is_default: true,
         is_active: true,
-        opening_hours: hourRows && hourRows.length > 0 ? hoursToOpeningHoursJson(hourRows) : null,
+        opening_hours: hours,
         lat: addr.lat,
         lng: addr.lng,
       }]

@@ -83,11 +83,13 @@ Loyalty points: ${Number(customer.loyalty_points ?? customer.points_balance ?? 0
 
   // Write cache
   const expiresAt = new Date(Date.now() + CACHE_TTL_MS).toISOString()
-  await supabaseAdmin.from('aria_signal_cache').upsert({
+  const { error: cacheErr } = await supabaseAdmin.from('aria_signal_cache').upsert({
     cache_key: cacheKey,
+    signal_type: 'customer_insight', // NOT NULL — without it no insight was ever cached
     payload: { insight },
     expires_at: expiresAt,
   }, { onConflict: 'cache_key' })
+  if (cacheErr) console.error('[aria-insight] cache write failed:', cacheErr.message)
 
   return NextResponse.json({ insight, cached: false })
 }

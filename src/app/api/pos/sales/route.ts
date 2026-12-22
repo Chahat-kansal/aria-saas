@@ -115,14 +115,16 @@ async function _POST(req: Request) {
     const code = String(gift_card_code).toUpperCase().trim();
     const { data: gc, error: gcErr } = await supabase
       .from('pos_gift_cards')
-      .select('id, balance, is_active, status, expires_at')
+      .select('id, balance, is_active, expires_at')
       .eq('business_id', bid)
       .eq('code', code)
       .maybeSingle();
 
     if (gcErr?.code !== '42P01') { // ignore if table missing
+      // pos_gift_cards has no status column; asking for it failed every lookup, so every card was "not found".
+      if (gcErr) return NextResponse.json({ error: 'The gift card could not be checked — try again.' }, { status: 500 });
       if (!gc) return NextResponse.json({ error: 'Gift card not found' }, { status: 400 });
-      if (!gc.is_active || gc.status === 'cancelled') return NextResponse.json({ error: 'Gift card is cancelled' }, { status: 400 });
+      if (!gc.is_active) return NextResponse.json({ error: 'Gift card is cancelled' }, { status: 400 });
       if (gc.expires_at && new Date(gc.expires_at) < new Date()) return NextResponse.json({ error: 'Gift card has expired' }, { status: 400 });
       if ((gc.balance ?? 0) <= 0) return NextResponse.json({ error: 'Gift card has no remaining balance' }, { status: 400 });
       validatedGiftCard = gc;
@@ -177,11 +179,17 @@ async function _POST(req: Request) {
   // it mutates a different domain object, not the sale itself).
   if (validatedGiftCard && gift_card_amount) {
     const charge = parseFloat(String(gift_card_amount));
-    const newBalance = Math.max(0, (validatedGiftCard.balance ?? 0) - charge);
-    await supabase.from('pos_gift_cards').update({
-      balance: newBalance,
-      status: newBalance <= 0 ? 'used' : 'active',
-    }).eq('id', validatedGiftCard.id);
+    // The same row-locked deduction the terminal uses (payments/gift-card), then its ledger row.
+    const { data: redeemRows, error: redeemErr } = await supabase.rpc('redeem_gift_card', { p_card_id: validatedGiftCard.id, p_bid: bid, p_charge: charge });
+    const redeemed = (Array.isArray(redeemRows) ? redeemRows[0] : redeemRows) as { charged: number; new_balance: number } | undefined;
+    if (redeemErr || !redeemed) {
+      console.error('[pos/sales] SALE SAVED BUT GIFT CARD NOT CHARGED', sale.id, redeemErr?.message ?? 'no balance left');
+      return NextResponse.json({ sale: result.sale, warning: 'The sale was saved, but the gift card was not charged. Check its balance.' });
+    }
+    const { error: ledgerErr } = await supabase.from('gift_card_transactions').insert({
+      gift_card_id: validatedGiftCard.id, business_id: bid, sale_id: sale.id, type: 'redeem', amount: Number(redeemed.charged), balance_after: Number(redeemed.new_balance),
+    });
+    if (ledgerErr) console.error('[pos/sales] gift card charged, but not in its ledger:', ledgerErr.message);
   }
 
   // Auto-request Google review SMS (fire-and-forget, respects business settings + cooldown) —

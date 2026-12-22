@@ -39,7 +39,7 @@ async function _POST(req: NextRequest) {
   if (!business_id) return NextResponse.json({ error: 'business_id required' }, { status: 400 })
 
   const { data: biz } = await supabase.from('businesses')
-    .select('id,name,industry,suburb,state')
+    .select('id,name,industry,suburb,state:business_state')
     .eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
@@ -169,7 +169,6 @@ Respond with JSON only, no markdown:
       scheduled_for: scheduled.toISOString(),
       aria_reasoning: reasoning,
       industry_context: `Auto-generated growth post. Angle: ${angle}. Week revenue: $${weekRevenue.toFixed(0)}.`,
-      content_type: 'growth_post',
     })
     .select().single()
 

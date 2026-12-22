@@ -86,7 +86,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { error: evtErr } = await supabase.from('pos_hardware_events').insert({
     business_id: bid,
     device_id: params.id,
-    event_type: action,
+    event_type: action === 'test_print' ? 'test_fire' : action, // 'test_print' is not an allowed event type
     payload: body.payload ?? {},
     success: true,
     triggered_by: user.id,

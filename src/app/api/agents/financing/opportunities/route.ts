@@ -73,7 +73,6 @@ async function _PATCH(req: Request) {
     .from('financing_opportunities')
     .update({
       status: body.status,
-      actioned_at: new Date().toISOString(),
     })
     .eq('id', id)
     .eq('business_id', biz.id)

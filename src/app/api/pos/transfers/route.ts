@@ -104,8 +104,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
   if (tErr) return NextResponse.json({ error: tErr.message }, { status: 500 });
 
   const lineRows = (items as Array<{ product_id: string; product_name: string; quantity_requested: number }>).map(i => ({
-    transfer_id: transfer.id,
-    business_id: bid,
+    transfer_id: transfer.id, // the business is on the transfer; the lines have no business_id column
     product_id: i.product_id,
     product_name: i.product_name ?? '',
     quantity_requested: Number(i.quantity_requested) || 0,
@@ -115,7 +114,11 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
     unit_cost: 0,
     line_cost: 0,
   }));
-  await supabase.from('pos_inventory_transfer_items').insert(lineRows);
+  const { error: linesErr } = await supabase.from('pos_inventory_transfer_items').insert(lineRows);
+  if (linesErr) {
+    console.error('[transfers] lines not saved:', linesErr.message);
+    return NextResponse.json({ error: 'The transfer was created but its products were not saved: ' + linesErr.message, transfer }, { status: 500 });
+  }
 
   await supabase.from('pos_transfer_events').insert({
     transfer_id: transfer.id, business_id: bid,

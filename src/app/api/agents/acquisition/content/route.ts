@@ -79,8 +79,7 @@ async function _PATCH(req: Request) {
   const { error } = await supabaseAdmin
     .from('aeo_content_pieces')
     .update({
-      published_to: body.published_to ?? [],
-      published_at: body.published_at ?? new Date().toISOString(),
+      published: true, // the table records THAT it was published, not when or where
     })
     .eq('id', id)
     .eq('business_id', biz.id)

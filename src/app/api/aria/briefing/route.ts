@@ -246,19 +246,21 @@ async function _GET(req: Request) {
   const scanRow = latestScan?.[0]
   let marketPriceContext = ''
   if (scanRow) {
-    const { data: topOverpriced } = await supabase
+    const { data: topOverpriced, error: marketErr } = await supabase
       .from('pos_market_price_cache')
-      .select('product_name,our_price,market_avg_price,price_gap_pct')
+      .select('shelf_price,price_gap_pct,pos_products(name,price)')
       .eq('business_id', businessId)
       .eq('is_overpriced', true)
       .order('price_gap_pct', { ascending: false })
       .limit(1)
+    if (marketErr) console.error('[briefing] market price read failed:', marketErr.message)
     const scanDate = new Date(scanRow.finished_at as string).toLocaleDateString('en-AU')
     const overpriced = (scanRow.overpriced_count as number) ?? 0
     const gain = ((scanRow.potential_revenue_gain_cents as number) ?? 0) / 100
-    const topItem = topOverpriced?.[0]
+    const top = topOverpriced?.[0] as unknown as { shelf_price: number | null; pos_products: { name: string | null; price: number | null } | null } | undefined
+    const topItem = top?.pos_products?.name ? { product_name: top.pos_products.name, our_price: top.pos_products.price, market_price: top.shelf_price } : null
     const industryRef = business.industry === 'liquor' ? "Dan Murphy's" : business.industry === 'cafe' ? 'local café average' : 'Coles/Woolworths'
-    marketPriceContext = `\nMarket prices (last scanned ${scanDate}): ${overpriced} product${overpriced !== 1 ? 's' : ''} above market vs ${industryRef}.${topItem ? ` Biggest gap: ${topItem.product_name} at $${Number(topItem.our_price ?? 0).toFixed(2)} vs market $${Number(topItem.market_avg_price ?? 0).toFixed(2)}.` : ''} Potential weekly revenue recovery: $${gain.toFixed(2)}.`
+    marketPriceContext = `\nMarket prices (last scanned ${scanDate}): ${overpriced} product${overpriced !== 1 ? 's' : ''} above market vs ${industryRef}.${topItem ? ` Biggest gap: ${topItem.product_name} at $${Number(topItem.our_price ?? 0).toFixed(2)} vs market $${Number(topItem.market_price ?? 0).toFixed(2)}.` : ''} Potential weekly revenue recovery: $${gain.toFixed(2)}.`
   }
 
   const context = `Business: ${business.name} (${business.industry})

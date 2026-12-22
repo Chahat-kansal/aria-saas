@@ -1,5 +1,7 @@
 export const maxDuration = 60
 
+import { waitUntil } from '@vercel/functions'
+import { upsertByKey } from '@/lib/db/upsert-by-key'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { createClient } from '@supabase/supabase-js'
@@ -58,6 +60,7 @@ async function processMigration(
   business_id: string,
   csvText: string,
   mapping: MappingItem[],
+  details: Record<string, unknown>,
 ) {
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -85,27 +88,14 @@ async function processMigration(
       const productWithBiz = { ...product, business_id }
       if (product.barcode) {
         // Upsert on barcode (most reliable unique key)
-        const { error, data } = await supabase.from('pos_products')
-          .upsert(productWithBiz, { onConflict: 'business_id,barcode', ignoreDuplicates: false })
-          .select('id')
-        if (error) {
-          if (errors.length < 20) errors.push(`${product.name}: ${error.message}`)
-        } else {
-          // If data was returned, it was an update (record existed)
-          const existed = data && data.length > 0
-          if (existed) updated++; else imported++
-        }
+        const res = await upsertByKey(supabase, 'pos_products', [productWithBiz], { key: ['business_id', 'barcode'] })
+        if (res.error && errors.length < 20) errors.push(`${product.name}: ${res.error.message}`)
+        imported += res.inserted; updated += res.updated
       } else if (product.sku) {
         // Fallback: upsert on SKU
-        const { error, data } = await supabase.from('pos_products')
-          .upsert(productWithBiz, { onConflict: 'business_id,sku', ignoreDuplicates: false })
-          .select('id')
-        if (error) {
-          if (errors.length < 20) errors.push(`${product.name}: ${error.message}`)
-        } else {
-          const existed = data && data.length > 0
-          if (existed) updated++; else imported++
-        }
+        const res = await upsertByKey(supabase, 'pos_products', [productWithBiz], { key: ['business_id', 'sku'] })
+        if (res.error && errors.length < 20) errors.push(`${product.name}: ${res.error.message}`)
+        imported += res.inserted; updated += res.updated
       } else {
         // No unique key — insert only
         const { error } = await supabase.from('pos_products').insert(productWithBiz)
@@ -117,23 +107,23 @@ async function processMigration(
       }
     }
 
-    await supabase.from('pos_migrations').update({
+    const { error: progErr } = await supabase.from('pos_migrations').update({
       progress: Math.min(98, Math.round(((i + BATCH) / total) * 100)),
       products_imported: imported,
-      products_updated: updated,
-      updated_at: new Date().toISOString(),
+      unmatched_jsonb: { ...details, products_updated: updated },
     }).eq('id', migration_id)
+    if (progErr) console.error('[migrate] progress not saved:', progErr.message)
   }
 
-  await supabase.from('pos_migrations').update({
+  const { error: doneErr } = await supabase.from('pos_migrations').update({
     status: 'done',
     progress: 100,
     products_imported: imported,
-    products_updated: updated,
+    unmatched_jsonb: { ...details, products_updated: updated },
     error: errors.length > 0 ? errors.join('; ') : null,
     completed_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
   }).eq('id', migration_id)
+  if (doneErr) console.error('[migrate] result not saved:', doneErr.message)
 }
 
 async function _POST(request: NextRequest) {
@@ -188,11 +178,14 @@ If a column doesn't match any target, set target: null.
     const source = (formData.get('source') as string) || 'custom_csv'
     const mapping = JSON.parse(formData.get('mapping') as string) as MappingItem[]
 
+    // The table names three source systems and has no column for the mapping or the number updated. What the
+    // owner really picked, and the mapping, are kept in unmatched_jsonb. See ddl-pack/16_broken_writes_1.sql.
+    const details = { source_label: source, mapping }
     const { data: migration, error } = await supabase.from('pos_migrations').insert({
       business_id: bid,
-      source,
+      source: ['shopfront', 'square', 'lightspeed'].includes(source) ? source : 'shopfront',
       status: 'importing',
-      field_mapping: mapping,
+      unmatched_jsonb: details,
       started_at: new Date().toISOString(),
       progress: 0,
     }).select().single()
@@ -200,7 +193,7 @@ If a column doesn't match any target, set target: null.
     if (error || !migration) return NextResponse.json({ error: error?.message ?? 'insert_failed' }, { status: 500 })
 
     const csvText = await file.text()
-    void processMigration(migration.id, bid, csvText, mapping)
+    waitUntil(processMigration(migration.id, bid, csvText, mapping, details))
 
     return NextResponse.json({ migration_id: migration.id })
   }
@@ -208,7 +201,8 @@ If a column doesn't match any target, set target: null.
   if (action === 'cancel') {
     const migration_id = formData.get('migration_id') as string
     if (migration_id) {
-      await supabase.from('pos_migrations').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', migration_id).eq('business_id', bid)
+      const { error } = await supabase.from('pos_migrations').update({ status: 'cancelled' }).eq('id', migration_id).eq('business_id', bid)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
     return NextResponse.json({ ok: true })
   }
@@ -226,7 +220,7 @@ async function _GET(request: NextRequest) {
 
   const { data, error } = await supabase.from('pos_migrations').select('*').eq('id', id).single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ migration: data })
+  return NextResponse.json({ migration: { ...data, products_updated: Number((data?.unmatched_jsonb as { products_updated?: number } | null)?.products_updated ?? 0) } })
 }
 
 export const GET = withErrorCapture('pos/migrate', _GET)

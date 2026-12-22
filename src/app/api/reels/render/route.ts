@@ -68,8 +68,8 @@ async function _POST(req: Request) {
     .eq('id', session_id).eq('business_id', business_id).maybeSingle()
   if (!session) return NextResponse.json({ error: 'Session not found' }, { status: 404 })
 
-  // Save edit_spec
-  await supabaseAdmin.from('reel_studio_sessions').update({ edit_spec: spec as unknown as Record<string, unknown> }).eq('id', session_id)
+  // The edit and the render ids have no columns on reel_studio_sessions (every save was refused). Nothing
+  // reads them back: the editor holds the edit, and render-status is given both ids by the caller.
 
   const { bundle, createSandbox, addBundleToSandbox, renderMediaOnVercel } = await getRemotionModules()
 
@@ -86,12 +86,6 @@ async function _POST(req: Request) {
     detached: true,
     vercelBlob: { blobToken, access: 'public' },
   })
-
-  // Store job ids
-  await supabaseAdmin.from('reel_studio_sessions').update({
-    render_sandbox_id: result.sandboxId,
-    render_cmd_id: result.cmdId,
-  }).eq('id', session_id)
 
   return NextResponse.json({
     sandboxId: result.sandboxId,

@@ -49,7 +49,6 @@ export async function POST(req: NextRequest) {
       master_image_url: body.master_image_url,
       ariaos_instagram_account_id: body.ariaos_instagram_account_id,
       ariaos_page_access_token: body.ariaos_page_access_token,
-      character_name: 'Aria',
     })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   }

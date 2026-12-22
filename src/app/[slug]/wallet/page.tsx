@@ -84,7 +84,7 @@ export default async function WalletPage({ params }: { params: { slug: string } 
           .limit(10),
         supabaseAdmin
           .from('loyalty_preload_ledger')
-          .select('id, amount, type, description, created_at')
+          .select('id, amount, type:entry_type, description:note, created_at')
           .eq('business_id', bid)
           .eq('customer_id', customerId)
           .order('created_at', { ascending: false })

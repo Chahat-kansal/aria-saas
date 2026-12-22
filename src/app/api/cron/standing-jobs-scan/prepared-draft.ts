@@ -40,16 +40,19 @@ export async function runPreparedDraft(job: { id: string; business_id: string; t
     if (cErr) console.error('[prepared-draft] draft count failed:', cErr.message)
     const drafts = count ?? null
     const done = new Date().toISOString()
-    const note = drafts === null ? 'Drafts prepared — open Decisions to review.' : drafts === 0 ? 'Nothing needs reordering this week.' : drafts + ' draft order' + (drafts === 1 ? '' : 's') + ' ready to review. Nothing was sent.'
+    // BROKEN-WRITES-1 (B2) — "Nothing needs reordering" is only true when the run had no errors. A draft the
+    // database refused used to be reported as nothing to order.
+    const failed = result.errors.length > 0 && (drafts === 0 || !result.decisions.length)
+    const note = failed ? 'The order could not be drafted.' : drafts === null ? 'Drafts prepared — open Decisions to review.' : drafts === 0 ? 'Nothing needs reordering this week.' : drafts + ' draft order' + (drafts === 1 ? '' : 's') + ' ready to review. Nothing was sent.'
     const { error: doneErr } = await supabaseAdmin.from('aria_user_tasks').update({
-      status: result.errors.length && !result.decisions.length ? 'failed' : 'done',
-      error_message: result.errors.length && !result.decisions.length ? result.errors.map(e => e.message).join('; ').slice(0, 500) : null,
+      status: failed ? 'failed' : 'done',
+      error_message: result.errors.length ? result.errors.map(e => e.message).join('; ').slice(0, 500) : null,
       completed_at: done, updated_at: done, last_run_at: done, progress_step: 2,
       steps: [{ label: 'Checking stock against sales', state: 'done' }, { label: note, state: 'done' }],
     }).eq('id', job.id)
     if (doneErr) console.error('[prepared-draft] done update failed:', doneErr.message)
-    await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: 'job_completed', actor: 'cron' })
-    if (drafts !== 0) {
+    await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: failed ? 'job_failed' : 'job_completed', actor: 'cron' })
+    if (!failed && drafts !== 0) {
       const { data: b, error: bErr } = await supabaseAdmin.from('businesses').select('slug').eq('id', job.business_id).maybeSingle()
       if (bErr) console.error('[prepared-draft] business slug read failed:', bErr.message)
       void notifyOwner({

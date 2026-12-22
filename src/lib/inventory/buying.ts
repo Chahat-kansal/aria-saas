@@ -192,12 +192,13 @@ export async function deliveryAccuracyGroundTruth(
   sb: SupabaseClient, businessId: string
 ): Promise<{ short_lines_30d: number; short_dollars_30d: number; worst_supplier: string | null; worst_supplier_short_rate: number | null }> {
   const thirtyAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString()
-  const { data: pos } = await sb.from('pos_purchase_orders')
-    .select('id, supplier_name')
+  const { data: pos, error: posErr } = await sb.from('pos_purchase_orders')
+    .select('id, pos_suppliers(name)')
     .eq('business_id', businessId).eq('status', 'received')
     .gte('received_at', thirtyAgo).limit(500)
+  if (posErr) console.error('[buying] received orders read failed:', posErr.message)
   const poIds = (pos ?? []).map(p => p.id as string)
-  const supplierOf = new Map((pos ?? []).map(p => [p.id as string, String(p.supplier_name ?? 'Unknown')]))
+  const supplierOf = new Map((pos ?? []).map(p => [p.id as string, String((p.pos_suppliers as unknown as { name?: string } | null)?.name ?? 'Unknown')]))
   if (!poIds.length) return { short_lines_30d: 0, short_dollars_30d: 0, worst_supplier: null, worst_supplier_short_rate: null }
   const { data: lines } = await sb.from('pos_purchase_order_items')
     .select('order_id, quantity_ordered, quantity_received, unit_cost')

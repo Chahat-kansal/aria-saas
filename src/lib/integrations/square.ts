@@ -1,3 +1,4 @@
+import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 import { encryptFieldSafe, decryptFieldSafe } from '@/lib/encryption'
@@ -197,7 +198,7 @@ async function syncSquareItemsToPosProducts(businessId: string): Promise<void> {
     category: item.category ?? null,
     // CRITICAL: price_cents (CENTS) → price (DOLLARS)
     price: (Number(item.price_cents) || 0) / 100,
-    cost_price: (Number(item.cost_cents) || 0) / 100,
+    cost_price: Number(item.cost_cents) > 0 ? Number(item.cost_cents) / 100 : null, // no cost in Square = unknown, not free
     sku: item.sku ?? null,
     barcode: item.barcode ?? null,
     stock_quantity: Number(item.current_stock) || 0,
@@ -210,10 +211,7 @@ async function syncSquareItemsToPosProducts(businessId: string): Promise<void> {
     updated_at: new Date().toISOString(),
   }))
 
-  for (let i = 0; i < products.length; i += 250) {
-    await supabaseAdmin.from('pos_products')
-      .upsert(products.slice(i, i + 250), { onConflict: 'business_id,square_item_id', ignoreDuplicates: false })
-  }
+  await saveImported('pos_products', products as Array<Record<string, unknown>>, 'square_item_id', { insertOnly: ['cost_price'] })
 }
 
 export async function syncSquareCustomers(businessId: string, token: string): Promise<number> {
@@ -281,10 +279,7 @@ async function syncSquareCustomersToPosCustomers(businessId: string): Promise<vo
     updated_at: new Date().toISOString(),
   }))
 
-  for (let i = 0; i < posCustomers.length; i += 250) {
-    await supabaseAdmin.from('pos_customers')
-      .upsert(posCustomers.slice(i, i + 250), { onConflict: 'business_id,square_customer_id', ignoreDuplicates: false })
-  }
+  await saveImported('pos_customers', posCustomers as Array<Record<string, unknown>>, 'square_customer_id', { insertOnly: CUSTOMER_INSERT_ONLY })
 }
 
 export async function syncSquareSales(businessId: string, token: string, monthsBack = 12): Promise<number> {
@@ -364,10 +359,7 @@ async function syncSquareSalesToPosSales(businessId: string): Promise<void> {
     created_at: s.sold_at,
   }))
 
-  for (let i = 0; i < posSales.length; i += 250) {
-    await supabaseAdmin.from('pos_sales')
-      .upsert(posSales.slice(i, i + 250), { onConflict: 'business_id,square_order_id', ignoreDuplicates: false })
-  }
+  await saveImported('pos_sales', posSales as Array<Record<string, unknown>>, 'square_order_id', { ignoreExisting: true })
 }
 
 export async function runSquareFullSync(businessId: string): Promise<{

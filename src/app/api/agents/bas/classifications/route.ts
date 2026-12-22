@@ -71,10 +71,9 @@ async function _PATCH(req: Request) {
     .update({
       gst_treatment: body.gst_treatment,
       ato_tax_code: body.gst_treatment ? ataCodeMap[body.gst_treatment] : undefined,
-      classification_source: 'confirmed',
+      classification_source: 'manual', // 'confirmed' is not allowed; manual = the owner decided
       notes: body.notes,
       classified_at: new Date().toISOString(),
-      classified_by: 'owner',
     })
     .eq('id', id)
     .eq('business_id', biz.id)

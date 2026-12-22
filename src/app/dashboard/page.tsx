@@ -189,8 +189,8 @@ async function VisaDashboard({ business }: { business: any }) {
   ] = await Promise.all([
     // LIVE-REPAIR-3 — visa rows carry agent_id = the owner's user id (as /visa/clients/new inserts
     // them), not the business id. `business` was loaded with user_id = the signed-in user.
-    supabase.from('visa_clients').select('*').eq('agent_id', business.user_id).eq('application_status', 'active').limit(6),
-    supabase.from('visa_applications').select('*').eq('agent_id', business.user_id).eq('status', 'pending').limit(6),
+    supabase.from('visa_clients').select('*').eq('agent_id', business.user_id).in('application_status', ['in_progress', 'lodged', 'awaiting_decision', 'bridging']).limit(6),
+    supabase.from('visa_applications').select('*').eq('agent_id', business.user_id).in('status', ['not_started', 'in_progress', 'lodged', 'awaiting_decision']).limit(6),
     supabase.from('immigration_alerts').select('*').eq('is_read', false).order('detected_at', { ascending: false }).limit(6),
     supabase.from('visa_clients').select('id, full_name, visa_type, visa_expiry').eq('agent_id', business.user_id).not('visa_expiry', 'is', null).lte('visa_expiry', in90Days).neq('application_status', 'expired').limit(5),
     supabase.from('immigration_news').select('*').order('published_at', { ascending: false }).limit(5),
@@ -332,7 +332,7 @@ async function TradieProfessionalDashboard({ business }: { business: any }) {
     supabase.from('activity_log').select('*').eq('business_id', business.id).order('created_at', { ascending: false }).limit(8),
     supabase.from('bookings').select('*').eq('business_id', business.id).gte('booking_date', `${today}T00:00:00`).lte('booking_date', `${today}T23:59:59`).limit(10),
     supabase.from('bookings').select('amount').eq('business_id', business.id).gte('booking_date', startOfMonth),
-    supabase.from('quotes').select('*').eq('business_id', business.id).eq('status', 'pending').order('created_at', { ascending: false }).limit(5),
+    supabase.from('quotes').select('*').eq('business_id', business.id).eq('status', 'sent').order('created_at', { ascending: false }).limit(5),
     supabase.from('customers').select('*').eq('business_id', business.id).in('churn_risk', ['medium', 'high']).limit(5),
   ]);
 

@@ -19,12 +19,13 @@ async function _GET(req: NextRequest) {
   const monthStart = new Date()
   monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
 
-  const { data: logs } = await supabaseAdmin.from('reel_usage_log')
-    .select('cost_aud, duration_seconds, reel_mode, created_at')
+  const { data: logs, error } = await supabaseAdmin.from('reel_usage_log')
+    .select('cost_aud, duration_seconds, model, created_at')
     .eq('business_id', business_id)
     .gte('created_at', monthStart.toISOString())
     .order('created_at', { ascending: false })
 
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const total = (logs ?? []).reduce((s, r) => s + (r.cost_aud ?? 0), 0)
   return NextResponse.json({
     month: monthStart.toISOString().slice(0, 7),

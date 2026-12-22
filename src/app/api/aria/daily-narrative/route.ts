@@ -99,17 +99,9 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const raw = msg.content[0]?.type === 'text' ? msg.content[0].text : ''
   const narrative = parseLLMJsonOr<DailyNarrative>(raw, FALLBACK, 'aria/daily-narrative')
 
-  try {
-    const today = new Date().toISOString().slice(0, 10)
-    await supabase.from('pos_daily_briefings').upsert({
-      business_id: bid, briefing_date: today, briefing_type: 'ai_daily_narrative',
-      summary: [narrative.headline, narrative.pattern, narrative.action].filter(Boolean).join('\n'),
-      yesterday_revenue: summary?.totals?.gross_revenue ?? null,
-      yesterday_transactions: summary?.totals?.count ?? null,
-      top_products: summary?.top_products ?? null,
-      generated_at: new Date().toISOString(),
-    }, { onConflict: 'business_id,briefing_date' })
-  } catch (e) { console.error('[non-fatal]', e) }
+  // A save to pos_daily_briefings stood here with briefing_type 'ai_daily_narrative', which the table refuses
+  // (morning | evening), so it never kept one. Saving it as 'evening' would overwrite the real evening
+  // briefing, and nothing reads this one back: the screen shows it from the reply below.
 
   return NextResponse.json({ narrative, summary })
 }

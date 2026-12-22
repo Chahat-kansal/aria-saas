@@ -1,6 +1,9 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { noShowUpdate } from '@/lib/bookings/no-show'
+import { toAESTWallClock } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendSMS } from '@/lib/clicksend'
 import { NextResponse } from 'next/server'
@@ -136,26 +139,38 @@ export async function GET(req: Request) {
     }
   }
 
-  // No-show detection — confirmed bookings today that ended 30+ min ago
-  const { data: confirmedToday } = await supabaseAdmin
+  // No-show detection — confirmed bookings that ended 30+ min ago, on the VENUE's clock.
+  // BROKEN-WRITES-1 (B19): 'no_show' is not a status the table accepts, so none was ever saved while the
+  // response counted them as done. booking_time is venue time, so it is compared with venue time (this
+  // job runs once a day in UTC; yesterday's late bookings are picked up by the next run).
+  const yesterdayStr = new Date(now.getTime() - 86400000).toISOString().slice(0, 10)
+  const { data: confirmedToday, error: confirmedErr } = await supabaseAdmin
     .from('bookings')
-    .select('id,booking_time,duration_minutes')
-    .eq('booking_date', todayStr)
+    .select('id,business_id,booking_date,booking_time,duration_minutes')
+    .in('booking_date', [yesterdayStr, todayStr, tomorrowStr])
     .eq('status', 'confirmed')
+  if (confirmedErr) console.error('[booking-reminders] no-show read failed:', confirmedErr.message)
 
   const idsToMark: string[] = []
   for (const b of confirmedToday ?? []) {
     const bookingMin = toMin(b.booking_time as string | null)
     if (bookingMin === null) continue
+    const wall = toAESTWallClock(now.toISOString(), await resolveBusinessTimezone(b.business_id as string))
+    const venue = { date: wall.toISOString().slice(0, 10), minuteOfDay: wall.getUTCHours() * 60 + wall.getUTCMinutes() }
+    const day = String(b.booking_date).slice(0, 10)
+    if (day > venue.date) continue
     const endMin = bookingMin + ((b.duration_minutes as number | null) ?? 60)
-    if (nowMin >= endMin + 30) idsToMark.push(b.id as string)
+    if (day < venue.date || venue.minuteOfDay >= endMin + 30) idsToMark.push(b.id as string)
   }
 
   if (idsToMark.length > 0) {
-    await supabaseAdmin.from('bookings')
-      .update({ status: 'no_show', updated_at: new Date().toISOString() })
+    const { data: marked, error: markErr } = await supabaseAdmin.from('bookings')
+      .update(noShowUpdate(now))
       .in('id', idsToMark)
-    noShows = idsToMark.length
+      .eq('status', 'confirmed')
+      .select('id')
+    if (markErr) console.error('[booking-reminders] no-shows were not saved:', markErr.message)
+    noShows = marked?.length ?? 0
   }
 
   return NextResponse.json({ sent24h, sent24hEmail, sent2h, noShows })

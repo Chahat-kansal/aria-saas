@@ -22,11 +22,13 @@ async function _GET() {
   if (!bid) return NextResponse.json({ suppliers: [] });
 
   const since = new Date(Date.now() - 180 * 86400_000).toISOString();
-  const { data: pos } = await supabase.from('pos_purchase_orders')
-    .select('id, supplier_id, status, created_at, expected_at, received_at, total_amount, pos_suppliers(name)')
+  const { data: pos, error: posErr } = await supabase.from('pos_purchase_orders')
+    .select('id, supplier_id, status, created_at, expected_at:expected_date, received_at, total_amount:total, pos_suppliers(name)')
     .eq('business_id', bid)
     .gte('created_at', since)
     .limit(2000);
+
+  if (posErr) return NextResponse.json({ error: posErr.message }, { status: 500 });
 
   const rows = (pos ?? []) as unknown as PoRow[];
 

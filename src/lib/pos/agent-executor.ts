@@ -1,3 +1,4 @@
+import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { publishStoredWeek } from '@/lib/staff/roster-store'
@@ -35,7 +36,7 @@ async function executeReorder(
     .from('pos_purchase_orders')
     .insert({
       business_id: bid,
-      supplier_id: supplier_id ?? null,
+      supplier_id: supplierIdForDb(supplier_id),
       status: 'draft',
       subtotal: total,
       total,
@@ -65,16 +66,12 @@ async function executeReorder(
     const { error: itemsError } = await supabase.from('pos_purchase_order_items').insert(items)
     if (itemsError) {
       console.error('[agent-executor/reorder] items insert error:', itemsError.message)
+      return { ok: false, message: 'The order was created but its lines were not saved: ' + itemsError.message }
     }
   }
 
-  // Also update any matching purchase_order_drafts to approved
-  await supabase
-    .from('purchase_order_drafts')
-    .update({ status: 'approved' })
-    .eq('business_id', bid)
-    .eq('draft_type', 'agent_reorder')
-    .eq('status', 'pending_approval')
+  // Also approve the draft this decision was made with (and only that one)
+  await approveLinkedDraft(supabase, bid, (decData as { draft_id?: string | null }).draft_id)
 
   return {
     ok: true,

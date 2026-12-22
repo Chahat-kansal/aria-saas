@@ -37,7 +37,7 @@ async function _GET() {
       .order('urgency', { ascending: true }),
     supabaseAdmin
       .from('basiq_connections')
-      .select('status,updated_at')
+      .select('status,updated_at:created_at')
       .eq('business_id', biz.id)
       .eq('status', 'active')
       .maybeSingle(),
