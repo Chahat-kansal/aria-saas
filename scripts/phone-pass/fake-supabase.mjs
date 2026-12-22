@@ -1,0 +1,221 @@
+// PHONE-PASS — a pretend Supabase for looking at real screens with no real data.
+//   node scripts/phone-pass/fake-supabase.mjs [port]
+// Speaks enough PostgREST + GoTrue for the app: it returns ONLY the columns a route selects, rejects a column the
+// live table does not have (42703 / PGRST204), a value its CHECK refuses (23514) and a missing required value (23502),
+// and keeps writes in memory, so a save that never reads back shows up here the way it does for the owner.
+// Nothing leaves the machine. Rows are invented from the column names; no customer data is involved.
+//   POST /__mode {"mode":"full"|"empty"}   GET /__log   POST /__reset
+import http from 'node:http'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { BIZ, USER, OUTLET, OVERRIDES, FIXED_TABLES } from './fixtures.mjs'
+
+const here = p => fileURLToPath(new URL(p, import.meta.url))
+const TYPES = JSON.parse(readFileSync(here('./column-types.json'), 'utf8'))
+const SHAPE = JSON.parse(readFileSync(here('../db-shape/schema.json'), 'utf8'))
+const PORT = Number(process.argv[2] ?? 54399)
+const DAY = 86400000
+let mode = 'full', db = {}, log = []
+
+const typeOf = {}
+for (const [t, g] of Object.entries(TYPES)) { typeOf[t] = {}; for (const [ty, cs] of Object.entries(g)) for (const c of cs) typeOf[t][c] = ty.replace('!', '') }
+
+const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) } return h >>> 0 }
+export const uuid = (t, i) => { const h = hash(t).toString(16).padStart(8, '0'); return `${h}-0000-4000-8000-${String(i + 1).padStart(12, '0')}` }
+const FIRST = ['Aashi', 'Alexandria', 'Ben', 'Chloe', 'Dimitrios', 'Emily', 'Farah', 'Giuseppe', 'Hannah', 'Isaac', 'Jo', 'Katherine', 'Liam', 'Meet']
+const LAST = ['Gupta', 'Papadopoulos-Montgomery', 'Lee', 'Nguyen', 'Karagiannopoulos', 'Smith', 'Rahman', 'Di Bartolomeo', 'O’Shaughnessy', 'Tan', 'Wu', 'Featherstonehaugh', 'Brown', 'Patel']
+const THINGS = ['Flat White', 'Smashed Avocado on Sourdough with Whipped Feta and Dukkah', 'Almond Croissant', 'Iced Long Black', 'House-Made Granola with Seasonal Fruit', 'Banana Bread', 'Chai Latte', 'Bacon & Egg Roll', 'Single Origin Beans 1kg', 'Oat Milk 1L Carton', 'Sparkling Water', 'Sauvignon Blanc 750ml', 'Lemon Tart', 'Kids Hot Chocolate']
+const SENT = ['Morning trade is up on last week.', 'Oat milk will run out before Saturday at the current rate, so order two cartons with the Thursday delivery.', 'No action needed.', 'Three regulars have not been back in 30 days. A short message with a free coffee may bring them in.']
+const pick = (a, i) => a[i % a.length]
+const jwt = o => [{ alg: 'HS256', typ: 'JWT' }, o].map(x => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.') + '.stub'
+
+function value(t, c, i, now) {
+  const ty = typeOf[t][c], ck = SHAPE[t]?.ck?.[c]
+  if (c === 'id' && ty === 'uuid') return uuid(t, i)
+  if (c === 'business_id' || c.endsWith('_business_id')) return BIZ
+  if (c === 'user_id' || c === 'owner_id' || c === 'created_by_user') return USER
+  if (c === 'outlet_id') return OUTLET
+  if (/^(deleted|archived|voided|cancelled|revoked|dismissed|rolled_back|reverted|resolved|superseded)_(at|by)$/.test(c) || c === 'deleted_reason') return null
+  if (ck && ty === 'text') return ck[i % ck.length]
+  if (ty === 'uuid') {
+    for (const [ft, fks] of Object.entries(SHAPE[t]?.fk ?? {})) if (fks.some(f => f[0] === c)) return ft === 'auth.users' ? USER : ft === t ? null : uuid(ft, i % 12)
+    return uuid(c, i)
+  }
+  if (ty === 'bool') return !/voided|refund|blocked|is_test|is_internal|incognito|deleted|hidden|archived|training/.test(c) && (/active|enabled|visible|available/.test(c) || i % 3 !== 0)
+  // 22:30 UTC is 09:30 the NEXT day in Melbourne: a raw slice of it shows the wrong day and the wrong hour.
+  const future = /expires|valid_until|scheduled|due|next_|expected|eta|ends_at|_until|trial/.test(c)
+  if (ty === 'timestamptz') return new Date(Math.floor(now / DAY) * DAY - (future ? -(i + 1) : i + 1) * DAY + 22.5 * 3600000 + i * 7 * 60000).toISOString().replace('Z', '+00:00')
+  if (ty === 'date') return new Date(now + (future || /end/.test(c) ? i : /booking|start|event|shift/.test(c) ? i - 2 : -i) * DAY).toISOString().slice(0, 10)
+  if (ty === 'time') return `${String(8 + (i % 9)).padStart(2, '0')}:30:00`
+  if (/^(int|float|numeric)/.test(ty)) {
+    if (/pct|percent|rate$|score|confidence|probability/.test(c)) return /confidence|probability/.test(c) ? 0.72 : /_cents/.test(c) ? 3500 : (i * 13) % 100
+    if (/lat$|latitude/.test(c)) return -37.81
+    if (/lng$|lon$|longitude/.test(c)) return 144.96
+    if (/day_of_week|weekday|dow/.test(c)) return i % 7
+    if (/_cents$/.test(c)) return 1250 + i * 98765
+    if (/rating|stars/.test(c)) return 1 + (i % 5)
+    if (/hour/.test(c)) return i % 2 ? 7.5 : 8
+    if (/minutes|count|qty|quantity|points|stock|units|visits|size|days|stamps|order|index|position/.test(c)) return 3 + i * 17
+    if (/year/.test(c)) return 2026
+    return ty === 'numeric' ? Number((12.5 + i * 1234.56).toFixed(2)) : 3 + i * 11
+  }
+  if (ty === 'jsonb') return /items|lines|tags|steps|list|history|options|bullets|messages|shifts|products|recipients|hours$/.test(c) ? [] : {}
+  if (ty.startsWith('_')) return ty === '_text' ? ['regular', 'weekend brunch'] : []
+  if (ty !== 'text' && ty !== 'varchar') return null
+  if (/first_name/.test(c)) return pick(FIRST, i)
+  if (/last_name/.test(c)) return pick(LAST, i)
+  if (/email/.test(c)) return pick(FIRST, i).toLowerCase() + '.' + pick(LAST, i).toLowerCase().replace(/[^a-z]/g, '') + '@example.com'
+  if (/phone|mobile/.test(c)) return '0400 000 ' + String(100 + i)
+  if (/url|image|photo|logo|avatar|link|website/.test(c)) return null
+  if (/token|secret|hash|stripe|xero|square|lightspeed|shopify|payment_intent|_key$|external/.test(c)) return null
+  if (/colou?r/.test(c)) return pick(['#2D5240', '#7FB897', '#B45309', '#1D4ED8'], i)
+  if (/(customer|staff|owner|employee|user|author|contact|visitor|sender|guest|recipient|cashier|driver)_?(name|label)?$/.test(c) || (c === 'name' && /customer|staff|client|contact|user/.test(t))) return pick(FIRST, i) + ' ' + pick(LAST, i)
+  if (/supplier|vendor/.test(c) || (c === 'name' && /supplier/.test(t))) return pick(['Bidfood', 'Alexandria Fresh Produce & Gourmet Provisions Pty Ltd', 'Padre Coffee', 'Fonterra Dairy'], i)
+  if (/sku|barcode|code|number|reference|ref$/.test(c)) return 'A-' + String(100234 + i * 77)
+  if (/status/.test(c)) return pick(['active', 'pending', 'completed'], i)
+  if (/category/.test(c)) return pick(['Coffee', 'Breakfast & Brunch Specials', 'Retail', 'Bakery'], i)
+  if (/name|title|label|product|item/.test(c)) return pick(THINGS, i)
+  if (/type|kind|source|channel|method|platform|frequency|unit|currency|timezone|industry/.test(c)) return pick(['card', 'cash', 'online'], i)
+  if (/description|body|content|message|summary|reason|notes?|text|recommendation|comment|narrative|insight|detail|caption|reply|bio/.test(c)) return pick(SENT, i)
+  return null
+}
+function rowsOf(t) {
+  if (db[t]) return db[t]
+  if (mode === 'empty' && !FIXED_TABLES.includes(t)) return (db[t] = [])
+  const o = OVERRIDES[t], now = Date.now(), n = o?.count ?? 14, out = []
+  for (let i = 0; i < n; i++) {
+    const r = {}; for (const c of Object.keys(typeOf[t] ?? {})) r[c] = value(t, c, i, now)
+    const extra = typeof o?.row === 'function' ? o.row(i, now) : (o?.row ?? {})
+    for (const k of Object.keys(extra)) if (!(k in r)) console.log('FIXTURE column not in table', t, k)
+    out.push({ ...r, ...extra })
+  }
+  return (db[t] = out)
+}
+
+const split = s => { const out = []; let d = 0, q = false, cur = ''; for (const ch of s) { if (ch === '"') q = !q; if (!q && ch === '(') d++; if (!q && ch === ')') d--; if (ch === ',' && !d && !q) { out.push(cur); cur = '' } else cur += ch } if (cur) out.push(cur); return out }
+const unq = s => s.replace(/^"|"$/g, '')
+class PgError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code } }
+const needCol = (t, c) => { const base = c.split('->')[0]; if (!typeOf[t]) throw new PgError(404, 'PGRST205', `Could not find the table 'public.${t}' in the schema cache`); if (!(base in typeOf[t])) throw new PgError(400, '42703', `column ${t}.${base} does not exist`) }
+const cell = (r, c) => { const [b, ...p] = c.split(/->>?/); return p.reduce((v, k) => (v == null ? v : v[k]), r[b]) }
+const norm = v => { if (typeof v === 'string' && /^\d{4}-\d\d-\d\d[T ]/.test(v)) return Date.parse(v.replace(' ', '+')) || Date.parse(v); if (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)) return v; if (v !== '' && v != null && !isNaN(v) && typeof v !== 'boolean') return Number(v); return typeof v === 'boolean' ? String(v) : v }
+function cmp(a, b) { a = norm(a); b = norm(b); if (typeof a !== typeof b) { if (typeof a === 'string' && typeof b === 'number' && /^\d{4}-/.test(a)) a = Date.parse(a); else if (typeof b === 'string' && typeof a === 'number' && /^\d{4}-/.test(b)) b = Date.parse(b); else { a = String(a); b = String(b) } } return a < b ? -1 : a > b ? 1 : 0 }
+function test(t, r, c, expr) {
+  needCol(t, c)
+  const m = expr.match(/^(not\.)?([a-z]+)(?:\([a-z]+\))?\.([\s\S]*)$/); if (!m) return true
+  const [, not, op, raw] = m, v = cell(r, c)
+  let ok = true
+  if (op === 'is') ok = raw === 'null' ? v == null : String(v) === raw
+  else if (op === 'in') ok = split(raw.slice(1, -1)).map(unq).some(x => v != null && cmp(v, x) === 0)
+  else if (op === 'cs' || op === 'cd' || op === 'ov') ok = true
+  else if (op === 'like' || op === 'ilike') ok = v != null && new RegExp('^' + unq(raw).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '[\\s\\S]*') + '$', op === 'ilike' ? 'i' : '').test(String(v))
+  else if (op === 'fts' || op === 'plfts' || op === 'wfts') ok = true
+  else if (v == null) ok = false
+  else { const k = cmp(v, unq(raw)); ok = { eq: k === 0, neq: k !== 0, gt: k > 0, gte: k >= 0, lt: k < 0, lte: k <= 0 }[op] ?? true }
+  return not ? !ok : ok
+}
+function logic(t, r, kind, body) {
+  const parts = split(body.replace(/^\(|\)$/g, '')).map(p => {
+    const l = p.match(/^(not\.)?(or|and)(\([\s\S]*\))$/)
+    if (l) { const v = logic(t, r, l[2], l[3]); return l[1] ? !v : v }
+    const k = p.indexOf('.'); return test(t, r, p.slice(0, k), p.slice(k + 1))
+  })
+  return kind === 'or' ? parts.some(Boolean) : parts.every(Boolean)
+}
+function related(t, name, hint) {
+  const f = SHAPE[t]?.fk?.[name]; if (f) return { table: name, col: (f.find(x => x.includes(hint)) ?? f[0])[0], many: false }
+  for (const [ft, fks] of Object.entries(SHAPE[t]?.fk ?? {})) if (fks.some(x => x[0] === name || x[1] === name)) return { table: ft, col: fks.find(x => x.includes(name))[0], many: false }
+  const b = SHAPE[name]?.fk?.[t]; if (b) return { table: name, col: (b.find(x => x.includes(hint)) ?? b[0])[0], many: true }
+  throw new PgError(400, 'PGRST200', `Could not find a relationship between '${t}' and '${name}' in the schema cache`)
+}
+function project(t, r, sel) {
+  const out = {}
+  for (let p of split(sel || '*')) {
+    p = p.trim(); if (!p) continue
+    const e = p.match(/^(?:([\w]+):)?([\w]+)(?:!([\w]+))?(?:!(\w+))?\s*\(([\s\S]*)\)$/)
+    if (e) {
+      const rel = related(t, e[2], e[3]), key = e[1] ?? e[2]
+      if (!typeOf[rel.table]) { out[key] = null; continue }
+      const rows = rel.many ? rowsOf(rel.table).filter(x => x[rel.col] === r.id).slice(0, 4) : rowsOf(rel.table).filter(x => x.id === r[rel.col]).slice(0, 1)
+      if (/^count\b/.test(e[5])) { out[key] = [{ count: rows.length }]; continue }
+      if (!rows.length) project(rel.table, {}, e[5]) // still checks the column names
+      out[key] = rel.many ? rows.map(x => project(rel.table, x, e[5])) : rows[0] ? project(rel.table, rows[0], e[5]) : null
+      continue
+    }
+    if (p === '*') { Object.assign(out, r); continue }
+    const a = p.match(/^(?:(\w+):)?([^:]+?)(?:::\w+)?$/), c = a?.[2] ?? p
+    if (/\.(sum|avg|count|max|min)\(\)$|^count\(\)$/.test(p)) { out.count = 0; continue }
+    needCol(t, c); out[a?.[1] ?? c.split(/->>?/).pop()] = cell(r, c) ?? null
+  }
+  return out
+}
+const SKIP = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'])
+function find(t, q) {
+  const all = rowsOf(t)
+  const go = r => { for (const [k, v] of q) { if (SKIP.has(k)) continue; if (k === 'or' || k === 'and') { if (!logic(t, r, k, v)) return false } else if (k.includes('.')) continue; else if (!test(t, r, k, v)) return false } return true }
+  if (!all.length) go(Object.fromEntries(Object.keys(typeOf[t]).map(c => [c, null])))
+  const rows = all.filter(go)
+  for (const o of split(q.get('order') ?? '').reverse()) { const [c, ...f] = o.split('.'); if (c.includes('(')) continue; needCol(t, c); const s = f.includes('desc') ? -1 : 1; rows.sort((a, b) => a[c] == null ? 1 : b[c] == null ? -1 : s * cmp(a[c], b[c])) }
+  return rows
+}
+function checkRow(t, r, insert) {
+  for (const k of Object.keys(r)) {
+    if (!(k in typeOf[t])) throw new PgError(400, 'PGRST204', `Could not find the '${k}' column of '${t}' in the schema cache`)
+    const ck = SHAPE[t]?.ck?.[k]; if (ck && r[k] != null && !ck.includes(r[k])) throw new PgError(400, '23514', `new row for relation "${t}" violates check constraint on "${k}": ${r[k]}`)
+    if (typeOf[t][k] === 'uuid' && r[k] != null && !/^[0-9a-f-]{36}$/i.test(r[k])) throw new PgError(400, '22P02', `invalid input syntax for type uuid: "${r[k]}"`)
+  }
+  for (const k of SHAPE[t]?.req ?? []) if (k !== 'id' && ((insert || k in r)) && r[k] == null) throw new PgError(400, '23502', `null value in column "${k}" of relation "${t}" violates not-null constraint`)
+}
+const blank = t => Object.fromEntries(Object.entries(typeOf[t]).map(([c, ty]) => [c, c === 'id' ? uuid(t + '-new', rowsOf(t).length + log.length) : c === 'status' ? (SHAPE[t]?.ck?.status?.[0] ?? 'active') : c === 'is_active' ? true : /^(created|updated)_at$/.test(c) ? new Date().toISOString() : ty === 'bool' ? false : null]))
+
+const user = { id: USER, aud: 'authenticated', role: 'authenticated', email: 'owner@example.com', email_confirmed_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Sam Owner' }, factors: [], identities: [] }
+export const session = () => ({ access_token: jwt({ sub: USER, role: 'authenticated', email: user.email, exp: 4102444800, session_id: uuid('session', 0), aal: 'aal1' }), token_type: 'bearer', expires_in: 3600000, expires_at: 4102444800, refresh_token: 'stub', user })
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'), path = url.pathname
+  const chunks = []; for await (const c of req) chunks.push(c)
+  const cors = { 'access-control-allow-origin': req.headers.origin ?? '*', 'access-control-allow-headers': req.headers['access-control-request-headers'] ?? '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' }
+  const send = (s, b, h = {}) => { res.writeHead(s, { 'content-type': 'application/json', ...cors, ...h }); res.end(b === undefined ? '' : JSON.stringify(b)) }
+  if (req.method === 'OPTIONS') return send(204)
+  let body = null; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null } catch { /* a file upload */ }
+  if (path === '/__mode') { mode = body.mode; db = {}; log = []; return send(200, { mode }) }
+  if (path === '/__reset') { db = {}; log = []; return send(200, {}) }
+  if (path === '/__log') return send(200, log)
+  if (path === '/__session') return send(200, session())
+  if (path.startsWith('/auth/v1/user')) return send(200, user)
+  if (path.startsWith('/auth/v1/token')) return send(200, session())
+  if (path.startsWith('/auth/v1/admin/users')) return send(200, path.split('/').length > 5 ? user : { users: [user] })
+  if (path.startsWith('/auth/v1')) return send(200, {})
+  if (path.startsWith('/storage/v1')) return send(200, req.method === 'GET' ? [] : { signedURL: '/none', Key: 'none' })
+  if (!path.startsWith('/rest/v1/')) return send(404, {})
+  const t = path.slice(9), q = url.searchParams, one = (req.headers.accept ?? '').includes('pgrst.object')
+  try {
+    if (t.startsWith('rpc/')) { log.push({ rpc: t.slice(4), body }); return send(200, []) }
+    if (!typeOf[t]) throw new PgError(404, 'PGRST205', `Could not find the table 'public.${t}' in the schema cache`)
+    let rows
+    if (req.method === 'POST') {
+      rows = (Array.isArray(body) ? body : [body]).map(b => {
+        checkRow(t, b, true)
+        const keys = (q.get('on_conflict') ?? '').split(',').filter(Boolean), ex = /resolution=/.test(req.headers.prefer ?? '') ? rowsOf(t).find(r => (keys.length ? keys : ['id']).every(k => b[k] != null && r[k] === b[k])) : null
+        if (ex) return Object.assign(ex, b)
+        const r = { ...blank(t), ...b }; rowsOf(t).push(r); return r
+      })
+    } else if (req.method === 'PATCH') { checkRow(t, body, false); rows = find(t, q); rows.forEach(r => Object.assign(r, body)) }
+    else if (req.method === 'DELETE') { rows = find(t, q); db[t] = rowsOf(t).filter(r => !rows.includes(r)) }
+    else rows = find(t, q)
+    if (req.method !== 'GET' && req.method !== 'HEAD') log.push({ write: req.method, table: t, n: rows.length, body })
+    const total = rows.length, off = Number(q.get('offset') ?? 0), lim = q.get('limit')
+    rows = rows.slice(off, lim ? off + Number(lim) : 1000 + off)
+    const probe = Object.fromEntries(Object.keys(typeOf[t]).map(c => [c, null])); project(t, probe, q.get('select') ?? '*')
+    const out = rows.map(r => project(t, r, q.get('select') ?? '*'))
+    const range = { 'content-range': `${out.length ? `${off}-${off + out.length - 1}` : '*'}/${total}` }
+    if (req.method === 'HEAD') { res.writeHead(200, { ...cors, ...range }); return res.end() }
+    if (req.method !== 'GET' && !/return=representation/.test(req.headers.prefer ?? '')) return send(req.method === 'POST' ? 201 : 204, undefined, range)
+    if (one) return out.length === 1 ? send(200, out[0], range) : send(406, { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned', details: `The result contains ${out.length} rows` })
+    return send(req.method === 'POST' ? 201 : 200, out, range)
+  } catch (e) {
+    const err = { error: `${req.method} ${t}`, code: e.code ?? 'STUB', message: e.message, query: url.search.slice(0, 300) }
+    log.push(err); console.log(JSON.stringify(err))
+    return send(e.status ?? 500, { code: e.code ?? 'STUB', message: e.message, details: null, hint: null })
+  }
+})
+server.listen(PORT, '127.0.0.1', () => console.log('fake supabase on ' + PORT))
