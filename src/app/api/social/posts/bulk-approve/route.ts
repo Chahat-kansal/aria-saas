@@ -48,14 +48,18 @@ async function _POST(req: Request) {
   for (const post of ownedPosts) {
     // Determine new status
     const newStatus = publish_now
-      ? 'publishing'
+      ? 'approved' // the publish call below moves it on; 'publishing' is refused and took the approval with it
       : post.scheduled_for
         ? 'scheduled'
         : 'approved'
 
-    await supabase.from('social_posts')
+    const { error: apprErr } = await supabase.from('social_posts')
       .update({ approval_status: 'approved', status: newStatus })
       .eq('id', post.id)
+    if (apprErr) {
+      console.error('[bulk-approve] not approved:', post.id, apprErr.message)
+      continue
+    }
 
     approved++
 

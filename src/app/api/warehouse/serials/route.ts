@@ -36,12 +36,13 @@ async function _GET(req: Request) {
     .from('warehouse_serials')
     .select('*')
     .eq('business_id', business_id)
-    .order('created_at', { ascending: false });
+    .order('received_at', { ascending: false });
 
   if (item_id) query = query.eq('item_id', item_id);
   if (status) query = query.eq('status', status);
 
-  const { data } = await query.limit(500);
+  const { data, error: readErr } = await query.limit(500);
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
   return NextResponse.json({ serials: data ?? [] });
 }
 

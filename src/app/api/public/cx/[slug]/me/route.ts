@@ -79,7 +79,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       .maybeSingle(),
     supabaseAdmin
       .from('loyalty_preload_ledger')
-      .select('id, amount, type, description, created_at')
+      .select('id, amount, type:entry_type, description:note, created_at')
       .eq('business_id', bid)
       .eq('customer_id', cx.id)
       .order('created_at', { ascending: false })

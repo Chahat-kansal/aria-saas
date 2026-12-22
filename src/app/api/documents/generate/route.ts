@@ -97,7 +97,7 @@ function hydratePayslip(template: string, run: Record<string, unknown>, lines: R
       tax_withheld: dollar(Number(line.tax_withheld_cents ?? 0)),
       super_rate: String(line.superannuation_rate ?? 11.5),
       super_amount: dollar(Number(line.super_cents ?? 0)),
-      net_pay: dollar(Number(line.net_pay_cents ?? 0)),
+      net_pay: dollar(Number(line.net_pay_cents ?? line.net_estimate_cents ?? 0)),
       ytd_gross: dollar(Number(line.ytd_gross_cents ?? 0)),
       ytd_tax: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.tax_withheld_cents ?? 0) / Math.max(Number(line.gross_pay_cents ?? 1), 1))),
       ytd_super: dollar(Math.round(Number(line.ytd_gross_cents ?? 0) * Number(line.superannuation_rate ?? 11.5) / 100)),
@@ -205,15 +205,10 @@ Brand color: #2D5240 (dark green).`,
     return NextResponse.json({ error: 'Generation failed' }, { status: 500 })
   }
 
-  // Cache for this business
-  await supabaseAdmin.from('document_templates').upsert({
-    business_id, type,
-    name: biz.name + ' ' + type,
-    html_template: html,
-    is_default: true,
-    created_by: 'aria',
-    updated_at: new Date().toISOString(),
-  }, { onConflict: 'business_id,type,is_default' }).then(undefined, () => {})
+  // BROKEN-WRITES-1 — a "cache" write stood here. It was refused every time (no unique index for its
+  // conflict target) and that was lucky: `html` is a FINISHED document with this customer's name and
+  // figures in it, and the read above would have handed it back for the next customer's invoice. Not
+  // saved until a template without data in it exists.
 
   return NextResponse.json({ html, source: 'generated' })
 }

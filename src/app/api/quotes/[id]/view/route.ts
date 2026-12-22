@@ -17,18 +17,19 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!quote) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const newCount = ((quote.view_count as number | null) ?? 0) + 1
-  const newStatus = (quote.status === 'sent') ? 'viewed' : quote.status
-
-  await Promise.all([
+  // The quote stays 'sent': 'viewed' is not a status the table allows, and it lost the view count with it.
+  // "Viewed" is view_count > 0.
+  const [viewRes, countRes] = await Promise.all([
     supabaseAdmin.from('quote_views').insert({
       quote_id: id, ip_address: ip, user_agent: ua,
     }),
     supabaseAdmin.from('quotes').update({
       view_count: newCount,
       last_viewed_at: new Date().toISOString(),
-      status: newStatus,
     }).eq('id', id),
   ])
+  if (viewRes.error) console.error('[quotes/view] view not logged:', viewRes.error.message)
+  if (countRes.error) return NextResponse.json({ error: countRes.error.message }, { status: 500 })
 
   return NextResponse.json({ ok: true, view_count: newCount })
 }

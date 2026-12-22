@@ -30,9 +30,10 @@ export async function POST(req: NextRequest) {
 
   if (v2vJob) {
     if (status === 'ERROR') {
-      await supabaseAdmin.from('reel_v2v_jobs')
-        .update({ status: 'error', updated_at: new Date().toISOString() })
+      const { error: failErr } = await supabaseAdmin.from('reel_v2v_jobs')
+        .update({ status: 'error' })
         .eq('id', v2vJob.id)
+      if (failErr) console.error('[fal-webhook] v2v failure not saved:', failErr.message)
       return NextResponse.json({ ok: true }, { status: 200 })
     }
     const p = body?.payload ?? {}
@@ -55,9 +56,13 @@ export async function POST(req: NextRequest) {
         console.error('[fal-webhook] blob copy failed for v2v job', v2vJob.id, blobErr)
         // Still store the raw fal URL as fallback (will expire, but better than nothing)
       }
-      await supabaseAdmin.from('reel_v2v_jobs')
-        .update({ status: 'done', output_url: blobUrl, updated_at: new Date().toISOString() })
+      const { error: doneErr } = await supabaseAdmin.from('reel_v2v_jobs')
+        .update({ status: 'done', result_url: blobUrl })
         .eq('id', v2vJob.id)
+      if (doneErr) {
+        console.error('[fal-webhook] v2v result not saved:', doneErr.message)
+        return NextResponse.json({ error: 'not saved' }, { status: 500 }) // so the sender tries again
+      }
       console.log('[fal-webhook] v2v job', v2vJob.id, 'complete ->', blobUrl.slice(0, 80))
     }
     return NextResponse.json({ ok: true }, { status: 200 })

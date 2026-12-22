@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -274,13 +275,15 @@ export async function POST(req: Request) {
           if (replyText === '\0STALL') {
             // Retry with an explicit anti-stall correction in the system prompt
             console.warn('[instore/chat] stall detected, retrying', { business_id })
-            await supabaseAdmin.from('aria_ai_calls').insert({
+            await logAICallSafe({
               business_id,
               agent_key: 'public/instore/chat',
+              provider: 'anthropic',
+              role: 'chat',
               model_id: 'claude-haiku-4-5-20251001',
               request_summary: 'instore-kiosk-stall-detected',
               success: false,
-            }).then(undefined, () => null)
+            })
 
             const correctedPrompt = systemPrompt + '\n\nYour previous reply contained a stall phrase. The product catalogue is RIGHT HERE. Answer the customer NOW using the catalogue. Never write "let me check" or "give me a sec".'
             replyText = await streamOneReply(controller, correctedPrompt)
@@ -289,13 +292,15 @@ export async function POST(req: Request) {
               // Second stall — emit a hardcoded helpful fallback
               const fallback = "Honestly, your best bet right now is asking the staff — they'll know."
               replyText = fallback
-              await supabaseAdmin.from('aria_ai_calls').insert({
+              await logAICallSafe({
                 business_id,
                 agent_key: 'public/instore/chat',
+                provider: 'anthropic',
+                role: 'chat',
                 model_id: 'claude-haiku-4-5-20251001',
                 request_summary: 'instore-kiosk-stall-fallback',
                 success: false,
-              }).then(undefined, () => null)
+              })
             }
           }
 

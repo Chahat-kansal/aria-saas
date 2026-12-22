@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { countedUpdate, toCountItem } from '@/lib/warehouse/cycle-count-row'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -22,20 +23,24 @@ async function _POST(req: Request) {
     if (c.counted_qty === null || c.counted_qty === undefined) continue;
 
     // Get expected
-    const { data: row } = await supabase.from('warehouse_cycle_counts').select('expected_qty, item_id').eq('id', c.id).single();
-    if (!row) continue;
-    const variance = c.counted_qty - (row.expected_qty ?? 0);
+    const { data: stored, error: rowErr } = await supabase.from('warehouse_cycle_counts').select('*').eq('id', c.id).eq('business_id', business_id).maybeSingle();
+    if (rowErr) return NextResponse.json({ error: rowErr.message, results }, { status: 500 });
+    if (!stored) continue;
+    const row = toCountItem(stored);
+    const { variance, update } = countedUpdate(row, Number(c.counted_qty));
 
     // Update cycle count record
-    await supabase.from('warehouse_cycle_counts')
-      .update({ counted_qty: c.counted_qty, variance, status: 'completed', counted_at: new Date().toISOString() })
-      .eq('id', c.id);
+    const { error: countErr } = await supabase.from('warehouse_cycle_counts')
+      .update(update)
+      .eq('id', c.id).eq('business_id', business_id);
+    if (countErr) return NextResponse.json({ error: 'A count was not saved: ' + countErr.message, results }, { status: 500 });
 
     // Update actual stock
-    await supabase.from('pos_products')
+    const { error: stockErr } = await supabase.from('pos_products')
       .update({ stock_quantity: c.counted_qty })
       .eq('id', row.item_id)
       .eq('business_id', business_id);
+    if (stockErr) return NextResponse.json({ error: 'The count was saved, but stock was not changed: ' + stockErr.message, results }, { status: 500 });
 
     // Log movement if variance
     if (variance !== 0) {
@@ -66,14 +71,15 @@ async function _GET(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const status = searchParams.get('status') ?? 'pending';
-  const { data } = await supabase.from('warehouse_cycle_counts')
+  const { data, error: readErr } = await supabase.from('warehouse_cycle_counts')
     .select('*')
     .eq('business_id', business_id)
-    .eq('status', status)
-    .order('counted_at', { ascending: false })
+    .in('status', status === 'pending' ? ['scheduled', 'in_progress'] : [status])
+    .order('scheduled_date', { ascending: false })
     .limit(100);
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
 
-  return NextResponse.json({ items: data ?? [] });
+  return NextResponse.json({ items: (data ?? []).map(toCountItem) });
 }
 
 export const GET = withErrorCapture('warehouse/cycle-count/submit', _GET)

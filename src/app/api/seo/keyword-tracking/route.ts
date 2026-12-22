@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -120,11 +121,11 @@ async function _POST(req: Request) {
       .select('*')
       .single()
 
-    waitUntil((async () => { await supabaseAdmin.from('aria_ai_calls').insert({
-      business_id, agent_key: 'seo_keyword_tracking', model_id: 'system', role: 'other',
+    waitUntil(logAICallSafe({
+      business_id, agent_key: 'seo_keyword_tracking', provider: 'other', model_id: 'system', role: 'other',
       success: true, request_summary: 'rank check: ' + keyword.trim(),
       response_summary: 'position: ' + (position ?? 'not ranked'),
-    }) })())
+    }))
 
     return NextResponse.json({ ranking: updated })
   }
@@ -144,11 +145,11 @@ async function _POST(req: Request) {
 
   if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 500 })
 
-  waitUntil((async () => { await supabaseAdmin.from('aria_ai_calls').insert({
-    business_id, agent_key: 'seo_keyword_tracking', model_id: 'system', role: 'other',
+  waitUntil(logAICallSafe({
+    business_id, agent_key: 'seo_keyword_tracking', provider: 'other', model_id: 'system', role: 'other',
     success: true, request_summary: 'add + rank check: ' + keyword.trim(),
     response_summary: 'position: ' + (position ?? 'not ranked'),
-  }) })())
+  }))
 
   return NextResponse.json({ ranking: inserted }, { status: 201 })
 }

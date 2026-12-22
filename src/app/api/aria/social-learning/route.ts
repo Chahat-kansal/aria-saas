@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { postsWithEngagement, type PostWithEngagement } from '@/lib/community/post-engagement'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -30,16 +31,11 @@ async function _GET(req: Request) {
   const biz = await supabaseAdmin.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).maybeSingle()
   if (!biz.data) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  let items: Array<{ post_type: string; likes_count: number; comments_count: number; saves_count: number; created_at: string; content: string }> = []
+  let items: PostWithEngagement[] = []
   try {
-    const { data: posts } = await supabaseAdmin
-      .from('community_posts')
-      .select('post_type, likes_count, comments_count, saves_count, created_at, content')
-      .eq('business_id', business_id)
-      .order('created_at', { ascending: false })
-      .limit(30)
-    items = (posts ?? []) as Array<{ post_type: string; likes_count: number; comments_count: number; saves_count: number; created_at: string; content: string }>
-  } catch {
+    items = await postsWithEngagement(business_id, 30)
+  } catch (e) {
+    console.error('[community engagement]', (e as Error).message)
     return NextResponse.json({ insights: ['Post at least 5 times to unlock Aria learning insights'], top_content_type: null, best_day: null, best_hour: null })
   }
 

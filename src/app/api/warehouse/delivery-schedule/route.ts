@@ -39,11 +39,12 @@ async function _GET(req: Request) {
   today.setHours(0, 0, 0, 0)
 
   // Fetch all suppliers with delivery schedules
-  const { data: suppliers } = await supabaseAdmin
+  const { data: suppliers, error: supErr } = await supabaseAdmin
     .from('pos_suppliers')
-    .select('id, name, short_code, delivery_days, order_cutoff_days, lead_time_days')
+    .select('id, name, short_code, delivery_days, order_cutoff_days')
     .eq('business_id', business_id)
-    .eq('is_active', true)
+
+  if (supErr) return NextResponse.json({ error: supErr.message }, { status: 500 })
 
   // Fetch products with low stock for urgent alerts
   const { data: products } = await supabaseAdmin
@@ -135,7 +136,7 @@ async function _GET(req: Request) {
     const stockDays = avgDaily > 0 ? Number(p.stock_quantity ?? 0) / avgDaily : 999
     const supplier = p.supplier_id ? supplierMap.get(p.supplier_id) : null
     if (!supplier) continue
-    const leadDays = supplier.lead_time_days ?? 5
+    const leadDays = 5 // pos_suppliers records no lead time
 
     if (stockDays <= leadDays + 1) {
       // Find next cutoff day from today

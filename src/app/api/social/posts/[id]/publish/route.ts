@@ -69,9 +69,9 @@ async function _POST(req: Request, { params }: Params) {
 
   {
     const { error: e } = await scopeToPost(db.from('social_posts')
-      .update({ status: 'publishing' })
+      .update({ status: 'generating' }) // in progress; 'publishing' is not allowed, so the post stayed 'scheduled' and could be sent twice
       .eq('id', id))
-    if (e) console.error('[social/publish] status=publishing update failed:', e.message)
+    if (e) console.error('[social/publish] in-progress status update failed:', e.message)
   }
 
   try {

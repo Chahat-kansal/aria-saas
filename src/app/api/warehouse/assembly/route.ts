@@ -170,15 +170,18 @@ async function _PATCH(req: Request) {
         }
       }
 
-      try {
-        await supabase.from('stock_movements').insert({
+      if (order.finished_item_id) {
+        const { data: fin } = await supabase.from('pos_products').select('stock_quantity')
+          .eq('id', order.finished_item_id as string).eq('business_id', business_id).maybeSingle();
+        const { error: moveErr } = await supabase.from('stock_movements').insert({
           business_id,
-          reference_type: 'production',
-          reference_id: id,
+          item_id: String(order.finished_item_id),
+          movement_type: 'production',
+          quantity_added: qty_produced,
+          new_stock: Number(fin?.stock_quantity ?? 0),
           notes: `Assembly order ${order.order_number as string} completed`,
         });
-      } catch {
-        // non-fatal
+        if (moveErr) console.error('[warehouse/assembly] movement not logged:', moveErr.message);
       }
     }
   }

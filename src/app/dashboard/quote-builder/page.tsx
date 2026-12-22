@@ -68,7 +68,7 @@ export default function QuoteBuilderPage() {
   useEffect(() => {
     fetch('/api/aria/generate-quote')
       .then(r => r.json())
-      .then(d => { setHistory(d.quotes ?? []); setHistoryLoading(false) })
+      .then(d => { setHistory((d.quotes ?? []).map((q: { status: string; view_count: number | null }) => q.status === 'sent' && (q.view_count ?? 0) > 0 ? { ...q, status: 'viewed' } : q)); setHistoryLoading(false) })
       .catch(() => setHistoryLoading(false))
   }, [])
 
@@ -171,7 +171,7 @@ export default function QuoteBuilderPage() {
 
   function renderHistoryCard(q: SavedQuote) {
     const daysSent = q.sent_at ? daysSince(q.sent_at) : null
-    const showFollowUpBanner = q.status === 'sent' && daysSent !== null && daysSent >= 3 && !followUps[q.id]?.sent
+    const showFollowUpBanner = (q.status === 'sent' || q.status === 'viewed') && daysSent !== null && daysSent >= 3 && !followUps[q.id]?.sent
     const fu = followUps[q.id]
     return (
       <div key={q.id} onClick={() => setSelectedQuote(q === selectedQuote ? null : q)}

@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -137,14 +138,17 @@ Rules:
   const inputTokens = msg.usage.input_tokens;
   const outputTokens = msg.usage.output_tokens;
 
-  await supabaseAdmin.from('aria_ai_calls').insert({
+  await logAICallSafe({
     business_id,
     agent_key: 'recipe_cost_optimiser',
-    prompt,
-    response: text,
-    model: 'claude-haiku-4-5-20251001',
-    tokens_used: inputTokens + outputTokens,
-    cost_cents: Math.round((inputTokens * 0.00025 + outputTokens * 0.00125) * 100),
+    provider: 'anthropic',
+    role: 'analysis',
+    model_id: 'claude-haiku-4-5-20251001',
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    success: true,
+    request_summary: 'recipe cost optimiser: ' + recipe.name,
+    response_summary: text.slice(0, 200),
   });
 
   const topSaving = suggestions.reduce<Suggestion | null>(

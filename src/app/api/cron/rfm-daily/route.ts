@@ -25,7 +25,7 @@ async function _GET(req: Request) {
   const twelveMonthsAgo = new Date(now); twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
   // Fetch all customers with their recent sales
-  const { data: customers } = await supabase.from('customers').select('id,business_id').limit(5000);
+  const { data: customers } = await supabase.from('customers').select('id,business_id,name').limit(5000);
   if (!customers?.length) return NextResponse.json({ processed: 0 });
 
   // Get all sales last 12 months grouped by customer
@@ -89,12 +89,14 @@ async function _GET(req: Request) {
     processed++;
   }
 
+  const nameOf = new Map(customers.map(c => [c.id as string, c.name as string]));
   // Upsert in batches of 500 — individual updates at 5k scale would timeout
   for (let i = 0; i < updates.length; i += 500) {
     const batch = updates.slice(i, i + 500);
     const { error } = await supabase.from('customers').upsert(
       batch.map(u => ({
         id: u.id,
+        name: nameOf.get(u.id) ?? 'Unknown', // NOT NULL: an upsert without it was refused for every customer
         rfm_score: u.rfm_score,
         rfm_score_numeric: u.rfm_score_numeric,
         customer_segment: u.customer_segment,

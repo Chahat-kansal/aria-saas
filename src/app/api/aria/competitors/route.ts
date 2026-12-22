@@ -151,8 +151,12 @@ async function _GET(req: Request) {
         competitor_url: c.website ?? null,
         is_active: true,
       }))
-      await supabase.from('aria_competitor_watches')
+      // BROKEN-WRITES-1 — PARKED. This upsert has never saved a row (no unique index on these two columns).
+      // Making it work would put EVERY competitor the scan finds on the daily watch: one Places lookup and one
+      // web-search model call per competitor per day. That is a spending decision, so it stays off and says so.
+      const { error: watchErr } = await supabase.from('aria_competitor_watches')
         .upsert(watchRows, { onConflict: 'business_id,competitor_name', ignoreDuplicates: true })
+      if (watchErr) console.warn('[competitors] not added to the daily watch (parked):', watchErr.message)
     }
 
     return NextResponse.json({ competitors, from_cache: false })
