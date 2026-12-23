@@ -351,7 +351,7 @@ export default function StaffProfilePage() {
           {row('Position', member.position, inp('position'))}
           {row('Employment type', member.employment_type?.replace('_', ' '),
             sel('employment_type', ['full_time','part_time','casual','contractor']))}
-          {row('Status', member.status, sel('status', ['active','inactive','terminated']))}
+          {row('Status', member.status, sel('status', ['active','on_leave','terminated']))}
           {row('Start date', member.start_date, inp('start_date', 'date'))}
           {row('Date of birth', member.date_of_birth, inp('date_of_birth', 'date'))}
           {row('Work email', member.work_email, inp('work_email', 'email'))}

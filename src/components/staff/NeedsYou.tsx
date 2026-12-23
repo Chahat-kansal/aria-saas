@@ -56,6 +56,7 @@ export function NeedsYou({ venue }: { venue: string }) {
     ...d.papers.map((x, i) => <Row key={'p' + i} tone={x.expired ? C.red : undefined} act={<Link href={`/dashboard/staff/${x.staff_id}`} style={btn()}>Open</Link>}><b>{x.name}</b>: {x.what} {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.next_shift ? <Small>Next on {day(x.next_shift)} {hm(x.next_shift)}</Small> : null}</Row>),
     ...(d.dates ?? []).map((x, i) => <Row key={'dt' + i} act={<Link href="/dashboard/staff/people" style={btn()}>Open</Link>}><b>{x.name}</b>: {x.words}<Small>{day(x.on)}{x.on < d.today ? ', already past' : ''}</Small></Row>),
     ...(d.not_confirmed.length ? [<Row key="nc" act={<Link href="/dashboard/staff/messages" style={btn()}>Message</Link>}><b>Not confirmed yet</b> for the next two days<Small>{d.not_confirmed.slice(0, 5).map(x => `${x.name} ${day(x.start)} ${hm(x.start)}`).join(', ')}{d.not_confirmed.length > 5 ? ` and ${d.not_confirmed.length - 5} more` : ''}</Small></Row>] : []),
+    ...(d.rates_note ? [<Row key="rates"><b>Award rates</b><Small>{d.rates_note}</Small></Row>] : []),
     ...(d.sheets.look + d.sheets.clean ? [<Row key="ts" act={<Link href={`/dashboard/staff/timesheets?week=${d.sheets.weeks[0]}`} style={btn(true)}>Check</Link>}><b>Timesheets</b><Small>{[d.sheets.look ? `${d.sheets.look} need a look` : '', d.sheets.clean ? `${d.sheets.clean} clean, ready to approve in one tap` : ''].filter(Boolean).join(', ')}</Small></Row>] : []),
   ]
   const shown = all ? rows : rows.slice(0, 5)

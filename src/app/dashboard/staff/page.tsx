@@ -1050,6 +1050,7 @@ export default function StaffPage() {
         <Link href="/dashboard/staff/handbook" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Handbook</Link>
         <Link href="/dashboard/staff/away" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Someone is away</Link>
         <Link href="/dashboard/staff/rules" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Roster rules</Link>
+        <Link href="/dashboard/staff/import" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Import staff</Link>
         <Link href="/dashboard/staff/permissions" style={{ ...tabBtnStyle(false), textDecoration: 'none' }}>Permissions</Link>
       </div>
       {tab === 'schedule' && bid && <ScheduleTab bid={bid} />}

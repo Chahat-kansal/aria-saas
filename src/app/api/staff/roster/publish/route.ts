@@ -89,7 +89,7 @@ async function _POST(req: Request) {
   // TEAM-3 — a stop the owner switched on themselves (Staff, Roster rules). With none on, nothing here refuses a publish.
   try {
     const rules = await loadTeamRules(bid)
-    if (rules.block_lapsed || rules.block_rest || rules.block_over_38) {
+    if (rules.block_lapsed || rules.block_rest || rules.block_over_38 || rules.block_training) {
       const no = stopped((await checkWeek(bid, weekStart, shifts, site)).breaches, rules)
       if (no.length) return NextResponse.json({ error: `Not published, because of your own roster rules. ${no.map(b => b.text).join(' ')} Change the shift, or switch the rule off in Roster rules.`, stops: no.map(b => b.text) }, { status: 409 })
     }

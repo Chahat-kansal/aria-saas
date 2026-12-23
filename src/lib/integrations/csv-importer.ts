@@ -33,7 +33,7 @@ function normaliseHeader(h: string): string {
   return h.toLowerCase().trim().replace(/[_\-]/g, ' ')
 }
 
-function parseCSV(text: string): { headers: string[]; rows: Record<string, string>[] } {
+export function parseCSV(text: string): { headers: string[]; rows: Record<string, string>[] } {
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
   if (!lines.length) return { headers: [], rows: [] }
 

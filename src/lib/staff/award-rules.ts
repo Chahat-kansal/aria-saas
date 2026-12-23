@@ -200,6 +200,12 @@ export function breaksFor(rules: AwardRules, hours: number): BreakRow | null {
   return hit
 }
 /** Unpaid meal-break minutes a shift needs: the most any candidate award asks for. */
+/** Award rates change each year from 1 July. A sentence once a 1 July has passed since the awards were read, or null. */
+export function ratesStale(today: string, awards: VerifiedAwardKind[] = []): string | null {
+  const read = [...(awards.length ? awards : Object.keys(AWARD_RULES) as VerifiedAwardKind[])].map(k => AWARD_RULES[k].read_on).sort()[0], july = today.slice(5) >= '07-01' ? `${today.slice(0, 4)}-07-01` : `${Number(today.slice(0, 4)) - 1}-07-01`
+  return read < july ? `Aria last read the award rates on ${read.split('-').reverse().join('/')}, before the yearly change on 1 July ${july.slice(0, 4)}. Check pay rates with Fair Work before you rely on a cost or a pay run.` : null
+}
+
 export function mealMinutesNeeded(awards: VerifiedAwardKind[], hours: number): number {
   const kinds = awards.length ? awards : (Object.keys(AWARD_RULES) as VerifiedAwardKind[])
   return Math.max(0, ...kinds.map(k => { const b = breaksFor(AWARD_RULES[k], hours); return b ? b.meal_breaks * b.meal_min : 0 }))

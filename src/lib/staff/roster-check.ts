@@ -8,9 +8,9 @@
 import type { VerifiedAwardKind } from './award-pay'
 import { breakProblems, mealLimitHours } from './break-plan'
 import { coverShortfalls, type HourRule } from './cover-rules-words'
-import { AWARD_RULES, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
+import { AWARD_RULES, ratesStale, ageOn, effectiveRules, mealMinutesNeeded } from './award-rules'
 
-export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string }> }
+export interface CheckPerson { id: string; name: string; employment_type: string | null; date_of_birth: string | null; lapsed?: Array<{ name: string; expiry: string }>; /** Must-do courses they were given and have not finished. */ unfinished?: string[] }
 export interface CheckShift { id: string; staff_member_id: string; start_time: string; end_time: string; break_minutes: number; role?: string | null; told?: string | null; break_at?: string | null }
 export interface RosterCheckInput {
   weekStart: string
@@ -29,7 +29,7 @@ export interface RosterCheckInput {
   /** The owner's own cover rules for this site, who can do what, and days the shop may be shut. */
   cover?: { rules: HourRule[]; can: (staffId: string, role: string) => boolean; skip?: string[] }
 }
-export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'under_18' | 'short_notice' | 'two_places' | 'cover' | 'break_time' | 'not_checked'
+export type BreachKind = 'rest' | 'min_shift' | 'day_hours' | 'week_hours' | 'meal_break' | 'on_leave' | 'certificate' | 'training' | 'under_18' | 'short_notice' | 'two_places' | 'cover' | 'break_time' | 'not_checked'
 export interface Breach { kind: BreachKind; level: 'breach' | 'check'; staff_member_id: string | null; shift_id: string | null; date: string; text: string }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -96,6 +96,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
       const after = mine.filter(s => s.start_time.slice(0, 10) > c.expiry)
       if (after.length) add({ kind: 'certificate', level: 'breach', staff_member_id: id, shift_id: after[0].id, date: after[0].start_time.slice(0, 10), text: `${name}’s ${c.name} ran out on ${dayOf(c.expiry + 'T00:00')}. They are on ${after.length} ${after.length === 1 ? 'shift' : 'shifts'} after that.` })
     }
+    if (p?.unfinished?.length) add({ kind: 'training', level: 'check', staff_member_id: id, shift_id: mine[0].id, date: mine[0].start_time.slice(0, 10), text: `${name} is on from ${dayOf(mine[0].start_time)} and has not finished ${p.unfinished.map(c => `“${c}”`).join(' and ')}, which you marked as must-do.` })
     const age = ageOn(p?.date_of_birth, mine[0].start_time.slice(0, 10))
     if (age != null && age < 18) add({ kind: 'under_18', level: 'check', staff_member_id: id, shift_id: null, date: mine[0].start_time.slice(0, 10), text: `${name} is ${age}. Hours and times for under-18s are set by state law, and Aria does not check them.` })
   }
@@ -110,6 +111,7 @@ export function checkRoster(input: RosterCheckInput): Breach[] {
 
   out.sort((a, b) => (a.level === b.level ? a.date.localeCompare(b.date) : a.level === 'breach' ? -1 : 1))
   if (!eff.confirmed) add({ kind: 'not_checked', level: 'check', staff_member_id: null, shift_id: null, date: input.weekStart, text: `Your award is not confirmed, so this was checked against the strictest of: ${eff.names}. Set your business type to narrow it.` })
+  { const old = ratesStale(input.today, input.awards); if (old) add({ kind: 'not_checked', level: 'check', staff_member_id: null, shift_id: null, date: input.weekStart, text: old }) }
   for (const u of eff.unknown) add({ kind: 'not_checked', level: 'check', staff_member_id: null, shift_id: null, date: input.weekStart, text: u })
   return out
 }

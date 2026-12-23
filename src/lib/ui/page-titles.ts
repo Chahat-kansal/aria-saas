@@ -100,6 +100,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/staff/people': 'People',
   '/dashboard/staff/reports': 'Staff reports',
   '/dashboard/staff/sites': 'Sites',
+  '/dashboard/staff/import': 'Bring your team across',
   '/dashboard/staff/handbook': 'Handbook',
   '/dashboard/staff/away': 'Someone is away',
   '/dashboard/staff/rules': 'Roster rules',

@@ -6,7 +6,7 @@ import { formatAuDate } from '@/lib/date-au'
 import type { DueDate, Leaving, OrgNode, PeopleSettings, PersonFile } from '@/lib/staff/people'
 import { btn, C, card, field, lab, para, row, send, Tabs } from '@/components/staff/hr-ui'
 
-interface P { id: string; name: string; first: string; position: string | null; start_date: string | null; reports_to: string | null; thanks: number | null; file: PersonFile }
+interface P { id: string; name: string; first: string; position: string | null; start_date: string | null; paused: boolean; reports_to: string | null; thanks: number | null; file: PersonFile }
 interface Data { today: string; settings: PeopleSettings; due: DueDate[]; people: P[]; org: OrgNode[]; left: Array<{ id: string; name: string; leaving: Leaving }>; how_ended: string[] }
 type Act = (b: Record<string, unknown>) => Promise<boolean>
 const tick: React.CSSProperties = { width: 22, height: 22, accentColor: '#2D5240', flexShrink: 0 }, line: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15, cursor: 'pointer' }
@@ -46,7 +46,9 @@ function PersonCard({ p, d, busy, act }: { p: P; d: Data; busy: boolean; act: Ac
       </button>
       {open && <>
         {due.slice(0, 4).map((x, i) => <p key={i} style={{ ...para, color: x.on < d.today ? C.amber : C.muted }}>{formatAuDate(x.on)}: {x.words}</p>)}
-        <div style={row}>{pick('note', 'Private note')}{pick('checkin', 'Check-in')}{pick('goal', 'Goal')}{pick('date', 'Date to remember')}{pick('probation', 'Probation')}{!f.leaving && pick('leaving', 'They are leaving')}</div>
+        <div style={row}>{pick('note', 'Private note')}{pick('checkin', 'Check-in')}{pick('goal', 'Goal')}{pick('date', 'Date to remember')}{pick('probation', 'Probation')}{!p.paused && !f.leaving && pick('pause', 'Pause')}{!f.leaving && pick('leaving', 'They are leaving')}</div>
+        {p.paused && <div><p style={{ ...para, color: C.amber }}>Paused: not rostered, not offered shifts, and their staff app is closed. Their record stays.</p><button type="button" disabled={busy} style={btn(true)} onClick={() => void go({ action: 'unpause' })}>They are back</button></div>}
+        <Record id={p.id} />
         {form && <Forms kind={form} p={p} d={d} busy={busy} go={go} />}
         {f.leaving && <LeavingBox p={p} l={f.leaving} busy={busy} go={go} />}
         {f.goals.length > 0 && <><b style={{ fontSize: 15, display: 'block', marginTop: 14 }}>Goals</b>{f.goals.map(g => <label key={g.id} style={line}><input type="checkbox" checked={!!g.done_on} disabled={busy} onChange={e => void go({ action: 'goal_done', id: g.id, done: e.target.checked })} style={tick} /><span>{g.text}<span style={{ display: 'block', fontSize: 14, color: C.muted }}>{g.done_on ? `Done ${formatAuDate(g.done_on)}` : g.by ? `By ${formatAuDate(g.by)}` : 'No date'} · {g.shared ? 'shared with them' : 'only you see this'}</span></span></label>)}</>}
@@ -69,8 +71,16 @@ function Forms({ kind, p, d, busy, go }: { kind: string; p: P; d: Data; busy: bo
   if (kind === 'checkin') return <div>{date('Date you talked', on, setOn, { max: d.today })}{area('What is going well', t, setT)}{area('What to work on', u, setU)}{date('Next check-in (optional)', next, setNext, { min: d.today })}<label style={line}><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} style={tick} />This was a full review</label>{shareBox}{save('Save', !on || (!t.trim() && !u.trim()), { action: 'checkin', on, kind: review ? 'review' : 'checkin', went_well: t, work_on: u, next_on: next || null, share })}</div>
   if (kind === 'goal') return <div>{area('What they are aiming for', t, setT, 300)}{date('By when (optional)', on, setOn)}{shareBox}{save('Save goal', t.trim().length < 2, { action: 'goal', text: t, by: on || null, share })}</div>
   if (kind === 'date') return <div><label style={lab}>What<input value={t} maxLength={120} placeholder="Barista course finishes" onChange={e => setT(e.target.value)} style={field} /></label>{date('When', on, setOn)}{save('Remember this', t.trim().length < 2 || !on, { action: 'date', what: t, on })}</div>
+  if (kind === 'pause') return <div><p style={para}>For someone who is away for a season or a term. They stop being rostered and their staff app closes until you bring them back. Shifts already on the roster stay there until you change them.</p>{date('Back on (optional, you get a reminder)', on, setOn, { min: d.today })}{save('Pause', false, { action: 'pause', back_on: on || null })}</div>
   if (kind === 'probation') return <div>{pr && <p style={para}>{pr.outcome === 'staying' ? `Passed. It ended ${formatAuDate(pr.ends)}.` : `Ends ${formatAuDate(pr.ends)}.`}</p>}{pr && !pr.outcome && <div style={row}><button type="button" disabled={busy} style={btn(true)} onClick={() => void go({ action: 'probation_outcome', staying: true, ends: null })}>They are staying</button></div>}{date(pr && !pr.outcome ? 'Or make it longer, to' : 'Probation ends', on, setOn)}{pr && !pr.outcome ? save('Make it longer', !on, { action: 'probation_outcome', staying: false, ends: on }) : save('Save', !on, { action: 'probation', ends: on })}<p style={para}>Probation is what their contract says. It is separate from unfair dismissal, which someone can claim after 6 months, or 12 in a business with fewer than 15 employees.</p></div>
   return <div>{date('Last day', on, setOn)}<label style={lab}>How it ended<select value={how} onChange={e => setHow(e.target.value)} style={field}><option value="">Choose</option>{d.how_ended.map(h => <option key={h}>{h}</option>)}</select></label><label style={lab}>Who ended it (their name)<input value={by} maxLength={80} onChange={e => setBy(e.target.value)} style={field} /></label><p style={para}>Employment records have to say how the job ended and who ended it.</p>{save('Start their leaving list', !on || !how || by.trim().length < 2, { action: 'leaving', last_day: on, how, ended_by: by })}</div>
+}
+
+/** Read when a card is opened. A count of what the clock and the published roster say, with no score. */
+function Record({ id }: { id: string }) {
+  const [r, setR] = useState<{ words: string } | null>(null)
+  useEffect(() => { let on = true; fetch('/api/staff/people/record?id=' + id).then(async x => { if (on && x.ok) setR(await x.json() as { words: string }) }).catch(() => {}); return () => { on = false } }, [id])
+  return r ? <p style={para}><b style={{ color: C.text }}>Last 8 weeks:</b> {r.words}</p> : null
 }
 
 function LeavingBox({ p, l, busy, go }: { p: P; l: Leaving; busy: boolean; go: Act }) {

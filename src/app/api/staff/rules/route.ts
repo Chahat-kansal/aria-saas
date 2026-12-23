@@ -32,7 +32,7 @@ async function _GET() {
 const Cover = z.object({ days: z.array(z.number().int().min(0).max(6)).min(1).max(7), from: z.number().int().min(0).max(23), to: z.number().int().min(1).max(24), min: z.number().int().min(0).max(999), role: z.string().trim().max(60).nullable() })
 const Action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cover'), outlet_id: z.string(), rules: z.array(Cover).max(168) }),
-  z.object({ action: z.literal('settings'), schedule_priority: z.enum(['balanced', 'lowest_cost', 'equal_hours', 'past_pattern']).optional(), block_lapsed: z.boolean().optional(), block_rest: z.boolean().optional(), block_over_38: z.boolean().optional(), swap_auto: z.boolean().optional(), tell_owner_late: z.boolean().optional(), swap_auto_max_cents: z.number().int().min(0).max(100_000).optional() }),
+  z.object({ action: z.literal('settings'), schedule_priority: z.enum(['balanced', 'lowest_cost', 'equal_hours', 'past_pattern']).optional(), block_lapsed: z.boolean().optional(), block_rest: z.boolean().optional(), block_over_38: z.boolean().optional(), block_training: z.boolean().optional(), swap_auto: z.boolean().optional(), tell_owner_late: z.boolean().optional(), swap_auto_max_cents: z.number().int().min(0).max(100_000).optional() }),
   z.object({ action: z.literal('area'), id: z.string().nullable(), name: z.string().trim().min(1).max(60), on: z.boolean() }),
 ])
 async function _POST(req: Request) {

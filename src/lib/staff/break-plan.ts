@@ -27,7 +27,7 @@ const atWork = (s: BreakShift, t: number) => ms(s.start_time) <= t && ms(s.end_t
  * A time for every shift that has a break and no time yet; times already chosen stay. Each break goes as near the middle of the
  * shift as it can, not in the first or last hour, and starts before the award's longest stretch without a meal break is up.
  */
-export function planBreaks<T extends BreakShift>(shifts: T[], rules: HourRule[], maxHours: number | null): T[] {
+export function planBreaks<T extends BreakShift>(shifts: T[], rules: Array<Pick<HourRule, 'day_of_week' | 'hour_of_day' | 'min_staff'>>, maxHours: number | null): T[] {
   const chosen = new Map<string, string>(), set = shifts.map(s => ({ s, w: breakWindow(s) }))
   const need = (t: number) => { const d = new Date(t); return Math.max(1, ...rules.filter(r => r.day_of_week === d.getUTCDay() && r.hour_of_day === d.getUTCHours()).map(r => Number(r.min_staff) || 0)) }
   const todo = shifts.filter(s => Number(s.break_minutes) > 0 && !isBreakTime(s.break_at)).sort((a, b) => a.start_time.localeCompare(b.start_time) || a.id.localeCompare(b.id))
