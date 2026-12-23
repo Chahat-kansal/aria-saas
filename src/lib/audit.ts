@@ -41,11 +41,17 @@ export type AuditAction =
   // TEAM-3 — early pay: the owner's switch and limits, and each approve, decline or paid.
   | 'team.early_pay_settings'
   | 'team.early_pay_decided'
-  | 'team.pay_items_changed';
+  | 'team.pay_items_changed'
+  // TEAM-3 — onboarding and hiring: paperwork sent, signed, checked; each step an applicant is moved to, by whom.
+  | 'team.onboarding'
+  | 'team.document_signed'
+  | 'team.hiring'
+  // TEAM-3 — someone left: their last day, how it ended and who ended it (Fair Work asks for both on record).
+  | 'team.left';
 
 interface AuditEventParams {
   businessId: string;
-  userId: string;
+  userId: string | null;
   action: AuditAction;
   resourceType: string;
   resourceId?: string;

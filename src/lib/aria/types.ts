@@ -50,6 +50,8 @@ export type AgentKey =
   // PARITY-13 P4 — the staff translation helper (cheap tier). Own key so its spend is attributable.
   // No CHECK on agent_key (see above).
   | 'staff_translate'
+  // TEAM-3 — reads one job application against the owner's own list, when the owner presses the button.
+  | 'hiring_summary'
 
 export type AgentRole = 'agent' | 'judge' | 'data' | 'narrative' | 'classify' | 'chat' | 'export' | 'analysis' | 'other' | 'document' | 'forecast'
 

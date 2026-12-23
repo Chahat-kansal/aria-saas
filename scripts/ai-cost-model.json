@@ -55,6 +55,16 @@
   ],
   "estimatedComponents": [
     {
+      "key": "team3_hiring_summary",
+      "label": "TEAM-3 — hiring: one application read against the owner's own list, on a button press (haiku). OFF until the owner switches it on",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0004,
+      "usdPerBusinessPerDayHigh": 0.0100,
+      "basis": "~900 in / 350 out at Haiku 4.5 $1/$5 = $0.00265 per press. Mid: 2 hires a year x 25 applicants = 50 presses a year = 0.14 a day. High: 4 a day in a hiring week. $0 for a business that has not switched it on (every business today)."
+    },
+    {
       "key": "broken_writes_1_agents_that_now_save",
       "label": "BROKEN-WRITES-1 — jobs whose saves were refused and now land: review sentiment (haiku) and supplier negotiation briefs (sonnet)",
       "source": "estimate",

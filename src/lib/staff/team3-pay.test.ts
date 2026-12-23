@@ -22,6 +22,8 @@ import { buildPayslip } from './payslip'
 import { stpData, summaryCsv, superCsv } from './pay-files'
 import { authorisationText, availability, cashEffect, DEFAULT_SETTINGS, nextPayDay, normaliseEarlyPay, tipShare } from './early-pay'
 import { ownerView, staffView, withdrawAuthorisation } from './early-pay-store'
+import { payStart, taxByPeriod } from './early-pay-tax'
+import { approvePayrollRunOnce } from './approve-payroll-run'
 import { lodgeStp, payoutConnected, stpLodgingConnected } from './pay-connect'
 import { buildPayrollRun, type PayrollLineItem } from './payroll'
 import type { PayItem } from './person-hr'
@@ -136,6 +138,18 @@ describe('files for other software', () => {
     expect(stpLodgingConnected()).toBe(false)
     expect(payoutConnected()).toBe(false)
     expect(await lodgeStp({}, 'r1')).toEqual({ status: 'not_connected' })
+  })
+})
+
+describe('early pay: which pay a shift belongs to', () => {
+  it('follows on from the last run, else Mondays; fortnights and months too', () => {
+    expect(payStart('2026-12-16', 'weekly', null, '2026-12-02')).toBe('2026-12-14')
+    expect(payStart('2026-12-16', 'weekly', '2026-12-09', '2026-12-10')).toBe('2026-12-10')      // a Thursday-to-Wednesday week
+    expect(payStart('2026-12-16', 'fortnightly', null, '2026-12-02')).toBe('2026-12-14'); expect(payStart('2026-12-13', 'fortnightly', null, '2026-12-02')).toBe('2026-11-30')
+    expect(payStart('2026-12-01', 'weekly', '2026-12-13', '2026-12-01')).toBe('2026-11-30')      // before the last run, still its own week
+    expect(payStart('2026-12-31', 'monthly', null, '2026-11-20')).toBe('2026-12-01')
+    expect(taxByPeriod([], 'weekly', true, null)).toBe(0)
+    expect(taxByPeriod([{ date: '2026-12-02', cents: 100000 }, { date: '2026-12-09', cents: 100000 }], 'fortnightly', true, null)).toBe(withholdingCents(200000, 'fortnightly', true))
   })
 })
 
@@ -283,7 +297,52 @@ describe('the whole path, against the fake database', () => {
     const sam = (await buildPayrollRun('b1', '2026-12-14', '2026-12-20')).find(l => l.staff_member_id === SAM)!
     expect(sam.early_pay).toBeUndefined()
     expect(sam.net_pay_cents).toBe(35000 - TAX)
-    expect((await ownerView('b1', NOW)).requests[0].flags[0]).toMatch(/withdrew their authorisation on 2026-12-16, so the \$100\.00 still out cannot be taken from their pay/)
+    expect((await ownerView('b1', NOW)).requests[0].flags[0]).toMatch(/withdrew their authorisation on 16\/12\/2026, so the \$100\.00 still out cannot be taken from their pay/)
+  })
+  // Reviewer, 24 Dec 2026: signing for a new advance used to wipe the withdrawal, so the old advance came off pay again.
+  it('a withdrawal stays with the request it was made for: no new early pay until it is sorted out, and signing again never revives it', async () => {
+    const old = await payEarly(5000)
+    await withdrawAuthorisation('b1', SAM, NOW)
+    as('u-sam'); const again = await samAsks(5000)
+    expect(again.status).toBe(409); expect(again.json.error).toMatch(/withdrew your agreement with \$50\.00 still out/)
+    expect((await call(earlyMeGet, 'GET')).json).toMatchObject({ available_cents: null, authorisation: { withdrawn_on: '2026-12-16' } })
+    const settle = async (note: string) => { as('u-owner'); return call(earlyDecide, 'POST', { action: 'settled', note }, { params: { id: old } }) }
+    expect((await settle('')).status).toBe(400); as('u-sam'); expect((await call(earlyDecide, 'POST', { action: 'settled', note: 'all good' }, { params: { id: old } })).status).toBe(403)
+    expect((await settle('Paid back in cash')).status).toBe(200); expect((await settle('Paid back in cash')).status).toBe(409)
+    expect((await samAsks(6000)).status).toBe(201)
+    const doc = rowsOf('agent_settings').find(r => r.agent_type === 'early_pay')!.config as { requests: Array<{ id: string; status: string; withdrawn_on: string | null }> }, fresh = doc.requests[1].id
+    expect(doc.requests.map(r => r.withdrawn_on)).toEqual(['2026-12-16', null])
+    as('u-owner'); await call(earlyDecide, 'POST', { action: 'approve' }, { params: { id: fresh } }); await call(earlyDecide, 'POST', { action: 'paid', how: 'own_bank' }, { params: { id: fresh } })
+    const sam = (await buildPayrollRun('b1', '2026-12-14', '2026-12-20')).find(l => l.staff_member_id === SAM)!
+    expect(sam.early_pay).toEqual([{ id: fresh, cents: 6000, paid_on: '2026-12-16' }])
+  })
+  it('money that still comes off a pay cannot be called sorted out', async () => { const id = await payEarly(5000); as('u-owner'); expect((await call(earlyDecide, 'POST', { action: 'settled', note: 'let go' }, { params: { id } })).status).toBe(409) })
+  it('a document from before keeps its withdrawals', () => {
+    const q = { id: 'x', staff_member_id: 's', amount_cents: 100, status: 'paid' }
+    expect(normaliseEarlyPay({ requests: [q, { ...q, id: 'y', withdrawn_on: null }], withdrawn: { s: '2026-12-01' } }).requests.map(r => r.withdrawn_on)).toEqual(['2026-12-01', null])
+  })
+  it('a pay run made before the withdrawal cannot be approved with that money on it', async () => {
+    await payEarly(5000)
+    const line_items = await buildPayrollRun('b1', '2026-12-14', '2026-12-20')
+    rowsOf('payroll_runs').push({ id: 'run-w', business_id: 'b1', period_start: '2026-12-14', period_end: '2026-12-20', status: 'draft', line_items })
+    const approve = () => approvePayrollRunOnce({ runId: 'run-w', currentStatus: 'draft', lineItems: line_items, fields: {} })
+    await withdrawAuthorisation('b1', SAM, NOW)
+    expect(await approve()).toMatchObject({ kind: 'error', status: 409, message: expect.stringMatching(/withdrew their agreement after this pay run was made/) })
+    expect(rowsOf('payroll_runs').at(-1)!.status).toBe('draft')
+  })
+  it('the same early pay cannot come off two runs', async () => {
+    await payEarly(5000)
+    const line_items = await buildPayrollRun('b1', '2026-12-14', '2026-12-20'), go = (runId: string) => approvePayrollRunOnce({ runId, currentStatus: 'draft', lineItems: line_items, fields: {} })
+    for (const id of ['run-1', 'run-2']) rowsOf('payroll_runs').push({ id, business_id: 'b1', period_start: '2026-12-14', period_end: '2026-12-20', status: 'draft', line_items })
+    expect(await go('run-1')).toEqual({ kind: 'approved' }); expect(await go('run-2')).toMatchObject({ status: 409 })
+  })
+  it('hours over two pays are taxed as two pays', async () => {
+    await turnOn()
+    rowsOf('pos_timesheets').push(...[7, 8, 9].map(d => ({ ...rowsOf('pos_timesheets').find(t => t.staff_member_id === SAM)!, id: 'w' + d, clock_in: at(d, '09:00'), clock_out: at(d, '17:00'), hours_worked: 8 })))
+    as('u-sam'); const v = (await call(earlyMeGet, 'GET')).json as { earned_cents: number; tax_estimate_cents: number }
+    expect(v.earned_cents).toBe(35000 + 84000)
+    expect(v.tax_estimate_cents).toBe(withholdingCents(35000, 'weekly', true) + withholdingCents(84000, 'weekly', true))
+    expect(v.tax_estimate_cents).toBeLessThan(withholdingCents(119000, 'weekly', true))
   })
   it('someone who leaves is flagged to the owner, never recovered automatically', async () => {
     await payEarly(10000)

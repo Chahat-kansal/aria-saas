@@ -20,7 +20,8 @@ export type PayrollLine = {
 export type ApproveResult =
   | { kind: 'approved' }
   | { kind: 'already_approved' }
-  | { kind: 'error'; message: string }
+  /** `status` set = refused for a reason the person can act on, not a fault. */
+  | { kind: 'error'; message: string; status?: number }
   | { kind: 'ytd_failed'; staffIds: string[] }
 
 export async function approvePayrollRunOnce(opts: {
@@ -32,6 +33,15 @@ export async function approvePayrollRunOnce(opts: {
   fields: Record<string, unknown>
 }): Promise<ApproveResult> {
   if (opts.currentStatus === 'approved') return { kind: 'already_approved' }
+
+  // TEAM-3 — early pay comes off only under an agreement that still stands at the moment of approval.
+  if (Array.isArray(opts.lineItems) && (opts.lineItems as Array<{ early_pay?: unknown[] }>).some(l => l?.early_pay?.length)) {
+    const { data: run, error: runErr } = await supabaseAdmin.from('payroll_runs').select('business_id').eq('id', opts.runId).limit(1).maybeSingle()
+    if (runErr || !run) return { kind: 'error', message: runErr?.message ?? 'Not found' }
+    const { earlyPayStillGood } = await import('./early-pay-store')
+    const why = await earlyPayStillGood(String((run as { business_id: string }).business_id), opts.lineItems)
+    if (why) return { kind: 'error', message: why, status: 409 }
+  }
 
   const { data: flipped, error: flipErr } = await supabaseAdmin.from('payroll_runs')
     .update({ ...opts.fields, status: 'approved' })

@@ -12,7 +12,7 @@ import { sendWeeklyLabourReport } from '@/lib/staff/reports'
 import { generateDeliverable } from '@/lib/aria/deliverables'
 import { readDeliverablePdf } from '@/lib/aria/deliverable-pdf'
 import type { DeliverableKind } from '@/lib/aria/deliverables'
-import { isDueByFrequency } from '@/lib/reports/schedule-due'
+import { isDueByFrequency, STAFF_REPORT } from '@/lib/reports/schedule-due'
 import { readArtifactPdfForSchedule } from '@/lib/artifacts/schedule'
 
 export async function GET(req: Request) {
@@ -161,6 +161,11 @@ export async function GET(req: Request) {
         let sent = false
         if (String(schedule.report_type) === 'daily_summary') {
           sent = await sendDailySummaryReport(businessId, recipients)
+        }
+        // TEAM-3 — a saved staff report, to the owner's own address, with today's figures.
+        if (String(schedule.report_type) === STAFF_REPORT) {
+          const { sendStaffReport } = await import('@/lib/staff/report-store')
+          sent = await sendStaffReport(businessId, schedule.deliverable_spec, recipients)
         }
         if (String(schedule.report_type) === 'deliverable' && schedule.deliverable_spec) {
           const spec = schedule.deliverable_spec as { task_prompt: string; output_kind: string; artifact_id?: string }

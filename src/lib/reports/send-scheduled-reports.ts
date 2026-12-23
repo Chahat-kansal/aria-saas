@@ -12,7 +12,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
-import { isDeliverableSchedule } from '@/lib/reports/schedule-due'
+import { isDeliverableSchedule, STAFF_REPORT } from '@/lib/reports/schedule-due'
 
 function computeNextSend(freq: string, dayOfWeek: number | null, dayOfMonth: number | null, hourAest: number): Date {
   const now = new Date()
@@ -315,6 +315,8 @@ export async function runSendScheduledReports(): Promise<{ ok: true; sent: numbe
       // (api/crons/aria-intelligence). This loop builds a generic sales PDF for whatever row it is
       // handed; without this line the owner would get that as well as, or instead of, their report.
       if (isDeliverableSchedule(sched.report_type)) continue
+      // TEAM-3 — so does a staff report: this loop would send a sales PDF in its place.
+      if (sched.report_type === STAFF_REPORT) continue
 
       // Skip if already sent today
       if (sched.last_sent_at && String(sched.last_sent_at).slice(0, 10) === todayStr) continue

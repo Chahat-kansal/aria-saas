@@ -67,7 +67,7 @@ export function whatChanged(me: string, shifts: OwnShift[], removed: Array<{ rem
 export async function loadHome(id: PortalIdentity, now = new Date()): Promise<HomeData> {
   const bid = id.business_id, me = id.staff_member_id, at = now.toISOString()
   // From last Monday, so this week's earlier shifts and a missed clock-out are in view.
-  const wide = await loadPicture(bid), { timezone: tz, today } = wide, monday = venueMonday(tz, now), last = addDaysYmd(monday, -7)
+  const wide = await loadPicture(bid, undefined, undefined, now), { timezone: tz, today } = wide, monday = venueMonday(tz, now), last = addDaysYmd(monday, -7)
   const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, alertQ, settings, standings] = await Promise.all([
     openSheet({ business_id: bid, staff_member_id: me }), loadCheckedDays(bid, last, today, { staffId: me, now }), loadRequests(bid, addDaysYmd(today, -7)), getInbox(bid, me, 40), getActiveAnnouncements(bid),
     loadLeaveBalances(bid, me), loadStaffDocs(bid, me),
