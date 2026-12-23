@@ -139,7 +139,8 @@ async function _GET(req: Request) {
     });
   }
 
-  const { data: biz } = await supabase.from('businesses').select('name,industry,industry_subtype,terminal_layout,enterprise_policies').eq('id', bid).maybeSingle();
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('name,industry,industry_subtype,terminal_layout,enterprise_policies').eq('id', bid).maybeSingle();
+  if (bizErr) console.error('[pos/products] business not read, the till falls back to general retail:', bizErr.message);
   const [{ data: products }, { data: categories }, { data: saleKeys }] = await Promise.all([
 supabase
       .from('pos_products')

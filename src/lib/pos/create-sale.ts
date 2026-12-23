@@ -658,7 +658,8 @@ export async function createSale(
   const tableLabel = params.tableLabel ?? (params.tableId ? `Table ${params.tableId}` : (params.orderType === 'dine_in' ? 'Dine-in' : 'Takeaway'))
   waitUntil((async () => {
     try {
-      const { data: biz } = await supabase.from('businesses').select('industry, industry_subtype, enterprise_policies').eq('id', businessId).maybeSingle()
+      const { data: biz, error: bizErr } = await supabase.from('businesses').select('industry, industry_subtype, enterprise_policies').eq('id', businessId).maybeSingle()
+      if (bizErr) logger.error('createSale could not read the business type, kitchen step skipped', { businessId, error: bizErr.message })
       // POS-1 — a food venue by default, or any business whose owner switched the kitchen screen on.
       if (!featureOn(businessType(biz?.industry, biz?.industry_subtype), 'kitchen', readFeatureChoices(biz?.enterprise_policies))) return
       if (!params.skipKds) {
