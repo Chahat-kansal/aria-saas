@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolvePortalIdentity } from '@/lib/staff/portal'
+import { noticeNow } from '@/lib/staff/notices-store'
 import { answerRequest, createRequest, loadPicture } from '@/lib/staff/shift-requests-store'
 import { whyNotFree } from '@/lib/staff/who-is-free'
 import { mondayOf } from '@/lib/staff/schedule-week'
@@ -43,6 +44,8 @@ async function _POST(req: Request) {
   if ('error' in parsed) return parsed.error
   const b = parsed.data
   const r = await createRequest(me.business_id, me.staff_member_id, { kind: b.kind, shift_id: String(b.shift_id), target_id: b.target_id ? String(b.target_id) : null, their_shift_id: b.their_shift_id ? String(b.their_shift_id) : null, message: b.message })
+  // TEAM-2 — the colleague asked, or the owner if it is ready for a yes, is told now rather than at the next sweep.
+  if (r.ok) await noticeNow(me.business_id)
   return r.ok ? NextResponse.json({ ok: true, id: r.id }, { status: 201 }) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 
@@ -52,6 +55,7 @@ async function _PATCH(req: Request) {
   const parsed = await validateBody(req, AnswerBody)
   if ('error' in parsed) return parsed.error
   const r = await answerRequest(me.business_id, me.staff_member_id, String(parsed.data.id), parsed.data.answer)
+  if (r.ok) await noticeNow(me.business_id)
   return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: r.status })
 }
 

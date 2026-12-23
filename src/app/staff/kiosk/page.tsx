@@ -1,0 +1,170 @@
+'use client'
+/**
+ * TEAM-2 — the wall tablet clock. Big names, a PIN, one big button. It runs on the tablet's own key, not on a login.
+ *
+ * WITH NO CONNECTION it still works: the names come from the last list it loaded, each tap is kept on the tablet with the
+ * tablet's own time and sent when the connection is back. A PIN cannot be checked offline, so none is asked, and the
+ * owner is told on that timesheet. The same tap is never recorded twice.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { venueHm } from '@/lib/ui/venue-time'
+import { allTaps, forget, keepTap, newId, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { Btn, Note, T } from '@/components/staff-app/ui'
+
+interface Person { id: string; name: string; color: string; has_pin: boolean; state: 'out' | 'working' | 'on_break'; since: string | null; break_minutes: number; today: string | null }
+interface List { tablet: string; venue: string; timezone: string; people: Person[]; now: string }
+const URL = '/api/staff/portal/kiosk', KEY = 'aria-kiosk-key'
+const DONE: Record<TapAction, string> = { in: 'Clocked in', break_start: 'On a break', break_end: 'Back at work', out: 'Clocked out' }
+const BREAKS = [0, 15, 30, 45, 60]
+const big: React.CSSProperties = { minHeight: 84, fontSize: 24, borderRadius: 18, width: '100%' }
+
+export default function KioskPage() {
+  const [key, setKey] = useState<string | null>(null), [ready, setReady] = useState(false), [list, setList] = useState<List | null>(null), [off, setOff] = useState(false), [gone, setGone] = useState(false)
+  const [who, setWho] = useState<Person | null>(null), [pin, setPin] = useState(''), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [said, setSaid] = useState(''), [taps, setTaps] = useState<Tap[]>([]), [brk, setBrk] = useState<number | null>(null), [clock, setClock] = useState('')
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const load = useCallback(async (k: string) => {
+    try {
+      const r = await fetch(URL, { headers: { 'x-kiosk-key': k } })
+      if (r.status === 401) { setGone(true); return }
+      if (!r.ok) throw new Error()
+      setList(await r.json() as List); setOff(r.headers.get('x-aria-kept') === '1'); setGone(false)
+    } catch { setOff(true) }
+  }, [])
+  const refresh = useCallback(async () => { const all = await allTaps(); for (const t of all) if (t.done && t.ok) await forget(t.id); setTaps(all.filter(t => !(t.done && t.ok))) }, [])
+  const flush = useCallback(async (k: string) => { const n = await sendWaiting(); await refresh(); if (n) await load(k) }, [refresh, load])
+
+  useEffect(() => {
+    // The owner's set-up page hands the key over in the address, once; after that it lives on this tablet only.
+    let k: string | null = null
+    try {
+      const fromLink = new URLSearchParams(window.location.hash.slice(1)).get('k')
+      if (fromLink) { localStorage.setItem(KEY, fromLink); history.replaceState(null, '', window.location.pathname) }
+      k = localStorage.getItem(KEY)
+    } catch { /* storage off */ }
+    setKey(k); setReady(true)
+    if (!k) return
+    void load(k); void refresh().then(() => flush(k!))
+    const tick = setInterval(() => { void load(k!); void flush(k!) }, 30_000)
+    const back = () => void flush(k!).then(() => load(k!))
+    window.addEventListener('online', back)
+    return () => { clearInterval(tick); window.removeEventListener('online', back) }
+  }, [load, refresh, flush])
+  useEffect(() => {
+    const show = () => setClock(new Date().toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: list?.timezone }))
+    show(); const t = setInterval(show, 10_000); return () => clearInterval(t)
+  }, [list?.timezone])
+
+  const close = useCallback(() => { setWho(null); setPin(''); setOpen(false); setErr(''); setBrk(null) }, [])
+  // Nobody's name is left open on a wall for the next person.
+  const touch = useCallback(() => { if (idle.current) clearTimeout(idle.current); idle.current = setTimeout(close, 25_000) }, [close])
+  useEffect(() => { if (who) touch(); return () => { if (idle.current) clearTimeout(idle.current) } }, [who, pin, open, touch])
+
+  if (!ready) return null
+  if (!key || gone) return (
+    <div style={{ maxWidth: 520, margin: '12vh auto 0', textAlign: 'center' }}>
+      <h1 style={{ fontFamily: T.display, fontSize: 30, color: T.ink, margin: 0 }}>{gone ? 'This tablet has been switched off as the clock' : 'This tablet is not the clock yet'}</h1>
+      <p style={{ fontSize: 17, color: T.muted, lineHeight: 1.5 }}>The owner sets it up once: sign in on this tablet, open Staff app set-up, and choose “Make this tablet the clock”.</p>
+      <a href="/staff/setup" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 52, padding: '0 22px', borderRadius: 14, background: T.deep, color: '#fff', fontSize: 17, fontWeight: 600, textDecoration: 'none' }}>Open set-up</a>
+    </div>
+  )
+  if (!list) return <div style={{ textAlign: 'center', marginTop: '20vh', fontSize: 18, color: T.muted }}>{off ? 'No connection, and this tablet has not loaded the team yet. Connect it once to start.' : 'Loading…'}</div>
+
+  const tz = list.timezone
+  const mine = (id: string) => taps.filter(t => !t.done && t.who === id)
+  const stateOf = (p: Person) => stateAfter(p.state, mine(p.id)) as Person['state']
+  const pick = (p: Person) => { setWho(p); setPin(''); setErr(''); setSaid(''); setBrk(null); setOpen(off) }
+
+  const tap = async (action: TapAction, breakMinutes?: number) => {
+    if (!who) return
+    setBusy(true); setErr('')
+    const id = newId(), at = new Date().toISOString()
+    const body = (deviceAt?: string) => ({ action: 'punch', staff_id: who.id, pin, tap: { action, client_id: id, ...(breakMinutes != null ? { break_minutes: breakMinutes } : {}), ...(deviceAt ? { device_at: deviceAt } : {}) } })
+    const keep = async () => {
+      const ok = await keepTap({ id, url: URL, headers: { 'x-kiosk-key': key }, action, device_at: at, who: who.id, body: body(at) })
+      if (!ok) { setErr('No connection, and this tablet could not keep it. Tell your manager your time.'); return }
+      await refresh(); setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}. Kept on this tablet until the connection is back.`); close()
+    }
+    let r: Response | null = null
+    if (!off && navigator.onLine !== false) { try { r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-kiosk-key': key }, body: JSON.stringify(body()) }) } catch { r = null } }
+    if (!r) { setOff(true); await keep(); setBusy(false); return }
+    const j = await r.json().catch(() => ({})) as { error?: string }
+    if (r.ok) { setSaid(`${DONE[action]}, ${who.name}. ${venueHm(at, tz)}.`); close(); await load(key) }
+    else { setErr(r.status < 500 && j.error ? j.error : 'That did not save. Try again.'); if (r.status === 401 || r.status === 429) { setPin(''); setOpen(false) } }
+    setBusy(false)
+  }
+  const st = who ? stateOf(who) : 'out'
+  const longNoBreak = !!who && st === 'working' && who.break_minutes === 0 && !!who.since && Date.now() - Date.parse(who.since) > 5 * 3600_000 && mine(who.id).length === 0
+  const refused = taps.filter(t => t.done && !t.ok), waiting = taps.filter(t => !t.done)
+
+  return (
+    <div onPointerDown={() => who && touch()}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, marginBottom: 14 }}>
+        <h1 style={{ fontFamily: T.display, fontSize: 30, fontWeight: 600, color: T.ink, margin: 0 }}>{list.venue || 'Clock'}</h1>
+        <span style={{ fontFamily: T.display, fontSize: 30, color: T.ink, fontVariantNumeric: 'lining-nums' }}>{clock}</span>
+      </header>
+      {off && <Note tone="warn">No connection. You can still clock: it is kept on this tablet and sent when the connection is back. PINs cannot be checked offline, so your manager will see that.</Note>}
+      {waiting.length > 0 && <Note tone="warn">{waiting.length} {waiting.length === 1 ? 'tap is' : 'taps are'} waiting on this tablet to be sent.</Note>}
+      {refused.map(t => <Note key={t.id}>A tap from {venueHm(t.device_at, tz)} could not be recorded: {t.said} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
+      {said && <Note tone="good">{said}</Note>}
+
+      {!who && (
+        <>
+          <p style={{ fontSize: 17, color: T.muted, margin: '16px 2px 12px' }}>Tap your name.</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
+            {list.people.map(p => { const s = stateOf(p); return (
+              <button type="button" key={p.id} onClick={() => pick(p)} style={{ minHeight: 104, borderRadius: 18, border: '1px solid ' + (s === 'out' ? T.line : T.deep), background: s === 'out' ? '#fff' : T.deep, color: s === 'out' ? T.ink : '#fff', fontFamily: 'inherit', cursor: 'pointer', padding: '10px 12px', textAlign: 'left', boxShadow: T.shadow }}>
+                <span style={{ display: 'block', fontSize: 21, fontWeight: 700, overflowWrap: 'anywhere' }}>{p.name}</span>
+                <span style={{ display: 'block', fontSize: 15, opacity: 0.85, marginTop: 4 }}>{s === 'working' ? 'Working' : s === 'on_break' ? 'On a break' : p.today ? `On today ${p.today}` : 'Not on the clock'}</span>
+              </button>
+            ) })}
+          </div>
+          {!list.people.length && <p style={{ fontSize: 17, color: T.muted }}>Nobody is on the team list yet.</p>}
+        </>
+      )}
+
+      {who && !open && (
+        <div style={{ maxWidth: 380, margin: '14px auto 0', textAlign: 'center' }}>
+          <h2 style={{ fontFamily: T.display, fontSize: 28, color: T.ink, margin: 0 }}>{who.name}</h2>
+          {!who.has_pin ? <Note tone="warn">You have no tablet PIN yet. Set one in the My shifts app under More, or ask your manager to set one.</Note> : (
+            <>
+              <p style={{ fontSize: 17, color: T.muted, margin: '6px 0 12px' }}>Type your PIN</p>
+              <div aria-label={`${pin.length} digits typed`} style={{ fontSize: 34, letterSpacing: 10, minHeight: 46, color: T.ink }}>{'•'.repeat(pin.length)}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginTop: 8 }}>
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'OK'].map(k => (
+                  <button type="button" key={k} disabled={busy || (k === 'OK' && pin.length < 4)} onClick={() => { if (k === 'Clear') setPin(''); else if (k === 'OK') setOpen(true); else if (pin.length < 6) setPin(pin + k) }}
+                    style={{ minHeight: 72, borderRadius: 16, fontSize: k.length > 1 ? 18 : 28, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer', border: '1px solid ' + (k === 'OK' ? T.deep : '#cfd9d3'), background: k === 'OK' ? T.deep : '#fff', color: k === 'OK' ? '#fff' : T.ink, opacity: k === 'OK' && pin.length < 4 ? 0.5 : 1 }}>{k}</button>
+                ))}
+              </div>
+            </>
+          )}
+          {err && <Note>{err}</Note>}
+          <Btn kind="plain" style={{ width: '100%', marginTop: 14, minHeight: 60, fontSize: 18 }} onClick={close}>Not me, go back</Btn>
+        </div>
+      )}
+
+      {who && open && (
+        <div style={{ maxWidth: 440, margin: '14px auto 0', textAlign: 'center' }}>
+          <h2 style={{ fontFamily: T.display, fontSize: 28, color: T.ink, margin: 0 }}>{who.name}</h2>
+          <p style={{ fontSize: 17, color: T.muted, margin: '6px 0 16px' }}>{st === 'working' ? `Working${who.since && !mine(who.id).length ? ' since ' + venueHm(who.since, tz) : ''}` : st === 'on_break' ? 'On a break' : who.today ? `You're on ${who.today} today` : 'Not on the clock'}</p>
+          {st === 'out' && <Btn style={big} busy={busy} onClick={() => void tap('in')}>Clock in</Btn>}
+          {st === 'on_break' && <Btn style={big} busy={busy} onClick={() => void tap('break_end')}>Back to work</Btn>}
+          {st === 'working' && (
+            <>
+              <Btn style={big} kind="soft" busy={busy} onClick={() => void tap('break_start')}>Start break</Btn>
+              {longNoBreak && (
+                <div role="group" aria-label="Break taken" style={{ margin: '16px 0 0', textAlign: 'left' }}>
+                  <div style={{ fontSize: 16, color: T.ink, marginBottom: 8 }}>No break is recorded. How long did you take?</div>
+                  <div style={{ display: 'flex', gap: 8 }}>{BREAKS.map(b => <button type="button" key={b} aria-pressed={brk === b} onClick={() => setBrk(b)} style={{ flex: 1, minHeight: 60, borderRadius: 14, fontSize: 18, fontFamily: 'inherit', cursor: 'pointer', background: brk === b ? T.deep : '#fff', color: brk === b ? '#fff' : T.ink, border: '1px solid ' + (brk === b ? T.deep : '#cfd9d3') }}>{b === 0 ? 'None' : b + 'm'}</button>)}</div>
+                </div>
+              )}
+              <Btn style={{ ...big, marginTop: 14 }} busy={busy} disabled={longNoBreak && brk === null} onClick={() => void tap('out', longNoBreak ? brk ?? 0 : undefined)}>Clock out</Btn>
+            </>
+          )}
+          {err && <Note>{err}</Note>}
+          <Btn kind="plain" style={{ width: '100%', marginTop: 14, minHeight: 60, fontSize: 18 }} onClick={close}>Done</Btn>
+        </div>
+      )}
+    </div>
+  )
+}

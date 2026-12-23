@@ -1,26 +1,143 @@
 'use client'
-/** TEAM-1 — the clock card. The time saved is the server's. Nothing about where the phone is, and no photo, is taken. */
-import { useCallback, useEffect, useState } from 'react'
+/**
+ * TEAM-1 — the clock card. Sent as it happens, the time saved is the server's.
+ * TEAM-2 — with no signal the tap is kept on this phone with the phone's own time and sent when the connection is back;
+ * the owner sees it as "clocked offline". Where the phone is, and a photo, are taken only when the owner has switched the
+ * check on AND this person has agreed to the notice shown here. Both are off unless the owner turns them on.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { allTaps, deviceId, fits, forget, keepTap, newId, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
 import { venueDay, venueHm, venueYmd } from '@/lib/ui/venue-time'
 import type { HomeData } from '@/lib/staff/portal-home'
 import { Btn, Card, FIELD, Group, hm, hoursWords, Label, Note, send, Sheet, T } from './ui'
 
 const BREAKS = [0, 15, 30, 45, 60]
+const TAP: Record<TapAction, string> = { in: 'Clock in', break_start: 'Break', break_end: 'Back from break', out: 'Clock out' }
 function BreakPicker({ value, onPick }: { value: number | null; onPick: (n: number) => void }) {
   return <div style={{ display: 'flex', gap: 6 }}>{BREAKS.map(b => <button type="button" key={b} aria-pressed={value === b} onClick={() => onPick(b)} style={{ minHeight: 46, minWidth: 0, padding: 0, flex: 1, borderRadius: 12, fontSize: 15, fontFamily: 'inherit', cursor: 'pointer', background: value === b ? T.deep : '#fff', color: value === b ? '#fff' : T.ink, border: '1px solid ' + (value === b ? T.deep : '#cfd9d3') }}>{b === 0 ? 'None' : b + 'm'}</button>)}</div>
 }
 
+const CLOCK_URL = '/api/staff/portal/clock'
+interface Checks { location: boolean; photo: boolean; agreed: boolean; notice: { title: string; lines: string[] } | null }
+const NO_CHECKS: Checks = { location: false, photo: false, agreed: true, notice: null }
+
+/** Where the phone is, asked once at the tap. Never watched. */
+function whereNow(): Promise<{ lat: number; lng: number; accuracy: number } | 'refused' | 'unavailable'> {
+  return new Promise(resolve => {
+    if (!('geolocation' in navigator)) { resolve('unavailable'); return }
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      e => resolve(e.code === e.PERMISSION_DENIED ? 'refused' : 'unavailable'),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 },
+    )
+  })
+}
+/** Made small on the phone before it goes anywhere: about 480px, a few tens of kilobytes. */
+async function smallJpeg(file: File): Promise<string | null> {
+  try {
+    const img = await createImageBitmap(file), k = Math.min(1, 480 / Math.max(img.width, img.height))
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+    c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.6)
+  } catch { return null }
+}
+
 export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> | void }) {
-  const { clock, timezone: tz } = d
+  const { timezone: tz } = d
+  const [taps, setTaps] = useState<Tap[]>([]), [checks, setChecks] = useState<Checks>(NO_CHECKS), [ask, setAsk] = useState<null | (() => void)>(null)
+  const cam = useRef<HTMLInputElement>(null), afterPhoto = useRef<((photo: string | null) => void) | null>(null)
+  const waiting = taps.filter(t => !t.done), refused = taps.filter(t => t.done && !t.ok)
+  // What the screen shows is the server's answer plus the taps still on this phone.
+  const firstIn = waiting.find(t => t.action === 'in'), lastBreak = [...waiting].reverse().find(t => t.action === 'break_start')
+  const shown = stateAfter(d.clock.state, waiting)
+  const clock = { ...d.clock, state: shown, since: d.clock.state === 'out' && firstIn ? firstIn.device_at : d.clock.since, break_since: shown === 'on_break' && lastBreak ? lastBreak.device_at : d.clock.break_since }
+  const refresh = useCallback(async () => {
+    const all = await allTaps()
+    // Sent and accepted: nothing more to say about it.
+    for (const t of all) if (t.done && t.ok) await forget(t.id)
+    setTaps(all.filter(t => !(t.done && t.ok)))
+  }, [])
+  const flush = useCallback(async () => { const n = await sendWaiting(); await refresh(); if (n) await onDone() }, [refresh, onDone])
+  useEffect(() => {
+    void refresh().then(() => flush())
+    const back = () => { if (document.visibilityState === 'visible') void flush() }
+    const sent = (e: MessageEvent) => { if ((e.data as { type?: string } | null)?.type === 'staff-clock-sent') void refresh().then(() => onDone()) }
+    window.addEventListener('online', flush); document.addEventListener('visibilitychange', back); navigator.serviceWorker?.addEventListener('message', sent)
+    return () => { window.removeEventListener('online', flush); document.removeEventListener('visibilitychange', back); navigator.serviceWorker?.removeEventListener('message', sent) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    // Backing out of the camera still clocks; the timesheet says there was no photo.
+    const el = cam.current, skip = () => { const next = afterPhoto.current; afterPhoto.current = null; next?.(null) }
+    el?.addEventListener('cancel', skip)
+    return () => el?.removeEventListener('cancel', skip)
+  }, [])
+  useEffect(() => {
+    // The last answer is kept so the notice is still right with no signal.
+    try { const was = localStorage.getItem('aria-staff-checks'); if (was) setChecks(JSON.parse(was) as Checks) } catch { /* none kept */ }
+    fetch(CLOCK_URL).then(r => (r.ok ? r.json() : null)).then((j: Checks | null) => { if (j) { setChecks(j); try { localStorage.setItem('aria-staff-checks', JSON.stringify(j)) } catch { /* private mode */ } } }).catch(() => undefined)
+  }, [])
   const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [said, setSaid] = useState(''), [out, setOut] = useState(false), [brk, setBrk] = useState<number | null>(null), [fin, setFin] = useState('')
   const [now, setNow] = useState(() => Date.parse(d.now))
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t) }, [])
-  const act = async (action: string, more: Record<string, unknown> = {}) => {
+  const post = async (action: string, more: Record<string, unknown>, photo: string | null) => {
     setBusy(action); setErr(''); setSaid('')
-    const r = await send('/api/staff/portal/clock', 'POST', { action, ...more })
-    if (r.ok) { setOut(false); setBrk(null); if (action === 'out') setSaid(`Clocked out at ${venueHm(String(r.data.clock_out), tz)}. Your manager approves the hours.`); await onDone() } else setErr(r.error)
+    const on = checks.agreed && (checks.location || checks.photo)
+    const where = on && checks.location ? await whereNow() : undefined
+    const id = newId(), body = { action, ...more, client_id: id, device: deviceId(), ...(where ? { where } : {}), ...(photo ? { photo } : {}) }
+    const queue = async () => {
+      if (action === 'missed_out') { setErr('No connection. Adding a missed finish time needs a signal.'); return }
+      if (!fits(shown, action as TapAction)) { setErr('That is already saved on this phone and waiting to be sent.'); return }
+      const at = new Date().toISOString()
+      const kept = await keepTap({ id, url: CLOCK_URL, action: action as TapAction, device_at: at, body: { ...body, device_at: at } })
+      if (!kept) { setErr('No connection, and this phone could not keep it. Try again when you have signal.'); return }
+      setOut(false); setBrk(null); await refresh()
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { await queue(); setBusy(''); return }
+    let r: Response | null = null
+    try { r = await fetch(CLOCK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) } catch { r = null }
+    if (!r) { await queue(); setBusy(''); return }
+    const j = await r.json().catch(() => ({})) as { error?: string; clock_out?: string }
+    if (r.ok) { setOut(false); setBrk(null); if (action === 'out') setSaid(`Clocked out at ${venueHm(String(j.clock_out), tz)}. Your manager approves the hours.`); await onDone() }
+    else setErr(r.status === 401 ? 'You have been signed out. Sign in and try again.' : r.status < 500 && j.error ? j.error : 'That did not save. Please try again.')
     setBusy('')
   }
+  const act = async (action: string, more: Record<string, unknown> = {}) => {
+    const go = () => {
+      // The camera has to open from the tap itself, so it goes first; the rest follows once a photo is taken or skipped.
+      if (checks.photo && checks.agreed && (action === 'in' || action === 'out') && cam.current) { afterPhoto.current = photo => void post(action, more, photo); cam.current.value = ''; cam.current.click(); return }
+      void post(action, more, null)
+    }
+    // Asked once, before the first tap that would take anything. Saying no still clocks.
+    let later = false
+    try { later = !!sessionStorage.getItem('aria-staff-checks-later') } catch { /* private mode */ }
+    if ((checks.location || checks.photo) && !checks.agreed && checks.notice && !later) { setAsk(() => go); return }
+    go()
+  }
+  const agree = async (yes: boolean) => {
+    const then = ask; setAsk(null)
+    if (yes) { const r = await send(CLOCK_URL, 'PUT', { agree: true }); if (r.ok) { const next = { ...checks, agreed: true }; setChecks(next); try { localStorage.setItem('aria-staff-checks', JSON.stringify(next)) } catch { /* private mode */ } } else { setErr(r.error); return } }
+    else try { sessionStorage.setItem('aria-staff-checks-later', '1') } catch { /* private mode */ }
+    // Read again on the next tick, so the tap that follows sees the answer.
+    setTimeout(() => then?.(), 0)
+  }
+  const kept = (
+    <>
+      <input ref={cam} type="file" accept="image/*" capture="user" hidden aria-hidden="true" tabIndex={-1}
+        onChange={async e => { const f = e.target.files?.[0]; const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }}
+        />
+      {waiting.length > 0 && <Note tone="warn">{waiting.length === 1 ? 'Saved on this phone' : `${waiting.length} taps saved on this phone`} with no signal. {waiting.map(t => `${TAP[t.action]} ${venueHm(t.device_at, tz)}`).join(', ')}. It is sent when you are back in range, and your manager will see it was clocked offline.</Note>}
+      {refused.map(t => <Note key={t.id}>Your {TAP[t.action].toLowerCase()} at {venueHm(t.device_at, tz)} could not be recorded: {t.said} Tell your manager the time. <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
+      {ask && checks.notice && (
+        <Sheet title="Before you clock" onClose={() => setAsk(null)}>
+          <p style={{ fontSize: 15.5, fontWeight: 600, color: T.ink, lineHeight: 1.45, margin: '0 0 8px' }}>{checks.notice.title}.</p>
+          {checks.notice.lines.map(l => <p key={l} style={{ fontSize: 15, color: T.ink, lineHeight: 1.5, margin: '0 0 10px' }}>{l}</p>)}
+          <Btn style={{ width: '100%', marginTop: 6 }} onClick={() => void agree(true)}>I agree</Btn>
+          <Btn kind="plain" style={{ width: '100%', marginTop: 10 }} onClick={() => void agree(false)}>Not now, clock without it</Btn>
+        </Sheet>
+      )}
+    </>
+  )
   const close = useCallback(() => setOut(false), [])
   const mins = clock.since ? Math.max(0, Math.floor((now - Date.parse(clock.since)) / 60_000)) : 0
   const next = d.shifts.find(s => s.start_time.slice(0, 10) === d.today && !s.declined_at)
@@ -36,6 +153,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
         {/* Earlier than the start means it ran past midnight. */}
         <Btn style={{ width: '100%', marginTop: 16 }} disabled={!fin || brk === null} busy={busy === 'missed_out'} onClick={() => { const past = fin <= venueHm(clock.since, tz); const on = past ? new Date(Date.parse(day + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10) : day; void act('missed_out', { finished_at: `${on}T${fin}`, break_minutes: brk }) }}>Save my finish time</Btn>
         {err && <Note>{err}</Note>}
+        {kept}
       </Card>
     )
   }
@@ -60,6 +178,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
       )}
       {said && <Note tone="good">{said}</Note>}
       {err && <Note>{err}</Note>}
+      {kept}
       {out && (
         <Sheet title="Did you take a break?" onClose={close}>
           <p style={{ fontSize: 15, color: T.muted, lineHeight: 1.5, margin: '0 0 12px' }}>You have been on for {hoursWords(mins / 60)} and no break is recorded.</p>

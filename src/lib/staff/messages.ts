@@ -1,5 +1,9 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { NOTICE_THREADS } from './notices'
+
+/** TEAM-2 — notices (roster out, leave answered) share this table and are told apart by thread_id. They are not messages. */
+const notNotice = `thread_id.is.null,thread_id.not.in.(${NOTICE_THREADS.join(',')})`
 
 /** The subject a shift handover note is stored under. */
 export const HANDOVER = 'Handover'
@@ -36,6 +40,7 @@ export async function getMessagesForBusiness(
       recipient:recipient_id(first_name, last_name)
     `)
     .eq('business_id', businessId)
+    .or(notNotice)
     .order('created_at', { ascending: false })
     .limit(limit)
   return data ?? []
@@ -62,7 +67,7 @@ export interface InboxMessage { id: string; subject: string | null; body: string
 export async function getInbox(businessId: string, staffId: string, limit = 50): Promise<InboxMessage[]> {
   const { data, error } = await supabaseAdmin.from('staff_messages')
     .select('id, subject, body, is_broadcast, recipient_id, sender_id, read_at, created_at, sender:sender_id(first_name, last_name, color)')
-    .eq('business_id', businessId).or(`recipient_id.eq.${staffId},is_broadcast.eq.true`)
+    .eq('business_id', businessId).or(`recipient_id.eq.${staffId},is_broadcast.eq.true`).or(notNotice)
     .order('created_at', { ascending: false }).limit(limit)
   if (error) throw new Error('staff_messages read failed: ' + error.message)
   const rows = (data ?? []) as unknown as Array<InboxMessage & { sender_id: string }>
