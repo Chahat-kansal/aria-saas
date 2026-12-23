@@ -96,3 +96,14 @@ Two of them stayed green at first: the test was matching the footnote's star, an
 ## 7. The card screen
 "TAP TO PAY" and "Payment approved" are gone: the till does not charge cards. It now says to take the payment on the shop's own card
 machine and confirm it there, then "Sale complete". Same on the customer display.
+
+## 8a. Rewards name what they pay for; the last item online
+- **Rewards.** The owner had no screen for rewards customers buy. Loyalty, Rewards now has one: name, points, and any items or categories
+  it pays for. Stored in the rule's `config` (`product_ids`, `category_ids`; `product_id` stays the first item for older readers), no DDL.
+  The till and `/api/pos/sale` take ONE covered item off, at this bill's price; the server reads an item's category itself.
+- **Stamp card.** The till's stamp button never showed (the till dropped the flag it needed), and it took nothing off. It shows when the
+  card is full, and takes off one item the owner picked (a `stamp_reward` rule; `rule_type` has no CHECK). Until picked: "no item set".
+- **Sip's own three rewards** still name one item each. The owner widens them on the new screen; live data was not touched.
+- **Online order.** EXTERNAL-1 already refuses a counted item that is short before payment. One gap was left: the last one sold between that
+  check and the sale. The card was charged anyway. Now the order is cancelled, the customer told, Stripe never asked.
+- Proof: `check-reward`, `point-rewards`, `sale-route`, `place-order` tests. Mutations red: category match, stamp cap, last-item stop.

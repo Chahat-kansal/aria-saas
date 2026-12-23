@@ -77,7 +77,7 @@ import { terminalActions } from '@/lib/pos/terminal-store/actions';
 import { AvailabilityButton, hasAvailabilityButton } from '@/components/pos/Availability';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
-import { rewardValue } from '@/lib/loyalty/point-rewards';
+import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
 import { isSoldOut, isStockTracked } from '@/lib/products/availability';
 
 /* ─── Types ─────────────────────────────────────────────────────── */
@@ -1332,11 +1332,11 @@ export default function TerminalPage() {
   // percentage of the amount ACTUALLY charged (the discounted subtotal), not the pre-discount subtotal.
   // TILL-FIX-1 P2 — a reward bought with points takes one of ITS item off this bill. Worked out from the
   // cart as it is now, so taking the item out of the cart takes the reward off too (and no points are used).
-  const rewardOff = pendingRedemption?.product_id
-    ? rewardValue(pendingRedemption.product_id, cart.map(i => ({ product_id: i.product.id, unit_price: i.unitPrice, quantity: i.qty, discount_percent: i.discount_percent })))
+  const rewardOff = paysFor(pendingRedemption?.items)
+    ? rewardValue(pendingRedemption?.items ?? null, cart.map(i => ({ product_id: i.product.id, category_id: i.product.category_id, unit_price: i.unitPrice, quantity: i.qty, discount_percent: i.discount_percent })))
     : 0;
-  const allDiscounts: AppliedDiscount[] = pendingRedemption?.rule_id && rewardOff > 0
-    ? [...appliedDiscounts, { promotion_id: 'loyalty-redeem-' + pendingRedemption.rule_id, promotion_name: pendingRedemption.reward_redeemed ?? 'Loyalty reward', type: 'amount_off', amount_off: rewardOff, description: pendingRedemption.reward_redeemed ?? 'Loyalty reward', requires_code: false, stacks_with_others: true, stack_priority: 0 } as AppliedDiscount]
+  const allDiscounts: AppliedDiscount[] = pendingRedemption && rewardOff > 0
+    ? [...appliedDiscounts, { promotion_id: 'loyalty-redeem-' + (pendingRedemption.rule_id ?? 'stamp'), promotion_name: pendingRedemption.reward_redeemed ?? 'Loyalty reward', type: 'amount_off', amount_off: rewardOff, description: pendingRedemption.reward_redeemed ?? 'Loyalty reward', requires_code: false, stacks_with_others: true, stack_priority: 0 } as AppliedDiscount]
     : appliedDiscounts;
   const rewardPaysAll = rewardOff > 0 && subtotal > 0;
   const promoDiscount = Math.min(subtotal, Math.max(0, manualDiscountAmt + allDiscounts.reduce((s, d) => s + (d.amount_off ?? 0), 0)));
@@ -1931,7 +1931,7 @@ export default function TerminalPage() {
     const capturedBusinessName = businessName;
     const capturedSessionId = registerSession?.id ?? null;
     // A reward whose item is not on this bill took nothing off, so it takes no points.
-    const capturedPendingRedemption = pendingRedemption?.product_id && !(rewardOff > 0) ? null : pendingRedemption;
+    const capturedPendingRedemption = paysFor(pendingRedemption?.items) && !(rewardOff > 0) ? null : pendingRedemption;
     const capturedOutletId = typeof window !== 'undefined' ? localStorage.getItem('pos_outlet_id') || null : null;
     // POS-INTEGRITY-1 §2.3 — derived from the business operation, never freshly generated per
     // attempt. Minted on the first pay press for this cart and captured here BEFORE clearSale()
@@ -3446,7 +3446,7 @@ export default function TerminalPage() {
                   outletId={activeOutletId}
                   pendingRedemption={pendingRedemption}
                   rewardOff={rewardOff}
-                  rewardItemName={pendingRedemption?.product_id ? products.find(p => p.id === pendingRedemption.product_id)?.name ?? null : null}
+                  rewardItemName={(pendingRedemption?.items?.product_ids.length ?? 0) + (pendingRedemption?.items?.category_ids.length ?? 0) > 1 ? 'an item it covers' : products.find(p => p.id === pendingRedemption?.product_id)?.name ?? null}
                   onSelect={c => {
                     if (!c) { setCustomer(null); setCustomerSearch(''); setPendingRedemption(null); return; }
                     setCustomer({ id: c.id, name: c.name, email: c.email, phone: c.phone, loyalty_points: c.points_balance ?? 0, total_spent: c.total_spent, points_balance: c.points_balance, stamps_count: c.stamps_count, preload_balance: c.preload_balance ?? 0, tags: c.tags, visit_count: c.visit_count, last_visit_at: c.last_visit_at });

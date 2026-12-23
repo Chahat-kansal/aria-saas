@@ -324,14 +324,14 @@ const S = {
       table['PATCH /api/pos/products/availability'] = () => DROP; await h.tap('Availability'); await h.tap(/^Available$/); h.must('was not changed'); h.mustNot('Sold out (');
     } },
   'a reward bought with points': { intended: 'only what the balance pays for is offered, one item comes off, the rule is named so the server takes its price',
-    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1' }, { id: 'rw2', label: 'Free Lunch', cost: 500, product_id: 'p2' }] } }) },
+    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1', items: { product_ids: ['p1'], category_ids: [] } }, { id: 'rw2', label: 'Free Lunch', cost: 500, product_id: 'p2', items: { product_ids: ['p2'], category_ids: [] } }] } }) },
     run: async h => {
       await attach(h); h.mustNot('Free Lunch'); await h.tap('Free Flat White (−200 pts)'); h.must('add Flat White to the order'); await h.tap('Muffin'); h.must('add Flat White to the order');
       await h.tap('Flat White'); h.must('−$5.00'); await h.tap('Charge A$'); await h.tap('Confirm Payment');
       h.mustSend(/POST \/api\/pos\/sale .*"promotion_id":"loyalty-redeem-rw1".*"amount_off":5.*"discount_amount":5/); h.mustSend(/loyalty\/redeem.*"points_delta":-200.*"rule_id":"rw1"/);
     } },
   'a free coffee on its own': { intended: 'a $0 bill paid by a reward goes through; the item taken out again uses no points',
-    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1' }] } }) },
+    r: { 'GET /api/pos/customers': () => ({ customers: [{ ...CUSTOMER, points_balance: 210 }] }), 'GET /api/pos/loyalty/config': () => ({ config: { program_type: 'points', points_per_dollar: 1, point_value_cents: 1, stamps_to_reward: 0, stamp_reward_text: '', rewards: [{ id: 'rw1', label: 'Free Flat White', cost: 200, product_id: 'p1', items: { product_ids: ['p1'], category_ids: [] } }] } }) },
     run: async h => {
       await h.tap('Flat White'); await attach(h); await h.tap('Free Flat White (−200 pts)'); await h.tap('Charge A$0.00'); await h.tap('Confirm Payment'); h.mustSend(/"total_amount":0,/); h.is('redeemed', h.sent(/loyalty\/redeem/).length, 1); await h.tap('New Sale');
       await h.tap('Flat White'); await attach(h); await h.tap('Free Flat White (−200 pts)'); await h.tap('Muffin'); await h.tap(/^−$/); await h.tap('Charge A$'); await h.tap('Confirm Payment'); h.is('redeemed after the item left', h.sent(/loyalty\/redeem/).length, 1);
