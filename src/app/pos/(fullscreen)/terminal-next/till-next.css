@@ -330,3 +330,8 @@ html:has(.till-next)[data-theme="light"] body .till-next .tn-who input { backgro
 }
 .till-next .tn-last-pic > * { display: flex !important; align-items: center !important; justify-content: center; }
 @media (max-width: 639px) { .till-next[data-kind] .tn-top > button:not(:first-child), .till-next[data-kind] .tn-top > div:not(.tn-search) button { padding: 0 6px !important; gap: 3px !important; } }
+
+/* The app's own floating insights button: a quiet label beside the sale, not a glowing emoji on top of it */
+html:has(.till-next) .aria-fab-brain { width: auto !important; height: 40px !important; padding: 0 16px; right: calc(clamp(330px, 27.8vw, 440px) + 20px) !important; bottom: 20px !important; z-index: 21 !important; border-radius: 20px !important; background: #F1F4EF !important; box-shadow: 0 8px 24px rgba(0, 0, 0, .45) !important; font-size: 0 !important; }
+html:has(.till-next) .aria-fab-brain::before { content: "Insights"; font: 500 14px Inter, system-ui, sans-serif; color: #11140A; }
+@media (max-width: 639px) { html:has(.till-next) .aria-fab-brain { right: 12px !important; bottom: 76px !important; } }
