@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { applyCode, type CartItem, type Customer, type Promotion } from '@/lib/pos/discount-engine'
 import { readWeatherSignal } from '@/lib/promotions/weather-signal'
-import { todayAEST } from '@/lib/date-au'
+import { businessToday, toAESTStart } from '@/lib/date-au'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
 
@@ -27,6 +27,10 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     .eq('active', true)
     .not('requires_code', 'is', null)
 
+  const { data: shop, error: shopErr } = await supabase.from('businesses').select('timezone').eq('id', bid).maybeSingle()
+  if (shopErr) console.error('[promotions] venue timezone unread, Melbourne used:', shopErr.message)
+  const timezone = shop?.timezone as string | null | undefined
+
   let customer: Customer | null = null
   if (customer_id) {
     const { data } = await supabase.from('pos_customers')
@@ -41,7 +45,8 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   }
   const promoIds = (promotions ?? []).map(p => p.id)
   if (promoIds.length > 0) {
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0)
+    // The venue's day, not the server's: "3 a day" used to start again at 10am.
+    const todayStart = new Date(toAESTStart(businessToday(timezone), timezone))
     if (customer_id) {
       const { data: custRows } = await supabase.from('pos_promotion_redemptions')
         .select('promotion_id').eq('business_id', bid).eq('customer_id', customer_id).in('promotion_id', promoIds)
@@ -58,10 +63,10 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
 
   // S-PROMO-RULE-1 — same cached-only, fail-closed read as the auto path.
   const weather = (promotions ?? []).some(p => p.trigger_type)
-    ? await readWeatherSignal(bid, todayAEST())
+    ? await readWeatherSignal(bid, businessToday(timezone))
     : null
 
-  const result = applyCode(code.trim(), (cart ?? []) as CartItem[], (promotions ?? []) as Promotion[], { now: new Date(), customer, usage, weather })
+  const result = applyCode(code.trim(), (cart ?? []) as CartItem[], (promotions ?? []) as Promotion[], { now: new Date(), timezone, customer, usage, weather })
   if (!result.ok) return NextResponse.json({ error: result.error, valid: false }, { status: 400 })
   return NextResponse.json({ discount: result.discount, valid: true })
 }

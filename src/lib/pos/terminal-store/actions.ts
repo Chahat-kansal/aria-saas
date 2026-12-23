@@ -12,6 +12,8 @@
  *  - NO error handling here. What a 4xx, a 5xx or a dropped connection means differs per call — a
  *    failed loyalty deduction shouts, a failed layout save whispers — and that decision stays at the
  *    call site, unchanged. An action that swallowed an error would hide a money problem.
+ *    (POS-1: the lists the till opens with go through `remembered`, which is the same fetch and falls back
+ *    to the last saved answer only when there is no answer at all. See lib/pos/till-memory.ts.)
  *  - NO state. Actions do not touch the store; the handlers do, in the order they always did.
  *
  * SALE PATH: nothing here may be awaited before the receipt is on screen. processSale() shows the
@@ -20,6 +22,7 @@
  *
  * Request bodies are typed; responses are the plain `Response`, read at the call site as before.
  */
+import { remembered } from '@/lib/pos/till-memory';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -85,27 +88,27 @@ export const terminalActions = {
   completeScanAndGo: (body: { token: string; id_confirmed: boolean }) => send('/api/pos/scan-and-go/complete', 'POST', body),
 
   /* ─── Parked sales and laybys ──────────────────────────────────── */
-  loadParked: () => fetch('/api/pos/park'),
+  loadParked: () => remembered('/api/pos/park'),
   parkSale: (body: ParkSaleRequest) => send('/api/pos/park', 'POST', body),
   deleteParked: (id: Id) => fetch(`/api/pos/park?id=${id}`, { method: 'DELETE' }),
   createLayby: (body: LaybyRequest) => send('/api/pos/laybys', 'POST', body),
 
   /* ─── Register and staff ───────────────────────────────────────── */
-  loadRegister: () => fetch('/api/pos/sessions'),
+  loadRegister: () => remembered('/api/pos/sessions'),
   openRegister: (body: { opening_float: number; outlet_id: Id | null }) => send('/api/pos/sessions', 'POST', body),
   closeRegister: (body: { session_id: Id; closing_float: number }) => send('/api/pos/sessions', 'PATCH', body),
   switchCashier: (body: { session_id: Id; cashier_name: string }) => send('/api/pos/sessions', 'PATCH', body),
   clock: (mode: 'in' | 'out', body: { pin: string }) =>
     send(mode === 'in' ? '/api/staff/timesheets/clock-in' : '/api/staff/timesheets/clock-out', 'POST', body),
-  loadMyPermissions: () => fetch('/api/pos/users/me-permissions'),
+  loadMyPermissions: () => remembered('/api/pos/users/me-permissions'),
 
   /* ─── Catalogue ────────────────────────────────────────────────── */
-  loadProducts: () => fetch('/api/pos/products'),
+  loadProducts: () => remembered('/api/pos/products'),
   setProductPrice: (body: { id: Id; price: number }) => send(`/api/pos/products?id=${body.id}`, 'PATCH', body),
   setAvailability: (body: { product_id: Id; sold_out: boolean }) => send('/api/pos/products/availability', 'PATCH', body),
-  loadModifierGroups: (ids: string) => fetch(`/api/pos/product-modifier-groups/bulk?product_ids=${ids}`),
-  loadProductModifiers: (productId: Id) => fetch(`/api/pos/products/${productId}/modifiers`),
-  loadVariants: (productId: Id) => fetch(`/api/pos/variants?product_id=${productId}`),
+  loadModifierGroups: (ids: string) => remembered(`/api/pos/product-modifier-groups/bulk?product_ids=${ids}`, '/api/pos/product-modifier-groups/bulk'),
+  loadProductModifiers: (productId: Id) => remembered(`/api/pos/products/${productId}/modifiers`),
+  loadVariants: (productId: Id) => remembered(`/api/pos/variants?product_id=${productId}`),
   loadProductBatches: (productId: Id, businessId: Id) =>
     fetch(`/api/pos/product-batches?product_id=${productId}&business_id=${businessId}`),
   decrementBatch: (batchId: Id, body: { qty: number }) => send(`/api/pos/product-batches/${batchId}/decrement`, 'POST', body),
@@ -117,19 +120,19 @@ export const terminalActions = {
   searchCustomers: (q: string, businessId: Id | null) =>
     fetch(`/api/pos/customers?q=${encodeURIComponent(q)}${businessId ? '&business_id=' + businessId : ''}`),
   lookupLoyaltyCode: (body: { code: string }) => send('/api/pos/loyalty/scan-lookup', 'POST', body),
-  loadLoyaltyConfig: () => fetch('/api/pos/loyalty/config'),
+  loadLoyaltyConfig: () => remembered('/api/pos/loyalty/config'),
   suggestForDisplay: (body: { customer_id: Id; cart_items: Array<{ name: Maybe<string>; price: Maybe<number> }> }) =>
     send('/api/pos/display-suggestions', 'POST', body),
   decideDisplaySuggestion: (body: { id: Id; decision: 'approved' | 'rejected' }) => send('/api/pos/display-suggestions', 'PATCH', body),
 
   /* ─── Terminal settings, hardware, orders, Aria ────────────────── */
-  loadSettings: () => fetch('/api/pos/settings'),
-  loadReceiptTemplates: () => fetch('/api/pos/receipt-templates'),
-  loadEnterprisePolicies: () => fetch('/api/pos/enterprise-policies'),
-  loadEodMarkdown: () => fetch('/api/pos/eod-markdown'),
-  loadSurchargeRules: () => fetch('/api/pos/surcharge-rules'),
-  loadHardwareDevices: () => fetch('/api/pos/hardware-devices'),
-  loadLayoutPreferences: () => fetch('/api/pos/layout-preferences'),
+  loadSettings: () => remembered('/api/pos/settings'),
+  loadReceiptTemplates: () => remembered('/api/pos/receipt-templates'),
+  loadEnterprisePolicies: () => remembered('/api/pos/enterprise-policies'),
+  loadEodMarkdown: () => remembered('/api/pos/eod-markdown'),
+  loadSurchargeRules: () => remembered('/api/pos/surcharge-rules'),
+  loadHardwareDevices: () => remembered('/api/pos/hardware-devices'),
+  loadLayoutPreferences: () => remembered('/api/pos/layout-preferences'),
   saveProductGridOrder: (body: { product_grid_order: Record<string, string[] | null> | null }) =>
     send('/api/pos/layout-preferences', 'PATCH', body),
   loadPendingOnlineOrders: () => fetch('/api/pos/online-orders?status=pending&limit=10'),

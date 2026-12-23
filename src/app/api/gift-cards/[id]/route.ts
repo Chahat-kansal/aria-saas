@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { readPaidBy, recordGiftCardMoney } from '@/lib/pos/gift-card-money'
 import { NextResponse } from 'next/server'
 import { businessToday } from '@/lib/date-au'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -97,10 +98,13 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
     if (!updated) return NextResponse.json({ error: 'The card was used somewhere else just now. Check its balance and try again.' }, { status: 409 })
 
-    await supabaseAdmin.from('gift_card_transactions').insert({
-      business_id: biz.id, gift_card_id: id, type: 'topup',
-      amount, balance_after: newBalance, staff_name: staffName, note: body.note ?? null,
-    })
+    const failed = await recordGiftCardMoney(supabaseAdmin, { businessId: biz.id, cardId: id, code: String(card.code ?? ''), type: 'topup', amount, balanceAfter: newBalance, paidBy: readPaidBy(body.paid_by), staffName, note: body.note ?? null })
+    if (failed) {
+      console.error('[gift-cards] top-up not recorded, balance put back:', failed)
+      const { error: backErr } = await supabaseAdmin.from('pos_gift_cards').update({ balance: card.balance, is_active: card.is_active }).eq('id', id).eq('balance', newBalance)
+      if (backErr) console.error('[gift-cards] balance could NOT be put back for', id, backErr.message)
+      return NextResponse.json({ error: 'The top-up was not saved. Please try again.' }, { status: 500 })
+    }
     return NextResponse.json({ gift_card: updated })
   }
 

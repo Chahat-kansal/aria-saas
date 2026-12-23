@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic';
+import { applyDuePrices } from '@/lib/pos/due-prices';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -30,18 +31,7 @@ async function _GET() {
   if (!bid) return NextResponse.json({ future_prices: [] });
 
   // Auto-apply any due prices
-  const today = new Date().toISOString().slice(0, 10);
-  const { data: due } = await supabase.from('pos_future_prices')
-    .select('*').eq('business_id', bid).eq('applied', false).lte('effective_date', today);
-  if (due?.length) {
-    for (const fp of due) {
-      // SECURITY-CRITICAL-1 — scoped to bid, not id alone (BUG-HUNT-1 Tier 0.5): the pos_future_prices
-      // row itself was already business-scoped above, but this write's own filter wasn't — a crafted
-      // product_id pointing at another tenant's product would have silently overwritten its live price.
-      await supabase.from('pos_products').update({ price: fp.new_price }).eq('id', fp.product_id).eq('business_id', bid);
-      await supabase.from('pos_future_prices').update({ applied: true, applied_at: new Date().toISOString() }).eq('id', fp.id);
-    }
-  }
+  await applyDuePrices(supabase, new Date(), bid);
 
   const { data } = await supabase.from('pos_future_prices')
     .select('*, pos_products(id, name, price)').eq('business_id', bid).order('effective_date');

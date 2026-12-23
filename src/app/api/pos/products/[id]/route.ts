@@ -42,8 +42,10 @@ async function _DELETE(_req: NextRequest, { params }: Params) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'no_business' }, { status: 404 })
 
-  const { error } = await supabase.from('pos_products').delete().eq('id', id).eq('business_id', bid)
+  // POS-1 — the database refuses to delete a product (its sales need it), so this always failed. It is hidden instead.
+  const { data: gone, error } = await supabase.from('pos_products').update({ is_active: false, show_online: false, deleted_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!gone?.length) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   return NextResponse.json({ ok: true })
 }
 

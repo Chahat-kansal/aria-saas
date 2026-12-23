@@ -1,4 +1,5 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
 import { AvailabilityToggle, hasAvailabilityButton } from '@/components/pos/Availability';
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
@@ -180,9 +181,10 @@ export default function ProductsPage() {
 
   async function deleteProduct(id: string) {
     setDeleting(id);
-    await fetch(`/api/pos/products?id=${id}`, { method: 'DELETE' });
-    setProducts(ps => ps.filter(p => p.id !== id));
+    const res = await saveFetch(`/api/pos/products?id=${id}`, { method: 'DELETE' });
     setDeleting(null);
+    if (!res.ok) return;
+    setProducts(ps => ps.filter(p => p.id !== id));
     if (modal.open) setModal({ open: false, mode: 'add' });
   }
 
@@ -194,8 +196,8 @@ export default function ProductsPage() {
     const ids = [...selected];
     if (bulkAction === 'delete') {
       if (!confirm(`Delete ${ids.length} product(s)?`)) return;
-      await Promise.all(ids.map(id => fetch(`/api/pos/products?id=${id}`, { method: 'DELETE' })));
-      setProducts(ps => ps.filter(p => !ids.includes(p.id)));
+      const done = await Promise.all(ids.map(async id => (await saveFetch(`/api/pos/products?id=${id}`, { method: 'DELETE' })).ok ? id : null));
+      setProducts(ps => ps.filter(p => !done.includes(p.id)));
     } else {
       const patch = bulkAction === 'activate' ? { is_active: true } : { is_active: false };
       await Promise.all(ids.map(id => fetch(`/api/pos/products?id=${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })));

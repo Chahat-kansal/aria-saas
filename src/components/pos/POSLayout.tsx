@@ -1,4 +1,5 @@
 'use client';
+import { forgetTill } from '@/lib/pos/till-memory'
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -333,6 +334,7 @@ function UserMenu({ userName }: { userName: string }) {
   async function handleSignOut() {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
+    await forgetTill();
     await supabase.auth.signOut();
     window.location.href = '/login';
   }

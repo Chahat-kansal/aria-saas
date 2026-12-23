@@ -3,6 +3,8 @@ export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { BUYER_FROM, buildInvoice, savedLines, TAXABLE_NOTE } from '@/lib/pos/invoice'
+import { readSeller } from '@/lib/pos/seller'
 import { limit } from '@/lib/rate-limit'
 
 export async function GET(req: Request, { params }: { params: { sale_id: string } }) {
@@ -28,7 +30,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
   // PII policy: name only (no email/phone). Voided sales are excluded.
   const { data: sale } = await supabaseAdmin
     .from('pos_sales')
-    .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, business_id, receipt_token, pos_customers(name)')
+    .select('id, sale_number, total_amount, tax_amount, discount_amount, payment_method, status, created_at, business_id, receipt_token, customer_name, pos_customers(name)')
     .eq('id', sale_id)
     // revenue-rail: not-revenue — one receipt by id: a refund receipt is a real receipt
     .neq('status', 'voided')
@@ -43,7 +45,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
   const [itemsRes, paymentsRes, bizRes] = await Promise.all([
     supabaseAdmin
       .from('pos_sale_items')
-      .select('product_name, quantity, unit_price, discount_percent, line_total, modifiers')
+      .select('product_name, quantity, unit_price, discount_percent, line_total, modifiers, tax_rate')
       .eq('sale_id', sale_id),
     supabaseAdmin
       .from('pos_sale_payments')
@@ -52,7 +54,7 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
     // Business contact info for the receipt header — scoped by the sale's own business_id.
     supabaseAdmin
       .from('businesses')
-      .select('name, abn, phone, email, address, timezone')
+      .select('name, abn, phone, email, address, timezone, gst_registered')
       .eq('id', bid)
       .maybeSingle(),
   ])
@@ -66,7 +68,12 @@ export async function GET(req: Request, { params }: { params: { sale_id: string 
   const rawName = (sale.pos_customers as { name?: string | null } | null)?.name ?? null
   const firstName = rawName ? rawName.split(' ')[0] : null
 
+  const seller = await readSeller(supabaseAdmin, bid)
+  const invoice = seller ? buildInvoice({ seller, sale, lines: savedLines(itemsRes.data as never), buyer: rawName }) : null
+
   return NextResponse.json({
+    // POS-1 — the title, ABN, taxable marks. The buyer is named in full only where the law needs it ($1,000 or more).
+    invoice: invoice ? { title: invoice.title, abn: invoice.abn, gst: invoice.gst, gst_label: invoice.gstLabel, mixed: invoice.mixed, taxable: invoice.lines.map(l => l.taxable), note: TAXABLE_NOTE, buyer: invoice.total >= BUYER_FROM ? invoice.buyer : null } : null,
     sale: {
       id: sale.id,
       sale_number: sale.sale_number,

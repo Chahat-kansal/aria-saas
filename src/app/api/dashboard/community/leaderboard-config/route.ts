@@ -16,7 +16,7 @@ const LeaderboardConfigBody = z.object({
 async function _GET(_req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
   const [{ data: config }, { data: rules }] = await Promise.all([
     supabase.from('community_leaderboard_config').select('*').eq('business_id', businessId).maybeSingle(),
-    supabase.from('loyalty_reward_rules').select('id, rule_type, points_value, threshold_value, config').eq('business_id', businessId).eq('is_active', true),
+    supabase.from('loyalty_reward_rules').select('id, rule_type, points_value, threshold_value, config').eq('business_id', businessId).eq('is_active', true).neq('rule_type', 'stamp_reward'),
   ])
   return NextResponse.json({ config: config ?? null, reward_rules: rules ?? [] })
 }

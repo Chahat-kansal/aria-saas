@@ -33,6 +33,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/timed-prices",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/dispatch/h01",
       "schedule": "0 1 * * *"
     },

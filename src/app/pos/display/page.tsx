@@ -520,7 +520,7 @@ export default function CustomerDisplayPage() {
 
           <div style={{ textAlign: 'center', animation: 'fade-up 0.4s 0.15s cubic-bezier(0.16,1,0.3,1) both' }}>
             <div style={{ fontSize: 'clamp(36px, 6vw, 52px)', fontWeight: 800, color: 'rgba(237,232,255,0.95)', letterSpacing: '-0.04em', lineHeight: 1 }}>Thank you!</div>
-            <div style={{ fontSize: 15, color: 'rgba(34,197,94,0.7)', marginTop: 8, fontWeight: 600 }}>Payment approved</div>
+            <div style={{ fontSize: 15, color: 'rgba(34,197,94,0.7)', marginTop: 8, fontWeight: 600 }}>Sale complete</div>
             {change !== null && change > 0 && (
               <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 'clamp(20px, 3vw, 32px)', fontWeight: 800, color: '#22C55E', marginTop: 12, animation: 'fade-up 0.4s 0.3s both' }}>
                 Change: {fmt(change)}

@@ -31,6 +31,19 @@ describe('a reward on the bill', () => {
     expect(made()).toMatchObject({ discountAmount: 5, totalAmount: 15 }); h.sale.mockClear()
     await send({ items: [{ product_id: 'cake', quantity: 1, unit_price: 5, line_total: 5 }] }); expect(made()).toMatchObject({ discountAmount: 0, totalAmount: 5 })
   })
+  // POS-1 — "any pastry" is a category, and a stamp card took nothing off the bill.
+  it('a reward for a category reads the category here, not from the till', async () => {
+    h.db.tables.loyalty_reward_rules[0].config = { name: 'Any pastry', product_ids: [], category_ids: ['cat'] }
+    h.db.tables.pos_products = [{ id: 'fw', business_id: B1, category_id: 'cat' }]; await send(); expect(made()).toMatchObject({ discountAmount: 5, totalAmount: 0 }); h.sale.mockClear()
+    h.db.tables.pos_products = [{ id: 'fw', business_id: B1, category_id: 'other' }]
+    await send({ items: [{ product_id: 'fw', category_id: 'cat', quantity: 1, unit_price: 5, line_total: 5 }] }); expect(made()).toMatchObject({ discountAmount: 0, totalAmount: 5 })
+  })
+  it('a full stamp card pays for one of its items, and only that', async () => {
+    h.db.tables.loyalty_reward_rules.push({ id: 'st', business_id: B1, is_active: true, rule_type: 'stamp_reward', threshold_value: null, points_value: 0, config: { product_ids: ['fw'] } })
+    const card = { items: [{ product_id: 'fw', quantity: 2, unit_price: 5, line_total: 10 }], subtotal: 10, discount_amount: 10, total_amount: 0, applied_discounts: [{ promotion_id: 'loyalty-redeem-stamp', promotion_name: 'Free', type: 'amount_off', amount_off: 10 }] }
+    h.db.tables.pos_customers[0].stamps_count = 10; await send(card); expect(made()).toMatchObject({ discountAmount: 5, totalAmount: 5 }); h.sale.mockClear()
+    h.db.tables.pos_customers[0].stamps_count = 9; await send(card); expect(made()).toMatchObject({ discountAmount: 0, totalAmount: 10 })
+  })
   it('a hand-made discount is still held to the limit', async () => {
     expect((await send({ applied_discounts: [], discount_amount: 1, total_amount: 4 })).status).toBe(403)
   })

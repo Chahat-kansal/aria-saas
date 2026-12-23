@@ -1,4 +1,5 @@
 'use client'
+import { forgetTill } from '@/lib/pos/till-memory'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -221,6 +222,7 @@ export default function POSSidebar({
   const handleSignOut = async () => {
     setSigningOut(true)
     try {
+      await forgetTill()
       if (supabase) await supabase.auth.signOut()
     } finally {
       router.push('/login')
