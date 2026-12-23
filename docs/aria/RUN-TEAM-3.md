@@ -449,3 +449,76 @@ Fixing only the hour would have sent **$0.00** every night: the email read throu
 
 **Read live, 24 Dec:** `pos_staffing_rules` has no screen that wrote it and no unique key; `owner_notifications` accepts only decision and job notices; forecasts to 5 Jan carry +20% for school holidays every day.
 
+## Second half of the rows (95 to 175), and rows 5 and 29, 24 Dec
+
+`ship-3` (dbe69c1c) was merged first. Two conflicts, both in the staff app's list of shifts: job lists (TEAM-2) and site names (this branch) are both kept.
+
+### Built now
+
+| Row | What it does now | On or off |
+|---|---|---|
+| 29 | A planned time for each break: typed on the shift, or "Plan break times" for the week. Kept clear of each other, of the owner's busy hours, and before the award's longest stretch without a meal break. The auto-built week plans them too. Shown in the staff app, the wall print and the phone calendar. The roster check says when a break is outside the shift, too late, or leaves too few on | shown |
+| 5 | "Extend Friday closers to 10", typed. Aria lists each change, the wage difference and anything it would break. **It only proposes.** "Use these changes" puts them on screen unsaved; saving and publishing stay with the owner | on a press |
+| 105 | Pay changes are logged before they are made, without the figures. The activity log names staff events in plain words | on |
+| 110 | A reminder from 30 days before the visa end date on file, and after it | on; 0 of 6 live records have a date |
+| 111 | Pause someone for a season, with a reminder for the day they are due back | per person |
+| 113 | Bring a team across from a CSV file or a paste. A look first, then add. Tax file number, bank and health columns are refused by name. No login, no message. Keeps to the plan's staff limit | page |
+| 115 | Ask someone for a paper. It shows in their app and clears itself when they add it | on a press |
+| 116, 117 | A handbook in the staff app, with "I have read this" for each version and who has not read it | empty until written |
+| 124 | "Tidy my notes into an ad" on the job form | needs the hiring AI switch: **off** |
+| 138 | On each person: rostered, on time, late and no clock-in over 8 weeks. A count, no score | shown to the owner |
+| 140 | A course and quiz drafted from the owner's notes. Saved as a draft | on a press |
+| 142 | A must-do course they were given and have not finished: said in the roster check, and a stop on publishing, swaps and cover | warning on, stop **off** |
+| 163 | A pay rate from a date | on the profile |
+| 165 | Says when a 1 July has passed since the award rates were read | quiet until 1 July 2027 |
+
+**New in-app notices to staff** (they follow the quiet hours already in place): "Please read “{page}” in the handbook." and "Your manager asked for this: {paper}. Add it under Certificates." Each is sent only because the owner published that page or asked that person.
+
+**Model calls, both Haiku through the gateway, both only on a press.**
+- `roster_edit`: est. $0.0016/business/day (0 to $0.0190). Sent: names, jobs, days and times. Not sent: pay, contact details, notes.
+- `staff_writer`: est. $0.0003/business/day (0 to $0.0109). A sentence with a number the owner did not write is dropped, and so is anything on allergens or, in an ad, a protected subject. The screen says how many were left out.
+
+### Already covered
+
+100, 102, 112, 114, 118, 120 to 122, 125, 127, 128, 131 to 133, 135 (goals and reviews, no ratings), 144 to 151, 153, 155, 157, 159 to 162, 164, 169 to 171 by items 5 to 9 or earlier work. 107: who reports to whom. 130: the owner sends the words from their own phone.
+
+### Left, with the reason
+
+| Row | Why |
+|---|---|
+| 103 custom fields | the checklist says it does not matter; a private note or the handbook covers most of it |
+| 106 single sign-on for staff | does not matter for one shop; needs an identity provider |
+| 108, 123, 136, 137, 167 | made for companies with hundreds of staff |
+| 126 job boards | needs a partner account |
+| 129 scoring applicants | ruled out: a person decides |
+| 134 AI summary of notes about a person | the notes are private and could be used against someone. Your decision |
+| 152 study-loan, no-TFN and working-holiday tax | the ATO schedules were not read, so it is not guessed |
+| 154, 156 | super needs a clearing house (the file for one is there); lodging needs a registered service (the switch is there, no key) |
+| 158 | bank file needs the columns in `22_team3.sql` |
+| 166 | early pay is built and off; a card is not |
+| 168 sharing tips out | the pay slip can show them; how to share them is your call |
+| 172 approve timesheets from Ask Aria | belongs in Ask Aria's own approval path, not a second one here |
+| 175 open API | separate piece of work |
+
+### Found and fixed on the way
+
+1. **Leave could make someone vanish.** Adding approved leave that covered today set the person to "on leave", and nothing ever set them back. They would drop off the roster, cover and their own app for good. The leave dates alone now keep them off. No live person is affected (6 of 6 are active, read 24 Dec). The two tests that expected the old way were rewritten, with the reason.
+2. **A pay rise typed on the profile could be ignored.** Once someone had a dated pay rate, pricing used only that. A profile change now adds a dated rate from today.
+3. The profile offered a status, "inactive", that the live database refuses.
+
+### Mutations, each red then restored
+
+Two breaks allowed at once (1); break after the award's limit (1); a started shift removed by a typed change (1, after the first pass stayed green and the test was sharpened); a cost shown with a wage missing (1); a handbook page ticked after it changed (1); an old certificate counted as the one asked for (2); private columns read from a file (1); finished courses counted as unfinished (1); award rates always called old (1); plan limit ignored on import (1); invented numbers kept in a course (1); the hiring AI switch ignored (1); profile rate not carried to the dated rate (1); pay changed without a log (1).
+
+**Sweep.** Writers of `staff_members.status = 'on_leave'`: 1 before, now only Pause. Readers of `staff_pay_rates`: pay, the roster cost card and drafts all go through `pay-rates.ts`, so the new dated rate reaches them.
+
+**Found, not changed.** `labour-optimisation-agent.ts` reads `staff_pay_rates.employee_id` and `is_active`. Neither column exists, the error is dropped, and it falls back to a rate on the staff list or $25 an hour. Its staffing suggestions can be wrong for that reason.
+
+### Proof, and what was not done
+
+**Browser, 384px, the real app against the pretend database.** 9 of 9 on the last pass: break times, a typed change, the handbook from both sides, asking for a paper, pause and back, the staff import, a pay rise from a date, and the course notes tab. The pass before was 7 of 8: the script pressed the wrong button on the training page. No model was reachable there, so a typed change was seen only saying it could not be read. The good path, the job ad and the course draft are covered by unit tests with a made-up reply.
+
+**Gates.** Type check of the staff area and everything it uses: 0 errors on the final code. Lint clean. Canon rail pass.
+
+**Not run.** The full type check, the full test suite, `next build`, the smoke suite, the hook. No real model call was made, so how well Haiku reads a typed roster change is not known yet. Nothing ran over live data.
+
