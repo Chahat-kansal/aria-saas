@@ -7,6 +7,7 @@ import { loadTeamDays, shiftForClockIn, type TeamDays } from './rostered'
 import { mondayOf, venueDayWindow } from './schedule-week'
 import { entriesOf, finishedLater, isFromPhone } from './time-clock'
 import { buddySignals, clockIssues, type PunchFact } from './clock-checks'
+import { questionWords } from './timesheet-query'
 import { checkSheet, markOverlaps, markSignals, type Checked, type PayContext, type SheetIn } from './timesheet-check'
 
 export interface CheckedDays { sheets: Checked[]; roster_published: boolean; team: TeamDays; pay: PayContext }
@@ -27,7 +28,7 @@ export async function loadCheckedDays(businessId: string, from: string, to: stri
   if (staffQ.error) throw new Error('staff_members read failed: ' + staffQ.error.message)
   const staff = new Map(((staffQ.data ?? []) as Array<{ id: string; employment_type: string | null; pay_rate_cents: number | null }>).map(s => [s.id, s]))
   const raw = (sheetQ.data ?? []) as Array<SheetIn & { allowances: unknown }>
-  const rows: SheetIn[] = raw.map(({ allowances, ...s }) => ({ ...s, finish_entered_later: finishedLater(allowances), from_phone: isFromPhone(allowances), extra: clockIssues(allowances, tz) }))
+  const rows: SheetIn[] = raw.map(({ allowances, ...s }) => ({ ...s, finish_entered_later: finishedLater(allowances), from_phone: isFromPhone(allowances), extra: [...clockIssues(allowances, tz), ...(questionWords(allowances) ? [{ kind: 'query' as const, text: questionWords(allowances)! }] : [])] }))
   const published = team.shifts.filter(s => s.published)
   const now = (opts.now ?? new Date()).toISOString()
   // TEAM-2 — the clock records as plain facts, for the questions worth asking (clock-checks.ts). No biometrics, no tracking.

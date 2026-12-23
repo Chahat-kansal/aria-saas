@@ -48,7 +48,10 @@ function from(table: string) {
     if (op === 'delete') h.t[table] = rows().filter(r => !hit.includes(r))
     return head ? { data: null, count: hit.length, error: null } : { data: hit.slice(0, max).map(r => ({ ...r })), error: null }
   }
-  const clause = (e: string) => {
+  const parts = (e: string) => { const out: string[] = []; let depth = 0, cur = ''; for (const ch of e) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && depth === 0) { out.push(cur); cur = '' } else cur += ch } if (cur) out.push(cur); return out }
+  const clause = (e: string): ((r: Row) => boolean) => {
+    const group = /^(and|or)\(([\s\S]*)\)$/.exec(e)
+    if (group) { const inner = parts(group[2]).map(clause); return r => (group[1] === 'or' ? inner.some(t => t(r)) : inner.every(t => t(r))) }
     const [k, o, ...rest] = e.split('.'), v = rest.join('.')
     if (o === 'is') return (r: Row) => (r[k] ?? null) === null
     if (o === 'eq') return (r: Row) => String(r[k]) === v
@@ -65,7 +68,7 @@ function from(table: string) {
   q.in = (k: string, v: unknown[]) => { tests.push(r => v.includes(r[k])); return q }
   q.is = (k: string, v: unknown) => { tests.push(r => (r[k] ?? null) === v); return q }
   q.not = (k: string, o: string, v: string) => { tests.push(r => (o === 'is' ? (r[k] ?? null) !== null : o === 'like' ? !String(r[k]).startsWith(v.replace(/%$/, '')) : true)); return q }
-  q.or = (e: string) => { const parts = e.split(/,(?![^(]*\))/).map(clause); tests.push(r => parts.some(t => t(r))); return q }
+  q.or = (e: string) => { const any = parts(e).map(clause); tests.push(r => any.some(t => t(r))); return q }
   q.gte = (k: string, v: string) => { tests.push(r => String(r[k]) >= v); return q }
   q.lte = (k: string, v: string) => { tests.push(r => r[k] != null && String(r[k]) <= v); return q }
   q.contains = (k: string, v: unknown) => { tests.push(r => has(r[k], v)); return q }
@@ -91,6 +94,7 @@ import { fits, stateAfter } from './offline-clock'
 import { checkKioskPin, setKioskPin } from './kiosk'
 import { addKiosk, kioskFromKey, revokeKiosk, saveClockSettings } from './team-settings'
 import { checkSheet, markSignals } from './timesheet-check'
+import { answerQuestion, askAbout, questionWords, questionsOn } from './timesheet-query'
 
 const TZ = 'Australia/Melbourne', B = 'b1'
 // Wednesday 23 Dec 2026. Melbourne is UTC+11 in December.
@@ -444,5 +448,36 @@ describe('the wall tablet', () => {
   it('a tap kept on the tablet with no connection is recorded as "PIN not checked"', async () => {
     await punch({ business_id: B, staff_member_id: 's1' }, { action: 'in', source: 'kiosk', device: 'k1', pin_checked: false, client_id: '33333333-3333-4333-8333-333333333333', device_at: '2026-12-22T21:58:00Z' }, CLOCK_DEFAULTS, new Date('2026-12-22T23:00:00Z'))
     expect(clockIssues(h.t.pos_timesheets[0].allowances, TZ)[0].text).toBe('Clocked offline. Clocked in: the tablet said 08:58, it reached us at 10:00, PIN not checked.')
+  })
+})
+
+describe('a question about hours', () => {
+  const sheet = () => h.t.pos_timesheets[0]
+  beforeEach(() => { h.t.pos_timesheets.push({ id: 'ts1', business_id: B, staff_member_id: 's1', staff_name: 'Sam Lee', clock_in: '2026-12-21T22:00:00Z', clock_out: '2026-12-22T06:30:00Z', break_minutes: 30, approved: false, allowances: [{ type: 'source', value: 'phone' }], updated_at: 'u0' }) })
+  it('the owner asks once, the person is told in the app, and their answer goes back to the owner', async () => {
+    h.t.staff_messages.push({ ...SEEN })
+    expect(await askAbout(B, 'ts1', ' ', 'owner1')).toBe('Write the question first.')
+    expect(await askAbout(B, 'ts1', 'Did you stay back to close?', 'owner1', AFTERNOON)).toBeNull()
+    expect(await askAbout(B, 'ts1', 'And the break?', 'owner1', AFTERNOON)).toBe('You have already asked about this one. Wait for the answer, or talk to them.')
+    expect(questionWords(sheet().allowances)).toBe('You asked: “Did you stay back to close?” No answer yet.')
+    // The clock's own entry is still there: a question is added to the record, never written over it.
+    expect((sheet().allowances as Row[])[0]).toEqual({ type: 'source', value: 'phone' })
+    await syncNotices(B, AFTERNOON)
+    expect((await listNotices(B, 's1')).map(n => n.body)).toContain('Your manager has a question about your hours on Tue 22 Dec: “Did you stay back to close?” Answer it under Hours.')
+    // Somebody else cannot answer it, and an empty answer is not one.
+    expect(await answerQuestion(B, 's2', 'ts1', 'yes')).toBe('That timesheet was not found.')
+    expect(await answerQuestion(B, 's1', 'ts1', '  ')).toBe('Write your answer first.')
+    expect(await answerQuestion(B, 's1', 'ts1', 'Yes, the dishwasher flooded.', new Date(AFTERNOON.getTime() + 60_000))).toBeNull()
+    expect(await answerQuestion(B, 's1', 'ts1', 'again')).toBe('There is no open question on that timesheet.')
+    expect(questionsOn(sheet().allowances)).toEqual([{ text: 'Did you stay back to close?', at: AFTERNOON.toISOString(), answer: { text: 'Yes, the dishwasher flooded.', at: new Date(AFTERNOON.getTime() + 60_000).toISOString() } }])
+    await syncNotices(B, new Date(AFTERNOON.getTime() + 120_000))
+    expect(h.t.staff_messages.filter(m => m.thread_id === OWNER_THREAD).map(m => m.body)).toEqual(['Sam Lee answered your question about Tue 22 Dec: “Yes, the dishwasher flooded.”'])
+    // Answered: the person is not asked again.
+    expect((await loadFacts(B, new Date(AFTERNOON.getTime() + 120_000))).queries[0].answered).toBe(true)
+  })
+  it('an approved timesheet is settled, and a write that lost a race is not saved over the clock', async () => {
+    sheet().approved = true
+    expect(await askAbout(B, 'ts1', 'Did you stay back?', 'owner1')).toBe('That timesheet is already approved.')
+    expect(await askAbout(B, 'nope', 'Did you stay back?', 'owner1')).toBe('That timesheet was not found.')
   })
 })

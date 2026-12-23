@@ -75,6 +75,13 @@ No AI call added: **+$0.0000/business/day**.
 - Buddy clock questions (plain rules, no biometrics): two people on one *personal* phone within 2 minutes; a clock far from the venue;
   five clock-ins in a row on the exact rostered minute. Each appears on the timesheets it is about, which then wait for the owner, and on `/staff/setup`.
 
+## A1b: a question about hours (the "timesheet queried" notice, both ends)
+
+On the owner's timesheet check each line to look at has **Ask Sam**. The question is kept on that timesheet, Sam gets a notice, answers under
+Hours in the app, and the owner's line then reads: You asked: "…" They answered: "…". An open question holds the timesheet out of "approve the
+clean ones". One open question per timesheet; an approved timesheet cannot be asked about. Nothing is texted or emailed.
+The button is two lines added to `src/components/staff/TimesheetReview.tsx` (shared with TEAM-3); the rest is in new files.
+
 ## A4: availability
 
 Already built by TEAM-1 and earlier: repeating and one-off entry, and both the scheduler (`scheduler.ts:249`) and find-cover / open shifts /
@@ -104,18 +111,38 @@ anyone off a published shift.
 - Clock photos are kept until someone removes them. How long to keep them is a privacy decision; nothing deletes them.
 - `ddl-pack/21_team2.sql` (draft, not applied): limit what a recipient may change on a message; one notice per key per person at the database.
 - TEAM-3: one call, `POST /api/staff/notices {sync:true}` after roster publish, makes the roster notice immediate. Without it: within 15 minutes.
-- A timesheet question from the owner: the staff side reads `{type:'query', text, at}` in `pos_timesheets.allowances` and notifies; the owner's
-  button to write it is on TEAM-3's timesheet screen and is not built.
 
-## Proof
+## Batch B, as changed by the owner on 23 Dec ("Can we build a wallet too then")
 
-See the phase table below for commits, tests, mutations and what was seen on a screen.
+Item 8 becomes a **Wallet** tab: earned so far this pay period at award rates after estimated tax (or "unknown" with the reason), available to
+take early, tips as their own line, next pay day and expected amount, payslips, super paid, leave balances, and "what this shift adds" on open
+shifts. "Get paid early" calls TEAM-3's early-pay routes and stays hidden until they exist and the owner has switched early pay on. Words:
+"earned, not yet paid", never a balance. No fees, no interest. Item 7 must not add a new write of a tax file number.
+
+## Proof (batch A)
+
+- `team2.test.ts` (40 tests) and `availability-rules.test.ts` (5), against a small database that refuses what the live one refuses: unknown
+  columns on `staff_messages`, `push_tokens` and `pos_timesheets`, a notice sender who is not a staff member, a `push_tokens.platform` outside
+  ios/android/web, and a second row with the same id.
+- **12 mutations, all red**: an evening notice buzzing at once (6 tests red); no first-run guard; a notice buzzing every staff phone instead of
+  its person's; no look-up of a tap already recorded; coordinates kept; a shared tablet counted as "one phone"; no lock after five wrong PINs;
+  the owner's phone getting staff notices; a finish before the start accepted; anyone answering a question on somebody else's timesheet; the
+  owner stacking questions; notices listed as messages.
+- One older test was rewritten, not deleted (`team1-screens.test.ts`): "never asks for a location or a camera" became "never watches a
+  location or opens a live camera; only the clock card asks, behind the owner's switch and the person's agreement". The reason is written in the test.
+- Gates on the final tree: scoped type-check of every changed file and every consumer of the shared ones (96 files) exit 0; vitest on the
+  touched folders plus the repo-wide route, screen and database-shape rails: 90 files, 1028 tests, exit 0; eslint on changed files exit 0;
+  canon rail against main: pass. **The full-repo type-check did not complete on this box (out of memory, exit 137 and a heap abort, three
+  tries). The coordinator runs it.** No `next build`.
+- Browser, real buttons, pretend database: see "Seen on a screen" below.
+- NOT run against the live database. Web push was never sent to a real phone (no keys). Background Sync in a real Android browser, a real
+  wall tablet and a real camera were not exercised.
 
 ## Phases
 
 | Phase | Commit | State |
 |---|---|---|
-| A1 notices and push | (below) | done; push inert until keys |
-| A2 offline clock and wall tablet | (below) | done |
-| A3 clock checks | (below) | done; off by default |
-| A4 availability | (below) | done |
+| A1 notices and push, A2 offline clock and wall tablet, A3 clock checks | `2b8ed154` | done; push inert until keys; checks off by default |
+| A4 availability | `85b0f2b3` | done |
+| A1b a question about hours, both ends | the commit after `85b0f2b3` | done |
+| Batch B | | not started |

@@ -67,7 +67,8 @@ export interface InboxMessage { id: string; subject: string | null; body: string
 export async function getInbox(businessId: string, staffId: string, limit = 50): Promise<InboxMessage[]> {
   const { data, error } = await supabaseAdmin.from('staff_messages')
     .select('id, subject, body, is_broadcast, recipient_id, sender_id, read_at, created_at, sender:sender_id(first_name, last_name, color)')
-    .eq('business_id', businessId).or(`recipient_id.eq.${staffId},is_broadcast.eq.true`).or(notNotice)
+    // A notice is never a broadcast, so only the "sent to me" half needs the check. Written as one filter.
+    .eq('business_id', businessId).or(`and(recipient_id.eq.${staffId},or(${notNotice})),is_broadcast.eq.true`)
     .order('created_at', { ascending: false }).limit(limit)
   if (error) throw new Error('staff_messages read failed: ' + error.message)
   const rows = (data ?? []) as unknown as Array<InboxMessage & { sender_id: string }>

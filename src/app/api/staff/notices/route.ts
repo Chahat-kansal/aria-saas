@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { validateBody, zId } from '@/lib/api/validate'
 import { requireOwner } from '@/lib/staff/owner-only'
-import { ownerNotices, sendNow, syncNotices } from '@/lib/staff/notices-store'
+import { noticeNow, ownerNotices, sendNow, syncNotices } from '@/lib/staff/notices-store'
+import { askAbout } from '@/lib/staff/timesheet-query'
 import { pushReady } from '@/lib/staff/staff-push'
 
 /**
@@ -15,8 +16,9 @@ import { pushReady } from '@/lib/staff/staff-push'
  *      their next work day.
  * POST { id, reason }  send one waiting notice now. "Urgent" is the owner's own choice; the reason is kept with it.
  * POST { sync: true }  look for anything new now (a screen that has just published a roster can call this).
+ * POST { ask: { sheet_id, text } }  ask a person about one of their timesheets.
  */
-const Body = z.object({ id: zId.nullish(), reason: z.string().max(300).nullish(), sync: z.boolean().nullish() }).passthrough()
+const Body = z.object({ id: zId.nullish(), reason: z.string().max(300).nullish(), sync: z.boolean().nullish(), ask: z.object({ sheet_id: zId, text: z.string().max(400) }).nullish() }).passthrough()
 
 async function _GET() {
   const o = await requireOwner()
@@ -34,6 +36,13 @@ async function _POST(req: Request) {
   if (b.id) {
     const r = await sendNow(o.business_id, String(b.id), String(b.reason ?? ''), o.user_id)
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 409 })
+  }
+  if (b.ask) {
+    // A question about one timesheet. It is kept on the timesheet and the person is told in their app, nowhere else.
+    const err = await askAbout(o.business_id, String(b.ask.sheet_id), b.ask.text, o.user_id)
+    if (err) return NextResponse.json({ error: err }, { status: 409 })
+    await noticeNow(o.business_id)
+    return NextResponse.json({ ok: true })
   }
   if (b.sync) return NextResponse.json({ ok: true, ...(await syncNotices(o.business_id)) })
   return NextResponse.json({ error: 'Nothing to do.' }, { status: 400 })

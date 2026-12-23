@@ -25,14 +25,14 @@ export const NOTICE_THREAD = '0a71ce00-0000-4000-8000-000000000001'
 export const OWNER_THREAD = '0a71ce00-0000-4000-8000-000000000002'
 export const NOTICE_THREADS = [NOTICE_THREAD, OWNER_THREAD]
 
-export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'news' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank'
+export type NoticeKind = 'roster' | 'open' | 'ask' | 'answer' | 'leave' | 'query' | 'paper' | 'message' | 'news' | 'o_request' | 'o_cant' | 'o_leave' | 'o_bank' | 'o_answer'
 export const TITLE: Record<NoticeKind, string> = {
   roster: 'Your roster', open: 'Open shift', ask: 'A colleague is asking you', answer: 'Your shift request', leave: 'Your leave', query: 'A question about your hours',
-  paper: 'Certificate', message: 'New message', news: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm',
+  paper: 'Certificate', message: 'New message', news: 'From your manager', o_request: 'A shift change is waiting for you', o_cant: "Someone can't work", o_leave: 'Leave request', o_bank: 'Bank details to confirm', o_answer: 'An answer about hours',
 }
 export const LINK: Record<NoticeKind, string> = {
   roster: '/staff/portal/schedule', open: '/staff/portal', ask: '/staff/portal', answer: '/staff/portal', leave: '/staff/portal/leave', query: '/staff/portal/timesheets',
-  paper: '/staff/portal/documents', message: '/staff/portal/messages', news: '/staff/portal/messages', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/dashboard/staff',
+  paper: '/staff/portal/documents', message: '/staff/portal/messages', news: '/staff/portal/messages', o_request: '/dashboard/staff', o_cant: '/dashboard/staff', o_leave: '/dashboard/staff/leave', o_bank: '/dashboard/staff', o_answer: '/dashboard/staff/timesheets',
 }
 export const kindOf = (key: string): NoticeKind => { const k = key.split('|')[0] as NoticeKind; return k in TITLE ? k : 'message' }
 
@@ -154,7 +154,7 @@ export interface Facts {
   papers: Array<{ id: string; staff_id: string; label: string; state: 'soon' | 'expired'; words: string }>
   news: Array<{ id: string; title: string; body: string; priority: string; created_at: string }>
   messages: Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string }>
-  queries: Array<{ sheet_id: string; staff_member_id: string; at: string; text: string; day: string; answered: boolean }>
+  queries: Array<{ sheet_id: string; staff_member_id: string; at: string; text: string; day: string; answered: boolean; answer?: { text: string; at: string } | null }>
   /** Bank-detail changes a person has asked for that the owner has not yet confirmed. */
   bank: Array<{ staff_id: string; asked_at: string }>
   people: Array<{ id: string; first: string; last: string }>
@@ -222,6 +222,7 @@ export function ownerDrafts(f: Facts): Draft[] {
     out.push({ key: `o_cant|${s.id}|${s.declined_at}`, kind: 'o_cant', from: s.staff_member_id, about: s.start_time, body: `${s.staff_name} can't work ${shiftWords({ shift_id: s.id, week_start: '', start: s.start_time, end: s.end_time, role: null })}${s.decline_reason ? `: “${cut(s.decline_reason, 120)}”` : ''}. Find cover on the Staff page.` })
   }
   for (const l of f.leave) if (l.status === 'pending' && t - Date.parse(l.created_at) < 3 * DAY && l.end_date >= f.today) out.push({ key: `o_leave|${l.id}`, kind: 'o_leave', from: l.staff_id, body: `${full(l.staff_id)} asked for ${LEAVE_WORDS[l.leave_type] ?? 'leave'}, ${span(l.start_date, l.end_date)}.` })
+  for (const q of f.queries) if (q.answer && t - Date.parse(q.answer.at) < 3 * DAY) out.push({ key: `o_answer|${q.sheet_id}|${q.at}`, kind: 'o_answer', from: q.staff_member_id, body: `${full(q.staff_member_id)} answered your question about ${day(q.day)}: “${cut(q.answer.text, 160)}”` })
   for (const b of f.bank) out.push({ key: `o_bank|${b.staff_id}|${b.asked_at}`, kind: 'o_bank', from: b.staff_id, body: `${full(b.staff_id)} asked to change the bank account their pay goes to. It does not change until you confirm it. Check with them in person or on the number you already have.` })
   return out
 }

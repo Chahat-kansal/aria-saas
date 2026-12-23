@@ -13,7 +13,9 @@ import { shiftInstant } from './roster-shape'
 import { mondayOf, venueToday } from './schedule-week'
 import { loadPicture, loadRequests } from './shift-requests-store'
 import { currentDocs, DOC_TYPES, expiryState, loadStaffDocs } from './staff-docs'
-import { LONGEST_SHIFT_HOURS, entriesOf } from './time-clock'
+import { LONGEST_SHIFT_HOURS } from './time-clock'
+import { questionsOn } from './timesheet-query'
+import { localWallClock } from './award-pay'
 import { buzzText, heldWords, kindOf, LINK, NOTICE_THREAD, NOTICE_THREADS, OWNER_THREAD, ownerDrafts, staffDrafts, TITLE, whenToBuzz, whenToBuzzOwner, type Buzz, type Draft, type Facts, type NoticeKind, type QuietMode } from './notices'
 import { pushToOwner, pushToStaff } from './staff-push'
 
@@ -52,10 +54,7 @@ export async function loadFacts(businessId: string, now = new Date()): Promise<S
     papers: currentDocs(docs).filter(d => active.has(d.staff_id)).flatMap(d => { const e = expiryState(d.expiry, pic.today); return e.state === 'soon' || e.state === 'expired' ? [{ id: d.id, staff_id: d.staff_id, label: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, state: e.state, words: e.words }] : [] }),
     news: ((newsQ.data ?? []) as Array<{ id: string; title: string; body: string; priority: string; expires_at: string | null; created_at: string }>).filter(n => !n.expires_at || Date.parse(n.expires_at) > now.getTime()),
     messages: ((msgQ.data ?? []) as Array<{ id: string; sender_id: string; recipient_id: string | null; is_broadcast: boolean; subject: string; body: string; created_at: string; thread_id: string | null }>).filter(m => !m.thread_id || !NOTICE_THREADS.includes(m.thread_id)),
-    queries: sheets.flatMap(s => {
-      const all = entriesOf(s.allowances) as Array<{ type?: string; at?: string; text?: string }>
-      return s.staff_member_id ? all.filter(e => e.type === 'query' && e.at && e.text).map(e => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, at: String(e.at), text: String(e.text), day: s.clock_in, answered: all.some(a => a.type === 'query_answer' && String(a.at) > String(e.at)) })) : []
-    }),
+    queries: sheets.flatMap(s => (s.staff_member_id ? questionsOn(s.allowances).map(q => ({ sheet_id: s.id, staff_member_id: s.staff_member_id!, at: q.at, text: q.text, day: localWallClock(s.clock_in, pic.timezone), answered: !!q.answer, answer: q.answer })) : [])),
     bank: staff.flatMap(p => { const b = (p.custom_fields as { bank_change?: { status?: string; asked_at?: string } } | null)?.bank_change; return b?.status === 'waiting' && b.asked_at ? [{ staff_id: p.id, asked_at: b.asked_at }] : [] }),
     people: team.map(p => ({ id: p.id, first: p.first, last: p.last })), team,
     on_now: new Set(sheets.filter(s => !s.clock_out && s.staff_member_id && now.getTime() - Date.parse(s.clock_in) < LONGEST_SHIFT_HOURS * 3600_000).map(s => s.staff_member_id!)),
@@ -97,8 +96,8 @@ export interface SyncResult { created: number; released: number; pushed: number 
 export async function syncNotices(businessId: string, now = new Date()): Promise<SyncResult> {
   const [f, existing] = await Promise.all([loadFacts(businessId, now), readRows(businessId, now)])
   const rows = planRows(businessId, f, existing)
-  if (rows.length) {
-    const { error } = await supabaseAdmin.from('staff_messages').insert(rows)
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await supabaseAdmin.from('staff_messages').insert(rows.slice(i, i + 200))
     if (error) throw new Error('notices were not saved: ' + error.message)
   }
   const r = await releaseDue(businessId, now)
@@ -112,9 +111,14 @@ export async function releaseDue(businessId: string, now = new Date()): Promise<
   const due = (data ?? []) as Row[]
   if (!due.length) return { released: 0, pushed: 0 }
   // Claimed first: two sweeps at once cannot both buzz for the same notice.
-  const { data: took, error: e } = await supabaseAdmin.from('staff_messages').update({ sent_at: now.toISOString() }).in('id', due.map(r => r.id)).eq('business_id', businessId).is('sent_at', null).select('id')
-  if (e) throw new Error('notices were not released: ' + e.message)
-  const mine = new Set(((took ?? []) as Array<{ id: string }>).map(r => r.id)), go = due.filter(r => mine.has(r.id))
+  const mine = new Set<string>()
+  // In hundreds: a list of ids is sent in the address, which has a length limit.
+  for (let i = 0; i < due.length; i += 100) {
+    const { data: took, error: e } = await supabaseAdmin.from('staff_messages').update({ sent_at: now.toISOString() }).in('id', due.slice(i, i + 100).map(r => r.id)).eq('business_id', businessId).is('sent_at', null).select('id')
+    if (e) throw new Error('notices were not released: ' + e.message)
+    for (const r of (took ?? []) as Array<{ id: string }>) mine.add(r.id)
+  }
+  const go = due.filter(r => mine.has(r.id))
   const by = new Map<string, Row[]>()
   for (const r of go) by.set(r.recipient_id ?? '', [...(by.get(r.recipient_id ?? '') ?? []), r])
   let pushed = 0
